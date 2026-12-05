@@ -1,4 +1,4 @@
-# Reading a project with a model
+# Reading and describing a project with a model
 
 `atlas-cli mcp --project /absolute/path/to/orbdata` serves a read-only MCP connection over stdio.
 It opens the project's starting platform and firmware, with the same store, pinned tools and Atlas
@@ -19,9 +19,33 @@ in names/ and annotations/ so it survives a merge or squash and remains distinct
 reading in evidence and review. Merging a model's batch is acceptance; a model never sets ready.
 Names/ describes public API; annotations/ holds GUI-only locals, internal functions and globals.
 
-This MCP server is currently read-only. There are no editing or saving tools; neither project
-nor store is written. Cross-reference and decompiled-C disk caches are disabled; C is cached in memory for the
-server's session and discarded at exit.
+Read-only is the default: writing tools are absent from `tools/list`, and a direct call to
+`submit_function` is refused with an error naming `--rw`. Add `--rw` to enable that tool and
+save accepted submissions to the project's current working tree. Both modes disable persistent
+cross-reference and decompiled-C caches; C stays in memory for the session. The store is read only.
+
+## Claude Code setup
+
+Register a read-only stdio server with absolute paths:
+
+```sh
+claude mcp add --transport stdio orbatlas --env ORBATLAS_STORE=/absolute/path/to/store -- \
+  /absolute/path/to/orbatlas/target/debug/atlas-cli mcp --project /absolute/path/to/orbdata
+```
+
+For an interactive session that can submit and save choices, register this server instead:
+
+```sh
+claude mcp add --transport stdio orbatlas-rw --env ORBATLAS_STORE=/absolute/path/to/store -- \
+  /absolute/path/to/orbatlas/target/debug/atlas-cli mcp --project /absolute/path/to/orbdata --rw
+```
+
+Use the connection for the intended mode; `/mcp` shows its status. These commands follow
+[Claude Code's stdio setup](https://code.claude.com/docs/en/mcp). The model must pass its own
+model id to `submit_function`; MCP's `clientInfo` identifies Claude Code, not its model.
+An accepted submission is saved without any git operation: no branch, staging, commit or pull
+request. The owner reviews the files with `git diff` in orbdata. The describe script owns its
+separate branch/commit/pull-request workflow.
 
 ## LM Studio
 
@@ -73,6 +97,7 @@ and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
 | `xrefs` | `address` | `function_at`, then `call_sites`: incoming call sites of the containing function |
 | `types` | none | `layouts`: API structure layouts and evidence |
 | `globals` | none | `module_state`: measured candidate ranges of global data |
+| `submit_function` (only `--rw`) | `function`, `model`, `batch` | `submit_function`, then ordinary Save: applied choices, open items and save report |
 
 `function` is the identity returned by the API: an export's NID or `fn_<address>`, rather than its
 display name. `address` is a string, either decimal or `0x` hexadecimal, preserving all 64 bits.
@@ -99,7 +124,7 @@ matches a GUI with no viewer-specific jump or skipped steps. Internal `fn_<addre
 have `names: null`, since the GUI shows their reading items without public names/ steps.
 Unknown functions and unavailable readings refuse rather than appearing complete.
 
-Every tool accepts `start_line` and `end_line`: 1-based, inclusive, at most 200 lines. Defaults are
+Every reading tool accepts `start_line` and `end_line`: 1-based, inclusive, at most 200 lines. Defaults are
 1 and `start_line + 199`. The text begins `Lines <start>-<end> of <total>`. MCP `_meta` also carries
 `total_lines`, `start_line`, `end_line` and `next_line` (null at the end). Request the next range to
 continue. A range beyond the end is empty; reversed, zero and oversized ranges are refused.
@@ -110,6 +135,97 @@ For example, `function_c` arguments:
 ```json
 {"library":"libSceTiny","function":"fn_550","start_line":1,"end_line":80}
 ```
+
+## Submitting a function (`--rw`)
+
+`submit_function` takes four required arguments:
+
+- `library` and `function`: the same identity as `next_function` and `function_steps`, an export's
+  NID or an internal `fn_<address>`. Only the base image is supported; alternate-image functions
+  receive the gate's image-identity refusal.
+- `model`: the model's nonempty id. Every `Source::ModelReading` in the batch must name this id;
+  a different model is refused with the offending source intact.
+- `batch`: the whole submission as Atlas `Edit::Batch` JSON, `{"edit":"batch","edits":[...]}`.
+  Include every names/ and annotations/ choice and its source, plus `reading_open` edits for
+  anything left open. It uses the same API edits and gate as the GUI and describe script.
+
+For example, this synthetic batch leaves an internal function's name open. Replace the identity,
+image, address and exact quoted instruction with the reading tools' answers, and include choices
+or explicit reasons for **all** other open items before submitting:
+
+```json
+{
+  "library": "libSceTiny",
+  "function": "fn_600",
+  "model": "synthetic/model",
+  "batch": {
+    "edit": "batch",
+    "edits": [{
+      "edit": "reading_open",
+      "function": {"library": "libSceTiny", "function": "fn_600"},
+      "item": "function:0x600",
+      "reason": "Needs a caller that shows the meaning",
+      "source": {
+        "kind": "model-reading", "model": "synthetic/model",
+        "image": "libSceTiny.sprx", "at": "0x600", "insn": "push rbp"
+      }
+    }]
+  }
+}
+```
+
+Use the exact reading `key` returned by `function_steps` for `item`; names/ form steps use
+`step:<kind>` or `step:<kind>:<position>` (argument positions start at zero). A reason permits an
+item to remain open; it never supplies a choice or excuses an unsourced choice. A public
+description uses `{"edit":"doc","function":{"library":"...","function":"..."},
+"param":null,"text":"...","source":{...}}`; a local uses `Edit::Local`, and an internal
+function's name/prototype/description uses `Edit::Label`, with the same sourced API fields as
+the desktop. The edit variants and their wire fields are defined by
+[`atlas_api::Edit`](../crates/atlas-api/src/lib.rs) (the serialized tag is `edit`, in snake_case).
+Model sources carry `kind: "model-reading"`, `model`, `image`, `at` and `insn`. Evidence must
+pass the ordinary instruction/image/function checks. A model cannot set or change ready,
+including through nested or copied entries.
+
+The result has the same JSON in `structuredContent` and in a text content block, without
+pagination. On acceptance, `isError` is false and the object contains:
+
+- `applied`: the gate's `Applied` (revision and message); the whole batch was one session edit.
+- `batch`: the accepted input batch; `changes`: the API's unsaved file/part list before Save.
+- `open.names`: unfinished step keys, shared GUI labels/values and notes (including left-open
+  reasons); `open.reading`: open reading keys, shared labels/needs and their raw `reason`.
+- `save`: the ordinary `SaveReport`, including `edits` and `refused`. Files are written through
+  the app's normal Save path, and nothing is committed.
+
+On a gate refusal, `isError` is true and `structuredContent` is the gate's `SubmitRefusal`
+**unchanged**, for example:
+
+```json
+{
+  "refusal": "items",
+  "items": [{
+    "item": {"item": "reading", "key": "<key from function_steps>"},
+    "label": "<shared GUI label>",
+    "why": "<what is missing or why the source was refused>",
+    "source": null
+  }]
+}
+```
+
+Every missing item and refused source is retained, with its identity and GUI wording. An item
+identity can be `step` (kind/position), `reading` (key), `choice` (key), or `edit` (nested index
+path/field); a refused source is included in `source`. Request refusals retain
+`{"refusal":"request","why":<API Refusal>}`. These are tool results the model can correct,
+not JSON-RPC protocol errors. A gate refusal applies and writes nothing.
+
+Save can refuse after gate acceptance, including when a file changed on disk. Then `isError`
+is true while `applied` remains present; `save.refused` retains each ordinary `FileRefused`
+(path, why, `changed_on_disk`, faults and edit), and any edits not written remain unsaved.
+Save may write other eligible files, just as in the GUI. A failed Save command instead retains
+its API refusal under `save_refusal`; a failed detail query is retained under `details_refusal`.
+MCP never confirms an overwrite. Inspect the structured report and `git diff` before continuing;
+an error after acceptance does not mean the session edit was rolled back.
+Missing/malformed tool arguments remain JSON-RPC errors; a call without `--rw` explicitly names
+that required switch.
 
 The protocol supports `initialize`, `notifications/initialized`, `ping`, `tools/list` and
 `tools/call`, with MCP version negotiation (2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25).

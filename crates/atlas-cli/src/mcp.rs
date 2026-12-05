@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! ATL-79: newline-delimited JSON-RPC over a borrowed, read-only Atlas.
-//! No command, job, configuration change, or network transport is exposed.
+//! Newline-delimited JSON-RPC over Atlas. Writing requires an explicit --rw session.
+
+#[path = "mcp/submit.rs"]
+mod submit;
 
 use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
@@ -15,6 +17,22 @@ const MAX_REQUEST: u64 = 1024 * 1024;
 const PAGE: usize = 200;
 
 type RpcResult = Result<Value, (i32, String)>;
+
+enum Access<'a> {
+    Read(&'a dyn Atlas),
+    Write(&'a mut dyn Atlas),
+}
+
+impl<'a> std::ops::Deref for Access<'a> {
+    type Target = dyn Atlas + 'a;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Read(atlas) => *atlas,
+            Self::Write(atlas) => *atlas,
+        }
+    }
+}
 
 fn invalid(why: impl Into<String>) -> (i32, String) {
     (-32602, why.into())
@@ -33,7 +51,7 @@ fn error(id: Value, code: i32, message: &str) -> Value {
 
 /// The wire owns only in-memory C text, keyed by revision and identity.
 struct Server<'a> {
-    atlas: &'a dyn Atlas,
+    atlas: Access<'a>,
     initialized: bool,
     ready: bool,
     c: HashMap<(Revision, FunctionId), String>,
@@ -41,6 +59,10 @@ struct Server<'a> {
 
 impl<'a> Server<'a> {
     fn new(atlas: &'a dyn Atlas) -> Self {
+        Self::with_access(Access::Read(atlas))
+    }
+
+    fn with_access(atlas: Access<'a>) -> Self {
         Self {
             atlas,
             initialized: false,
@@ -114,7 +136,7 @@ impl<'a> Server<'a> {
                 if p.get("cursor").is_some() {
                     return Err(invalid("No cursor: all tools are returned together"));
                 }
-                Ok(json!({"tools":tools()}))
+                Ok(json!({"tools":self.tools()}))
             }
             "tools/call" => self.call(p),
             _ => Err((-32601, format!("Unknown method: {method}"))),
@@ -123,7 +145,10 @@ impl<'a> Server<'a> {
 
     fn call(&mut self, p: &Value) -> RpcResult {
         let name = string(p, "name")?;
-        let definitions = tools();
+        if name == "submit_function" && matches!(self.atlas, Access::Read(_)) {
+            return Err(invalid("submit_function requires atlas-cli mcp --rw"));
+        }
+        let definitions = self.tools();
         let definition = definitions
             .iter()
             .find(|t| t["name"] == name)
@@ -133,6 +158,9 @@ impl<'a> Server<'a> {
         let object = args
             .as_object()
             .ok_or_else(|| invalid("arguments needs an object"))?;
+        if name == "submit_function" {
+            return self.submit(args);
+        }
         let properties = &definition["inputSchema"]["properties"];
         for (key, value) in object {
             let schema = &properties[key];
@@ -303,6 +331,14 @@ impl<'a> Server<'a> {
             Err(why) => Ok(json!({"content":[{"type":"text","text":why}],"isError":true})),
         }
     }
+
+    fn tools(&self) -> Vec<Value> {
+        let mut list = tools();
+        if matches!(self.atlas, Access::Write(_)) {
+            list.push(submit::definition());
+        }
+        list
+    }
 }
 
 /// The same rows as the GUI with no viewer-specific jump or skipped steps.
@@ -402,7 +438,15 @@ fn tools() -> Vec<Value> {
 /// Serve until EOF, flushing every reply so an interactive client never waits for buffering.
 /// Bound incoming frames before allocating them; stdout contains protocol messages only.
 pub fn serve(atlas: &dyn Atlas, mut input: impl BufRead, out: &mut dyn Write) -> io::Result<()> {
-    let mut server = Server::new(atlas);
+    run(Server::new(atlas), &mut input, out)
+}
+
+/// An interactive writing session: accepted submissions use Atlas's ordinary Save, never git.
+pub fn serve_rw(atlas: &mut dyn Atlas, input: impl BufRead, out: &mut dyn Write) -> io::Result<()> {
+    run(Server::with_access(Access::Write(atlas)), input, out)
+}
+
+fn run(mut server: Server<'_>, mut input: impl BufRead, out: &mut dyn Write) -> io::Result<()> {
     loop {
         let mut bytes = Vec::new();
         let read =
@@ -429,4 +473,9 @@ pub fn serve(atlas: &dyn Atlas, mut input: impl BufRead, out: &mut dyn Write) ->
 }
 
 #[cfg(test)]
+#[path = "mcp/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "mcp/submit_tests.rs"]
+pub(crate) mod submit_tests;

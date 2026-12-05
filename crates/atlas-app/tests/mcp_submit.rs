@@ -1,0 +1,387 @@
+//! The CLI's actual wire over tiny and the recorded API, without adding backend test
+//! dependencies to the front end (decision-6). Every check has a repaired/removal control.
+#[path = "../../atlas-cli/src/mcp.rs"]
+mod mcp;
+mod support;
+
+use atlas_api::*;
+use atlas_app::{api::App, tiny};
+use atlas_testkit::{git::git, temp::TempDir};
+use mcp::submit_tests::submitted;
+use serde_json::json;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+const MODEL: &str = "synthetic/model";
+
+struct Fixture {
+    temp: TempDir,
+    previous: PathBuf,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let previous = std::env::current_dir().unwrap();
+        let temp = TempDir::new().unwrap();
+        let out = temp.path().join("build");
+        let apart = out.join("unmeasured");
+        let (flags, also) = tiny::flags();
+        let flags: Vec<_> = flags.iter().map(String::as_str).collect();
+        let modules = tiny::Modules {
+            copy: None,
+            shells: Vec::new(),
+            ps5: None,
+            tiny: support::sce_module::build_exporting(&out, &flags, &also).unwrap(),
+            caller: support::sce_module::build_caller(&out).unwrap(),
+            unmeasured: support::sce_module::build_exporting_as(
+                &apart,
+                &[],
+                &[],
+                tiny::TINY_UNMEASURED,
+            )
+            .unwrap(),
+            outer: support::sce_module::build_caller_as(
+                &apart,
+                tiny::TINY_OUTER,
+                tiny::TINY_UNMEASURED,
+            )
+            .unwrap(),
+        };
+        tiny::build(temp.path(), &modules, &support::settings()).unwrap();
+        Self { temp, previous }
+    }
+
+    fn repo(&self) -> PathBuf {
+        self.temp.path().join(tiny::REPO)
+    }
+    fn open(&self) -> App {
+        tiny::open(self.temp.path(), &support::settings()).unwrap()
+    }
+    fn names(&self) -> PathBuf {
+        self.repo().join("names/libSceTiny.yaml")
+    }
+    fn annotations(&self) -> PathBuf {
+        self.repo().join("annotations/ps4/11.00/libSceTiny.yaml")
+    }
+    fn git(&self, args: &[&str]) -> Vec<u8> {
+        let output = git().current_dir(self.repo()).args(args).output().unwrap();
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    }
+    fn commit(&self) {
+        self.git(&[
+            "-c",
+            "user.name=Synthetic MCP",
+            "-c",
+            "user.email=mcp@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-m",
+            "Synthetic control",
+        ]);
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        std::env::set_current_dir(&self.previous).unwrap();
+    }
+}
+
+fn function() -> FunctionId {
+    FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(tiny::TINY_FUNCTION),
+    }
+}
+
+fn source(app: &App, function: &FunctionId) -> Source {
+    let listing = app.listing(app.revision(), function).unwrap();
+    let line = listing.lines.iter().find(|l| l.address.is_some()).unwrap();
+    Source::ModelReading {
+        model: MODEL.into(),
+        image: listing.image.unwrap(),
+        at: format!("{:#x}", line.address.unwrap()),
+        insn: atlas_app::reading::instruction_text(
+            line.address,
+            line.note_at,
+            line.line.tokens.iter().map(|t| t.text.as_str()),
+        ),
+    }
+}
+
+fn submission(app: &App) -> SubmitFunction {
+    let function = function();
+    let source = source(app, &function);
+    let mut keys: Vec<_> = app
+        .reading(app.revision(), &function)
+        .unwrap()
+        .items
+        .into_iter()
+        .filter(|i| !i.settled())
+        .map(|i| i.key)
+        .collect();
+    keys.extend(
+        app.steps(app.revision(), &function)
+            .unwrap()
+            .steps
+            .into_iter()
+            .filter(|s| {
+                s.form
+                    && s.state != StepState::Done
+                    && s.state != StepState::Waiting
+                    && !["ready", "name", "returns", "doc"].contains(&s.kind.as_str())
+            })
+            .map(|s| words::step_key(&s)),
+    );
+    let mut edits: Vec<_> = keys
+        .into_iter()
+        .map(|item| Edit::ReadingOpen {
+            function: function.clone(),
+            item,
+            reason: Some("Needs a synthetic caller".into()),
+            source: source.clone(),
+        })
+        .collect();
+    edits.insert(
+        0,
+        Edit::FunctionName {
+            function: function.clone(),
+            name: tiny::TINY_FUNCTION.into(),
+        },
+    );
+    edits.push(Edit::Returns {
+        function: function.clone(),
+        ty: "int32_t".into(),
+        source: source.clone(),
+        also: vec![],
+    });
+    edits.push(Edit::Doc {
+        function: function.clone(),
+        param: None,
+        text: "Describes a synthetic MCP submission.".into(),
+        source,
+        also: vec![],
+    });
+    SubmitFunction {
+        against: app.revision(),
+        function,
+        model: MODEL.into(),
+        batch: Edit::Batch { edits },
+    }
+}
+
+fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    fn visit(root: &Path, path: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
+        if !path.exists() {
+            return;
+        }
+        for entry in std::fs::read_dir(path).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                visit(root, &path, out);
+            } else {
+                out.insert(
+                    path.strip_prefix(root).unwrap().into(),
+                    std::fs::read(path).unwrap(),
+                );
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    for dir in ["names", "annotations"] {
+        visit(root, &root.join(dir), &mut out);
+    }
+    out
+}
+
+#[test]
+fn accepted_submission_saves_both_files_without_changing_head_or_index_with_git_control() {
+    let fixture = Fixture::new();
+    fixture.git(&["init"]);
+    fixture.git(&["add", "."]);
+    fixture.commit();
+    let head = fixture.git(&["rev-parse", "HEAD"]);
+    let index = std::fs::read(fixture.repo().join(".git/index")).unwrap();
+    let before = files(&fixture.repo());
+    let mut app = fixture.open();
+    let submission = submission(&app);
+    let result = submitted(&mut app, &submission);
+    assert_eq!(result["isError"], false, "{result}");
+    assert_eq!(
+        result["structuredContent"]["batch"],
+        json!(submission.batch)
+    );
+    assert!(result["structuredContent"]["changes"]["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["file"] == "names"));
+    assert!(result["structuredContent"]["changes"]["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["file"] == "annotations"));
+    assert!(result["structuredContent"]["save"]["refused"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert_ne!(files(&fixture.repo()), before);
+    let names = std::fs::read_to_string(fixture.names()).unwrap();
+    assert!(names.contains("Describes a synthetic MCP submission."));
+    assert!(names.contains(MODEL));
+    let annotations = std::fs::read_to_string(fixture.annotations()).unwrap();
+    assert!(annotations.contains("Needs a synthetic caller"));
+    assert!(annotations.contains(MODEL));
+    assert!(app.unsaved(app.revision()).unwrap().is_empty());
+    let answer = &result["structuredContent"];
+    let steps = app.steps(app.revision(), &submission.function).unwrap();
+    let expected_open: Vec<_> = steps
+        .steps
+        .iter()
+        .filter(|s| s.kind != "ready" && s.state != StepState::Done)
+        .collect();
+    assert!(!expected_open.is_empty());
+    assert_eq!(
+        answer["open"]["names"].as_array().unwrap().len(),
+        expected_open.len()
+    );
+    for (row, step) in answer["open"]["names"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(expected_open)
+    {
+        assert_eq!(row["key"], words::step_key(step));
+        assert_eq!(row["label"], words::step_row_label(step));
+        assert_eq!(row["value"], words::step_row_value(step, step.state));
+        assert_eq!(row["notes"], json!(step.notes));
+    }
+    assert_eq!(fixture.git(&["rev-parse", "HEAD"]), head);
+    assert_eq!(
+        std::fs::read(fixture.repo().join(".git/index")).unwrap(),
+        index
+    );
+    let reopened = fixture.open();
+    assert!(reopened
+        .reading(reopened.revision(), &submission.function)
+        .unwrap()
+        .may_submit());
+    // Planted staging and commit prove that the two invariants detect each git mutation.
+    fixture.git(&["add", "names", "annotations"]);
+    assert_ne!(
+        std::fs::read(fixture.repo().join(".git/index")).unwrap(),
+        index
+    );
+    fixture.commit();
+    assert_ne!(fixture.git(&["rev-parse", "HEAD"]), head);
+}
+
+#[test]
+fn missing_items_wrong_model_and_ready_refuse_unchanged_and_write_nothing_with_repaired_control() {
+    let fixture = Fixture::new();
+    let mut app = fixture.open();
+    let accepted = submission(&app);
+    let mut incomplete = accepted.clone();
+    if let Edit::Batch { edits } = &mut incomplete.batch {
+        edits.retain(|e| !matches!(e, Edit::ReadingOpen { .. }));
+    }
+    let expected_open = app.reading(app.revision(), &accepted.function).unwrap();
+    let mut wrong = accepted.clone();
+    wrong.model = "synthetic/other-model".into();
+    let mut ready = accepted.clone();
+    if let Edit::Batch { edits } = &mut ready.batch {
+        edits.push(Edit::Ready {
+            function: accepted.function.clone(),
+            ready: true,
+        });
+    }
+    for (i, request) in [incomplete, wrong, ready].into_iter().enumerate() {
+        let before = files(&fixture.repo());
+        let at = app.revision();
+        let expected = app.submit_function(request.clone()).unwrap_err();
+        let result = submitted(&mut app, &request);
+        assert_eq!(result["isError"], true);
+        assert_eq!(result["structuredContent"], json!(expected));
+        let SubmitRefusal::Items { items } = expected else {
+            panic!("structured item refusal");
+        };
+        match i {
+            0 => {
+                for item in expected_open.items.iter().filter(|i| !i.settled()) {
+                    assert!(items.iter().any(|issue| issue.item
+                        == SubmitItem::Reading {
+                            key: item.key.clone()
+                        }));
+                }
+                assert!(items
+                    .iter()
+                    .any(|issue| matches!(issue.item, SubmitItem::Step { .. })));
+                assert!(items.len() > 1, "every missing item, not just the first");
+            }
+            1 => assert!(items.iter().any(|issue| matches!(&issue.source,
+                Some(Source::ModelReading { model, .. }) if model == MODEL))),
+            2 => assert!(items.iter().any(|issue| issue.why.contains("ready"))),
+            _ => unreachable!(),
+        }
+        assert_eq!(app.revision(), at);
+        assert!(app.history(at).unwrap().undo.is_empty());
+        assert_eq!(files(&fixture.repo()), before);
+    }
+    // Repair all three: sourced reasons, the correct explicit model and no ready edit.
+    assert_eq!(submitted(&mut app, &accepted)["isError"], false);
+    assert!(app
+        .reading(app.revision(), &accepted.function)
+        .unwrap()
+        .may_submit());
+}
+
+#[test]
+fn save_reports_a_changed_file_structurally_with_unmodified_file_control() {
+    let fixture = Fixture::new();
+    let mut app = fixture.open();
+    let request = submission(&app);
+    let original = std::fs::read(fixture.names()).unwrap();
+    let changed = [original.as_slice(), b"\n# Owner changed this on disk.\n"].concat();
+    std::fs::write(fixture.names(), &changed).unwrap();
+    let result = submitted(&mut app, &request);
+    assert_eq!(result["isError"], true, "{result}");
+    let answer = &result["structuredContent"];
+    assert!(
+        answer["applied"].is_object(),
+        "the gate accepted before saving"
+    );
+    let refused: Vec<FileRefused> =
+        serde_json::from_value(answer["save"]["refused"].clone()).unwrap();
+    assert!(
+        refused
+            .iter()
+            .any(|r| r.file == "names" && r.changed_on_disk && !r.why.is_empty()),
+        "{result}"
+    );
+    assert_eq!(std::fs::read(fixture.names()).unwrap(), changed);
+    assert!(!app.unsaved(app.revision()).unwrap().is_empty());
+    // Control: restoring the disk baseline lets the same ordinary Save write the accepted edit.
+    std::fs::write(fixture.names(), original).unwrap();
+    app.command(Command {
+        against: app.revision(),
+        edit: Edit::Save { confirmed: vec![] },
+    })
+    .unwrap();
+    assert!(app
+        .history(app.revision())
+        .unwrap()
+        .last_save
+        .unwrap_or_default()
+        .refused
+        .is_empty());
+    assert!(std::fs::read_to_string(fixture.names())
+        .unwrap()
+        .contains("Describes a synthetic MCP submission."));
+    assert!(app.unsaved(app.revision()).unwrap().is_empty());
+}

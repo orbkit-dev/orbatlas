@@ -25,8 +25,8 @@ const USAGE: &str = "usage:
   atlas-cli describe --dry-run <library> <function> --model <OpenRouter model id> [--project <dir>]
                  one hosted model conversation, parsed JSON on stdout; tokens and cache hits on
                  stderr; OPENROUTER_API_KEY from the environment; no project writes (docs/describe.md)
-  atlas-cli mcp --project <dir>
-                 read-only MCP over stdio for a local model (docs/mcp.md)
+  atlas-cli mcp --project <dir> [--rw]
+                 MCP over stdio; --rw enables submit_function and saving (docs/mcp.md)
   atlas-cli measure --image <elf> --library <name> [--out <dir> | --stdout]
                 [--module <name>] [--firmware <text>] [--source-path <path>] [--platform <p>]
                 [--import-return placeholder|zero|negative] [--budget INSNS]
@@ -269,7 +269,7 @@ const DESCRIBE: Spec = Spec {
 };
 const MCP: Spec = Spec {
     name: "mcp",
-    switches: &[],
+    switches: &["--rw"],
     values: &["--project"],
     repeated: &[],
     exclusive: &[],
@@ -484,11 +484,16 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
                 &Locator::from_process(),
                 atlas_app::settings::Settings::located(),
             ) {
-                Ok(opened) => {
+                Ok(mut opened) => {
                     for finding in &opened.findings {
                         io.err(finding);
                     }
-                    match mcp::serve(&opened.app, std::io::stdin().lock(), io.out) {
+                    let result = if p.has("--rw") {
+                        mcp::serve_rw(&mut opened.app, std::io::stdin().lock(), io.out)
+                    } else {
+                        mcp::serve(&opened.app, std::io::stdin().lock(), io.out)
+                    };
+                    match result {
                         Ok(()) => 0,
                         Err(e) => {
                             io.err(&format!("FAILED  {e}"));
