@@ -4,7 +4,7 @@
 use super::*;
 
 #[test]
-fn alternate_image_exports_are_scheduled_and_returned_with_a_scan_removal_control() {
+fn alternate_image_exports_remain_measured_graph_vertices_with_eligibility_controls() {
     use atlas_format::layout::{self, Family};
     const ALTERNATE: &str = "libSceTiny_sys.sprx";
     let dir = std::env::temp_dir().join(format!("atlas-queue-images-{}", std::process::id()));
@@ -101,7 +101,12 @@ fn alternate_image_exports_are_scheduled_and_returned_with_a_scan_removal_contro
                 }
             };
             let next = next_pending(queue_groups(graphs.clone()), pending);
-            assert!(next.functions.iter().any(|f| f.id == id), "{case}: {nid}");
+            let is_alternate = expected == &alternate_digest;
+            assert_eq!(
+                next.functions.iter().any(|f| f.id == id),
+                !is_alternate,
+                "{case}: {nid}"
+            );
             let returned = vec![(
                 "synthetic-pull".into(),
                 id.clone(),
@@ -110,9 +115,20 @@ fn alternate_image_exports_are_scheduled_and_returned_with_a_scan_removal_contro
             let next = app
                 .next_function_returned(&[library.into()], returned)
                 .unwrap();
-            assert!(next.functions.iter().any(|f| {
-                f.id == id
-                    && f.returned
+            let reported: Vec<_> = if is_alternate {
+                next.not_answerable
+                    .iter()
+                    .map(|f| (&f.id, &f.returned))
+                    .collect()
+            } else {
+                next.functions
+                    .iter()
+                    .map(|f| (&f.id, &f.returned))
+                    .collect()
+            };
+            assert!(reported.iter().any(|(function, returned)| {
+                **function == id
+                    && **returned
                         == vec![FunctionReturn {
                             pr: "synthetic-pull".into(),
                             comment: "Explain this export".into(),

@@ -334,16 +334,9 @@ impl Code {
     /// The listing of `nid`, or why there is none.
     pub fn lines(&self, session: &Session, nid: &str) -> Result<Vec<Line>, String> {
         let measured = session.shown_measured()?;
-        let source = measured_image(
-            measured,
-            record_image(measured, &measured["functions"][nid]),
-        )?;
-        self.with_image_of(
-            session,
-            &source,
-            Self::arg_names(session, nid),
-            |image, naming| listing::list(image, nid, &source, naming),
-        )
+        self.with_image(session, Self::arg_names(session, nid), |image, naming| {
+            listing::list(image, nid, measured, naming)
+        })
     }
 
     /// The names of `nid`'s arguments, by position, as the listing shows them.
@@ -370,24 +363,15 @@ impl Code {
             return Ok(Vec::new());
         };
         let measured = session.shown_measured()?;
-        let source = measured_image(
-            measured,
-            record_image(measured, &measured["functions"][nid]),
-        )?;
-        self.with_image_of(
-            session,
-            &source,
-            Self::arg_names(session, nid),
-            |image, naming| {
-                Ok(listing::passed_along(
-                    image,
-                    &source,
-                    nid,
-                    naming,
-                    settled as usize,
-                ))
-            },
-        )
+        self.with_image(session, Self::arg_names(session, nid), |image, naming| {
+            Ok(listing::passed_along(
+                image,
+                measured,
+                nid,
+                naming,
+                settled as usize,
+            ))
+        })
     }
 
     /// The listing of `nid` in the image `measured` was measured from, one of the current library's
@@ -541,9 +525,9 @@ impl Code {
                 let source = measured_image(measured, name)?;
                 let mut graph =
                     self.with_opened_of(session, &source, Vec::new(), |o, _| o.graph.clone())?;
-                // fn_<address> opens only in the base image. Alternate internal vertices
-                // still order callers and join SCCs, but cannot be queued or read as base C.
-                graph.graph_only_internals = name != base;
+                // Reads, edits and opening a function all use the base image. Alternate
+                // exports and internals retain graph edges but have no answerable identity.
+                graph.graph_only = name != base;
                 // An image may also export this library's base functions. Keep its address
                 // vertices for ordering, but each measured export belongs to its own image.
                 graph.export_ids.retain(|(library, nid), _| {

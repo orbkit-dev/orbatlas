@@ -286,7 +286,7 @@ impl<'a> Server<'a> {
 }
 
 fn next_text(next: atlas_api::NextFunction) -> String {
-    if next.functions.is_empty() {
+    if next.functions.is_empty() && next.not_answerable.is_empty() {
         "nothing left".into()
     } else {
         pretty(json!(next))

@@ -348,7 +348,7 @@ fn graph_only_vertices_keep_cycles_and_base_internal_identities_with_controls() 
         "test".into(),
         FunctionGraph {
             image: "alternate".into(),
-            graph_only_internals: true,
+            graph_only: true,
             nodes: [(1, "fn_1".into()), (3, "alt_a".into()), (4, "alt_b".into())].into(),
             exports: [3, 4].into(),
             export_ids: [
@@ -369,21 +369,28 @@ fn graph_only_vertices_keep_cycles_and_base_internal_identities_with_controls() 
             .count()
     };
     assert_eq!(count_base(&groups), 1);
-    assert!(groups.iter().any(|g| g
+    assert!(groups
         .iter()
-        .map(|f| f.id.function.function.as_str())
-        .collect::<Vec<_>>()
-        == ["alt_a", "alt_b"]));
+        .flatten()
+        .all(|f| !f.id.function.function.starts_with("alt_")));
     // Control: answering the alternate internal creates a second fn_1 for a different image.
     let mut wrong = alternate.clone();
-    wrong.3.graph_only_internals = false;
+    wrong.3.graph_only = false;
     assert_eq!(count_base(&queue_groups(vec![base.clone(), wrong])), 2);
-    // Control: dropping graph-only vertices destroys the cycle between the alternate exports.
-    let mut broken = alternate;
-    broken.3.nodes.remove(&1);
-    broken.3.edges.remove(&1);
-    broken.3.edges.remove(&3);
-    assert!(!queue_groups(vec![base, broken])
+    // Alternate exports still join SCCs through imports, even though only base members
+    // can be answered. Removing their outgoing edge splits the answerable base cycle.
+    base.3.nodes.insert(5, "other".into());
+    base.3.exports.insert(5);
+    base.3.export_ids.insert(("a".into(), "other".into()), 5);
+    base.3.imports.push((2, "a".into(), "alt_a".into()));
+    base.3.edges.insert(5, [2].into());
+    let mut alternate = alternate;
+    alternate.3.imports.push((4, "a".into(), "other".into()));
+    assert!(queue_groups(vec![base.clone(), alternate.clone()])
         .iter()
         .any(|g| g.len() == 2));
+    alternate.3.imports.clear();
+    assert!(queue_groups(vec![base, alternate])
+        .iter()
+        .all(|g| g.len() == 1));
 }

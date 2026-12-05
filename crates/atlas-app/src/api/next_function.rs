@@ -71,16 +71,19 @@ impl App {
                 Err(why) => return Err(why),
             }
         }
-        let mut groups = queue_groups(images);
+        let mut groups = queue_groups(images.clone());
+        let not_answerable = take_not_answerable(&images, &groups, &mut returns);
         attach_returns(&mut groups, returns)?;
-        Ok(next_pending(groups, |id| {
+        let mut next = next_pending(groups, |id| {
             // Ordinary groups use the viewer's platform and firmware. Returned groups are
             // selected whole before completeness is consulted, including complete members.
             if self.submitted_function(&id.function)? != *id {
                 return Err(refused("the queue function is on another image"));
             }
             self.reading_of(&id.function)
-        }))
+        });
+        next.not_answerable = not_answerable;
+        Ok(next)
     }
 }
 
@@ -130,10 +133,10 @@ fn queue_groups(images: Vec<LibraryGraph>) -> Vec<Vec<NextFunctionItem>> {
                     graph.image.clone(),
                 ))
                 .or_default();
-            let functions: Vec<_> = if graph.exports.contains(&address) {
-                owned.remove(&address).unwrap_or_default()
-            } else if graph.graph_only_internals {
+            let functions: Vec<_> = if graph.graph_only {
                 Vec::new()
+            } else if graph.exports.contains(&address) {
+                owned.remove(&address).unwrap_or_default()
             } else {
                 vec![function.clone()]
             };
@@ -226,6 +229,56 @@ fn queue_groups(images: Vec<LibraryGraph>) -> Vec<Vec<NextFunctionItem>> {
         .collect()
 }
 
+/// Keep unanswerable returns visible without scheduling identities that select base-image C.
+fn take_not_answerable(
+    images: &[LibraryGraph],
+    groups: &[Vec<NextFunctionItem>],
+    returns: &mut BTreeMap<ReviewFunctionId, Vec<FunctionReturn>>,
+) -> Vec<atlas_api::NextFunctionUnavailable> {
+    let answerable: std::collections::BTreeSet<_> =
+        groups.iter().flatten().map(|f| &f.id).collect();
+    let mut unavailable = BTreeMap::new();
+    for (library, platform, firmware, graph) in images {
+        if !graph.graph_only {
+            continue;
+        }
+        let functions = graph
+            .export_ids
+            .iter()
+            .filter(|((owner, _), _)| owner == library)
+            .map(|((_, nid), _)| nid.clone())
+            .chain(
+                graph
+                    .nodes
+                    .iter()
+                    .filter(|(at, _)| !graph.exports.contains(at))
+                    .map(|(_, function)| function.clone()),
+            );
+        for function in functions {
+            let id = ReviewFunctionId {
+                platform: platform.clone(),
+                firmware: firmware.clone(),
+                function: FunctionId {
+                    library: library.clone(),
+                    function,
+                },
+            };
+            if answerable.contains(&id) {
+                continue;
+            }
+            if let Some(mut returned) = returns.remove(&id) {
+                returned.sort_by(|a, b| (&a.pr, &a.comment).cmp(&(&b.pr, &b.comment)));
+                unavailable.insert(id.clone(), atlas_api::NextFunctionUnavailable {
+                    id,
+                    returned,
+                    reason: "image identity: this function is measured in an alternate image, but reads, writes, source validation and opening resolve in the library's base image".into(),
+                });
+            }
+        }
+    }
+    unavailable.into_values().collect()
+}
+
 fn attach_returns(
     groups: &mut [Vec<NextFunctionItem>],
     mut returns: BTreeMap<ReviewFunctionId, Vec<FunctionReturn>>,
@@ -258,7 +311,10 @@ fn next_pending(
                 !reading(&f.id).is_ok_and(|r| r.complete())
             })
         {
-            return NextFunction { functions };
+            return NextFunction {
+                functions,
+                ..Default::default()
+            };
         }
     }
     NextFunction::default()

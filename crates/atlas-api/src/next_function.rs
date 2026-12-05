@@ -6,8 +6,11 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NextFunction {
-    /// One recursion group. Empty is the ordinary “nothing left” answer.
+    /// One answerable recursion group. Both lists empty means “nothing left”.
     pub functions: Vec<NextFunctionItem>,
+    /// Returned work whose image identity the app cannot read, write and open consistently.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_answerable: Vec<NextFunctionUnavailable>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,4 +24,11 @@ pub struct NextFunctionItem {
 pub struct FunctionReturn {
     pub pr: String,
     pub comment: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NextFunctionUnavailable {
+    pub id: ReviewFunctionId,
+    pub returned: Vec<FunctionReturn>,
+    pub reason: String,
 }

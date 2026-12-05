@@ -2927,3 +2927,67 @@ fn renaming_a_submitted_callee_clears_the_returned_queue_and_keeps_its_comment_i
     assert_eq!(functions[0].history[0].head, first);
     assert_eq!(functions[0].history[0].mark, returned);
 }
+
+#[test]
+fn returned_alternate_export_keeps_comment_in_real_queue_with_list_removal_control() {
+    use atlas_api::{MarkReview, ReviewMark};
+    use atlas_format::layout::{self, Family};
+    let _l = lock();
+    let name = "review-queue-alternate-export";
+    git(&["branch", name, tiny::PR_NAME]);
+    let (_, mut reviewer) = reviewed(name);
+    let function = reviewer
+        .review_functions(reviewer.revision())
+        .unwrap()
+        .remove(0);
+    let comment = "Explain this alternate-image export";
+    reviewer
+        .mark_review(MarkReview {
+            against: reviewer.revision(),
+            pr: name.into(),
+            function: function.id.clone(),
+            head: function.head,
+            mark: ReviewMark::Returned {
+                comment: comment.into(),
+            },
+        })
+        .unwrap();
+    let path = repo().join(format!("measured/ps4/{}", tiny::TINY));
+    let original = layout::read_library(&path).unwrap();
+    let mut measured = original.clone();
+    // Synthetic alternate measurement of the same compiled fixture: no store mutation.
+    let alternate = "libSceTiny_queue.sprx";
+    measured["other_images"][alternate] = measured["image"].clone();
+    measured["other_images"][alternate]["name"] = serde_json::json!(alternate);
+    measured["functions"][&function.id.function.function]["only_in"] = serde_json::json!(alternate);
+    layout::write(&path, &measured, Family::Library, &|_| "0".repeat(64), None).unwrap();
+    // Reopen without tiny::open_review's working-tree reset, retaining the real review cache.
+    let queue = atlas_app::api::App::open(
+        tiny::inputs(&support::settings()),
+        Some(PathBuf::from(tiny::STORE)),
+        tiny::TINY,
+        tiny::REVIEW_ROOT,
+    )
+    .unwrap();
+    let next = queue
+        .next_function(queue.revision(), &[tiny::TINY.into()])
+        .unwrap();
+    assert!(next.functions.iter().all(|f| f.id != function.id));
+    let returned = |next: &atlas_api::NextFunction| {
+        next.not_answerable.iter().any(|f| {
+            f.id == function.id
+                && f.reason.contains("image identity")
+                && f.returned
+                    .iter()
+                    .any(|r| r.pr == name && r.comment == comment)
+        })
+    };
+    assert!(returned(&next), "{next:?}");
+    let mut broken = next;
+    broken.not_answerable.clear();
+    assert!(
+        !returned(&broken),
+        "control: dropping the list silently loses the return"
+    );
+    layout::write(&path, &original, Family::Library, &|_| "0".repeat(64), None).unwrap();
+}

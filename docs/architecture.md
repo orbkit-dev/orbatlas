@@ -585,10 +585,13 @@ image and every image its measured functions live in, resolving `only_in` throug
 record-image rule as header evidence. An export present in several binaries is queued only from
 its recorded image. Foreign exports remain graph vertices for ordering but never become functions
 of the requested library; requested libraries of one image share address vertices.
-Internal starts in alternate images remain graph-only vertices: `fn_<address>` can reopen only
-in the library's base image. They retain edges and recursion membership but are never answered
-or checked for completeness, and cannot block exhaustion. Export C and reading queries resolve
-`only_in` through the same measured-image path as the queue, preserving the image measured.
+Alternate-image exports and internal starts remain graph-only vertices: reading, writing,
+source validation and opening a function all resolve in the library's base image. They retain
+edges and recursion membership but are never answered or checked for completeness, and cannot
+block exhaustion. Only base-image exports and internals have answerable identities. Returned
+graph-only functions appear in `NextFunction::not_answerable` with their full recorded identity,
+pull requests, owner comments and the image-identity reason, even when no answerable work remains.
+An image-aware function identity across the app needs a separate owner decision.
 
 Strongly connected components stay together. Internal components come first, sink levels before
 callers; components containing exports come last with the same ordering. Within a level, the lowest

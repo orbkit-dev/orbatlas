@@ -30,14 +30,14 @@ impl App {
             return Err(refused("this image is read only"));
         }
         self.on_shown(&function.library, &function.function, |wb, shown| {
-            let measured = wb.code_image(shown).map_err(unread)?;
+            let measured = wb.session.shown_measured().map_err(unread)?;
             let a = wb
                 .session
-                .annotations_for(&measured)
+                .annotations_for(measured)
                 .transpose()
                 .map_err(unread)?
                 .unwrap_or_default();
-            let f = wb.session.annotations_file(&measured);
+            let f = wb.session.shown_file();
             let mut items = BTreeMap::<String, ReadingItem>::new();
             let mut put = |key: String, label: String, needs: Vec<Need>| {
                 let left_open = f
@@ -196,14 +196,14 @@ impl App {
                                 .strip_prefix("fn_")
                                 .and_then(|n| u64::from_str_radix(n, 16).ok())
                             {
-                                put_function(&mut put, &a, f, address);
+                                put_function(&mut put, &a, wb, address);
                             }
                         }
                     }
                 }
             }
             if matches!(shown, Shown::Unexported { .. }) {
-                put_function(&mut put, &a, f, c.address);
+                put_function(&mut put, &a, wb, c.address);
             }
             Ok(Reading {
                 function: function.clone(),
@@ -218,12 +218,14 @@ impl App {
 fn put_function(
     put: &mut impl FnMut(String, String, Vec<Need>),
     a: &Annotations,
-    file: Option<&crate::annotations::File>,
+    wb: &Workbench,
     address: u64,
 ) {
     let mut needs = Vec::new();
     let name = a.labels.get(&address);
-    let backed = file
+    let backed = wb
+        .session
+        .shown_file()
         .and_then(|f| {
             f.list("functions").iter().find(|e| {
                 e["address"]
@@ -240,8 +242,9 @@ fn put_function(
     if !a.prototypes.contains_key(&address) || !backed.contains("prototype") {
         needs.push(Need::Prototype);
     }
-    if file
-        .and_then(|f| f.description(address))
+    if wb
+        .session
+        .description(address)
         .is_none_or(|(s, sources)| s.trim().is_empty() || sources.is_empty())
         || !backed.contains("doc")
     {

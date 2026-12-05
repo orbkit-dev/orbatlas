@@ -338,3 +338,38 @@ fn an_empty_queue_says_nothing_left_with_nonempty_control() {
     assert!(!next.functions.is_empty());
     assert_ne!(next_text(next), "nothing left");
 }
+
+#[test]
+fn unanswerable_returns_keep_comments_in_mcp_even_when_queue_is_empty_with_list_control() {
+    let fake = Fake::tiny();
+    let next = fake
+        .next_function(fake.revision(), &["libSceTiny".into()])
+        .unwrap();
+    let mut recording: atlas_fake::Recording = serde_json::from_str(atlas_fake::TINY).unwrap();
+    let mut unavailable = atlas_api::NextFunction::default();
+    unavailable
+        .not_answerable
+        .push(atlas_api::NextFunctionUnavailable {
+            id: next.functions[0].id.clone(),
+            returned: vec![atlas_api::FunctionReturn {
+                pr: "synthetic-pull".into(),
+                comment: "Explain this alternate function".into(),
+            }],
+            reason: "image identity: opening and edits resolve in the base image".into(),
+        });
+    recording.next_functions = vec![(vec!["libSceTiny".into()], Ok(unavailable.clone()))];
+    let fake = Fake::new(recording);
+    let result = collect(
+        &mut initialized(&fake),
+        "next_function",
+        json!({"library":"libSceTiny"}),
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(&result).unwrap(),
+        json!(unavailable)
+    );
+    // Control: omitting the list would turn the return into silent exhaustion.
+    unavailable.not_answerable.clear();
+    assert_eq!(next_text(unavailable), "nothing left");
+    assert_ne!(result, "nothing left");
+}
