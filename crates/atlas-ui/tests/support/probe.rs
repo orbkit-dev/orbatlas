@@ -118,6 +118,7 @@ impl Atlas for Probe {
     }
 
     via! {
+        next_function(at: Revision, libraries: &[String]) -> Result<atlas_api::NextFunction, Refusal>;
         functions() -> Vec<(FunctionId, String)>;
         function_c(at: Revision, f: &FunctionId) -> Result<FunctionC, Refusal>;
         call_card(at: Revision, c: &CallAt) -> Result<CallCard, Refusal>;

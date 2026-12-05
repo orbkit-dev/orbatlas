@@ -21,6 +21,7 @@ pub struct Questions {
     pub forms: Vec<LocalId>,
     pub steps: Vec<FunctionId>,
     pub readings: Vec<FunctionId>,
+    pub next_functions: Vec<Vec<String>>,
     pub pages: Vec<PageId>,
     pub versions: Vec<String>,
     pub commands: Vec<Edit>,
@@ -135,6 +136,7 @@ impl Questions {
             menus: keys(&r.menus),
             forms: r.forms.iter().map(|f| f.local.clone()).collect(),
             steps: r.steps.iter().map(|s| s.function.clone()).collect(),
+            next_functions: keys(&r.next_functions),
             readings: r.readings.iter().map(|s| s.function.clone()).collect(),
             pages: r.pages.iter().map(|p| p.page.clone()).collect(),
             versions: r.versions.iter().map(|v| v.library.clone()).collect(),
@@ -669,6 +671,9 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
         if let Ok(f) = a.customize_form(at, k) {
             r.forms.push(f);
         }
+    }
+    for k in &q.next_functions {
+        r.next_functions.push((k.clone(), a.next_function(at, k)));
     }
     for k in &q.readings {
         if let Ok(reading) = a.reading(at, k) {

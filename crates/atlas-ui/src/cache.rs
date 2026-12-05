@@ -831,6 +831,17 @@ impl Atlas for Cached {
         })
     }
 
+    fn next_function(
+        &self,
+        at: Revision,
+        libraries: &[String],
+    ) -> Result<atlas_api::NextFunction, Refusal> {
+        let libs = libraries.to_vec();
+        self.ask(key!("next_function", libraries), at, move |a| {
+            a.next_function(at, &libs)
+        })
+    }
+
     fn reading(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Reading, Refusal> {
         let f = function.clone();
         self.ask(key!("reading", function), at, move |a| a.reading(at, &f))

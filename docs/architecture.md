@@ -567,3 +567,21 @@ Review opens its primary sides on a platform measured on both sides (PS4 where p
 PS5), independently of the viewer's selection. Each owned function detail opens its exact
 platform and firmware; the function rows and material name that image. A PS5-only project needs
 no PS4 measurement to review its batch.
+
+## Describe queue (ATL-107.3)
+
+`Atlas::next_function` asks atlas-app for the next group in one library or a set of libraries.
+MCP exposes the same query as `next_function`, with either `library` or `libraries`; the describe
+harness uses that API too. The source App reads `review::returned` first, preserving each return's
+pull request, full platform/firmware function identity and owner comment, even for complete readings.
+Ordinary work uses the image call-site scanner already used by xrefs and the code view's direct
+caller counts. Direct calls and tail calls join internal starts and exports; resolved imports in
+the requested images join the same graph. Unresolved calls add no guessed dependency.
+
+Strongly connected components stay together. Internal components come first, sink levels before
+callers; components containing exports come last with the same ordering. Within a level, the lowest
+address wins, with the full image identity breaking ties. A mixed internal/export cycle remains one
+export component. `Atlas::reading` skips complete functions; missing C cannot prove completeness.
+An empty answer is ordinary exhaustion (MCP says `nothing left`), while an unknown library refuses.
+The query changes no choices or ready flags. Fake queue answers are recorded by `cargo xtask record`
+and invalidated after edits, so a fake never implements its own scheduler or shows stale work.

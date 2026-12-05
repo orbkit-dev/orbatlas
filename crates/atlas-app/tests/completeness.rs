@@ -580,3 +580,75 @@ fn null_is_a_constant_but_storage_less_unnamed_variables_still_need_names() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn next_function_uses_tinys_internal_leaves_and_keeps_identity_after_a_name_choice() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let scope = vec![tiny::TINY.into()];
+    let first = app.next_function(app.revision(), &scope).unwrap();
+    assert!(!first.functions.is_empty());
+    let caller = app
+        .next_function(app.revision(), &[tiny::TINY_CALLER.into()])
+        .unwrap();
+    assert!(caller
+        .functions
+        .iter()
+        .all(|f| f.id.function.library == tiny::TINY_CALLER));
+    let set = vec![tiny::TINY_CALLER.into(), tiny::TINY.into()];
+    assert_eq!(app.next_function(app.revision(), &set).unwrap(), caller);
+    assert_eq!(
+        app.next_function(
+            app.revision(),
+            &[tiny::TINY.into(), tiny::TINY_CALLER.into()]
+        )
+        .unwrap(),
+        caller
+    );
+    let function = &first.functions[0].id.function;
+    assert!(
+        function.function.starts_with("fn_"),
+        "internal work precedes exports: {first:?}"
+    );
+    let c = app.function_c(app.revision(), function).unwrap();
+    assert!(
+        c.lines.iter().flat_map(|l| &l.calls).all(|call| call
+            .target
+            .as_ref()
+            .is_none_or(|t| t.library != tiny::TINY || !t.function.starts_with("fn_"))),
+        "the first internal function is a leaf"
+    );
+    let listing = app.listing(app.revision(), function).unwrap();
+    let label = Edit::Label {
+        function: function.clone(),
+        address: c.address,
+        name: "synthetic_leaf".into(),
+        prototype: None,
+        description: None,
+        source: source(&listing, true),
+    };
+    run(&mut app, label);
+    assert_eq!(
+        app.next_function(app.revision(), &scope).unwrap(),
+        first,
+        "a chosen label never replaces an address identity"
+    );
+    // Control: the image's reading gate still has the missing prototype and description.
+    let read = reading(&app, function);
+    assert!(!read.complete());
+    assert!(read
+        .items
+        .iter()
+        .any(|i| i.needs.contains(&Need::Prototype)));
+    assert!(app
+        .next_function(app.revision(), &["absent".into()])
+        .is_err());
+    assert!(app.next_function(app.revision(), &[]).is_err());
+    let stale = app.revision();
+    run(&mut app, Edit::Undo);
+    assert!(matches!(
+        app.next_function(stale, &scope),
+        Err(atlas_api::Refusal::Stale { .. })
+    ));
+    std::fs::remove_dir_all(dir).unwrap();
+}

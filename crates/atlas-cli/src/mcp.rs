@@ -100,7 +100,7 @@ impl<'a> Server<'a> {
             return Ok(
                 json!({"protocolVersion":version, "capabilities":{"tools":{}},
                 "serverInfo":{"name":"orbatlas","version":env!("CARGO_PKG_VERSION")},
-                "instructions":"Use only with a local model. Firmware code must stay local. Interpretations are guesses, not measurements; naming remains the owner's choice."}),
+                "instructions":"Interpretations are guesses, not measurements; naming remains the owner's choice."}),
             );
         }
         if !self.ready {
@@ -112,7 +112,7 @@ impl<'a> Server<'a> {
         match method {
             "tools/list" => {
                 if p.get("cursor").is_some() {
-                    return Err(invalid("No cursor: all six tools are returned together"));
+                    return Err(invalid("No cursor: all tools are returned together"));
                 }
                 Ok(json!({"tools":tools()}))
             }
@@ -141,11 +141,37 @@ impl<'a> Server<'a> {
             }
             if schema["type"] == "string" {
                 string(args, key)?;
+            } else if schema["type"] == "array" {
+                if value.as_array().is_none_or(|a| {
+                    a.is_empty() || a.iter().any(|v| v.as_str().is_none_or(|s| s.is_empty()))
+                }) {
+                    return Err(invalid(format!(
+                        "{key} needs a nonempty array of nonempty library strings"
+                    )));
+                }
             } else if value.as_u64().is_none() {
                 return Err(invalid(format!("{key} needs a positive integer")));
             }
         }
-        let library = string(args, "library")?;
+        let libraries = if name == "next_function" {
+            match (args.get("library"), args.get("libraries")) {
+                (Some(_), None) => vec![string(args, "library")?.to_string()],
+                (None, Some(v)) => v
+                    .as_array()
+                    .expect("validated array")
+                    .iter()
+                    .map(|s| s.as_str().expect("validated string").to_string())
+                    .collect(),
+                _ => return Err(invalid("give exactly one of library or libraries")),
+            }
+        } else {
+            Vec::new()
+        };
+        let library = if name == "next_function" {
+            ""
+        } else {
+            string(args, "library")?
+        };
         let start = number(args, "start_line", 1)?;
         let end = number(args, "end_line", start.saturating_add(PAGE - 1))?;
         if end < start || end - start >= PAGE {
@@ -161,6 +187,11 @@ impl<'a> Server<'a> {
         // Validate identities before calling the backend. Backend refusals are tool errors;
         // malformed arguments and unknown tools are JSON-RPC errors.
         let text: Result<String, String> = match name {
+            "next_function" => self
+                .atlas
+                .next_function(at, &libraries)
+                .map(next_text)
+                .map_err(|e| e.to_string()),
             "list_functions" => {
                 let mut q = ListQuery::of(library);
                 q.search = args["query"].as_str().unwrap_or_default().into();
@@ -254,6 +285,14 @@ impl<'a> Server<'a> {
     }
 }
 
+fn next_text(next: atlas_api::NextFunction) -> String {
+    if next.functions.is_empty() {
+        "nothing left".into()
+    } else {
+        pretty(json!(next))
+    }
+}
+
 fn pretty(v: Value) -> String {
     serde_json::to_string_pretty(&v).expect("JSON value serializes")
 }
@@ -270,7 +309,7 @@ fn number(args: &Value, name: &str, default: usize) -> Result<usize, (i32, Strin
 }
 
 fn tools() -> Vec<Value> {
-    [
+    let mut list: Vec<Value> = [
         ("list_functions", "Atlas function list, filtered by library and optional query. Returns API JSON.", vec!["library"], vec!["query"]),
         ("function_c", "Decompiled C tokens, unchanged, cached for this session. function is a NID or fn_<address> from the API.", vec!["library", "function"], vec![]),
         ("function_asm", "Assembly tokens with their instruction addresses. function is a NID or fn_<address>.", vec!["library", "function"], vec![]),
@@ -284,7 +323,16 @@ fn tools() -> Vec<Value> {
         properties.insert("end_line".into(), json!({"type":"integer","minimum":1,"description":"Last line, inclusive; default start_line + 199. At most 200 lines per call."}));
         json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},
             "annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}})
-    }).collect()
+    }).collect();
+    list.push(json!({"name":"next_function",
+        "description":"Next returned function with owner comment and pull request, then bottom-up internal recursion groups, exports last. Give one library or a set of libraries. Identities include platform and firmware. Empty queue says nothing left.",
+        "inputSchema":{"type":"object","properties":{
+            "library":{"type":"string","minLength":1},
+            "libraries":{"type":"array","minItems":1,"items":{"type":"string","minLength":1}},
+            "start_line":{"type":"integer","minimum":1},"end_line":{"type":"integer","minimum":1}},
+            "oneOf":[{"required":["library"]},{"required":["libraries"]}],"additionalProperties":false},
+        "annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}}));
+    list
 }
 
 /// Serve until EOF, flushing every reply so an interactive client never waits for buffering.

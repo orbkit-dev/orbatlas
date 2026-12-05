@@ -6,6 +6,9 @@
 //! The index is atlas-measure's `xrefs`, built on first use and cached outside the repository. ⚠ Nothing
 //! here is written anywhere: a caller's code, like the function's own, is shown and dropped.
 
+mod function_graph;
+pub(crate) use function_graph::FunctionGraph;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;

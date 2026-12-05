@@ -246,6 +246,14 @@ impl Atlas for Closed {
         none()
     }
 
+    fn next_function(
+        &self,
+        _at: Revision,
+        _libraries: &[String],
+    ) -> Result<atlas_api::NextFunction, Refusal> {
+        none()
+    }
+
     fn reading(
         &self,
         at: atlas_api::Revision,

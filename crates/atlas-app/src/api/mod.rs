@@ -10,6 +10,7 @@ pub mod constants;
 mod demangle;
 pub mod function;
 mod header;
+mod next_function;
 use crate::commands::jobs;
 pub mod layouts;
 pub mod project;

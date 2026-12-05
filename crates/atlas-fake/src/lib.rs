@@ -284,6 +284,8 @@ pub struct Recording {
     pub menus: Vec<(TokenAt, Result<TokenMenu, Refusal>)>,
     pub forms: Vec<CustomizeForm>,
     pub steps: Vec<Steps>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub next_functions: Vec<(Vec<String>, Result<atlas_api::NextFunction, Refusal>)>,
     #[serde(default)]
     pub readings: Vec<atlas_api::Reading>,
     /// Preconditions for the post-edit readings, captured after each edit's setup.
@@ -912,6 +914,8 @@ impl Fake {
     /// An applied edit's effect on the in-memory copy. The C is changed as far as a name and a
     /// declared type go; it is not decompiled again, which atlas-app does.
     fn apply(&mut self, edit: &Edit) {
+        // Queue snapshots belong to the recorded choices. No second scheduler lives in the fake.
+        self.recording.next_functions.clear();
         // A reason changes no choices. Applying its independently recorded snapshot here
         // would undo choices made by earlier commands.
         if !matches!(edit, Edit::ReadingOpen { .. } | Edit::Batch { .. }) {
@@ -1555,6 +1559,23 @@ impl Atlas for Fake {
             .find(|f| f.local == *local)
             .cloned()
             .ok_or_else(|| not_recorded(format!("the form of {}", local.storage.words())))
+    }
+
+    fn next_function(
+        &self,
+        at: Revision,
+        libraries: &[String],
+    ) -> Result<atlas_api::NextFunction, Refusal> {
+        self.at(at)?;
+        let mut scope = libraries.to_vec();
+        scope.sort();
+        scope.dedup();
+        self.recording
+            .next_functions
+            .iter()
+            .find(|(q, _)| q == &scope)
+            .map(|(_, a)| a.clone())
+            .unwrap_or_else(|| Err(not_recorded("next_function".into())))
     }
 
     fn reading(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Reading, Refusal> {

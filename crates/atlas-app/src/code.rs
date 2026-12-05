@@ -65,6 +65,7 @@ struct Opened {
     /// image counts its unexported starts' ([`Image::unexported`]); none where the image lists no
     /// function.
     exported_callers: BTreeMap<u64, usize>,
+    graph: Result<crate::xrefs::FunctionGraph, String>,
     /// ATL-103: `[start, end)` of every function `.eh_frame` lists, sorted, an export's as an
     /// unexported one's; none where the image lists none.
     functions: Vec<(u64, u64)>,
@@ -83,7 +84,15 @@ fn open_from(
     let elf = atlas_image::sce::unwrap_self(raw).map_err(at)?;
     let image = Image::read(elf.clone()).map_err(at)?;
     let objects = atlas_decomp::objects::exported(&elf, &image);
-    let exported_callers = exported_callers(&elf, &image);
+    let graph = crate::xrefs::FunctionGraph::read(&elf, &image);
+    let exported_callers = if image.unexported_starts().next().is_some() {
+        graph
+            .as_ref()
+            .map(|g| g.direct_callers.clone())
+            .unwrap_or_default()
+    } else {
+        BTreeMap::new()
+    };
     let functions = atlas_image::callsites::Image::parse(&elf)
         .map(|parsed| parsed.functions())
         .unwrap_or_default();
@@ -93,32 +102,9 @@ fn open_from(
         image,
         objects,
         exported_callers,
+        graph,
         functions,
     })
-}
-
-/// ATL-59.11: how many direct calls and jumps of `elf`'s code (decoded linearly, ps4-abi ABI-65)
-/// reach each export of `image`, as [`Image::read`] counts its unexported starts'; none where the
-/// image lists no function, whose sites the scan cannot place.
-fn exported_callers(elf: &[u8], image: &Image) -> BTreeMap<u64, usize> {
-    use atlas_image::callsites::Class;
-    let Ok(parsed) = atlas_image::callsites::Image::parse(elf) else {
-        return BTreeMap::new();
-    };
-    if image.unexported_starts().next().is_none() {
-        return BTreeMap::new();
-    }
-    let own: BTreeSet<u64> = image.exports().keys().copied().collect();
-    let mut out: BTreeMap<u64, usize> = own.iter().map(|a| (*a, 0)).collect();
-    let (_, direct) = parsed.sites_and_direct(&BTreeSet::new(), &own);
-    for d in direct {
-        if matches!(d.class, Class::Call | Class::Tail) {
-            if let Some(n) = out.get_mut(&d.target) {
-                *n += 1;
-            }
-        }
-    }
-    out
 }
 
 /// (platform, library, firmware) of an unmeasured image.
@@ -515,6 +501,15 @@ impl Code {
     ) -> Result<Vec<Line>, String> {
         self.with_image_of(session, measured, Vec::new(), |image, naming| {
             listing::list_range(image, start, end, naming)
+        })
+    }
+
+    pub(crate) fn function_graph(
+        &self,
+        session: &Session,
+    ) -> Result<crate::xrefs::FunctionGraph, String> {
+        self.with_opened_of(session, session.shown_measured()?, Vec::new(), |o, _| {
+            o.graph.clone()
         })
     }
 

@@ -186,7 +186,7 @@ fn stdio_round_trip_negotiates_and_recovers_from_protocol_errors() {
     assert_eq!(replies[1]["id"], "early");
     assert_eq!(replies[1]["error"]["code"], -32000);
     assert_eq!(replies[2]["result"]["protocolVersion"], VERSION);
-    assert_eq!(replies[3]["result"]["tools"].as_array().unwrap().len(), 6);
+    assert_eq!(replies[3]["result"]["tools"].as_array().unwrap().len(), 7);
     assert_eq!(replies[4]["error"]["code"], -32601);
     assert_eq!(replies[5]["error"]["code"], -32602);
     assert_eq!(replies[6]["result"], json!({}));
@@ -267,4 +267,74 @@ fn ranges_are_exact_and_c_is_reused_only_for_the_same_identity_and_revision() {
         .unwrap();
     assert_eq!(payload(&r), "");
     assert!(r["_meta"]["next_line"].is_null());
+}
+
+#[test]
+fn next_function_reads_the_recorded_queue_for_a_library_or_set_with_removal_control() {
+    let fake = Fake::tiny();
+    let at = fake.revision();
+    let mut server = initialized(&fake);
+    for (libraries, args) in [
+        (
+            vec!["libSceTiny".to_string()],
+            json!({"library":"libSceTiny"}),
+        ),
+        (
+            vec!["libSceTiny".to_string(), "libSceTinyCaller".to_string()],
+            json!({"libraries":["libSceTiny", "libSceTinyCaller"]}),
+        ),
+    ] {
+        let next = fake.next_function(at, &libraries).unwrap();
+        assert!(!next.functions.is_empty());
+        assert_eq!(
+            serde_json::from_str::<Value>(&collect(&mut server, "next_function", args)).unwrap(),
+            json!(next)
+        );
+        for f in next.functions {
+            assert!(!f.id.platform.is_empty());
+            assert!(!f.id.firmware.is_empty());
+        }
+    }
+    assert_eq!(
+        server
+            .call(&json!({"name":"next_function","arguments":{"library":"absent"}}))
+            .unwrap()["isError"],
+        true
+    );
+    for args in [
+        json!({}),
+        json!({"libraries":[]}),
+        json!({"libraries":[""]}),
+        json!({"libraries":[3]}),
+        json!({"library":"libSceTiny","libraries":["libSceTiny"]}),
+    ] {
+        assert!(server
+            .call(&json!({"name":"next_function","arguments":args}))
+            .is_err());
+    }
+    // Remove the recorded app answer: the CLI must refuse, never invent a second ordering.
+    let mut recording: atlas_fake::Recording = serde_json::from_str(atlas_fake::TINY).unwrap();
+    recording.next_functions.clear();
+    let missing = Fake::new(recording);
+    assert_eq!(
+        initialized(&missing)
+            .call(&json!({"name":"next_function","arguments":{"library":"libSceTiny"}}))
+            .unwrap()["isError"],
+        true
+    );
+    assert_eq!(fake.revision(), at);
+}
+
+#[test]
+fn an_empty_queue_says_nothing_left_with_nonempty_control() {
+    assert_eq!(
+        next_text(atlas_api::NextFunction::default()),
+        "nothing left"
+    );
+    let fake = Fake::tiny();
+    let next = fake
+        .next_function(fake.revision(), &["libSceTiny".into()])
+        .unwrap();
+    assert!(!next.functions.is_empty());
+    assert_ne!(next_text(next), "nothing left");
 }

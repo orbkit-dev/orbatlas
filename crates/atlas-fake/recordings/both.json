@@ -21003,6 +21003,87 @@
       "current": 0
     }
   ],
+  "next_functions": [
+    [
+      [
+        "libSceTiny"
+      ],
+      {
+        "Ok": {
+          "functions": [
+            {
+              "id": {
+                "platform": "ps4",
+                "firmware": "11.00",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fn_5f0"
+                }
+              },
+              "returned": []
+            }
+          ]
+        }
+      }
+    ],
+    [
+      [
+        "libSceTinyCaller"
+      ],
+      {
+        "Ok": {
+          "functions": [
+            {
+              "id": {
+                "platform": "ps4",
+                "firmware": "11.00",
+                "function": {
+                  "library": "libSceTinyCaller",
+                  "function": "fn_20"
+                }
+              },
+              "returned": []
+            }
+          ]
+        }
+      }
+    ],
+    [
+      [
+        "libSceTiny",
+        "libSceTinyCaller"
+      ],
+      {
+        "Ok": {
+          "functions": [
+            {
+              "id": {
+                "platform": "ps4",
+                "firmware": "11.00",
+                "function": {
+                  "library": "libSceTinyCaller",
+                  "function": "fn_20"
+                }
+              },
+              "returned": []
+            }
+          ]
+        }
+      }
+    ],
+    [
+      [
+        "absent"
+      ],
+      {
+        "Err": {
+          "not_found": {
+            "why": "absent: measured/ps4/absent/core.json: No such file or directory (os error 2)"
+          }
+        }
+      }
+    ]
+  ],
   "readings": [
     {
       "function": {
@@ -35673,13 +35754,21 @@
                   "at": "site",
                   "module": "libSceTinyCaller.sprx",
                   "function": "fn_0",
-                  "address": 4
+                  "address": 4,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_0"
+                  }
                 },
                 {
                   "at": "site",
                   "module": "libSceTinyCaller.sprx",
                   "function": "fn_30",
-                  "address": 69
+                  "address": 69,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_30"
+                  }
                 },
                 {
                   "at": "site",
@@ -35844,13 +35933,21 @@
                   "at": "site",
                   "module": "libSceTinyCaller.sprx",
                   "function": "fn_0",
-                  "address": 4
+                  "address": 4,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_0"
+                  }
                 },
                 {
                   "at": "site",
                   "module": "libSceTinyCaller.sprx",
                   "function": "fn_30",
-                  "address": 69
+                  "address": 69,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_30"
+                  }
                 },
                 {
                   "at": "site",
@@ -35996,13 +36093,21 @@
                   "at": "site",
                   "module": "libSceTinyCaller.sprx",
                   "function": "fn_0",
-                  "address": 4
+                  "address": 4,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_0"
+                  }
                 },
                 {
                   "at": "site",
                   "module": "libSceTinyCaller.sprx",
                   "function": "fn_30",
-                  "address": 69
+                  "address": 69,
+                  "opens": {
+                    "library": "libSceTinyCaller",
+                    "function": "fn_30"
+                  }
                 },
                 {
                   "at": "site",
@@ -159469,6 +159574,67 @@
             "percent": 31,
             "current": 0
           }
+        ],
+        "next_functions": [
+          [
+            [
+              "libSceTiny"
+            ],
+            {
+              "Ok": {
+                "functions": [
+                  {
+                    "id": {
+                      "platform": "ps5",
+                      "firmware": "7.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "fn_0"
+                      }
+                    },
+                    "returned": []
+                  }
+                ]
+              }
+            }
+          ],
+          [
+            [
+              "libSceTinyCaller"
+            ],
+            {
+              "Err": {
+                "not_found": {
+                  "why": "libSceTinyCaller: measured/ps5/libSceTinyCaller/core.json: No such file or directory (os error 2)"
+                }
+              }
+            }
+          ],
+          [
+            [
+              "libSceTiny",
+              "libSceTinyCaller"
+            ],
+            {
+              "Err": {
+                "not_found": {
+                  "why": "libSceTinyCaller: measured/ps5/libSceTinyCaller/core.json: No such file or directory (os error 2)"
+                }
+              }
+            }
+          ],
+          [
+            [
+              "absent"
+            ],
+            {
+              "Err": {
+                "not_found": {
+                  "why": "absent: measured/ps5/absent/core.json: No such file or directory (os error 2)"
+                }
+              }
+            }
+          ]
         ],
         "readings": [
           {

@@ -72,6 +72,15 @@ impl Atlas for App {
         Ok(form)
     }
 
+    fn next_function(
+        &self,
+        at: Revision,
+        libraries: &[String],
+    ) -> Result<atlas_api::NextFunction, Refusal> {
+        self.at(at)?;
+        self.next_function_of(libraries)
+    }
+
     fn reading(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Reading, Refusal> {
         self.at(at)?;
         self.reading_of(function)

@@ -39,6 +39,8 @@ mod platform;
 pub use platform::*;
 mod sites;
 pub use sites::*;
+mod next_function;
+pub use next_function::*;
 mod reading;
 pub use reading::*;
 mod same;
@@ -1418,6 +1420,9 @@ pub trait Atlas: Send {
     fn steps(&self, at: Revision, function: &FunctionId) -> Result<Steps, Refusal>;
     /// The reading gate for people and models. Failure to read C is a refusal, never completeness.
     fn reading(&self, at: Revision, function: &FunctionId) -> Result<Reading, Refusal>;
+    /// Next returned function or bottom-up recursion group in these libraries. Empty means
+    /// nothing left. Each identity retains its platform and firmware; names never identify it.
+    fn next_function(&self, at: Revision, libraries: &[String]) -> Result<NextFunction, Refusal>;
 
     fn manual(&self, at: Revision, page: &PageId) -> Result<ManualPage, Refusal>;
     fn versions(&self, at: Revision, library: &str) -> Result<Versions, Refusal>;

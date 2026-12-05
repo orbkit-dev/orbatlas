@@ -1051,6 +1051,12 @@ pub fn found(
         progress: true,
         ..Questions::default()
     };
+    q.next_functions = vec![
+        vec![tiny::TINY.into()],
+        vec![tiny::TINY_CALLER.into()],
+        vec![tiny::TINY.into(), tiny::TINY_CALLER.into()],
+        vec!["absent".into()],
+    ];
     q.versions = plan.versions.clone();
     q.lists = plan.lists.clone();
     let mut functions = plan.whole.clone();

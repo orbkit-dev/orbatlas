@@ -65,6 +65,7 @@ and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
 
 | Tool | Arguments beyond `library` | Atlas query / result |
 | --- | --- | --- |
+| `next_function` | alternatively `libraries` instead of `library` | `next_function`: returned function with PR/comment, or the next recursion group; `nothing left` on exhaustion |
 | `list_functions` | optional `query` | `function_list`: grouped functions, names, NIDs, progress and evidence |
 | `function_c` | `function` | `function_c`: C lines made by concatenating their unchanged tokens |
 | `function_asm` | `function` | `listing`: unchanged line tokens, including their instruction addresses |
@@ -74,9 +75,17 @@ and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
 
 `function` is the identity returned by the API: an export's NID or `fn_<address>`, rather than its
 display name. `address` is a string, either decimal or `0x` hexadecimal, preserving all 64 bits.
-The four non-code tools return pretty-printed API JSON, without inventing facts. The API's limits,
+The non-code tools return pretty-printed API JSON, without inventing facts. The API's limits,
 unknowns and refusals remain visible; `types` lists API layouts, and `globals` lists measured ranges,
 rather than claiming a complete C type system or a complete inventory of variables.
+
+`next_function` takes either `{"library":"libSceTiny"}` or
+`{"libraries":["libSceTiny","libSceTinyCaller"]}`. It first answers a function returned by the
+owner, with its unchanged comment and pull request. Then it answers incomplete functions bottom-up:
+internal leaves before callers, recursive components together, exports last. Ties use addresses;
+identities carry platform and firmware. Complete readings are skipped unless returned. Unknown
+libraries refuse. The describe harness calls this query between conversations; asking it repeatedly
+without settling the current function returns the same work.
 
 Every tool accepts `start_line` and `end_line`: 1-based, inclusive, at most 200 lines. Defaults are
 1 and `start_line + 199`. The text begins `Lines <start>-<end> of <total>`. MCP `_meta` also carries

@@ -1984,6 +1984,13 @@ fn function_marks_reopen_and_returned_exposes_the_comment_on_one_path() {
     let functions = app.review_functions(app.revision()).unwrap();
     assert_eq!(functions.len(), 1);
     assert_eq!(functions[0].mark, ReviewMark::Unread);
+    let scope = vec![tiny::TINY.to_string()];
+    assert!(app
+        .reading(app.revision(), &functions[0].id.function)
+        .unwrap()
+        .complete());
+    let ordinary = app.next_function(app.revision(), &scope).unwrap();
+    assert!(!ordinary.functions.iter().any(|f| f.id == functions[0].id));
     let mut request = MarkReview {
         against: app.revision(),
         pr: name.into(),
@@ -2020,6 +2027,19 @@ fn function_marks_reopen_and_returned_exposes_the_comment_on_one_path() {
             "Explain why this parameter is a path".into()
         )]
     );
+    let next = app.next_function(app.revision(), &scope).unwrap();
+    assert_eq!(next.functions.len(), 1);
+    assert_eq!(next.functions[0].id, functions[0].id);
+    assert_eq!(
+        next.functions[0].returned,
+        vec![atlas_api::FunctionReturn {
+            pr: name.into(),
+            comment: "Explain why this parameter is a path".into(),
+        }]
+    );
+    assert!(app
+        .next_function(app.revision(), &[tiny::TINY.into(), "absent".into()])
+        .is_err());
     // Controls: a comment is required; a head the reviewer did not read cannot be approved.
     request.against = app.revision();
     request.mark = ReviewMark::Returned {
@@ -2033,6 +2053,8 @@ fn function_marks_reopen_and_returned_exposes_the_comment_on_one_path() {
     request.mark = ReviewMark::Unread;
     app.mark_review(request).unwrap();
     assert!(atlas_app::review::returned(&app).unwrap().is_empty());
+    // Removing the actual review decision restores bottom-up work and skips this complete export.
+    assert_eq!(app.next_function(app.revision(), &scope).unwrap(), ordinary);
 
     // A deleted reference with an outstanding return cannot block a different live return.
     let other = "review-marks-live";
