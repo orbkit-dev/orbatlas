@@ -607,3 +607,28 @@ and invalidated after edits, so a fake never implements its own scheduler or sho
 `function_steps` projects `Atlas::steps` and `Atlas::reading` at one revision using that shared
 vocabulary, with the GUI's default selection and no personal skips or jumps. Internal functions
 have only reading items, since they have no public names/ steps. Unknown functions refuse.
+
+## Function submission gate (ATL-107.4, slice 1)
+
+`Atlas::submit_function` takes a revision, one base-image `FunctionId`, the model's id and one
+nonempty `Edit::Batch`. atlas-app trials the ordinary edit requests, checks the resulting form
+steps and `Atlas::reading`, then restores the trial, including its decompiler and progress caches.
+Acceptance uses `Atlas::command` with the original batch: one revision and one Undo. The gate
+saves and commits nothing. MCP permissions, interactive saving and tool registration are a later
+slice; the describe coordinator owns commits.
+
+Refusals distinguish request failures (including stale revisions and alternate-image identity)
+from a list of items. Each item retains a step kind and position, reading key, choice key or
+nested edit path, the GUI's shared words, and its reason. Refused sources retain their source too.
+Every explicit model source must name the submitted model; the existing workbench evidence check
+holds it to its image, instruction start, function/callee scope and quotation. A model cannot
+change ready through direct, nested or copied entries.
+
+Open form steps and unsourced choices block; steps waiting for a measurement or console run do
+not. `Edit::ReadingOpen` keeps explicit reasons in the existing annotations record. Reading items
+use their reading key; form steps use `atlas_api::words::step_key` (`step:<kind>` or
+`step:<kind>:<position>`, positions counted from zero). A reason permits an open item without
+settling it: reading rows remain open and form steps keep their state, displaying the reason in
+their notes. A reason never excuses an unsourced choice. atlas-fake replays recorded gate answers
+from a fresh session and uses its ordinary batch history for acceptance; it refuses an unrecorded
+submission or a submission in an edited session.

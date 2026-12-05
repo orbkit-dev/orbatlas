@@ -25,6 +25,7 @@ pub struct Questions {
     pub pages: Vec<PageId>,
     pub versions: Vec<String>,
     pub commands: Vec<Edit>,
+    pub submissions: Vec<atlas_api::SubmitFunction>,
     /// atl-108.8: the commands of `commands` asked once others are applied, with those others.
     pub setups: Vec<(Edit, Vec<Edit>)>,
     pub layouts: Vec<String>,
@@ -141,6 +142,7 @@ impl Questions {
             pages: r.pages.iter().map(|p| p.page.clone()).collect(),
             versions: r.versions.iter().map(|v| v.library.clone()).collect(),
             commands: keys(&r.commands),
+            submissions: keys(&r.submissions),
             setups: r.setups.clone(),
             layouts: r.layouts.iter().map(|l| l.library.clone()).collect(),
             layout: r.layout.iter().map(|l| l.key.clone()).collect(),
@@ -240,6 +242,15 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
     let mut r = ask_queries(q, a.as_ref());
     drop(a);
     (r.commands, r.unsaved) = ask_commands(q, open)?;
+    for submission in &q.submissions {
+        let mut b = open()?;
+        let mut ask = submission.clone();
+        ask.against = b.revision();
+        let answer = b.submit_function(ask).map(|a| a.message);
+        let mut key = submission.clone();
+        key.against = atlas_api::Revision(0);
+        r.submissions.push((key, answer));
+    }
     // Reading is a domain computation: record its answer after edits instead of reconstructing it.
     for (edit, answer) in &r.commands {
         if answer.is_err() {

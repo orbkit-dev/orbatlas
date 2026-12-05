@@ -47,6 +47,8 @@ mod reading;
 pub use reading::*;
 mod same;
 pub use same::*;
+mod submit;
+pub use submit::*;
 
 /// The project's revision. Every edit bumps it; a query answers for one revision, and a command
 /// made against another is refused as `Stale`.
@@ -1671,6 +1673,15 @@ pub trait Atlas: Send {
 
     /// One edit, applied or refused. Applied, it bumps the revision.
     fn command(&mut self, command: Command) -> Result<Applied, Refusal>;
+
+    /// Apply one function's complete model submission atomically through the ordinary edit path.
+    fn submit_function(&mut self, _submission: SubmitFunction) -> SubmitResult {
+        Err(Refusal::Refused {
+            field: None,
+            why: "function submissions unavailable".into(),
+        }
+        .into())
+    }
     // ATL-12, the long jobs.
     /// A job started against a revision, or refused naming the field of its form (`dump`,
     /// `platform`, `firmware`, `dir`, `id`, `library`). Starting one changes nothing: the revision

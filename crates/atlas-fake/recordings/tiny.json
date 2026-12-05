@@ -81723,6 +81723,208 @@
       ]
     }
   ],
+  "submissions": [
+    [
+      {
+        "against": 0,
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "model": "synthetic/model",
+        "batch": {
+          "edit": "batch",
+          "edits": [
+            {
+              "edit": "reading_open",
+              "function": {
+                "library": "libSceTiny",
+                "function": "fn_600"
+              },
+              "item": "function:0x600",
+              "reason": "Needs another reading of the caller",
+              "source": {
+                "kind": "model-reading",
+                "model": "synthetic/model",
+                "image": "libSceTiny.sprx",
+                "at": "0x600",
+                "insn": "push   rbp"
+              }
+            },
+            {
+              "edit": "reading_open",
+              "function": {
+                "library": "libSceTiny",
+                "function": "fn_600"
+              },
+              "item": "local:register:RAX:0x60e",
+              "reason": "Needs another reading of the caller",
+              "source": {
+                "kind": "model-reading",
+                "model": "synthetic/model",
+                "image": "libSceTiny.sprx",
+                "at": "0x600",
+                "insn": "push   rbp"
+              }
+            },
+            {
+              "edit": "reading_open",
+              "function": {
+                "library": "libSceTiny",
+                "function": "fn_600"
+              },
+              "item": "variable:param_1",
+              "reason": "Needs another reading of the caller",
+              "source": {
+                "kind": "model-reading",
+                "model": "synthetic/model",
+                "image": "libSceTiny.sprx",
+                "at": "0x600",
+                "insn": "push   rbp"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Ok": "Reading reason saved · Reading reason saved · Reading reason saved"
+      }
+    ],
+    [
+      {
+        "against": 0,
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "model": "synthetic/model",
+        "batch": {
+          "edit": "batch",
+          "edits": [
+            {
+              "edit": "label",
+              "function": {
+                "library": "libSceTiny",
+                "function": "fn_600"
+              },
+              "address": 1536,
+              "name": "synthetic_worker",
+              "source": {
+                "kind": "model-reading",
+                "model": "synthetic/model",
+                "image": "libSceTiny.sprx",
+                "at": "0x600",
+                "insn": "push   rbp"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Err": {
+          "refusal": "items",
+          "items": [
+            {
+              "item": {
+                "item": "reading",
+                "key": "function:0x600"
+              },
+              "label": "synthetic_worker · open",
+              "why": "Needs a prototype, a description",
+              "source": null
+            },
+            {
+              "item": {
+                "item": "reading",
+                "key": "local:register:RAX:0x60e"
+              },
+              "label": "iVar1 · open",
+              "why": "Needs a chosen name",
+              "source": null
+            },
+            {
+              "item": {
+                "item": "reading",
+                "key": "variable:param_1"
+              },
+              "label": "param_1 · open",
+              "why": "Needs a chosen name",
+              "source": null
+            }
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "against": 0,
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "model": "synthetic/model",
+        "batch": {
+          "edit": "batch",
+          "edits": [
+            {
+              "edit": "ready",
+              "function": {
+                "library": "libSceTiny",
+                "function": "fn_600"
+              },
+              "ready": true
+            }
+          ]
+        }
+      },
+      {
+        "Err": {
+          "refusal": "items",
+          "items": [
+            {
+              "item": {
+                "item": "edit",
+                "path": [
+                  0
+                ],
+                "field": null
+              },
+              "label": "ready",
+              "why": "a model never sets ready",
+              "source": null
+            },
+            {
+              "item": {
+                "item": "reading",
+                "key": "function:0x600"
+              },
+              "label": "fn_600 · open",
+              "why": "Needs a chosen name, a prototype, a description",
+              "source": null
+            },
+            {
+              "item": {
+                "item": "reading",
+                "key": "local:register:RAX:0x60e"
+              },
+              "label": "iVar1 · open",
+              "why": "Needs a chosen name",
+              "source": null
+            },
+            {
+              "item": {
+                "item": "reading",
+                "key": "variable:param_1"
+              },
+              "label": "param_1 · open",
+              "why": "Needs a chosen name",
+              "source": null
+            }
+          ]
+        }
+      }
+    ]
+  ],
   "readings_before": [
     [
       {
@@ -100326,6 +100528,326 @@
               "key": "variable:path",
               "label": "path",
               "needs": [],
+              "left_open": null
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      {
+        "edit": "reading_open",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "item": "function:0x600",
+        "reason": "Needs another reading of the caller",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fn_600"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 1536,
+          "items": [
+            {
+              "key": "function:0x600",
+              "label": "fn_600",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x60e",
+              "label": "iVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:param_1",
+              "label": "param_1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      {
+        "edit": "reading_open",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "item": "local:register:RAX:0x60e",
+        "reason": "Needs another reading of the caller",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fn_600"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 1536,
+          "items": [
+            {
+              "key": "function:0x600",
+              "label": "fn_600",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x60e",
+              "label": "iVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:param_1",
+              "label": "param_1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      {
+        "edit": "reading_open",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "item": "variable:param_1",
+        "reason": "Needs another reading of the caller",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fn_600"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 1536,
+          "items": [
+            {
+              "key": "function:0x600",
+              "label": "fn_600",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x60e",
+              "label": "iVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:param_1",
+              "label": "param_1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "address": 1536,
+        "name": "synthetic_worker",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "VBbg0Nvry6I"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 2144,
+          "items": [
+            {
+              "key": "function:0x600",
+              "label": "fn_600",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x864",
+              "label": "iVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x872",
+              "label": "piVar2",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:param_1",
+              "label": "param_1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            }
+          ]
+        },
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "Fy0Ob1yWhY8"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 16,
+          "items": [
+            {
+              "key": "function:0x5f0",
+              "label": "fn_5f0",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "function:0x600",
+              "label": "fn_600",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x14",
+              "label": "iVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x1f",
+              "label": "piVar2",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:x",
+              "label": "x",
+              "needs": [],
+              "left_open": null
+            }
+          ]
+        },
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fn_600"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 1536,
+          "items": [
+            {
+              "key": "function:0x600",
+              "label": "fn_600",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x60e",
+              "label": "iVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:param_1",
+              "label": "param_1",
+              "needs": [
+                "name"
+              ],
               "left_open": null
             }
           ]
@@ -119927,6 +120449,323 @@
     ],
     [
       {
+        "edit": "reading_open",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "item": "function:0x600",
+        "reason": "Needs another reading of the caller",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fn_600"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 1536,
+          "items": [
+            {
+              "key": "function:0x600",
+              "label": "fn_600",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": "Needs another reading of the caller"
+            },
+            {
+              "key": "local:register:RAX:0x60e",
+              "label": "iVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:param_1",
+              "label": "param_1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      {
+        "edit": "reading_open",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "item": "local:register:RAX:0x60e",
+        "reason": "Needs another reading of the caller",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fn_600"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 1536,
+          "items": [
+            {
+              "key": "function:0x600",
+              "label": "fn_600",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x60e",
+              "label": "iVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": "Needs another reading of the caller"
+            },
+            {
+              "key": "variable:param_1",
+              "label": "param_1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      {
+        "edit": "reading_open",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "item": "variable:param_1",
+        "reason": "Needs another reading of the caller",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fn_600"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 1536,
+          "items": [
+            {
+              "key": "function:0x600",
+              "label": "fn_600",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x60e",
+              "label": "iVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:param_1",
+              "label": "param_1",
+              "needs": [
+                "name"
+              ],
+              "left_open": "Needs another reading of the caller"
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "address": 1536,
+        "name": "synthetic_worker",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      [
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "VBbg0Nvry6I"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 2144,
+          "items": [
+            {
+              "key": "function:0x600",
+              "label": "synthetic_worker",
+              "needs": [
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x864",
+              "label": "iVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x872",
+              "label": "piVar2",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:param_1",
+              "label": "param_1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            }
+          ]
+        },
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "Fy0Ob1yWhY8"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 16,
+          "items": [
+            {
+              "key": "function:0x5f0",
+              "label": "fn_5f0",
+              "needs": [
+                "name",
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "function:0x600",
+              "label": "synthetic_worker",
+              "needs": [
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x14",
+              "label": "iVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x1f",
+              "label": "piVar2",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:x",
+              "label": "x",
+              "needs": [],
+              "left_open": null
+            }
+          ]
+        },
+        {
+          "function": {
+            "library": "libSceTiny",
+            "function": "fn_600"
+          },
+          "image": "libSceTiny.sprx",
+          "address": 1536,
+          "items": [
+            {
+              "key": "function:0x600",
+              "label": "synthetic_worker",
+              "needs": [
+                "prototype",
+                "description"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "local:register:RAX:0x60e",
+              "label": "iVar1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "variable:param_1",
+              "label": "param_1",
+              "needs": [
+                "name"
+              ],
+              "left_open": null
+            }
+          ]
+        }
+      ]
+    ],
+    [
+      {
         "edit": "value",
         "function": {
           "library": "libSceTiny",
@@ -134085,6 +134924,213 @@
     ],
     [
       {
+        "edit": "reading_open",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "item": "function:0x600",
+        "reason": "Needs another reading of the caller",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      {
+        "Ok": "Reading reason saved"
+      }
+    ],
+    [
+      {
+        "edit": "reading_open",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "item": "local:register:RAX:0x60e",
+        "reason": "Needs another reading of the caller",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      {
+        "Ok": "Reading reason saved"
+      }
+    ],
+    [
+      {
+        "edit": "reading_open",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "item": "variable:param_1",
+        "reason": "Needs another reading of the caller",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      {
+        "Ok": "Reading reason saved"
+      }
+    ],
+    [
+      {
+        "edit": "batch",
+        "edits": [
+          {
+            "edit": "reading_open",
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "item": "function:0x600",
+            "reason": "Needs another reading of the caller",
+            "source": {
+              "kind": "model-reading",
+              "model": "synthetic/model",
+              "image": "libSceTiny.sprx",
+              "at": "0x600",
+              "insn": "push   rbp"
+            }
+          },
+          {
+            "edit": "reading_open",
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "item": "local:register:RAX:0x60e",
+            "reason": "Needs another reading of the caller",
+            "source": {
+              "kind": "model-reading",
+              "model": "synthetic/model",
+              "image": "libSceTiny.sprx",
+              "at": "0x600",
+              "insn": "push   rbp"
+            }
+          },
+          {
+            "edit": "reading_open",
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "item": "variable:param_1",
+            "reason": "Needs another reading of the caller",
+            "source": {
+              "kind": "model-reading",
+              "model": "synthetic/model",
+              "image": "libSceTiny.sprx",
+              "at": "0x600",
+              "insn": "push   rbp"
+            }
+          }
+        ]
+      },
+      {
+        "Ok": "Reading reason saved · Reading reason saved · Reading reason saved"
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "address": 1536,
+        "name": "synthetic_worker",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      {
+        "Ok": "the name of fn_600 set · source: model synthetic/model read libSceTiny.sprx 0x600: push   rbp"
+      }
+    ],
+    [
+      {
+        "edit": "batch",
+        "edits": [
+          {
+            "edit": "label",
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "address": 1536,
+            "name": "synthetic_worker",
+            "source": {
+              "kind": "model-reading",
+              "model": "synthetic/model",
+              "image": "libSceTiny.sprx",
+              "at": "0x600",
+              "insn": "push   rbp"
+            }
+          }
+        ]
+      },
+      {
+        "Ok": "the name of fn_600 set · source: model synthetic/model read libSceTiny.sprx 0x600: push   rbp"
+      }
+    ],
+    [
+      {
+        "edit": "ready",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "ready": true
+      },
+      {
+        "Err": {
+          "not_found": {
+            "why": "libSceTiny measures no function fn_600"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "batch",
+        "edits": [
+          {
+            "edit": "ready",
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "ready": true
+          }
+        ]
+      },
+      {
+        "Err": {
+          "not_found": {
+            "why": "libSceTiny measures no function fn_600"
+          }
+        }
+      }
+    ],
+    [
+      {
         "edit": "value",
         "function": {
           "library": "libSceTiny",
@@ -143769,6 +144815,246 @@
               "functions MJ0kZzetO8g params.0.name",
               "functions MJ0kZzetO8g params.0.sources",
               "functions MJ0kZzetO8g params.0.type"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "reading_open",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "item": "function:0x600",
+        "reason": "Needs another reading of the caller",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.reading_open 0x600 function:0x600 function",
+              "annotations.reading_open 0x600 function:0x600 item",
+              "annotations.reading_open 0x600 function:0x600 reason",
+              "annotations.reading_open 0x600 function:0x600 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "reading_open",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "item": "local:register:RAX:0x60e",
+        "reason": "Needs another reading of the caller",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.reading_open 0x600 local:register:RAX:0x60e function",
+              "annotations.reading_open 0x600 local:register:RAX:0x60e item",
+              "annotations.reading_open 0x600 local:register:RAX:0x60e reason",
+              "annotations.reading_open 0x600 local:register:RAX:0x60e sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "reading_open",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "item": "variable:param_1",
+        "reason": "Needs another reading of the caller",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.reading_open 0x600 variable:param_1 function",
+              "annotations.reading_open 0x600 variable:param_1 item",
+              "annotations.reading_open 0x600 variable:param_1 reason",
+              "annotations.reading_open 0x600 variable:param_1 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "batch",
+        "edits": [
+          {
+            "edit": "reading_open",
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "item": "function:0x600",
+            "reason": "Needs another reading of the caller",
+            "source": {
+              "kind": "model-reading",
+              "model": "synthetic/model",
+              "image": "libSceTiny.sprx",
+              "at": "0x600",
+              "insn": "push   rbp"
+            }
+          },
+          {
+            "edit": "reading_open",
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "item": "local:register:RAX:0x60e",
+            "reason": "Needs another reading of the caller",
+            "source": {
+              "kind": "model-reading",
+              "model": "synthetic/model",
+              "image": "libSceTiny.sprx",
+              "at": "0x600",
+              "insn": "push   rbp"
+            }
+          },
+          {
+            "edit": "reading_open",
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "item": "variable:param_1",
+            "reason": "Needs another reading of the caller",
+            "source": {
+              "kind": "model-reading",
+              "model": "synthetic/model",
+              "image": "libSceTiny.sprx",
+              "at": "0x600",
+              "insn": "push   rbp"
+            }
+          }
+        ]
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.reading_open 0x600 function:0x600 function",
+              "annotations.reading_open 0x600 function:0x600 item",
+              "annotations.reading_open 0x600 function:0x600 reason",
+              "annotations.reading_open 0x600 function:0x600 sources",
+              "annotations.reading_open 0x600 local:register:RAX:0x60e function",
+              "annotations.reading_open 0x600 local:register:RAX:0x60e item",
+              "annotations.reading_open 0x600 local:register:RAX:0x60e reason",
+              "annotations.reading_open 0x600 local:register:RAX:0x60e sources",
+              "annotations.reading_open 0x600 variable:param_1 function",
+              "annotations.reading_open 0x600 variable:param_1 item",
+              "annotations.reading_open 0x600 variable:param_1 reason",
+              "annotations.reading_open 0x600 variable:param_1 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "label",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "address": 1536,
+        "name": "synthetic_worker",
+        "source": {
+          "kind": "model-reading",
+          "model": "synthetic/model",
+          "image": "libSceTiny.sprx",
+          "at": "0x600",
+          "insn": "push   rbp"
+        }
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.functions 0x600 address",
+              "annotations.functions 0x600 name",
+              "annotations.functions 0x600 sources"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "edit": "batch",
+        "edits": [
+          {
+            "edit": "label",
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "address": 1536,
+            "name": "synthetic_worker",
+            "source": {
+              "kind": "model-reading",
+              "model": "synthetic/model",
+              "image": "libSceTiny.sprx",
+              "at": "0x600",
+              "insn": "push   rbp"
+            }
+          }
+        ]
+      },
+      {
+        "files": [
+          {
+            "library": "libSceTiny",
+            "file": "annotations",
+            "parts": [
+              "annotations.functions 0x600 address",
+              "annotations.functions 0x600 name",
+              "annotations.functions 0x600 sources"
             ]
           }
         ]
@@ -702207,6 +703493,45 @@
               "manual": null,
               "when_applied": true
             }
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "ready",
+        "function": {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        "ready": true
+      },
+      {
+        "Err": {
+          "not_found": {
+            "why": "libSceTiny measures no function fn_600"
+          }
+        }
+      }
+    ],
+    [
+      {
+        "edit": "batch",
+        "edits": [
+          {
+            "edit": "ready",
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "ready": true
+          }
+        ]
+      },
+      {
+        "Err": {
+          "not_found": {
+            "why": "libSceTiny measures no function fn_600"
           }
         }
       }

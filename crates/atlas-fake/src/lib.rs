@@ -288,6 +288,11 @@ pub struct Recording {
     pub next_functions: Vec<(Vec<String>, Result<atlas_api::NextFunction, Refusal>)>,
     #[serde(default)]
     pub readings: Vec<atlas_api::Reading>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub submissions: Vec<(
+        atlas_api::SubmitFunction,
+        Result<String, atlas_api::SubmitRefusal>,
+    )>,
     /// Preconditions for the post-edit readings, captured after each edit's setup.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub readings_before: Vec<(Edit, Vec<atlas_api::Reading>)>,
@@ -2371,6 +2376,34 @@ impl Atlas for Fake {
             self.unsaved_edit(edit, &mut out)?;
         }
         Ok(out)
+    }
+
+    fn submit_function(
+        &mut self,
+        mut submission: atlas_api::SubmitFunction,
+    ) -> atlas_api::SubmitResult {
+        self.at(submission.against)?;
+        let against = submission.against;
+        submission.against = Revision(0);
+        let answer = self
+            .recording
+            .submissions
+            .iter()
+            .find(|(ask, _)| *ask == submission)
+            .map(|(_, answer)| answer.clone())
+            .ok_or_else(|| not_recorded("submit_function".into()))?;
+        // These answers were asked of a fresh session. Refuse after any edit rather than
+        // guessing that a previously complete submission still passes the domain gate.
+        if !self.done.is_empty() || self.saved {
+            return Err(not_recorded("submit_function in this edited session".into()).into());
+        }
+        let message = answer?;
+        let mut applied = self.command(Command {
+            against,
+            edit: submission.batch,
+        })?;
+        applied.message = message;
+        Ok(applied)
     }
 
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {

@@ -1,0 +1,57 @@
+//! One model submission, below every front end. Acceptance edits the session; it does not save,
+//! commit, or judge anything ready.
+use crate::{Applied, Edit, FunctionId, Refusal, Revision, Source};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubmitFunction {
+    pub against: Revision,
+    pub function: FunctionId,
+    pub model: String,
+    /// Must be an Edit::Batch, including when there is only one choice.
+    pub batch: Edit,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "item", rename_all = "snake_case")]
+pub enum SubmitItem {
+    Step {
+        kind: String,
+        position: Option<usize>,
+    },
+    Reading {
+        key: String,
+    },
+    Choice {
+        key: String,
+    },
+    /// Indices through nested batches, counted from zero.
+    Edit {
+        path: Vec<usize>,
+        field: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubmitIssue {
+    pub item: SubmitItem,
+    /// The same vocabulary as the GUI's step and reading rows.
+    pub label: String,
+    pub why: String,
+    pub source: Option<Source>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "refusal", rename_all = "snake_case")]
+pub enum SubmitRefusal {
+    Request { why: Refusal },
+    Items { items: Vec<SubmitIssue> },
+}
+
+impl From<Refusal> for SubmitRefusal {
+    fn from(why: Refusal) -> Self {
+        Self::Request { why }
+    }
+}
+
+pub type SubmitResult = Result<Applied, SubmitRefusal>;

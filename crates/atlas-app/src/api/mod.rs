@@ -19,6 +19,7 @@ mod requests;
 pub mod result;
 mod run;
 pub mod structures;
+mod submit;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};

@@ -1,0 +1,611 @@
+//! The model gate over synthetic modules only. Each refusal is paired with a repaired control.
+mod support;
+use atlas_api::*;
+use atlas_app::{api::App, tiny};
+use std::path::PathBuf;
+fn project() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("atlas-app-submit-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    let out = dir.join("build");
+    let (flags, also) = tiny::flags();
+    let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
+    let apart = out.join("unmeasured");
+    let modules = tiny::Modules {
+        copy: None,
+        shells: Vec::new(),
+        ps5: None,
+        tiny: support::sce_module::build_exporting(&out, &flags, &also).unwrap(),
+        caller: support::sce_module::build_caller(&out).unwrap(),
+        unmeasured: support::sce_module::build_exporting_as(
+            &apart,
+            &[],
+            &[],
+            tiny::TINY_UNMEASURED,
+        )
+        .unwrap(),
+        outer: support::sce_module::build_caller_as(
+            &apart,
+            tiny::TINY_OUTER,
+            tiny::TINY_UNMEASURED,
+        )
+        .unwrap(),
+    };
+    tiny::build(&dir, &modules, &support::settings()).unwrap();
+    dir
+}
+
+fn f(name: &str) -> FunctionId {
+    FunctionId {
+        library: tiny::TINY.into(),
+        function: atlas_shared::nid(name),
+    }
+}
+fn source(app: &App, function: &FunctionId) -> Source {
+    let listing = app.listing(app.revision(), function).unwrap();
+    let line = listing.lines.iter().find(|l| l.address.is_some()).unwrap();
+    Source::ModelReading {
+        model: "synthetic/model".into(),
+        image: listing.image.unwrap(),
+        at: format!("{:#x}", line.address.unwrap()),
+        insn: atlas_app::reading::instruction_text(
+            line.address,
+            line.note_at,
+            line.line.tokens.iter().map(|t| t.text.as_str()),
+        ),
+    }
+}
+fn submit(app: &mut App, function: &FunctionId, edits: Vec<Edit>) -> SubmitResult {
+    app.submit_function(SubmitFunction {
+        against: app.revision(),
+        function: function.clone(),
+        model: "synthetic/model".into(),
+        batch: Edit::Batch { edits },
+    })
+}
+fn internal() -> FunctionId {
+    FunctionId {
+        library: tiny::TINY.into(),
+        function: "fn_600".into(),
+    }
+}
+fn run(app: &mut App, edit: Edit) {
+    app.command(Command {
+        against: app.revision(),
+        edit,
+    })
+    .unwrap();
+}
+fn issues(result: SubmitResult) -> Vec<SubmitIssue> {
+    match result {
+        Err(SubmitRefusal::Items { items }) => items,
+        other => panic!("expected structured items: {other:?}"),
+    }
+}
+fn complete_internal(app: &App) -> Vec<Edit> {
+    let function = internal();
+    let source = source(app, &function);
+    let mut edits = vec![Edit::Label {
+        function: function.clone(),
+        address: 0x600,
+        name: "synthetic_worker".into(),
+        source: source.clone(),
+        prototype: Some(InternalPrototype {
+            returns: "int32_t".into(),
+            params: vec![Param {
+                name: "input".into(),
+                ty: "int32_t".into(),
+            }],
+        }),
+        description: Some("Returns the input or a synthetic failure.".into()),
+    }];
+    let c = app.function_c(app.revision(), &function).unwrap();
+    let mut storages = std::collections::HashSet::new();
+    for token in c.lines.iter().flat_map(|l| &l.tokens) {
+        if let Some(Subject::Local { storage }) = &token.subject {
+            if !storages.insert(storage.clone()) {
+                continue;
+            }
+            let local = LocalId {
+                function: function.clone(),
+                storage: storage.clone(),
+            };
+            let form = app.customize_form(app.revision(), &local).unwrap();
+            edits.push(Edit::Local(CustomizeLocal {
+                local,
+                name: format!("synthetic_value_{}", storages.len()),
+                ty: form.ty,
+                array: form.array,
+                source: source.clone(),
+            }));
+        }
+    }
+    edits
+}
+fn reasons(app: &App, function: &FunctionId, include_steps: bool) -> Vec<Edit> {
+    let source = source(app, function);
+    let mut keys: Vec<String> = app
+        .reading(app.revision(), function)
+        .unwrap()
+        .items
+        .into_iter()
+        .filter(|i| !i.settled())
+        .map(|i| i.key)
+        .collect();
+    if include_steps {
+        keys.extend(
+            app.steps(app.revision(), function)
+                .unwrap()
+                .steps
+                .into_iter()
+                .filter(|s| {
+                    s.form
+                        && s.state != StepState::Done
+                        && s.state != StepState::Waiting
+                        && s.kind != "ready"
+                })
+                .map(|s| words::step_key(&s)),
+        );
+    }
+    keys.into_iter()
+        .map(|item| Edit::ReadingOpen {
+            function: function.clone(),
+            item,
+            reason: Some("Needs a caller that shows the meaning".into()),
+            source: source.clone(),
+        })
+        .collect()
+}
+
+#[test]
+fn complete_submission_is_one_revision_and_one_undo_restores_every_choice() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = internal();
+    let before = app.reading(app.revision(), &function).unwrap();
+    let c = app.function_c(app.revision(), &function).unwrap();
+    let edits = complete_internal(&app);
+    assert!(
+        edits.len() > 1,
+        "name, prototype, description and local choices"
+    );
+    let revision = app.revision();
+    submit(&mut app, &function, edits).unwrap();
+    assert_eq!(app.revision(), Revision(revision.0 + 1));
+    assert_eq!(app.history(app.revision()).unwrap().undo.len(), 1);
+    assert!(app.reading(app.revision(), &function).unwrap().complete());
+    assert_ne!(app.function_c(app.revision(), &function).unwrap(), c);
+    run(&mut app, Edit::Undo);
+    assert_eq!(app.reading(app.revision(), &function).unwrap(), before);
+    assert_eq!(app.function_c(app.revision(), &function).unwrap(), c);
+    assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
+    // Control: redo restores all the choices in the same history entry.
+    run(&mut app, Edit::Redo);
+    assert!(app.reading(app.revision(), &function).unwrap().complete());
+}
+
+#[test]
+fn incomplete_names_every_missing_item_and_rolls_back_the_whole_batch() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = internal();
+    let before = app.reading(app.revision(), &function).unwrap();
+    let mut edits = complete_internal(&app);
+    let Edit::Label {
+        prototype,
+        description,
+        ..
+    } = &mut edits[0]
+    else {
+        unreachable!()
+    };
+    *prototype = None;
+    *description = None;
+    edits.truncate(1);
+    // Ordinary edits are the control: a person may keep partial work in the session.
+    run(
+        &mut app,
+        Edit::Batch {
+            edits: edits.clone(),
+        },
+    );
+    let missing = app.reading(app.revision(), &function).unwrap();
+    run(&mut app, Edit::Undo);
+    let at = app.revision();
+    let refused = issues(submit(&mut app, &function, edits));
+    for item in missing.items.iter().filter(|i| !i.settled()) {
+        assert!(
+            refused.iter().any(|r| r.item
+                == SubmitItem::Reading {
+                    key: item.key.clone()
+                }
+                && r.label == words::reading_label(item)
+                && Some(r.why.clone()) == words::reading_needs(item)),
+            "{item:?}: {refused:?}"
+        );
+    }
+    assert_eq!(app.revision(), at);
+    assert_eq!(app.reading(at, &function).unwrap(), before);
+    assert!(app.history(at).unwrap().undo.is_empty());
+    assert!(app.unsaved(at).unwrap().files.is_empty());
+    let complete = complete_internal(&app);
+    submit(&mut app, &function, complete).unwrap();
+}
+
+#[test]
+fn explicit_reading_and_form_reasons_pass_but_stay_open_with_removal_controls() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    for (function, forms) in [(internal(), false), (f(tiny::TINY_PAGE), true)] {
+        let before = app.reading(app.revision(), &function).unwrap();
+        let edits = reasons(&app, &function, forms);
+        assert!(!edits.is_empty());
+        if forms {
+            let missing = app.steps(app.revision(), &function).unwrap();
+            let refused = issues(submit(&mut app, &function, edits[..1].to_vec()));
+            let Edit::ReadingOpen { item: reasoned, .. } = &edits[0] else {
+                unreachable!()
+            };
+            for step in missing.steps.iter().filter(|s| {
+                s.form
+                    && s.state != StepState::Done
+                    && s.kind != "ready"
+                    && words::step_key(s) != *reasoned
+            }) {
+                assert!(
+                    refused.iter().any(|i| i.item
+                        == SubmitItem::Step {
+                            kind: step.kind.clone(),
+                            position: step.position
+                        }
+                        && i.label == words::step(step)),
+                    "{step:?}: {refused:?}"
+                );
+            }
+        }
+        // Control: withholding one reason reports that still-open identity.
+        if edits.len() > 1 {
+            assert!(!issues(submit(
+                &mut app,
+                &function,
+                edits[..edits.len() - 1].to_vec()
+            ))
+            .is_empty());
+        }
+        submit(&mut app, &function, edits.clone()).unwrap();
+        let read = app.reading(app.revision(), &function).unwrap();
+        assert_eq!(read.open(), before.open());
+        assert!(read.may_submit());
+        if forms {
+            let steps = app.steps(app.revision(), &function).unwrap();
+            for edit in &edits {
+                let Edit::ReadingOpen { item, .. } = edit else {
+                    unreachable!()
+                };
+                if let Some(step) = steps.steps.iter().find(|s| words::step_key(s) == *item) {
+                    assert_ne!(step.state, StepState::Done);
+                    assert!(step.notes.iter().any(|n| n.starts_with("Left open: ")));
+                }
+            }
+        } else {
+            assert!(!read.complete());
+        }
+        run(&mut app, Edit::Undo);
+        let mut blank = edits;
+        let Edit::ReadingOpen { reason, .. } = &mut blank[0] else {
+            unreachable!()
+        };
+        *reason = Some(" ".into());
+        assert!(!issues(submit(&mut app, &function, blank)).is_empty());
+    }
+}
+
+#[test]
+fn every_refused_source_is_reported_and_the_repaired_sources_pass() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = internal();
+    let edits = complete_internal(&app);
+    let good = source(&app, &function);
+    let mut broken_sources = Vec::new();
+    for field in ["at", "image", "insn", "model", "kind"] {
+        let mut value = serde_json::to_value(&good).unwrap();
+        value[field] = serde_json::json!(match field {
+            "at" => "0xffffffffffffffff",
+            "image" => "absent.sprx",
+            "insn" => "nop",
+            "model" => "another/model",
+            _ => "reading",
+        });
+        // The person source has no model or quote fields in the typed API.
+        if field == "kind" {
+            value.as_object_mut().unwrap().remove("model");
+            value.as_object_mut().unwrap().remove("insn");
+        }
+        broken_sources.push(serde_json::from_value::<Source>(value).unwrap());
+    }
+    for broken in broken_sources {
+        let mut invalid = edits.clone();
+        let Edit::Label { source, .. } = &mut invalid[0] else {
+            unreachable!()
+        };
+        *source = broken.clone();
+        let at = app.revision();
+        let found = issues(submit(&mut app, &function, invalid));
+        assert!(
+            found.iter().any(|i| i.source.as_ref() == Some(&broken)),
+            "{found:?}"
+        );
+        assert_eq!(app.revision(), at);
+        // Control: the exact batch with the valid evidence is accepted, then undone.
+        submit(&mut app, &function, edits.clone()).unwrap();
+        run(&mut app, Edit::Undo);
+    }
+    let mut two = edits;
+    for edit in &mut two {
+        match edit {
+            Edit::Label { source, .. } => {
+                *source = Source::ModelReading {
+                    model: "wrong/model".into(),
+                    image: "absent.sprx".into(),
+                    at: "0x0".into(),
+                    insn: "nop".into(),
+                }
+            }
+            Edit::Local(local) => {
+                local.source = Source::ModelReading {
+                    model: "wrong/model".into(),
+                    image: "absent.sprx".into(),
+                    at: "0x0".into(),
+                    insn: "nop".into(),
+                }
+            }
+            _ => {}
+        }
+    }
+    let count = two.len();
+    assert_eq!(
+        issues(submit(&mut app, &function, two))
+            .iter()
+            .filter(|i| i.source.is_some())
+            .count(),
+        count
+    );
+}
+
+#[test]
+fn nested_ready_paths_are_refused_with_the_same_batch_without_them_as_control() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = internal();
+    let good = complete_internal(&app);
+    for ready in [
+        Edit::Ready {
+            function: function.clone(),
+            ready: true,
+        },
+        Edit::Ready {
+            function: function.clone(),
+            ready: false,
+        },
+        Edit::StructureReady {
+            layout: format!("{}:{}:arg0", function.library, function.function),
+            ready: true,
+        },
+        Edit::TakeThere {
+            function: function.clone(),
+            to: "ps5".into(),
+        },
+    ] {
+        let mut edits = good.clone();
+        edits.push(Edit::Batch { edits: vec![ready] });
+        let at = app.revision();
+        let found = issues(submit(&mut app, &function, edits));
+        assert!(found.iter().any(|i| i.why.contains("never sets ready")
+            && matches!(&i.item, SubmitItem::Edit { path, .. } if path.len() == 2)));
+        assert_eq!(app.revision(), at);
+        submit(&mut app, &function, good.clone()).unwrap();
+        run(&mut app, Edit::Undo);
+    }
+}
+
+#[test]
+fn unsourced_choices_block_even_with_an_open_reason_and_repair_passes() {
+    let dir = project();
+    let path = dir
+        .join(tiny::REPO)
+        .join(format!("names/{}.yaml", tiny::TINY));
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut names = atlas_choices::names::read(&text).unwrap();
+    let function = f(tiny::TINY_PAGE);
+    let entry = names["functions"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|e| e["function"] == tiny::TINY_PAGE)
+        .unwrap();
+    entry["doc"] = serde_json::json!("Unsourced synthetic description.");
+    std::fs::write(path, atlas_choices::names::write(&names, "")).unwrap();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let mut edits = reasons(&app, &function, true);
+    let before = app.revision();
+    let refused = issues(submit(&mut app, &function, edits.clone()));
+    assert!(
+        refused
+            .iter()
+            .any(|i| matches!(&i.item, SubmitItem::Step { kind, .. } if kind == "doc")),
+        "{refused:?}"
+    );
+    assert_eq!(app.revision(), before);
+    edits.push(Edit::Doc {
+        function: function.clone(),
+        param: None,
+        text: "Sourced synthetic description.".into(),
+        source: source(&app, &function),
+        also: vec![],
+    });
+    submit(&mut app, &function, edits).unwrap();
+}
+
+#[test]
+fn waiting_measurements_and_console_runs_do_not_block_but_forms_do() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f(tiny::TINY_ERRNO);
+    let steps = app.steps(app.revision(), &function).unwrap();
+    let waiting: Vec<_> = steps
+        .steps
+        .iter()
+        .filter(|s| s.state == StepState::Waiting)
+        .map(words::step_key)
+        .collect();
+    assert!(
+        !waiting.is_empty(),
+        "fixture waits for console runs or new callers"
+    );
+    let edits = reasons(&app, &function, true);
+    assert!(edits.iter().all(|e| match e {
+        Edit::ReadingOpen { item, .. } => !waiting.contains(item),
+        _ => false,
+    }));
+    // Control: an open form still blocks, while the waiting item is not listed as missing.
+    let refused = issues(submit(
+        &mut app,
+        &function,
+        edits[..edits.len() - 1].to_vec(),
+    ));
+    assert!(refused
+        .iter()
+        .any(|i| matches!(i.item, SubmitItem::Step { .. })));
+    for issue in &refused {
+        if let SubmitItem::Step { kind, position } = &issue.item {
+            assert!(!steps.steps.iter().any(|s| s.kind == *kind
+                && s.position == *position
+                && s.state == StepState::Waiting));
+        }
+    }
+    submit(&mut app, &function, edits).unwrap();
+    assert!(app
+        .steps(app.revision(), &function)
+        .unwrap()
+        .steps
+        .iter()
+        .any(|s| s.state == StepState::Waiting));
+}
+
+#[test]
+fn public_names_and_annotations_share_one_history_entry_and_are_not_saved() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f(tiny::TINY_PAGE);
+    let before = app.steps(app.revision(), &function).unwrap();
+    let names = dir
+        .join(tiny::REPO)
+        .join(format!("names/{}.yaml", tiny::TINY));
+    let disk = std::fs::read(&names).unwrap();
+    let mut edits = reasons(&app, &function, true);
+    edits.push(Edit::Doc {
+        function: function.clone(),
+        param: None,
+        text: "Reads the synthetic path.".into(),
+        source: source(&app, &function),
+        also: vec![],
+    });
+    let at = app.revision();
+    submit(&mut app, &function, edits).unwrap();
+    assert_eq!(app.revision(), Revision(at.0 + 1));
+    assert_eq!(app.history(app.revision()).unwrap().undo.len(), 1);
+    let unsaved = app.unsaved(app.revision()).unwrap();
+    assert_eq!(unsaved.files.len(), 2, "names and annotations: {unsaved:?}");
+    assert_eq!(
+        std::fs::read(&names).unwrap(),
+        disk,
+        "acceptance saves nothing"
+    );
+    run(&mut app, Edit::Undo);
+    assert_eq!(app.steps(app.revision(), &function).unwrap(), before);
+    assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
+}
+
+#[test]
+fn request_revision_model_batch_and_function_scope_have_repaired_controls() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = internal();
+    let good = SubmitFunction {
+        against: app.revision(),
+        function: function.clone(),
+        model: "synthetic/model".into(),
+        batch: Edit::Batch {
+            edits: complete_internal(&app),
+        },
+    };
+    for variant in ["stale", "model", "batch", "empty"] {
+        let mut bad = good.clone();
+        match variant {
+            "stale" => bad.against = Revision(999),
+            "model" => bad.model = " ".into(),
+            "batch" => bad.batch = Edit::Save { confirmed: vec![] },
+            _ => bad.batch = Edit::Batch { edits: vec![] },
+        }
+        assert!(matches!(
+            app.submit_function(bad),
+            Err(SubmitRefusal::Request { .. })
+        ));
+        assert_eq!(app.revision(), good.against);
+    }
+    let mut edits = complete_internal(&app);
+    edits.push(Edit::Doc {
+        function: f(tiny::TINY_PAGE),
+        param: None,
+        text: "Another function.".into(),
+        source: source(&app, &f(tiny::TINY_PAGE)),
+        also: vec![],
+    });
+    assert!(issues(submit(&mut app, &function, edits))
+        .iter()
+        .any(|i| i.why.contains("only its function")));
+    app.submit_function(good).unwrap();
+}
+
+#[test]
+fn existing_evidence_is_checked_after_the_batch_with_a_repaired_source_control() {
+    let dir = project();
+    let function = f(tiny::TINY_PAGE);
+    let seed = tiny::open(&dir, &support::settings()).unwrap();
+    let good = source(&seed, &function);
+    let mut broken = serde_json::to_value(&good).unwrap();
+    broken["at"] = serde_json::json!("0xffffffffffffffff");
+    let broken_source: Source = serde_json::from_value(broken.clone()).unwrap();
+    broken["for"] = serde_json::json!(["doc"]);
+    let path = dir
+        .join(tiny::REPO)
+        .join(format!("names/{}.yaml", tiny::TINY));
+    let mut names = atlas_choices::names::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let entry = names["functions"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|e| e["function"] == tiny::TINY_PAGE)
+        .unwrap();
+    entry["doc"] = serde_json::json!("A description with invalid evidence.");
+    entry["sources"].as_array_mut().unwrap().push(broken);
+    std::fs::write(path, atlas_choices::names::write(&names, "")).unwrap();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let mut edits = reasons(&app, &function, true);
+    let found = issues(submit(&mut app, &function, edits.clone()));
+    assert!(
+        found
+            .iter()
+            .any(|i| matches!(i.item, SubmitItem::Choice { .. })
+                && i.source.as_ref() == Some(&broken_source)),
+        "{found:?}"
+    );
+    edits.push(Edit::Doc {
+        function: function.clone(),
+        param: None,
+        text: "A description with repaired evidence.".into(),
+        source: good,
+        also: vec![],
+    });
+    submit(&mut app, &function, edits).unwrap();
+}

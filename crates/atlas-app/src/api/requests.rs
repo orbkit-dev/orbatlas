@@ -420,13 +420,26 @@ impl App {
                 reason,
                 source,
             } => {
-                let reading = self.reading_of(function)?;
-                if !reading
-                    .items
-                    .iter()
-                    .any(|i| i.key == *item && (!i.settled() || reason.is_none()))
-                {
-                    return Err(refused("this is not an open reading item of this function"));
+                let open = if item.starts_with("step:") {
+                    self.steps(self.history.revision(), function)?
+                        .steps
+                        .iter()
+                        .any(|step| {
+                            atlas_api::words::step_key(step) == *item
+                                && step.form
+                                && step.kind != "ready"
+                                && (step.state != atlas_api::StepState::Done || reason.is_none())
+                        })
+                } else {
+                    self.reading_of(function)?
+                        .items
+                        .iter()
+                        .any(|i| i.key == *item && (!i.settled() || reason.is_none()))
+                };
+                if !open {
+                    return Err(refused(
+                        "this is not an open reading item or form step of this function",
+                    ));
                 }
                 if reason
                     .as_ref()

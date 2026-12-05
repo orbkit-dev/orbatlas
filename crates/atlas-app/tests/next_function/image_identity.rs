@@ -506,3 +506,38 @@ fn model_edit_of_base_function_completes_reading_and_advances_queue_with_other_i
         function
     );
 }
+
+#[test]
+fn submission_refuses_alternate_image_identity_before_editing_with_base_control() {
+    use atlas_api::{Edit, SubmitFunction, SubmitRefusal};
+    let mut fixture = Fixture::build("submit-image", true, true);
+    let function = function("fnNoArgs");
+    let base = fixture.measured.clone();
+    fixture.measured["functions"][&function.function]["only_in"] = serde_json::json!(ALTERNATE);
+    fixture.write(&fixture.measured);
+    let ask = |app: &App| SubmitFunction {
+        against: app.revision(),
+        function: function.clone(),
+        model: "synthetic/model".into(),
+        batch: Edit::Batch {
+            edits: vec![Edit::FunctionName {
+                function: function.clone(),
+                name: "fnNoArgs".into(),
+            }],
+        },
+    };
+    let mut app = fixture.open();
+    let at = app.revision();
+    let Err(SubmitRefusal::Request { why }) = app.submit_function(ask(&app)) else {
+        panic!("alternate image must refuse its identity");
+    };
+    assert!(why.to_string().contains("image identity"));
+    assert_eq!(app.revision(), at);
+    // Control: the same export in the base image reaches the completeness gate.
+    fixture.write(&base);
+    let mut app = fixture.open();
+    assert!(matches!(
+        app.submit_function(ask(&app)),
+        Err(SubmitRefusal::Items { .. })
+    ));
+}

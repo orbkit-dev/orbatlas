@@ -23,6 +23,35 @@ fn local_key(storage: &atlas_api::Storage, range: Option<(u64, u64)>) -> String 
 }
 
 impl App {
+    pub(crate) fn step_open_reasons(
+        &self,
+        function: &FunctionId,
+    ) -> Result<BTreeMap<String, String>, Refusal> {
+        self.on_shown(&function.library, &function.function, |wb, shown| {
+            let address = wb.shown_address(shown).map_err(unread)?;
+            Ok(wb
+                .session
+                .shown_file()
+                .into_iter()
+                .flat_map(|f| f.list("reading_open"))
+                .filter(|e| {
+                    e["function"]
+                        .as_str()
+                        .and_then(atlas_format::conventions::address)
+                        == Some(address)
+                        && atlas_choices::names::backed_parts("reading-open", e).contains("reason")
+                })
+                .filter_map(|e| {
+                    Some((
+                        e["item"].as_str()?.to_string(),
+                        e["reason"].as_str()?.to_string(),
+                    ))
+                })
+                .filter(|(key, reason)| key.starts_with("step:") && !reason.trim().is_empty())
+                .collect())
+        })
+    }
+
     pub(crate) fn reading_of(&self, function: &FunctionId) -> Result<Reading, Refusal> {
         let c = self.c_of(function)?;
         // A read-only corpus cannot acquire reasons or names through this session.

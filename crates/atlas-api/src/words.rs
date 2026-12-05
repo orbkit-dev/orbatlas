@@ -186,12 +186,23 @@ pub fn reading_needs(item: &ReadingItem) -> Option<String> {
     })
 }
 
+/// Stable key for leaving a form step open through Edit::ReadingOpen. Reading keys and
+/// step keys share one annotations record, while each keeps its own open state.
+pub fn step_key(step: &Step) -> String {
+    match step.position {
+        Some(position) => format!("step:{}:{position}", step.kind),
+        None => format!("step:{}", step.kind),
+    }
+}
+
+pub fn left_open(reason: &str) -> String {
+    format!("Left open: {reason}")
+}
+
 pub fn reading_reason(item: &ReadingItem) -> Option<String> {
     if item.settled() {
         None
     } else {
-        item.left_open
-            .as_ref()
-            .map(|reason| format!("Left open: {reason}"))
+        item.left_open.as_ref().map(|reason| left_open(reason))
     }
 }

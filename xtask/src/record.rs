@@ -571,6 +571,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
     type_links(a, &mut q, None);
     let answered = replay::ask_queries(&q, a);
     q.commands = commands(a, &answered)?;
+    submission_questions(a, &answered, &mut q)?;
     // The pending names use Apply's commands, with the same sources and no history.
     for edit in &q.commands {
         let (function, edit) = match edit {
@@ -1604,6 +1605,72 @@ fn reading_of(c: &atlas_api::FunctionC) -> Source {
         image: format!("{}.sprx", c.function.library),
         at: format!("{:#x}", c.address),
     }
+}
+
+/// Gate answers are recorded from the application, never reconstructed by the fake.
+fn submission_questions(a: &dyn Atlas, r: &Recording, q: &mut Questions) -> Result<(), String> {
+    let reading = r
+        .readings
+        .iter()
+        .find(|r| r.function.function.starts_with("fn_"))
+        .ok_or("no internal reading for submit_function")?;
+    let listing = a
+        .listing(a.revision(), &reading.function)
+        .map_err(|e| e.to_string())?;
+    let line = listing
+        .lines
+        .iter()
+        .find(|l| l.address.is_some())
+        .ok_or("no instruction")?;
+    let source = Source::ModelReading {
+        model: "synthetic/model".into(),
+        image: reading.image.clone(),
+        at: format!("{:#x}", line.address.unwrap()),
+        insn: atlas_app::reading::instruction_text(
+            line.address,
+            line.note_at,
+            line.line.tokens.iter().map(|t| t.text.as_str()),
+        ),
+    };
+    let reasons: Vec<_> = reading
+        .items
+        .iter()
+        .filter(|i| !i.settled())
+        .map(|i| Edit::ReadingOpen {
+            function: reading.function.clone(),
+            item: i.key.clone(),
+            reason: Some("Needs another reading of the caller".into()),
+            source: source.clone(),
+        })
+        .collect();
+    let ready = Edit::Ready {
+        function: reading.function.clone(),
+        ready: true,
+    };
+    let incomplete = Edit::Label {
+        function: reading.function.clone(),
+        address: reading.address,
+        name: "synthetic_worker".into(),
+        source,
+        prototype: None,
+        description: None,
+    };
+    for edits in [reasons, vec![incomplete], vec![ready]] {
+        let batch = Edit::Batch { edits };
+        q.submissions.push(atlas_api::SubmitFunction {
+            against: atlas_api::Revision(0),
+            function: reading.function.clone(),
+            model: "synthetic/model".into(),
+            batch: batch.clone(),
+        });
+        if let Edit::Batch { edits } = &batch {
+            for edit in edits {
+                once(&mut q.commands, edit.clone());
+            }
+        }
+        once(&mut q.commands, batch);
+    }
+    Ok(())
 }
 
 /// One command of every kind, each asked of the project as built: the edits a person makes of the

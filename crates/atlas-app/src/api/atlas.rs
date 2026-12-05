@@ -90,7 +90,16 @@ impl Atlas for App {
         self.at(at)?;
         let reads = self.reads(function);
         let steps = reads.steps.as_ref().map_err(Clone::clone)?;
-        Ok(function::steps(function, steps, &reads))
+        let mut steps = function::steps(function, steps, &reads);
+        let reasons = self.step_open_reasons(function)?;
+        for step in &mut steps.steps {
+            if step.state != atlas_api::StepState::Done {
+                if let Some(reason) = reasons.get(&atlas_api::words::step_key(step)) {
+                    step.notes.push(atlas_api::words::left_open(reason));
+                }
+            }
+        }
+        Ok(steps)
     }
 
     fn manual(&self, at: Revision, page: &PageId) -> Result<ManualPage, Refusal> {
@@ -1366,6 +1375,13 @@ impl Atlas for App {
             })?;
         }
         Ok(applied)
+    }
+
+    fn submit_function(
+        &mut self,
+        submission: atlas_api::SubmitFunction,
+    ) -> atlas_api::SubmitResult {
+        self.submit(submission)
     }
 
     fn result(
