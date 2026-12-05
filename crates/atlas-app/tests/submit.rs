@@ -609,3 +609,185 @@ fn existing_evidence_is_checked_after_the_batch_with_a_repaired_source_control()
     });
     submit(&mut app, &function, edits).unwrap();
 }
+
+#[test]
+fn unsourced_arity_is_refused_despite_every_open_reason_with_sourced_control() {
+    let dir = project();
+    let function = f(tiny::TINY_PAGE);
+    let path = dir
+        .join(tiny::REPO)
+        .join(format!("names/{}.yaml", tiny::TINY));
+    let mut names = atlas_choices::names::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let entry = names["functions"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|e| e["function"] == tiny::TINY_PAGE)
+        .unwrap();
+    entry["arity"] = serde_json::json!({"value": 1});
+    std::fs::write(&path, atlas_choices::names::write(&names, "")).unwrap();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let mut edits = reasons(&app, &function, true);
+    let revision = app.revision();
+    let before = app.reading(revision, &function).unwrap();
+    let found = issues(submit(&mut app, &function, edits.clone()));
+    assert!(
+        found.iter().any(|i| matches!(&i.item,
+        SubmitItem::Choice { key } if key.contains(".arity"))
+            && i.source.is_none()),
+        "{found:?}"
+    );
+    assert_eq!(app.revision(), revision);
+    assert_eq!(app.reading(revision, &function).unwrap(), before);
+    assert!(app.unsaved(revision).unwrap().files.is_empty());
+    // Control: keep every reason and the same choice, supplying only its missing provenance.
+    edits.push(Edit::Arity {
+        function: function.clone(),
+        arity: 1,
+        source: source(&app, &function),
+        also: vec![],
+    });
+    submit(&mut app, &function, edits).unwrap();
+}
+
+#[test]
+fn forged_global_context_is_refused_and_the_referenced_target_passes() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let owner = f(tiny::TINY_NO_ARGUMENTS);
+    let c = app.function_c(app.revision(), &owner).unwrap();
+    let address = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .find_map(|t| match t.subject {
+            Some(Subject::Global { address }) => Some(address),
+            _ => None,
+        })
+        .expect("synthetic state getter references module data");
+    let function = internal();
+    assert!(!app
+        .function_c(app.revision(), &function)
+        .unwrap()
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .any(|t| t.subject == Some(Subject::Global { address })));
+    let global = |function: FunctionId, source| Edit::GlobalVariable {
+        function,
+        at: address,
+        size: 4,
+        name: "synthetic_state".into(),
+        ty: Some("int32_t".into()),
+        source,
+        structure: None,
+    };
+    let mut edits = complete_internal(&app);
+    let index = edits.len();
+    edits.push(Edit::Batch {
+        edits: vec![global(function.clone(), source(&app, &function))],
+    });
+    let revision = app.revision();
+    let before = app.function_c(revision, &function).unwrap();
+    let found = issues(submit(&mut app, &function, edits));
+    assert!(
+        found.iter().any(|i| matches!(&i.item,
+        SubmitItem::Edit { path, .. } if path == &[index, 0])
+            && i.why.contains(&format!("global {address:#x}"))
+            && i.why.contains("not referenced")),
+        "{found:?}"
+    );
+    assert_eq!(app.revision(), revision);
+    assert_eq!(app.function_c(revision, &function).unwrap(), before);
+    assert!(app.unsaved(revision).unwrap().files.is_empty());
+    // Control: the same global is editable in the function whose C actually references it.
+    let mut edits = reasons(&app, &owner, true);
+    edits.push(global(owner.clone(), source(&app, &owner)));
+    submit(&mut app, &owner, edits).unwrap();
+    assert!(app
+        .function_c(app.revision(), &owner)
+        .unwrap()
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .any(|t| t.text.contains("synthetic_state")));
+}
+
+#[test]
+fn unreferenced_callee_local_and_type_are_each_named_with_repaired_controls() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = internal();
+    let complete = complete_internal(&app);
+    let source = source(&app, &function);
+    let mut label = complete[0].clone();
+    let Edit::Label { address, .. } = &mut label else {
+        unreachable!()
+    };
+    *address = app
+        .function_c(app.revision(), &f(tiny::TINY_PAGE))
+        .unwrap()
+        .address;
+    let mut local = complete
+        .iter()
+        .find(|e| matches!(e, Edit::Local(_)))
+        .unwrap()
+        .clone();
+    let Edit::Local(value) = &mut local else {
+        unreachable!()
+    };
+    value.local.storage = Storage::Stack {
+        offset: "-0x1234".into(),
+    };
+    let ty = Edit::ImageStructure {
+        function: function.clone(),
+        name: tiny::TINY_PAIR.into(),
+        size: 8,
+        source,
+    };
+    let mut edits = complete.clone();
+    let first = edits.len();
+    edits.extend([
+        label,
+        local,
+        ty,
+        Edit::ImageStructure {
+            function: function.clone(),
+            name: "SyntheticUnused".into(),
+            size: 8,
+            source: crate::source(&app, &function),
+        },
+    ]);
+    let revision = app.revision();
+    let found = issues(submit(&mut app, &function, edits));
+    for (offset, target) in ["function", "local", "type TinyPair", "type SyntheticUnused"]
+        .into_iter()
+        .enumerate()
+    {
+        assert!(
+            found.iter().any(|i| matches!(&i.item,
+            SubmitItem::Edit { path, .. } if path == &[first + offset])
+                && i.why.contains(target)
+                && i.why.contains("not referenced")),
+            "{found:?}"
+        );
+    }
+    assert_eq!(app.revision(), revision);
+    // Controls: the actual callee and local are accepted; a fresh image type may be created
+    // before assigning it to a local, just as in the GUI's customize form.
+    let mut edits = complete;
+    let Edit::Local(local) = &mut edits[1] else {
+        unreachable!()
+    };
+    local.ty = "struct SyntheticFresh *".into();
+    edits.insert(
+        0,
+        Edit::ImageStructure {
+            function: function.clone(),
+            name: "SyntheticFresh".into(),
+            size: 8,
+            source: crate::source(&app, &function),
+        },
+    );
+    submit(&mut app, &function, edits).unwrap();
+}

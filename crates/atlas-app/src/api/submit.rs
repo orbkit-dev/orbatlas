@@ -1,5 +1,7 @@
 //! The model gate: trial the ordinary requests, inspect the resulting steps and reading,
 //! restore everything, then accept through the person's one Edit::Batch path.
+mod target;
+
 use super::*;
 use atlas_api::{StepState, SubmitFunction, SubmitIssue, SubmitItem, SubmitRefusal, SubmitResult};
 
@@ -30,11 +32,16 @@ impl App {
             Ok(())
         })?;
         let library = &function.library;
-        let (point, kept, reader) = self.on(library, |wb| {
+        let (point, kept, reader, names_before, annotations_before) = self.on(library, |wb| {
             Ok((
                 wb.session.trial_point(),
                 wb.kept(),
                 wb.code.as_ref().map(|c| c.trial_reader()),
+                wb.session.names().clone(),
+                wb.session
+                    .shown_file()
+                    .map(|f| f.doc.clone())
+                    .unwrap_or_default(),
             ))
         })?;
         let preview = self.preview.borrow_mut().kept(library);
@@ -42,6 +49,8 @@ impl App {
         let checked = (|| -> Result<Vec<SubmitIssue>, Refusal> {
             let mut issues = Vec::new();
             self.submit_edits(&function, &model, &batch, &mut Vec::new(), &mut issues)?;
+            // A newly created type may first be assigned to a local later in the batch.
+            self.submit_created_types(&function, &batch, &mut Vec::new(), &mut issues)?;
             if !function.function.starts_with("fn_") {
                 let steps = self.steps(against, &function)?;
                 let reasons = self.step_open_reasons(&function)?;
@@ -100,38 +109,62 @@ impl App {
                         &mut issues,
                     );
                 }
+                // Provenance is independent of form/reading state and open reasons. Check the
+                // whole submitted function, plus every other entry this batch actually changed.
+                let selected = wb
+                    .session
+                    .function_entry(&function.function)
+                    .map(|index| &wb.session.list("functions")[index]);
+                let mut names = wb.session.names().clone();
+                for (section, entries) in &mut names {
+                    if let Some(entries) = entries.as_array_mut() {
+                        entries.retain(|entry| {
+                            (section == "functions" && selected == Some(entry))
+                                || changed_entry(&names_before, section, entry)
+                        });
+                    }
+                }
+                for fault in atlas_choices::names::document_faults(
+                    &names,
+                    wb.session.shown_measured().map_err(unread)?,
+                ) {
+                    missing_source_issue(fault, None, &mut issues);
+                }
                 if let Some(file) = wb.session.shown_file() {
                     let mut doc = file.doc.clone();
                     for (section, entries) in &mut doc {
                         let Some(entries) = entries.as_array_mut() else {
                             continue;
                         };
-                        entries.retain(|entry| match section.as_str() {
-                            "locals" | "reading_open" => {
-                                entry["function"]
-                                    .as_str()
-                                    .and_then(atlas_format::conventions::address)
-                                    == Some(reading.address)
-                            }
-                            "functions" => entry["address"]
-                                .as_str()
-                                .and_then(atlas_format::conventions::address)
-                                .is_some_and(|at| {
-                                    reading
-                                        .items
-                                        .iter()
-                                        .any(|i| i.key == format!("function:{at:#x}"))
-                                }),
-                            "globals" => entry["at"]
-                                .as_str()
-                                .and_then(atlas_format::conventions::address)
-                                .is_some_and(|at| {
-                                    reading
-                                        .items
-                                        .iter()
-                                        .any(|i| i.key == format!("global:{at:#x}"))
-                                }),
-                            _ => false,
+                        entries.retain(|entry| {
+                            changed_entry(&annotations_before, section, entry)
+                                || match section.as_str() {
+                                    "locals" | "reading_open" => {
+                                        entry["function"]
+                                            .as_str()
+                                            .and_then(atlas_format::conventions::address)
+                                            == Some(reading.address)
+                                    }
+                                    "functions" => entry["address"]
+                                        .as_str()
+                                        .and_then(atlas_format::conventions::address)
+                                        .is_some_and(|at| {
+                                            reading
+                                                .items
+                                                .iter()
+                                                .any(|i| i.key == format!("function:{at:#x}"))
+                                        }),
+                                    "globals" => entry["at"]
+                                        .as_str()
+                                        .and_then(atlas_format::conventions::address)
+                                        .is_some_and(|at| {
+                                            reading
+                                                .items
+                                                .iter()
+                                                .any(|i| i.key == format!("global:{at:#x}"))
+                                        }),
+                                    _ => false,
+                                }
                         });
                     }
                     for (section, entries) in &doc {
@@ -145,6 +178,7 @@ impl App {
                                 None
                             };
                             let about = if section == "globals"
+                                || section == "structures"
                                 || (section == "reading_open"
                                     && entry["item"]
                                         .as_str()
@@ -175,32 +209,19 @@ impl App {
                         }
                     }
                     for fault in atlas_choices::annotations::check(&doc, None).faults {
-                        if fault.code == "missing-source" {
-                            issues.push(SubmitIssue {
-                                item: SubmitItem::Choice {
-                                    key: fault.at.clone(),
-                                },
-                                label: fault
-                                    .at
-                                    .split_once('[')
-                                    .and_then(|(section, rest)| {
-                                        let index =
-                                            rest.split_once(']')?.0.parse::<usize>().ok()?;
-                                        let entry = doc.get(section)?.as_array()?.get(index)?;
-                                        entry["name"].as_str().map(str::to_string).or_else(|| {
-                                            let key = entry["item"].as_str()?;
-                                            reading
-                                                .items
-                                                .iter()
-                                                .find(|i| i.key == key)
-                                                .map(atlas_api::words::reading_label)
-                                        })
-                                    })
-                                    .unwrap_or_else(|| atlas_api::words::plain(&fault.at)),
-                                why: atlas_api::words::plain(&fault.message),
-                                source: None,
-                            });
-                        }
+                        let label = fault.at.split_once('[').and_then(|(section, rest)| {
+                            let index = rest.split_once(']')?.0.parse::<usize>().ok()?;
+                            let entry = doc.get(section)?.as_array()?.get(index)?;
+                            entry["name"].as_str().map(str::to_string).or_else(|| {
+                                let key = entry["item"].as_str()?;
+                                reading
+                                    .items
+                                    .iter()
+                                    .find(|i| i.key == key)
+                                    .map(atlas_api::words::reading_label)
+                            })
+                        });
+                        missing_source_issue(fault, label, &mut issues);
                     }
                 }
                 Ok(())
@@ -270,6 +291,12 @@ impl App {
                 None,
             ));
             return Ok(());
+        }
+        if !matches!(edit, Edit::ImageStructure { .. }) {
+            if let Err(refusal) = self.submit_target(function, edit) {
+                issues.push(edit_issue(path, edit, refusal, None));
+                return Ok(());
+            }
         }
         let start = issues.len();
         for source in sources(edit)? {
@@ -509,4 +536,29 @@ fn ready_values(doc: &Map<String, Value>) -> BTreeSet<(String, String)> {
                 })
         })
         .collect()
+}
+
+// Compare values rather than array positions: inserting an entry must not hide a changed choice.
+fn changed_entry(before: &Map<String, Value>, section: &str, entry: &Value) -> bool {
+    !before
+        .get(section)
+        .and_then(Value::as_array)
+        .is_some_and(|entries| entries.contains(entry))
+}
+
+fn missing_source_issue(
+    fault: atlas_choices::names::Fault,
+    label: Option<String>,
+    issues: &mut Vec<SubmitIssue>,
+) {
+    if fault.code == "missing-source" {
+        issues.push(SubmitIssue {
+            item: SubmitItem::Choice {
+                key: fault.at.clone(),
+            },
+            label: label.unwrap_or_else(|| atlas_api::words::plain(&fault.at)),
+            why: atlas_api::words::plain(&fault.message),
+            source: None,
+        });
+    }
 }
