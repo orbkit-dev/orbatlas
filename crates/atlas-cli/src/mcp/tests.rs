@@ -186,7 +186,7 @@ fn stdio_round_trip_negotiates_and_recovers_from_protocol_errors() {
     assert_eq!(replies[1]["id"], "early");
     assert_eq!(replies[1]["error"]["code"], -32000);
     assert_eq!(replies[2]["result"]["protocolVersion"], VERSION);
-    assert_eq!(replies[3]["result"]["tools"].as_array().unwrap().len(), 7);
+    assert_eq!(replies[3]["result"]["tools"].as_array().unwrap().len(), 8);
     assert_eq!(replies[4]["error"]["code"], -32601);
     assert_eq!(replies[5]["error"]["code"], -32602);
     assert_eq!(replies[6]["result"], json!({}));
@@ -372,4 +372,263 @@ fn unanswerable_returns_keep_comments_in_mcp_even_when_queue_is_empty_with_list_
     unavailable.not_answerable.clear();
     assert_eq!(next_text(unavailable), "nothing left");
     assert_ne!(result, "nothing left");
+}
+
+/// These are the text functions used by FunctionView's list and ReadingView, not MCP's
+/// projection. Changing one word in that shared GUI source must change this answer too.
+fn assert_gui_function_steps(fake: &Fake, function: &FunctionId) -> Value {
+    use atlas_api::{words, StepState};
+    let at = fake.revision();
+    let answer: Value = serde_json::from_str(&collect(
+        &mut initialized(fake),
+        "function_steps",
+        json!({"library":function.library,"function":function.function}),
+    ))
+    .unwrap();
+    assert_eq!(answer["function"], json!(function));
+    match fake.steps(at, function) {
+        Ok(steps) => {
+            let names = &answer["names"];
+            assert_eq!(names["name"], steps.name);
+            assert_eq!(names["group"], words::group(&steps.group));
+            assert_eq!(names["done"], steps.done);
+            assert_eq!(names["total"], steps.total);
+            assert_eq!(names["percent"], steps.percent);
+            let shown = words::next_step(&steps, |_| false);
+            assert_eq!(names["current"], json!(shown));
+            assert_eq!(names["steps"].as_array().unwrap().len(), steps.steps.len());
+            for (i, step) in steps.steps.iter().enumerate() {
+                let state = match (step.state, shown == Some(i)) {
+                    (StepState::Done, _) => StepState::Done,
+                    (_, true) => StepState::Current,
+                    (StepState::Current, false) => StepState::Todo,
+                    (state, false) => state,
+                };
+                assert_eq!(names["steps"][i]["label"], words::step_row_label(step));
+                assert_eq!(
+                    names["steps"][i]["value"],
+                    words::step_row_value(step, state)
+                );
+                assert_eq!(names["steps"][i]["state"], json!(step.state));
+                assert_eq!(names["steps"][i]["kind"], step.kind);
+                assert_eq!(names["steps"][i]["position"], json!(step.position));
+            }
+        }
+        Err(_) => {
+            assert!(function.function.starts_with("fn_"));
+            assert!(answer["names"].is_null());
+        }
+    }
+    let reading = fake.reading(at, function).unwrap();
+    let shown = &answer["reading"];
+    assert_eq!(shown["title"], words::reading_title(&reading));
+    assert_eq!(shown["image"], reading.image);
+    assert_eq!(shown["address"], reading.address);
+    assert_eq!(shown["complete"], reading.complete());
+    assert_eq!(shown["may_submit"], reading.may_submit());
+    assert_eq!(
+        shown["items"].as_array().unwrap().len(),
+        reading.items.len()
+    );
+    for (row, item) in shown["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(&reading.items)
+    {
+        assert_eq!(row["key"], item.key);
+        assert_eq!(row["label"], words::reading_label(item));
+        assert_eq!(row["needs"], json!(words::reading_needs(item)));
+        assert_eq!(row["reason"], json!(words::reading_reason(item)));
+    }
+    answer
+}
+
+#[test]
+fn function_steps_uses_the_gui_text_for_pending_complete_and_internal_readings() {
+    let fake = Fake::tiny();
+    let at = fake.revision();
+    let export = |complete| {
+        fake.recording()
+            .readings
+            .iter()
+            .find(|r| {
+                r.complete() == complete
+                    && !r.items.is_empty()
+                    && fake.steps(at, &r.function).is_ok()
+            })
+            .unwrap()
+            .function
+            .clone()
+    };
+    let pending = export(false);
+    let complete = export(true);
+    let internal = fake
+        .recording()
+        .readings
+        .iter()
+        .find(|r| r.function.function.starts_with("fn_"))
+        .unwrap()
+        .function
+        .clone();
+    let before = assert_gui_function_steps(&fake, &pending);
+    assert_gui_function_steps(&fake, &complete);
+    assert_gui_function_steps(&fake, &internal);
+    // Control: remove a pending need and change its displayed word in the recorded API
+    // input. Both the shared GUI text and the wire answer must follow, without a new cache.
+    let mut changed = fake.recording().clone();
+    let r = changed
+        .readings
+        .iter_mut()
+        .find(|r| r.function == pending)
+        .unwrap();
+    let item = r.items.iter_mut().find(|i| !i.settled()).unwrap();
+    item.needs.clear();
+    item.label.push_str(" changed");
+    assert_ne!(
+        before,
+        assert_gui_function_steps(&Fake::new(changed), &pending)
+    );
+    assert_eq!(fake.revision(), at);
+    assert!(fake.unsaved(at).unwrap().files.is_empty());
+}
+
+#[test]
+fn function_steps_refuses_unknown_functions_and_missing_api_answers() {
+    let fake = Fake::tiny();
+    let at = fake.revision();
+    let f = fake
+        .recording()
+        .readings
+        .iter()
+        .find(|r| fake.steps(at, &r.function).is_ok())
+        .unwrap()
+        .function
+        .clone();
+    assert_gui_function_steps(&fake, &f);
+    for function in ["absent", "fn_ffffffffffffffff"] {
+        let answer = initialized(&fake)
+            .call(&json!({"name":"function_steps","arguments":{
+            "library":f.library,"function":function}}))
+            .unwrap();
+        assert_eq!(answer["isError"], true);
+    }
+    // Controls: each of the two answers is necessary for an export. No partial success.
+    for remove_reading in [true, false] {
+        let mut less = fake.recording().clone();
+        if remove_reading {
+            less.readings.retain(|r| r.function != f);
+        } else {
+            less.steps.retain(|s| s.function != f);
+        }
+        let less = Fake::new(less);
+        let answer = initialized(&less)
+            .call(&json!({"name":"function_steps","arguments":{
+            "library":f.library,"function":f.function}}))
+            .unwrap();
+        assert_eq!(answer["isError"], true);
+    }
+}
+
+#[test]
+fn function_steps_pages_exactly_and_rejects_bad_ranges_and_extra_arguments() {
+    let fake = Fake::tiny();
+    let f = &fake.recording().steps[0].function;
+    let mut s = initialized(&fake);
+    let full = collect(
+        &mut s,
+        "function_steps",
+        json!({"library":f.library,"function":f.function}),
+    );
+    let lines: Vec<_> = full.lines().collect();
+    assert!(lines.len() > 3);
+    let page = s
+        .call(&json!({"name":"function_steps","arguments":{
+        "library":f.library,"function":f.function,"start_line":2,"end_line":3}}))
+        .unwrap();
+    assert_eq!(payload(&page), lines[1..3].join("\n"));
+    assert_eq!(page["_meta"]["next_line"], 4);
+    assert_eq!(page["_meta"]["total_lines"], lines.len());
+    // Controls: a shifted range differs; invalid ranges and extra fields never reach Atlas.
+    assert_ne!(payload(&page), lines[..2].join("\n"));
+    for extra in [
+        json!({"start_line":0}),
+        json!({"start_line":3,"end_line":2}),
+        json!({"end_line":201}),
+        json!({"function":""}),
+        json!({"write":true}),
+    ] {
+        let mut args = json!({"library":f.library,"function":f.function});
+        args.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        assert!(s
+            .call(&json!({"name":"function_steps","arguments":args}))
+            .is_err());
+    }
+    let definition = tools()
+        .into_iter()
+        .find(|t| t["name"] == "function_steps")
+        .unwrap();
+    assert_eq!(
+        definition["inputSchema"]["required"],
+        json!(["library", "function"])
+    );
+    assert_eq!(definition["annotations"]["readOnlyHint"], true);
+}
+
+#[test]
+fn function_steps_keeps_recorded_open_reasons_and_undo_removes_them() {
+    let mut fake = Fake::tiny();
+    let edit = fake
+        .recording()
+        .commands
+        .iter()
+        .find_map(|(e, a)| {
+            matches!(
+                e,
+                atlas_api::Edit::ReadingOpen {
+                    reason: Some(_),
+                    ..
+                }
+            )
+            .then_some((e, a))
+            .filter(|(_, a)| a.is_ok())
+            .map(|(e, _)| e.clone())
+        })
+        .unwrap();
+    let atlas_api::Edit::ReadingOpen {
+        function,
+        item,
+        reason,
+        ..
+    } = &edit
+    else {
+        unreachable!()
+    };
+    let (function, item, reason) = (function.clone(), item.clone(), reason.clone().unwrap());
+    let before = assert_gui_function_steps(&fake, &function);
+    fake.command(atlas_api::Command {
+        against: fake.revision(),
+        edit,
+    })
+    .unwrap();
+    let after = assert_gui_function_steps(&fake, &function);
+    let row = after["reading"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["key"] == item)
+        .unwrap();
+    assert_eq!(row["reason"], format!("Left open: {reason}"));
+    assert!(!row["needs"].is_null());
+    assert_eq!(after["reading"]["complete"], false);
+    assert_ne!(before, after);
+    // Control: undo the recorded edit and the old text must return at the new revision.
+    fake.command(atlas_api::Command {
+        against: fake.revision(),
+        edit: atlas_api::Edit::Undo,
+    })
+    .unwrap();
+    assert_eq!(assert_gui_function_steps(&fake, &function), before);
 }

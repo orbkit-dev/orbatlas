@@ -1,0 +1,197 @@
+//! Function-step and reading vocabulary shared by the GUI and MCP.
+//! These functions word API answers; they make no progress or completeness decisions.
+use crate::{Held, Reading, ReadingItem, Step, StepState, Steps};
+
+mod plain;
+pub use plain::{layout_key, layout_keys, layout_row, plain, precise};
+
+/// A list group, by its id: `ready`, `exhausted`, `in_progress`, `untouched`, `contradicts`,
+/// `linked`, `system`, and the internal view's `named` and `unnamed`.
+pub fn group(id: &str) -> String {
+    match id {
+        "ready" => "ready".into(),
+        "exhausted" => "your move".into(),
+        "in_progress" | "untouched" => "later".into(),
+        "linked" => "not yours: libc declares it".into(),
+        "system" => "not yours: system processes only".into(),
+        "contradicts" => "conflicts".into(),
+        "named" => "not exported, named".into(),
+        "unnamed" => "not exported, no name yet".into(),
+        other => plain(&other.replace('_', " ")),
+    }
+}
+
+/// An argument by its index, counted from 0 in atlas-api: `argument 1` for 0.
+pub fn argument(index: usize) -> String {
+    format!("argument {}", index + 1)
+}
+
+/// A step's label, by its kind and position: an argument's is `argument N`.
+pub fn step_label(kind: &str, position: Option<usize>, label: &str) -> String {
+    match (kind, position) {
+        ("param", Some(p)) => argument(p),
+        ("arity", _) => "argument count".into(),
+        ("see_also", _) => "see also".into(),
+        ("doc", _) => "description".into(),
+        _ => plain(label),
+    }
+}
+
+/// A step's label, as its row, its form and its evidence say it.
+pub fn step(s: &crate::Step) -> String {
+    step_label(&s.kind, s.position, &s.label)
+}
+
+/// A page of a tree as a person names it: `lib/libc/sys/rename.2` is `rename(2)`; a page named
+/// so already, or a file that is no page, as it is.
+pub fn page(path: &str) -> String {
+    let (path, line) = match path.rsplit_once(':') {
+        Some((p, l)) if l.chars().all(|c| c.is_ascii_digit()) && !l.is_empty() => (p, Some(l)),
+        _ => (path, None),
+    };
+    let file = path.rsplit('/').next().unwrap_or(path);
+    if let Some((name, section)) = file.rsplit_once('.') {
+        if section.len() == 1 && section.chars().all(|c| c.is_ascii_digit()) {
+            return format!("{name}({section})");
+        }
+    }
+    match line {
+        Some(l) => format!("{file}, line {l}"),
+        None => file.to_string(),
+    }
+}
+
+/// What a step holds, as its row in the step list says it (board `Main`): `sceKernelRename`,
+/// `int`, `2`, `const char *from`, `rename(2), 4 paragraphs`, `3 pages`, `yes`.
+pub fn held(kind: &str, h: &Held) -> String {
+    match h {
+        Held::Name { name, .. } => name.clone(),
+        Held::Type { ty } => ty.clone(),
+        Held::Count { count: n, .. } => n.to_string(),
+        Held::Param { name, ty } => match (ty, name) {
+            (Some(t), Some(n)) if t.ends_with('*') => format!("{t}{n}"),
+            (Some(t), Some(n)) => format!("{t} {n}"),
+            (Some(t), None) => format!("{t}, no name yet"),
+            (None, Some(n)) => format!("{n}, no type yet"),
+            (None, None) => String::new(),
+        },
+        Held::Text { text } => {
+            let first = text.lines().next().unwrap_or_default();
+            if first.chars().count() > 40 {
+                let cut: String = first.chars().take(39).collect();
+                format!("{}…", cut.trim_end())
+            } else {
+                first.to_string()
+            }
+        }
+        Held::Pulled {
+            page: p,
+            paragraphs,
+            by_entry,
+            ..
+        } => {
+            let n = if *by_entry {
+                count(*paragraphs as u64, "entry", "entries")
+            } else {
+                count(*paragraphs as u64, "paragraph", "paragraphs")
+            };
+            match p {
+                Some(p) => format!("{}, {n}", page(p)),
+                None => format!("FreeBSD's page, {n}"),
+            }
+        }
+        Held::Listed { items } if kind == "see_also" => count(items.len() as u64, "page", "pages"),
+        Held::Listed { items } => items.join(", "),
+        Held::Ready => "yes".into(),
+        Held::Libc { prototype } => prototype.clone(),
+    }
+}
+
+/// `n` and its noun, singular or plural.
+fn count(n: u64, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// The default step to show, allowing the GUI to supply its own skipped steps.
+pub fn next_step(steps: &Steps, skipped: impl Fn(&Step) -> bool) -> Option<usize> {
+    let candidate = |s: &Step| s.state != StepState::Done && !skipped(s);
+    if let Some(c) = steps.current.filter(|c| {
+        steps
+            .steps
+            .get(*c)
+            .is_some_and(|s| candidate(s) && s.kind != "ready")
+    }) {
+        return Some(c);
+    }
+    steps
+        .steps
+        .iter()
+        .position(|s| candidate(s) && s.kind != "ready")
+        .or_else(|| {
+            steps
+                .steps
+                .iter()
+                .position(|s| s.kind == "ready" && s.state != StepState::Done)
+        })
+}
+
+/// The capitalised label drawn in the GUI's step list.
+pub fn step_row_label(s: &Step) -> String {
+    let words = step(s);
+    let mut chars = words.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => words,
+    }
+}
+
+pub const SKIPPED_STEP: &str = "skipped by you · go to it";
+
+/// A step row's value. `Current` is the row currently shown by the viewer.
+pub fn step_row_value(s: &Step, state: StepState) -> String {
+    match state {
+        StepState::Done => s
+            .held
+            .as_ref()
+            .map_or_else(|| plain(&s.text), |h| held(&s.kind, h)),
+        StepState::Current => "now".into(),
+        StepState::Todo => "not yet".into(),
+        StepState::Waiting => "waiting for a measurement".into(),
+        StepState::Unsourced => "written, no source yet: a save refuses it".into(),
+    }
+}
+
+pub fn reading_title(reading: &Reading) -> String {
+    format!("Reading · {} open", reading.open())
+}
+
+pub fn reading_label(item: &ReadingItem) -> String {
+    format!(
+        "{} · {}",
+        item.label,
+        if item.settled() { "settled" } else { "open" }
+    )
+}
+
+pub fn reading_needs(item: &ReadingItem) -> Option<String> {
+    (!item.settled()).then(|| {
+        format!(
+            "Needs {}",
+            item.needs
+                .iter()
+                .map(|n| n.words())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    })
+}
+
+pub fn reading_reason(item: &ReadingItem) -> Option<String> {
+    if item.settled() {
+        None
+    } else {
+        item.left_open
+            .as_ref()
+            .map(|reason| format!("Left open: {reason}"))
+    }
+}

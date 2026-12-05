@@ -6,12 +6,13 @@ use egui::{RichText, Ui};
 pub struct ReadingRow<'a> {
     pub key: &'a str,
     pub label: &'a str,
-    pub needs: &'a str,
+    pub needs: Option<&'a str>,
     pub reason: Option<&'a str>,
+    pub has_reason: bool,
 }
 
 pub struct ReadingList<'a> {
-    pub open: usize,
+    pub title: &'a str,
     pub rows: &'a [ReadingRow<'a>],
 }
 impl ReadingList<'_> {
@@ -19,7 +20,7 @@ impl ReadingList<'_> {
         let t = Tokens::of(ui.ctx());
         let mut clicked = None;
         ui.label(
-            RichText::new(format!("Reading · {} open", self.open))
+            RichText::new(self.title)
                 .font(t.bold_in(ui.ctx(), t.text.body))
                 .color(t.colour.bright),
         );
@@ -27,34 +28,26 @@ impl ReadingList<'_> {
         for (i, row) in self.rows.iter().enumerate() {
             ui.push_id(("reading-item", row.key), |ui| {
                 ui.label(
-                    RichText::new(format!(
-                        "{} · {}",
-                        row.label,
-                        if row.needs.is_empty() {
-                            "settled"
-                        } else {
-                            "open"
-                        }
-                    ))
-                    .font(t.font(t.text.body))
-                    .color(t.colour.fg),
+                    RichText::new(row.label)
+                        .font(t.font(t.text.body))
+                        .color(t.colour.fg),
                 );
-                if !row.needs.is_empty() {
+                if let Some(needs) = row.needs {
                     ui.label(
-                        RichText::new(format!("Needs {}", row.needs))
+                        RichText::new(needs)
                             .font(t.font(t.text.small))
                             .color(t.colour.muted),
                     );
                     if let Some(reason) = row.reason {
                         ui.label(
-                            RichText::new(format!("Left open: {reason}"))
+                            RichText::new(reason)
                                 .font(t.font(t.text.small))
                                 .color(t.colour.muted),
                         );
                     }
                 }
-                if !row.needs.is_empty() || row.reason.is_some() {
-                    let label = if row.reason.is_some() {
+                if row.needs.is_some() || row.has_reason {
+                    let label = if row.has_reason {
                         "Edit reason"
                     } else {
                         "Leave open with a reason"

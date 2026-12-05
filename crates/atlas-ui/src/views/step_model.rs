@@ -58,25 +58,7 @@ fn skipped_in(steps: &Steps, skipped: &Skipped, s: &Step) -> bool {
 /// open step neither skipped nor ready; else ready while it is not done; `None` once everything is
 /// done.
 pub fn next_step(steps: &Steps, skipped: &Skipped) -> Option<usize> {
-    let candidate = |s: &Step| open(s) && !skipped_in(steps, skipped, s);
-    if let Some(c) = steps.current.filter(|c| {
-        steps
-            .steps
-            .get(*c)
-            .is_some_and(|s| candidate(s) && s.kind != "ready")
-    }) {
-        return Some(c);
-    }
-    steps
-        .steps
-        .iter()
-        .position(|s| candidate(s) && s.kind != "ready")
-        .or_else(|| {
-            steps
-                .steps
-                .iter()
-                .position(|s| s.kind == "ready" && open(s))
-        })
+    atlas_api::words::next_step(steps, |s| skipped_in(steps, skipped, s))
 }
 
 /// The step shown: the one the person jumped to, else the next.
@@ -157,12 +139,7 @@ pub fn kind_of(o: Origin) -> SourceKind {
 
 /// A step's label as the step list says it, capitalised: `Argument 2`, `See also`.
 pub fn row_label(s: &Step) -> String {
-    let words = crate::words::step(s);
-    let mut chars = words.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => words,
-    }
+    atlas_api::words::step_row_label(s)
 }
 
 /// The question a step asks, in plain words (rule 3).
@@ -198,19 +175,15 @@ pub fn row_state(s: &Step, skipped: bool, now: bool) -> RowState {
 
 /// What a row says the step holds: its text done, and where it stands otherwise.
 pub fn row_value(s: &Step, state: RowState) -> String {
-    match state {
-        // ATL-55.12b: the value held, as board Main's rows say it; the backend's text only where
-        // it says no value.
-        RowState::Done => s.held.as_ref().map_or_else(
-            || crate::words::plain(&s.text),
-            |h| crate::words::held(&s.kind, h),
-        ),
-        RowState::Now => "now".into(),
-        RowState::Skipped => "skipped by you · go to it".into(),
-        RowState::Waiting => "waiting for a measurement".into(),
-        RowState::Unsourced => "written, no source yet: a save refuses it".into(),
-        RowState::Todo => "not yet".into(),
-    }
+    let state = match state {
+        RowState::Done => StepState::Done,
+        RowState::Now => StepState::Current,
+        RowState::Skipped => return atlas_api::words::SKIPPED_STEP.into(),
+        RowState::Waiting => StepState::Waiting,
+        RowState::Unsourced => StepState::Unsourced,
+        RowState::Todo => StepState::Todo,
+    };
+    atlas_api::words::step_row_value(s, state)
 }
 
 /// The C++ spelling's three lines, folded into one (docs/ui/redesign.md 11.1): the result shows

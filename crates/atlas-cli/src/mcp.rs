@@ -223,6 +223,26 @@ impl<'a> Server<'a> {
                         .map_err(|e| e.to_string())
                 }
             }
+            "function_steps" => {
+                let f = function()?;
+                self.atlas
+                    .steps(at, &f)
+                    .map(Some)
+                    .or_else(|e| match e {
+                        // The GUI shows only Reading for internal functions: they have no
+                        // names/ export steps. The reading below validates the identity.
+                        atlas_api::Refusal::NotFound { .. } if f.function.starts_with("fn_") => {
+                            Ok(None)
+                        }
+                        e => Err(e),
+                    })
+                    .and_then(|steps| {
+                        self.atlas
+                            .reading(at, &f)
+                            .map(|reading| function_steps_text(steps.as_ref(), &reading))
+                    })
+                    .map_err(|e| e.to_string())
+            }
             "function_asm" => self
                 .atlas
                 .listing(at, &function()?)
@@ -285,6 +305,49 @@ impl<'a> Server<'a> {
     }
 }
 
+/// The same rows as the GUI with no viewer-specific jump or skipped steps.
+fn function_steps_text(steps: Option<&atlas_api::Steps>, reading: &atlas_api::Reading) -> String {
+    use atlas_api::{words, StepState};
+    let names = steps.map(|steps| {
+        let current = words::next_step(steps, |_| false);
+        let rows: Vec<_> = steps
+            .steps
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let state = if s.state == StepState::Done {
+                    StepState::Done
+                } else if current == Some(i) {
+                    StepState::Current
+                } else if s.state == StepState::Current {
+                    StepState::Todo
+                } else {
+                    s.state
+                };
+                json!({"kind":s.kind,"position":s.position,"state":s.state,
+                "label":words::step_row_label(s),"value":words::step_row_value(s, state)})
+            })
+            .collect();
+        json!({"name":steps.name,"group":words::group(&steps.group),
+            "done":steps.done,"total":steps.total,"percent":steps.percent,
+            "current":current,"steps":rows})
+    });
+    let items: Vec<_> = reading
+        .items
+        .iter()
+        .map(|i| {
+            json!({
+                "key":i.key,"label":words::reading_label(i),
+                "needs":words::reading_needs(i),"reason":words::reading_reason(i)
+            })
+        })
+        .collect();
+    pretty(json!({"function":reading.function,"names":names,"reading":{
+        "image":reading.image,"address":reading.address,
+        "title":words::reading_title(reading),"complete":reading.complete(),
+        "may_submit":reading.may_submit(),"items":items}}))
+}
+
 fn next_text(next: atlas_api::NextFunction) -> String {
     if next.functions.is_empty() && next.not_answerable.is_empty() {
         "nothing left".into()
@@ -312,6 +375,7 @@ fn tools() -> Vec<Value> {
     let mut list: Vec<Value> = [
         ("list_functions", "Atlas function list, filtered by library and optional query. Returns API JSON.", vec!["library"], vec!["query"]),
         ("function_c", "Decompiled C tokens, unchanged, cached for this session. function is a NID or fn_<address> from the API.", vec!["library", "function"], vec![]),
+        ("function_steps", "The GUI's names/ step rows and reading items, projected from Atlas steps and reading at one revision. function is a NID or fn_<address>; internal functions have reading items only.", vec!["library", "function"], vec![]),
         ("function_asm", "Assembly tokens with their instruction addresses. function is a NID or fn_<address>.", vec!["library", "function"], vec![]),
         ("xrefs", "Call sites of the function containing address (decimal or 0x hexadecimal string). Returns API JSON, with the API's analysis limits.", vec!["library", "address"], vec![]),
         ("types", "API structure layouts of a library, including their evidence. Returns API JSON.", vec!["library"], vec![]),

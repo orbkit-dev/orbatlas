@@ -1254,3 +1254,49 @@ fn a_page_pointed_at_waits_for_its_source() {
         }
     }
 }
+
+#[test]
+fn step_rows_draw_the_shared_labels_and_values_with_a_changed_word_control() {
+    use atlas_api::{words, Atlas, StepState};
+    let fake = Fake::tiny();
+    let f = named("sceTinyTakesPath");
+    let steps = fake.steps(fake.revision(), &f).unwrap();
+    let h = harness("sceTinyTakesPath");
+    let current = words::next_step(&steps, |_| false);
+    for (i, step) in steps.steps.iter().enumerate() {
+        let state = match (step.state, current == Some(i)) {
+            (StepState::Done, _) => StepState::Done,
+            (_, true) => StepState::Current,
+            (StepState::Current, false) => StepState::Todo,
+            (state, false) => state,
+        };
+        let label = atlas_ui::blocks::step_list::row_label(&words::step_row_label(step));
+        let row = h
+            .query_all_by_role_and_label(Role::Button, &label)
+            .next()
+            .unwrap();
+        assert!(row
+            .value()
+            .unwrap()
+            .contains(&words::step_row_value(step, state)));
+    }
+    // Control: change a displayed word in the API input; the real view must follow the
+    // shared vocabulary, including its plain-word conversion of "listing" to "assembly".
+    let mut recording = fake.recording().clone();
+    let changed = recording
+        .steps
+        .iter_mut()
+        .find(|s| s.function == f)
+        .unwrap();
+    let step = changed.steps.iter_mut().find(|s| s.kind == "name").unwrap();
+    let old = atlas_ui::blocks::step_list::row_label(&words::step_row_label(step));
+    step.label = "synthetic listing".into();
+    let new = atlas_ui::blocks::step_list::row_label(&words::step_row_label(step));
+    let mut app = AtlasUi::new(Box::new(Fake::new(recording)));
+    app.sel.function = Some(f);
+    app.show_tab(Tab::Steps);
+    let mut h = harness_sized(app, TALL);
+    h.run_steps(4);
+    assert!(has(&h, &new));
+    assert!(!has(&h, &old));
+}

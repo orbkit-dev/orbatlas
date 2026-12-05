@@ -7,6 +7,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod words;
+
 mod constants;
 mod project;
 mod shapes;

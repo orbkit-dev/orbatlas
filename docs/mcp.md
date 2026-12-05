@@ -68,6 +68,7 @@ and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
 | `next_function` | alternatively `libraries` instead of `library` | `next_function`: returned function with PR/comment, or the next recursion group; `nothing left` on exhaustion |
 | `list_functions` | optional `query` | `function_list`: grouped functions, names, NIDs, progress and evidence |
 | `function_c` | `function` | `function_c`: C lines made by concatenating their unchanged tokens |
+| `function_steps` | `function` | `steps` and `reading`: the GUI's names/ step rows and reading items, using its shared text functions |
 | `function_asm` | `function` | `listing`: unchanged line tokens, including their instruction addresses |
 | `xrefs` | `address` | `function_at`, then `call_sites`: incoming call sites of the containing function |
 | `types` | none | `layouts`: API structure layouts and evidence |
@@ -86,6 +87,17 @@ internal leaves before callers, recursive components together, exports last. Tie
 identities carry platform and firmware. Complete readings are skipped unless returned. Unknown
 libraries refuse. The describe harness calls this query between conversations; asking it repeatedly
 without settling the current function returns the same work.
+
+`function_steps` reads both answers at the same revision and returns pretty-printed JSON:
+`function`, `names` (name, progress group, counts, percent, default current row and `steps`),
+and `reading` (image, address, title, completeness, submission eligibility and `items`).
+Each step retains its kind, argument position and API state, with the label and value the GUI's
+step list shows. Each reading item retains its stable key, with the GUI's label, needs and
+left-open reason (null where absent). These strings come from `atlas_api::words`, which the GUI
+also calls; no second progress or reading computation runs in MCP. The default current row
+matches a GUI with no viewer-specific jump or skipped steps. Internal `fn_<address>` functions
+have `names: null`, since the GUI shows their reading items without public names/ steps.
+Unknown functions and unavailable readings refuse rather than appearing complete.
 
 Every tool accepts `start_line` and `end_line`: 1-based, inclusive, at most 200 lines. Defaults are
 1 and `start_line + 199`. The text begins `Lines <start>-<end> of <total>`. MCP `_meta` also carries

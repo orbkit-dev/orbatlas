@@ -186,6 +186,9 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   on), worded beside the ready step with the step that settles it, a caller's site as a jump
   (`Where::Site::opens`); the evidence column keeps to the step, the facts of the code open from
   their line over the C.
+  ATL-107.3 shares the step list's labels and held values, plain vocabulary, default step
+  selection and reading-row text through `atlas_api::words`. The GUI and CLI both call these
+  functions; UI blocks still take plain strings.
 - **Stage 6** (ATL-55.8): the material follows the step (`workspace::MaterialChoice`: the manual
   page for a documentation step, the code for the others, the person's choice holding for the step
   it was made at). `ManualPage` draws the function's page section by section from the result's
@@ -600,3 +603,7 @@ export component. `Atlas::reading` skips complete functions; missing C cannot pr
 An empty answer is ordinary exhaustion (MCP says `nothing left`), while an unknown library refuses.
 The query changes no choices or ready flags. Fake queue answers are recorded by `cargo xtask record`
 and invalidated after edits, so a fake never implements its own scheduler or shows stale work.
+
+`function_steps` projects `Atlas::steps` and `Atlas::reading` at one revision using that shared
+vocabulary, with the GUI's default selection and no personal skips or jumps. Internal functions
+have only reading items, since they have no public names/ steps. Unknown functions refuse.

@@ -162,3 +162,39 @@ fn keeping_a_reason_uses_the_recorded_edit_and_undo_restores_the_open_item() {
     h.run_steps(3);
     assert!(!says(&h, "Left open:"));
 }
+
+#[test]
+fn reading_rows_draw_the_shared_text_for_pending_and_complete_functions_with_label_control() {
+    use atlas_api::words;
+    let fake = Fake::tiny();
+    for complete in [false, true] {
+        let reading = fake
+            .recording()
+            .readings
+            .iter()
+            .find(|r| r.complete() == complete && !r.items.is_empty())
+            .unwrap();
+        let mut recording = fake.recording().clone();
+        recording
+            .readings
+            .retain(|r| r.function == reading.function);
+        let h = panel(Fake::new(recording.clone()));
+        assert!(says(&h, &words::reading_title(reading)));
+        for item in &reading.items {
+            assert!(says(&h, &words::reading_label(item)));
+            for text in [words::reading_needs(item), words::reading_reason(item)]
+                .into_iter()
+                .flatten()
+            {
+                assert!(says(&h, &text));
+            }
+        }
+        // Control: a different API label must replace the old row in the actual GUI.
+        let original = words::reading_label(&recording.readings[0].items[0]);
+        recording.readings[0].items[0].label = "synthetic changed label".into();
+        let changed = words::reading_label(&recording.readings[0].items[0]);
+        let h = panel(Fake::new(recording));
+        assert!(says(&h, &changed));
+        assert!(!says(&h, &original));
+    }
+}

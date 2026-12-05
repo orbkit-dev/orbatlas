@@ -30,30 +30,32 @@ impl ReadingView {
         if at != rev {
             crate::views::quiet(ui, "Reading: updating…");
         }
-        let needs: Vec<String> = reading
+        let title = atlas_api::words::reading_title(&reading);
+        let text: Vec<_> = reading
             .items
             .iter()
             .map(|i| {
-                i.needs
-                    .iter()
-                    .map(|n| n.words())
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                (
+                    atlas_api::words::reading_label(i),
+                    atlas_api::words::reading_needs(i),
+                    atlas_api::words::reading_reason(i),
+                )
             })
             .collect();
         let rows: Vec<_> = reading
             .items
             .iter()
-            .zip(&needs)
-            .map(|(i, n)| ReadingRow {
+            .zip(&text)
+            .map(|(i, (label, needs, reason))| ReadingRow {
                 key: &i.key,
-                label: &i.label,
-                needs: n,
-                reason: i.left_open.as_deref(),
+                label,
+                needs: needs.as_deref(),
+                reason: reason.as_deref(),
+                has_reason: i.left_open.is_some(),
             })
             .collect();
         if let Some(i) = (ReadingList {
-            open: reading.open(),
+            title: &title,
             rows: &rows,
         })
         .show(ui)

@@ -5,12 +5,12 @@
 //! each fact's `precise`, for a hover.
 
 use atlas_api::{
-    ArgPart, By, CarrySection, Element, EvidenceEntry, Fact, Held, LeftOut, NoValue, Origin,
-    Reason, Registers, Step, StepRef, StepState, StepTake, StructurePart, UseKind, ValueSeen, Way,
-    Where,
+    ArgPart, By, CarrySection, Element, EvidenceEntry, Fact, LeftOut, NoValue, Origin, Reason,
+    Registers, Step, StepRef, StepState, StepTake, StructurePart, UseKind, ValueSeen, Way, Where,
 };
 
 use super::{argument, cap, image_in, plain};
+pub use atlas_api::words::{held, page};
 
 /// `n` and its noun, singular or plural: `1 argument`, `2 arguments`.
 fn count(n: u64, one: &str, many: &str) -> String {
@@ -23,25 +23,6 @@ pub fn listed(items: &[String]) -> String {
         [] => String::new(),
         [one] => one.clone(),
         [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
-}
-
-/// A page of a tree as a person names it: `lib/libc/sys/rename.2` is `rename(2)`; a page named
-/// so already, or a file that is no page, as it is.
-pub fn page(path: &str) -> String {
-    let (path, line) = match path.rsplit_once(':') {
-        Some((p, l)) if l.chars().all(|c| c.is_ascii_digit()) && !l.is_empty() => (p, Some(l)),
-        _ => (path, None),
-    };
-    let file = path.rsplit('/').next().unwrap_or(path);
-    if let Some((name, section)) = file.rsplit_once('.') {
-        if section.len() == 1 && section.chars().all(|c| c.is_ascii_digit()) {
-            return format!("{name}({section})");
-        }
-    }
-    match line {
-        Some(l) => format!("{file}, line {l}"),
-        None => file.to_string(),
     }
 }
 
@@ -932,52 +913,6 @@ pub fn entry_place(e: &EvidenceEntry) -> String {
 /// A proposal the person did not pick, still in the evidence (board `StepVariants`).
 pub const NOT_CHOSEN: &str = "not chosen";
 
-/// What a step holds, as its row in the step list says it (board `Main`): `sceKernelRename`,
-/// `int`, `2`, `const char *from`, `rename(2), 4 paragraphs`, `3 pages`, `yes`.
-pub fn held(kind: &str, h: &Held) -> String {
-    match h {
-        Held::Name { name, .. } => name.clone(),
-        Held::Type { ty } => ty.clone(),
-        Held::Count { count: n, .. } => n.to_string(),
-        Held::Param { name, ty } => match (ty, name) {
-            (Some(t), Some(n)) if t.ends_with('*') => format!("{t}{n}"),
-            (Some(t), Some(n)) => format!("{t} {n}"),
-            (Some(t), None) => format!("{t}, no name yet"),
-            (None, Some(n)) => format!("{n}, no type yet"),
-            (None, None) => String::new(),
-        },
-        Held::Text { text } => {
-            let first = text.lines().next().unwrap_or_default();
-            if first.chars().count() > 40 {
-                let cut: String = first.chars().take(39).collect();
-                format!("{}…", cut.trim_end())
-            } else {
-                first.to_string()
-            }
-        }
-        Held::Pulled {
-            page: p,
-            paragraphs,
-            by_entry,
-            ..
-        } => {
-            let n = if *by_entry {
-                count(*paragraphs as u64, "entry", "entries")
-            } else {
-                count(*paragraphs as u64, "paragraph", "paragraphs")
-            };
-            match p {
-                Some(p) => format!("{}, {n}", page(p)),
-                None => format!("FreeBSD's page, {n}"),
-            }
-        }
-        Held::Listed { items } if kind == "see_also" => count(items.len() as u64, "page", "pages"),
-        Held::Listed { items } => items.join(", "),
-        Held::Ready => "yes".into(),
-        Held::Libc { prototype } => prototype.clone(),
-    }
-}
-
 /// The result's status line where the header writes less than the entry says (boards `Main`,
 /// `NoMeasurement`): `The argument list is left out until the argument count is settled.`
 pub fn left_out(l: &LeftOut) -> String {
@@ -1485,6 +1420,7 @@ pub fn disagree(proposals: &[(&str, Option<&str>)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use atlas_api::Held;
     use atlas_api::{Edit, FunctionId, Open, Origin};
 
     /// ATL-65: sce_symbols' source says the commit it carries, its first twelve digits; the
