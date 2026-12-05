@@ -97,17 +97,16 @@ impl App {
                 }
             }
             let targets_after = self.references_of(&function)?;
-            self.on_shown(&function.library, &function.function, |wb, shown| {
+            self.on_shown(&function.library, &function.function, |wb, _| {
                 if let Some(index) = wb.session.function_entry(&function.function) {
                     held_sources(
                         wb,
-                        shown,
                         "functions",
                         &wb.session.list("functions")[index],
                         "names",
                         &function.function,
                         &mut issues,
-                    );
+                    )?;
                 }
                 // Provenance is independent of form/reading state and open reasons. Check the
                 // submitted function even when its unsourced choices predate the batch. The
@@ -149,7 +148,7 @@ impl App {
                                     .unwrap_or(&Value::Null)
                             );
                             let label = entry["name"].as_str().unwrap_or(section);
-                            held_sources(wb, shown, section, entry, &key, label, &mut issues);
+                            held_sources(wb, section, entry, &key, label, &mut issues)?;
                         }
                     }
                     for fault in atlas_choices::annotations::check(&doc, None).faults {
@@ -412,25 +411,19 @@ fn raw_sources(value: &Value) -> Vec<Source> {
 
 fn held_sources(
     wb: &Workbench,
-    shown: &Shown,
     section: &str,
     entry: &Value,
     key: &str,
     label: &str,
     issues: &mut Vec<SubmitIssue>,
-) {
+) -> Result<(), Refusal> {
     let doc = Map::from_iter([(section.to_string(), Value::Array(vec![entry.clone()]))]);
     for cited in crate::reading::cited(&doc) {
-        let subject = cited
-            .function
-            .as_deref()
-            .and_then(atlas_format::conventions::address)
-            .map(|start| Shown::Unexported { start, end: start });
-        if let Some(refusal) = wb.source_refusal(
-            cited.source,
-            Some(subject.as_ref().unwrap_or(shown)),
-            cited.about,
-        ) {
+        let subject = crate::reading::subject(
+            cited.function.as_deref(),
+            wb.session.shown_measured().map_err(unread)?,
+        );
+        if let Some(refusal) = wb.source_refusal_at(cited.source, subject, cited.about) {
             issues.push(SubmitIssue {
                 item: SubmitItem::Choice { key: key.into() },
                 label: atlas_api::words::plain(label),
@@ -439,6 +432,7 @@ fn held_sources(
             });
         }
     }
+    Ok(())
 }
 
 fn missing_source_issue(

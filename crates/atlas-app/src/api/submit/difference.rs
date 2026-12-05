@@ -61,7 +61,7 @@ impl App {
                 false,
             ));
         }
-        self.on_shown(&function.library, &function.function, |wb, shown| {
+        self.on_shown(&function.library, &function.function, |wb, _| {
             for (file, annotations, old, new, same_image) in documents {
                 for change in difference(annotations, old, new) {
                     let entry = change
@@ -110,7 +110,7 @@ impl App {
                                 source: None,
                             });
                         }
-                        held_sources(wb, shown, &change.section, entry, &key, &label, issues);
+                        held_sources(wb, &change.section, entry, &key, &label, issues)?;
                     }
                 }
             }

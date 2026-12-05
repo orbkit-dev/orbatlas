@@ -806,6 +806,91 @@ fn global_address(app: &App, function: &FunctionId) -> u64 {
 }
 
 #[test]
+fn unchanged_shared_global_keeps_its_subject_with_new_out_of_scope_source_control() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let setter = f("sceTinyStateSet");
+    let getter = f("sceTinyStateGet");
+    let at = global_address(&app, &setter);
+    assert!(app
+        .function_c(app.revision(), &getter)
+        .unwrap()
+        .lines
+        .iter()
+        .flat_map(|line| &line.tokens)
+        .any(|token| token.subject == Some(Subject::Global { address: at })));
+    let evidence = source(&app, &setter);
+    let global = |function, name: &str, source| Edit::GlobalVariable {
+        function,
+        at,
+        size: 4,
+        name: name.into(),
+        ty: Some("int32_t".into()),
+        structure: None,
+        source,
+    };
+    run(
+        &mut app,
+        global(setter, "synthetic_state", evidence.clone()),
+    );
+    // Saving uses the ordinary persisted-evidence checker: this source has no function subject.
+    run(&mut app, Edit::Save { confirmed: vec![] });
+    assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
+    let before = app.image_structures(app.revision(), &getter).unwrap();
+    let edits = reasons(&app, &getter, true);
+    submit(&mut app, &getter, edits.clone()).unwrap();
+    assert_eq!(
+        app.image_structures(app.revision(), &getter).unwrap(),
+        before
+    );
+    run(&mut app, Edit::Undo);
+
+    // Control: supplying that same evidence for a changed global goes through the editor's
+    // submission scope. The setter is outside the getter and its callees.
+    let mut changed = edits.clone();
+    changed.push(global(getter.clone(), "changed_state", evidence.clone()));
+    let revision = app.revision();
+    let found = issues(submit(&mut app, &getter, changed));
+    assert!(
+        found
+            .iter()
+            .any(|issue| issue.source.as_ref() == Some(&evidence) && issue.why.contains("outside")),
+        "{found:?}"
+    );
+    assert_eq!(app.revision(), revision);
+    assert_eq!(app.image_structures(revision, &getter).unwrap(), before);
+    // Repair the supplied source for the rename, leaving the type and its setter evidence.
+    // This also exercises persisted evidence in the difference checker for a changed entry.
+    let mut repaired = edits;
+    repaired.push(Edit::GlobalScalar {
+        function: getter.clone(),
+        at,
+        size: 4,
+        part: Part::Name,
+        text: "changed_state".into(),
+        source: source(&app, &getter),
+    });
+    submit(&mut app, &getter, repaired).unwrap();
+    run(&mut app, Edit::Save { confirmed: vec![] });
+    assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
+    let path = dir
+        .join(tiny::REPO)
+        .join(format!("annotations/ps4/11.00/{}.yaml", tiny::TINY));
+    let annotations =
+        atlas_choices::annotations::read(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let global = annotations["globals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["at"] == format!("{at:#x}"))
+        .unwrap();
+    assert!(global["sources"].as_array().unwrap().iter().any(|source| {
+        source["for"] == serde_json::json!(["type"])
+            && serde_json::from_value::<Source>(source.clone()).unwrap() == evidence
+    }));
+}
+
+#[test]
 fn cascading_type_deletion_names_every_removed_foreign_instance_and_control_passes() {
     let dir = project();
     let mut app = tiny::open(&dir, &support::settings()).unwrap();

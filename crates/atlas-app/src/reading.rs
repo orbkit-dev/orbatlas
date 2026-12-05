@@ -15,6 +15,24 @@ use crate::corpus_source::Verdict;
 /// No function for a set or global; an error when a described function cannot be located.
 pub(crate) type Subject = Result<Option<u64>, String>;
 
+/// A persisted source belongs to its entry's function, if any, never to the viewer's function.
+/// Shared by the ordinary check and the submission gate.
+pub(crate) fn subject(function: Option<&str>, measured: &Value) -> Subject {
+    let address = function.and_then(|f| {
+        at(f).or_else(|| {
+            measured["functions"][atlas_shared::nid(f)]["address"]
+                .as_str()
+                .and_then(at)
+        })
+    });
+    match (function, address) {
+        (Some(function), None) => Err(format!(
+            "no measured address identifies the described function {function}"
+        )),
+        (_, address) => Ok(address),
+    }
+}
+
 /// The subject the source backs. Data may be read at its bytes or at an instruction
 /// accessing it; code must always be read at an instruction (owner, 2026-12-04).
 #[derive(Clone, Copy)]
@@ -444,19 +462,7 @@ pub(crate) fn faults_in(
             });
             verdict = match read {
                 Ok((code, session)) => {
-                    let described = c.function.as_deref().and_then(|f| {
-                        at(f).or_else(|| {
-                            measured["functions"][atlas_shared::nid(f)]["address"]
-                                .as_str()
-                                .and_then(at)
-                        })
-                    });
-                    let described = match (c.function.as_deref(), described) {
-                        (Some(function), None) => Err(format!(
-                            "no measured address identifies the described function {function}"
-                        )),
-                        (_, address) => Ok(address),
-                    };
+                    let described = subject(c.function.as_deref(), measured);
                     let labels = annotations.then(|| {
                         atlas_choices::annotations::for_image(
                             doc,

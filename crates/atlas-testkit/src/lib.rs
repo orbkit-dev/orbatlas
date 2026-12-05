@@ -27,6 +27,7 @@ pub mod rename;
 pub mod sce;
 pub mod sce_symbols;
 pub mod shared;
+pub mod temp;
 
 // decision-3: the NID and sha256 are atlas-shared's, the one copy every layer uses.
 pub use atlas_shared::{nid, sha256, sha256_file, SCE_ALPHABET};

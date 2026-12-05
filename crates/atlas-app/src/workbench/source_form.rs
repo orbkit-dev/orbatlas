@@ -16,6 +16,20 @@ impl Workbench {
         shown: Option<&Shown>,
         about: ReadingAbout,
     ) -> Option<crate::source_form::FieldRefusal> {
+        self.source_refusal_at(
+            source,
+            shown.map(|s| self.shown_address(s)).transpose(),
+            about,
+        )
+    }
+
+    /// The same evidence check for a resolved subject, including a persisted entry with none.
+    pub(crate) fn source_refusal_at(
+        &self,
+        source: &Value,
+        described: crate::reading::Subject,
+        about: ReadingAbout,
+    ) -> Option<crate::source_form::FieldRefusal> {
         use crate::corpus_source::{Corpora, Verdict};
         use crate::source_form::FieldRefusal;
         let kind = source["kind"].as_str().unwrap_or("");
@@ -23,7 +37,6 @@ impl Workbench {
             if !matches!(kind, "reading" | "model-reading") {
                 return None;
             }
-            let described = shown.map(|s| self.shown_address(s)).transpose();
             let verdict = self.code.as_ref().map_or_else(
                 || Verdict::Unverified(Self::NO_CODE.into()),
                 |code| code.reading_verdict(&self.session, source, described, about),

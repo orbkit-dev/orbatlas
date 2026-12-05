@@ -19,6 +19,7 @@ struct Fixture {
     root: std::path::PathBuf,
     measured: Value,
     image: Image,
+    _temp: atlas_testkit::temp::TempDir,
 }
 
 impl Fixture {
@@ -27,8 +28,8 @@ impl Fixture {
     }
 
     fn on(platform: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("atlas-evidence-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
+        let temp = atlas_testkit::temp::TempDir::new().unwrap();
+        let root = temp.path().to_path_buf();
         let flags = &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
         let path = if platform == "ps5" {
             atlas_testkit::sce::build_ps5(&root.join("build"), flags)
@@ -54,6 +55,7 @@ impl Fixture {
             root,
             measured,
             image,
+            _temp: temp,
         }
     }
 
@@ -159,6 +161,28 @@ impl Fixture {
             String::from_utf8_lossy(&err)
         );
     }
+}
+
+#[test]
+fn fixtures_in_one_process_have_fresh_directories_and_remove_only_their_own_files() {
+    let first = Fixture::new();
+    let first_path = first.root.clone();
+    let stale = first.root.join("annotations/from-an-earlier-fixture");
+    std::fs::create_dir_all(stale.parent().unwrap()).unwrap();
+    std::fs::write(&stale, "synthetic stale annotation").unwrap();
+    let second = Fixture::new();
+    let second_path = second.root.clone();
+    assert_ne!(first_path, second_path);
+    assert!(!second.root.join("annotations").exists());
+    // Control: the first fixture still holds the planted file; creating another never clears it.
+    assert!(stale.exists());
+    // Exercise the formerly order-dependent refusal with another fixture alive in this process.
+    save_quote_with_refused_names(true);
+    drop(first);
+    assert!(!first_path.exists());
+    assert!(second_path.exists());
+    drop(second);
+    assert!(!second_path.exists());
 }
 
 #[test]
