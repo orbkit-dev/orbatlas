@@ -34,11 +34,12 @@ depend on what, and the order of work.
 - **Running the tests** (ATL-26): `cargo xtask test` runs every test with the pinned cargo-nextest
   (each test a process, the binaries side by side; extra arguments go to `nextest run`, e.g.
   `cargo xtask test -E 'binary(parity)'`) and then the doc tests. No hook runs it: GitHub Actions
-  (`.github/workflows/test.yml`, macos-15) runs it on every push, and its green run gates a merge to
-  `main` (owner, 2026-12-02, atl-108.4). About two minutes warm on the owner's machine, about an hour
-  on CI. `cargo test --workspace` runs the same tests one binary
-  after another, several times slower. The tests build optimised (`[profile.dev]` in Cargo.toml),
-  debug assertions on.
+  (`.github/workflows/test.yml`) splits the same run across six Linux partitions, macos-15
+  for atlas-ui and a Linux doc-test job (atl-108.10; [CI and its controls](docs/ci.md)). The final
+  `test` check gates a merge to `main` (owner, 2026-12-02, atl-108.4). About two minutes warm on
+  the owner's machine; the split CI targets thirty minutes warm, measured by the coordinator.
+  `cargo test --workspace` runs the same tests one binary after another, several times slower.
+  The tests build optimised (`[profile.dev]` in Cargo.toml), debug assertions on.
 - ⚠ The outputs generated from the whole reference (include/, man/) are made once per run for every
   binary, under `target/tmp`, by `atlas_testkit::shared::dir`, keyed by the reference's HEAD commit
   and the digest of the generating code (`shared::code_digest`): a changed generator or reference is
