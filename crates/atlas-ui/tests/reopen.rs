@@ -9,7 +9,6 @@
 mod support;
 
 use std::collections::HashMap;
-use std::time::Duration;
 
 use atlas_api::{Atlas, FunctionId, ListQuery, ListView, View};
 use atlas_fake::{Fake, Recording};
@@ -18,7 +17,7 @@ use atlas_ui::views::code::Place;
 use atlas_ui::{AtlasUi, RECENT_KEY};
 use egui_kittest::Harness;
 use support::harness_of;
-use support::probe::Probe;
+use support::time::{settle, Driver};
 
 /// eframe's storage as a map, as app.ron holds it.
 #[derive(Default, Clone)]
@@ -343,18 +342,20 @@ fn a_library_named_on_the_command_line_wins_over_the_place() {
     assert_left(&reopened(at("tiny"), &mem, Some("libSceTiny")));
 }
 
-/// tiny's project behind the probe, asked on the worker, every query answered after `SLOW`;
+/// tiny's project behind a held completion gate;
 /// restored from `mem`, `choose` chosen in the frames before anything has answered.
 fn slow(mem: &Mem, choose: Option<FunctionId>) -> Harness<'static, AtlasUi> {
-    const SLOW: Duration = Duration::from_millis(150);
-    let (probe, asked) = Probe::new(Fake::new(at("tiny")), SLOW);
-    let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
+    let (probe, driver) = Driver::new(Fake::new(at("tiny")), atlas_ui::cache::CHEAP * 2);
+    driver.hold();
+    let mut app = driver.ui(probe);
     app.restore_from(mem);
     let mut h = harness_of(app);
     if let Some(f) = choose {
         h.state_mut().sel.function = Some(f);
     }
-    support::probe::quiet(&mut h, &asked, SLOW);
+    assert!(h.state().views().unwrap().pending(), "nothing was held");
+    driver.release();
+    settle(&mut h, &driver);
     h
 }
 

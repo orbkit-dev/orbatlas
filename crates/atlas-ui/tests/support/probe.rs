@@ -1,14 +1,11 @@
-//! atlas-fake behind a counter and a delay (ATL-13): how many queries reached it, each answered
-//! after `delay`, as a slow backend answers.
+//! atlas-fake behind counters and explicit completion gates (ATL-13).
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atlas_api::*;
 use atlas_fake::Fake;
-use atlas_ui::AtlasUi;
-use egui_kittest::Harness;
 
 pub struct Probe {
     /// A test-driven completion and clock, where a sleep would make the ordering a race.
@@ -17,31 +14,30 @@ pub struct Probe {
     pub reply: Option<(&'static str, Mutex<mpsc::Receiver<()>>)>,
     /// External pull request state can change without a local edit.
     pub pulls: Option<Arc<Mutex<Vec<atlas_api::PullRequestReview>>>>,
-    pub inner: Fake,
+    pub inner: Box<dyn Atlas>,
+    /// A UI command has captured its inputs before releasing the worker it needs.
+    pub release_on_command: Option<super::time::Driver>,
     /// Every query that reached the fake.
     pub asked: Arc<AtomicUsize>,
-    pub delay: Duration,
-    /// How long the progress takes besides (ATL-31): a progress slower than every other query.
-    pub progress_delay: Duration,
     /// Each query that reached the fake, by its name, in order (ATL-38).
     pub order: Arc<Mutex<Vec<&'static str>>>,
-    /// ATL-84: queries slower than the others, by name, each with its own delay besides.
-    pub slow: Vec<(&'static str, Duration)>,
 }
 
 impl Probe {
-    pub fn new(inner: Fake, delay: Duration) -> (Probe, Arc<AtomicUsize>) {
+    pub fn new(inner: Fake) -> (Probe, Arc<AtomicUsize>) {
+        Self::wrap(Box::new(inner))
+    }
+
+    pub fn wrap(inner: Box<dyn Atlas>) -> (Probe, Arc<AtomicUsize>) {
         let asked = Arc::new(AtomicUsize::new(0));
         let p = Probe {
             driven: None,
             reply: None,
             pulls: None,
             inner,
+            release_on_command: None,
             asked: asked.clone(),
-            delay,
-            progress_delay: Duration::ZERO,
             order: Arc::default(),
-            slow: Vec::new(),
         };
         (p, asked)
     }
@@ -55,12 +51,6 @@ impl Probe {
         if let Some(driven) = &self.driven {
             driven.answer(name);
         }
-        if !self.delay.is_zero() {
-            std::thread::sleep(self.delay);
-        }
-        if let Some((_, d)) = self.slow.iter().find(|(n, _)| *n == name) {
-            std::thread::sleep(*d);
-        }
         if let Some((query, reply)) = &self.reply {
             if *query == name {
                 reply
@@ -71,33 +61,6 @@ impl Probe {
             }
         }
     }
-}
-
-/// Frames until nothing shows Loading and nothing reached the project for three delays.
-pub fn quiet(h: &mut Harness<'_, AtlasUi>, asked: &AtomicUsize, delay: Duration) {
-    wait(h, asked, delay, true);
-}
-
-/// Frames until nothing reached the project for three delays, whatever shows Loading: a control
-/// that leaves a Loading… said waits so.
-pub fn settle(h: &mut Harness<'_, AtlasUi>, asked: &AtomicUsize, delay: Duration) {
-    wait(h, asked, delay, false);
-}
-
-fn wait(h: &mut Harness<'_, AtlasUi>, asked: &AtomicUsize, delay: Duration, unloaded: bool) {
-    let start = Instant::now();
-    let mut last = (asked.load(Ordering::SeqCst), Instant::now());
-    while start.elapsed() < Duration::from_secs(90) {
-        h.run_steps(1);
-        std::thread::sleep(Duration::from_millis(20));
-        let now = asked.load(Ordering::SeqCst);
-        if now != last.0 {
-            last = (now, Instant::now());
-        } else if last.1.elapsed() > delay * 3 && !(unloaded && super::has(h, "Loading…")) {
-            return;
-        }
-    }
-    panic!("still asking after 90 s");
 }
 
 macro_rules! via {
@@ -203,7 +166,6 @@ impl Atlas for Probe {
 
     fn progress(&self, at: Revision) -> Result<ProjectProgress, Refusal> {
         self.ask("progress");
-        std::thread::sleep(self.progress_delay);
         self.inner.progress(at)
     }
 
@@ -212,6 +174,9 @@ impl Atlas for Probe {
     }
 
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {
+        if let Some(driver) = &self.release_on_command {
+            driver.release();
+        }
         self.inner.command(command)
     }
 

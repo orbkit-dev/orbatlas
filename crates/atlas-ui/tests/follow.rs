@@ -1,5 +1,5 @@
 //! ATL-19: a view that follows the selection over a slow project (ATL-13's worker, every query
-//! answered after 400 ms, so its first answer is Loading) records what it followed only once that
+//! held by a completion gate, so its first answer is Loading) records what it followed only once that
 //! answer is in, and asks again meanwhile: picking another function ends on its page. The page
 //! reader in the evidence column's place, the manual page as the material (ATL-55.8), the constants
 //! view's draft for the set picked and the source form's first answer. Every check with its
@@ -11,20 +11,14 @@ mod support;
 /// The description's own text, typed on the manual page (ATL-55.8).
 const DOC_OWN: &str = "DESCRIPTION or write your own";
 
-use std::sync::atomic::AtomicUsize;
-use std::sync::Arc;
-use std::time::Duration;
-
 use atlas_api::{FunctionId, PageId};
 use atlas_fake::{Fake, Recording};
 use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
-use support::probe::Probe;
+use support::time::{settle, wait_for, Driver};
 use support::{harness_sized, has};
-
-const SLOW: Duration = Duration::from_millis(400);
 
 fn tiny() -> Recording {
     Fake::tiny().recording().clone()
@@ -61,13 +55,14 @@ fn page(name: &str, section: &str) -> PageId {
 
 struct Slow {
     h: Harness<'static, AtlasUi>,
-    asked: Arc<AtomicUsize>,
+    driver: Driver,
 }
 
 /// `fake` behind the probe, asked on the worker, `tabs` shown (the first last), `first` selected.
 fn slow(fake: Fake, tabs: Vec<Tab>, first: FunctionId, record_first: bool) -> Slow {
-    let (probe, asked) = Probe::new(fake, SLOW);
-    let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
+    let (probe, driver) = Driver::new(fake, atlas_ui::cache::CHEAP * 2);
+    driver.hold();
+    let mut app = driver.ui(probe);
     for t in tabs.iter().rev() {
         app.show_tab(*t);
         // The reader: FreeBSD's page read in the evidence column's place (ATL-55.8).
@@ -79,19 +74,21 @@ fn slow(fake: Fake, tabs: Vec<Tab>, first: FunctionId, record_first: bool) -> Sl
     app.freebsd.record_first = record_first;
     let mut s = Slow {
         h: harness_sized(app, (1440.0, 2200.0)),
-        asked,
+        driver,
     };
     s.quiet();
     s
 }
 
 impl Slow {
-    /// Frames until nothing shows Loading and nothing reached the project for three delays.
+    /// Release the selected answer and draw every completed query.
     fn quiet(&mut self) {
-        support::probe::quiet(&mut self.h, &self.asked, SLOW);
+        self.driver.release();
+        settle(&mut self.h, &self.driver);
     }
 
     fn pick(&mut self, f: FunctionId) {
+        self.driver.hold();
         self.h.state_mut().sel.function = Some(f);
         self.h.run_steps(1);
     }
@@ -161,6 +158,7 @@ fn the_constants_view_s_draft_is_made_from_the_set_picked_once_it_answers() {
     s.h.state_mut().queue.turn(true);
     s.h.run_steps(2);
     s.quiet();
+    s.driver.hold();
     s.button("clockid");
     // Control: the set picked is Loading the frame after the pick.
     assert!(has(&s.h, "Loading…"), "the set answered at once");
@@ -194,14 +192,26 @@ const ADD_OWN: &str = "Add a value of my own…";
 
 #[test]
 fn the_source_form_s_first_answer_chooses_the_source_reused_over_a_slow_project() {
-    let dock = vec![Tab::Steps, Tab::Functions];
-    let mut s = slow(Fake::tiny(), dock, takes_path(), false);
+    let (probe, driver) = Driver::new(Fake::tiny(), atlas_ui::cache::CHEAP * 2);
+    // The form is first read as the step opens, before the source panel itself is opened.
+    driver.hold_query("source_form");
+    let mut app = driver.ui(probe);
+    app.show_tab(Tab::Functions);
+    app.show_tab(Tab::Steps);
+    app.sel.function = Some(takes_path());
+    let mut s = Slow {
+        h: harness_sized(app, (1440.0, 2200.0)),
+        driver,
+    };
+    wait_for(|| {
+        s.h.run_steps(1);
+        s.h.query_all_by_label("step description").next().is_some()
+    });
     s.h.query_all_by_label("step description")
         .next()
         .expect("the doc step")
         .click();
-    s.h.run_steps(1);
-    s.quiet();
+    s.h.run_steps(2);
     s.h.get_by_role_and_label(egui::accesskit::Role::TextInput, DOC_OWN)
         .click();
     s.h.run_steps(1);
@@ -210,6 +220,22 @@ fn the_source_form_s_first_answer_chooses_the_source_reused_over_a_slow_project(
     // Control: before change, no panel is drawn (ATL-55.14).
     let opened = atlas_ui::words::opened_with(atlas_ui::words::Opened::Change);
     assert!(!has(&s.h, opened), "a panel before change");
+    s.h.run_steps(2);
+    s.driver.wait_started("source_form", 1);
+    let atlas = &s.h.state().atlas;
+    assert!(
+        matches!(
+            atlas.source_form(
+                atlas.revision(),
+                &atlas_api::FormFor::Part {
+                    function: takes_path(),
+                    part: "doc".into(),
+                },
+            ),
+            Err(atlas_api::Refusal::Loading)
+        ),
+        "the source form answered at once"
+    );
     s.quiet();
     s.button("change");
     s.quiet();

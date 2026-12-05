@@ -557,7 +557,6 @@ fn merge_is_offered_after_ok_and_requires_confirmation_before_acceptance() {
 #[test]
 fn refresh_and_reopening_review_reask_the_external_list_without_a_local_edit() {
     use std::sync::{Arc, Mutex};
-    use std::time::Duration;
     let published = Fake::review()
         .recording()
         .pull_requests
@@ -565,7 +564,7 @@ fn refresh_and_reopening_review_reask_the_external_list_without_a_local_edit() {
         .unwrap()
         .unwrap();
     let external = Arc::new(Mutex::new(Vec::new()));
-    let (mut probe, _) = support::probe::Probe::new(Fake::review(), Duration::ZERO);
+    let (mut probe, _) = support::probe::Probe::new(Fake::review());
     probe.pulls = Some(external.clone());
     let mut app = AtlasUi::new(Box::new(probe));
     app.show_tab(Tab::Review);

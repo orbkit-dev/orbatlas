@@ -6,8 +6,6 @@
 
 mod support;
 
-use std::time::Duration;
-
 use atlas_api::{CorpusImage, FunctionId, SiteSource};
 use atlas_fake::Fake;
 use atlas_ui::workspace::Material;
@@ -16,6 +14,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use support::probe::Probe;
+use support::time::{settle, wait_for, Driver};
 use support::{harness_sized, has};
 
 type H = Harness<'static, AtlasUi>;
@@ -56,7 +55,7 @@ fn asked(p: &std::sync::Arc<std::sync::Mutex<Vec<&'static str>>>) -> Vec<&'stati
 /// listed. The control: before the click, nothing asked for it.
 #[test]
 fn the_list_is_read_on_the_tabs_first_click() {
-    let (probe, _) = Probe::new(Fake::tiny(), Duration::ZERO);
+    let (probe, _) = Probe::new(Fake::tiny());
     let order = probe.order.clone();
     let mut app = AtlasUi::new(Box::new(probe));
     app.show_tab(Tab::Code);
@@ -247,36 +246,27 @@ fn titles_caller() -> atlas_api::FunctionC {
         .expect("a title's caller recorded with its C")
 }
 
-/// The code view on `caller`, its C answered after `slow`, `kept` planted as the C an earlier
+/// The code view on `caller`, its C held until release, `kept` planted as the C an earlier
 /// run kept (current or not).
-fn kept_harness(
-    caller: &FunctionId,
-    kept: Option<(atlas_api::FunctionC, bool)>,
-    slow: Duration,
-) -> H {
+fn kept_harness(caller: &FunctionId, kept: Option<(atlas_api::FunctionC, bool)>) -> (H, Driver) {
     let mut fake = Fake::tiny();
     if let Some((c, current)) = kept {
         fake = fake.with_kept(c, current);
     }
-    let (mut probe, _) = Probe::new(fake, Duration::ZERO);
-    probe.slow = vec![("function_c", slow)];
-    let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
+    let (probe, driver) = Driver::new(fake, atlas_ui::cache::CHEAP * 2);
+    driver.hold_query("function_c");
+    let mut app = driver.ui(probe);
     app.show_tab(Tab::Code);
     app.sel.function = Some(caller.clone());
-    harness_sized(app, SIZE)
+    (harness_sized(app, SIZE), driver)
 }
 
-/// Frames until `done` holds, for at most `secs`.
-fn until(h: &mut H, secs: u64, done: impl Fn(&H) -> bool) -> bool {
-    let start = std::time::Instant::now();
-    while start.elapsed() < Duration::from_secs(secs) {
+/// Wait for a state, with wall time used only as a failing watchdog.
+fn until(h: &mut H, done: impl Fn(&H) -> bool) {
+    wait_for(|| {
         h.run_steps(1);
-        if done(h) {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    false
+        done(h)
+    });
 }
 
 /// ATL-84: a caller's C an earlier run kept is shown at once while its C is asked, with a quiet
@@ -288,7 +278,6 @@ fn a_kept_callers_c_is_shown_at_once_and_replaced() {
     let c = titles_caller();
     let mut kept = c.clone();
     kept.lines[0].tokens[0].text = "kept_from_before".into();
-    let slow = Duration::from_millis(1500);
     let shows_kept = |h: &H| {
         h.state()
             .code
@@ -297,35 +286,33 @@ fn a_kept_callers_c_is_shown_at_once_and_replaced() {
             .any(|l| l.contains("kept_from_before"))
     };
 
-    let mut h = kept_harness(&c.function, Some((kept.clone(), false)), slow);
-    assert!(until(&mut h, 1, shows_kept), "the kept C at once");
-    assert!(
-        until(&mut h, 1, |h| has(h, words::KEPT_STALE)),
-        "the note over it"
-    );
-    assert!(
-        until(&mut h, 10, |h| !shows_kept(h)),
-        "replaced by the C answered"
-    );
-    h.run_steps(4);
+    let (mut h, driver) = kept_harness(&c.function, Some((kept.clone(), false)));
+    until(&mut h, shows_kept);
+    until(&mut h, |h| has(h, words::KEPT_STALE));
+    // The replacement cannot complete while the kept C and its note are checked.
+    assert!(shows_kept(&h));
+    driver.release();
+    settle(&mut h, &driver);
+    assert!(!shows_kept(&h), "replaced by the C answered");
     assert!(!has(&h, words::KEPT_STALE), "the note gone with it");
     assert_eq!(c.lines.len(), h.state().code.shown_text().len());
 
-    // The control: current, shown with no note.
-    let mut h = kept_harness(&c.function, Some((kept, true)), slow);
-    assert!(until(&mut h, 1, shows_kept));
-    h.run_steps(4);
+    // The control: current, shown with no note while replacement is held too.
+    let (mut h, driver) = kept_harness(&c.function, Some((kept, true)));
+    until(&mut h, shows_kept);
+    driver.wait_started("function_c", 1);
+    h.run_steps(1);
     assert!(!has(&h, words::KEPT_STALE));
+    driver.release();
+    settle(&mut h, &driver);
 
     // The control: none kept, Loading until the C answers.
-    let mut h = kept_harness(&c.function, None, slow);
-    assert!(until(&mut h, 1, |h| has(h, "Loading…")));
+    let (mut h, driver) = kept_harness(&c.function, None);
+    until(&mut h, |h| has(h, "Loading…"));
     assert!(h.state().code.shown_text().is_empty());
-    assert!(until(&mut h, 10, |h| !h
-        .state()
-        .code
-        .shown_text()
-        .is_empty()));
+    driver.release();
+    settle(&mut h, &driver);
+    assert!(!h.state().code.shown_text().is_empty());
 }
 
 /// How a call is followed (ATL-84, the owner's 2026-10-14: every way works in a caller opened
@@ -345,13 +332,17 @@ enum Way {
 /// calls a function of its own image, clicked in the Call sites of sceTinyTakesPath: the window,
 /// asked through `probe`, on its caller's C at the call; the caller and its C.
 fn titles_caller_opened(probe: Probe) -> (H, FunctionId, atlas_api::FunctionC) {
-    let delay = probe.delay;
-    let asked = probe.asked.clone();
-    let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
+    let driver = probe.driven.clone();
+    let mut app = match &driver {
+        Some(driver) => driver.ui(probe),
+        None => AtlasUi::new(Box::new(probe)),
+    };
     app.show_tab(Tab::Sites);
     app.sel.function = Some(takes_path());
     let mut h = harness_sized(app, SIZE);
-    support::probe::quiet(&mut h, &asked, delay);
+    if let Some(driver) = &driver {
+        settle(&mut h, driver);
+    }
     let recording = Fake::tiny().recording().clone();
     let c_of = |f: &FunctionId| recording.c.iter().find(|c| c.function == *f).cloned();
     let fake = Fake::tiny();
@@ -377,7 +368,9 @@ fn titles_caller_opened(probe: Probe) -> (H, FunctionId, atlas_api::FunctionC) {
     h.state_mut().sites.search = "CUSA99999".into();
     h.run_steps(4);
     button(&mut h, &words::site_caller(&site));
-    support::probe::quiet(&mut h, &asked, delay);
+    if let Some(driver) = &driver {
+        settle(&mut h, driver);
+    }
     let caller = c.function.clone();
     assert_eq!(Some(&caller), h.state().code.followed.as_ref());
     (h, caller, c)
@@ -446,7 +439,7 @@ fn follow(h: &mut H, way: Way, at: &atlas_api::TokenAt, text: &str, card_title: 
 #[test]
 fn a_call_in_a_titles_caller_is_followed_in_its_image_and_back_returns() {
     for way in [Way::Menu, Way::Keys, Way::Card] {
-        let (mut h, caller, c) = titles_caller_opened(Probe::new(Fake::tiny(), Duration::ZERO).0);
+        let (mut h, caller, c) = titles_caller_opened(Probe::new(Fake::tiny()).0);
         let (at, text, to) = call_into(&c, &caller.library);
         assert!(to.function.starts_with("fn_"), "{to:?}");
         let head = format!("Read only · {}", words::code_library(&caller.library));
@@ -492,7 +485,7 @@ fn a_call_in_a_titles_caller_is_followed_in_its_image_and_back_returns() {
 /// control: the caller's code was said read only.
 #[test]
 fn a_call_in_a_titles_caller_is_followed_into_a_library_of_the_project() {
-    let (mut h, caller, c) = titles_caller_opened(Probe::new(Fake::tiny(), Duration::ZERO).0);
+    let (mut h, caller, c) = titles_caller_opened(Probe::new(Fake::tiny()).0);
     let tiny = takes_path().library;
     // Not the function worked on, which Follow would show as the step's own.
     let (at, text, to) = c
@@ -534,9 +527,9 @@ fn a_call_in_a_titles_caller_is_followed_into_a_library_of_the_project() {
 /// nothing is said.
 #[test]
 fn a_follow_waiting_for_its_answer_says_so() {
-    let (mut probe, asked) = Probe::new(Fake::tiny(), Duration::ZERO);
-    probe.slow = vec![("follow", Duration::from_millis(1500))];
+    let (probe, driver) = Driver::new(Fake::tiny(), atlas_ui::cache::CHEAP * 2);
     let (mut h, caller, c) = titles_caller_opened(probe);
+    driver.hold_query("follow");
     let (at, text, to) = call_into(&c, &caller.library);
     follow(&mut h, Way::Menu, &at, &text, "");
     assert_eq!(
@@ -546,11 +539,12 @@ fn a_follow_waiting_for_its_answer_says_so() {
     );
     let loading = atlas_api::Refusal::Loading.to_string();
     assert_eq!(Some(&loading), h.state().status.as_ref());
-    support::probe::quiet(&mut h, &asked, Duration::from_millis(500));
+    driver.release();
+    settle(&mut h, &driver);
     assert_eq!(Some(&to), h.state().code.followed.as_ref());
     assert_ne!(Some(&loading), h.state().status.as_ref());
     // The control: answered at once.
-    let (mut h, caller, c) = titles_caller_opened(Probe::new(Fake::tiny(), Duration::ZERO).0);
+    let (mut h, caller, c) = titles_caller_opened(Probe::new(Fake::tiny()).0);
     let (at, text, to) = call_into(&c, &caller.library);
     follow(&mut h, Way::Menu, &at, &text, "");
     assert_eq!(Some(&to), h.state().code.followed.as_ref());

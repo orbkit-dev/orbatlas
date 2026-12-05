@@ -7,8 +7,6 @@
 
 mod support;
 
-use std::time::Duration;
-
 use atlas_api::{FunctionId, StepState, Steps};
 use atlas_fake::Fake;
 use atlas_ui::{AtlasUi, Tab};
@@ -16,7 +14,7 @@ use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
-use support::probe::Probe;
+use support::time::{settle, Driver};
 use support::{harness_sized, has};
 
 const TALL: (f32, f32) = (1440.0, 2200.0);
@@ -178,14 +176,14 @@ fn a_wrong_name_typed_is_refused_in_the_card_and_the_proposal_fixes_it() {
 
 #[test]
 fn the_card_moves_on_once_the_steps_after_the_edit_answer() {
-    const SLOW: Duration = Duration::from_millis(300);
-    let (probe, asked) = Probe::new(Fake::tiny(), SLOW);
-    let app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
+    let (probe, driver) = Driver::new(Fake::tiny(), atlas_ui::cache::CHEAP * 2);
+    let app = driver.ui(probe);
     let mut h = harness_sized(window(app, passes_second()), TALL);
-    support::probe::quiet(&mut h, &asked, SLOW);
+    settle(&mut h, &driver);
     h.state_mut().sel.step = Some(0);
     h.run_steps(2);
-    support::probe::quiet(&mut h, &asked, SLOW);
+    settle(&mut h, &driver);
+    driver.hold_query("steps");
     h.query_all_by_role_and_label(Role::Button, TAKE)
         .next()
         .expect("the proposal on the card")
@@ -198,7 +196,8 @@ fn the_card_moves_on_once_the_steps_after_the_edit_answer() {
         "the steps answered within the frame"
     );
     assert_eq!(h.state().sel.step, Some(0));
-    support::probe::quiet(&mut h, &asked, SLOW);
+    driver.release();
+    settle(&mut h, &driver);
     let s = steps(&h, &passes_second());
     assert_eq!(s.steps[0].state, StepState::Done);
     assert_eq!(h.state().sel.step, None, "the jump is let go of");

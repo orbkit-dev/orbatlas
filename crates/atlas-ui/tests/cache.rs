@@ -40,7 +40,7 @@ fn edit(h: &mut Harness<'_, AtlasUi>) {
 
 #[test]
 fn frames_ask_the_project_once_per_revision_and_an_edit_asks_again() {
-    let (probe, asked) = Probe::new(Fake::tiny(), Duration::ZERO);
+    let (probe, asked) = Probe::new(Fake::tiny());
     let mut h = harness_of(AtlasUi::new(Box::new(probe)));
     h.run_steps(3);
     let first = asked.load(Ordering::SeqCst);
@@ -59,7 +59,7 @@ fn frames_ask_the_project_once_per_revision_and_an_edit_asks_again() {
     assert_eq!(after, asked.load(Ordering::SeqCst));
 
     // Control: the same views with the layer taken away ask on every frame.
-    let (bare, asked) = Probe::new(Fake::tiny(), Duration::ZERO);
+    let (bare, asked) = Probe::new(Fake::tiny());
     h.state_mut().atlas = Box::new(bare);
     h.run_steps(3);
     let three = asked.load(Ordering::SeqCst);

@@ -8,8 +8,6 @@
 
 mod support;
 
-use std::time::Duration;
-
 use atlas_api::{FunctionId, TypeShape};
 use atlas_fake::Fake;
 use atlas_ui::components::type_card::{field_head, from_line};
@@ -17,7 +15,7 @@ use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
-use support::probe::Probe;
+use support::time::{settle, Driver};
 use support::{harness_sized, has};
 
 /// sceTinyStoresPair, by its NID: the function of tiny's recording whose C names TinyPair.
@@ -221,11 +219,11 @@ fn control_a_token_that_is_no_type_opens_nothing() {
 
 #[test]
 fn a_rest_while_the_card_is_loading_opens_it_once_answered() {
-    let slow = Duration::from_millis(400);
-    let (probe, asked) = Probe::new(Fake::tiny(), slow);
-    let app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
+    let (probe, driver) = Driver::new(Fake::tiny(), atlas_ui::cache::CHEAP * 2);
+    let app = driver.ui(probe);
     let mut h = open(app);
-    support::probe::quiet(&mut h, &asked, slow);
+    settle(&mut h, &driver);
+    driver.hold_query("type_card");
     h.query_all_by_label("TinyPair")
         .next()
         .expect("drawn")
@@ -237,6 +235,7 @@ fn a_rest_while_the_card_is_loading_opens_it_once_answered() {
         atlas_ui::cache::loading(card),
         "the card answered at once: {card:?}"
     );
-    support::probe::quiet(&mut h, &asked, slow);
+    driver.release();
+    settle(&mut h, &driver);
     assert!(has(&h, &field_row("second")), "the card never answered");
 }

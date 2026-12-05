@@ -355,17 +355,14 @@ fn opening_another_project_asks_and_goes_on_as_answered() {
 /// answer is there to be shown, and says nothing is unsaved.
 #[test]
 fn closing_right_after_an_edit_over_a_slow_project_asks() {
-    use std::time::{Duration, Instant};
-    let (probe, _) = support::probe::Probe::new(Fake::new(tiny()), Duration::from_millis(300));
-    let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
+    use support::time::{settle, wait_for, Driver};
+    let (probe, driver) = Driver::new(Fake::new(tiny()), atlas_ui::cache::CHEAP * 2);
+    let mut app = driver.ui(probe);
     app.show_tab(Tab::Project);
     let mut h = harness_of(app);
-    let start = Instant::now();
-    while !unsaved_now(&h).is_some_and(|u| u.is_empty()) {
-        assert!(start.elapsed() < Duration::from_secs(30), "never answered");
-        std::thread::sleep(Duration::from_millis(20));
-        h.run_steps(1);
-    }
+    settle(&mut h, &driver);
+    assert!(unsaved_now(&h).expect("answered").is_empty());
+    driver.hold_query("unsaved");
     let atlas = &mut h.state_mut().atlas;
     let against = atlas.revision();
     atlas
@@ -383,12 +380,11 @@ fn closing_right_after_an_edit_over_a_slow_project_asks() {
     let sent = close(&mut h);
     assert!(!sent.contains(&ViewportCommand::Close), "{sent:?}");
     assert!(!closing(&h), "closed on what was unsaved before the edit");
-    let start = Instant::now();
-    while !h.state().quit.open() {
-        assert!(start.elapsed() < Duration::from_secs(30), "never asked");
-        std::thread::sleep(Duration::from_millis(20));
+    driver.release();
+    wait_for(|| {
         h.run_steps(1);
-    }
+        h.state().quit.open()
+    });
     assert!(!closing(&h));
 }
 

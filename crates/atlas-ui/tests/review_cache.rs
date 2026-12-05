@@ -24,7 +24,7 @@ fn refresh_reasks_external_publications_corrections_and_closures_at_the_same_rev
             .unwrap()
             .unwrap();
         let external = Arc::new(Mutex::new(Vec::new()));
-        let (mut probe, _) = Probe::new(Fake::review(), Duration::ZERO);
+        let (mut probe, _) = Probe::new(Fake::review());
         probe.pulls = Some(external.clone());
         let cached = if background {
             Cached::background(Box::new(probe), None, Duration::ZERO)
@@ -162,7 +162,7 @@ fn function_lists_keep_answers_only_for_the_same_review_and_head() {
         recording.jobs = vec![(job.clone(), Ok(reply))];
         recording.review = Some(before.clone());
         let (release, replies) = mpsc::channel();
-        let (mut probe, _) = Probe::new(Fake::new(recording), Duration::ZERO);
+        let (mut probe, _) = Probe::new(Fake::new(recording));
         probe.reply = Some(("review_functions", Mutex::new(replies)));
         release.send(()).unwrap();
         let mut cached = Cached::background(Box::new(probe), None, Duration::ZERO);
@@ -257,7 +257,7 @@ fn switching_reviews_keeps_the_requested_function_until_its_delayed_list_arrives
         );
         recording.review = Some(before);
         let (release, replies) = mpsc::channel();
-        let (mut probe, _) = Probe::new(Fake::new(recording), Duration::ZERO);
+        let (mut probe, _) = Probe::new(Fake::new(recording));
         probe.reply = Some(("review_functions", Mutex::new(replies)));
         let order = probe.order.clone();
         release.send(()).unwrap();

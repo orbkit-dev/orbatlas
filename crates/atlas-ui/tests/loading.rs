@@ -1,15 +1,11 @@
 //! ATL-21: an action clicked while its answer is Loading is not lost, over a slow project (ATL-13's
-//! worker, every query answered after 400 ms). A token action (Customize variable, Name it) clicked
+//! worker with explicit completion gates). A token action (Customize variable, Name it) clicked
 //! before its form answers is queued and opens once it does; the queue is dropped when the
 //! selection moves. The make-set dialog waits for the family before Make, so the edit never goes
 //! out without the family's source. Every check with its control: without the queue nothing
 //! opens, and Make enabled early sends an edit with no source, which the fake refuses.
 
 mod support;
-
-use std::sync::atomic::AtomicUsize;
-use std::sync::Arc;
-use std::time::Duration;
 
 use atlas_api::{Atlas, FunctionId, Subject};
 use atlas_fake::Fake;
@@ -19,21 +15,19 @@ use atlas_ui::{AtlasUi, Tab};
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
-use support::probe::Probe;
+use support::time::{settle, settle_queries, Driver};
 use support::{harness_sized, has, right_click};
-
-const SLOW: Duration = Duration::from_millis(400);
 
 struct Slow {
     h: Harness<'static, AtlasUi>,
-    asked: Arc<AtomicUsize>,
+    driver: Driver,
 }
 
 /// `fake` behind the probe, asked on the worker, `tabs` shown, `first` selected; `queue` off for
 /// a control.
 fn slow(fake: Fake, tabs: Option<Vec<Tab>>, first: FunctionId, queue: bool) -> Slow {
-    let (probe, asked) = Probe::new(fake, SLOW);
-    let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
+    let (probe, driver) = Driver::new(fake, atlas_ui::cache::CHEAP * 2);
+    let mut app = driver.ui(probe);
     // The code as the material, whatever the step (ATL-55.8).
     app.show_tab(Tab::Code);
     for t in tabs.iter().flatten().rev() {
@@ -43,7 +37,7 @@ fn slow(fake: Fake, tabs: Option<Vec<Tab>>, first: FunctionId, queue: bool) -> S
     app.code.queue = queue;
     let mut s = Slow {
         h: harness_sized(app, (1440.0, 1200.0)),
-        asked,
+        driver,
     };
     s.quiet();
     s
@@ -51,22 +45,23 @@ fn slow(fake: Fake, tabs: Option<Vec<Tab>>, first: FunctionId, queue: bool) -> S
 
 impl Slow {
     fn quiet(&mut self) {
-        support::probe::quiet(&mut self.h, &self.asked, SLOW);
+        self.driver.release();
+        settle(&mut self.h, &self.driver);
     }
 
     /// A control's wait: its Loading… may stay.
     fn settle(&mut self) {
-        support::probe::settle(&mut self.h, &self.asked, SLOW);
-    }
-
-    fn has_button(&self, label: &str) -> bool {
-        self.h
-            .query_all_by_role_and_label(Role::Button, label)
-            .next()
-            .is_some()
+        self.driver.release();
+        settle_queries(&mut self.h, &self.driver);
     }
 
     fn button(&mut self, label: &str) {
+        match label {
+            CUSTOMIZE => self.driver.hold_query("customize_form"),
+            "Name…" => self.driver.hold_query("global_proposal"),
+            "Split…" => self.driver.hold_query("split_panel"),
+            _ => {}
+        }
         self.h
             .query_all_by_role_and_label(Role::Button, label)
             .next()
@@ -204,26 +199,17 @@ fn make_set(early: bool) -> Slow {
     let mut s = slow(fake, Some(vec![Tab::Constants]), first, true);
     s.h.state_mut().constants.early = early;
     s.h.state_mut().queue.turn(true);
-    for _ in 0..400 {
-        if s.has_button(CLOCK) {
-            break;
-        }
-        s.h.run_steps(1);
-    }
+    s.quiet();
     s.button(CLOCK);
     // The card offers the panel once the argument's details answer, FreeBSD's proposed family
     // read with them.
-    for _ in 0..400 {
-        if s.has_button(MY_OWN) {
-            break;
-        }
-        s.h.run_steps(1);
-    }
+    s.quiet();
     s.button(MY_OWN);
     s.button("From a FreeBSD header");
     s.quiet();
     assert!(has(&s.h, FROM_FREEBSD), "no panel");
     // Another header picked: its family is asked now.
+    s.driver.hold_query("constant_family");
     s.pick(OTHER_HEADER);
     s
 }
@@ -259,6 +245,7 @@ fn make_waits_for_the_family_and_the_edit_carries_its_source() {
 fn make_enabled_early_sends_an_edit_without_the_source_which_is_refused() {
     let mut s = make_set(true);
     assert!(has(&s.h, READING));
+    s.driver.release_on_command(s.h.state_mut());
     let before = s.h.state().atlas.revision();
     s.button(MAKE_AND_BIND);
     s.quiet();
