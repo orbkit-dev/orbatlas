@@ -67,6 +67,14 @@ pub const CHEAP: Duration = Duration::from_millis(50);
 /// time it has nothing left to answer (ATL-13's measurement).
 pub const LOG_VAR: &str = "ORBATLAS_LOG_QUERIES";
 
+struct Clock(Arc<dyn Fn() -> Instant + Send + Sync>);
+
+impl Default for Clock {
+    fn default() -> Self {
+        Self(Arc::new(Instant::now))
+    }
+}
+
 type Answer = Box<dyn Any + Send>;
 type Query = Box<dyn FnOnce(&dyn Atlas) -> Answer + Send>;
 type Change = Box<dyn FnOnce(&mut dyn Atlas) + Send>;
@@ -139,6 +147,7 @@ struct Drawn {
 
 #[derive(Default)]
 struct Shared {
+    clock: Clock,
     /// External publication does not move the project's revision. Review explicitly revalidates.
     pull_requests_generation: AtomicU64,
     slots: Mutex<HashMap<String, Slot>>,
@@ -174,6 +183,10 @@ pub struct Edited {
 }
 
 impl Shared {
+    fn now(&self) -> Instant {
+        (self.clock.0)()
+    }
+
     /// A view was shown `kept`, an answer older than the revision asked.
     fn shown_older(&self, kept: Revision) {
         let mut d = lock(&self.drawn);
@@ -246,6 +259,11 @@ pub struct Views {
 }
 
 impl Views {
+    /// Whether any cached slot is waiting for its answer from the worker.
+    pub fn pending(&self) -> bool {
+        lock(&self.shared.slots).values().any(|s| s.asked.is_some())
+    }
+
     /// Re-ask the API's pull request list, including at the same local revision. A distinct key
     /// also prevents an in-flight answer from before Refresh from replacing the new answer.
     pub fn refresh_pull_requests(&self) {
@@ -323,8 +341,21 @@ impl Cached {
         wake: Option<egui::Context>,
         budget: Duration,
     ) -> Cached {
+        Self::background_with_clock(atlas, wake, budget, Arc::new(Instant::now))
+    }
+
+    /// Like [`Self::background`], with a monotonic clock for answer costs, frame budgets and
+    /// settling. Tests can advance it in their backend instead of sleeping. A condition-variable
+    /// timeout only wakes the waiter: this clock alone decides whether its deadline has passed.
+    pub fn background_with_clock(
+        atlas: Box<dyn Atlas>,
+        wake: Option<egui::Context>,
+        budget: Duration,
+        clock: Arc<dyn Fn() -> Instant + Send + Sync>,
+    ) -> Cached {
         let revision = atlas.revision();
         let shared = Arc::new(Shared {
+            clock: Clock(clock),
             wake,
             revision: Mutex::new(revision.0),
             ..Shared::default()
@@ -436,11 +467,11 @@ impl Cached {
             });
             self.shared.work.notify_one();
         }
-        let started = Instant::now();
+        let started = self.shared.now();
         let deadline = started + wait;
         let waited = |shared: &Shared| {
             if !cheap.is_zero() {
-                lock(&shared.drawn).waited += started.elapsed();
+                lock(&shared.drawn).waited += shared.now().duration_since(started);
             }
         };
         loop {
@@ -452,7 +483,7 @@ impl Cached {
                 waited(&self.shared);
                 return got;
             }
-            let now = Instant::now();
+            let now = self.shared.now();
             if now >= deadline {
                 waited(&self.shared);
                 let Some((r, a)) = &slot.answer else {
@@ -483,10 +514,13 @@ impl Cached {
         {
             let mut asked = lock(&self.asked_again);
             let k = (key.clone(), at);
-            if asked.get(&k).is_some_and(|t| t.elapsed() < every) {
+            if asked
+                .get(&k)
+                .is_some_and(|t| self.shared.now().duration_since(*t) < every)
+            {
                 return;
             }
-            asked.insert(k, Instant::now());
+            asked.insert(k, self.shared.now());
         }
         let mut slots = lock(&self.shared.slots);
         let Some(slot) = slots.get_mut(&key) else {
@@ -676,7 +710,7 @@ fn work(mut atlas: Box<dyn Atlas>, shared: &Shared, log: Option<Instant>) {
                 }
                 let drawn = shared.frames_drawn.load(Ordering::SeqCst);
                 if let Some((at, until)) = jobs.settle {
-                    if drawn >= at || Instant::now() >= until {
+                    if drawn >= at || shared.now() >= until {
                         jobs.settle = None;
                     }
                 }
@@ -695,7 +729,7 @@ fn work(mut atlas: Box<dyn Atlas>, shared: &Shared, log: Option<Instant>) {
                             break Ok(q);
                         }
                     }
-                    let wait = until.saturating_duration_since(Instant::now());
+                    let wait = until.saturating_duration_since(shared.now());
                     jobs = shared
                         .work
                         .wait_timeout(jobs, wait)
@@ -716,7 +750,7 @@ fn work(mut atlas: Box<dyn Atlas>, shared: &Shared, log: Option<Instant>) {
                 // A window that counts its frames asks what the edited view shows next (ATL-38).
                 let frame = shared.frame.load(Ordering::SeqCst);
                 if atlas.revision() != before && frame > 0 {
-                    lock(&shared.jobs).settle = Some((frame + 1, Instant::now() + SETTLE));
+                    lock(&shared.jobs).settle = Some((frame + 1, shared.now() + SETTLE));
                 }
                 continue;
             }
@@ -740,9 +774,9 @@ fn work(mut atlas: Box<dyn Atlas>, shared: &Shared, log: Option<Instant>) {
                 continue;
             }
         }
-        let started = Instant::now();
+        let started = shared.now();
         let got = (q.run)(atlas.as_ref());
-        let took = started.elapsed();
+        let took = shared.now().duration_since(started);
         {
             let mut slots = lock(&shared.slots);
             if let Some(slot) = slots.get_mut(&q.key) {
@@ -758,7 +792,7 @@ fn work(mut atlas: Box<dyn Atlas>, shared: &Shared, log: Option<Instant>) {
         // after, before the other views' (ATL-38).
         let frame = shared.frame.load(Ordering::SeqCst);
         if q.first && frame > 0 {
-            lock(&shared.jobs).settle = Some((frame + 1, Instant::now() + SETTLE));
+            lock(&shared.jobs).settle = Some((frame + 1, shared.now() + SETTLE));
         }
         shared.answered.notify_all();
         if let Some(ctx) = &shared.wake {

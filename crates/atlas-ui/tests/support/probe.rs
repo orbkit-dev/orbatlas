@@ -11,6 +11,8 @@ use atlas_ui::AtlasUi;
 use egui_kittest::Harness;
 
 pub struct Probe {
+    /// A test-driven completion and clock, where a sleep would make the ordering a race.
+    pub driven: Option<super::time::Driver>,
     /// Release a named query's replies one at a time, independently of frame timing.
     pub reply: Option<(&'static str, Mutex<mpsc::Receiver<()>>)>,
     /// External pull request state can change without a local edit.
@@ -31,6 +33,7 @@ impl Probe {
     pub fn new(inner: Fake, delay: Duration) -> (Probe, Arc<AtomicUsize>) {
         let asked = Arc::new(AtomicUsize::new(0));
         let p = Probe {
+            driven: None,
             reply: None,
             pulls: None,
             inner,
@@ -49,6 +52,9 @@ impl Probe {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .push(name);
+        if let Some(driven) = &self.driven {
+            driven.answer(name);
+        }
         if !self.delay.is_zero() {
             std::thread::sleep(self.delay);
         }

@@ -9,6 +9,7 @@ pub mod leftover;
 pub mod plain;
 pub mod pointer;
 pub mod probe;
+pub mod time;
 
 use atlas_api::{Atlas, FunctionId};
 use atlas_fake::Fake;

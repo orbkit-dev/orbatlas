@@ -1,18 +1,19 @@
 //! ATL-13: atlas-ui reaches atlas-api through one cache keyed by (query, arguments, revision), and
 //! a slow query is asked off the UI thread, its view showing Loading meanwhile. Over atlas-fake's
-//! tiny recording behind a probe that counts and delays what reaches it; every check with its
+//! tiny recording behind a probe that counts requests and gates completion; every check with its
 //! control.
 
 mod support;
 
 use std::sync::atomic::Ordering;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atlas_api::Command;
 use atlas_fake::Fake;
 use atlas_ui::{AtlasUi, Tab};
 use egui_kittest::Harness;
 use support::probe::Probe;
+use support::time::{drain, wait_for, Driver};
 use support::{harness_of, has};
 
 /// A command the tiny recording applies: an edit, so a new revision.
@@ -70,25 +71,16 @@ fn frames_ask_the_project_once_per_revision_and_an_edit_asks_again() {
     );
 }
 
-const SLOW: Duration = Duration::from_millis(400);
-
-/// Frames until no view shows Loading, or the limit.
-fn settle(h: &mut Harness<'_, AtlasUi>, limit: Duration) -> bool {
-    let start = Instant::now();
-    while start.elapsed() < limit {
+/// Completion, not a period with no observed requests, determines when the UI has settled.
+fn settle(h: &mut Harness<'_, AtlasUi>) {
+    wait_for(|| {
         h.run_steps(1);
-        if !has(h, "Loading…") {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    false
+        !has(h, "Loading…") && !has(h, atlas_ui::UPDATING) && !h.state().views().unwrap().pending()
+    });
 }
 
 #[test]
 fn a_slow_project_is_asked_off_the_ui_thread_and_its_views_show_loading() {
-    // What a harness takes to draw its first frames over a fake that answers at once.
-    let start = Instant::now();
     // ATL-55.5: the function list open, and the manual page as the material.
     let shown = |mut app: AtlasUi| {
         app.show_tab(Tab::Manual);
@@ -96,21 +88,17 @@ fn a_slow_project_is_asked_off_the_ui_thread_and_its_views_show_loading() {
         app
     };
     let inline = harness_of(shown(AtlasUi::new(Box::new(Fake::tiny()))));
-    let at_once = start.elapsed();
-    let (probe, asked) = Probe::new(Fake::tiny(), SLOW);
-    let start = Instant::now();
+    let (probe, driver) = Driver::new(Fake::tiny(), atlas_ui::cache::CHEAP * 2);
+    let asked = probe.asked.clone();
+    driver.hold();
     let mut h = harness_of(shown(AtlasUi::in_background(
         Box::new(probe),
         None,
-        atlas_ui::cache::BUDGET,
+        Duration::ZERO,
     )));
-    let opened = start.elapsed();
-    assert!(
-        opened < at_once + SLOW / 2,
-        "the window took {opened:?} to draw ({at_once:?} at once), a query takes {SLOW:?}"
-    );
     assert!(has(&h, "Loading…"), "no view says it is loading");
-    assert!(settle(&mut h, Duration::from_secs(60)), "still loading");
+    driver.release();
+    settle(&mut h);
     assert!(asked.load(Ordering::SeqCst) > 0);
     // Answered, the first function is selected and drawn, as the window does in line.
     assert!(h.state().sel.function.is_some());
@@ -127,6 +115,7 @@ fn a_slow_project_is_asked_off_the_ui_thread_and_its_views_show_loading() {
     // An edit through the worker: a new revision, asked again in the background, each view showing
     // what it showed before, marked updating, meanwhile (ATL-38).
     let before = h.state().atlas.revision();
+    driver.hold();
     edit(&mut h);
     assert_ne!(before, h.state().atlas.revision());
     h.run_steps(1);
@@ -135,20 +124,19 @@ fn a_slow_project_is_asked_off_the_ui_thread_and_its_views_show_loading() {
         "the new revision is asked in the background"
     );
     assert!(!has(&h, "Loading…"), "a view went blank after the edit");
-    assert!(settle(&mut h, Duration::from_secs(60)), "still loading");
-    let start = Instant::now();
-    while has(&h, atlas_ui::UPDATING) && start.elapsed() < Duration::from_secs(60) {
-        h.run_steps(1);
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(!has(&h, atlas_ui::UPDATING), "still updating");
-
-    // Control: the same slow project asked on the UI thread holds the first frame for every query
-    // it makes, and never shows Loading.
-    let (probe, _) = Probe::new(Fake::tiny(), SLOW);
-    let start = Instant::now();
-    let h = harness_of(AtlasUi::new(Box::new(probe)));
-    assert!(start.elapsed() >= SLOW * 3, "{:?}", start.elapsed());
+    driver.release();
+    settle(&mut h);
+    // Control: asking on the UI thread cannot finish its first frame until the same gate is
+    // released; after completion it has no Loading view.
+    let (probe, driver) = Driver::new(Fake::tiny(), atlas_ui::cache::CHEAP * 2);
+    driver.hold();
+    let h = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            driver.wait_started("functions", 1);
+            driver.release();
+        });
+        harness_of(AtlasUi::new(Box::new(probe)))
+    });
     assert!(!has(&h, "Loading…"));
 }
 
@@ -157,16 +145,18 @@ fn a_slow_project_is_asked_off_the_ui_thread_and_its_views_show_loading() {
 /// opening is no edit, so the revision stays.
 #[test]
 fn a_library_opened_over_a_slow_project_is_shown_once_its_list_answers() {
-    let (probe, _) = Probe::new(Fake::tiny(), Duration::from_millis(50));
+    let (probe, driver) = Driver::new(Fake::tiny(), atlas_ui::cache::CHEAP * 2);
     let mut app = AtlasUi::in_background(Box::new(probe), None, atlas_ui::cache::BUDGET);
     app.show_tab(atlas_ui::Tab::Project);
     let mut h = harness_of(app);
-    assert!(settle(&mut h, Duration::from_secs(60)), "still loading");
+    driver.release();
+    settle(&mut h);
     let library =
         |h: &Harness<'_, AtlasUi>| h.state().sel.function.as_ref().map(|f| f.library.clone());
     assert_eq!(library(&h).as_deref(), Some("libSceTiny"));
     let before = h.state().atlas.revision();
     use egui_kittest::kittest::Queryable;
+    driver.hold();
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Open libSceTinyCaller")
         .click();
     h.run_steps(1);
@@ -176,32 +166,20 @@ fn a_library_opened_over_a_slow_project_is_shown_once_its_list_answers() {
         Some("opening libSceTinyCaller…")
     );
     assert_eq!(library(&h).as_deref(), Some("libSceTiny"));
-    let start = Instant::now();
-    while h.state().opening.is_some() && start.elapsed() < Duration::from_secs(60) {
-        std::thread::sleep(Duration::from_millis(20));
+    driver.release();
+    wait_for(|| {
         h.run_steps(1);
-    }
+        h.state().opening.is_none()
+    });
     assert_eq!(library(&h).as_deref(), Some("libSceTinyCaller"));
     assert_eq!(h.state().status.as_deref(), Some("libSceTinyCaller opened"));
     assert_eq!(h.state().atlas.revision(), before, "opening is no edit");
 }
 
-/// ATL-31: the progress, however slow, is answered after every other query waiting for the
-/// worker: with the worker busy (a history being answered), the progress and then the function
-/// list asked, the list answers within the probe's delays, not the progress's. The control: asked
-/// once the progress is being answered, the list waits for it, so the slow progress is real and
-/// the order is what kept the list from waiting. (atlas-app's own progress answers at once: it is
-/// computed on a thread of its own.)
+/// ATL-31: a queued progress must follow the list; progress already running holds it.
 #[test]
 fn a_slow_progress_never_delays_the_function_list_asked_with_it() {
     use atlas_api::{Atlas, ListQuery, Refusal};
-    const PROGRESS: Duration = Duration::from_millis(1500);
-    const DELAY: Duration = Duration::from_millis(200);
-    let worker = || {
-        let (mut probe, _) = Probe::new(Fake::tiny(), DELAY);
-        probe.progress_delay = PROGRESS;
-        atlas_ui::cache::Cached::background(Box::new(probe), None, Duration::ZERO)
-    };
     let library = Fake::tiny()
         .recording()
         .function_views
@@ -209,40 +187,36 @@ fn a_slow_progress_never_delays_the_function_list_asked_with_it() {
         .first()
         .map(|(q, _)| q.library.clone())
         .expect("a list recorded");
-    let list = || ListQuery::of(&library);
-    // Until `ask` answers, its time.
-    fn answered<T>(ask: impl Fn() -> Result<T, Refusal>) -> (Duration, Result<T, Refusal>) {
-        let start = Instant::now();
-        loop {
-            match ask() {
-                Err(Refusal::Loading) if start.elapsed() < Duration::from_secs(30) => {
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-                got => return (start.elapsed(), got),
-            }
-        }
-    }
-
-    let c = worker();
+    let list = ListQuery::of(&library);
+    let (probe, driver) = Driver::new(Fake::tiny(), atlas_ui::cache::CHEAP * 2);
+    driver.hold();
+    let c = driver.cached(probe);
     let at = c.revision();
     assert!(matches!(c.history(at), Err(Refusal::Loading)));
+    driver.wait_started("history", 1);
     assert!(matches!(c.progress(at), Err(Refusal::Loading)));
-    let (took, got) = answered(|| c.function_list(at, &list()));
-    got.expect("the list");
-    eprintln!("the list asked with a slow progress: {took:?}");
-    assert!(
-        took < PROGRESS / 2,
-        "the list waited {took:?} behind the progress"
-    );
-    let (_, progress) = answered(|| c.progress(at));
-    assert!(progress.expect("the progress").computing.is_empty());
+    assert!(matches!(c.function_list(at, &list), Err(Refusal::Loading)));
+    driver.step(); // Finish history; the worker must choose the list before progress.
+    wait_for(|| driver.started("function_list") + driver.started("progress") > 0);
+    assert_eq!(driver.started("function_list"), 1);
+    assert_eq!(driver.started("progress"), 0);
+    driver.step();
+    wait_for(|| c.function_list(at, &list).is_ok());
+    driver.wait_started("progress", 1);
+    driver.release();
+    drain(&c.views());
+    assert!(c.progress(at).expect("the progress").computing.is_empty());
 
-    // Control: the progress already being answered, the list waits for it.
-    let c = worker();
+    // Control: progress already being answered holds the list until explicitly released.
+    let (probe, driver) = Driver::new(Fake::tiny(), atlas_ui::cache::CHEAP * 2);
+    driver.hold();
+    let c = driver.cached(probe);
     let at = c.revision();
     assert!(matches!(c.progress(at), Err(Refusal::Loading)));
-    std::thread::sleep(DELAY * 3);
-    let (took, got) = answered(|| c.function_list(at, &list()));
-    got.expect("the list");
-    assert!(took > PROGRESS / 2, "the list did not wait: {took:?}");
+    driver.wait_started("progress", 1);
+    assert!(matches!(c.function_list(at, &list), Err(Refusal::Loading)));
+    assert_eq!(driver.started("function_list"), 0);
+    driver.release();
+    drain(&c.views());
+    c.function_list(at, &list).expect("the list after progress");
 }

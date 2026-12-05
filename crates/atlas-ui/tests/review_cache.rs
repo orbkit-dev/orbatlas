@@ -12,6 +12,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use support::probe::Probe;
+use support::time::{drain, Driver};
 
 #[test]
 fn refresh_reasks_external_publications_corrections_and_closures_at_the_same_revision() {
@@ -42,7 +43,7 @@ fn refresh_reasks_external_publications_corrections_and_closures_at_the_same_rev
                     Err(atlas_api::Refusal::Loading)
                         if start.elapsed() < Duration::from_secs(10) =>
                     {
-                        std::thread::sleep(Duration::from_millis(1))
+                        std::thread::yield_now()
                     }
                     answer => break answer.unwrap(),
                 }
@@ -71,45 +72,41 @@ fn refresh_reasks_external_publications_corrections_and_closures_at_the_same_rev
 
 #[test]
 fn refresh_during_an_in_flight_list_discards_the_older_answer() {
-    let external = Arc::new(Mutex::new(Vec::new()));
-    let (mut probe, asked) = Probe::new(Fake::review(), Duration::from_millis(30));
-    probe.pulls = Some(external.clone());
-    let cached = Cached::background(Box::new(probe), None, Duration::ZERO);
-    let views = cached.views();
-    let at = cached.revision();
-    views.frame();
-    assert!(matches!(
-        cached.pull_requests(at),
-        Err(atlas_api::Refusal::Loading)
-    ));
-    views.drawn();
-    let start = Instant::now();
-    while asked.load(std::sync::atomic::Ordering::SeqCst) == 0 {
-        assert!(start.elapsed() < Duration::from_secs(10));
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    let published = Fake::review()
-        .recording()
-        .pull_requests
-        .clone()
-        .unwrap()
-        .unwrap();
-    *external.lock().unwrap() = published.clone();
-    views.refresh_pull_requests();
-    loop {
+    for refresh in [true, false] {
+        let external = Arc::new(Mutex::new(Vec::new()));
+        let (mut probe, driver) = Driver::new(Fake::review(), atlas_ui::cache::CHEAP * 2);
+        driver.hold();
+        probe.pulls = Some(external.clone());
+        let cached = driver.cached(probe);
+        let views = cached.views();
+        let at = cached.revision();
         views.frame();
-        let answer = cached.pull_requests(at);
+        assert!(matches!(
+            cached.pull_requests(at),
+            Err(atlas_api::Refusal::Loading)
+        ));
         views.drawn();
-        match answer {
-            Err(atlas_api::Refusal::Loading) => {
-                assert!(start.elapsed() < Duration::from_secs(10));
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            answer => {
-                assert_eq!(answer.unwrap(), published);
-                break;
-            }
+        driver.wait_started("pull_requests", 1);
+        let published = Fake::review()
+            .recording()
+            .pull_requests
+            .clone()
+            .unwrap()
+            .unwrap();
+        *external.lock().unwrap() = published.clone();
+        if refresh {
+            views.refresh_pull_requests();
         }
+        // Queue the replacement while the older reply is definitely still in flight.
+        assert!(matches!(
+            cached.pull_requests(at),
+            Err(atlas_api::Refusal::Loading)
+        ));
+        driver.release();
+        drain(&views);
+        // Control: without Refresh the older in-flight reply remains the cached answer.
+        let expected = if refresh { published } else { Vec::new() };
+        assert_eq!(cached.pull_requests(at).unwrap(), expected);
     }
 }
 
@@ -135,7 +132,7 @@ fn wait_for<T>(mut query: impl FnMut() -> Option<T>) -> T {
             start.elapsed() < Duration::from_secs(10),
             "reply not received"
         );
-        std::thread::sleep(Duration::from_millis(1));
+        std::thread::yield_now();
     }
 }
 
