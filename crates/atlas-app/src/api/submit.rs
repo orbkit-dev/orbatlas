@@ -34,7 +34,7 @@ impl App {
         })?;
         let library = &function.library;
         let before = self.edits_of(library)?;
-        let targets_before = self.submit_targets(&function)?;
+        let targets_before = self.references_of(&function)?;
         let (point, kept, reader) = self.on(library, |wb| {
             Ok((
                 wb.session.trial_point(),
@@ -96,12 +96,13 @@ impl App {
                     }
                 }
             }
+            let targets_after = self.references_of(&function)?;
             self.on_shown(&function.library, &function.function, |wb, shown| {
                 if let Some(index) = wb.session.function_entry(&function.function) {
                     held_sources(
                         wb,
                         shown,
-                        crate::reading::ReadingAbout::Code,
+                        "functions",
                         &wb.session.list("functions")[index],
                         "names",
                         &function.function,
@@ -133,55 +134,12 @@ impl App {
                         let Some(entries) = entries.as_array_mut() else {
                             continue;
                         };
-                        entries.retain(|entry| match section.as_str() {
-                            "locals" | "reading_open" => {
-                                entry["function"]
-                                    .as_str()
-                                    .and_then(atlas_format::conventions::address)
-                                    == Some(reading.address)
-                            }
-                            "functions" => entry["address"]
-                                .as_str()
-                                .and_then(atlas_format::conventions::address)
-                                .is_some_and(|at| {
-                                    reading
-                                        .items
-                                        .iter()
-                                        .any(|i| i.key == format!("function:{at:#x}"))
-                                }),
-                            "globals" => entry["at"]
-                                .as_str()
-                                .and_then(atlas_format::conventions::address)
-                                .is_some_and(|at| {
-                                    reading
-                                        .items
-                                        .iter()
-                                        .any(|i| i.key == format!("global:{at:#x}"))
-                                }),
-                            _ => false,
+                        entries.retain(|entry| {
+                            targets_after.contains(&function, true, section, entry)
                         });
                     }
                     for (section, entries) in &doc {
                         for entry in entries.as_array().into_iter().flatten() {
-                            let address = entry["address"]
-                                .as_str()
-                                .and_then(atlas_format::conventions::address);
-                            let subject = if section == "functions" {
-                                address.map(|start| Shown::Unexported { start, end: start })
-                            } else {
-                                None
-                            };
-                            let about = if section == "globals"
-                                || section == "structures"
-                                || (section == "reading_open"
-                                    && entry["item"]
-                                        .as_str()
-                                        .is_some_and(|s| s.starts_with("global:")))
-                            {
-                                crate::reading::ReadingAbout::Data
-                            } else {
-                                crate::reading::ReadingAbout::Code
-                            };
                             let key = format!(
                                 "annotations:{section}:{}",
                                 entry
@@ -191,15 +149,7 @@ impl App {
                                     .unwrap_or(&Value::Null)
                             );
                             let label = entry["name"].as_str().unwrap_or(section);
-                            held_sources(
-                                wb,
-                                subject.as_ref().unwrap_or(shown),
-                                about,
-                                entry,
-                                &key,
-                                label,
-                                &mut issues,
-                            );
+                            held_sources(wb, shown, section, entry, &key, label, &mut issues);
                         }
                     }
                     for fault in atlas_choices::annotations::check(&doc, None).faults {
@@ -221,7 +171,6 @@ impl App {
                 Ok(())
             })?;
             let after = self.edits_of(library)?;
-            let targets_after = self.submit_targets(&function)?;
             self.submit_difference(
                 &function,
                 [&before, &after],
@@ -323,37 +272,6 @@ impl App {
                 ));
                 continue;
             }
-            let refusal = self.on_shown(&function.library, &function.function, |wb, shown| {
-                let subject = match edit {
-                    Edit::Label { address, .. } => Shown::Unexported {
-                        start: *address,
-                        end: *address,
-                    },
-                    _ => shown.clone(),
-                };
-                Ok(wb.source_refusal(
-                    &Value::Object(pick_map(&source)),
-                    Some(&subject),
-                    match edit {
-                        Edit::Global { .. }
-                        | Edit::GlobalScalar { .. }
-                        | Edit::GlobalVariable { .. }
-                        | Edit::GlobalInstance { .. }
-                        | Edit::GlobalField { .. }
-                        | Edit::Object { .. }
-                        | Edit::ImageStructure { .. }
-                        | Edit::Restructure { .. }
-                        | Edit::MergeRanges { .. } => crate::reading::ReadingAbout::Data,
-                        Edit::ReadingOpen { item, .. } if item.starts_with("global:") => {
-                            crate::reading::ReadingAbout::Data
-                        }
-                        _ => crate::reading::ReadingAbout::Code,
-                    },
-                ))
-            })?;
-            if let Some(r) = refusal {
-                issues.push(edit_issue(path, edit, field_refused(r), Some(source)));
-            }
         }
         if issues.len() != start {
             return Ok((messages, target_hints));
@@ -384,7 +302,14 @@ impl App {
                     self.on(&function.library, |wb| {
                         wb.session.back_to(point).map_err(refused)
                     })?;
-                    issues.push(edit_issue(path, edit, r, None));
+                    let sources = sources(edit)?;
+                    if sources.is_empty() {
+                        issues.push(edit_issue(path, edit, r, None));
+                    } else {
+                        for source in sources {
+                            issues.push(edit_issue(path, edit, r.clone(), Some(source)));
+                        }
+                    }
                     return Ok((messages, target_hints));
                 }
             }
@@ -488,21 +413,29 @@ fn raw_sources(value: &Value) -> Vec<Source> {
 fn held_sources(
     wb: &Workbench,
     shown: &Shown,
-    about: crate::reading::ReadingAbout,
+    section: &str,
     entry: &Value,
     key: &str,
     label: &str,
     issues: &mut Vec<SubmitIssue>,
 ) {
-    for source in raw_sources(entry) {
-        if let Some(refusal) =
-            wb.source_refusal(&Value::Object(pick_map(&source)), Some(shown), about)
-        {
+    let doc = Map::from_iter([(section.to_string(), Value::Array(vec![entry.clone()]))]);
+    for cited in crate::reading::cited(&doc) {
+        let subject = cited
+            .function
+            .as_deref()
+            .and_then(atlas_format::conventions::address)
+            .map(|start| Shown::Unexported { start, end: start });
+        if let Some(refusal) = wb.source_refusal(
+            cited.source,
+            Some(subject.as_ref().unwrap_or(shown)),
+            cited.about,
+        ) {
             issues.push(SubmitIssue {
                 item: SubmitItem::Choice { key: key.into() },
                 label: atlas_api::words::plain(label),
                 why: atlas_api::words::plain(&refusal.message),
-                source: Some(source),
+                source: serde_json::from_value(cited.source.clone()).ok(),
             });
         }
     }

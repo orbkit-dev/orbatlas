@@ -376,7 +376,7 @@ impl Workbench {
         let (nid, library) = object;
         let (source, _) = self.held_source_of(
             Some(shown),
-            crate::reading::ReadingAbout::Data,
+            crate::reading::entry_subject("objects", &Value::Null).1,
             "name",
             &[],
             pick,
@@ -433,7 +433,7 @@ impl Workbench {
         }
         let (source, _) = self.held_source_of(
             Some(shown),
-            crate::reading::ReadingAbout::Data,
+            crate::reading::entry_subject("globals", &Value::Null).1,
             "name",
             &["type".into()],
             pick,
@@ -505,7 +505,7 @@ impl Workbench {
         let also: Vec<String> = ty.map(|_| vec!["type".to_string()]).unwrap_or_default();
         let (source, _) = self.held_source_of(
             Some(shown),
-            crate::reading::ReadingAbout::Data,
+            crate::reading::entry_subject("globals", &Value::Null).1,
             "name",
             &also,
             pick,

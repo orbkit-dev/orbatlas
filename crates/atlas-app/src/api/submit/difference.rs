@@ -1,4 +1,5 @@
 //! Validate the result, including entries removed or rewritten by a cascade.
+use super::super::references::References;
 use super::*;
 
 impl App {
@@ -6,7 +7,7 @@ impl App {
         &self,
         function: &FunctionId,
         [before, after]: [&Edits; 2],
-        targets: [&target::Targets; 2],
+        targets: [&References; 2],
         issues: &mut Vec<SubmitIssue>,
     ) -> Result<(), Refusal> {
         let empty = Map::new();
@@ -70,18 +71,8 @@ impl App {
                     let key = format!("{file}:{}:{}", change.section, change.identity);
                     let label = entry_label(annotations, &change.section, entry);
                     let mut why = Vec::new();
-                    if !same_image
-                        || !change.before.into_iter().chain(change.after).all(|entry| {
-                            targets
-                                .iter()
-                                .any(|t| t.contains(function, annotations, &change.section, entry))
-                        })
-                    {
-                        why.push(format!(
-                            "{} entry is not referenced by function {}",
-                            change.action(),
-                            function.function
-                        ));
+                    if let Some(refusal) = scope_refusal(function, &change, targets, same_image) {
+                        why.push(refusal);
                     }
                     if change.before.and_then(|e| e.get("ready"))
                         != change.after.and_then(|e| e.get("ready"))
@@ -119,33 +110,7 @@ impl App {
                                 source: None,
                             });
                         }
-                        let subject = if annotations && change.section == "functions" {
-                            entry["address"]
-                                .as_str()
-                                .and_then(atlas_format::conventions::address)
-                                .map(|at| Shown::Unexported { start: at, end: at })
-                        } else {
-                            None
-                        };
-                        held_sources(
-                            wb,
-                            subject.as_ref().unwrap_or(shown),
-                            if annotations
-                                && (matches!(change.section.as_str(), "globals" | "structures")
-                                    || (change.section == "reading_open"
-                                        && entry["item"]
-                                            .as_str()
-                                            .is_some_and(|s| s.starts_with("global:"))))
-                            {
-                                crate::reading::ReadingAbout::Data
-                            } else {
-                                crate::reading::ReadingAbout::Code
-                            },
-                            entry,
-                            &key,
-                            &label,
-                            issues,
-                        );
+                        held_sources(wb, shown, &change.section, entry, &key, &label, issues);
                     }
                 }
             }
@@ -154,7 +119,30 @@ impl App {
     }
 }
 
+/// Scope is judged on every entry on both sides, including removed entries.
+fn scope_refusal(
+    function: &FunctionId,
+    change: &Change<'_>,
+    targets: [&References; 2],
+    same_image: bool,
+) -> Option<String> {
+    (!same_image
+        || !change.before.into_iter().chain(change.after).all(|entry| {
+            targets
+                .iter()
+                .any(|t| t.contains(function, change.annotations, &change.section, entry))
+        }))
+    .then(|| {
+        format!(
+            "{} entry is not referenced by function {}",
+            change.action(),
+            function.function
+        )
+    })
+}
+
 struct Change<'a> {
+    annotations: bool,
     section: String,
     identity: String,
     before: Option<&'a Value>,
@@ -225,6 +213,7 @@ fn difference<'a>(
                 let after = new.get(key).copied();
                 if before != after {
                     changes.push(Change {
+                        annotations,
                         section: section.clone(),
                         identity: key.clone(),
                         before,
@@ -234,6 +223,7 @@ fn difference<'a>(
             }
         } else {
             changes.push(Change {
+                annotations,
                 section: section.clone(),
                 identity: section.clone(),
                 before: old,
@@ -334,5 +324,68 @@ mod tests {
         assert_eq!(changes.len(), 1);
         assert_eq!(changes[0].action(), "removed");
         assert_eq!(changes[0].before.unwrap()["name"], "first");
+    }
+    #[test]
+    fn measured_structure_scope_loses_ownership_when_binding_is_removed() {
+        let function = FunctionId {
+            library: crate::tiny::TINY.into(),
+            function: atlas_shared::nid(crate::tiny::TINY_LAYOUT_FUNCTION),
+        };
+        let key = crate::tiny::tiny_layout();
+        let other = format!(
+            "{}:{}:arg0",
+            function.library,
+            atlas_shared::nid("syntheticOther")
+        );
+        for binding in [json!(key), json!([other, key])] {
+            let mut entry = json!({
+                "structure": "TinyObject", "measured": binding,
+                "fields": [{"offset": 4, "name": "synthetic_mode", "type": "int32_t"}]
+            });
+            let scope = |entry: &Value| {
+                let session = crate::Session::from_parts(
+                    crate::NamesPath::new("/tmp/atlas-submit-scope/names/libSceTiny.yaml").unwrap(),
+                    json!({"library": function.library, "functions": {}, "structures": {
+                        (key.clone()): {"from": {"function_nid": function.function}},
+                        (other.clone()): {"from": {"function_nid": atlas_shared::nid("syntheticOther")}}
+                    }}),
+                    Some(&atlas_choices::names::write(
+                        json!({"schema": atlas_choices::names::SCHEMA,
+                            "library": function.library, "structures": [entry]})
+                        .as_object()
+                        .unwrap(),
+                        "",
+                    )),
+                )
+                .unwrap();
+                let mut references = References::default();
+                references.types = session.structures_of_function(&function.function);
+                references
+            };
+            let refusal = |entry: &Value| {
+                let mut changed = entry.clone();
+                changed["fields"][0]["name"] = json!("renamed_mode");
+                let change = Change {
+                    annotations: false,
+                    section: "structures".into(),
+                    identity: "TinyObject".into(),
+                    before: Some(entry),
+                    after: Some(&changed),
+                };
+                let targets = scope(entry);
+                scope_refusal(&function, &change, [&targets, &targets], true)
+            };
+            assert_eq!(refusal(&entry), None);
+            // Control: the identical Field result with no measured binding is unreferenced.
+            entry.as_object_mut().unwrap().remove("measured");
+            assert!(refusal(&entry).unwrap().contains("not referenced"));
+            // Control: a key-shaped type name cannot confer ownership either.
+            entry["structure"] = json!(key);
+            assert!(refusal(&entry).unwrap().contains("not referenced"));
+            // Control: an unmeasured key with a plausible function identity grants nothing.
+            entry["structure"] = json!("TinyObject");
+            entry["measured"] = json!(format!("{}:arg99", key.trim_end_matches(":arg0")));
+            assert!(refusal(&entry).unwrap().contains("not referenced"));
+        }
     }
 }

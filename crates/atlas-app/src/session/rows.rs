@@ -4,6 +4,7 @@
 //! The session: rows.
 
 use crate::*;
+use std::collections::BTreeSet;
 
 impl Session {
     pub(crate) fn list(&self, section: &str) -> &[Value] {
@@ -116,6 +117,21 @@ impl Session {
             }
         }
         rows
+    }
+
+    /// The selected structure names bound to this function's measured layouts. Ownership uses
+    /// the comparison view's layout reader; the ordinary structure lookup handles single keys,
+    /// lists of keys and scoped variants alike.
+    pub(crate) fn structures_of_function(&self, nid: &str) -> BTreeSet<String> {
+        crate::compare::layouts_of(&self.lib.measured, nid)
+            .keys()
+            .filter_map(|at| self.structure_entry(&format!("{}:{nid}:{at}", self.library())))
+            .filter_map(|i| {
+                self.list("structures")[i]["structure"]
+                    .as_str()
+                    .map(str::to_string)
+            })
+            .collect()
     }
 
     /// The index in `structures` of the entry bound to `key`, among every key it binds

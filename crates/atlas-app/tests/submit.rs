@@ -1097,3 +1097,113 @@ fn unchanged_unreferenced_type_is_no_difference_with_changed_type_control() {
     assert_eq!(app.revision(), revision);
     assert_eq!(app.image_structures(revision, &function).unwrap(), before);
 }
+
+#[test]
+fn measured_field_submission_uses_the_binding_even_when_c_does_not_name_the_type() {
+    let dir = project();
+    let names = dir
+        .join(tiny::REPO)
+        .join(format!("names/{}.yaml", tiny::TINY));
+    let original = std::fs::read_to_string(&names).unwrap();
+    let function = f(tiny::TINY_LAYOUT_FUNCTION);
+    // Both encodings go through the ordinary selected structure lookup.
+    for list in [false, true] {
+        let text = if list {
+            original.replace(
+                &format!("measured: \"{}\"", tiny::tiny_layout()),
+                &format!("measured: [\"{}\"]", tiny::tiny_layout()),
+            )
+        } else {
+            original.clone()
+        };
+        std::fs::write(&names, &text).unwrap();
+        let mut app = tiny::open(&dir, &support::settings()).unwrap();
+        assert!(!app
+            .function_c(app.revision(), &function)
+            .unwrap()
+            .lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .any(|t| t.text.contains("TinyObject")));
+        let mut edits = reasons(&app, &function, true);
+        let mut field_source = source(&app, &function);
+        if list {
+            let data = global_address(&app, &f(tiny::TINY_OBJECT_READER));
+            if let Source::ModelReading { at, insn, .. } = &mut field_source {
+                *at = format!("{data:#x}");
+                *insn = "synthetic mapped data".into();
+            }
+        }
+        edits.push(Edit::Field {
+            layout: tiny::tiny_layout(),
+            index: 1,
+            part: Part::Name,
+            text: "synthetic_mode".into(),
+            source: field_source,
+        });
+        submit(&mut app, &function, edits).unwrap();
+        let layout = app.layout(app.revision(), &tiny::tiny_layout()).unwrap();
+        assert_eq!(layout.fields[1].name, "synthetic_mode");
+        run(&mut app, Edit::Undo);
+        assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
+    }
+}
+
+#[test]
+fn object_data_evidence_passes_with_unmapped_and_unrelated_evidence_controls() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f(tiny::TINY_OBJECT_READER);
+    let at = global_address(&app, &function);
+    let mut data = source(&app, &function);
+    if let Source::ModelReading {
+        at: address, insn, ..
+    } = &mut data
+    {
+        *address = format!("{at:#x}");
+        *insn = "synthetic counter bytes".into();
+    }
+    let object = |source| Edit::Object {
+        function: function.clone(),
+        nid: atlas_shared::nid(tiny::TINY_OBJECT),
+        library: None,
+        name: "synthetic_counter".into(),
+        ty: Some("int32_t".into()),
+        structure: None,
+        source,
+    };
+    // Control: data evidence must still name mapped bytes; code evidence must belong to scope.
+    for broken in [
+        {
+            let mut broken = data.clone();
+            if let Source::ModelReading { at, .. } = &mut broken {
+                *at = "0xffffffffffffffff".into();
+            }
+            broken
+        },
+        source(&app, &internal()),
+    ] {
+        let mut edits = reasons(&app, &function, true);
+        edits.push(object(broken.clone()));
+        let revision = app.revision();
+        let found = issues(submit(&mut app, &function, edits));
+        assert!(
+            found.iter().any(|i| i.source.as_ref() == Some(&broken)),
+            "{found:?}"
+        );
+        assert_eq!(app.revision(), revision);
+        assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
+    }
+    let mut edits = reasons(&app, &function, true);
+    edits.push(object(data));
+    submit(&mut app, &function, edits).unwrap();
+    assert!(app
+        .function_c(app.revision(), &function)
+        .unwrap()
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .any(|t| t.text.contains("synthetic_counter")));
+    run(&mut app, Edit::Undo);
+    assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
+}

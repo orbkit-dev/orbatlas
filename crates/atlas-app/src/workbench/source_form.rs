@@ -113,7 +113,7 @@ impl Workbench {
                 if shown.is_some() || part == "binding" {
                     ReadingAbout::Code
                 } else {
-                    ReadingAbout::Data
+                    crate::reading::entry_subject("structures", &Value::Null).1
                 },
             )
         }) {
@@ -260,11 +260,13 @@ impl Workbench {
             | Target::GlobalField { .. }
             | Target::GlobalFieldSource { .. }
             | Target::GlobalScalar { .. }
-            | Target::GlobalScalarSource { .. }
-            | Target::Structure { .. }
+            | Target::GlobalScalarSource { .. } => {
+                crate::reading::entry_subject("globals", &Value::Null).1
+            }
+            Target::Structure { .. }
             | Target::StructureSource
             | Target::StructureName
-            | Target::Field { .. } => ReadingAbout::Data,
+            | Target::Field { .. } => crate::reading::entry_subject("structures", &Value::Null).1,
             _ => ReadingAbout::Code,
         }
     }

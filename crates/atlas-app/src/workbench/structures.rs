@@ -644,7 +644,7 @@ impl Workbench {
         let source = |part: &str, also: &[String], pick: &serde_json::Map<String, _>| {
             self.held_source_of(
                 Some(shown),
-                crate::reading::ReadingAbout::Data,
+                crate::reading::entry_subject("structures", &serde_json::Value::Null).1,
                 part,
                 also,
                 pick,

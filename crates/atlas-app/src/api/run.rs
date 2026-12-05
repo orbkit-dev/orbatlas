@@ -38,12 +38,11 @@ impl App {
                 let SourceWith::Pick(pick) = with else {
                     return Err(refused("a reading reason needs its source"));
                 };
-                // A global's reason may cite its data bytes; every other item is read in code.
-                let about = if item.starts_with("global:") {
-                    crate::reading::ReadingAbout::Data
-                } else {
-                    crate::reading::ReadingAbout::Code
-                };
+                let about = crate::reading::entry_subject(
+                    "reading_open",
+                    &serde_json::json!({"item": item}),
+                )
+                .1;
                 let (source, _) = wb
                     .held_source_of(
                         Some(shown),
@@ -472,7 +471,7 @@ impl App {
                 wb.source_refusal(
                     &Value::Object(pick_map(source)),
                     None,
-                    crate::reading::ReadingAbout::Data,
+                    crate::reading::entry_subject("structures", &Value::Null).1,
                 )
             }) {
                 return Err(field_refused(refusal));

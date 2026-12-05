@@ -217,22 +217,11 @@ impl App {
                         _ => {}
                     }
                 }
-                for call in &line.calls {
-                    if let Some(target) = &call.target {
-                        if target.library == function.library {
-                            if let Some(address) = target
-                                .function
-                                .strip_prefix("fn_")
-                                .and_then(|n| u64::from_str_radix(n, 16).ok())
-                            {
-                                put_function(&mut put, &a, wb, address);
-                            }
-                        }
-                    }
-                }
             }
-            if matches!(shown, Shown::Unexported { .. }) {
-                put_function(&mut put, &a, wb, c.address);
+            for address in references::function_addresses(&c, &function.library) {
+                if address != c.address || matches!(shown, Shown::Unexported { .. }) {
+                    put_function(&mut put, &a, wb, address);
+                }
             }
             Ok(Reading {
                 function: function.clone(),

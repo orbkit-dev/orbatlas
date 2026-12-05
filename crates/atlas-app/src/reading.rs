@@ -23,6 +23,39 @@ pub(crate) enum ReadingAbout {
     Data,
 }
 
+/// The same classification for editors, persisted choices and `check`.
+pub(crate) fn entry_subject<'a>(
+    section: &str,
+    entry: &'a Value,
+) -> (Option<&'a str>, ReadingAbout) {
+    if section == "bindings" {
+        if let Some(target) = entry
+            .as_object()
+            .and_then(|e| atlas_choices::constant_sets::target_of(e).ok())
+        {
+            let (_, about) = binding_subject(&target);
+            return (entry["function"].as_str(), about);
+        }
+    }
+    let about = match section {
+        "globals" | "structures" | "objects" | "constants" => ReadingAbout::Data,
+        "reading_open"
+            if entry["item"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("global:")) =>
+        {
+            ReadingAbout::Data
+        }
+        _ => ReadingAbout::Code,
+    };
+    let function = entry["function"].as_str().or_else(|| {
+        (section == "functions")
+            .then(|| entry["address"].as_str())
+            .flatten()
+    });
+    (function, about)
+}
+
 pub(crate) struct Evidence {
     functions: Vec<(u64, u64)>,
     calls: Vec<callsites::Direct>,
@@ -252,27 +285,12 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
             Value::Array(values) => {
                 for (i, value) in values.iter().enumerate() {
                     let function = value["function"].as_str().or(function);
-                    // Match ReadingOpen's edit gate: a global's reason may cite its data bytes.
-                    let about = if place == "reading_open"
-                        && value["item"]
-                            .as_str()
-                            .is_some_and(|s| s.starts_with("global:"))
-                    {
-                        ReadingAbout::Data
+                    let (subject, about) = if place.contains(['.', '[']) {
+                        (None, about)
                     } else {
-                        about
+                        entry_subject(place, value)
                     };
-                    let binding = (place == "bindings")
-                        .then(|| {
-                            value
-                                .as_object()
-                                .and_then(|v| atlas_choices::constant_sets::target_of(v).ok())
-                        })
-                        .flatten();
-                    let (function, about) = binding
-                        .as_ref()
-                        .map(binding_subject)
-                        .unwrap_or((function, about));
+                    let function = subject.or(function);
                     let identity = function.or_else(|| value["address"].as_str());
                     let here = match place {
                         "functions" => identity.map(|s| format!("{place}.{s}")),
@@ -294,10 +312,7 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
     }
     let mut out = Vec::new();
     for (key, value) in doc {
-        let about = match key.as_str() {
-            "globals" | "structures" | "objects" | "constants" => ReadingAbout::Data,
-            _ => ReadingAbout::Code,
-        };
+        let (_, about) = entry_subject(key, &Value::Null);
         walk(value, key, None, about, &mut out);
     }
     out
