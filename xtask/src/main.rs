@@ -14,6 +14,7 @@
 //! `cargo xtask icon` renders OrbKit's logo to the PNGs (icon.rs, ATL-50).
 
 mod bootstrap;
+mod ci;
 mod deps;
 mod icon;
 mod record;
@@ -37,9 +38,11 @@ fn main() -> ExitCode {
         Some("setup") => tools::setup(),
         Some("deny") => tools::deny(&tools::root().join("Cargo.toml")),
         Some("test") => tools::test(&args[1..]),
+        Some("ci") => ci::run(&args[1..]),
         _ => Err(
             "usage: cargo xtask check-deps | setup | deny | test [<nextest's arguments>] \
              | bootstrap [--verify] \
+             | ci <archive|list|run|doc-list|docs|compare|results|reference|linux-deps> \
              | record-spike | record [--check] [--review] [--review-model-snapshot] \
              | store-tests | screenshots | icon [--check]"
                 .into(),

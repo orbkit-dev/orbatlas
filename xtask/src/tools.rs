@@ -282,7 +282,8 @@ pub fn deny(manifest: &Path) -> Result<(), String> {
 /// `cargo xtask test [<nextest's arguments>]`: every test of the workspace (ATL-26), each test a
 /// process of its own and the binaries side by side, by the pinned cargo-nextest; then the doc
 /// tests, which nextest does not run, by cargo test. The tests the store ignored for `cargo xtask
-/// store-tests` stay ignored. CI runs it (atl-108.3); no hook does.
+/// store-tests` stay ignored. CI splits this same selection through `ci` (atl-108.10); no hook
+/// runs it.
 pub fn test(args: &[String]) -> Result<(), String> {
     let nextest = require("cargo-nextest")?;
     let status = Command::new(nextest)
