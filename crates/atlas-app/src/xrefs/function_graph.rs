@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FunctionGraph {
     pub image: String,
+    /// No public identity can reopen an internal start in this image. Keep its graph edges only.
+    pub graph_only_internals: bool,
     pub nodes: BTreeMap<u64, String>,
     pub exports: BTreeSet<u64>,
     pub export_ids: BTreeMap<(String, String), u64>,

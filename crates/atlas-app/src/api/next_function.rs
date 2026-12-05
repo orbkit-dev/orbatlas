@@ -132,6 +132,8 @@ fn queue_groups(images: Vec<LibraryGraph>) -> Vec<Vec<NextFunctionItem>> {
                 .or_default();
             let functions: Vec<_> = if graph.exports.contains(&address) {
                 owned.remove(&address).unwrap_or_default()
+            } else if graph.graph_only_internals {
+                Vec::new()
             } else {
                 vec![function.clone()]
             };

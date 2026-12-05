@@ -334,9 +334,16 @@ impl Code {
     /// The listing of `nid`, or why there is none.
     pub fn lines(&self, session: &Session, nid: &str) -> Result<Vec<Line>, String> {
         let measured = session.shown_measured()?;
-        self.with_image(session, Self::arg_names(session, nid), |image, naming| {
-            listing::list(image, nid, measured, naming)
-        })
+        let source = measured_image(
+            measured,
+            record_image(measured, &measured["functions"][nid]),
+        )?;
+        self.with_image_of(
+            session,
+            &source,
+            Self::arg_names(session, nid),
+            |image, naming| listing::list(image, nid, &source, naming),
+        )
     }
 
     /// The names of `nid`'s arguments, by position, as the listing shows them.
@@ -363,15 +370,24 @@ impl Code {
             return Ok(Vec::new());
         };
         let measured = session.shown_measured()?;
-        self.with_image(session, Self::arg_names(session, nid), |image, naming| {
-            Ok(listing::passed_along(
-                image,
-                measured,
-                nid,
-                naming,
-                settled as usize,
-            ))
-        })
+        let source = measured_image(
+            measured,
+            record_image(measured, &measured["functions"][nid]),
+        )?;
+        self.with_image_of(
+            session,
+            &source,
+            Self::arg_names(session, nid),
+            |image, naming| {
+                Ok(listing::passed_along(
+                    image,
+                    &source,
+                    nid,
+                    naming,
+                    settled as usize,
+                ))
+            },
+        )
     }
 
     /// The listing of `nid` in the image `measured` was measured from, one of the current library's
@@ -522,21 +538,12 @@ impl Code {
         images
             .into_iter()
             .map(|name| {
-                let mut source = measured.clone();
-                if name != base {
-                    let other = measured["other_images"][name]
-                        .as_object()
-                        .ok_or_else(|| format!("no measured image for {name}"))?;
-                    // Alternate images share the base's platform and firmware unless recorded
-                    // otherwise. Open them through the code view's same store and digest gate.
-                    for field in ["name", "source_path", "sha256", "firmware"] {
-                        if let Some(value) = other.get(field).filter(|v| !v.is_null()) {
-                            source["image"][field] = value.clone();
-                        }
-                    }
-                }
+                let source = measured_image(measured, name)?;
                 let mut graph =
                     self.with_opened_of(session, &source, Vec::new(), |o, _| o.graph.clone())?;
+                // fn_<address> opens only in the base image. Alternate internal vertices
+                // still order callers and join SCCs, but cannot be queued or read as base C.
+                graph.graph_only_internals = name != base;
                 // An image may also export this library's base functions. Keep its address
                 // vertices for ordering, but each measured export belongs to its own image.
                 graph.export_ids.retain(|(library, nid), _| {
@@ -1843,4 +1850,29 @@ pub(crate) fn record_image<'a>(
             .and_then(|p| p.to_str())
             .unwrap_or_default()
     })
+}
+
+/// Open a measured image by the same name used by `record_image` and header evidence.
+/// Keep the base document borrowed; alternate images inherit its platform and firmware.
+pub(crate) fn measured_image<'a>(
+    measured: &'a serde_json::Value,
+    name: &str,
+) -> Result<std::borrow::Cow<'a, serde_json::Value>, String> {
+    if name == record_image(measured, &serde_json::Value::Null) {
+        return Ok(std::borrow::Cow::Borrowed(measured));
+    }
+    let other = measured["other_images"][name]
+        .as_object()
+        .ok_or_else(|| format!("no measured image for {name}"))?;
+    let mut source = measured.clone();
+    for field in ["name", "source_path", "sha256", "firmware"] {
+        if let Some(value) = other.get(field).filter(|v| !v.is_null()) {
+            source["image"][field] = value.clone();
+        }
+    }
+    // Facts from another binary at the same address must not describe this image's code.
+    if let Some(functions) = source["functions"].as_object_mut() {
+        functions.retain(|_, record| record_image(measured, record) == name);
+    }
+    Ok(std::borrow::Cow::Owned(source))
 }

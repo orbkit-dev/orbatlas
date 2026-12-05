@@ -73,7 +73,11 @@ impl Session {
     }
 
     pub(crate) fn shown_file(&self) -> Option<&annotations::File> {
-        self.lib.annotations_of(self.shown_measured().ok()?)
+        self.annotations_file(self.shown_measured().ok()?)
+    }
+
+    pub(crate) fn annotations_file(&self, measured: &Value) -> Option<&annotations::File> {
+        self.lib.annotations_of(measured)
     }
 
     /// The name a person gave the unexported function start at `address` of the image shown.

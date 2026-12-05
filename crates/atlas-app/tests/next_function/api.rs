@@ -334,3 +334,56 @@ fn complete_readings_are_skipped_missing_c_stays_and_nothing_left_is_plain_with_
 
 #[path = "alternate_images.rs"]
 mod alternate_images;
+
+#[path = "image_identity.rs"]
+mod image_identity;
+
+#[test]
+fn graph_only_vertices_keep_cycles_and_base_internal_identities_with_controls() {
+    let mut base = image("a", "ps4", "test");
+    base.3.image = "base".into();
+    let alternate = (
+        "a".into(),
+        "ps4".into(),
+        "test".into(),
+        FunctionGraph {
+            image: "alternate".into(),
+            graph_only_internals: true,
+            nodes: [(1, "fn_1".into()), (3, "alt_a".into()), (4, "alt_b".into())].into(),
+            exports: [3, 4].into(),
+            export_ids: [
+                (("a".into(), "alt_a".into()), 3),
+                (("a".into(), "alt_b".into()), 4),
+            ]
+            .into(),
+            edges: [(3, [1].into()), (1, [4].into()), (4, [3].into())].into(),
+            ..Default::default()
+        },
+    );
+    let groups = queue_groups(vec![base.clone(), alternate.clone()]);
+    let count_base = |groups: &Vec<Vec<NextFunctionItem>>| {
+        groups
+            .iter()
+            .flatten()
+            .filter(|f| f.id.function.function == "fn_1")
+            .count()
+    };
+    assert_eq!(count_base(&groups), 1);
+    assert!(groups.iter().any(|g| g
+        .iter()
+        .map(|f| f.id.function.function.as_str())
+        .collect::<Vec<_>>()
+        == ["alt_a", "alt_b"]));
+    // Control: answering the alternate internal creates a second fn_1 for a different image.
+    let mut wrong = alternate.clone();
+    wrong.3.graph_only_internals = false;
+    assert_eq!(count_base(&queue_groups(vec![base.clone(), wrong])), 2);
+    // Control: dropping graph-only vertices destroys the cycle between the alternate exports.
+    let mut broken = alternate;
+    broken.3.nodes.remove(&1);
+    broken.3.edges.remove(&1);
+    broken.3.edges.remove(&3);
+    assert!(!queue_groups(vec![base, broken])
+        .iter()
+        .any(|g| g.len() == 2));
+}
