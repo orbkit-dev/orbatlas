@@ -1,67 +1,148 @@
-# The full test run (atl-108.3): `cargo xtask test` on every push and on pull requests from forks
-# (a branch of this repository is already tested by its push). macos-15, because atlas-ui's snapshots
-# are drawn there exactly as on the owner's machine; Linux with lavapipe differs on about 1.6% of
-# their pixels (atl-108.2). Store tests stay local: they read the owner's firmware.
+# atl-108.10: build once on Linux, run six partitions; only atlas-ui runs on macos-15.
+# macos-15 draws snapshots exactly as the owner's machine does (atl-108.2); Linux with lavapipe
+# differs on about 1.6% of their pixels. The Linux archive includes UI binaries only so nextest
+# can give an independent FULL workspace inventory, never to render them there.
+# Store tests stay local: they read the owner's firmware. Ignored tests stay ignored.
 name: test
 on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      control:
+        description: Negative control (the required test check must turn red)
+        type: choice
+        default: none
+        options:
+          - none
+          - fail-partition
+          - skip-ui
+          - omit-test
+          - duplicate-test
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
-  test:
+  linux-build:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: macos-15
-    timeout-minutes: 120
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: orbdata, the reference the tests read ([reference] in pins.toml)
-        run: git clone --depth 1 https://github.com/orbkit-dev/orbdata "$HOME/src/orbkit-dev/orbdata"
-      - run: rustup show
-      # Saved after a red run too: the next one does not build everything again.
+      - uses: ./.github/actions/test-setup
+        with:
+          save-build-cache: 'true'
+      - run: cargo xtask ci archive target/ci-tests.tar.zst --workspace
+      # No package filter here: this is the oracle, independent of the run selections below.
+      - run: cargo xtask ci list target/ci-expected/nextest.json --archive-file target/ci-tests.tar.zst --profile ci --ignore-default-filter
+      - run: cargo xtask ci doc-list target/ci-expected/docs.json --workspace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-test-archive
+          path: target/ci-tests.tar.zst
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-expected
+          path: target/ci-expected/*.json
+          retention-days: 2
+          if-no-files-found: error
+
+  linux-test:
+    needs: linux-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      # Let every partition finish, including when a control deliberately fails one.
+      fail-fast: false
+      matrix:
+        partition: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/test-setup
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-test-archive
+          path: target
+      - name: Run one sixth of every crate except atlas-ui, from the archive
+        env:
+          ATLAS_CI_CONTROL: ${{ matrix.partition == 1 && inputs.control != 'skip-ui' && inputs.control || 'none' }}
+        run: >-
+          cargo xtask ci run target/ci-ran/linux-${{ matrix.partition }}.json
+          --archive-file target/ci-tests.tar.zst --profile ci
+          -E '!package(atlas-ui)' --partition hash:${{ matrix.partition }}/6
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-ran-linux-${{ matrix.partition }}
+          path: target/ci-ran/*.json
+          retention-days: 2
+          if-no-files-found: error
+
+  doc-tests:
+    needs: linux-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/test-setup
+      - run: cargo xtask ci docs target/ci-ran/docs.json --workspace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-ran-docs
+          path: target/ci-ran/*.json
+          retention-days: 2
+          if-no-files-found: error
+
+  macos-ui:
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
+      && inputs.control != 'skip-ui'
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/test-setup
+        with:
+          save-build-cache: 'true'
+      - run: cargo xtask ci run target/ci-ran/ui.json -p atlas-ui --profile ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-ran-ui
+          path: target/ci-ran/*.json
+          retention-days: 2
+          if-no-files-found: error
+
+  # org-infra's required check stays named `test`. always() is essential: a failed, skipped or
+  # cancelled prerequisite must still reach the explicit per-result check, never a green skip.
+  test:
+    if: >-
+      always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
+    needs: [linux-build, linux-test, doc-tests, macos-ui]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
         with:
-          cache-on-failure: true
-      # The pinned tools, under .tools/ (Cargo.toml's [workspace.metadata.tools]).
-      - id: tools
-        uses: actions/cache/restore@v4
+          shared-key: test-${{ runner.os }}-${{ runner.arch }}
+          key: ${{ github.sha }}
+          cache-workspace-crates: true
+          save-if: 'false'
+      - name: Every prerequisite must have succeeded, including every matrix partition
+        env:
+          ATLAS_CI_NEEDS: ${{ toJSON(needs) }}
+        run: cargo xtask ci results linux-build linux-test doc-tests macos-ui
+      - uses: actions/download-artifact@v4
         with:
-          path: .tools
-          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'rust-toolchain.toml') }}
-      - run: cargo xtask setup
-      - if: steps.tools.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+          name: test-expected
+          path: target/ci-expected
+      - uses: actions/download-artifact@v4
         with:
-          path: .tools
-          key: ${{ steps.tools.outputs.cache-primary-key }}
-      # The pinned inputs, where bootstrap puts them; LLVM as its verified archive, unpacked by
-      # bootstrap on each run (unpacked it is several gigabytes).
-      - id: inputs
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.cache/ps4-abi-freebsd-*
-            ~/.cache/ps4-abi-ghidra
-            ~/.cache/ps4-abi-mandoc
-            ~/.cache/ps4-abi-ps4libdoc
-            ~/.cache/ps4-abi-sce-symbols-*
-            ~/.cache/ps4-abi-llvm/downloads
-          key: inputs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pins.toml') }}
-      - run: cargo xtask bootstrap
-      - if: steps.inputs.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/.cache/ps4-abi-freebsd-*
-            ~/.cache/ps4-abi-ghidra
-            ~/.cache/ps4-abi-mandoc
-            ~/.cache/ps4-abi-ps4libdoc
-            ~/.cache/ps4-abi-sce-symbols-*
-            ~/.cache/ps4-abi-llvm/downloads
-          key: ${{ steps.inputs.outputs.cache-primary-key }}
-      # The ci profile (.config/nextest.toml): every failure in one run, as a run is long.
-      - run: cargo xtask test --profile ci
+          pattern: test-ran-*
+          merge-multiple: true
+          path: target/ci-ran
+      - run: cargo xtask ci compare target/ci-expected target/ci-ran

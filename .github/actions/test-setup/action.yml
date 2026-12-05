@@ -1,0 +1,63 @@
+name: Test setup
+description: Pinned tools, OS-specific inputs and reference data for the split test workflow
+inputs:
+  save-build-cache:
+    description: Only the build and macOS jobs write the build cache
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    # Keep workspace products too: recompiling ours took 25.5 minutes on macos-15's 3 cores.
+    # Partitions restore the Linux builder's cache for the xtask launcher, not to rebuild tests.
+    - uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: test-${{ runner.os }}-${{ runner.arch }}
+        key: ${{ github.sha }}
+        cache-workspace-crates: true
+        cache-on-failure: true
+        save-if: ${{ inputs.save-build-cache }}
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: cargo xtask ci linux-deps
+    # The pinned tools, under .tools/ (Cargo.toml's [workspace.metadata.tools]).
+    - id: tools
+      uses: actions/cache/restore@v4
+      with:
+        path: .tools
+        key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'rust-toolchain.toml') }}
+    - shell: bash
+      run: cargo xtask setup
+    - if: steps.tools.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: .tools
+        key: ${{ steps.tools.outputs.cache-primary-key }}
+    # LLVM stays compressed in the cache (unpacked it is several gigabytes). Bootstrap verifies
+    # and unpacks this OS's archive on every runner: pins.toml's linux-x64 on ubuntu-24.04.
+    - id: inputs
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cache/ps4-abi-freebsd-*
+          ~/.cache/ps4-abi-ghidra
+          ~/.cache/ps4-abi-mandoc
+          ~/.cache/ps4-abi-ps4libdoc
+          ~/.cache/ps4-abi-sce-symbols-*
+          ~/.cache/ps4-abi-llvm/downloads
+        key: inputs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pins.toml') }}
+    - shell: bash
+      run: cargo xtask bootstrap
+    - if: steps.inputs.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.cache/ps4-abi-freebsd-*
+          ~/.cache/ps4-abi-ghidra
+          ~/.cache/ps4-abi-mandoc
+          ~/.cache/ps4-abi-ps4libdoc
+          ~/.cache/ps4-abi-sce-symbols-*
+          ~/.cache/ps4-abi-llvm/downloads
+        key: ${{ steps.inputs.outputs.cache-primary-key }}
+    - name: orbdata HEAD, with three fresh clone attempts
+      shell: bash
+      run: cargo xtask ci reference

@@ -1,6 +1,6 @@
 # cargo-nextest's configuration (cargo xtask test passes its arguments to `nextest run`).
 
-# CI (.github/workflows/test.yml, atl-108.3): every test. None reads ATL-1's spike recording
+# CI (.github/workflows/test.yml, atl-108.10): every test. None reads ATL-1's spike recording
 # (~/.cache/orbatlas-spike/recording.json, made from the owner's store, Sony's code as decompiled
 # C): the UI's tests run over the synthetic Fake::tiny() (atl-108.8), and the one test of the
 # recording itself is a store test (atlas-fake's tests/store.rs, `cargo xtask store-tests`).
