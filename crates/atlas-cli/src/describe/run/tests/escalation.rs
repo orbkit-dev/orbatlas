@@ -606,11 +606,13 @@ fn documentation_reason(key: &str, internal: bool) {
                 }
         })
         .unwrap();
-    for (serial, reason) in [
-        json!("Needs documentation"),
-        json!("Documentation pass"),
-        json!("documentation pass "),
-        Value::Null,
+    for (serial, (reason, deferral)) in [
+        (json!("Needs documentation"), false),
+        (json!("Documentation pass"), false),
+        (json!("documentation  pass"), false),
+        (json!("documentation pass "), true),
+        (json!(" \tdocumentation pass\r\n\u{2003}"), true),
+        (Value::Null, false),
     ]
     .into_iter()
     .enumerate()
@@ -629,7 +631,11 @@ fn documentation_reason(key: &str, internal: bool) {
             .push(json!({"edit":"batch", "edits":[doc]}));
         let mut submission = control.clone();
         submission["function"]["arguments"] = json!(args.to_string());
-        if reason.is_null() {
+        if deferral {
+            let outcome = run_submission(&mut session, id, submission);
+            assert!(outcome.accepted, "{reason:?}: {outcome:?}");
+            continue;
+        } else if reason.is_null() {
             // Removing the reason still reaches the ordinary completeness gate.
             let outcome = run_submission(&mut session, id, submission);
             assert!(!outcome.accepted, "{outcome:?}");

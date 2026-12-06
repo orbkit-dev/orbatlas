@@ -14,6 +14,12 @@ use serde_json::{json, Map, Value};
 
 use crate::{unsaved, Refusal};
 
+/// A reading-open reason as stored. Policies checking reasons must use this same form.
+/// Case and whitespace within the reason are preserved.
+pub fn normalize_reading_open_reason(reason: &str) -> &str {
+    reason.trim()
+}
+
 /// ATL-45: one part of a split, as [`File::set_splits`] writes it: a register value by its key
 /// (`range` none), or a range `[from, to]` of a stack slot; its name (empty: taken away) and type.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -327,7 +333,7 @@ impl File {
             let list = f.list_mut("reading_open")?;
             list.retain(|e| !(e["function"].as_str().and_then(parse_address) == Some(function) && e["item"].as_str() == Some(item)));
             if let Some(reason) = reason {
-                list.push(json!({"function": format!("{function:#x}"), "item": item, "reason": reason.trim(), "sources": [source]}));
+                list.push(json!({"function": format!("{function:#x}"), "item": item, "reason": normalize_reading_open_reason(reason), "sources": [source]}));
             }
             Ok(())
         })
@@ -1846,6 +1852,58 @@ impl File {
             other: Vec::new(),
             platform: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod reason_tests {
+    use super::*;
+
+    #[test]
+    fn reading_open_normalization_matches_storage_with_case_and_inner_whitespace_controls() {
+        let dir = atlas_testkit::temp::TempDir::new().unwrap();
+        let root = dir.path().join("annotations");
+        let measured = json!({"library":"libInvented", "image":{
+            "name":"libInvented.sprx", "source_path":"/synthetic/libInvented.sprx",
+            "sha256":"a".repeat(64)}});
+        let mut file = File::open(&root, "ps4", "1.00", &measured).unwrap();
+        for (reason, stored) in [
+            ("documentation pass", "documentation pass"),
+            ("documentation pass ", "documentation pass"),
+            (" \tdocumentation pass\r\n\u{2003}", "documentation pass"),
+            (" Documentation pass ", "Documentation pass"),
+            (" documentation  pass ", "documentation  pass"),
+            (" documentation\tpass ", "documentation\tpass"),
+        ] {
+            assert_eq!(normalize_reading_open_reason(reason), stored);
+            file.set_reading_open(
+                0x100,
+                "step:doc",
+                Some(reason),
+                json!({"for":["reason"], "kind":"reading", "image":"libInvented.sprx", "at":"0x100"}),
+            )
+            .unwrap();
+            file.save_checked(false, vec![]).unwrap();
+            let reopened = File::open(&root, "ps4", "1.00", &measured).unwrap();
+            assert_eq!(reopened.doc["reading_open"][0]["reason"], stored);
+        }
+        // Normalization does not make a blank or a multiline reason valid.
+        let before = file.doc.clone();
+        for reason in [" \t\r\n\u{2003}", "documentation\npass"] {
+            assert!(file
+                .set_reading_open(
+                    0x100,
+                    "step:doc",
+                    Some(reason),
+                    json!({"for":["reason"], "kind":"reading", "image":"libInvented.sprx", "at":"0x100"}),
+                )
+                .is_err());
+            assert_eq!(file.doc, before);
+        }
+        // Removing the reason removes the stored entry, rather than leaving a deferral.
+        file.set_reading_open(0x100, "step:doc", None, Value::Null)
+            .unwrap();
+        assert!(file.list("reading_open").is_empty());
     }
 }
 

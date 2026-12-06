@@ -441,10 +441,10 @@ impl App {
                         "this is not an open reading item or form step of this function",
                     ));
                 }
-                if reason
-                    .as_ref()
-                    .is_some_and(|r| r.trim().is_empty() || r.contains(['\n', '\r']))
-                {
+                if reason.as_ref().is_some_and(|r| {
+                    let reason = crate::annotations::normalize_reading_open_reason(r);
+                    reason.is_empty() || reason.contains(['\n', '\r'])
+                }) {
                     return Err(Refusal::Refused {
                         field: Some("reason".into()),
                         why: "give a nonempty reason on one line".into(),

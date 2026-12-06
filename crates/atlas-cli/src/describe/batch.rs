@@ -5,6 +5,7 @@
 use atlas_api::{
     CustomizeLocal, Edit, FunctionId, InternalPrototype, LocalId, Param, Part, Source,
 };
+use atlas_app::annotations::normalize_reading_open_reason;
 use serde::Serialize;
 
 use super::answer::{Answer, Choice};
@@ -186,7 +187,9 @@ pub(super) fn convert(
         });
     }
     for open in &answer.open_items {
-        if open.item.trim().is_empty() || open.reason.value.trim().is_empty() {
+        if open.item.trim().is_empty()
+            || normalize_reading_open_reason(&open.reason.value).is_empty()
+        {
             return Err("open items need a key and a nonempty reason".into());
         }
         edits.push(Edit::ReadingOpen {
@@ -234,7 +237,7 @@ pub(super) fn first_pass(edit: &Edit) -> bool {
             .is_some_and(atlas_api::words::documentation)
             || item.starts_with("function:") =>
         {
-            reason == "documentation pass"
+            normalize_reading_open_reason(reason) == "documentation pass"
         }
         Edit::Doc { .. }
         | Edit::ReturnsDoc { .. }

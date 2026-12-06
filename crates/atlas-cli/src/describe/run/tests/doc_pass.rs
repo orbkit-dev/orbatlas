@@ -352,6 +352,116 @@ impl Transport for Turns {
 }
 
 #[test]
+fn doc_pass_typed_checks_stored_reasons_with_distinct_reason_controls() {
+    stored_reasons(false);
+}
+
+#[test]
+fn doc_pass_tool_checks_stored_reasons_with_distinct_reason_controls() {
+    stored_reasons(true);
+}
+
+fn stored_reasons(tools: bool) {
+    for (reason, stored, accepted) in [
+        ("documentation pass", "documentation pass", false),
+        ("documentation pass ", "documentation pass", false),
+        (
+            " \tdocumentation pass\r\n\u{2003}",
+            "documentation pass",
+            false,
+        ),
+        (" Documentation pass ", "Documentation pass", true),
+        (" documentation  pass ", "documentation  pass", true),
+        (" documentation\tpass ", "documentation\tpass", true),
+        (
+            " More evidence is needed. ",
+            "More evidence is needed.",
+            true,
+        ),
+    ] {
+        let f = Fixture::new();
+        let (scope, id, first, _) = first_pass(&f);
+        merge(&f);
+        let (reference, source) = snapshot(&f, &id);
+        let good = answer(&source, &id, &first);
+        let (report, paths) = if tools {
+            let mut context = crate::describe::context(&source, &id.function).unwrap();
+            context.documentation_items = Some(
+                doc::items(&source.steps(source.revision(), &id.function).unwrap().steps).unwrap(),
+            );
+            // Convert an allowed control first, then supply the changed reason directly
+            // as native tool JSON, so the typed converter cannot hide a tool-policy bug.
+            let proposal = doc::convert(
+                doc::parse(
+                    &good.to_string(),
+                    &crate::describe::instructions(&context.assembly),
+                )
+                .unwrap(),
+                &context,
+                "synthetic/escalation",
+            )
+            .unwrap();
+            let mut batch = serde_json::to_value(proposal.batch).unwrap();
+            let open = batch["edits"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|e| e["edit"] == "reading_open" && e["item"] == "step:errors")
+                .unwrap();
+            open["reason"] = json!(reason);
+            *open = json!({"edit":"batch", "edits":[open.clone()]});
+            let call = json!({"id":"stored-reason", "type":"function", "function":{
+                "name":"submit_function", "arguments":json!({"library":id.function.library,
+                    "function":id.function.function, "model":"synthetic/escalation",
+                    "batch":batch}).to_string()}});
+            let transport = Turns::new(vec![
+                super::tools::typed(&good),
+                super::tools::calls(vec![call]),
+            ]);
+            run_doc(&f, &reference, &source, &scope, &transport, true)
+        } else {
+            let mut changed = good;
+            changed["open_items"][0]["reason"]["value"] = json!(reason);
+            run_doc(
+                &f,
+                &reference,
+                &source,
+                &scope,
+                &scripted(&id, changed),
+                false,
+            )
+        };
+        assert_eq!(
+            report.accepted.len(),
+            usize::from(accepted),
+            "{reason:?}: {report:#?}"
+        );
+        if accepted {
+            let saved = f.app_at(paths.last().unwrap(), &id, 1000).unwrap();
+            let steps = saved.steps(saved.revision(), &id.function).unwrap();
+            let errors = steps.steps.iter().find(|s| s.kind == "errors").unwrap();
+            assert!(errors.notes.contains(&atlas_api::words::left_open(stored)));
+        } else {
+            if tools {
+                assert_eq!(
+                    report.functions[0].rungs[1].tool_outcome.as_ref().unwrap()["refused"][0]
+                        ["error"]["message"],
+                    doc::REFUSAL
+                );
+            } else {
+                assert!(
+                    matches!(&report.refused[0].refusal, Failure::Answer(why) if why == doc::REFUSAL)
+                );
+            }
+            for path in paths {
+                assert_eq!(git_at(&path, &["rev-parse", "HEAD"]), reference.commit);
+                assert!(git_at(&path, &["status", "--porcelain"]).is_empty());
+            }
+        }
+    }
+}
+
+#[test]
 fn doc_pass_selection_requires_every_signature_step_and_exact_deferred_reason() {
     let f = Fixture::new();
     let (scope, id, _, _) = first_pass(&f);

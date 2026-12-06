@@ -907,11 +907,14 @@ fn first_pass_conversion_requires_exact_documentation_reasons_with_other_reading
         .chain(["function:0x100".into(), "local:invented".into()])
         .collect();
     for item in items {
-        for reason in [
-            "documentation pass",
-            "Needs documentation",
-            "Documentation pass",
-            "documentation pass ",
+        for (reason, deferral) in [
+            ("documentation pass", true),
+            ("documentation pass ", true),
+            (" \tdocumentation pass\r\n\u{2003}", true),
+            ("Needs documentation", false),
+            ("Documentation pass", false),
+            ("documentation  pass", false),
+            ("documentation\tpass", false),
         ] {
             let mut answer = value.clone();
             let mut choice = answer["name"].clone();
@@ -923,7 +926,7 @@ fn first_pass_conversion_requires_exact_documentation_reasons_with_other_reading
                 "invented/model",
                 "invented.sprx",
             );
-            let allowed = reason == "documentation pass" || item == "local:invented";
+            let allowed = deferral || item == "local:invented";
             assert_eq!(result.is_ok(), allowed, "{item}: {reason:?}: {result:?}");
             // Native tools supply Edit JSON directly. Exercise their policy recursively,
             // including every kind newly introduced by the manual's definition.

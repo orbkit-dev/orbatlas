@@ -38,10 +38,14 @@ fn first_pass_see_also_reason_is_exact_with_missing_and_restored_controls() {
 
 fn documentation_reason(kind: &str) {
     let key = format!("step:{kind}");
-    for reason in [
-        None,
-        Some("Needs documentation"),
-        Some("documentation pass"),
+    for (reason, with_reason) in [
+        (None, false),
+        (Some("Needs documentation"), false),
+        (Some("Documentation pass"), false),
+        (Some("documentation  pass"), false),
+        (Some("documentation pass"), true),
+        (Some("documentation pass "), true),
+        (Some(" \tdocumentation pass\r\n\u{2003}"), true),
     ] {
         let fixture = Fixture::new();
         let (scope, id, mut answer) = public_target(&fixture);
@@ -56,7 +60,6 @@ fn documentation_reason(kind: &str) {
             // Control: keep every choice and every other reason; remove only this step's.
             reasons.retain(|r| r["item"] != key);
         }
-        let with_reason = reason == Some("documentation pass");
         let (report, _, paths) = execute(&fixture, &scope, &[(id.clone(), answer)], None, false);
         assert_eq!(
             report.accepted.len(),
@@ -69,7 +72,9 @@ fn documentation_reason(kind: &str) {
             let steps = saved.steps(saved.revision(), &id.function).unwrap();
             let doc = steps.steps.iter().find(|s| s.kind == kind).unwrap();
             assert_ne!(doc.state, atlas_api::StepState::Done);
-            assert!(doc.notes.iter().any(|n| n.contains("documentation pass")));
+            assert!(doc
+                .notes
+                .contains(&atlas_api::words::left_open("documentation pass")));
             let declaration = saved.declaration(saved.revision(), &id.function).unwrap();
             assert!(declaration.in_header.unwrap().c.contains(tiny::TINY_LONE));
             let diff = git_at(&paths[0], &["show", "--format=", "HEAD"]);

@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atlas_api::{Edit, FunctionId, Step, StepState};
+use atlas_app::annotations::normalize_reading_open_reason;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -127,9 +128,10 @@ pub(super) fn allowed(context: &Context, batch: &Edit) -> bool {
             } => {
                 if function != &context.function
                     || !items.contains(item)
-                    || reason
-                        .as_ref()
-                        .is_some_and(|r| r.trim().is_empty() || r == "documentation pass")
+                    || reason.as_ref().is_some_and(|r| {
+                        let reason = normalize_reading_open_reason(r);
+                        reason.is_empty() || reason == "documentation pass"
+                    })
                 {
                     return false;
                 }

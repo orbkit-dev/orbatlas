@@ -66,8 +66,10 @@ Leave `step:doc`, `step:errors`, `step:see_also` and any other open documentatio
 in `open_items` with the exact sourced reason `"documentation pass"`. An internal function's description belongs to its
 `function:<address>` reading item; leave that item open with the same reason. These
 ordinary `ReadingOpen` edits keep the items open and show the reason in review and the
-step notes. Both rungs refuse any other explicit documentation reason, including changes
-in case or trailing spaces. Removing the reason makes the ordinary submission gate refuse
+step notes. Both rungs compare reasons using the store's normalization: leading and
+trailing whitespace is removed, while case and interior whitespace are preserved.
+They refuse any explicit documentation reason that does not store as `documentation pass`.
+Removing the reason makes the ordinary submission gate refuse
 the open doc item. Every reason carries the choosing model's `ModelReading` source, as
 other choices do.
 Run the second pass explicitly with `atlas-cli describe --pass doc <library|set>`
@@ -109,7 +111,8 @@ Every selected deferral must be removed or replaced before submission: the typed
 converter clears omitted reasons, and tool submissions must explicitly clear or
 replace each key in `documentation_items`. An unfinished step then reaches the ordinary
 gate without its old exception. It needs a new sourced reason other than exactly
-`documentation pass`; that deferral cannot be written again. The same ladder,
+`documentation pass` after the same store normalization; that deferral cannot be
+written again by padding it with whitespace. The same ladder,
 refusal feedback, tool loop, journal, per-function commit, model-run trailer and
 review path handle both passes. Merging the doc batch is acceptance; ready remains
 the person's choice.
