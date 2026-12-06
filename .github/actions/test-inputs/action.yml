@@ -1,9 +1,5 @@
 name: Restore test inputs
-description: Already-built pinned inputs, with Ghidra present only on macOS
-inputs:
-  required:
-    description: Archive runners require the builder's exact input cache; never rebuild on a miss
-    default: 'false'
+description: One current input entry per OS; only builders restore it, misses bootstrap normally
 outputs:
   key:
     description: Primary cache key
@@ -11,30 +7,14 @@ outputs:
   hit:
     description: Exact cache hit
     value: ${{ steps.restore.outputs.cache-hit }}
-  paths:
-    description: Paths shared by restore and the builder's save
-    value: ${{ steps.paths.outputs.paths }}
 runs:
   using: composite
   steps:
-    - id: paths
-      shell: bash
-      # Cache LLVM's unpacked version directories, excluding downloads. No repeated xz unpack.
-      # Linux never even restores a Ghidra tree.
-      run: |
-        echo 'paths<<ATLAS_INPUT_PATHS' >> "$GITHUB_OUTPUT"
-        echo '~/.cache/ps4-abi-freebsd-*' >> "$GITHUB_OUTPUT"
-        echo '~/.cache/ps4-abi-mandoc' >> "$GITHUB_OUTPUT"
-        echo '~/.cache/ps4-abi-ps4libdoc' >> "$GITHUB_OUTPUT"
-        echo '~/.cache/ps4-abi-sce-symbols-*' >> "$GITHUB_OUTPUT"
-        echo '~/.cache/ps4-abi-llvm/[0-9]*' >> "$GITHUB_OUTPUT"
-        if [ "$RUNNER_OS" = macOS ]; then
-          echo '~/.cache/ps4-abi-ghidra' >> "$GITHUB_OUTPUT"
-        fi
-        echo 'ATLAS_INPUT_PATHS' >> "$GITHUB_OUTPUT"
     - id: restore
       uses: actions/cache/restore@v4
       with:
-        path: ${{ steps.paths.outputs.paths }}
-        key: inputs-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pins.toml', 'xtask/src/bootstrap.rs') }}
-        fail-on-cache-miss: ${{ inputs.required }}
+        path: target/ci-inputs.tar.zst
+        key: inputs-v4-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pins.toml', 'xtask/src/bootstrap.rs') }}
+    - if: steps.restore.outputs.cache-hit == 'true'
+      shell: bash
+      run: target/debug/xtask ci unpack target/ci-inputs.tar.zst "$HOME"

@@ -34,12 +34,15 @@ jobs:
     # Cold run 47652588712: setup 15 + full test build/list 25.5 = 40.5 min before
     # doc listing, archiving and uploads/cache save. Allow another 34.5 min for those and margin.
     timeout-minutes: 75
+    outputs:
+      build-cache-key: ${{ steps.setup.outputs.build-cache-key }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - id: setup
         uses: ./.github/actions/test-setup
+      - run: target/debug/xtask ci cache-budget
       - run: cargo xtask ci runner target/ci-runner.tar
       - uses: actions/upload-artifact@v4
         with:
@@ -51,7 +54,7 @@ jobs:
       # No package filter here: this is the oracle, independent of the run selections below.
       # The runner step already built xtask. Use it directly throughout this pair so an outer
       # `cargo run -p xtask` cannot insert a narrower build between the identical workspace builds.
-      - run: target/debug/xtask ci list target/ci-expected/nextest.json --workspace --profile ci --ignore-default-filter
+      - run: target/debug/xtask ci list target/ci-expected/nextest.json --workspace --profile ci --ignore-default-filter --timings
       # Oracle above is full and independent; transfer only binaries Linux actually runs.
       # --workspace matches the inventory's Cargo graph; only nextest's archive filter narrows
       # the transferred binaries. Package exclusions would change unified features and rebuild.
@@ -59,6 +62,36 @@ jobs:
       # Keep doctest compilation after the list/archive pair, so it cannot change build state
       # between their matching Cargo invocations.
       - run: target/debug/xtask ci doc-list target/ci-expected/docs.json --workspace
+      # Warm the exact doctest Cargo graph before handing its libraries to the doc job.
+      # This listing is not the independent oracle above, and is never compared as a receipt.
+      - run: target/debug/xtask ci doc-list-linux target/ci-doc-warm.json
+      - env:
+          CACHE_KEY: ${{ steps.setup.outputs.build-cache-key }}
+        run: target/debug/xtask ci cache-state "$CACHE_KEY"
+      - run: target/debug/xtask ci pack-build target/ci-build-cache.tar.zst
+      - run: target/debug/xtask ci pack-registry target/ci-registry.tar.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-test-inputs
+          path: target/ci-inputs.tar.zst
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-doc-build
+          path: |
+            target/ci-build-cache.tar.zst
+            target/ci-registry.tar.zst
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-build-timings
+          path: target/cargo-timings/*.html
+          retention-days: 2
       - uses: actions/upload-artifact@v4
         with:
           name: linux-test-archive
@@ -74,17 +107,10 @@ jobs:
           if-no-files-found: error
 
       - if: success() && steps.setup.outputs.build-cache-hit != 'true'
-        env:
-          CACHE_KEY: ${{ steps.setup.outputs.build-cache-key }}
-        run: cargo xtask ci cache-state "$CACHE_KEY"
-      - if: success() && steps.setup.outputs.build-cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: ./.github/actions/save-cache
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            target/debug
+          entry: build-Linux
+          path: target/ci-build-cache.tar.zst
           key: ${{ steps.setup.outputs.build-cache-key }}
 
   linux-test:
@@ -123,15 +149,24 @@ jobs:
   doc-tests:
     needs: linux-build
     runs-on: ubuntu-24.04
-    # Cold setup alone reached 15 min. Docs have no completed cold measurement yet;
-    # provision another 45 min for their compilation/execution, artifacts and margin.
+    # Round 6 had 17 min of setup for 2.5 min of docs. The artifact handoff removes that setup;
+    # retain cold-run margin until its transfer/runtime cost has been measured.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/test-setup
-      - run: cargo xtask ci docs-linux target/ci-ran/docs.json
+      - uses: ./.github/actions/test-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-doc-build
+          path: target
+      - run: target/debug/xtask ci unpack target/ci-build-cache.tar.zst .
+      - run: target/debug/xtask ci unpack target/ci-registry.tar.zst "$HOME"
+      - env:
+          CACHE_KEY: ${{ needs.linux-build.outputs.build-cache-key }}
+        run: target/debug/xtask ci restore-mtimes "$CACHE_KEY"
+      - run: target/debug/xtask ci docs-linux target/ci-ran/docs.json --offline
       - uses: actions/upload-artifact@v4
         with:
           name: test-ran-docs
@@ -153,7 +188,7 @@ jobs:
       - uses: ./.github/actions/test-setup
         with:
           role: ui
-      - run: cargo xtask ci run-ui target/ci-ran/ui.json --profile ci
+      - run: target/debug/xtask ci run-ui target/ci-ran/ui.json --profile ci --timings
       - uses: actions/upload-artifact@v4
         with:
           name: test-ran-ui
@@ -164,8 +199,8 @@ jobs:
   macos-ghidra:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: macos-15
-    # Measured cold: setup 9 + build/tests 26.5 = 35.5 min. Another 39.5 min covers
-    # doctests, warming UI products for the shared macOS cache, uploads/save and margin.
+    # Round 6 reached 60 min including full UI-test cache warming. Warm only UI libraries now;
+    # retain 15 min beyond that observed cold duration until the new run is measured.
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -175,31 +210,35 @@ jobs:
         uses: ./.github/actions/test-setup
         with:
           role: ghidra
-      - run: cargo xtask ci run-ghidra target/ci-ran/ghidra.json --profile ci
-      - run: cargo xtask ci docs-ghidra target/ci-ran/ghidra-docs.json
+      - run: target/debug/xtask ci run-ghidra target/ci-ran/ghidra.json --profile ci --timings
+      - run: target/debug/xtask ci docs-ghidra target/ci-ran/ghidra-docs.json
       - uses: actions/upload-artifact@v4
         with:
           name: test-ran-ghidra
           path: target/ci-ran/*.json
           retention-days: 2
           if-no-files-found: error
-      # One macOS cache writer per commit. Include UI products for the next run without rendering
-      # here; UI execution stays exclusively in its parallel job. Usually these are already fresh.
+      # Save useful libraries only. Never compile UI tests again just to populate a cache.
       - if: steps.setup.outputs.build-cache-hit != 'true'
-        run: cargo xtask ci list target/ci-ui-cache.json -p atlas-ui --profile ci
+        run: target/debug/xtask ci list target/ci-ui-cache.json -p atlas-ui --lib --profile ci
       - if: success() && steps.setup.outputs.build-cache-hit != 'true'
         env:
           CACHE_KEY: ${{ steps.setup.outputs.build-cache-key }}
-        run: cargo xtask ci cache-state "$CACHE_KEY"
+        run: target/debug/xtask ci cache-state "$CACHE_KEY"
       - if: success() && steps.setup.outputs.build-cache-hit != 'true'
-        uses: actions/cache/save@v4
+        run: target/debug/xtask ci pack-build target/ci-build-cache.tar.zst
+      - if: success() && steps.setup.outputs.build-cache-hit != 'true'
+        uses: ./.github/actions/save-cache
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            target/debug
+          entry: build-macOS
+          path: target/ci-build-cache.tar.zst
           key: ${{ steps.setup.outputs.build-cache-key }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-ghidra-timings
+          path: target/cargo-timings/*.html
+          retention-days: 2
 
   # org-infra's required check stays named `test`. always() is essential: a failed, skipped or
   # cancelled prerequisite must still reach the explicit per-result check, never a green skip.
@@ -208,18 +247,26 @@ jobs:
       always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     needs: [linux-build, linux-test, doc-tests, macos-ui, macos-ghidra]
     runs-on: ubuntu-24.04
-    # Failed-run result check spent 4.5 min compiling xtask after a cache miss;
-    # allow 15.5 min more for checkout/cache/artifact fan-in, comparison and margin.
+    # The gate uses the builder's executable artifact. Retain the existing timeout for fan-in.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/build-cache
+      # Evaluate prerequisite results even if the build failed before uploading the runner.
+      - name: Require successful prerequisites before downloading their runner
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'length == 5 and all(.[]; .result == "success")' <<< "$NEEDS"
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-test-runner
+          path: target
+      - run: tar -xf target/ci-runner.tar
       - name: Every prerequisite must have succeeded, including every matrix partition
         env:
           ATLAS_CI_NEEDS: ${{ toJSON(needs) }}
-        run: cargo xtask ci results linux-build linux-test doc-tests macos-ui macos-ghidra
+        run: target/debug/xtask ci results linux-build linux-test doc-tests macos-ui macos-ghidra
       - uses: actions/download-artifact@v4
         with:
           name: test-expected
@@ -229,4 +276,4 @@ jobs:
           pattern: test-ran-*
           merge-multiple: true
           path: target/ci-ran
-      - run: cargo xtask ci compare target/ci-expected target/ci-ran
+      - run: target/debug/xtask ci compare target/ci-expected target/ci-ran

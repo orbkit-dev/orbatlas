@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::tools;
 use atlas_testkit::git;
 
+mod cache;
 mod mtimes;
 
 // Whole crates move together, including tests which locate Settings before using a backend.
@@ -95,13 +96,20 @@ struct TestId {
 
 pub fn run(args: &[String]) -> Result<(), String> {
     match args.split_first().map(|(s, a)| (s.as_str(), a)) {
+        Some(("cache-budget", [])) => cache::check(),
+        Some(("cache-size", [name, path])) => cache::size(name, Path::new(path)),
+        Some(("pack-build", [path])) => cache::build(Path::new(path)),
+        Some(("pack-inputs", [path])) => cache::inputs(Path::new(path)),
+        Some(("pack-registry", [path])) => cache::registry(Path::new(path)),
+        Some(("pack-tools", [path])) => cache::tool_archive(Path::new(path)),
+        Some(("unpack", [path, destination])) => cache::unpack(Path::new(path), Path::new(destination)),
         Some(("restore-mtimes", [key])) => mtimes::restore(&tools::root(), key),
         Some(("cache-state", [key])) => mtimes::record(&tools::root(), key),
-        Some((verb @ ("run-linux" | "run-ui" | "run-ghidra" | "docs-linux" | "docs-ghidra"), [path, args @ ..])) => {
-            let docs = verb.starts_with("docs");
+        Some((verb @ ("run-linux" | "run-ui" | "run-ghidra" | "docs-linux" | "docs-ghidra" | "doc-list-linux"), [path, args @ ..])) => {
+            let docs = verb.starts_with("doc");
             let lane = if verb.ends_with("linux") { Lane::Linux }
                 else if verb.ends_with("ui") { Lane::Ui } else { Lane::Ghidra };
-            let mut forwarded = vec![if docs { "docs" } else { "run" }.into(), path.clone()];
+            let mut forwarded = vec![if verb == "doc-list-linux" { "doc-list" } else if docs { "docs" } else { "run" }.into(), path.clone()];
             forwarded.extend(lane_args(args, lane, docs));
             run(&forwarded)
         }
@@ -168,7 +176,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         Some(("reference", [])) => reference(),
         Some(("linux-deps", [])) => linux_deps(false),
         Some(("linux-runtime-deps", [])) => linux_deps(true),
-        _ => Err("usage: ci archive <file> [cargo selection] | list <file> [nextest selection] | run[-linux|-ui|-ghidra] <receipt> [nextest selection] | doc-list <file> [cargo selection] | docs[-linux|-ghidra] <receipt> [cargo selection] | compare <expected-dir> <receipt-dir> | results <job>... | reference | linux[-runtime]-deps | bootstrap | runtime-inputs | runner <tar> | restore-mtimes <restored-cache-key> | cache-state <primary-cache-key>".into()),
+        _ => Err("usage: ci archive <file> [cargo selection] | list <file> [nextest selection] | run[-linux|-ui|-ghidra] <receipt> [nextest selection] | doc-list <file> [cargo selection] | docs[-linux|-ghidra] <receipt> [cargo selection] | compare <expected-dir> <receipt-dir> | results <job>... | reference | linux[-runtime]-deps | bootstrap | runtime-inputs | runner <tar> | restore-mtimes <restored-cache-key> | cache-state <primary-cache-key> | cache-budget | cache-size <entry> <packed-file> | pack-{build,inputs,registry,tools} <file> | unpack <file> <directory>".into()),
     }
 }
 

@@ -1,0 +1,26 @@
+name: Save bounded cache
+description: Check the declared budget and packed payload size before saving one entry
+inputs:
+  entry:
+    description: Entry in .github/cache-budget.toml
+    required: true
+  key:
+    description: Immutable primary key
+    required: true
+  path:
+    description: Packed file to save
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: size
+      shell: bash
+      env:
+        ENTRY: ${{ inputs.entry }}
+        PAYLOAD: ${{ inputs.path }}
+      run: target/debug/xtask ci cache-size "$ENTRY" "$PAYLOAD"
+    - if: steps.size.outputs.save == 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.key }}
