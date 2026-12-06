@@ -204,6 +204,44 @@ was already saved cannot replace that immutable entry during fallback; a subsequ
 commit dispatched in fallback mode can save the expanded build products. The coordinator must measure
 two warm runs; fallback does not claim to meet the thirty-minute target.
 
+### Round 3: fallback run 47594114706
+
+The pinned libc++ attempt produced the same Linux `c836cab8…` SLA as libstdc++; switching
+C++ libraries did not remove the decoded ordering difference. The owner is deciding between
+keeping Ghidra consumers on macOS and accepting a Linux digest. This round changes neither
+the pins nor the allocation: the coordinator dispatched this run with `ghidra-on-macos: true`.
+
+The coordinator supplied these job timings (cold):
+
+| Job | Duration | Result |
+| --- | --- | --- |
+| `linux-build` | 36.6 min | Passed |
+| `doc-tests` | 11 min | Passed |
+| `linux-test` (six partitions) | 16–27 min per partition | Five failed, one passed |
+| `macos-ui` (UI plus Ghidra consumers) | 60.7 min | Passed |
+
+All 15 failures were atlas-generate site/parity tests: the leak filter mistook console
+`/tmp/…` strings for Linux host paths because Linux's scratch root is `/tmp`. Generic roots
+shared with a console now receive the generic rule, including its console-string exemption.
+Specific host homes, stores, working directories and scratch directories remain forbidden
+even inside console strings. Non-console text remains subject to all host paths.
+`console_paths_under_generic_host_roots_pass_on_every_host`,
+`linux_scratch_paths_in_header_comments_are_still_refused`,
+`console_strings_holding_the_hosts_home_are_still_refused` and
+`console_strings_holding_specific_host_directories_are_still_refused` in atlas-generate's
+`site` tests inject host paths independently of the OS. Their controls remove console
+provenance, the leaked path, or the identifying host directory, respectively.
+
+With round 1's advancing build caches and the tools/input caches populated for fallback mode,
+allow roughly **30–40 minutes warm overall**, subject to measurement. This is the existing
+fallback estimate, not a measured warm result or a claim that the thirty-minute target is met.
+`macos-ui` is the expected long pole: its Ghidra consumers run in one job. Linux's build must
+finish before its six partitions start; their combined warm path, including input verification
+and archive transfer, can also constrain the total. Both builder jobs passed and were eligible
+to save their caches despite the later partition failures; the immutable-key caveat for an
+earlier UI-only macOS entry still applies. Two successful warm runs are still needed to
+establish the actual duration.
+
 Only Actions runs can establish Linux portability of every existing test, hosted-runner GPU
 snapshot parity, cache hits and transfer/disk costs, artifact fan-in and matrix result semantics,
 and the actual warm wall time. Local YAML parsing and command checks do not establish those.

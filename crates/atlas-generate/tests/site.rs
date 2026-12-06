@@ -550,6 +550,104 @@ fn a_console_string_is_held_to_this_hosts_paths_alone() {
     assert_eq!(found.len(), 1, "without the console list: {found:?}");
 }
 
+/// Synthetic paths in the forms published by the summary, the site and the header archive.
+fn path_files(path: &str) -> BTreeMap<String, Vec<u8>> {
+    let header = [(
+        "include/orbis/libSceTiny.h".into(),
+        format!("/* {path} */").into_bytes(),
+    )]
+    .into();
+    [
+        (
+            "include/orbis/kernel-devices.csv".into(),
+            format!("ps4,11.00,{path}\n").into_bytes(),
+        ),
+        (
+            "include/orbis/kernel-interfaces.json".into(),
+            serde_json::to_vec(&json!({"path": path})).unwrap(),
+        ),
+        (
+            "kernel-interfaces.html".into(),
+            format!("<code>{}</code>", path.replace('&', "&amp;")).into_bytes(),
+        ),
+        (
+            reader::ARCHIVE.into(),
+            atlas_generate::archive::tar_gz(&header).unwrap(),
+        ),
+    ]
+    .into()
+}
+
+#[test]
+fn console_paths_under_generic_host_roots_pass_on_every_host() {
+    for root in ["/tmp", "/tmp/", "/var", "/var/", "/var/tmp", "/var/tmp/"] {
+        let console = format!("{}/SceTiny/tiny&shm", root.trim_end_matches('/'));
+        let files = path_files(&console);
+        let mut forbidden = site::Forbidden::new(vec![root.into()], &[]);
+        forbidden.console.push(console);
+        assert!(site::leaks(&files, &forbidden).is_empty(), "{root}");
+        // Control: take away the console provenance; each published form is now a leak.
+        forbidden.console.clear();
+        let found = site::leaks(&files, &forbidden);
+        assert_eq!(found.len(), files.len(), "{root}: {found:?}");
+        assert!(found.iter().all(|l| l.kind == site::HOST_PATH));
+    }
+}
+
+#[test]
+fn linux_scratch_paths_in_header_comments_are_still_refused() {
+    let forbidden = site::Forbidden::new(vec!["/tmp".into()], &[]);
+    let file = |comment: &str| {
+        [(
+            "include/orbis/libSceTiny.h".into(),
+            format!("/* {comment} */").into_bytes(),
+        )]
+        .into()
+    };
+    let found = site::leaks(&file("generated in /tmp/atlas-xyz"), &forbidden);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].kind, site::HOST_PATH);
+    // Control: take away the host path from the same non-console text.
+    assert!(site::leaks(&file("generated for libSceTiny"), &forbidden).is_empty());
+}
+
+#[test]
+fn console_strings_holding_the_hosts_home_are_still_refused() {
+    for home in ["/home/atlas-builder", "/Users/atlas-builder"] {
+        let console = format!("{home}/tiny&shm");
+        let files = path_files(&console);
+        let mut forbidden = site::Forbidden::new(vec![home.into()], &[]);
+        forbidden.console.push(console);
+        let found = site::leaks(&files, &forbidden);
+        assert_eq!(found.len(), files.len(), "{home}: {found:?}");
+        assert!(found.iter().all(|l| l.kind == site::HOST_PATH));
+        // Control: take away this host's home; console provenance exempts generic needles.
+        forbidden.host.clear();
+        assert!(site::leaks(&files, &forbidden).is_empty(), "{home}");
+    }
+}
+
+#[test]
+fn console_strings_holding_specific_host_directories_are_still_refused() {
+    for host in [
+        "/tmp/atlas-xyz",
+        "/var/folders/atlas-builder/T",
+        "/srv/atlas-store",
+        "/work/atlas-project",
+    ] {
+        let console = format!("{host}/tiny&shm");
+        let files = path_files(&console);
+        let mut forbidden = site::Forbidden::new(vec![host.into()], &[]);
+        forbidden.console.push(console);
+        let found = site::leaks(&files, &forbidden);
+        assert_eq!(found.len(), files.len(), "{host}: {found:?}");
+        assert!(found.iter().all(|l| l.kind == site::HOST_PATH));
+        // Control: remove this host's directory, keeping the console string unchanged.
+        forbidden.host.clear();
+        assert!(site::leaks(&files, &forbidden).is_empty(), "{host}");
+    }
+}
+
 // --- FreeBSD, the notice, the links ---------------------------------------------------------------
 
 /// Every FreeBSD reference of `files`: each `<a class="Xr">` whose target is not a page here, as
