@@ -131,7 +131,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             }
             // Listing validates selection arguments and chooses control targets. It never supplies
             // a receipt: even a successful runner can have skipped a listed test.
-            let mut args = archive_selection(args);
+            let mut args = archive_selection(args, &tools::root());
             let tests = list(&args)?;
             // Listing already extracted the archive. Reuse its metadata/binaries for execution
             // and controls instead of decompressing the multi-gigabyte artifact again.
@@ -173,19 +173,19 @@ pub fn run(args: &[String]) -> Result<(), String> {
 }
 
 fn nextest(verb: &str) -> Result<Command, String> {
-    let mut cmd = Command::new(tools::require("cargo-nextest")?);
+    let mut cmd = tools::command(tools::require("cargo-nextest")?);
     cmd.current_dir(tools::root()).args(["nextest", verb]);
     Ok(cmd)
 }
 
 /// Several existing tests use env!("CARGO_BIN_EXE_..."). Extract under the checkout so those
 /// compile-time absolute paths still name the archived binaries, even with no build cache.
-fn archive_selection(args: &[String]) -> Vec<String> {
+fn archive_selection(args: &[String], workspace: &Path) -> Vec<String> {
     let mut args = args.to_vec();
     if args.iter().any(|arg| arg == "--archive-file") {
         args.extend([
             "--extract-to".into(),
-            tools::root().display().to_string(),
+            workspace.display().to_string(),
             "--extract-overwrite".into(),
         ]);
     }
@@ -195,10 +195,11 @@ fn archive_selection(args: &[String]) -> Vec<String> {
 fn archive_args(args: &[String], linux: bool) -> Vec<String> {
     let mut args = args.to_vec();
     if linux {
+        // Cargo must see the SAME workspace/feature graph as the full inventory build.
+        // --exclude changes feature unification and can rebuild the entire dependency chain.
+        // A nextest archive filter only selects already-built binaries for transfer.
+        args = lane_args(&args, Lane::Linux, false);
         args.push("--workspace".into());
-        for package in lane_packages(Lane::Linux) {
-            args.extend(["--exclude".into(), package.into()]);
-        }
     }
     args
 }
@@ -223,7 +224,7 @@ fn reuse_archive(args: &[String], workspace: &Path) -> Vec<String> {
             _ => reused.push(arg.clone()),
         }
     }
-    let root = tools::root();
+    let root = workspace;
     let position = reused
         .iter()
         .position(|arg| arg == "--")
@@ -249,11 +250,13 @@ fn reuse_archive(args: &[String], workspace: &Path) -> Vec<String> {
 }
 
 fn status(cmd: &mut Command) -> Result<(), String> {
-    let status = cmd.status().map_err(|e| format!("{cmd:?}: {e}"))?;
+    let status = cmd
+        .status()
+        .map_err(|e| format!("{}: {e}", cmd.get_program().to_string_lossy()))?;
     if status.success() {
         Ok(())
     } else {
-        Err(format!("{cmd:?}: {status}"))
+        Err(format!("{}: {status}", cmd.get_program().to_string_lossy()))
     }
 }
 
@@ -265,7 +268,11 @@ fn output(cmd: &mut Command) -> Result<Vec<u8>, String> {
     if out.status.success() {
         Ok(out.stdout)
     } else {
-        Err(format!("{cmd:?}: {}", out.status))
+        Err(format!(
+            "{}: {}",
+            cmd.get_program().to_string_lossy(),
+            out.status
+        ))
     }
 }
 
@@ -321,7 +328,7 @@ fn list(args: &[String]) -> Result<Vec<TestId>, String> {
 }
 
 fn doc_command(args: &[String]) -> Command {
-    let mut cmd = Command::new(tools::cargo());
+    let mut cmd = tools::command(tools::cargo());
     cmd.current_dir(tools::root())
         .args(["test", "--doc"])
         .args(args);
@@ -954,6 +961,130 @@ mod tests {
     }
 
     #[test]
+    fn linux_archive_reuses_the_full_inventory_feature_graph_without_compiling() {
+        let fixture = Fixture::new("archive-features");
+        let packages: Vec<_> = GHIDRA_PACKAGES
+            .iter()
+            .copied()
+            .chain(["atlas-ui", "atlas-probe"])
+            .collect();
+        fixture.put(
+            "Cargo.toml",
+            &format!("[workspace]\nresolver = \"2\"\nmembers = {packages:?}\n"),
+        );
+        for package in &packages {
+            std::fs::create_dir(fixture.0.join(package)).unwrap();
+            let extra = if *package == "atlas-ui" {
+                "[dependencies]\natlas-probe = { path = \"../atlas-probe\", features = [\"from-ui\"] }\n"
+            } else {
+                "[features]\nfrom-ui = []\n"
+            };
+            fixture.put(&format!("{package}/Cargo.toml"), &format!("[package]\nname = {package:?}\nversion = \"0.0.0\"\nedition = \"2024\"\n[lib]\npath = \"lib.rs\"\n{extra}"));
+            fixture.put(&format!("{package}/lib.rs"), "#[test] fn runnable() {}\n");
+        }
+        fixture.put("atlas-probe/lib.rs", "#[test] fn runnable() {}\n#[cfg(feature = \"from-ui\")] #[test] fn unified_feature() {}\n");
+        let args = vec![
+            "--manifest-path".into(),
+            fixture.0.join("Cargo.toml").display().to_string(),
+        ];
+        let mut full = args.clone();
+        full.extend(["--workspace".into(), "--ignore-default-filter".into()]);
+        let expected = list(&full).unwrap();
+        assert_eq!(expected.len(), packages.len() + 1);
+        let archive = fixture.0.join("linux.tar.zst");
+        let archive_build = |selection: &[String]| {
+            let mut cmd = nextest("archive").unwrap();
+            let bytes = output(
+                cmd.arg("--archive-file")
+                    .arg(&archive)
+                    .args(["--cargo-message-format", "json"])
+                    .args(selection),
+            )
+            .unwrap();
+            bytes
+                .split(|b| *b == b'\n')
+                .filter_map(|line| {
+                    let value: serde_json::Value = serde_json::from_slice(line).ok()?;
+                    (value["reason"] == "compiler-artifact")
+                        .then(|| value["fresh"].as_bool().unwrap())
+                })
+                .collect::<Vec<_>>()
+        };
+        let fresh = archive_build(&archive_args(&args, true));
+        assert!(!fresh.is_empty(), "Cargo must report its actual artifacts");
+        assert!(
+            fresh.iter().all(|fresh| *fresh),
+            "archive rebuilt an inventory artifact: {fresh:?}"
+        );
+        let archived = archive_selection(
+            &["--archive-file".into(), archive.display().to_string()],
+            &fixture.0,
+        );
+        let linux: Vec<_> = expected
+            .into_iter()
+            .filter(|id| id.binary == "atlas-probe")
+            .collect();
+        compare(&linux, &list(&archived).unwrap()).unwrap();
+        // Control: the former Cargo package exclusions lose a feature enabled by the UI package,
+        // rebuilding Linux's test binary and removing a test from the independent full oracle.
+        let mut excluded = args;
+        excluded.push("--workspace".into());
+        for package in lane_packages(Lane::Linux) {
+            excluded.extend(["--exclude".into(), package.into()]);
+        }
+        assert!(archive_build(&excluded).iter().any(|fresh| !fresh));
+        assert!(compare(&linux, &list(&archived).unwrap())
+            .unwrap_err()
+            .contains("ran 0 times"));
+    }
+
+    #[test]
+    fn nested_tools_clear_ci_profile_target_flags_and_wrappers() {
+        let out = tools::command(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "ci::tests::three_lanes_cover_real_runner_results_and_docs_exactly_once",
+                "--nocapture",
+            ])
+            // Deliberately plant settings in the enclosing TEST process. Its children must clear
+            // them; never mutate the environment of concurrently running tests.
+            .env("NEXTEST_PROFILE", "ci")
+            .env("CARGO_BUILD_TARGET", "synthetic-missing-target")
+            .env("CARGO_TARGET_DIR", "synthetic-unwanted-target")
+            .env("CARGO_ENCODED_RUSTFLAGS", "--synthetic-invalid-flag")
+            .env("RUSTFLAGS", "--synthetic-invalid-flag")
+            .env("RUSTC_WRAPPER", "/synthetic-missing-wrapper")
+            .env("GIT_DIR", "/synthetic-missing-repository")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(String::from_utf8_lossy(&out.stdout).contains("1 passed"));
+        let fixture = Fixture::new("ci-profile-control");
+        fixture.put("Cargo.toml", "[package]\nname = \"profile-control\"\nversion = \"0.0.0\"\n[workspace]\n[lib]\npath = \"lib.rs\"\n");
+        fixture.put("lib.rs", "#[test] fn runnable() {}\n");
+        // Control: reintroducing the removed CI variable into the child's environment reproduces
+        // the hosted failure: this standalone fixture has no `ci` profile.
+        let out = nextest("list")
+            .unwrap()
+            .args(["--manifest-path"])
+            .arg(fixture.0.join("Cargo.toml"))
+            .env("NEXTEST_PROFILE", "ci")
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("profile `ci` not found"),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    #[test]
     fn three_lanes_cover_real_runner_results_and_docs_exactly_once() {
         let fixture = Fixture::new("lanes");
         let packages: Vec<_> = GHIDRA_PACKAGES
@@ -977,8 +1108,7 @@ mod tests {
             "--manifest-path".into(),
             fixture.0.join("Cargo.toml").display().to_string(),
         ];
-        let mut nextest_args = args.clone();
-        nextest_args.extend(["--profile".into(), "default".into()]);
+        let nextest_args = args.clone();
         let mut expected = list(&nextest_args).unwrap();
         let mut doc_args = args.clone();
         doc_args.push("--workspace".into());
@@ -992,12 +1122,15 @@ mod tests {
                 .args(archive_args(&args, true)),
         )
         .unwrap();
-        let archived = archive_selection(&[
-            "--archive-file".into(),
-            archive.display().to_string(),
-            "--profile".into(),
-            "default".into(),
-        ]);
+        let archived = archive_selection(
+            &[
+                "--archive-file".into(),
+                archive.display().to_string(),
+                "--profile".into(),
+                "default".into(),
+            ],
+            &fixture.0,
+        );
         let linux_expected = list(&lane_args(&nextest_args, Lane::Linux, false)).unwrap();
         compare(&linux_expected, &list(&archived).unwrap()).unwrap();
         let reused = reuse_archive(&archived, &fixture.0);
@@ -1068,7 +1201,7 @@ mod tests {
         fixture.put("docs.rs", "//! ```\n//! assert_eq!(2 + 2, 4);\n//! ```\n//! ```ignore\n//! assert_eq!(2 + 2, 4);\n//! ```\n//! ```no_run\n//! panic!(\"must only compile\");\n//! ```\n//! ```compile_fail\n//! let x: u32 = \"wrong\";\n//! ```\n");
         let invoke = |args: &[&str]| {
             let bytes = output(
-                Command::new("rustdoc")
+                tools::command("rustdoc")
                     .current_dir(&fixture.0)
                     .args(["--edition", "2024", "--test", "docs.rs", "--test-args"])
                     .arg(args.join(" ")),
@@ -1120,10 +1253,6 @@ mod tests {
         );
         fixture.put("main.rs", "fn main() {}\n#[test] fn runnable() {}\n");
         let args = vec![
-            // The outer CI runner exports NEXTEST_PROFILE=ci; this standalone fixture has only
-            // nextest's built-in profiles. Keep its configuration independent of the caller.
-            "--profile".into(),
-            "default".into(),
             "--manifest-path".into(),
             fixture.0.join("Cargo.toml").display().to_string(),
         ];

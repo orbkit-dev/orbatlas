@@ -120,7 +120,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 /// The outputs recording shares the same entry point as the API recordings. Its writer is
 /// selected explicitly; a normal test run only reads the snapshot.
 fn record_outputs(check: bool) -> Result<(), String> {
-    let mut command = std::process::Command::new(crate::tools::require("cargo-nextest")?);
+    let mut command = crate::tools::command(crate::tools::require("cargo-nextest")?);
     command.current_dir(crate::tools::root()).args([
         "nextest",
         "run",

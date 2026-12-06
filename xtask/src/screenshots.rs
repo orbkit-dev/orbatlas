@@ -4,8 +4,6 @@
 //! tests/gallery.rs from hand-written view models (ATL-55.2). Every other run of those tests holds
 //! the committed images to what they draw.
 
-use std::process::Command;
-
 /// The variable the tests write the images under, and its value.
 pub const WRITE: (&str, &str) = ("ORBATLAS_SCREENSHOTS", "write");
 
@@ -48,7 +46,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
     let root = crate::tools::root();
     for (test, name) in TESTS {
-        let status = Command::new(crate::tools::cargo())
+        let status = crate::tools::command(crate::tools::cargo())
             .current_dir(&root)
             .args(["test", "-p", "atlas-ui", "--test", test, "--", name])
             .env(WRITE.0, WRITE.1)

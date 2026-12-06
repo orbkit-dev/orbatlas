@@ -65,6 +65,10 @@ depend on what, and the order of work.
   check-deps also refuses a repository with core.bare = true or core.worktree set (ATL-4).
 - ⚠ A test that runs git or prek runs it in a temporary directory with every GIT_* variable cleared
   (`atlas_shared::git`, re-exported as `atlas_testkit::git`); a hook's GIT_DIR once reinitialised this repository as bare.
+- A test that runs Cargo, nextest, rustc or rustdoc clears inherited tool configuration through
+  `atlas_testkit::process` (xtask's `tools::command` does this in test builds): `NEXTEST_*`,
+  `CARGO_*`, compiler flags/wrappers and `GIT_*`. Fixture-specific overrides are set afterwards.
+  A CI runner's nextest profile must never select a standalone fixture's profile.
 - ⚠ **The allowed dependencies change only with a decision.** They are written twice, on purpose:
   `FENCES` in `xtask/src/deps.rs` and the `wrappers` of `deny.toml`'s `[bans] deny` (each fenced crate
   names the only crates that may depend on it directly). check-deps and a test hold the two lists
