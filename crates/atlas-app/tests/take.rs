@@ -58,10 +58,7 @@ fn a_step_s_best_proposal_is_taken_in_one_edit() {
 }
 
 fn f(name: &str) -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(name),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(name))
 }
 
 fn steps(app: &atlas_app::api::App, f: &FunctionId) -> Steps {

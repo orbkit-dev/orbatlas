@@ -66,10 +66,7 @@ pub fn two_firmwares() -> Fake {
             ),
             f("sceTinyTakesMode", Compared::Absent, Vec::new()),
             ComparedFunction {
-                function: FunctionId {
-                    library: differs.library.clone(),
-                    function: ONLY_NID.into(),
-                },
+                function: FunctionId::base(differs.library.clone(), ONLY_NID),
                 name: ONLY_NID.into(),
                 named: false,
                 compared: Compared::Only,

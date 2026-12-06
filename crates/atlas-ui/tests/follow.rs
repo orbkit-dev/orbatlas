@@ -25,10 +25,7 @@ fn tiny() -> Recording {
 }
 
 fn tiny_fn(nid: &str) -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: nid.into(),
-    }
+    FunctionId::base("libSceTiny", nid)
 }
 
 /// sceTinyTakesPath: a manual page and a FreeBSD page.

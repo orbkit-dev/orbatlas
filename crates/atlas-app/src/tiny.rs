@@ -1113,10 +1113,7 @@ pub fn stale_jobs() -> Vec<atlas_api::Job> {
 /// an argument no set names yet (ATL-15).
 fn constants(scratch: &Path, settings: &Settings) -> Result<(), String> {
     let mut app = open(scratch, settings)?;
-    let mode = atlas_api::FunctionId {
-        library: TINY.into(),
-        function: atlas_shared::nid(TINY_NAMED_LISTED),
-    };
+    let mode = atlas_api::FunctionId::base(TINY, atlas_shared::nid(TINY_NAMED_LISTED));
     let listing = app
         .listing(app.revision(), &mode)
         .map_err(|e| e.to_string())?;
@@ -1161,10 +1158,7 @@ fn constants(scratch: &Path, settings: &Settings) -> Result<(), String> {
             library,
             set: name,
             target: BindTarget::Param {
-                function: FunctionId {
-                    library: TINY.into(),
-                    function: nid("sceTinyTakesMode"),
-                },
+                function: FunctionId::base(TINY, nid("sceTinyTakesMode")),
                 param: 0,
             },
             source: reading,
@@ -1449,10 +1443,7 @@ pub fn review(scratch: &Path) -> Result<PathBuf, String> {
             TINY,
             REVIEW_ROOT,
         )?;
-        let function = FunctionId {
-            library: TINY.into(),
-            function: nid(TINY_MERGED),
-        };
+        let function = FunctionId::base(TINY, nid(TINY_MERGED));
         let code = app
             .function_c(app.revision(), &function)
             .map_err(|e| e.to_string())?;

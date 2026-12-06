@@ -494,10 +494,7 @@ impl FunctionsView {
         match action {
             Some(QueueAction::Open(key)) => {
                 if let Some((of, function)) = key.split_once('/') {
-                    let f = FunctionId {
-                        library: of.into(),
-                        function: function.into(),
-                    };
+                    let f = FunctionId::base(of, function);
                     if of == library {
                         sel.function = Some(f);
                         sel.token = None;

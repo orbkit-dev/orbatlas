@@ -3326,10 +3326,7 @@ mod tests {
             reading_at: None,
             union: false,
             at: StructureAt {
-                function: FunctionId {
-                    library: "libkernel".into(),
-                    function: "f".into(),
-                },
+                function: FunctionId::base("libkernel", "f"),
                 name: "SysctlMibCache".into(),
             },
             size,

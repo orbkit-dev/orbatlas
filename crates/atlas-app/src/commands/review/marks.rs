@@ -170,10 +170,7 @@ mod tests {
             id: ReviewFunctionId {
                 platform: "ps4".into(),
                 firmware: "1.00".into(),
-                function: atlas_api::FunctionId {
-                    library: "libSynthetic".into(),
-                    function: "syntheticNid".into(),
-                },
+                function: atlas_api::FunctionId::base("libSynthetic", "syntheticNid"),
             },
             head: head.into(),
             changes: vec![0],

@@ -25,10 +25,7 @@ fn tiny() -> Recording {
 
 /// A function of tiny's recorded whole: sceTinyTakesPath.
 fn takes_path() -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: "MJ0kZzetO8g".into(),
-    }
+    FunctionId::base("libSceTiny", "MJ0kZzetO8g")
 }
 
 fn open(r: Recording, tab: Tab) -> Harness<'static, AtlasUi> {

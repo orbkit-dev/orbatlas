@@ -160,10 +160,7 @@ fn a_queued_action_is_dropped_when_the_selection_moves() {
 
 /// tiny's fnBumps, whose C reads gTinyCounter, an object tiny exports (by its NID).
 fn bumps() -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: "-rgrC7sMLYM".into(),
-    }
+    FunctionId::base("libSceTiny", "-rgrC7sMLYM")
 }
 const OBJECT: &str = "NssxzaJ25go";
 

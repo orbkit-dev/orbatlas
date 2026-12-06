@@ -300,10 +300,7 @@ fn once<T: PartialEq>(v: &mut Vec<T>, x: T) {
 }
 
 fn f(name: &str) -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_testkit::nid(name),
-    }
+    FunctionId::base(tiny::TINY, atlas_testkit::nid(name))
 }
 
 /// The functions recorded whole: the one the views are asked about, the one a FreeBSD page is
@@ -342,15 +339,9 @@ fn whole() -> Vec<FunctionId> {
     .iter()
     .map(|n| f(n))
     .chain([
-        FunctionId {
-            library: tiny::TINY.into(),
-            function: GLOBAL_READER.into(),
-        },
+        FunctionId::base(tiny::TINY, GLOBAL_READER),
         // ATL-74: the set's member in libSceTinyCaller, which its queue opens there.
-        FunctionId {
-            library: tiny::TINY_CALLER.into(),
-            function: atlas_testkit::nid(tiny::SET_CALLER),
-        },
+        FunctionId::base(tiny::TINY_CALLER, atlas_testkit::nid(tiny::SET_CALLER)),
     ])
     .collect()
 }
@@ -454,10 +445,10 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
     let mut q = found(a, &plan, &tiny_families, &tiny_bindings)?;
     // ABI-136.22: an export of a library nothing measures, its C and its listing read only in
     // the store's image of it, the image a line of it cited is read in.
-    let unmeasured = FunctionId {
-        library: tiny::TINY_UNMEASURED.into(),
-        function: atlas_testkit::nid(tiny::TINY_FUNCTION),
-    };
+    let unmeasured = FunctionId::base(
+        tiny::TINY_UNMEASURED,
+        atlas_testkit::nid(tiny::TINY_FUNCTION),
+    );
     if !q.c.contains(&unmeasured) {
         ask_function(a, &unmeasured, &mut q)?;
     }
@@ -535,10 +526,7 @@ fn questions(a: &dyn Atlas) -> Result<Questions, String> {
         once(
             &mut q.types,
             atlas_api::TypeAt {
-                function: FunctionId {
-                    library: tiny::TINY.into(),
-                    function: GLOBAL_READER.into(),
-                },
+                function: FunctionId::base(tiny::TINY, GLOBAL_READER),
                 name: name.into(),
             },
         );

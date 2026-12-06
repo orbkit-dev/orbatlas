@@ -964,6 +964,7 @@ impl App {
         &self,
         function: &FunctionId,
     ) -> Result<atlas_api::ReviewFunctionId, Refusal> {
+        function.require_base_image()?;
         self.on(&function.library, |wb| {
             let selection = wb.session.selection();
             Ok(atlas_api::ReviewFunctionId {
@@ -984,10 +985,7 @@ impl App {
                 .into_iter()
                 .map(|r| {
                     (
-                        FunctionId {
-                            library: lib.into(),
-                            function: r.nid.clone(),
-                        },
+                        FunctionId::base(lib, r.nid.clone()),
                         r.name.unwrap_or(r.nid),
                     )
                 })
@@ -1399,10 +1397,7 @@ impl App {
                 });
             layout.of = of.map(|(nid, argument)| atlas_api::LayoutOf {
                 name: crate::layouts::function_name(&wb.session, &nid),
-                function: FunctionId {
-                    library: lib.to_string(),
-                    function: nid,
-                },
+                function: FunctionId::base(lib.to_string(), nid),
                 argument,
             });
             Ok((layout, findings))
@@ -1814,10 +1809,7 @@ impl App {
             }
             let row = ListRow {
                 description: r.description,
-                function: FunctionId {
-                    library: q.library.clone(),
-                    function: id,
-                },
+                function: FunctionId::base(q.library.clone(), id),
                 demangled: demangle::name(&shown),
                 name: shown,
                 named: r.name.is_some(),

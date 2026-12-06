@@ -972,10 +972,7 @@ fn model_function(
         return Some(atlas_api::ReviewFunctionId {
             platform: platform.into(),
             firmware: firmware.into(),
-            function: atlas_api::FunctionId {
-                library: library.into(),
-                function: function.into(),
-            },
+            function: atlas_api::FunctionId::base(library, function),
         });
     }
     // Older batches did not record their image. An annotation path is exact; a names
@@ -1010,10 +1007,7 @@ fn model_function(
         return Some(atlas_api::ReviewFunctionId {
             platform,
             firmware,
-            function: atlas_api::FunctionId {
-                library: library.into(),
-                function: function.into(),
-            },
+            function: atlas_api::FunctionId::base(library, function),
         });
     }
     let file = &changed.changes.first()?.file;
@@ -1038,10 +1032,7 @@ fn model_function(
     Some(atlas_api::ReviewFunctionId {
         platform,
         firmware,
-        function: atlas_api::FunctionId {
-            library: library.into(),
-            function: function.into(),
-        },
+        function: atlas_api::FunctionId::base(library, function),
     })
 }
 
@@ -1051,10 +1042,7 @@ mod function_tests {
 
     #[test]
     fn model_function_uses_the_commits_image_instead_of_the_first_library_identity() {
-        let function = atlas_api::FunctionId {
-            library: "libSynthetic".into(),
-            function: "synthetic-nid".into(),
-        };
+        let function = atlas_api::FunctionId::base("libSynthetic", "synthetic-nid");
         let mut changed = entries::Changes::default();
         changed.reading_functions.extend([
             ("ps4".into(), "11.00".into(), function.clone()),

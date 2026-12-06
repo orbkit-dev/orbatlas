@@ -117,10 +117,7 @@ impl Drop for Fixture {
 }
 
 fn function(name: &str) -> FunctionId {
-    FunctionId {
-        library: LIBRARY.into(),
-        function: atlas_shared::nid(name),
-    }
+    FunctionId::base(LIBRARY, atlas_shared::nid(name))
 }
 
 #[test]
@@ -179,10 +176,7 @@ fn returned_alternate_exports_and_internals_are_reported_with_comments_and_list_
         .1;
     for function in [
         function("fnBumps"),
-        FunctionId {
-            library: LIBRARY.into(),
-            function: internal.clone(),
-        },
+        FunctionId::base(LIBRARY, internal.clone()),
     ] {
         let id = ReviewFunctionId {
             platform: "ps4".into(),
@@ -253,10 +247,7 @@ fn alternate_internal_collision_never_reads_base_c_with_eligibility_control() {
             )
         });
     assert_ne!(base.3.nodes[&collision], alternate.3.nodes[&collision]);
-    let id = FunctionId {
-        library: LIBRARY.into(),
-        function: format!("fn_{collision:x}"),
-    };
+    let id = FunctionId::base(LIBRARY, format!("fn_{collision:x}"));
     // The real API cannot open this internal in the alternate image.
     assert!(app.function_c(app.revision(), &id).is_err());
     let next = app
@@ -349,10 +340,7 @@ fn base_internal_at_an_alternate_internal_address_keeps_its_identity_with_contro
         })
         .copied()
         .expect("different internals share an address in the two synthetic builds");
-    let id = FunctionId {
-        library: LIBRARY.into(),
-        function: format!("fn_{address:x}"),
-    };
+    let id = FunctionId::base(LIBRARY, format!("fn_{address:x}"));
     let count = |groups: Vec<Vec<NextFunctionItem>>| {
         groups
             .iter()

@@ -248,10 +248,7 @@ mod tests {
     #[test]
     fn a_folded_line_holds_no_match() {
         let mut c = FunctionC {
-            function: FunctionId {
-                library: "libSceTiny".into(),
-                function: "fn_10".into(),
-            },
+            function: FunctionId::base("libSceTiny", "fn_10"),
             name: "fn_10".into(),
             address: 0x10,
             said: None,

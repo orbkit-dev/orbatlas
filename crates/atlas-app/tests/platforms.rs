@@ -259,10 +259,7 @@ fn a_function_s_side_on_the_other_platform_is_its_measurement_else_the_store_s_e
             platform: "ps4".into(),
         }),
     );
-    let id = |nid: &str| FunctionId {
-        library: "libSceTiny".into(),
-        function: nid.into(),
-    };
+    let id = |nid: &str| FunctionId::base("libSceTiny", nid);
     let side = |a: &App, nid: &str| {
         let s = a
             .other_sides(a.revision(), &id(nid))
@@ -357,10 +354,7 @@ fn a_platform_joins_the_project_at_a_firmware_of_the_store_and_it_is_fixed() {
 #[test]
 fn measured_on_ps5_a_side_is_same_or_differs() {
     let w = World::new("sides-measured", BOTH);
-    let id = |nid: &str| FunctionId {
-        library: "libSceTiny".into(),
-        function: nid.into(),
-    };
+    let id = |nid: &str| FunctionId::base("libSceTiny", nid);
     let sides = |a: &App, nids: &[String]| -> Vec<OtherIs> {
         nids.iter()
             .map(|n| {
@@ -482,10 +476,7 @@ impl World {
 const MODE: &[(&str, &str)] = &[("mode", "int32_t")];
 
 fn three() -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: atlas_testkit::nid("sceTinyTakesMode"),
-    }
+    FunctionId::base("libSceTiny", atlas_testkit::nid("sceTinyTakesMode"))
 }
 
 fn take(a: &mut App, from: &str) -> Result<atlas_api::Applied, Refusal> {
@@ -786,10 +777,7 @@ fn an_edit_of_a_taken_part_makes_the_entry_this_platform_s_own() {
         source: source.clone(),
         also: vec![],
     };
-    let buffer = FunctionId {
-        library: "libSceTiny".into(),
-        function: atlas_testkit::nid("sceTinyTakesBuffer"),
-    };
+    let buffer = FunctionId::base("libSceTiny", atlas_testkit::nid("sceTinyTakesBuffer"));
     // Control: an edit of another function keeps this one taken.
     edit(&mut a, param(buffer, "data"));
     assert_eq!(entry_there(&a).map(|e| e.here), Some(HereHolds::Taken));
@@ -1023,10 +1011,7 @@ fn a_take_waits_on_the_functions_its_see_also_names_there() {
 // --- ATL-66.8: a library on PS4 beside PS5 -----------------------------------------------------
 
 fn tiny(nid: &str) -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: nid.into(),
-    }
+    FunctionId::base("libSceTiny", nid)
 }
 
 fn compared(a: &App, other: &str) -> atlas_api::PlatformComparison {
@@ -1226,6 +1211,23 @@ fn a_function_on_both_shows_its_c_side_by_side_aligned() {
     let cc = a
         .platform_code(a.revision(), &on_both.function, "ps5")
         .unwrap_or_else(|r| panic!("{r}"));
+    let mut alternate = on_both.function.clone();
+    alternate.image = Some("alternate-synthetic.sprx".into());
+    let fake = atlas_fake::Fake::new(atlas_fake::Recording {
+        platform_codes: vec![((on_both.function.clone(), "ps5".into()), Ok(cc.clone()))],
+        ..Default::default()
+    });
+    for api in [&a as &dyn Atlas, &fake] {
+        assert!(api
+            .platform_code(api.revision(), &on_both.function, "ps5")
+            .is_ok());
+        let why = api
+            .platform_code(api.revision(), &alternate, "ps5")
+            .unwrap_err();
+        assert!(why
+            .to_string()
+            .contains("alternate image not yet supported"));
+    }
     assert_eq!((cc.firmware.as_str(), cc.other.as_str()), ("ps4", "ps5"));
     let paired = cc
         .lines

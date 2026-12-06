@@ -449,6 +449,28 @@ fn the_code_comparison_aligns_the_two_cs_and_refuses_a_function_one_side_lacks()
     let scratch = Scratch::new("apic");
     let wb = open(&scratch, Some(&older_changed()), true);
     let c = compare::code_comparison(&wb, &nid(GROWS), "9.00").expect("both Cs");
+    use atlas_api::{Atlas, FunctionId};
+    let mut inputs = atlas_app::launch::Inputs::new(&scratch.0, &scratch.0, support::settings());
+    inputs.pinned_pages = false;
+    let app = atlas_app::api::App::open(inputs, None, LIBRARY, "synthetic").unwrap();
+    let base = FunctionId::base(LIBRARY, nid(GROWS));
+    let answer = app.code_comparison(app.revision(), &base, "9.00").unwrap();
+    assert_eq!(answer, c);
+    let fake = atlas_fake::Fake::new(atlas_fake::Recording {
+        code_comparisons: vec![((base.clone(), "9.00".into()), Ok(answer))],
+        ..Default::default()
+    });
+    let alternate = FunctionId::in_image(LIBRARY, nid(GROWS), "alternate-synthetic.sprx");
+    for api in [&app as &dyn Atlas, &fake] {
+        // Control: dropping only the image reads the two measured firmware images.
+        assert!(api.code_comparison(api.revision(), &base, "9.00").is_ok());
+        let why = api
+            .code_comparison(api.revision(), &alternate, "9.00")
+            .unwrap_err();
+        assert!(why
+            .to_string()
+            .contains("alternate image not yet supported"));
+    }
     assert!(c.lines.iter().any(|l| l.differs), "{:?}", c.lines);
     assert!(c.lines.iter().any(|l| !l.differs), "{:?}", c.lines);
     for l in &c.lines {

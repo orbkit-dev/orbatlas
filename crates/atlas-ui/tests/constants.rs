@@ -274,10 +274,7 @@ fn a_new_family_for_no_argument_is_made_bound_to_nothing() {
 
 /// tiny's sceTinyCanary, whose C passes 0xf to clock_gettime.
 fn canary() -> atlas_api::FunctionId {
-    atlas_api::FunctionId {
-        library: "libSceTiny".into(),
-        function: "efz4QBEyqHc".into(),
-    }
+    atlas_api::FunctionId::base("libSceTiny", "efz4QBEyqHc")
 }
 
 /// ATL-55.9 (board `Menus`): a number passed to an argument is read as the name the family
@@ -318,10 +315,7 @@ fn a_number_is_read_as_its_name_or_named_from_the_code() {
         Some("15")
     );
     // Control: fn_ba0 stores 7 in a global, passing it to no function.
-    let mut h = code(atlas_api::FunctionId {
-        library: "libSceTiny".into(),
-        function: "fn_ba0".into(),
-    });
+    let mut h = code(atlas_api::FunctionId::base("libSceTiny", "fn_ba0"));
     support::right_click(&mut h, "7");
     assert!(h.query_all_by_label_contains(READ_AS).next().is_none());
     assert!(!has(&h, NAME_VALUE));

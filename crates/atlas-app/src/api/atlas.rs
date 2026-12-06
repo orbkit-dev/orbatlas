@@ -21,11 +21,13 @@ impl Atlas for App {
 
     fn function_c(&self, at: Revision, function: &FunctionId) -> Result<FunctionC, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.c_of(function)
     }
 
     fn call_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {
         self.at(at)?;
+        call.function.require_base_image()?;
         let f = &call.function;
         let card = self.on_shown(&f.library, &f.function, |wb, shown| {
             wb.card(
@@ -48,6 +50,7 @@ impl Atlas for App {
 
     fn token_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal> {
         self.at(at)?;
+        token.function.require_base_image()?;
         let m = self.menu_value(CodeView::C, token)?;
         let f = &token.function;
         code::menu(f, &m, |t| self.reading_pick(f, t))
@@ -57,6 +60,7 @@ impl Atlas for App {
 
     fn customize_form(&self, at: Revision, local: &LocalId) -> Result<CustomizeForm, Refusal> {
         self.at(at)?;
+        local.function.require_base_image()?;
         let (_, _, m) = self.local_menu(local)?;
         let f = &local.function;
         let (_, form) = code::menu(f, &m, |t| self.reading_pick(f, t)).map_err(unread)?;
@@ -93,11 +97,13 @@ impl Atlas for App {
 
     fn reading(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Reading, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.reading_of(function)
     }
 
     fn steps(&self, at: Revision, function: &FunctionId) -> Result<Steps, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         let reads = self.reads(function);
         let steps = reads.steps.as_ref().map_err(Clone::clone)?;
         let mut steps = function::steps(function, steps, &reads);
@@ -261,6 +267,7 @@ impl Atlas for App {
         trial: &atlas_api::EditTrial,
     ) -> Result<atlas_api::Tried, Refusal> {
         self.at(at)?;
+        trial.require_base_image()?;
         self.tried(trial)
     }
 
@@ -310,10 +317,10 @@ impl Atlas for App {
             by_at.sort_by_key(|a| a.at);
             let mut users: Vec<FunctionId> = Vec::new();
             for a in by_at {
-                let id = FunctionId {
-                    library: library.to_string(),
-                    function: s.function_start_id(measured, a.function),
-                };
+                let id = FunctionId::base(
+                    library.to_string(),
+                    s.function_start_id(measured, a.function),
+                );
                 if !users.contains(&id) {
                     users.push(id);
                 }
@@ -348,11 +355,13 @@ impl Atlas for App {
 
     fn declaration(&self, at: Revision, function: &FunctionId) -> Result<Declaration, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         function::declaration(function, &self.reads(function))
     }
 
     fn step_evidence(&self, at: Revision, step: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal> {
         self.at(at)?;
+        step.function.require_base_image()?;
         let reads = self.reads(&step.function);
         let steps = reads.steps.as_ref().map_err(Clone::clone)?;
         let s = steps.steps.get(step.step).ok_or_else(|| {
@@ -366,6 +375,7 @@ impl Atlas for App {
 
     fn fill_in(&self, at: Revision, step: &StepAt) -> Result<FillIn, Refusal> {
         self.at(at)?;
+        step.function.require_base_image()?;
         let reads = self.reads(&step.function);
         let steps = reads.steps.as_ref().map_err(Clone::clone)?;
         let s = steps.steps.get(step.step).ok_or_else(|| {
@@ -384,6 +394,7 @@ impl Atlas for App {
 
     fn carry(&self, at: Revision, function: &FunctionId) -> Result<CarryView, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         let c = self.on_function(&function.library, &function.function, |wb| {
             Ok(wb.carry(&function.function, MAN_WIDTH))
         })?;
@@ -392,12 +403,14 @@ impl Atlas for App {
 
     fn source_form(&self, at: Revision, of: &FormFor) -> Result<SourceForm, Refusal> {
         self.at(at)?;
+        of.require_base_image()?;
         let f = self.form(of)?;
         Ok(function::form_of(of, &f))
     }
 
     fn check_source(&self, at: Revision, ask: &CheckAsk) -> Result<Checked, Refusal> {
         self.at(at)?;
+        ask.of.require_base_image()?;
         let pick: Map<String, Value> = ask
             .pick
             .iter()
@@ -503,6 +516,9 @@ impl Atlas for App {
         argument: Option<&(FunctionId, usize)>,
     ) -> Result<FamilyYield, Refusal> {
         self.at(at)?;
+        if let Some((function, _)) = argument {
+            function.require_base_image()?;
+        }
         self.on(library, |wb| {
             Ok(constants::yields(&crate::constants::family(
                 &wb.session,
@@ -520,6 +536,7 @@ impl Atlas for App {
         argument: &(FunctionId, usize),
     ) -> Result<ArgumentDetails, Refusal> {
         self.at(at)?;
+        argument.0.require_base_image()?;
         let (function, position) = argument;
         let library = function.library.as_str();
         let a = self.on(library, |wb| {
@@ -546,6 +563,7 @@ impl Atlas for App {
         argument: &(FunctionId, usize),
     ) -> Result<Vec<HeaderProposal>, Refusal> {
         self.at(at)?;
+        argument.0.require_base_image()?;
         self.on(library, |wb| {
             Ok(constants::headers(&crate::constants::headers(
                 &wb.session,
@@ -559,6 +577,7 @@ impl Atlas for App {
 
     fn arg_values(&self, at: Revision, function: &FunctionId) -> Result<Vec<ArgValues>, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         constants::arg_values(function, &self.reads_steps(function)?).map_err(unread)
     }
 
@@ -810,6 +829,7 @@ impl Atlas for App {
 
     fn pages_of(&self, at: Revision, function: &FunctionId) -> Result<FunctionPages, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         // Its page is written under the name it is shown by, in whichever library it is: names/'s,
         // else ps4libdoc's (ATL-6).
         // ATL-17: its page as `atlas-cli manuals` would write it now, where its library's headers
@@ -864,6 +884,7 @@ impl Atlas for App {
 
     fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         let (lines, passed, image, exports) =
             self.on_shown(&function.library, &function.function, |wb, shown| {
                 let lines = wb.code_lines(shown).map_err(refused)?;
@@ -882,6 +903,7 @@ impl Atlas for App {
 
     fn listing_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {
         self.at(at)?;
+        call.function.require_base_image()?;
         let f = &call.function;
         let card = self.on_shown(&f.library, &f.function, |wb, shown| {
             wb.card(shown, CardFrom::Listing(call.line))
@@ -892,6 +914,7 @@ impl Atlas for App {
 
     fn listing_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal> {
         self.at(at)?;
+        token.function.require_base_image()?;
         let m = self.menu_value(CodeView::Listing, token)?;
         let f = &token.function;
         code::menu(f, &m, |t| self.reading_pick(f, t))
@@ -906,6 +929,7 @@ impl Atlas for App {
         call: &CallAt,
     ) -> Result<atlas_api::Followed, Refusal> {
         self.at(at)?;
+        call.function.require_base_image()?;
         let f = &call.function;
         let place = self.on_shown(&f.library, &f.function, |wb, shown| {
             match view {
@@ -927,10 +951,7 @@ impl Atlas for App {
         let (function, name, start, end) =
             self.on(library, |wb| wb.function_at(address).map_err(refused))?;
         Ok(atlas_api::FunctionAt {
-            function: FunctionId {
-                library: library.to_string(),
-                function,
-            },
+            function: FunctionId::base(library.to_string(), function),
             name,
             start,
             end,
@@ -939,6 +960,7 @@ impl Atlas for App {
 
     fn trial(&self, at: Revision, ask: &TrialAsk) -> Result<Vec<CodeLine>, Refusal> {
         self.at(at)?;
+        ask.require_base_image()?;
         let TrialAsk::Local { local, name, ty } = ask else {
             let TrialAsk::Edits { function, edit } = ask else {
                 unreachable!()
@@ -990,6 +1012,7 @@ impl Atlas for App {
 
     fn global_proposal(&self, at: Revision, token: &TokenAt) -> Result<GlobalProposal, Refusal> {
         self.at(at)?;
+        token.function.require_base_image()?;
         let f = &token.function;
         let g = self.on(&f.library, |wb| {
             let shown = show(wb, &f.library, &f.function)?;
@@ -1017,6 +1040,7 @@ impl Atlas for App {
         ty: &atlas_api::TypeAt,
     ) -> Result<atlas_api::TypeCard, Refusal> {
         self.at(at)?;
+        ty.function.require_base_image()?;
         let f = &ty.function;
         self.on_shown(&f.library, &f.function, |wb, shown| {
             let mut card =
@@ -1034,6 +1058,7 @@ impl Atlas for App {
 
     fn summary(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Summary, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         let f = function;
         let mut s = self.on_shown(&f.library, &f.function, |wb, shown| {
             let summary = wb.summary(shown).map_err(refused)?;
@@ -1052,6 +1077,7 @@ impl Atlas for App {
         token: &TokenAt,
     ) -> Result<Vec<atlas_api::PointerTarget>, Refusal> {
         self.at(at)?;
+        token.function.require_base_image()?;
         let line = match view {
             View::C => self.c_of(&token.function)?.lines.get(token.line).cloned(),
             View::Listing => self
@@ -1129,10 +1155,7 @@ impl Atlas for App {
             {
                 let (function, name, _, _) = wb.function_at(a.function).map_err(refused)?;
                 let row = atlas_api::PointerAccess {
-                    function: FunctionId {
-                        library: target.library.clone(),
-                        function,
-                    },
+                    function: FunctionId::base(target.library.clone(), function),
                     name,
                     at: a.at,
                     width: a.width,
@@ -1169,17 +1192,20 @@ impl Atlas for App {
         function: &FunctionId,
     ) -> Result<atlas_api::CallSites, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         let (lib, nid) = (function.library.as_str(), function.function.as_str());
         self.on_function(lib, nid, |wb| wb.call_sites(nid, function).map_err(refused))
     }
 
     fn kept_c(&self, at: Revision, function: &FunctionId) -> Result<FunctionC, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.kept_c_of(function)
     }
 
     fn kept_current(&self, at: Revision, function: &FunctionId) -> Result<bool, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.kept_current_of(function)
     }
 
@@ -1205,6 +1231,7 @@ impl Atlas for App {
 
     fn split_panel(&self, at: Revision, local: &LocalId) -> Result<atlas_api::SplitPanel, Refusal> {
         self.at(at)?;
+        local.function.require_base_image()?;
         let f = &local.function;
         let storage = code::storage_of(&local.storage).map_err(refused)?;
         let form = self.customize_form(at, local).ok();
@@ -1221,6 +1248,7 @@ impl Atlas for App {
         function: &FunctionId,
     ) -> Result<atlas_api::Internal, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         let f = function;
         self.on_shown(&f.library, &f.function, |wb, shown| {
             wb.internal(shown)
@@ -1235,6 +1263,7 @@ impl Atlas for App {
         function: &FunctionId,
     ) -> Result<atlas_api::ImageStructures, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         let f = function;
         self.on_shown(&f.library, &f.function, |wb, _| {
             let mut list = wb
@@ -1253,6 +1282,7 @@ impl Atlas for App {
         of: &atlas_api::StructureAt,
     ) -> Result<atlas_api::ImageStructure, Refusal> {
         self.at(at)?;
+        of.function.require_base_image()?;
         let f = &of.function;
         self.on_shown(&f.library, &f.function, |wb, shown| {
             wb.image_structure(shown, &of.name)
@@ -1267,6 +1297,7 @@ impl Atlas for App {
         of: &atlas_api::TypeSizeAt,
     ) -> Result<Option<u64>, Refusal> {
         self.at(at)?;
+        of.function.require_base_image()?;
         let f = &of.function;
         self.on_shown(&f.library, &f.function, |wb, _| {
             wb.field_type_size(&of.spelling).map_err(refused)
@@ -1362,6 +1393,7 @@ impl Atlas for App {
 
     fn preview_url(&self, at: Revision, function: &FunctionId) -> Result<String, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         let declared = self
             .with_preview(|p, g| p.declared_in(g, &function.library))?
             .map_err(refused)?;
@@ -1400,11 +1432,13 @@ impl Atlas for App {
         function: &FunctionId,
     ) -> Result<atlas_api::FunctionResult, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.result_of(function)
     }
 
     fn preview_edit(&self, at: Revision, edit: &Edit) -> Result<atlas_api::EditPreview, Refusal> {
         self.at(at)?;
+        edit.require_base_image()?;
         self.preview_of(edit)
     }
 
@@ -1439,6 +1473,7 @@ impl Atlas for App {
         function: &atlas_api::ReviewFunctionId,
     ) -> Result<atlas_api::ReviewDetail, Refusal> {
         self.at(at)?;
+        function.function.require_base_image()?;
         self.reviewing()?.function_detail(function).map_err(missing)
     }
 
@@ -1622,6 +1657,7 @@ impl Atlas for App {
         other: &str,
     ) -> Result<atlas_api::CodeComparison, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.on_function(&function.library, &function.function, |wb| {
             crate::compare::code_comparison(wb, &function.function, other).map_err(refused)
         })
@@ -1681,6 +1717,7 @@ impl Atlas for App {
         function: &FunctionId,
     ) -> Result<Vec<atlas_api::OtherSide>, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         let (lib, nid) = (function.library.as_str(), function.function.as_str());
         // ATL-66.8: its record and the layouts reached through it, as the platform comparison
         // compares them.
@@ -1809,6 +1846,7 @@ impl Atlas for App {
         other: &str,
     ) -> Result<atlas_api::CodeComparison, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         let (firmware, there, _) = self.other_platform(&function.library, other)?;
         let platform = self.held.borrow().inputs.platform().to_string();
         let other = crate::compare::OtherPlatform {
@@ -1852,10 +1890,7 @@ impl App {
             let measured = wb.session.shown_measured().map_err(refused)?;
             let apart = code.apart(&wb.session, measured).map_err(refused)?;
             let known = &wb.session.measured()["functions"];
-            let id = |function: String| FunctionId {
-                library: library.to_string(),
-                function,
-            };
+            let id = |function: String| FunctionId::base(library.to_string(), function);
             let (mut ids, mut unshown) = (Vec::new(), Vec::new());
             for (address, nids) in &apart.starts {
                 if nids.is_empty() {
@@ -2100,10 +2135,9 @@ impl App {
                 .map(|(page, name)| {
                     let nid = atlas_shared::nid(&name);
                     atlas_api::Needed {
-                        function: measured["functions"][&nid].is_object().then(|| FunctionId {
-                            library: lib.to_string(),
-                            function: nid,
-                        }),
+                        function: measured["functions"][&nid]
+                            .is_object()
+                            .then(|| FunctionId::base(lib.to_string(), nid)),
                         page,
                         name,
                     }
@@ -2185,14 +2219,7 @@ impl App {
         offer: &crate::take::Offer,
     ) -> Result<String, Refusal> {
         let mut offer = offer.clone();
-        self.assess_take(
-            &FunctionId {
-                library: lib.into(),
-                function: nid.into(),
-            },
-            &mut offer,
-            None,
-        )?;
+        self.assess_take(&FunctionId::base(lib, nid), &mut offer, None)?;
         let platform = self.held.borrow().inputs.platform().to_string();
         let here = match &self.firmware {
             Some(fw) => format!("{platform} {fw}"),
@@ -2415,14 +2442,7 @@ impl App {
         offer: &crate::take::Offer,
     ) -> Result<String, Refusal> {
         let mut offer = offer.clone();
-        self.assess_take(
-            &FunctionId {
-                library: lib.into(),
-                function: nid.into(),
-            },
-            &mut offer,
-            Some(to),
-        )?;
+        self.assess_take(&FunctionId::base(lib, nid), &mut offer, Some(to))?;
         let (names, measured_dir) = self.across_paths(lib, to);
         let current = self.held.borrow().inputs.platform().to_string();
         self.on_function(lib, nid, |wb| {
@@ -2550,10 +2570,7 @@ impl App {
                             let r = &marks.rows[*i];
                             ListRow {
                                 description: None,
-                                function: FunctionId {
-                                    library: q.library.clone(),
-                                    function: r.nid.clone(),
-                                },
+                                function: FunctionId::base(q.library.clone(), r.nid.clone()),
                                 demangled: super::demangle::name(r.shown()),
                                 name: r.shown().to_string(),
                                 named: r.name.is_some(),

@@ -29,10 +29,7 @@ fn tiny_fn(name: &str) -> FunctionId {
 }
 
 fn unexported(address: u64) -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: format!("fn_{address:x}"),
-    }
+    FunctionId::base("libSceTiny", format!("fn_{address:x}"))
 }
 
 fn open_with(fake: Fake, f: &FunctionId) -> H {
@@ -162,10 +159,7 @@ fn the_card_of_a_call_says_the_same_code() {
 }
 
 fn id(nid: &str) -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: nid.into(),
-    }
+    FunctionId::base("libSceTiny", nid)
 }
 
 /// The step card of `nid` over tiny measured on both platforms, on PS4.

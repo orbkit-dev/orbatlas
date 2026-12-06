@@ -167,10 +167,7 @@ fn queue_groups(images: Vec<LibraryGraph>) -> Vec<Vec<NextFunctionItem>> {
                 ids.push(ReviewFunctionId {
                     platform: platform.clone(),
                     firmware: firmware.clone(),
-                    function: FunctionId {
-                        library: library.clone(),
-                        function,
-                    },
+                    function: FunctionId::base(library.clone(), function),
                 });
             }
         }
@@ -281,10 +278,7 @@ fn take_not_answerable(
             let id = ReviewFunctionId {
                 platform: platform.clone(),
                 firmware: firmware.clone(),
-                function: FunctionId {
-                    library: library.clone(),
-                    function,
-                },
+                function: FunctionId::base(library.clone(), function),
             };
             if answerable.contains(&id) {
                 continue;

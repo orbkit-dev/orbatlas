@@ -198,10 +198,7 @@ pub fn opened(
                     .and_then(|a| u64::from_str_radix(a.trim_start_matches("0x"), 16).ok())
             };
             let nid = s.nids.iter().find(|n| at(n) == Some(s.address))?;
-            Some(FunctionId {
-                library,
-                function: nid.clone(),
-            })
+            Some(FunctionId::base(library, nid.clone()))
         });
     }
 }
@@ -516,10 +513,7 @@ mod tests {
         };
         let mut c = code(Some("libSceInvented"));
         assert_eq!(
-            Some(FunctionId {
-                library: "libSceInvented".into(),
-                function: "FFFFFFFFFFF".into()
-            }),
+            Some(FunctionId::base("libSceInvented", "FFFFFFFFFFF")),
             open(&mut c, doc("FFFFFFFFFFF", "0x18a0"))
         );
         assert_eq!(None, open(&mut c, doc("GGGGGGGGGGG", "0x18a0")));

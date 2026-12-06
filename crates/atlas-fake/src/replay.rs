@@ -1024,10 +1024,7 @@ mod tests {
             .cloned()
             .expect("an applied command");
         let unrecorded = Edit::Note {
-            function: FunctionId {
-                library: "libSceTiny".into(),
-                function: "no such function".into(),
-            },
+            function: FunctionId::base("libSceTiny", "no such function"),
             text: "never recorded".into(),
         };
         let q = Questions {

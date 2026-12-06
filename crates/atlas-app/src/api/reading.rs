@@ -549,10 +549,7 @@ mod tests {
                 reading: vec![],
             },
         };
-        let function = FunctionId {
-            library: "libSynthetic".into(),
-            function: nid.clone(),
-        };
+        let function = FunctionId::base("libSynthetic", nid.clone());
         let (tried, complete) = wb.take_reading(&function, &offer, Some("ps5")).unwrap();
         assert!(!complete);
         assert_eq!(tried.len(), 1);

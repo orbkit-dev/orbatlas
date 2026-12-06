@@ -57,10 +57,7 @@ fn open() -> atlas_app::api::App {
 }
 
 fn f(name: &str) -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_testkit::nid(name),
-    }
+    FunctionId::base(tiny::TINY, atlas_testkit::nid(name))
 }
 
 /// Every function of tiny's library with steps, and its steps.
@@ -870,10 +867,7 @@ fn a_name_and_type_are_one_atomic_edit() {
         a.result(rev, &function).expect("rolled back").header
     );
     let elsewhere = Edit::Note {
-        function: FunctionId {
-            library: "libSyntheticElsewhere".into(),
-            function: "synthetic".into(),
-        },
+        function: FunctionId::base("libSyntheticElsewhere", "synthetic"),
         text: "another library".into(),
     };
     assert!(

@@ -81,10 +81,7 @@ fn alternate_image_exports_remain_measured_graph_vertices_with_eligibility_contr
             let id = ReviewFunctionId {
                 platform: "ps4".into(),
                 firmware: "11.00".into(),
-                function: FunctionId {
-                    library: library.into(),
-                    function: nid.clone(),
-                },
+                function: FunctionId::base(library, nid.clone()),
             };
             // Let the ordinary scheduler pass all other work, so it must reach this export.
             let pending = |f: &ReviewFunctionId| {

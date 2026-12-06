@@ -27,10 +27,7 @@ fn tiny() -> Recording {
 /// panel has a slot's two ranges.
 fn f(name: &str) -> FunctionId {
     match name {
-        "sceTinySplitsRegister" => FunctionId {
-            library: "libSceTiny".into(),
-            function: "usD2xTR+XWw".into(),
-        },
+        "sceTinySplitsRegister" => FunctionId::base("libSceTiny", "usD2xTR+XWw"),
         "sceTinySplitsSlot" => tiny()
             .code_views
             .split_panels

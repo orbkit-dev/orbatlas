@@ -23,10 +23,7 @@ fn tiny() -> Recording {
 }
 
 fn init_id() -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: "fn_ba0".into(),
-    }
+    FunctionId::base("libSceTiny", "fn_ba0")
 }
 
 fn c_of(f: &FunctionId) -> FunctionC {

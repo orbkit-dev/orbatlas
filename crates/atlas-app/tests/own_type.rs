@@ -54,10 +54,7 @@ fn build(_tag: &str) -> atlas_testkit::temp::TempDir {
 }
 
 fn function() -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_FUNCTION),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_FUNCTION))
 }
 
 fn apply(app: &mut App, edit: Edit) -> Result<(), Refusal> {
@@ -438,10 +435,7 @@ fn the_return_type_step_proposes_the_values_its_result_takes() {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = build("values");
     let mut app = opened(&dir);
-    let gate = FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_RESULT_VALUES),
-    };
+    let gate = FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_RESULT_VALUES));
     apply(
         &mut app,
         Edit::FunctionName {

@@ -138,10 +138,7 @@ fn the_progress_is_computed_from_the_session_and_include_is_never_read() {
     // An edit not saved changes the progress at once, its library alone computed again; the
     // control is the progress before it.
     let names = std::fs::read_to_string(format!("names/{}.yaml", tiny::TINY)).expect("names");
-    let function = FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_FUNCTION),
-    };
+    let function = FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_FUNCTION));
     // Named, with the return type a names entry needs to be written, from the reading its form
     // offers.
     let run = |app: &mut atlas_app::api::App, edit: Edit| {

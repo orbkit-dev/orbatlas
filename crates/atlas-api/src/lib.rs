@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
+mod compatibility;
 pub mod words;
 
 mod constants;
@@ -55,12 +56,51 @@ pub use submit::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Revision(pub u64);
 
-/// A function by identity: its library and its export's NID, or `fn_<address>` for a start the
-/// image does not export.
+/// A function by identity: its library, image and export's NID, or `fn_<address>` for a start
+/// the image does not export. An absent image means the library's base image.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct FunctionId {
     pub library: String,
     pub function: String,
+    /// The image's path as named by the measurement and store, like `Source::Reading::image`.
+    /// `None` keeps existing ids (including `fn_<address>`) in the library's base image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+}
+
+impl FunctionId {
+    /// An export or internal start in the library's base image, with the legacy wire shape.
+    pub fn base(library: impl Into<String>, function: impl Into<String>) -> Self {
+        Self {
+            library: library.into(),
+            function: function.into(),
+            image: None,
+        }
+    }
+
+    /// An export or internal start in an explicitly named image.
+    pub fn in_image(
+        library: impl Into<String>,
+        function: impl Into<String>,
+        image: impl Into<String>,
+    ) -> Self {
+        Self {
+            image: Some(image.into()),
+            ..Self::base(library, function)
+        }
+    }
+
+    /// Temporary compatibility gate for resolvers that still use the library's base image.
+    /// Remove each caller as that resolver learns to carry the explicit image.
+    pub fn require_base_image(&self) -> Result<(), Refusal> {
+        match &self.image {
+            None => Ok(()),
+            Some(image) => Err(Refusal::Refused {
+                field: Some("image".into()),
+                why: format!("alternate image not yet supported: {image}"),
+            }),
+        }
+    }
 }
 
 /// Where the decompiler keeps a local: the identity a name is keyed by, never a position.

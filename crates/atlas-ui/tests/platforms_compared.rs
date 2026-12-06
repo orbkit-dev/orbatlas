@@ -29,10 +29,7 @@ const CHANGED: &str = "Fy0Ob1yWhY8";
 const PAGE: &str = "MJ0kZzetO8g";
 
 fn id(nid: &str) -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: nid.into(),
-    }
+    FunctionId::base("libSceTiny", nid)
 }
 
 /// The window on `platform`, Functions open on `nid`, compared with `other` where given.

@@ -10,10 +10,7 @@ use atlas_fake::{Fake, Recording};
 
 #[test]
 fn pointer_queries_replay_only_the_recorded_global_and_offset_at_the_current_revision() {
-    let function = FunctionId {
-        library: "libSynthetic".into(),
-        function: "fn_1000".into(),
-    };
+    let function = FunctionId::base("libSynthetic", "fn_1000");
     let token = TokenAt {
         function: function.clone(),
         line: 3,

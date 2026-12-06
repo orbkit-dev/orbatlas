@@ -27,10 +27,7 @@ const BUFFER: &str = "y8KQ-PJxzxI";
 const CHANGED: &str = "Fy0Ob1yWhY8";
 
 fn id(nid: &str) -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: nid.into(),
-    }
+    FunctionId::base("libSceTiny", nid)
 }
 
 /// The step card of `name`, on `platform`.

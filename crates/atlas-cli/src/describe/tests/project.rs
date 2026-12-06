@@ -249,10 +249,7 @@ impl Transport for FromContext {
 fn real_project_dry_run_preserves_files_and_cache_with_planted_write_controls() {
     let (scratch, locator, settings) = fixture("no-writes");
     let root = scratch.0.join("project");
-    let f = FunctionId {
-        library: LIBRARY.into(),
-        function: NIDS[0].into(),
-    };
+    let f = FunctionId::base(LIBRARY, NIDS[0]);
     let before = snapshot(&scratch.0);
     for refuse in [false, true] {
         let transport = FromContext {
@@ -277,10 +274,7 @@ fn real_project_dry_run_preserves_files_and_cache_with_planted_write_controls() 
     }
     // A caller corpus is refused (it supplies no SDK image identity), after reading its C.
     // That read is precisely where ordinary open would persist a decompiler cache file.
-    let caller = FunctionId {
-        library: "corpus:cusa-99999/eboot.bin".into(),
-        function: "fn_1010".into(),
-    };
+    let caller = FunctionId::base("corpus:cusa-99999/eboot.bin", "fn_1010");
     let transport = FromContext {
         refuse: false,
         calls: RefCell::new(0),
@@ -349,10 +343,7 @@ fn export_aliases_come_from_the_real_image_with_removal_control() {
         Ok(settings),
     )
     .unwrap();
-    let f = FunctionId {
-        library: LIBRARY.into(),
-        function: NIDS[0].into(),
-    };
+    let f = FunctionId::base(LIBRARY, NIDS[0]);
     let ctx = context(&opened.app, &f).unwrap();
     assert_eq!(ctx.nids, NIDS);
     let mut r = Fake::tiny().recording().clone();
@@ -412,10 +403,10 @@ fn signature_fixture_with_params(
             .app
     };
     let app = open();
-    let function = FunctionId {
-        library: LIBRARY.into(),
-        function: app.nid_of(app.revision(), "sceInventedFunction").unwrap(),
-    };
+    let function = FunctionId::base(
+        LIBRARY,
+        app.nid_of(app.revision(), "sceInventedFunction").unwrap(),
+    );
     drop(app);
     let measured = root.join("measured/ps4/libInvented");
     for kind in ["core", "gates", "globals", "kernel", "structures", "values"] {
@@ -721,10 +712,7 @@ fn description_opens_the_exact_queue_image_with_unavailable_image_controls() {
     let id = atlas_api::ReviewFunctionId {
         platform: "ps4".into(),
         firmware: "11.00".into(),
-        function: FunctionId {
-            library: LIBRARY.into(),
-            function: NIDS[0].into(),
-        },
+        function: FunctionId::base(LIBRARY, NIDS[0]),
     };
     let before = snapshot(&scratch.0);
     let opened =

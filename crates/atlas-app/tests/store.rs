@@ -1333,10 +1333,7 @@ fn process_times_timespec_has_freebsds_layout_on_its_card() {
     let mut wb = libkernel_with(&s, ghidra(), true);
     let at = select(&mut wb, &nid("sceKernelGetProcessTime"));
     let p = wb.decompile(&at).expect("the C");
-    let id = atlas_api::FunctionId {
-        library: "libkernel".into(),
-        function: nid("sceKernelGetProcessTime"),
-    };
+    let id = atlas_api::FunctionId::base("libkernel", nid("sceKernelGetProcessTime"));
     let c = atlas_app::api::code::function_c(&id, &p).expect("atlas-api's C");
     let subjects: Vec<&Subject> = c
         .lines
@@ -1440,10 +1437,7 @@ fn process_times_stack_protector_folds_to_clock_gettime_and_its_return() {
         assert!(!folded.iter().any(|l| l.contains(gone)), "{gone}");
     }
     // The canary's slot and the guard's measured access.
-    let id = atlas_api::FunctionId {
-        library: "libkernel".into(),
-        function: nid("sceKernelGetProcessTime"),
-    };
+    let id = atlas_api::FunctionId::base("libkernel", nid("sceKernelGetProcessTime"));
     let c = atlas_app::api::code::function_c(&id, &p).expect("atlas-api's C");
     assert_eq!(
         Some(atlas_api::Storage::Stack {
@@ -1620,10 +1614,7 @@ fn fn_16ff0_passed_to_pthread_once_is_followed() {
         l.calls[call].jump
     );
 
-    let id = atlas_api::FunctionId {
-        library: "libkernel".into(),
-        function: nid("sceKernelGetDirectMemorySize"),
-    };
+    let id = atlas_api::FunctionId::base("libkernel", nid("sceKernelGetDirectMemorySize"));
     let c = atlas_app::api::code::function_c(&id, &p).expect("atlas-api's C");
     let api = &c.lines[line];
     assert_eq!(
@@ -4108,14 +4099,8 @@ fn libkernel_s_pending_global_split_and_value_names_are_tried() {
     let inputs = Inputs::new(own.project(), modules(), support::settings());
     let mut app = atlas_app::api::App::open(inputs, Some(modules()), "libkernel", "reference")
         .unwrap_or_else(|e| panic!("{e}"));
-    let direct = FunctionId {
-        library: "libkernel".into(),
-        function: nid("sceKernelGetDirectMemorySize"),
-    };
-    let init = FunctionId {
-        library: "libkernel".into(),
-        function: "fn_16ff0".into(),
-    };
+    let direct = FunctionId::base("libkernel", nid("sceKernelGetDirectMemorySize"));
+    let init = FunctionId::base("libkernel", "fn_16ff0");
     let source = Source::Reading {
         corpus: None,
         image: "libkernel.sprx".into(),

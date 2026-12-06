@@ -406,10 +406,7 @@ pub fn firmware_comparison(
     let library = session.library().to_string();
     let (here, a, b) = sides(session, other)?;
     let marks = wb.marks();
-    let id = |nid: &str| FunctionId {
-        library: library.clone(),
-        function: nid.to_string(),
-    };
+    let id = |nid: &str| FunctionId::base(library.clone(), nid.to_string());
     let mut functions: Vec<ComparedFunction> = marks
         .rows
         .iter()
@@ -488,10 +485,7 @@ pub fn code_comparison(
     };
     let rows = code_rows(session, code, (a, &tag(&here)), (b, &tag(other)), nid)?;
     Ok(atlas_api::CodeComparison {
-        function: atlas_api::FunctionId {
-            library: session.library().to_string(),
-            function: nid.to_string(),
-        },
+        function: atlas_api::FunctionId::base(session.library().to_string(), nid.to_string()),
         firmware: here,
         other: other.to_string(),
         lines: rows
@@ -648,10 +642,7 @@ pub(crate) fn platform_comparison(
     use atlas_api::{Compared, FunctionId, PlatformFunction};
     let session = &wb.session;
     let library = session.library().to_string();
-    let id = |nid: &str| FunctionId {
-        library: library.clone(),
-        function: nid.to_string(),
-    };
+    let id = |nid: &str| FunctionId::base(library.clone(), nid.to_string());
     let marks = wb.marks();
     let mut functions: Vec<PlatformFunction> = marks
         .rows
@@ -759,10 +750,7 @@ pub(crate) fn platform_code(
         nid,
     )?;
     Ok(atlas_api::CodeComparison {
-        function: atlas_api::FunctionId {
-            library: session.library().to_string(),
-            function: nid.to_string(),
-        },
+        function: atlas_api::FunctionId::base(session.library().to_string(), nid.to_string()),
         firmware: platform.to_string(),
         other: other.platform.to_string(),
         lines: rows

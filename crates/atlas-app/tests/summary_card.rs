@@ -56,10 +56,7 @@ fn a_function_s_card_lists_the_facts_of_its_code() {
     let dir = project();
     let app = tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
     let at = app.revision();
-    let size = FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_DEVICE),
-    };
+    let size = FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_DEVICE));
     let c = app.function_c(at, &size).unwrap_or_else(|r| panic!("{r}"));
     let init = c
         .lines

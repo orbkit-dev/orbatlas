@@ -48,19 +48,13 @@ fn build() -> atlas_testkit::temp::TempDir {
 
 /// sceTinyPassesSecond, whose return type's form offers the reading the edits cite.
 fn function() -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_FUNCTION),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_FUNCTION))
 }
 
 /// sceTinyErrnoWrapper, whose return, `0x80020000 | errno`, is established at 32 bits: what the
 /// set is bound to.
 fn errno_wrapper() -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_ERRNO),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_ERRNO))
 }
 
 /// The reading the return type's form offers first, as a source.

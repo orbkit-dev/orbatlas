@@ -48,10 +48,7 @@ fn build() -> atlas_testkit::temp::TempDir {
 }
 
 fn function() -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_FUNCTION),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_FUNCTION))
 }
 
 /// The reading the return type's form offers first, as a source.

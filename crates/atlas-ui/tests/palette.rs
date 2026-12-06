@@ -128,10 +128,7 @@ fn the_next_function_of_your_move_is_opened() {
 #[test]
 fn the_next_function_in_another_library_of_the_set_opens_that_library() {
     // sceTinyCallerOne, the member of libSceTinyCaller.
-    let caller = atlas_api::FunctionId {
-        library: "libSceTinyCaller".into(),
-        function: "ojRZtAEqu7w".into(),
-    };
+    let caller = atlas_api::FunctionId::base("libSceTinyCaller", "ojRZtAEqu7w");
     // The caller's member planted in your move.
     let mut r = Fake::tiny().recording().clone();
     for (q, answer) in &mut r.function_views.lists {
@@ -191,10 +188,7 @@ fn address_row(h: &H) -> Option<(String, Option<String>, bool)> {
 }
 
 fn fn_ba0() -> atlas_api::FunctionId {
-    atlas_api::FunctionId {
-        library: "libSceTiny".into(),
-        function: "fn_ba0".into(),
-    }
+    atlas_api::FunctionId::base("libSceTiny", "fn_ba0")
 }
 
 /// ATL-103: tiny_device_init (fn_ba0), which no call of its image reaches, typed by its start as

@@ -272,14 +272,13 @@ impl Addresses {
             return None;
         }
         let a = address(at)?;
-        Some(FunctionId {
-            library: self.library.clone(),
-            function: self
-                .nids
+        Some(FunctionId::base(
+            self.library.clone(),
+            self.nids
                 .get(&a)
                 .cloned()
                 .unwrap_or_else(|| format!("fn_{a:x}")),
-        })
+        ))
     }
 }
 
@@ -300,10 +299,9 @@ fn reading_identity(
     let (platform, function) = match of(file)? {
         Of::Names { platform, library } => {
             let function = match kind {
-                ChangeKind::Function => FunctionId {
-                    library,
-                    function: atlas_shared::nid(str_of(entry, "function")?),
-                },
+                ChangeKind::Function => {
+                    FunctionId::base(library, atlas_shared::nid(str_of(entry, "function")?))
+                }
                 ChangeKind::InternalFunction => addresses.function(str_of(entry, "address")?)?,
                 _ => return None,
             };
@@ -590,10 +588,10 @@ fn names(
         Some((subject.clone(), subject))
     };
     let export = |e: &Value| {
-        Some(FunctionId {
-            library: ids?.to_string(),
-            function: atlas_shared::nid(str_of(e, "function")?),
-        })
+        Some(FunctionId::base(
+            ids?.to_string(),
+            atlas_shared::nid(str_of(e, "function")?),
+        ))
     };
     let by =
         |k: &'static str| move |e: &Value| str_of(e, k).map(|s| (s.to_string(), s.to_string()));
@@ -898,10 +896,7 @@ mod tests {
     #[test]
     fn names_and_annotations_share_reading_identities_without_navigation() {
         let library = "libSynthetic";
-        let function = FunctionId {
-            library: library.into(),
-            function: atlas_shared::nid("syntheticExport"),
-        };
+        let function = FunctionId::base(library, atlas_shared::nid("syntheticExport"));
         let addresses = Addresses {
             library: library.into(),
             firmware: "6.00".into(),

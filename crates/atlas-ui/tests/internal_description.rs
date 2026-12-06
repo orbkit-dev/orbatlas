@@ -16,10 +16,7 @@ const DOC: &str = "Initialises the synthetic device state";
 const CHANGED: &str = "Opens the synthetic device once";
 const SOURCE: &str = "reading libSceTiny.sprx 0xba0";
 fn function() -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: "fn_ba0".into(),
-    }
+    FunctionId::base("libSceTiny", "fn_ba0")
 }
 fn source() -> Source {
     Source::Reading {

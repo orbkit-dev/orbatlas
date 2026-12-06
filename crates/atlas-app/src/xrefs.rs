@@ -546,9 +546,11 @@ impl Xrefs {
                 if let (Some((nid, name)), Some((shown, _))) = (export, caller.as_mut()) {
                     *shown = name.clone().unwrap_or_else(|| nid.clone());
                 }
-                let opens = start.map(|f| atlas_api::FunctionId {
-                    library: lib.clone(),
-                    function: export.map_or_else(|| fn_of(f), |(nid, _)| nid.clone()),
+                let opens = start.map(|f| {
+                    atlas_api::FunctionId::base(
+                        lib.clone(),
+                        export.map_or_else(|| fn_of(f), |(nid, _)| nid.clone()),
+                    )
                 });
                 let g = if in_own { 0 } else { 1 };
                 (g, Some((lib, map.is_some())), None, opens)
@@ -564,10 +566,7 @@ impl Xrefs {
                     corpus: image.corpus.clone(),
                     image: image.label.clone(),
                 };
-                let opens = start.map(|f| atlas_api::FunctionId {
-                    library: at.library(),
-                    function: fn_of(f),
-                });
+                let opens = start.map(|f| atlas_api::FunctionId::base(at.library(), fn_of(f)));
                 (g, None, at.title(), opens)
             };
             groups[g].sites.push(CallSite {

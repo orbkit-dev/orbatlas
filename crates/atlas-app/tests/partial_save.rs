@@ -45,10 +45,7 @@ fn build(_name: &str) -> atlas_testkit::temp::TempDir {
 }
 
 fn function() -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_FUNCTION),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_FUNCTION))
 }
 
 fn apply(app: &mut App, edit: Edit) -> String {

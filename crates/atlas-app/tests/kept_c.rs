@@ -59,10 +59,7 @@ fn run(dir: &Path, cache: Option<&Path>) -> App {
 }
 
 fn f(name: &str) -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(name),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(name))
 }
 
 /// The function of the synthetic title that calls sceTinyTakesPath, as Call sites opens it.
@@ -131,6 +128,20 @@ fn a_restart_reads_the_kept_c(dir: &Path, cache: &Path) -> FunctionC {
     assert_eq!(first, kept, "the kept C is the C shown before");
     assert_eq!(0, decompiled(&app), "kept_c decompiles nothing");
     assert_eq!(Ok(true), app.kept_current(app.revision(), &caller));
+    let alternate = FunctionId::in_image(
+        caller.library.clone(),
+        caller.function.clone(),
+        "alternate-synthetic.sprx",
+    );
+    for why in [
+        app.kept_c(app.revision(), &alternate).unwrap_err(),
+        app.kept_current(app.revision(), &alternate).unwrap_err(),
+    ] {
+        assert!(why
+            .to_string()
+            .contains("alternate image not yet supported"));
+    }
+    // The same caller without the image resolved above, without decompiling.
     assert_eq!(first, c(&app, &caller));
     assert_eq!(0, decompiled(&app), "the C is read from the cache");
     // A function of a library is never kept.

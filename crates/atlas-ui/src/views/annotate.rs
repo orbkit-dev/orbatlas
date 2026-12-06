@@ -307,10 +307,10 @@ impl LabelDialog {
 
     /// The unexported function itself, `fn_<address>` of the library shown.
     pub fn internal_id(&self) -> FunctionId {
-        FunctionId {
-            library: self.function.library.clone(),
-            function: format!("fn_{:x}", self.address),
-        }
+        FunctionId::base(
+            self.function.library.clone(),
+            format!("fn_{:x}", self.address),
+        )
     }
 
     /// Its fields filled from what annotations/ holds, once, when the answer comes; fields typed

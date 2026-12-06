@@ -17,10 +17,7 @@ use atlas_fake::replay::{self, Questions};
 use atlas_fake::Fake;
 
 fn random() -> FunctionId {
-    FunctionId {
-        library: "libSceRandom".into(),
-        function: "PI7jIZj4pcE".into(),
-    }
+    FunctionId::base("libSceRandom", "PI7jIZj4pcE")
 }
 
 /// The recording's questions about `f` alone: its C, the cards, menus, forms and steps of its
@@ -577,10 +574,7 @@ fn an_internal_rename_of_libkernel_answers_its_c_at_once() {
     )
     .unwrap_or_else(|e| panic!("{e}"));
     let app = opened.app;
-    let f = atlas_api::FunctionId {
-        library: "libkernel".into(),
-        function: "fn_16ff0".into(),
-    };
+    let f = atlas_api::FunctionId::base("libkernel", "fn_16ff0");
     let reading = Source::Reading {
         corpus: None,
         image: "libkernel.sprx".into(),

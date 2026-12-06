@@ -127,10 +127,7 @@ fn cli(what: &str, run: impl FnOnce(&mut Io) -> i32) {
 }
 
 fn f(name: &str) -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_testkit::nid(name),
-    }
+    FunctionId::base(tiny::TINY, atlas_testkit::nid(name))
 }
 
 fn page(name: &str) -> PageId {

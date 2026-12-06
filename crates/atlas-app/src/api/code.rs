@@ -74,15 +74,9 @@ fn token_kind(k: atlas_decomp::decomp::TokenKind) -> Result<TokenKind, String> {
 /// the same image by its first NID, an unexported start as `fn_<address>`; `None` for a target
 /// nothing names.
 pub(crate) fn callee(function: &FunctionId, j: &Jump) -> Option<FunctionId> {
-    let here = |f: String| FunctionId {
-        library: function.library.clone(),
-        function: f,
-    };
+    let here = |f: String| FunctionId::base(function.library.clone(), f);
     match j {
-        Jump::Import { nid, library } => Some(FunctionId {
-            library: library.clone()?,
-            function: nid.clone(),
-        }),
+        Jump::Import { nid, library } => Some(FunctionId::base(library.clone()?, nid.clone())),
         Jump::Export { nids, .. } => Some(here(nids.first()?.clone())),
         Jump::Function { address, .. } => Some(here(format!("fn_{address:x}"))),
         Jump::Local(_) | Jump::Address(_) => None,
@@ -226,17 +220,14 @@ pub fn listing(
                         Jump::Import {
                             nid,
                             library: Some(library),
-                        } => Some(FunctionId {
-                            library: library.clone(),
-                            function: nid.clone(),
-                        }),
+                        } => Some(FunctionId::base(library.clone(), nid.clone())),
                         Jump::Import { library: None, .. } | Jump::Local(_) => None,
                         Jump::Export { address, .. }
                         | Jump::Function { address, .. }
-                        | Jump::Address(address) => Some(FunctionId {
-                            library: f.library.clone(),
-                            function: format!("fn_{address:x}"),
-                        }),
+                        | Jump::Address(address) => Some(FunctionId::base(
+                            f.library.clone(),
+                            format!("fn_{address:x}"),
+                        )),
                     };
                     vec![Call {
                         name,
@@ -302,7 +293,7 @@ pub fn followed(f: crate::workbench::Followed) -> Followed {
             function,
             message,
         } => Followed::Place {
-            function: FunctionId { library, function },
+            function: FunctionId::base(library, function),
             message,
         },
     }
@@ -312,10 +303,7 @@ pub fn followed(f: crate::workbench::Followed) -> Followed {
 pub fn card(c: &crate::workbench::Card) -> CallCard {
     CallCard {
         demangled: super::demangle::name(&c.name),
-        callee: FunctionId {
-            library: c.library.clone(),
-            function: c.function.clone(),
-        },
+        callee: FunctionId::base(c.library.clone(), c.function.clone()),
         name: c.name.clone(),
         state: c.state.clone(),
         said: Some(said(&c.said)),

@@ -4,10 +4,7 @@ use atlas_fake::{Fake, Recording};
 
 #[test]
 fn demangled_answers_are_replayed_and_absent_fields_stay_absent() {
-    let f = FunctionId {
-        library: "libOrbTest".into(),
-        function: "invented-nid".into(),
-    };
+    let f = FunctionId::base("libOrbTest", "invented-nid");
     let call = CallAt {
         function: f.clone(),
         line: 0,

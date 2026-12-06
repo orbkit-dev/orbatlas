@@ -16,13 +16,7 @@ fn argument(
     nid: &Option<String>,
     position: Option<usize>,
 ) -> Option<(FunctionId, usize)> {
-    Some((
-        FunctionId {
-            library: library.into(),
-            function: nid.clone()?,
-        },
-        position?,
-    ))
+    Some((FunctionId::base(library, nid.clone()?), position?))
 }
 
 pub fn kind(k: &str) -> Result<SetKind, String> {
@@ -124,13 +118,7 @@ pub fn list(l: &crate::constants::List) -> ConstantList {
 
 fn argument_row(library: &str, r: &crate::constants::ArgumentRow) -> ArgumentRow {
     ArgumentRow {
-        argument: (
-            FunctionId {
-                library: library.into(),
-                function: r.nid.clone(),
-            },
-            r.position,
-        ),
+        argument: (FunctionId::base(library, r.nid.clone()), r.position),
         function: r.function.clone(),
         param: r.param.clone(),
         ty: r.ty.clone(),

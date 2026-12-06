@@ -92,10 +92,7 @@ mod tests {
         let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&root).expect("temporary repository");
         git(&root, &["init", "--quiet", "-b", "base"]).expect("init");
-        let f = FunctionId {
-            library: "libSceSynthetic".into(),
-            function: "synthetic-nid".into(),
-        };
+        let f = FunctionId::base("libSceSynthetic", "synthetic-nid");
         let measured = |firmware: &str, owner: &str| {
             json!({
                 "schema": atlas_format::schema::MEASURED, "library": f.library,

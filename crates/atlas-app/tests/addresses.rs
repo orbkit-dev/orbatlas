@@ -61,10 +61,7 @@ fn text(c: &FunctionC, line: usize) -> String {
 fn an_address_printed_as_a_number_is_the_global_there() {
     let dir = project();
     let mut app = tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
-    let size = FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_DEVICE),
-    };
+    let size = FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_DEVICE));
     let sc = c(&app, &size);
     let line = (0..sc.lines.len())
         .find(|&i| text(&sc, i).contains("pthread_once("))

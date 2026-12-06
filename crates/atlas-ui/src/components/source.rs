@@ -1237,10 +1237,7 @@ mod tests {
     /// A form of a part that takes only a console run, as atlas-api answers it.
     fn runs_only() -> SourceFormState {
         let of = FormFor::Part {
-            function: FunctionId {
-                library: "libSceTiny".into(),
-                function: "fn".into(),
-            },
+            function: FunctionId::base("libSceTiny", "fn"),
             part: "doc".into(),
         };
         let mut s = SourceFormState::new(of.clone());
@@ -1265,10 +1262,7 @@ mod tests {
 
     fn line(library: &str) -> LineAt {
         LineAt {
-            function: FunctionId {
-                library: library.into(),
-                function: "fn_40".into(),
-            },
+            function: FunctionId::base(library, "fn_40"),
             view: atlas_api::View::Listing,
             line: 0,
             address: Some(0x40),

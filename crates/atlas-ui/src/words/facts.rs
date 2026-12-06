@@ -1468,10 +1468,7 @@ mod tests {
             from: vec!["FreeBSD 11 rename(2)".into()],
             by: vec![by],
             edit: Edit::Ready {
-                function: FunctionId {
-                    library: "libkernel".into(),
-                    function: "52NcYU9+lEo".into(),
-                },
+                function: FunctionId::base("libkernel", "52NcYU9+lEo"),
                 ready: true,
             },
             origin: Origin::Freebsd,

@@ -25,10 +25,7 @@ const LIST: &str = "function list";
 
 /// sceTinyTakesPath: your move, and its Ready is recorded as accepted.
 fn takes_path() -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: "MJ0kZzetO8g".into(),
-    }
+    FunctionId::base("libSceTiny", "MJ0kZzetO8g")
 }
 
 /// The window over tiny, sceTinyTakesPath worked on.
@@ -151,10 +148,7 @@ fn the_queue_opens_by_itself_when_the_function_becomes_ready() {
     assert!(!h.state().queue.open);
     // Control: a function whose Ready is refused (it has no name) stays worked on, folded.
     let mut app = AtlasUi::new(Box::new(Fake::tiny()));
-    let unnamed = FunctionId {
-        library: "libSceTiny".into(),
-        function: "1ZoQ5gVVHjk".into(),
-    };
+    let unnamed = FunctionId::base("libSceTiny", "1ZoQ5gVVHjk");
     app.sel.function = Some(unnamed.clone());
     let mut h = harness_of(app);
     h.run_steps(3);

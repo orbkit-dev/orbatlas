@@ -18,28 +18,19 @@ use support::{harness_of, has, right_click, shot};
 /// tiny's fnBumps, whose C reads gTinyCounter, an object tiny exports (by its NID: the project
 /// knows no name for it).
 fn bumps() -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: "-rgrC7sMLYM".into(),
-    }
+    FunctionId::base("libSceTiny", "-rgrC7sMLYM")
 }
 const OBJECT: &str = "NssxzaJ25go";
 
 /// The export whose C writes iRam0000000000010030, a datum of tiny's own in a candidate range.
 fn state_set() -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: "daSK3+x2RDQ".into(),
-    }
+    FunctionId::base("libSceTiny", "daSK3+x2RDQ")
 }
 const STATE: &str = "iRam0000000000010030";
 
 /// tiny's fnReadsExternal, whose C reads gTinyExternal through its GOT slot.
 fn reads_external() -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: "PrU+N+Xx37k".into(),
-    }
+    FunctionId::base("libSceTiny", "PrU+N+Xx37k")
 }
 
 fn harness(f: FunctionId) -> Harness<'static, AtlasUi> {
