@@ -338,6 +338,7 @@ impl Batch {
         publisher: &mut dyn Publisher,
         prs: &mut dyn PullRequests,
     ) -> Result<Committed, String> {
+        function.require_base_image().map_err(|e| e.to_string())?;
         let trailer = match run {
             Some(run) if run.model == self.config.model => model_run_trailer(run)?,
             Some(_) => return Err("the run's choosing model differs from the batch model".into()),

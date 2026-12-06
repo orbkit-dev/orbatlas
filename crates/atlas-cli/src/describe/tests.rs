@@ -7,6 +7,18 @@ use super::*;
 mod project;
 
 #[test]
+fn context_refuses_an_alternate_image_with_base_context_as_control() {
+    let fake = Fake::tiny();
+    let base = function(&fake, "sceTinyTakesPath");
+    let alternate = FunctionId::in_image(&base.library, &base.function, "alternate.sprx");
+    assert_eq!(
+        context(&fake, &alternate).err().unwrap(),
+        alternate.require_base_image().unwrap_err().to_string()
+    );
+    assert_eq!(context(&fake, &base).unwrap().function, base);
+}
+
+#[test]
 fn internal_context_uses_annotations_and_missing_address_is_refused() {
     let fake = Fake::tiny();
     let f = FunctionId::base("libSceTiny", "fn_600");

@@ -158,6 +158,35 @@ fn a_project_opens_by_its_directory_and_what_is_none_is_refused_at_the_directory
 }
 
 #[test]
+fn description_open_refuses_an_alternate_image_with_base_control() {
+    let w = World::new("description-image");
+    let root = w.s.0.join("project");
+    let mut id = atlas_api::ReviewFunctionId {
+        platform: "ps4".into(),
+        firmware: "11.00".into(),
+        function: atlas_api::FunctionId::in_image("libSceTiny", "inventedNid", "alternate.sprx"),
+    };
+    let open = |id: &atlas_api::ReviewFunctionId| {
+        atlas_app::commands::project::open_description(
+            &root,
+            id,
+            &w.locator(),
+            Ok(support::settings()),
+        )
+    };
+    assert_eq!(
+        open(&id).err().unwrap(),
+        id.function.require_base_image().unwrap_err().to_string()
+    );
+    id.function = atlas_api::FunctionId::base("libSceTiny", "inventedNid");
+    let opened = open(&id).unwrap();
+    assert_eq!(
+        opened.app.project(opened.app.revision()).unwrap().platform,
+        "ps4"
+    );
+}
+
+#[test]
 fn a_new_project_is_made_with_its_store_and_firmware_and_opens_again_as_made() {
     let w = World::new("create");
     let mut projects = w.projects();

@@ -59,7 +59,7 @@ pub enum Item {
 impl Item {
     fn key(&self) -> String {
         match self {
-            Item::Argument((f, p)) => format!("arg:{}/{}/{p}", f.library, f.function),
+            Item::Argument((f, p)) => format!("arg:{}/{p}", crate::function_key::of(f, "/")),
             Item::Family(s) => format!("set:{s}"),
         }
     }
@@ -104,8 +104,9 @@ impl Step {
             Kind::Ready => "ready".to_string(),
         };
         format!(
-            "constant:{}:{}:{}:{k}",
-            argument.0.library, argument.0.function, argument.1
+            "constant:{}:{}:{k}",
+            crate::function_key::of(&argument.0, ":"),
+            argument.1
         )
     }
 }
@@ -303,8 +304,9 @@ pub fn row_ready(r: &ArgumentRow, skipped: &BTreeSet<String>) -> bool {
         && r.gaps.iter().all(|g| {
             let value = family_panel::parse_value(g).unwrap_or_default();
             skipped.contains(&format!(
-                "constant:{}:{}:{}:value:{value}",
-                r.argument.0.library, r.argument.0.function, r.argument.1
+                "constant:{}:{}:value:{value}",
+                crate::function_key::of(&r.argument.0, ":"),
+                r.argument.1
             ))
         })
 }
@@ -2356,6 +2358,31 @@ pub fn notes_of(value: Option<&str>, family: Option<&str>, set: &str) -> Option<
 mod tests {
     use super::*;
     use atlas_api::{MakeProposal, PassedValue};
+
+    #[test]
+    fn skipped_constant_values_stay_in_their_image_with_base_control() {
+        let base = argument(Some("clockid"), Some("own"), &["19"]);
+        let mut alternate = base.clone();
+        let f = &base.row.argument.0;
+        alternate.row.argument.0 = FunctionId::in_image(&f.library, &f.function, "alternate.sprx");
+        let step = Step {
+            kind: Kind::Value(19, "19".into()),
+            done: false,
+            skipped: false,
+            value: String::new(),
+            by: None,
+        };
+        let skipped = BTreeSet::from([step.key(&alternate.row.argument)]);
+        assert!(row_ready(&alternate.row, &skipped));
+        assert!(!row_ready(&base.row, &skipped));
+        assert_ne!(
+            Item::Argument(base.row.argument.clone()).key(),
+            Item::Argument(alternate.row.argument.clone()).key()
+        );
+        let control = BTreeSet::from([step.key(&base.row.argument)]);
+        assert!(row_ready(&base.row, &control));
+        assert!(!row_ready(&alternate.row, &control));
+    }
 
     fn argument(set: Option<&str>, via: Option<&str>, gaps: &[&str]) -> ArgumentDetails {
         let f = FunctionId::base("libSceTiny", "lLMT9vJAck0");

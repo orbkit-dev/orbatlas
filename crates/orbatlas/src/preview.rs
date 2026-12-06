@@ -361,6 +361,20 @@ fn open_in_browser(url: &str) -> Result<(), String> {
 
 impl atlas_ui::Previewer for Browser {
     fn open(&mut self, asker: Option<&Asker>, f: Option<&FunctionId>) -> Result<String, String> {
+        self.open_with(asker, f, open_in_browser)
+    }
+}
+
+impl Browser {
+    fn open_with(
+        &mut self,
+        asker: Option<&Asker>,
+        f: Option<&FunctionId>,
+        open: impl FnOnce(&str) -> Result<(), String>,
+    ) -> Result<String, String> {
+        if let Some(f) = f {
+            f.require_base_image().map_err(|e| e.to_string())?;
+        }
         let asker = asker.ok_or("the project is asked on the window's own thread")?;
         self.project.set(asker.clone());
         if self.server.is_none() {
@@ -376,7 +390,7 @@ impl atlas_ui::Previewer for Browser {
             ),
             None => format!("{base}index.html"),
         };
-        open_in_browser(&url)?;
+        open(&url)?;
         Ok(format!("previewing in the browser at {base}"))
     }
 }
@@ -403,6 +417,47 @@ mod tests {
     }
 
     const PAGE: &str = "/libSceTiny/sceTinyTakesPath.html";
+
+    /// Refuse before lowering the identity to the legacy URL. Control: dropping only the
+    /// image opens the browser and the server redirects that URL to the base function's page.
+    #[test]
+    fn browser_refuses_an_alternate_image_before_opening_a_url() {
+        let (cached, project) = project();
+        let asker = cached.asker().expect("a worker");
+        let mut browser = Browser {
+            project: project.clone(),
+            server: Some(Server {
+                addr: "127.0.0.1:7999".parse().unwrap(),
+            }),
+        };
+        let alternate = FunctionId::in_image("libSceTiny", "MJ0kZzetO8g", "alternate.sprx");
+        let mut opened = Vec::new();
+        let refused = browser.open_with(Some(&asker), Some(&alternate), |url| {
+            opened.push(url.to_string());
+            Ok(())
+        });
+        assert_eq!(
+            refused.unwrap_err(),
+            alternate.require_base_image().unwrap_err().to_string()
+        );
+        assert!(opened.is_empty());
+
+        let base = FunctionId::base(&alternate.library, &alternate.function);
+        browser
+            .open_with(Some(&asker), Some(&base), |url| {
+                opened.push(url.to_string());
+                Ok(())
+            })
+            .expect("base preview opens");
+        assert_eq!(
+            opened,
+            ["http://127.0.0.1:7999/.preview/go/libSceTiny/MJ0kZzetO8g"]
+        );
+        let path = opened[0].strip_prefix("http://127.0.0.1:7999").unwrap();
+        let response = answer(&get(path, "127.0.0.1:7999"), 7999, &project);
+        assert_eq!(response.status, 302);
+        assert!(response.headers.contains(&("Location".into(), PAGE.into())));
+    }
 
     /// A page of the site is served with what reloads it; the control, the same request with
     /// another Host, is refused and asks nothing.

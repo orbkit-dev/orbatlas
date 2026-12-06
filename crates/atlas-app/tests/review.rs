@@ -1427,6 +1427,37 @@ fn the_model_batch_keeps_the_commit_gate_and_a_refusing_hook_does_not_count() {
 }
 
 #[test]
+fn model_batch_refuses_an_alternate_identity_before_saving_with_base_control() {
+    let _l = lock();
+    let (mut batch, mut app) = model_batch("model-alternate-image", 50);
+    let mut publisher = local_publisher(&batch);
+    let mut prs = BatchPrs::default();
+    let f = model_doc(&mut app, tiny::TINY_PAGE, "A checked description.");
+    let initial = batch_git(&batch, &["rev-parse", "HEAD"]);
+    let history = app.history(app.revision()).unwrap();
+    assert!(!history.undo.is_empty());
+    let alternate = atlas_api::FunctionId::in_image(&f.library, &f.function, "alternate.sprx");
+    assert_eq!(
+        batch
+            .accepted(&mut app, &alternate, false, &mut publisher, &mut prs)
+            .unwrap_err(),
+        alternate.require_base_image().unwrap_err().to_string()
+    );
+    assert_eq!(app.history(app.revision()).unwrap(), history);
+    assert_eq!(batch_git(&batch, &["rev-parse", "HEAD"]), initial);
+    assert!(batch_git(&batch, &["status", "--porcelain"]).is_empty());
+    assert_eq!(batch.function_count(), 0);
+    assert!(prs.calls.is_empty());
+
+    batch
+        .accepted(&mut app, &f, false, &mut publisher, &mut prs)
+        .expect("base identity commits the pending edit");
+    assert_eq!(batch.function_count(), 1);
+    assert_ne!(batch_git(&batch, &["rev-parse", "HEAD"]), initial);
+    assert!(app.history(app.revision()).unwrap().undo.is_empty());
+}
+
+#[test]
 fn two_functions_queued_together_cannot_be_committed_as_one_function() {
     let _l = lock();
     let (mut batch, mut app) = model_batch("model-mixed", 50);

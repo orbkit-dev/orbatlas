@@ -6,6 +6,7 @@ pub mod atoms;
 pub mod blocks;
 pub mod cache;
 pub mod components;
+mod function_key;
 pub mod gallery;
 pub mod keys;
 pub mod overlays;
@@ -1103,7 +1104,7 @@ impl AtlasUi {
             .groups
             .iter()
             .flat_map(|g| &g.rows)
-            .find(|r| format!("{}/{}", r.function.library, r.function.function) == next.key)
+            .find(|r| crate::function_key::of(&r.function, "/") == next.key)
             .map(|r| r.function.clone());
         match function {
             Some(f) if f.library == library => {
@@ -1387,7 +1388,7 @@ impl AtlasUi {
             Workspace::Functions => match &self.sel.function {
                 None => (None, Some(false)),
                 Some(f) => (
-                    Some(format!("{}/{}", f.library, f.function)),
+                    Some(crate::function_key::of(f, "/")),
                     self.atlas.steps(rev, f).ok().map(|s| s.group == "ready"),
                 ),
             },
@@ -2181,7 +2182,7 @@ fn step_key_of(sel: &Selection) -> Option<String> {
     sel.shown_step
         .as_ref()
         .filter(|(f, _)| sel.function.as_ref() == Some(f))
-        .map(|(f, i)| format!("{}:{}:{i}", f.library, f.function))
+        .map(|(f, i)| format!("{}:{i}", crate::function_key::of(f, ":")))
 }
 
 /// One choice of the material's head: its words, whether it is shown, and what it picks.

@@ -257,6 +257,9 @@ pub fn open_description(
     locator: &Locator,
     settings: Result<Settings, Unlocated>,
 ) -> Result<Opened, String> {
+    id.function
+        .require_base_image()
+        .map_err(|e| e.to_string())?;
     open_with(
         dir,
         Some(&id.function.library),
