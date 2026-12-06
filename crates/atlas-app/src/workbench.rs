@@ -498,7 +498,7 @@ pub struct Card {
 }
 
 /// A trial's key: the revision, the local's function and storage, and the parts tried.
-type Trial = (u64, u64, String, String);
+type Trial = (crate::code::ReadKey, u64, String, String);
 
 /// A trial refused (ATL-55.7): why, and the part of the local it was refused on, where it was
 /// one, so the refusal is drawn under that part's field.
@@ -932,7 +932,7 @@ pub struct Workbench {
     /// The pinned mandoc a manual page is rendered by; `None` takes the settings'.
     mandoc: Option<PathBuf>,
     /// Who reaches each function start, per image, read once (ATL-30).
-    reach: RefCell<BTreeMap<String, Arc<summary::Reach>>>,
+    reach: RefCell<BTreeMap<crate::code::ReadKey, Arc<summary::Reach>>>,
 }
 
 /// What the workbench keeps for the revisions it has read, set aside while an edit is tried and

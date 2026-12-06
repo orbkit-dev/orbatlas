@@ -502,7 +502,11 @@ impl Workbench {
             .map(|(p, t)| (*p, t.trim().to_string()))
             .collect();
         let key = (
-            self.session.revision(),
+            Code::key(
+                &self.session,
+                self.session.shown_measured().map_err(plain)?,
+                &Default::default(),
+            ),
             function,
             storage.to_string(),
             format!("{parts:?}"),

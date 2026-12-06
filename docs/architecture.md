@@ -135,7 +135,18 @@ missing. No view borrows another image's facts, even when both binaries export t
 Reads retain this view in `Shown::InImage`, including reads with an omitted image. The editing
 resolver retains its base-only `Shown` variants. Binary reads and read-only annotation loading
 use the selected image's SHA-256; reading annotations adds no session write target. Cache keys
-retain the full function identity and image digest. Legacy base NID aliases keep their measured
+retain the full function identity and image digest. `code::ReadKey`, constructed by `Code::key`,
+holds the selected image identity, digest and session revision, plus the revisions of imported
+libraries whose choices decomp reads. The C (`Open::c`), standalone facts and open decompiler
+state share it; the decompiler's own session handle includes the image identity too. Identical
+bytes at different image paths never share a read view. Detached Find C carries the same key
+and is adopted only while it is current. The measured pointer-access scan, reach scan and
+pending-local C trials use this key as well. Byte-only image and string-name caches use its
+image identity and digest without a choice revision. API and MCP per-function reply caches keep
+the full `FunctionId` and revision of the opened measurement snapshot. Persistent corpus C is a
+historical answer, validated against what the selected image is told before it enters the current
+C cache; system-library base and alternate images never use that persistent cache.
+Legacy base NID aliases keep their measured
 addresses and argument names; explicit exports resolve their starts through their own binary's
 export table. Listings format the retained view, including argument measurements and SDK gates;
 an export without a measurement in that view gets an address-only record.

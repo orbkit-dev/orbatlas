@@ -164,7 +164,7 @@ impl Workbench {
             Some(Ok(a)) => a,
             _ => Annotations::default(),
         };
-        let key = crate::code::image_key(measured);
+        let key = crate::code::Code::key(&self.session, measured, &Default::default());
         let (callers, names, measured_said) =
             code.instructions(&self.session, measured, |image, naming| {
                 let callers = image.unexported(start).map_or(0, |(_, n)| n);

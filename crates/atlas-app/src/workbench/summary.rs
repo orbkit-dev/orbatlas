@@ -300,7 +300,7 @@ impl Workbench {
 
         // What its instructions say: the syscalls, the strings, the calls that may not return,
         // and who reaches it.
-        let image_key = crate::code::image_key(measured);
+        let image_key = crate::code::Code::key(&self.session, measured, &Default::default());
         let linear = code.direct_callers(&self.session, measured, start);
         let (syscalls, strings, noreturn, reached, direct) =
             code.instructions(&self.session, measured, |image, naming| {
@@ -445,10 +445,10 @@ impl Workbench {
     }
 
     /// Who reaches each function start of the image `key` names, read once per image.
-    pub(crate) fn reach(&self, key: &str, image: &Image) -> Arc<Reach> {
+    pub(crate) fn reach(&self, key: &crate::code::ReadKey, image: &Image) -> Arc<Reach> {
         self.reach
             .borrow_mut()
-            .entry(key.to_string())
+            .entry(key.clone())
             .or_insert_with(|| Arc::new(Reach::of(image)))
             .clone()
     }

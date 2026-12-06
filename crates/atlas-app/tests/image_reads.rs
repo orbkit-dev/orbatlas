@@ -306,20 +306,31 @@ fn alternate_export_and_internal_read_their_image_with_dropped_image_controls() 
 }
 
 #[test]
-fn alternate_c_cannot_borrow_base_global_values_with_base_c_control() {
+fn identical_bytes_base_first_keeps_image_reads_separate_with_cache_hit_controls() {
+    identical_bytes_keep_image_reads_separate(false);
+}
+
+#[test]
+fn identical_bytes_alternate_first_keeps_image_reads_separate_with_cache_hit_controls() {
+    identical_bytes_keep_image_reads_separate(true);
+}
+
+fn identical_bytes_keep_image_reads_separate(alternate_first: bool) {
     use atlas_app::{api::App, launch::Inputs};
     use serde_json::json;
-    let root = std::env::temp_dir().join(format!("atlas-image-globals-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!(
+        "atlas-image-globals-{alternate_first}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     let built = atlas_testkit::sce::build_cells(&root.join("build")).unwrap();
     let modules = root.join("store/ps4/firmware/1.00/system/common/lib");
     std::fs::create_dir_all(&modules).unwrap();
     let base = modules.join("libSceCells.sprx");
     std::fs::copy(&built, &base).unwrap();
-    let mut alternate = std::fs::read(&built).unwrap();
-    // Distinct synthetic image identity; its instructions are identical. There is deliberately
-    // no globals measurement for this image, so it cannot assert any initial value is stable.
-    alternate.extend_from_slice(b"synthetic alternate image");
+    // The review's collision control: no alternate-byte marker. Image identity alone
+    // distinguishes these views; the alternate has no globals measurement.
+    let alternate = std::fs::read(&built).unwrap();
     let other = modules.join("libSceCells_sys.sprx");
     std::fs::write(&other, &alternate).unwrap();
     let mut measured = atlas_measure::ingest::ingest(
@@ -354,10 +365,32 @@ fn alternate_c_cannot_borrow_base_global_values_with_base_c_control() {
             .join("\n")
     };
     let base_id = FunctionId::base("libSceCells", atlas_shared::nid("sceCellsLength"));
-    let base_c = text(app.function_c(at, &base_id).unwrap());
-    assert!(base_c.contains("/* → \"vm.budget\" */"), "{base_c}");
     let mut alternate_id = base_id.clone();
     alternate_id.image = Some("libSceCells_sys.sprx".into());
+    let ids = if alternate_first {
+        [&alternate_id, &base_id]
+    } else {
+        [&base_id, &alternate_id]
+    };
+    for id in ids {
+        let count = app.built().1;
+        let c = app.function_c(at, id).unwrap();
+        // A first read does real work (the cache-hit assertion's control).
+        assert_eq!(app.built().1, count + 1);
+        assert_eq!(app.function_c(at, id).unwrap(), c);
+        assert_eq!(
+            app.built().1,
+            count + 1,
+            "same image read must hit the cache"
+        );
+        let c = text(c);
+        assert_eq!(
+            c.contains("/* → \"vm.budget\" */"),
+            id == &base_id,
+            "{id:?}: {c}"
+        );
+    }
+    let base_c = text(app.function_c(at, &base_id).unwrap());
     let alternate_c = text(app.function_c(at, &alternate_id).unwrap());
     assert!(!alternate_c.contains("/* →"), "{alternate_c}");
     let reads = |id: &FunctionId| {
@@ -372,6 +405,24 @@ fn alternate_c_cannot_borrow_base_global_values_with_base_c_control() {
     assert!(!reads(&base_id).is_empty());
     assert!(reads(&alternate_id).is_empty());
     assert_eq!(text(app.function_c(at, &base_id).unwrap()), base_c);
+    // Read another function after both images have been opened. A digest-only handle
+    // inside the decompiler would have replaced the first image's state with the second's.
+    let next = atlas_shared::nid("sceCellsTwice");
+    for id in ids {
+        let next_id = FunctionId {
+            function: next.clone(),
+            ..id.clone()
+        };
+        let count = app.built().1;
+        let warm = app.function_c(at, &next_id).unwrap();
+        assert_eq!(app.built().1, count + 1);
+        let mut inputs = Inputs::new(&root, root.join("store"), Settings::located().unwrap());
+        inputs.pinned_pages = false;
+        let cold = App::opened(inputs, None, None, "synthetic cold read").unwrap();
+        assert_eq!(warm, cold.function_c(cold.revision(), &next_id).unwrap());
+        assert_eq!(app.function_c(at, &next_id).unwrap(), warm);
+        assert_eq!(app.built().1, count + 1);
+    }
     std::fs::remove_dir_all(root).unwrap();
 }
 

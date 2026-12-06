@@ -30,7 +30,7 @@ pub struct Code {
     home: Option<PathBuf>,
     /// Per library, its image or ps4-abi doc-5 §4's message saying why there is none, opened when first
     /// shown: a session holds several libraries (ps4-abi ABI-64).
-    pointer_accesses: RefCell<BTreeMap<String, Vec<crate::pointer_access::Access>>>,
+    pointer_accesses: RefCell<BTreeMap<ReadKey, Vec<crate::pointer_access::Access>>>,
     images: RefCell<BTreeMap<String, Result<Opened, String>>>,
     syscalls: Vec<(String, BTreeMap<u64, Syscall>)>,
     /// NID → name for every library, each checked against its NID by whoever supplied it.
@@ -50,7 +50,7 @@ pub struct Code {
     unmeasured: RefCell<BTreeMap<UnmeasuredKey, Result<Unmeasured, String>>>,
     /// Per image, the facts decomp would be told, made for a call's card when the image is not
     /// open in decomp (ps4-abi ABI-136.23), with what they rest on.
-    facts: RefCell<BTreeMap<String, (Key, Arc<Facts>)>>,
+    facts: RefCell<BTreeMap<String, (ReadKey, Arc<Facts>)>>,
     /// ATL-84: the callers' C kept across runs, of the images of caller corpora alone.
     kept: RefCell<crate::commands::kept_c::Kept>,
 }
@@ -686,13 +686,19 @@ fn told(written: &BinaryImage, facts: &Facts, given: &atlas_decomp::c::Given) ->
     d.0.finish()
 }
 
-/// What the facts told decomp about the current library rest on: its revision, then each imported
-/// library's, so an edit of any of them opens the image again.
-type Key = Vec<(String, Option<u64>)>;
+/// The read view and everything its answers depend on: image identity and digest, the
+/// session revision, and each imported library's revision. C and facts share this key,
+/// including C read on a worker and adopted later.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ReadKey {
+    image: String,
+    revision: u64,
+    imports: Vec<(String, Option<u64>)>,
+}
 
 /// One library's image as decomp holds it, and the C read from it so far.
 struct Open {
-    sha256: String,
+    decompiler_image: String,
     /// The image as decomp was given it, for a reader apart from the session (ATL-59.12).
     written: BinaryImage,
     /// What decomp was told ([`told`]): an edit that leaves it keeps the image open and its C
@@ -711,14 +717,14 @@ struct Open {
 #[derive(Default)]
 struct Reader {
     decompiler: Option<Decompiler>,
-    open: BTreeMap<String, (Key, Result<Open, String>)>,
+    open: BTreeMap<String, (ReadKey, Result<Open, String>)>,
 }
 
 /// The live decompiler and its facts, kept out of a pending-name trial. A trial's recovery must
 /// not change the guesses or the cached C of the live reader.
 pub(crate) struct TrialReader {
     reader: Reader,
-    facts: BTreeMap<String, (Key, Arc<Facts>)>,
+    facts: BTreeMap<String, (ReadKey, Arc<Facts>)>,
 }
 
 /// Why there is no C when no decompiler was given.
@@ -764,16 +770,23 @@ impl Code {
         self.asked.get()
     }
 
-    fn key(session: &Session, measured: &serde_json::Value, imports: &BTreeSet<String>) -> Key {
-        let mut key = vec![(image_key(measured), Some(session.revision()))];
-        for l in imports {
-            key.push((l.clone(), session.revision_of(l)));
+    pub(crate) fn key(
+        session: &Session,
+        measured: &serde_json::Value,
+        imports: &BTreeSet<String>,
+    ) -> ReadKey {
+        ReadKey {
+            image: image_key(measured),
+            revision: session.revision(),
+            imports: imports
+                .iter()
+                .map(|l| (l.clone(), session.revision_of(l)))
+                .collect(),
         }
-        key
     }
 
-    fn is_current(session: &Session, measured: &serde_json::Value, key: &Key) -> bool {
-        let imports = key.iter().skip(1).map(|(l, _)| l.clone()).collect();
+    fn is_current(session: &Session, measured: &serde_json::Value, key: &ReadKey) -> bool {
+        let imports = key.imports.iter().map(|(l, _)| l.clone()).collect();
         *key == Self::key(session, measured, &imports)
     }
 
@@ -1101,7 +1114,7 @@ impl Code {
                             measured["library"].as_str().unwrap_or("?")
                         )),
                     ),
-                    (Some(ghidra), Some(sha256)) => {
+                    (Some(ghidra), Some(_)) => {
                         let timeout = self.timeout;
                         let print_options = self.print_options;
                         let decompiler = reader.decompiler.get_or_insert_with(|| {
@@ -1111,20 +1124,20 @@ impl Code {
                             d
                         });
                         // A label changes the XML and not always the commands: start afresh.
-                        decompiler.close(sha256);
+                        decompiler.close(&library);
                         let extern_base = written.extern_base;
                         let a = Self::given(session, measured, &facts);
                         let told = told(&written, &facts, &a);
                         // ps4-abi ABI-131: decomp recovers the parameters of each callee we give no prototype.
                         decompiler.open_annotated(
-                            sha256,
+                            &library,
                             written.clone(),
                             facts.commands.clone(),
                             facts.recoverable.clone(),
                             a.decomp.clone(),
                         );
                         let open = Open {
-                            sha256: sha256.to_string(),
+                            decompiler_image: library.clone(),
                             written,
                             told,
                             facts,
@@ -1291,8 +1304,8 @@ impl Code {
         address: u64,
     ) -> Result<Arc<Pseudo>, String> {
         let library = image_key(measured);
-        let (sha256, extern_base) = match self.reader.borrow().open.get(&library) {
-            Some((_, Ok(o))) => (o.sha256.clone(), o.extern_base),
+        let (decompiler_image, extern_base) = match self.reader.borrow().open.get(&library) {
+            Some((_, Ok(o))) => (o.decompiler_image.clone(), o.extern_base),
             Some((_, Err(e))) => return Err(e.clone()),
             None => return Err("the image is not open".into()),
         };
@@ -1301,7 +1314,7 @@ impl Code {
             let mut reader = self.reader.borrow_mut();
             let decompiler = reader.decompiler.as_mut().ok_or(NO_GHIDRA)?;
             decompiler
-                .decompile(&sha256, address)
+                .decompile(&decompiler_image, address)
                 .map_err(|e| e.to_string())?
         };
         let reader = self.reader.borrow();
@@ -1356,7 +1369,7 @@ impl Code {
             cache: self.cache.clone(),
             home: self.home.clone(),
             measured: measured.clone(),
-            sha256: open.sha256.clone(),
+            decompiler_image: open.decompiler_image.clone(),
             written: open.written.clone(),
             facts: open.facts.clone(),
             given: open.given.clone(),
@@ -1378,18 +1391,18 @@ impl Code {
         &self,
         session: &Session,
         measured: &serde_json::Value,
-        key: &[(String, Option<u64>)],
+        key: &ReadKey,
         read: BTreeMap<u64, Arc<Pseudo>>,
     ) -> usize {
         let library = image_key(measured);
-        if !Self::is_current(session, measured, &key.to_vec()) {
+        if !Self::is_current(session, measured, key) {
             return 0;
         }
         let mut reader = self.reader.borrow_mut();
         let Some((k, Ok(open))) = reader.open.get_mut(&library) else {
             return 0;
         };
-        if k.as_slice() != key {
+        if k != key {
             return 0;
         }
         let mut kept = 0;
@@ -1450,14 +1463,14 @@ pub struct Apart {
     cache: PathBuf,
     home: Option<PathBuf>,
     measured: serde_json::Value,
-    sha256: String,
+    decompiler_image: String,
     written: BinaryImage,
     facts: Facts,
     given: atlas_decomp::c::Given,
     extern_base: u64,
     /// What decomp was told rests on, at the time: [`Code::adopt`] keeps the C read only where it
     /// still does.
-    pub key: Vec<(String, Option<u64>)>,
+    pub key: ReadKey,
     /// The function starts of its image: each export with its NIDs, and each start `.eh_frame`
     /// lists that is no export (no NID), in address order.
     pub starts: Vec<(u64, Vec<String>)>,
@@ -1480,7 +1493,7 @@ impl Apart {
         decompiler.set_timeout(self.timeout);
         decompiler.set_print_options(self.print_options);
         decompiler.open_annotated(
-            &self.sha256,
+            &self.decompiler_image,
             self.written.clone(),
             self.facts.commands.clone(),
             self.facts.recoverable.clone(),
@@ -1504,7 +1517,7 @@ impl ApartReader {
         let a = &self.apart;
         let decompiled = self
             .decompiler
-            .decompile(&a.sha256, address)
+            .decompile(&a.decompiler_image, address)
             .map_err(|e| e.to_string())?;
         Ok((
             Arc::new(shaped(
@@ -1734,7 +1747,7 @@ impl Code {
                     .into(),
             );
         }
-        let key = image_key(measured);
+        let key = Self::key(session, measured, &BTreeSet::new());
         if let Some(found) = self.pointer_accesses.borrow().get(&key) {
             return Ok(found.clone());
         }
@@ -1920,13 +1933,20 @@ fn data_objects(
     out
 }
 
-/// Which image a measurement was taken from: its library and its sha256, so two firmwares' images
-/// of one library are held apart (ps4-abi decision-29 §7).
+/// Which read view an image belongs to. Identical bytes at different image identities may
+/// have different measurements and annotations. Use the same image id as `measured_image`,
+/// together with its library, platform, firmware and digest; never the digest alone.
 pub fn image_key(measured: &serde_json::Value) -> String {
     format!(
-        "{} {}",
-        measured["library"].as_str().unwrap_or(""),
-        measured["image"]["sha256"].as_str().unwrap_or("")
+        "{:?}",
+        (
+            measured["library"].as_str().unwrap_or(""),
+            measured["image"]["platform"].as_str().unwrap_or(""),
+            measured["image"]["firmware"].as_str().unwrap_or(""),
+            record_image(measured, &serde_json::Value::Null),
+            measured["image"]["source_path"].as_str().unwrap_or(""),
+            measured["image"]["sha256"].as_str().unwrap_or("")
+        )
     )
 }
 
@@ -2039,94 +2059,5 @@ pub(crate) fn measured_image<'a>(
 }
 
 #[cfg(test)]
-mod image_view_tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn image_view_retains_only_facts_of_its_image_with_base_control() {
-        let base = json!({
-            "library":"synthetic", "image":{"source_path":"base.sprx","sha256":"base", "platform":"ps4","firmware":"1.00"},
-            "module":"base", "globals":{"addresses":[{"address":"0x100"}]},
-            "objects":{"base":{}}, "kernel":{"calls":[1]}, "caller_relocations":{"images":[1]},
-            "functions":{"base":{"address":"0x10"}, "alternate":{"only_in":"other.sprx","address":"0x20"}},
-            "structures":{"base":{},"alternate":{"only_in":"other.sprx"}},
-            "other_images":{"other.sprx":{"name":"other.sprx","source_path":"other.sprx","sha256":"other","module":"other"}}
-        });
-        let other = measured_image(&base, "other.sprx").unwrap();
-        for field in [
-            "globals",
-            "objects",
-            "kernel",
-            "caller_relocations",
-            "other_images",
-        ] {
-            assert!(other.get(field).is_none(), "{field}");
-            assert!(
-                measured_image(&base, "base.sprx")
-                    .unwrap()
-                    .get(field)
-                    .is_some(),
-                "{field}"
-            );
-        }
-        for field in ["functions", "structures"] {
-            assert!(other[field].get("base").is_none());
-            assert!(other[field].get("alternate").is_some());
-            let base_view = measured_image(&base, "base.sprx").unwrap();
-            assert!(base_view[field].get("base").is_some());
-            assert!(base_view[field].get("alternate").is_none());
-        }
-        let mut elsewhere = base.clone();
-        elsewhere["functions"]
-            .as_object_mut()
-            .unwrap()
-            .remove("base");
-        elsewhere["other_images"]["other.sprx"]["task"] = json!("ABI-154");
-        let empty_base = measured_image(&elsewhere, "base.sprx").unwrap();
-        assert!(empty_base.get("globals").is_none());
-        assert!(base.get("globals").is_some());
-        let elsewhere_view = measured_image(&elsewhere, "other.sprx").unwrap();
-        for field in ["globals", "objects", "kernel", "caller_relocations"] {
-            assert_eq!(elsewhere_view.get(field), elsewhere.get(field), "{field}");
-            assert!(empty_base.get(field).is_none(), "{field}");
-        }
-        // All exports happening to belong to an alternate is not provenance for the scans.
-        elsewhere["other_images"]["other.sprx"]
-            .as_object_mut()
-            .unwrap()
-            .remove("task");
-        assert!(measured_image(&elsewhere, "base.sprx")
-            .unwrap()
-            .get("globals")
-            .is_some());
-        assert!(measured_image(&elsewhere, "other.sprx")
-            .unwrap()
-            .get("globals")
-            .is_none());
-        // A section's explicit image wins over the document provenance, in either direction.
-        elsewhere["kernel"]["image"] = json!("other.sprx");
-        assert!(measured_image(&elsewhere, "other.sprx")
-            .unwrap()
-            .get("kernel")
-            .is_some());
-        assert!(measured_image(&elsewhere, "base.sprx")
-            .unwrap()
-            .get("kernel")
-            .is_none());
-        elsewhere["other_images"]["other.sprx"]["task"] = json!("ABI-154");
-        elsewhere["kernel"]["image"] = json!("base.sprx");
-        assert!(measured_image(&elsewhere, "base.sprx")
-            .unwrap()
-            .get("kernel")
-            .is_some());
-        assert!(measured_image(&elsewhere, "other.sprx")
-            .unwrap()
-            .get("kernel")
-            .is_none());
-        assert_eq!(other["image"]["sha256"], "other");
-        assert_eq!(other["module"], "other");
-        assert_eq!(other["image"]["firmware"], "1.00");
-        assert!(measured_image(&base, "missing.sprx").is_err());
-    }
-}
+#[path = "../tests/image_reads/unit.rs"]
+mod image_view_tests;

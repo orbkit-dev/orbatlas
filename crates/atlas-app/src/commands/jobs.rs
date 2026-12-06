@@ -72,7 +72,7 @@ pub(crate) enum Staged {
 pub(crate) struct Found {
     pub found: atlas_api::LibraryFound,
     pub at: atlas_api::Revision,
-    pub key: Vec<(String, Option<u64>)>,
+    pub key: crate::code::ReadKey,
     pub read: BTreeMap<u64, Arc<crate::code::Pseudo>>,
 }
 
