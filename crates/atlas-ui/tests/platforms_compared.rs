@@ -189,10 +189,7 @@ fn the_other_platform_s_entry_is_taken_from_the_comparison_in_one_step() {
     let before = h.state().atlas.revision();
     click(&mut h, &button);
     assert!(h.state().atlas.revision() != before, "nothing was taken");
-    assert!(
-        says(&h, "PS5's entry taken, its sources kept"),
-        "the take is not said"
-    );
+    assert!(says(&h, "PS5's entry taken:"), "the take is not said");
     assert!(
         h.query_all_by_role_and_label(Role::Button, &button)
             .next()

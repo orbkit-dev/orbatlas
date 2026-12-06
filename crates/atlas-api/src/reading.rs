@@ -9,6 +9,7 @@ pub enum ReadingNeed {
     Prototype,
     Description,
     Type,
+    ImageReading,
 }
 
 impl ReadingNeed {
@@ -18,12 +19,13 @@ impl ReadingNeed {
             Self::Prototype => "a prototype",
             Self::Description => "a description",
             Self::Type => "a type",
+            Self::ImageReading => "a reading in this platform's image",
         }
     }
 }
 
 /// Stable within the exact image: keys use storage or addresses, never line positions.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ReadingItem {
     pub key: String,
     pub label: String,

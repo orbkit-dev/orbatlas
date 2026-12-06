@@ -411,7 +411,7 @@ impl Code {
             Ok(m) => m,
             Err(e) => return Verdict::Unverified(e),
         };
-        if source["image"] != measured["image"]["name"] {
+        if crate::reading::source_image(source) != measured["image"]["name"].as_str() {
             return Verdict::Unverified(format!(
                 "the image {:?} is not the measured image {:?}",
                 source["image"].as_str().unwrap_or("?"),

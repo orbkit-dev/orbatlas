@@ -32,6 +32,7 @@ impl Workbench {
     ) -> Option<crate::source_form::FieldRefusal> {
         use crate::corpus_source::{Corpora, Verdict};
         use crate::source_form::FieldRefusal;
+        let image = crate::reading::source_image(source)?;
         let kind = source["kind"].as_str().unwrap_or("");
         let Some(corpus) = source["corpus"].as_str() else {
             if !matches!(kind, "reading" | "model-reading") {
@@ -64,7 +65,6 @@ impl Workbench {
             .as_str()
             .and_then(|a| a.strip_prefix("0x"))
             .and_then(|h| u64::from_str_radix(h, 16).ok());
-        let image = source["image"].as_str().unwrap_or("");
         let mut corpora = self.corpora.borrow_mut();
         let read = corpora
             .entry((store.to_path_buf(), platform.clone()))

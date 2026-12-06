@@ -223,6 +223,22 @@ impl App {
                     put_function(&mut put, &a, wb, address);
                 }
             }
+            if let Some(entry) = entry.and_then(Value::as_object) {
+                let structures = wb
+                    .session
+                    .list("structures")
+                    .iter()
+                    .filter(|s| {
+                        atlas_choices::names::bound_keys(s)
+                            .iter()
+                            .any(|k| k.split(':').nth(1) == Some(&function.function))
+                    })
+                    .filter_map(|s| s.as_object().cloned())
+                    .collect::<Vec<_>>();
+                for item in crate::take::reading_items(entry, &structures) {
+                    put(item.key, item.label, item.needs);
+                }
+            }
             Ok(Reading {
                 function: function.clone(),
                 image: c.image.clone().unwrap_or_default(),

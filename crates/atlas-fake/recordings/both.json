@@ -21562,9 +21562,35 @@
           "address": 1568,
           "items": [
             {
+              "key": "taken:function:params:0:name",
+              "label": "Function · Argument 1 · name",
+              "needs": [
+                "image_reading"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "taken:function:params:0:type",
+              "label": "Function · Argument 1 · type",
+              "needs": [
+                "image_reading"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "taken:function:returns",
+              "label": "Function · return type",
+              "needs": [
+                "image_reading"
+              ],
+              "left_open": null
+            },
+            {
               "key": "variable:data",
               "label": "data",
-              "needs": [],
+              "needs": [
+                "name"
+              ],
               "left_open": null
             }
           ]
@@ -21608,9 +21634,35 @@
               "left_open": null
             },
             {
+              "key": "taken:function:params:0:name",
+              "label": "Function · Argument 1 · name",
+              "needs": [
+                "image_reading"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "taken:function:params:0:type",
+              "label": "Function · Argument 1 · type",
+              "needs": [
+                "image_reading"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "taken:function:returns",
+              "label": "Function · return type",
+              "needs": [
+                "image_reading"
+              ],
+              "left_open": null
+            },
+            {
               "key": "variable:v",
               "label": "v",
-              "needs": [],
+              "needs": [
+                "name"
+              ],
               "left_open": null
             }
           ]
@@ -21672,9 +21724,27 @@
               "left_open": null
             },
             {
+              "key": "taken:function:params:0:name",
+              "label": "Function · Argument 1 · name",
+              "needs": [
+                "image_reading"
+              ],
+              "left_open": null
+            },
+            {
+              "key": "taken:function:params:0:type",
+              "label": "Function · Argument 1 · type",
+              "needs": [
+                "image_reading"
+              ],
+              "left_open": null
+            },
+            {
               "key": "variable:y",
               "label": "y",
-              "needs": [],
+              "needs": [
+                "name"
+              ],
               "left_open": null
             }
           ]
@@ -21824,7 +21894,7 @@
         "from": "ps5"
       },
       {
-        "Ok": "ps5's entry taken: the return type, 1 parameter, with its sources (from: ps5)"
+        "Ok": "PS5's entry taken: the return type, 1 parameter, with its portable sources (from: ps5). Left open: Function · return type, Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
       }
     ],
     [
@@ -21837,7 +21907,7 @@
         "from": "ps5"
       },
       {
-        "Ok": "ps5's entry taken: the return type, 1 parameter, with its sources (from: ps5)"
+        "Ok": "PS5's entry taken: the return type, 1 parameter, with its portable sources (from: ps5). Left open: Function · return type, Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
       }
     ],
     [
@@ -21850,7 +21920,7 @@
         "to": "ps5"
       },
       {
-        "Ok": "ps4's entry taken to ps5: the return type, 1 parameter, with its sources (from: ps4)"
+        "Ok": "ps4's entry taken to ps5: the return type, 1 parameter, with its portable sources (from: ps4). Left open: Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
       }
     ],
     [
@@ -21863,7 +21933,7 @@
         "from": "ps5"
       },
       {
-        "Ok": "ps5's entry taken: the return type, 1 parameter, with its sources (from: ps5)"
+        "Ok": "PS5's entry taken: the return type, 1 parameter, with its portable sources (from: ps5). Left open: Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
       }
     ],
     [
@@ -21876,7 +21946,7 @@
         "to": "ps5"
       },
       {
-        "Ok": "ps4's entry taken to ps5: the return type, 1 parameter, with its sources (from: ps4)"
+        "Ok": "ps4's entry taken to ps5: the return type, 1 parameter, with its portable sources (from: ps4). Left open: Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
       }
     ],
     [
@@ -133504,11 +133574,7 @@
               "text": "*\tsource of the errors: reading libSceTiny.sprx 0x540"
             },
             {
-              "kind": "added",
-              "text": "*\tsource of the returns: reading libSceTiny.sprx 0x540"
-            },
-            {
-              "kind": "same",
+              "kind": "removed",
               "text": ""
             },
             {
@@ -133516,11 +133582,7 @@
               "text": "*\tparam 0 (buffer): source of the name and type: reading libSceTiny.sprx 0x540"
             },
             {
-              "kind": "added",
-              "text": "*\tparam 0 (data): source of the name and type: reading libSceTiny.sprx 0x540"
-            },
-            {
-              "kind": "same",
+              "kind": "removed",
               "text": ""
             },
             {
@@ -133649,10 +133711,6 @@
               "from names/libSceTiny.yaml.",
               "Nothing here measures a name or a return type.",
               ".It",
-              "source of the returns: reading libSceTiny.sprx 0x540",
-              ".It",
-              "param 0 (data): source of the name and type: reading libSceTiny.sprx 0x540",
-              ".It",
               "Warning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes",
               "sceTinyTakesBuffer(const char *data), and the declaration below has UNSPECIFIED",
               "arguments until the measurement fixes that list.",
@@ -133747,10 +133805,6 @@
               "*\tWarning: Every parameter name and type below, and the return type, are choices",
               "\tfrom names/libSceTiny.yaml.",
               "\tNothing here measures a name or a return type.",
-              "",
-              "*\tsource of the returns: reading libSceTiny.sprx 0x540",
-              "",
-              "*\tparam 0 (data): source of the name and type: reading libSceTiny.sprx 0x540",
               "",
               "*\tWarning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes",
               "\tsceTinyTakesBuffer(const char \\*data), and the declaration below has UNSPECIFIED",
@@ -134189,22 +134243,6 @@
             },
             {
               "kind": "added",
-              "text": "*\tsource of the returns: reading libSceTiny.sprx 0x540"
-            },
-            {
-              "kind": "added",
-              "text": ""
-            },
-            {
-              "kind": "added",
-              "text": "*\tparam 0 (v): source of the name and type: reading libSceTiny.sprx 0x540"
-            },
-            {
-              "kind": "added",
-              "text": ""
-            },
-            {
-              "kind": "added",
               "text": "*\tWarning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes"
             },
             {
@@ -134316,10 +134354,6 @@
               "from names/libSceTiny.yaml.",
               "Nothing here measures a name or a return type.",
               ".It",
-              "source of the returns: reading libSceTiny.sprx 0x540",
-              ".It",
-              "param 0 (v): source of the name and type: reading libSceTiny.sprx 0x540",
-              ".It",
               "Warning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes",
               "sceTinyStateSet(int32_t v), and the declaration below has UNSPECIFIED arguments",
               "until the measurement fixes that list.",
@@ -134409,10 +134443,6 @@
               "*\tWarning: Every parameter name and type below, and the return type, are choices",
               "\tfrom names/libSceTiny.yaml.",
               "\tNothing here measures a name or a return type.",
-              "",
-              "*\tsource of the returns: reading libSceTiny.sprx 0x540",
-              "",
-              "*\tparam 0 (v): source of the name and type: reading libSceTiny.sprx 0x540",
               "",
               "*\tWarning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes",
               "\tsceTinyStateSet(int32\\_t v), and the declaration below has UNSPECIFIED arguments",
@@ -134863,11 +134893,7 @@
               "text": "*\tparam 0 (x): source of the name and type: reading libSceTiny.sprx 0x540"
             },
             {
-              "kind": "added",
-              "text": "*\tparam 0 (y): source of the name and type: reading libSceTiny.sprx 0x540"
-            },
-            {
-              "kind": "same",
+              "kind": "removed",
               "text": ""
             },
             {
@@ -135003,8 +135029,6 @@
               ".It",
               "source of the returns: measurement the synthetic module's own source",
               ".It",
-              "param 0 (y): source of the name and type: reading libSceTiny.sprx 0x540",
-              ".It",
               "Warning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes",
               "sceTinyErrnoWrapper(int32_t y), and the declaration below has UNSPECIFIED",
               "arguments until the measurement fixes that list.",
@@ -135101,8 +135125,6 @@
               "\tNothing here measures a name or a return type.",
               "",
               "*\tsource of the returns: measurement the synthetic module's own source",
-              "",
-              "*\tparam 0 (y): source of the name and type: reading libSceTiny.sprx 0x540",
               "",
               "*\tWarning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes",
               "\tsceTinyErrnoWrapper(int32\\_t y), and the declaration below has UNSPECIFIED",
@@ -136052,7 +136074,33 @@
                 "returns": true,
                 "params": 1
               },
-              "here": "own"
+              "here": "own",
+              "reading": [
+                {
+                  "key": "taken:function:returns",
+                  "label": "Function · return type",
+                  "needs": [
+                    "image_reading"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "taken:function:params:0:name",
+                  "label": "Function · Argument 1 · name",
+                  "needs": [
+                    "image_reading"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "taken:function:params:0:type",
+                  "label": "Function · Argument 1 · type",
+                  "needs": [
+                    "image_reading"
+                  ],
+                  "left_open": null
+                }
+              ]
             },
             "code": {
               "level": "identical"
@@ -136077,7 +136125,33 @@
                 "returns": true,
                 "params": 1
               },
-              "here": "nothing"
+              "here": "nothing",
+              "reading": [
+                {
+                  "key": "taken:function:returns",
+                  "label": "Function · return type",
+                  "needs": [
+                    "image_reading"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "taken:function:params:0:name",
+                  "label": "Function · Argument 1 · name",
+                  "needs": [
+                    "image_reading"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "taken:function:params:0:type",
+                  "label": "Function · Argument 1 · type",
+                  "needs": [
+                    "image_reading"
+                  ],
+                  "left_open": null
+                }
+              ]
             },
             "code": {
               "level": "same_references",
@@ -136126,7 +136200,25 @@
                 "returns": true,
                 "params": 1
               },
-              "there": "nothing"
+              "there": "nothing",
+              "reading": [
+                {
+                  "key": "taken:function:params:0:name",
+                  "label": "Function · Argument 1 · name",
+                  "needs": [
+                    "image_reading"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "taken:function:params:0:type",
+                  "label": "Function · Argument 1 · type",
+                  "needs": [
+                    "image_reading"
+                  ],
+                  "left_open": null
+                }
+              ]
             },
             "code": {
               "level": "identical"
@@ -136151,14 +136243,50 @@
                 "returns": true,
                 "params": 1
               },
-              "here": "own"
+              "here": "own",
+              "reading": [
+                {
+                  "key": "taken:function:params:0:name",
+                  "label": "Function · Argument 1 · name",
+                  "needs": [
+                    "image_reading"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "taken:function:params:0:type",
+                  "label": "Function · Argument 1 · type",
+                  "needs": [
+                    "image_reading"
+                  ],
+                  "left_open": null
+                }
+              ]
             },
             "send": {
               "holds": {
                 "returns": true,
                 "params": 1
               },
-              "there": "changed"
+              "there": "changed",
+              "reading": [
+                {
+                  "key": "taken:function:params:0:name",
+                  "label": "Function · Argument 1 · name",
+                  "needs": [
+                    "image_reading"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "taken:function:params:0:type",
+                  "label": "Function · Argument 1 · type",
+                  "needs": [
+                    "image_reading"
+                  ],
+                  "left_open": null
+                }
+              ]
             }
           }
         ]
@@ -160100,9 +160228,35 @@
                 "address": 1568,
                 "items": [
                   {
+                    "key": "taken:function:errors",
+                    "label": "Function · errors",
+                    "needs": [
+                      "image_reading"
+                    ],
+                    "left_open": null
+                  },
+                  {
+                    "key": "taken:function:params:0:name",
+                    "label": "Function · Argument 1 · name",
+                    "needs": [
+                      "image_reading"
+                    ],
+                    "left_open": null
+                  },
+                  {
+                    "key": "taken:function:params:0:type",
+                    "label": "Function · Argument 1 · type",
+                    "needs": [
+                      "image_reading"
+                    ],
+                    "left_open": null
+                  },
+                  {
                     "key": "variable:buffer",
                     "label": "buffer",
-                    "needs": [],
+                    "needs": [
+                      "name"
+                    ],
                     "left_open": null
                   }
                 ]
@@ -160128,9 +160282,27 @@
                 "address": 1344,
                 "items": [
                   {
+                    "key": "taken:function:params:0:name",
+                    "label": "Function · Argument 1 · name",
+                    "needs": [
+                      "image_reading"
+                    ],
+                    "left_open": null
+                  },
+                  {
+                    "key": "taken:function:params:0:type",
+                    "label": "Function · Argument 1 · type",
+                    "needs": [
+                      "image_reading"
+                    ],
+                    "left_open": null
+                  },
+                  {
                     "key": "variable:path",
                     "label": "path",
-                    "needs": [],
+                    "needs": [
+                      "name"
+                    ],
                     "left_open": null
                   }
                 ]
@@ -160192,9 +160364,27 @@
                     "left_open": null
                   },
                   {
+                    "key": "taken:function:params:0:name",
+                    "label": "Function · Argument 1 · name",
+                    "needs": [
+                      "image_reading"
+                    ],
+                    "left_open": null
+                  },
+                  {
+                    "key": "taken:function:params:0:type",
+                    "label": "Function · Argument 1 · type",
+                    "needs": [
+                      "image_reading"
+                    ],
+                    "left_open": null
+                  },
+                  {
                     "key": "variable:x",
                     "label": "x",
-                    "needs": [],
+                    "needs": [
+                      "name"
+                    ],
                     "left_open": null
                   }
                 ]
@@ -160320,7 +160510,7 @@
               "from": "ps4"
             },
             {
-              "Ok": "ps4's entry taken: the return type, 1 parameter, the documentation, with its sources (from: ps4)"
+              "Ok": "PS4's entry taken: the return type, 1 parameter, the documentation, with its portable sources (from: ps4). Left open: Function · errors, Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
             }
           ],
           [
@@ -160333,7 +160523,7 @@
               "to": "ps4"
             },
             {
-              "Ok": "ps5's entry taken to ps4: the return type, 1 parameter, with its sources (from: ps5)"
+              "Ok": "ps5's entry taken to ps4: the return type, 1 parameter, with its portable sources (from: ps5). Left open: Function · return type, Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
             }
           ],
           [
@@ -160346,7 +160536,7 @@
               "from": "ps4"
             },
             {
-              "Ok": "ps4's entry taken: the return type, 1 parameter, with its sources (from: ps4)"
+              "Ok": "PS4's entry taken: the return type, 1 parameter, with its portable sources (from: ps4). Left open: Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
             }
           ],
           [
@@ -160359,7 +160549,7 @@
               "from": "ps4"
             },
             {
-              "Ok": "ps4's entry taken: the return type, 1 parameter, with its sources (from: ps4)"
+              "Ok": "PS4's entry taken: the return type, 1 parameter, with its portable sources (from: ps4). Left open: Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
             }
           ],
           [
@@ -257167,11 +257357,7 @@
                     "text": "*\tsource of the returns: reading libSceTiny.sprx 0x540"
                   },
                   {
-                    "kind": "added",
-                    "text": "*\tsource of the returns: measurement the synthetic module's own source"
-                  },
-                  {
-                    "kind": "same",
+                    "kind": "removed",
                     "text": ""
                   },
                   {
@@ -257180,18 +257366,10 @@
                   },
                   {
                     "kind": "added",
-                    "text": "*\tsource of the errors: reading libSceTiny.sprx 0x540"
+                    "text": "*\tsource of the returns: measurement the synthetic module's own source"
                   },
                   {
                     "kind": "same",
-                    "text": ""
-                  },
-                  {
-                    "kind": "added",
-                    "text": "*\tparam 0 (buffer): source of the name and type: reading libSceTiny.sprx 0x540"
-                  },
-                  {
-                    "kind": "added",
                     "text": ""
                   },
                   {
@@ -257327,10 +257505,6 @@
                     ".It",
                     "source of the returns: measurement the synthetic module's own source",
                     ".It",
-                    "source of the errors: reading libSceTiny.sprx 0x540",
-                    ".It",
-                    "param 0 (buffer): source of the name and type: reading libSceTiny.sprx 0x540",
-                    ".It",
                     "Warning: PENDING, waiting for exact arity: names/ps5/libSceTiny.yaml proposes",
                     "sceTinyTakesBuffer(const char *buffer), and the declaration below has",
                     "UNSPECIFIED arguments until the measurement fixes that list.",
@@ -257431,10 +257605,6 @@
                     "\tNothing here measures a name or a return type.",
                     "",
                     "*\tsource of the returns: measurement the synthetic module's own source",
-                    "",
-                    "*\tsource of the errors: reading libSceTiny.sprx 0x540",
-                    "",
-                    "*\tparam 0 (buffer): source of the name and type: reading libSceTiny.sprx 0x540",
                     "",
                     "*\tWarning: PENDING, waiting for exact arity: names/ps5/libSceTiny.yaml proposes",
                     "\tsceTinyTakesBuffer(const char \\*buffer), and the declaration below has",
@@ -257927,14 +258097,6 @@
                   },
                   {
                     "kind": "added",
-                    "text": "*\tparam 0 (path): source of the name and type: reading libSceTiny.sprx 0x540"
-                  },
-                  {
-                    "kind": "added",
-                    "text": ""
-                  },
-                  {
-                    "kind": "added",
                     "text": "*\tWarning: PENDING, waiting for exact arity: names/ps5/libSceTiny.yaml proposes"
                   },
                   {
@@ -258055,8 +258217,6 @@
                     ".It",
                     "source of the returns: measurement the synthetic module's own source",
                     ".It",
-                    "param 0 (path): source of the name and type: reading libSceTiny.sprx 0x540",
-                    ".It",
                     "Warning: PENDING, waiting for exact arity: names/ps5/libSceTiny.yaml proposes",
                     "sceTinyTakesPath(const char *path), and the declaration below has UNSPECIFIED",
                     "arguments until the measurement fixes that list.",
@@ -258155,8 +258315,6 @@
                     "\tNothing here measures a name or a return type.",
                     "",
                     "*\tsource of the returns: measurement the synthetic module's own source",
-                    "",
-                    "*\tparam 0 (path): source of the name and type: reading libSceTiny.sprx 0x540",
                     "",
                     "*\tWarning: PENDING, waiting for exact arity: names/ps5/libSceTiny.yaml proposes",
                     "\tsceTinyTakesPath(const char \\*path), and the declaration below has UNSPECIFIED",
@@ -258589,11 +258747,7 @@
                     "text": "*\tparam 0 (y): source of the name and type: reading libSceTiny.sprx 0x540"
                   },
                   {
-                    "kind": "added",
-                    "text": "*\tparam 0 (x): source of the name and type: reading libSceTiny.sprx 0x540"
-                  },
-                  {
-                    "kind": "same",
+                    "kind": "removed",
                     "text": ""
                   },
                   {
@@ -258717,8 +258871,6 @@
                     ".It",
                     "source of the returns: measurement the synthetic module's own source",
                     ".It",
-                    "param 0 (x): source of the name and type: reading libSceTiny.sprx 0x540",
-                    ".It",
                     "Warning: PENDING, waiting for exact arity: names/ps5/libSceTiny.yaml proposes",
                     "sceTinyErrnoWrapper(int32_t x), and the declaration below has UNSPECIFIED",
                     "arguments until the measurement fixes that list.",
@@ -258812,8 +258964,6 @@
                     "\tNothing here measures a name or a return type.",
                     "",
                     "*\tsource of the returns: measurement the synthetic module's own source",
-                    "",
-                    "*\tparam 0 (x): source of the name and type: reading libSceTiny.sprx 0x540",
                     "",
                     "*\tWarning: PENDING, waiting for exact arity: names/ps5/libSceTiny.yaml proposes",
                     "\tsceTinyErrnoWrapper(int32\\_t x), and the declaration below has UNSPECIFIED",
@@ -259450,7 +259600,25 @@
                       "returns": true,
                       "params": 1
                     },
-                    "here": "nothing"
+                    "here": "nothing",
+                    "reading": [
+                      {
+                        "key": "taken:function:params:0:name",
+                        "label": "Function · Argument 1 · name",
+                        "needs": [
+                          "image_reading"
+                        ],
+                        "left_open": null
+                      },
+                      {
+                        "key": "taken:function:params:0:type",
+                        "label": "Function · Argument 1 · type",
+                        "needs": [
+                          "image_reading"
+                        ],
+                        "left_open": null
+                      }
+                    ]
                   },
                   "code": {
                     "level": "identical"
@@ -259476,7 +259644,33 @@
                       "params": 1,
                       "documentation": true
                     },
-                    "here": "own"
+                    "here": "own",
+                    "reading": [
+                      {
+                        "key": "taken:function:errors",
+                        "label": "Function · errors",
+                        "needs": [
+                          "image_reading"
+                        ],
+                        "left_open": null
+                      },
+                      {
+                        "key": "taken:function:params:0:name",
+                        "label": "Function · Argument 1 · name",
+                        "needs": [
+                          "image_reading"
+                        ],
+                        "left_open": null
+                      },
+                      {
+                        "key": "taken:function:params:0:type",
+                        "label": "Function · Argument 1 · type",
+                        "needs": [
+                          "image_reading"
+                        ],
+                        "left_open": null
+                      }
+                    ]
                   },
                   "code": {
                     "level": "identical"
@@ -259501,7 +259695,33 @@
                       "returns": true,
                       "params": 1
                     },
-                    "there": "nothing"
+                    "there": "nothing",
+                    "reading": [
+                      {
+                        "key": "taken:function:returns",
+                        "label": "Function · return type",
+                        "needs": [
+                          "image_reading"
+                        ],
+                        "left_open": null
+                      },
+                      {
+                        "key": "taken:function:params:0:name",
+                        "label": "Function · Argument 1 · name",
+                        "needs": [
+                          "image_reading"
+                        ],
+                        "left_open": null
+                      },
+                      {
+                        "key": "taken:function:params:0:type",
+                        "label": "Function · Argument 1 · type",
+                        "needs": [
+                          "image_reading"
+                        ],
+                        "left_open": null
+                      }
+                    ]
                   },
                   "code": {
                     "level": "same_references",
@@ -259550,7 +259770,25 @@
                       "returns": true,
                       "params": 1
                     },
-                    "here": "nothing"
+                    "here": "nothing",
+                    "reading": [
+                      {
+                        "key": "taken:function:params:0:name",
+                        "label": "Function · Argument 1 · name",
+                        "needs": [
+                          "image_reading"
+                        ],
+                        "left_open": null
+                      },
+                      {
+                        "key": "taken:function:params:0:type",
+                        "label": "Function · Argument 1 · type",
+                        "needs": [
+                          "image_reading"
+                        ],
+                        "left_open": null
+                      }
+                    ]
                   },
                   "code": {
                     "level": "identical"
@@ -259575,7 +259813,25 @@
                       "returns": true,
                       "params": 1
                     },
-                    "here": "changed"
+                    "here": "changed",
+                    "reading": [
+                      {
+                        "key": "taken:function:params:0:name",
+                        "label": "Function · Argument 1 · name",
+                        "needs": [
+                          "image_reading"
+                        ],
+                        "left_open": null
+                      },
+                      {
+                        "key": "taken:function:params:0:type",
+                        "label": "Function · Argument 1 · type",
+                        "needs": [
+                          "image_reading"
+                        ],
+                        "left_open": null
+                      }
+                    ]
                   }
                 }
               ]

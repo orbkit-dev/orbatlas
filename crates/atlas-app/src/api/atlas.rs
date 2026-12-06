@@ -1733,6 +1733,7 @@ impl Atlas for App {
                 self.send_of(function, &platform, true)?
                     .map(|o| atlas_api::EntrySend {
                         holds: o.there.holds,
+                        reading: o.there.reading,
                         ready: o.there.ready,
                         there: o.there.here,
                         needs: o.there.needs,
@@ -2179,8 +2180,10 @@ impl App {
                 ))
             })?;
             Ok(format!(
-                "{from}'s entry taken: {}, with its sources (from: {from})",
-                holds_said(&offer.there.holds)
+                "{}'s entry taken: {}, with its portable sources (from: {from}). {}",
+                from.to_uppercase(),
+                holds_said(&offer.there.holds),
+                atlas_api::words::take_reading(&offer.there.reading)
             ))
         })
     }
@@ -2269,7 +2272,7 @@ impl App {
         ) {
             return Ok(None);
         }
-        offer.there.ready = same && offer.there.ready;
+        offer.there.ready = same && offer.there.ready && offer.there.reading.is_empty();
         if offer.there.ready {
             offer.entry.insert("ready".into(), Value::Bool(true));
         }
@@ -2379,8 +2382,9 @@ impl App {
                 ""
             };
             Ok(format!(
-                "{current}'s entry taken to {to}: {}, with its sources (from: {current}){ready}",
-                holds_said(&offer.there.holds)
+                "{current}'s entry taken to {to}: {}, with its portable sources (from: {current}){ready}. {}",
+                holds_said(&offer.there.holds),
+                atlas_api::words::take_reading(&offer.there.reading)
             ))
         })
     }

@@ -503,6 +503,17 @@ for a person or a model: every remaining open item must carry a nonempty explici
 reason leaves `Reading::open` unchanged. The GUI draws this answer beside the export steps,
 through the revision cache, and uses `Edit::ReadingOpen` through the same command path as models.
 
+A cross-platform take (ATL-107.13) keeps values and portable evidence, dropping every
+image-bound source through the evidence gate's shared `reading::source_image` classifier.
+It covers reading, model-reading, call-site (including caller corpora), sony-string and
+sony-name; a FreeBSD file/line is not an image address. `take::offer` computes the entry,
+structures and open reading rows for both directions, used by `other_sides`, `Take` and
+`TakeThere`. Missing evidence is projected from the current choices by the checker's own
+required-parts and additional-layout-binding rules, so an edit dropping `from` cannot hide
+remaining open rows. Supplying evidence settles its row. The GUI offer, confirmation and
+reading, and CLI function_steps, share atlas-api's vocabulary. A take stays one revision and
+one Undo; a send with open evidence never carries ready.
+
 ## Function review decisions (ATL-107.6)
 
 `Atlas::review_functions` answers a pull request's functions and their decisions; `mark_review`

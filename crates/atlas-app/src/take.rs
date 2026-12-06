@@ -8,7 +8,8 @@
 //!
 //! The entry is the other platform's as it applies at its declared version (a `when` variant
 //! covering it, else the unscoped entry), written whole with `from` naming that platform: its
-//! parts and their sources as they are there. Its platform's own judgement and words (`ready`,
+//! parts and their portable sources. Image-bound sources stay there; the parts they backed
+//! need a reading here. Its platform's own judgement and words (`ready`,
 //! `note`), its versions (`when`) and its own record of where it came from (`from`) are not taken;
 //! this platform's note and versions stay. The structures bound to the function's arguments or to
 //! what it returns that this platform has no entry of are taken with it, likewise. Nothing here
@@ -119,6 +120,7 @@ pub fn offer(
         }
         _ => HereHolds::Nothing,
     };
+    let reading = reading_items(&entry, &structures);
     let holds = EntryHolds {
         returns: entry.contains_key("returns"),
         params: entry
@@ -146,6 +148,7 @@ pub fn offer(
             ready,
             here,
             needs: Vec::new(),
+            reading,
         },
     })
 }
@@ -157,7 +160,115 @@ fn taken(source: &Map<String, Value>, from: &str) -> Map<String, Value> {
         .filter(|(k, _)| !NOT_TAKEN.contains(&k.as_str()))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
+    strip_image_sources(&mut out);
     out.insert("from".into(), Value::String(from.to_string()));
+    out
+}
+
+/// Every nested holder is subject to the gate's image binding, including error names,
+/// parameters, chosen arity and structure fields. No addresses are translated.
+fn strip_image_sources(entry: &mut Map<String, Value>) {
+    for (key, value) in entry {
+        if key == "sources" {
+            if let Some(sources) = value.as_array_mut() {
+                sources.retain(|s| crate::reading::source_image(s).is_none());
+            }
+        } else {
+            match value {
+                Value::Object(object) => strip_image_sources(object),
+                Value::Array(values) => {
+                    for value in values {
+                        if let Some(object) = value.as_object_mut() {
+                            strip_image_sources(object);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The same open items for the offer and the current reading. Derived from the taken
+/// values and their current evidence, so providing a source settles the item immediately.
+pub(crate) fn reading_items(
+    entry: &Map<String, Value>,
+    structures: &[Map<String, Value>],
+) -> Vec<atlas_api::ReadingItem> {
+    fn walk(
+        entry: &Map<String, Value>,
+        what: &str,
+        key: &str,
+        label: &str,
+        out: &mut Vec<atlas_api::ReadingItem>,
+    ) {
+        let value = Value::Object(entry.clone());
+        let backed = names::backed_parts(what, &value);
+        for part in names::parts_to_source(what, entry) {
+            if !backed.contains(part) {
+                out.push(atlas_api::ReadingItem {
+                    key: format!("taken:{key}:{part}"),
+                    label: atlas_api::words::taken_part(label, part),
+                    needs: vec![atlas_api::ReadingNeed::ImageReading],
+                    left_open: None,
+                });
+            }
+        }
+        if what == "structure" {
+            for (position, binding) in names::unbacked_bindings(entry).into_iter().enumerate() {
+                out.push(atlas_api::ReadingItem {
+                    key: format!("taken:{key}:binding:{binding}"),
+                    label: atlas_api::words::taken_part(
+                        label,
+                        &format!("layout binding {}", position + 2),
+                    ),
+                    needs: vec![atlas_api::ReadingNeed::ImageReading],
+                    left_open: None,
+                });
+            }
+        }
+        for (section, child_kind, child_label) in [
+            ("params", "param", "Argument"),
+            ("fields", "field", "Field"),
+            ("errors", "error", "Error"),
+        ] {
+            for (i, child) in entry
+                .get(section)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                if let Some(child) = child.as_object() {
+                    walk(
+                        child,
+                        child_kind,
+                        &format!("{key}:{section}:{i}"),
+                        &format!("{label} · {child_label} {}", i + 1),
+                        out,
+                    );
+                }
+            }
+        }
+        if let Some(arity) = entry.get("arity").and_then(Value::as_object) {
+            walk(arity, "arity", &format!("{key}:arity"), label, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(entry, "function", "function", "Function", &mut out);
+    for structure in structures {
+        let name = structure
+            .get("structure")
+            .and_then(Value::as_str)
+            .unwrap_or("?");
+        walk(
+            structure,
+            "structure",
+            &format!("structure:{name}"),
+            &format!("Structure {name}"),
+            &mut out,
+        );
+    }
     out
 }
 
@@ -228,7 +339,7 @@ mod tests {
     fn entry() -> Value {
         json!({"function": NAME, "ready": true, "note": "its words", "returns": "int32_t",
                "params": [{"name": "mode", "type": "struct Mode *"}],
-               "sources": [{"for": ["returns"], "kind": "reading"}]})
+               "sources": [{"for": ["returns"], "kind": "measurement", "fact": "synthetic return"}]})
     }
 
     fn bound(name: &str, key: &str) -> Value {
@@ -269,6 +380,147 @@ mod tests {
         // Control: an entry of its name alone offers nothing.
         let bare = doc(json!([{"function": NAME}]), json!([]));
         assert!(offer(&nid(), "ps4", &bare, &measured(), None, &[]).is_none());
+    }
+
+    /// All schema kinds, including corpus addresses and Sony assembly identities. The
+    /// controls are portable sources (FreeBSD's `at` is a file/line), and a retained second
+    /// source for the same part: dropping one citation does not reopen a backed choice.
+    #[test]
+    fn every_image_bound_source_stays_there_and_portable_sources_travel() {
+        for (kind, fields) in names::SOURCE_KINDS {
+            let image_bound = matches!(
+                *kind,
+                "reading" | "model-reading" | "call-site" | "sony-string" | "sony-name"
+            );
+            // A new schema kind must be considered explicitly by this test.
+            assert_eq!(fields.contains(&"image"), image_bound, "{kind}");
+            let part = if *kind == "measurement" {
+                "type"
+            } else {
+                "name"
+            };
+            let mut source = json!({"kind": kind, "for": [part]});
+            for field in *fields {
+                source[*field] = json!(match *field {
+                    "image" => "libSceTiny.sprx",
+                    "at" if *kind == "freebsd" => "synthetic.h:1",
+                    "at" => "0x1234",
+                    "commit" => "0000000000000000",
+                    "platform" => "ps4",
+                    "firmware" => "11.00",
+                    "value" => "0x80000001",
+                    _ => "synthetic",
+                });
+            }
+            for corpus in [false, true] {
+                if corpus && !names::CORPUS_KINDS.contains(kind) {
+                    continue;
+                }
+                let mut source = source.clone();
+                if corpus {
+                    source["corpus"] = json!("cusa-54321");
+                }
+                let mut param = json!({"sources": [source.clone()]});
+                param[part] = json!(if part == "type" { "int32_t" } else { "mode" });
+                let value = json!({"function": NAME, "params": [param]});
+                let there = doc(json!([value]), json!([]));
+                let offered = offer(&nid(), "ps4", &there, &measured(), None, &[]).unwrap();
+                let sources = offered.entry["params"][0]["sources"].as_array().unwrap();
+                assert_eq!(sources.is_empty(), image_bound, "{kind}, corpus {corpus}");
+                assert_eq!(
+                    offered.there.reading.len(),
+                    usize::from(image_bound),
+                    "{kind}"
+                );
+                if !image_bound {
+                    assert_eq!(sources.as_slice(), std::slice::from_ref(&source));
+                }
+                // Control: a portable source backing the same part leaves it settled.
+                let mut mixed = there.clone();
+                mixed["functions"][0]["params"][0]["sources"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"kind": "console-run", "run": "synthetic-run", "for": [part]}));
+                let portable = offer(&nid(), "ps4", &mixed, &measured(), None, &[]).unwrap();
+                assert!(
+                    portable.there.reading.is_empty(),
+                    "{kind}: {:?}",
+                    portable.there.reading
+                );
+            }
+        }
+    }
+
+    /// Arity, parameter docs, individual error names, structures and fields all keep their
+    /// choices while their foreign citations are removed. A measurement beside them survives.
+    #[test]
+    fn nested_parts_without_evidence_are_open_in_the_offer() {
+        let source = json!({"kind": "reading", "image": "libSceTiny.sprx", "at": "0x1234", "for": ["name", "type", "doc", "arity", "structure"]});
+        let key = format!("libSceTiny:{}:arg0", nid());
+        let there = doc(
+            json!([{"function": NAME,
+                "params": [{"name": "mode", "type": "struct Mode *", "doc": "The mode.", "sources": [source.clone()]}],
+                "arity": {"value": 1, "sources": [source.clone()]},
+                "errors": [{"name": "SCE_SYNTHETIC", "code": "0x80000001", "text": "Synthetic.", "sources": [source.clone()]}]
+            }]),
+            json!([{"structure": "Mode", "measured": key, "sources": [source.clone()],
+            "fields": [{"offset": 0, "name": "mode", "type": "int32_t", "sources": [source]},
+                {"offset": 4, "name": "unmeasured4", "type": "uint32_t", "sources": [{"kind": "measurement", "fact": "synthetic bytes", "for": ["name", "type"]}]}]}]),
+        );
+        let offered = offer(&nid(), "ps4", &there, &measured(), None, &[]).unwrap();
+        assert_eq!(
+            offered.there.reading.len(),
+            9,
+            "{:?}",
+            offered.there.reading
+        );
+        assert_eq!(offered.entry["params"][0]["name"], "mode");
+        assert_eq!(offered.structures[0]["fields"][0]["name"], "mode");
+        assert_eq!(
+            offered.structures[0]["fields"][1]["sources"][0]["kind"],
+            "measurement"
+        );
+        // Control: the two measurement-backed field parts do not appear among the open rows.
+        assert!(offered
+            .there
+            .reading
+            .iter()
+            .all(|i| !i.key.contains("fields:1")));
+        let mut settled = offered.entry.clone();
+        settled["params"][0]["sources"] = json!([{"kind": "console-run", "run": "synthetic-run", "for": ["name", "type", "doc"]}]);
+        assert_eq!(reading_items(&settled, &offered.structures).len(), 6);
+    }
+
+    #[test]
+    fn an_additional_layout_binding_needs_its_own_reading_after_a_take() {
+        let first = format!("libSceTiny:{}:arg0", nid());
+        let second = format!("libSceTiny:{}:arg1", nid());
+        let there = doc(
+            json!([entry()]),
+            json!([{
+                "structure": "Mode", "measured": [first, second.clone()], "fields": [],
+                "sources": [
+                    {"for": ["structure"], "kind": "console-run", "run": "synthetic-run"},
+                    {"for": ["binding"], "key": second, "kind": "reading", "image": "libSceTiny.sprx", "at": "0x1234"}
+                ]
+            }]),
+        );
+        let mut offered = offer(&nid(), "ps4", &there, &measured(), None, &[]).unwrap();
+        assert!(offered
+            .there
+            .reading
+            .iter()
+            .any(|i| i.key.contains(":binding:")));
+        // Control: a portable source for that binding settles only that binding.
+        offered.structures[0]["sources"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "for": ["binding"], "key": second, "kind": "console-run", "run": "synthetic-run"
+            }));
+        assert!(reading_items(&offered.entry, &offered.structures)
+            .iter()
+            .all(|i| !i.key.contains(":binding:")));
     }
 
     /// How this platform's entry stands: nothing past its name, its own parts, or what a take

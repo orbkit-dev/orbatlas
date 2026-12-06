@@ -88,6 +88,10 @@ fn the_other_platform_s_entry_is_taken_from_the_step_card_in_one_click() {
         "what the entry holds is not said"
     );
     assert!(take_button(&h, "ps5"), "the take is not offered");
+    assert!(
+        says(&h, "Needs a reading in this platform's image"),
+        "the offer hides what stays open"
+    );
     shot(&mut h, "take-offered");
     press(&mut h, "ps5");
     shot(&mut h, "take-taken");
@@ -98,13 +102,18 @@ fn the_other_platform_s_entry_is_taken_from_the_step_card_in_one_click() {
         "the side does not say it is taken"
     );
     assert!(
-        says(&h, "PS5's entry taken, its sources kept"),
+        says(&h, "PS5's entry taken:"),
         "the strip does not say what the take did"
+    );
+    assert!(
+        says(&h, "Needs a reading in this platform's image"),
+        "the take hides what stays open"
     );
     // Control: no entry there, nothing offered.
     let h = card(REFUSED, "ps4");
     assert!(has(&h, "PS5 7.00"));
     assert!(!take_button(&h, "ps5"));
+    assert!(!says(&h, "Needs a reading in this platform's image"));
 }
 
 /// Where this platform has an entry of its own, the take says it replaces it. The control is the

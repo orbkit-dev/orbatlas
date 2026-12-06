@@ -506,7 +506,11 @@ pub fn entry_holds(platform: &str, e: &atlas_api::EntryThere) -> String {
     } else {
         format!("; not ready on {}", crate::words::platform_words(platform))
     };
-    format!("its entry there: {}{ready}", holds_words(&e.holds))
+    format!(
+        "its entry there: {}{ready}. {}",
+        holds_words(&e.holds),
+        atlas_api::words::take_reading(&e.reading)
+    )
 }
 
 /// What a take carries: `the return type, 1 parameter`.
@@ -537,7 +541,7 @@ pub fn take_words(platform: &str, e: &atlas_api::EntryThere) -> TakeWords {
         HereHolds::Nothing => (
             Some(take_button(platform)),
             Some(format!(
-                "Taken whole, its sources kept, recorded as taken from {p}; held to this \
+                "Taken with its portable sources, recorded as taken from {p}; held to this \
                  platform's measurement."
             )),
         ),
@@ -716,13 +720,17 @@ pub fn send_words(platform: &str, e: &atlas_api::EntrySend) -> TakeWords {
              as it is now{ready}."
         ),
         _ => format!(
-            "Written into {p}'s names without switching, its sources kept, recorded as taken \
+            "Written into {p}'s names without switching, its portable sources kept, recorded as taken \
              from this platform{ready}."
         ),
     };
     waiting(
         TakeWords {
-            holds: format!("this entry: {}", holds_words(&e.holds)),
+            holds: format!(
+                "this entry: {}. {}",
+                holds_words(&e.holds),
+                atlas_api::words::take_reading(&e.reading)
+            ),
             button: Some(send_button(platform)),
             replaces: false,
             note: Some(note),
@@ -745,6 +753,42 @@ pub const FLOATING_TYPE: &str = "Type";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The offer and confirmation use the shared reading text. The control removes the
+    /// open item: portable evidence leaves no reading warning in either direction.
+    #[test]
+    fn cross_platform_offers_say_which_parts_need_a_reading_here() {
+        let item = atlas_api::ReadingItem {
+            key: "taken:function:returns".into(),
+            label: atlas_api::words::taken_part("Function", "returns"),
+            needs: vec![atlas_api::ReadingNeed::ImageReading],
+            left_open: None,
+        };
+        let mut entry = atlas_api::EntryThere {
+            holds: atlas_api::EntryHolds {
+                returns: true,
+                ..Default::default()
+            },
+            ready: true,
+            here: atlas_api::HereHolds::Nothing,
+            needs: vec![],
+            reading: vec![item],
+        };
+        let said = atlas_api::words::take_reading(&entry.reading);
+        assert!(take_words("ps5", &entry).holds.contains(&said));
+        let mut send = atlas_api::EntrySend {
+            holds: entry.holds.clone(),
+            ready: false,
+            there: entry.here,
+            needs: vec![],
+            reading: entry.reading.clone(),
+        };
+        assert!(send_words("ps5", &send).holds.contains(&said));
+        entry.reading.clear();
+        send.reading.clear();
+        assert!(!take_words("ps5", &entry).holds.contains("Left open"));
+        assert!(!send_words("ps5", &send).holds.contains("Left open"));
+    }
 
     #[test]
     fn the_unsaved_words_count_and_list() {

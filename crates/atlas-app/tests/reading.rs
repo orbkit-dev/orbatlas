@@ -273,7 +273,7 @@ fn save_and_take_verify_hand_edited_sources_and_leave_refused_changes_unwritten(
                 assert!(session.any_dirty());
             }
             let mut session = f.workbench().session.with_images(f.root.clone(), None);
-            let offer = atlas_app::take::offer(
+            let mut offer = atlas_app::take::offer(
                 &nid(function),
                 "ps5",
                 doc.as_object().unwrap(),
@@ -282,6 +282,13 @@ fn save_and_take_verify_hand_edited_sources_and_leave_refused_changes_unwritten(
                 &[],
             )
             .unwrap();
+            assert!(offer.entry["sources"].as_array().unwrap().is_empty());
+            assert!(!offer.there.reading.is_empty());
+            // Control: bypass cross-platform sanitization deliberately. The ordinary gate
+            // must still refuse an invalid retained source, and accept its local repair.
+            offer
+                .entry
+                .insert("sources".into(), doc["functions"][0]["sources"].clone());
             let before = session.names().clone();
             let taken = session.take_entry(&nid(function), &offer);
             assert_eq!(taken.is_ok(), accepted, "{taken:?}");
@@ -484,7 +491,7 @@ fn take_checks_accompanying_structure_evidence_by_name_and_rolls_back() {
             session.set_note(&function_nid, "Keep this edit.").unwrap();
             let before = session.render();
             let revision = session.revision();
-            let offer = atlas_app::take::offer(
+            let mut offer = atlas_app::take::offer(
                 &function_nid,
                 "ps5",
                 doc.as_object().unwrap(),
@@ -494,6 +501,23 @@ fn take_checks_accompanying_structure_evidence_by_name_and_rolls_back() {
             )
             .unwrap();
             assert_eq!(offer.structures.len(), 1);
+            assert!(offer.structures[0]["sources"]
+                .as_array()
+                .unwrap()
+                .is_empty());
+            assert!(offer.structures[0]["fields"][0]["sources"]
+                .as_array()
+                .unwrap()
+                .is_empty());
+            assert!(!offer.there.reading.is_empty());
+            // Control: deliberately keep the original citations to exercise the gate's
+            // check and rollback for both a structure's name and its field evidence.
+            offer
+                .entry
+                .insert("sources".into(), doc["functions"][0]["sources"].clone());
+            offer.structures[0].insert("sources".into(), doc["structures"][0]["sources"].clone());
+            offer.structures[0]["fields"][0]["sources"] =
+                doc["structures"][0]["fields"][0]["sources"].clone();
             let taken = session.take_entry(&function_nid, &offer);
             assert_eq!(taken.is_ok(), accepted, "{taken:?}");
             if accepted {

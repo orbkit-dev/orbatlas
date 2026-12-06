@@ -206,3 +206,33 @@ pub fn reading_reason(item: &ReadingItem) -> Option<String> {
         item.left_open.as_ref().map(|reason| left_open(reason))
     }
 }
+
+/// A copied choice whose evidence needs a reading in the destination image.
+pub fn taken_part(holder: &str, part: &str) -> String {
+    let part = match part {
+        "returns" => "return type",
+        "returns_doc" => "return description",
+        "doc" => "description",
+        "freebsd_page" => "manual page match",
+        "arity" => "argument count",
+        "structure" => "structure name",
+        "function" => "name",
+        other => other,
+    };
+    format!("{holder} · {part}")
+}
+
+/// Shared by the platform offer and the result of taking it.
+pub fn take_reading(items: &[ReadingItem]) -> String {
+    if items.is_empty() {
+        return String::new();
+    }
+    format!(
+        "Left open: {}. Needs a reading in this platform's image.",
+        items
+            .iter()
+            .map(|i| i.label.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}

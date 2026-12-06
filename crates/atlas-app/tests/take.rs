@@ -25,7 +25,10 @@ fn project(tag: &str) -> PathBuf {
     let modules = tiny::Modules {
         copy: None,
         shells: Vec::new(),
-        ps5: None,
+        ps5: Some(sce(support::sce_module::build_ps5(
+            &out.join("ps5"),
+            &flags,
+        ))),
         tiny: sce(support::sce_module::build_exporting(&out, &flags, &also)),
         caller: sce(support::sce_module::build_caller(&out)),
         unmeasured: sce(support::sce_module::build_exporting_as(
@@ -49,6 +52,7 @@ fn project(tag: &str) -> PathBuf {
 fn a_step_s_best_proposal_is_taken_in_one_edit() {
     a_proposal_is_taken_from_its_step_in_one_edit_and_one_undo();
     an_unnamed_parameter_s_first_suggestion_is_taken_from_its_step();
+    a_cross_platform_take_opens_each_part_until_read_here();
 }
 
 fn f(name: &str) -> FunctionId {
@@ -346,4 +350,198 @@ fn an_unnamed_parameter_s_first_suggestion_is_taken_from_its_step() {
     let s = steps(&app, &paged);
     assert!(s.steps.iter().any(|x| x.take.as_ref() == Some(&p)));
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// ATL-107.13, both directions over tiny: foreign evidence is never copied, the offer's
+/// open rows are the reading's rows, and the whole take has one revision and one Undo.
+/// Controls: keeping the foreign address is refused; restoring one source settles only
+/// that row, even though changing a taken part drops `from`; Undo removes the entire take.
+fn a_cross_platform_take_opens_each_part_until_read_here() {
+    use atlas_api::{ReadingNeed, Select, Selection};
+    use serde_json::json;
+    let dir = project("foreign-evidence");
+    let function = f(tiny::TAKE_FROM_PS5);
+    for (from, to) in [("ps5", "ps4"), ("ps4", "ps5")] {
+        let both = tiny::both(&dir).unwrap();
+        let names = |platform: &str| {
+            both.join(tiny::REPO).join(if platform == "ps4" {
+                format!("names/{}.yaml", tiny::TINY)
+            } else {
+                format!("names/{platform}/{}.yaml", tiny::TINY)
+            })
+        };
+        // A syntactically valid address outside either tiny image: if retained, the
+        // ordinary gate refuses it. No console image or address enters this fixture.
+        let mut foreign =
+            json!({"kind": "reading", "image": "libSceTiny.sprx", "at": "0xffffffffffffffff"});
+        if from == "ps4" {
+            foreign["kind"] = json!("model-reading");
+            foreign["model"] = json!("example/synthetic-model");
+            foreign["insn"] = json!("ret");
+        }
+        let source = |parts: &[&str]| {
+            let mut s = foreign.clone();
+            s["for"] = json!(parts);
+            s
+        };
+        let doc = json!({"schema": atlas_choices::names::SCHEMA, "library": tiny::TINY,
+            "functions": [{"function": tiny::TAKE_FROM_PS5, "ready": true, "returns": "int32_t",
+                "doc": "A synthetic description.", "returns_doc": "A synthetic result.",
+                "params": [{"name": "value", "type": "int32_t", "doc": "The synthetic value.",
+                    "sources": [source(&["name", "type", "doc"])]}],
+                "arity": {"value": 1, "sources": [source(&["arity"])]},
+                "sources": [source(&["returns", "doc", "returns_doc"])]}]});
+        std::fs::write(
+            names(from),
+            atlas_choices::names::write(doc.as_object().unwrap(), ""),
+        )
+        .unwrap();
+        let empty = json!({"schema": atlas_choices::names::SCHEMA, "library": tiny::TINY, "functions": [{"function": tiny::TAKE_FROM_PS5}]});
+        std::fs::write(
+            names(to),
+            atlas_choices::names::write(empty.as_object().unwrap(), ""),
+        )
+        .unwrap();
+        let mut app = tiny::open_both(&both, &support::settings()).unwrap();
+        if to != "ps4" {
+            app.select(Select {
+                against: app.revision(),
+                selection: Selection {
+                    platform: to.into(),
+                },
+            })
+            .unwrap();
+        }
+        let offered = app.other_sides(app.revision(), &function).unwrap()[0]
+            .entry
+            .clone()
+            .unwrap();
+        assert_eq!(offered.reading.len(), 7, "{offered:?}");
+        assert!(offered.holds.returns && offered.holds.arity && offered.holds.documentation);
+        assert_eq!(offered.holds.params, 1);
+        // Control: an ordinary edit retaining this source cannot pass the image gate.
+        let keep = run(
+            &mut app,
+            Edit::Returns {
+                function: function.clone(),
+                ty: "int32_t".into(),
+                source: serde_json::from_value(foreign).unwrap(),
+                also: vec![],
+            },
+        );
+        assert!(
+            matches!(&keep, Err(Refusal::Refused { field: Some(field), why }) if field == "source" && why.contains("outside every mapped segment")),
+            "foreign address passed the ordinary gate: {keep:?}"
+        );
+        let revision = app.revision();
+        let history = app.history(revision).unwrap().undo.len();
+        let message = run(
+            &mut app,
+            Edit::Take {
+                function: function.clone(),
+                from: from.into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(app.revision().0, revision.0 + 1);
+        assert_eq!(app.history(app.revision()).unwrap().undo.len(), history + 1);
+        assert!(
+            message.contains(&atlas_api::words::take_reading(&offered.reading)),
+            "{message}"
+        );
+        let reading = app.reading(app.revision(), &function).unwrap();
+        let taken = reading
+            .items
+            .iter()
+            .filter(|i| i.key.starts_with("taken:"))
+            .cloned()
+            .collect::<Vec<_>>();
+        let mut expected = offered.reading.clone();
+        expected.sort_by(|a, b| a.key.cmp(&b.key));
+        assert_eq!(taken, expected);
+        assert!(taken.iter().all(|i| !i.settled()
+            && i.needs == [ReadingNeed::ImageReading]
+            && atlas_api::words::reading_needs(i)
+                .unwrap()
+                .contains("this platform's image")));
+        assert!(!reading.complete() && !reading.may_submit());
+        // A single Undo removes values and open rows together; Redo restores both.
+        run(&mut app, Edit::Undo).unwrap();
+        assert!(app
+            .reading(app.revision(), &function)
+            .unwrap()
+            .items
+            .iter()
+            .all(|i| !i.key.starts_with("taken:")));
+        run(&mut app, Edit::Redo).unwrap();
+        let here = support::reading(&app, &function);
+        run(
+            &mut app,
+            Edit::Returns {
+                function: function.clone(),
+                ty: "int32_t".into(),
+                source: here,
+                also: vec![],
+            },
+        )
+        .unwrap();
+        let remaining = app.reading(app.revision(), &function).unwrap();
+        assert!(remaining
+            .items
+            .iter()
+            .all(|i| i.key != "taken:function:returns"));
+        assert_eq!(
+            remaining
+                .items
+                .iter()
+                .filter(|i| i.key.starts_with("taken:"))
+                .count(),
+            6
+        );
+        // The "take it there" path shares the plan and remains one edit even though
+        // it cannot copy readiness while evidence still needs reading there.
+        drop(app);
+        let mut app = tiny::open_both(&both, &support::settings()).unwrap();
+        if from != "ps4" {
+            app.select(Select {
+                against: app.revision(),
+                selection: Selection {
+                    platform: from.into(),
+                },
+            })
+            .unwrap();
+        }
+        let sent = app.other_sides(app.revision(), &function).unwrap()[0]
+            .send
+            .clone()
+            .expect("send offered");
+        assert_eq!(sent.reading, offered.reading);
+        assert!(!sent.ready, "a send with open evidence copied ready");
+        let revision = app.revision();
+        let history = app.history(revision).unwrap().undo.len();
+        let message = run(
+            &mut app,
+            Edit::TakeThere {
+                function: function.clone(),
+                to: to.into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(app.revision().0, revision.0 + 1);
+        assert_eq!(app.history(app.revision()).unwrap().undo.len(), history + 1);
+        assert!(message.contains(&atlas_api::words::take_reading(&sent.reading)));
+        assert!(app.other_sides(app.revision(), &function).unwrap()[0]
+            .send
+            .is_none());
+        run(&mut app, Edit::Undo).unwrap();
+        assert_eq!(
+            app.other_sides(app.revision(), &function).unwrap()[0]
+                .send
+                .as_ref()
+                .unwrap()
+                .reading,
+            sent.reading
+        );
+    }
+    std::fs::remove_dir_all(dir).ok();
 }

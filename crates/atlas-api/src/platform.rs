@@ -90,11 +90,14 @@ pub struct EntrySend {
     /// What the take there waits on ([`EntryThere::needs`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needs: Vec<Needed>,
+    /// Taken parts whose evidence must be read again in this platform's image.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reading: Vec<crate::ReadingItem>,
 }
 
 /// ATL-66.7 (decision-20, an entry taken across platforms in one step): what the other
 /// platform's entry of a function holds, which [`crate::Edit::Take`] writes as this platform's
-/// entry, recorded as taken from there, its sources kept. Offered where the NID is measured on
+/// entry, recorded as taken from there, its portable sources kept. Offered where the NID is measured on
 /// both and the other platform's entry holds more than its name.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct EntryThere {
@@ -109,6 +112,9 @@ pub struct EntryThere {
     /// platform does not declare yet. The take is refused until each is taken first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needs: Vec<Needed>,
+    /// Taken parts whose evidence must be read in this platform's image.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reading: Vec<crate::ReadingItem>,
 }
 
 /// ATL-73: a function a take depends on, which the platform taken to does not declare yet.

@@ -443,7 +443,16 @@ fn takes_mode(params: &[(&str, &str)], note: Option<&str>) -> String {
         "  sources:\n  - {\"for\": [\"returns\"], \"kind\": \"reading\", \"image\": \
          \"libSceTiny.sprx\", \"at\": \"0x0\"}\n",
     );
-    text
+    portable_sources(text)
+}
+
+/// These legacy take tests check transferred values, source retention and readiness.
+/// Their evidence is portable; image evidence is covered by take.rs's tiny controls.
+fn portable_sources(text: String) -> String {
+    text.replace(
+        "\"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"",
+        "\"kind\": \"console-run\", \"run\": \"synthetic-take\"",
+    )
 }
 
 impl World {
@@ -562,7 +571,7 @@ fn an_entry_is_taken_from_the_other_platform_in_one_step_both_ways() {
     let ps5 = w.names_text("ps5");
     assert!(ps5.contains("from: \"ps4\""), "{ps5}");
     assert!(
-        ps5.contains("\"kind\": \"reading\""),
+        ps5.contains("\"kind\": \"console-run\""),
         "its sources are not kept: {ps5}"
     );
     assert!(
@@ -692,9 +701,9 @@ fn an_entry_whose_source_changed_since_it_was_taken_is_taken_again_both_ways() {
     }
 }
 
-/// `entry` with its arity chosen `n`, from a reading at 0x0 of libSceTiny.sprx.
+/// `entry` with its arity chosen `n`, backed by a portable synthetic console run.
 fn with_arity(entry: &str, n: u64) -> String {
-    entry.replacen(
+    portable_sources(entry.replacen(
         "- function: \"sceTinyTakesMode\"\n",
         &format!(
             "- function: \"sceTinyTakesMode\"\n  arity: {{\"value\": {n}, \"sources\": [{{\"for\": \
@@ -702,7 +711,7 @@ fn with_arity(entry: &str, n: u64) -> String {
              \"0x0\"}}]}}\n"
         ),
         1,
-    )
+    ))
 }
 
 fn arity_step(a: &App) -> atlas_api::Step {
@@ -822,7 +831,7 @@ fn settled(ready: bool) -> String {
     if ready {
         text.push_str("  ready: true\n");
     }
-    text
+    portable_sources(text)
 }
 
 fn send_there(a: &App) -> Option<atlas_api::EntrySend> {
@@ -936,8 +945,7 @@ fn an_entry_is_not_taken_there_where_a_fact_differs_or_there_is_one_of_its_own()
 
 /// sceTinyTakesBuffer's entry, which `settled_seeing` names in its see also.
 const BUFFER_ENTRY: &str = "- function: \"sceTinyTakesBuffer\"\n  returns: \"int32_t\"\n  \
-    sources:\n  - {\"for\": [\"returns\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \
-    \"at\": \"0x0\"}\n";
+    sources:\n  - {\"for\": [\"returns\"], \"kind\": \"console-run\", \"run\": \"synthetic-take\"}\n";
 
 /// [`settled`]'s entry, ready, whose see also names sceTinyTakesBuffer(3).
 fn settled_seeing() -> String {

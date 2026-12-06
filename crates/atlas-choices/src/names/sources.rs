@@ -208,7 +208,8 @@ pub fn access_starts(accesses: &[Access]) -> Vec<(u64, &Access)> {
 }
 
 /// The parts of `entry` a source must back, by what the entry is: every name and type in it.
-pub(super) fn parts_to_source(what: &str, entry: &Map<String, Value>) -> Vec<&'static str> {
+/// Parts of this entry that require evidence, shared with reading completeness.
+pub fn parts_to_source(what: &str, entry: &Map<String, Value>) -> Vec<&'static str> {
     let has = |k: &str| entry.contains_key(k);
     match what {
         // A measured function's name is backed by its hash (ps4-abi decision-8); an unmeasured one's is not.
@@ -803,25 +804,15 @@ pub(super) fn check_provenance(f: &mut Faults, names: &Map<String, Value>) {
         let at = format!("structures.{name}");
         check_entry_sources(f, &at, "structure", entry);
         // ps4-abi decision-22: every key after the first is bound by a source of its own.
-        let keys = keys_of(entry.get("measured"));
-        for key in keys.iter().skip(1) {
-            let backed = items(entry, "sources").iter().any(|s| {
-                s["key"] == **key
-                    && s["kind"] != "measurement"
-                    && s["for"]
-                        .as_array()
-                        .is_some_and(|p| p.iter().any(|p| p == "binding"))
-            });
-            if !backed {
-                f.add(
-                    format!("{at}.sources"),
-                    "missing-source",
-                    format!(
-                        "no source binds {key} to {name}: binding a second layout to a structure \
-                         is a choice, and needs a source (decision-22, decision-18)"
-                    ),
-                );
-            }
+        for key in unbacked_bindings(entry) {
+            f.add(
+                format!("{at}.sources"),
+                "missing-source",
+                format!(
+                    "no source binds {key} to {name}: binding a second layout to a structure \
+                     is a choice, and needs a source (decision-22, decision-18)"
+                ),
+            );
         }
         for (i, field) in items(entry, "fields").iter().enumerate() {
             if let Some(field) = field.as_object() {
@@ -934,4 +925,23 @@ pub fn corpus_sources(doc: &Map<String, Value>) -> Vec<CorpusCited> {
         }
     }
     out
+}
+
+/// Additional measured layouts that still need their own binding evidence.
+/// Shared by the checker and reading completeness.
+pub fn unbacked_bindings(entry: &Map<String, Value>) -> Vec<String> {
+    keys_of(entry.get("measured"))
+        .into_iter()
+        .skip(1)
+        .filter(|key| {
+            !items(entry, "sources").iter().any(|s| {
+                s["key"] == **key
+                    && s["kind"] != "measurement"
+                    && s["for"]
+                        .as_array()
+                        .is_some_and(|p| p.iter().any(|p| p == "binding"))
+            })
+        })
+        .map(str::to_string)
+        .collect()
 }

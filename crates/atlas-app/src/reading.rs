@@ -12,6 +12,18 @@ use serde_json::Value;
 
 use crate::corpus_source::Verdict;
 
+/// The image binding used by the evidence gate. A FreeBSD `at` is a file/line,
+/// not an image address; the source schema is the single list of image-bearing kinds.
+/// Even an incomplete image source remains image-bound and cannot cross platforms.
+pub(crate) fn source_image(source: &Value) -> Option<&str> {
+    let kind = source["kind"].as_str()?;
+    atlas_choices::names::SOURCE_KINDS
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .filter(|(_, fields)| fields.contains(&"image"))
+        .map(|_| source["image"].as_str().unwrap_or(""))
+}
+
 /// No function for a set or global; an error when a described function cannot be located.
 pub(crate) type Subject = Result<Option<u64>, String>;
 
