@@ -24,6 +24,9 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  # Cache products, not incremental compiler state (which can dwarf the products).
+  CARGO_INCREMENTAL: '0'
 jobs:
   linux-build:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
@@ -31,9 +34,17 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/test-setup
+      - id: setup
+        uses: ./.github/actions/test-setup
+      # Bootstrap failure evidence: obtain the actual SLA before deciding whether OS pins are safe.
+      - if: failure() && steps.setup.outcome == 'failure'
+        uses: actions/upload-artifact@v4
         with:
-          save-build-cache: 'true'
+          name: linux-ghidra-sla
+          path: ~/.cache/ps4-abi-ghidra/**/x86-64.sla
+          include-hidden-files: true
+          retention-days: 2
+          if-no-files-found: warn
       - run: cargo xtask ci archive target/ci-tests.tar.zst --workspace
       # No package filter here: this is the oracle, independent of the run selections below.
       - run: cargo xtask ci list target/ci-expected/nextest.json --archive-file target/ci-tests.tar.zst --profile ci --ignore-default-filter
@@ -51,6 +62,16 @@ jobs:
           path: target/ci-expected/*.json
           retention-days: 2
           if-no-files-found: error
+
+      - if: success() && steps.setup.outputs.build-cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/debug
+          key: ${{ steps.setup.outputs.build-cache-key }}
 
   linux-test:
     needs: linux-build
@@ -105,9 +126,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/test-setup
-        with:
-          save-build-cache: 'true'
+      - id: setup
+        uses: ./.github/actions/test-setup
       - run: cargo xtask ci run target/ci-ran/ui.json -p atlas-ui --profile ci
       - uses: actions/upload-artifact@v4
         with:
@@ -115,6 +135,16 @@ jobs:
           path: target/ci-ran/*.json
           retention-days: 2
           if-no-files-found: error
+
+      - if: success() && steps.setup.outputs.build-cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/debug
+          key: ${{ steps.setup.outputs.build-cache-key }}
 
   # org-infra's required check stays named `test`. always() is essential: a failed, skipped or
   # cancelled prerequisite must still reach the explicit per-result check, never a green skip.
@@ -126,12 +156,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: test-${{ runner.os }}-${{ runner.arch }}
-          key: ${{ github.sha }}
-          cache-workspace-crates: true
-          save-if: 'false'
+      - uses: ./.github/actions/build-cache
       - name: Every prerequisite must have succeeded, including every matrix partition
         env:
           ATLAS_CI_NEEDS: ${{ toJSON(needs) }}
