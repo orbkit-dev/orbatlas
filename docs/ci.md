@@ -99,7 +99,10 @@ The xtask unit tests pair the checks with planted failures:
 | Nextest result receipts | `ci::tests::nextest_receipts_require_terminal_results_and_stable_binary_ids` and `real_nextest_receipts_follow_execution_including_ignored_controls`: library, proc-macro, integration and binary identities; start without completing, skip a runnable test, execute an ignored test, corrupt counts or truncate results. Real pinned-nextest executions prove the inclusion/omission controls. |
 | Every prerequisite succeeded | `ci::tests::required_jobs_refuse_failure_skipped_cancelled_and_absent_results`: replace each success with failure, skipped or cancelled, or remove its result. |
 | Three lanes cover every test and doctest | `ci::tests::three_lanes_cover_real_runner_results_and_docs_exactly_once`: real nextest/rustdoc fixtures for every allocated package. The Linux-only archive is listed and executed via reused extracted metadata, matching the Linux oracle; absent metadata fails. Omit or duplicate each lane: comparison fails. |
-| Deterministic mtimes and correct cache reuse | `ci::tests::source_mtimes_reuse_cached_crates_and_invalidate_changed_sources` runs `xtask/restore-mtimes-test.py`: real Git/Cargo workspace, same-commit reuse, old-dated child changing one crate plus its dependent, untouched independent crate stays fresh. Control: fresh checkout mtime forces a rebuild without restoration; removing cache provenance invalidates all; dirty and shallow checkouts are refused. |
+| Same-commit cache reuse | `ci::mtimes::tests::same_commit_reuses_every_unit_and_touch_rebuilds_consumers`: real Git/Cargo workspace with fresh checkout times; all units stay fresh after restoration. Control: touch one source without restoration; its crate and dependent rebuild, independent units stay fresh. |
+| Cross-package embedded inputs | `ci::mtimes::tests::embedded_cross_package_input_rebuilds_its_test_but_unrelated_file_does_not`: an old-dated child changes an input embedded by another package's integration test, without a Cargo dependency; only that test rebuilds. Control: change an unrelated file in the input's package; every unit stays fresh. |
+| Directory-watching build scripts | `ci::mtimes::tests::directory_watcher_stays_warm_but_added_deleted_and_renamed_paths_rerun_it`: fresh checkout directories, including an empty directory, do not rerun the script on a same-commit hit. Controls: touch a watched directory, or add, rename, delete a watched file or replace a directory with a file in an old-dated child; each reruns the script. |
+| Cold cache provenance | `ci::mtimes::tests::unknown_missing_unrelated_or_wrong_key_provenance_leaves_mtimes_alone`: missing/malformed provenance, unknown commits, non-commit objects, commits outside HEAD history and mismatched keys leave file/directory mtimes and provenance unchanged. Control: the same checkout with trusted provenance gets normalized; dirty tracked sources refuse both restoration and recording. |
 | Runtime-only dependencies and missing cached inputs | `ci::tests::archive_runners_install_only_runtime_dependencies` contrasts builder/development packages with runtime packages. `bootstrap::tests::control_under_an_empty_home_every_input_is_missing` verifies the same no-Ghidra input selection under an empty synthetic home: every required input fails and nothing is created. |
 | Clone retry | `ci::tests::clone_retries_transient_failures_but_exhaustion_is_red`: succeed on attempt three; persistent failures still return an error. |
 
@@ -121,19 +124,28 @@ upstream job exercises the cancelled-result path.
 ## Source times and build caches
 
 Every job restoring `target/debug` uses `build-cache`. Its first post-restore step runs
-`python3 xtask/restore-mtimes.py`, **before any Cargo invocation**, including the xtask launcher.
-This stdlib-only entry point lives in xtask because using cargo xtask to restore times would
-first rebuild the launcher with fresh checkout times. Checkouts fetch complete history.
-Each clean tracked file receives its last-changing commit's committer timestamp (`git log -1
---format=%ct -- <file>`); dirty and shallow checkouts fail instead of manufacturing old times.
-All Git subprocesses clear inherited GIT_* variables.
+`rustc --edition=2024 -D warnings xtask/restore-mtimes.rs` to compile a small entry point outside
+the cache, then invokes it with `restore` and the actual restored cache key. This happens
+**before any Cargo invocation**, including the xtask launcher and its domain dependencies.
+The entry point shares `xtask/src/ci/mtimes.rs` with `cargo xtask ci restore-mtimes <cache-key>`;
+there is no Python in the tool chain. Both entry points reuse atlas-shared's Git environment
+isolation. Checkouts fetch complete history.
 
-The source-state file in `target/debug` records the cached commit and package directories.
-On a child commit, fingerprints for packages owning changed files are invalidated; Cargo then
-rebuilds their dependents normally. Changes outside packages conservatively invalidate all.
-This is necessary even with deterministic source times: a child commit can predate the parent's
-CI build, so mtime comparisons alone could otherwise reuse changed code. Caches without source
-provenance also invalidate fingerprints. Unchanged crates retain their cached fingerprints.
+Immediately before each successful builder saves, `cargo xtask ci cache-state <cache-key>`
+records HEAD and that exact primary key in `target/debug/ci-source-state`. Restore never
+rewrites this provenance. A missing/unknown commit, a commit outside HEAD's history, malformed
+provenance or a key differing from the actual restored key means a cold restore: leave checkout
+mtimes alone. Dirty tracked sources refuse normalization or provenance recording.
+
+On a trusted restore, every tracked file and checkout source directory (including empty
+directories and the root) receives the fixed timestamp 2000-01-01 UTC, older than all cached
+build outputs. Git metadata and ignored build/input directories retain their times. Then
+`git diff --name-only --no-renames -z <cached-commit> HEAD` identifies changed paths, including
+both names of renames and deleted paths. Existing changed paths and all their existing parent
+directories receive the current time. Cargo's own dep-info and build-script watches identify
+the consumers across packages; no fingerprints are removed and no package consumers guessed.
+This remains correct when a child commit predates the cached build. Unchanged directory
+watches stay fresh too.
 
 Build primary keys contain OS, architecture, toolchain/dependency inputs and github.sha, with a
 restore prefix omitting the SHA. Only successful `linux-build` and `macos-ghidra` jobs save,
@@ -141,6 +153,8 @@ on exact-key misses: at most one Linux and one macOS entry per commit. UI and do
 restore only. macos-ghidra also lists/builds UI tests before saving a new cache, without executing
 or rendering them; this keeps UI products available without two competing macOS cache writers.
 The full inventory and GPU receipt still come from independent execution jobs.
+The build key version advances to v4 so potentially stale v3 products are never reused; the
+first run needs a cold build before subsequent runs can demonstrate warm reuse.
 
 `CARGO_INCREMENTAL=0` excludes incremental state. Build paths contain target/debug and Cargo's
 registry/index/git cache, not nextest archives, receipts or generated reference outputs.
@@ -161,9 +175,9 @@ silently rebuilding. Archives disable redundant artifact compression and expire 
 Run this commit twice, then a child commit touching only one leaf crate (for example atlas-ui),
 with toolchain/dependency inputs unchanged. In the logs look for:
 
-1. Second run: exact build-cache key hit, source-mtime log with `invalidated: none`, no workspace
+1. Second run: exact build-cache key hit, source-mtime log with `0 changed paths`, no workspace
    `Compiling ...` lines in the archive/UI/Ghidra build steps, and no new cache save.
-2. Child run: primary-key miss and parent-prefix restore, `invalidated: atlas-ui`, `Compiling
+2. Child run: primary-key miss and parent-prefix restore, changed-path count matching Git, `Compiling
    atlas-ui` only where that package is built (plus actual reverse dependencies if applicable),
    unrelated packages remain fresh, then a save under the child's SHA. The macOS writer lists UI
    too, so both jobs' logs must be inspected. A different crate also rebuilds its dependents.
@@ -186,7 +200,7 @@ not timings of this change.
 
 | Cost above two minutes | Change and remaining cost |
 | --- | --- |
-| 21.5 min warm Linux archive rebuild | Restore committed source mtimes, invalidate changed packages only; unchanged builds should be fresh. Compression/listing still cost time. |
+| 21.5 min warm Linux archive rebuild | Normalize file/directory mtimes against the cached commit; Cargo rebuilds consumers of changed paths only. Compression/listing still cost time. |
 | 9 min setup on each Linux partition | Download prebuilt launcher; require already-built input cache; install runtime libraries only. |
 | 4 min full archive download per partition | Transfer only Linux test binaries; keep the independent full inventory. Actual smaller transfer time needs measurement. |
 | Repeated LLVM unpack within setup (not separately timed in supplied log) | Cache unpacked LLVM, omitting the downloaded xz archive; UI needs neither. No separate cost is invented. |

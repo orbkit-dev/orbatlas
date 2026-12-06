@@ -8,6 +8,9 @@ use std::process::{Command, Stdio};
 use serde::{Deserialize, Serialize};
 
 use crate::tools;
+use atlas_testkit::git;
+
+mod mtimes;
 
 // Whole crates move together, including tests which locate Settings before using a backend.
 // atlas-image's ghidra_image tests run decomp; xtask verifies/recompiles the pinned SLA.
@@ -92,6 +95,8 @@ struct TestId {
 
 pub fn run(args: &[String]) -> Result<(), String> {
     match args.split_first().map(|(s, a)| (s.as_str(), a)) {
+        Some(("restore-mtimes", [key])) => mtimes::restore(&tools::root(), key),
+        Some(("cache-state", [key])) => mtimes::record(&tools::root(), key),
         Some((verb @ ("run-linux" | "run-ui" | "run-ghidra" | "docs-linux" | "docs-ghidra"), [path, args @ ..])) => {
             let docs = verb.starts_with("docs");
             let lane = if verb.ends_with("linux") { Lane::Linux }
@@ -163,7 +168,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         Some(("reference", [])) => reference(),
         Some(("linux-deps", [])) => linux_deps(false),
         Some(("linux-runtime-deps", [])) => linux_deps(true),
-        _ => Err("usage: ci archive <file> [cargo selection] | list <file> [nextest selection] | run[-linux|-ui|-ghidra] <receipt> [nextest selection] | doc-list <file> [cargo selection] | docs[-linux|-ghidra] <receipt> [cargo selection] | compare <expected-dir> <receipt-dir> | results <job>... | reference | linux[-runtime]-deps | bootstrap | runtime-inputs | runner <tar>".into()),
+        _ => Err("usage: ci archive <file> [cargo selection] | list <file> [nextest selection] | run[-linux|-ui|-ghidra] <receipt> [nextest selection] | doc-list <file> [cargo selection] | docs[-linux|-ghidra] <receipt> [cargo selection] | compare <expected-dir> <receipt-dir> | results <job>... | reference | linux[-runtime]-deps | bootstrap | runtime-inputs | runner <tar> | restore-mtimes <restored-cache-key> | cache-state <primary-cache-key>".into()),
     }
 }
 
@@ -734,13 +739,6 @@ fn linux_packages(runtime: bool) -> &'static [&'static str] {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn source_mtimes_reuse_cached_crates_and_invalidate_changed_sources() {
-        let mut cmd = Command::new("python3");
-        atlas_testkit::git::without_git_env(&mut cmd, std::env::vars_os());
-        status(cmd.arg(tools::root().join("xtask/restore-mtimes-test.py"))).unwrap();
-    }
 
     #[test]
     fn archive_runners_install_only_runtime_dependencies() {
