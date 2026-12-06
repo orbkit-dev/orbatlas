@@ -493,9 +493,23 @@ impl FunctionsView {
         }
         match action {
             Some(QueueAction::Open(key)) => {
-                if let Some((of, function)) = key.split_once('/') {
-                    let f = FunctionId::base(of, function);
-                    if of == library {
+                let listed = list
+                    .as_ref()
+                    .ok()
+                    .into_iter()
+                    .flat_map(|list| &list.groups)
+                    .flat_map(|g| &g.rows)
+                    .map(|r| &r.function);
+                let close = match &state {
+                    Some(QueueState::NoMatch { functions, .. }) => functions.as_slice(),
+                    _ => &[],
+                };
+                if let Some(f) = listed
+                    .chain(close)
+                    .find(|f| crate::function_key::of(f, "/") == key)
+                    .cloned()
+                {
+                    if f.library == library {
                         sel.function = Some(f);
                         sel.token = None;
                         sel.step = None;
@@ -593,7 +607,12 @@ pub enum QueueState {
     /// Nothing is the person's move, though functions are left for later.
     NothingWaiting { later: usize },
     /// A search that finds nothing, with the names close to it.
-    NoMatch { close: QueueGroup, words: String },
+    NoMatch {
+        close: QueueGroup,
+        words: String,
+        /// Identities from the unfiltered list that supplied the close matches.
+        functions: Vec<FunctionId>,
+    },
 }
 
 /// What a state card asked.
@@ -627,15 +646,30 @@ impl FunctionsView {
                 ..self.query(library)
             };
             let rev = atlas.revision();
-            let close = match atlas.function_list(rev, &all) {
-                Ok(l) => close_matches(&l, search),
-                Err(_) => Vec::new(),
+            let (close, functions) = match atlas.function_list(rev, &all) {
+                Ok(l) => {
+                    let close = close_matches(&l, search);
+                    let functions = l
+                        .groups
+                        .into_iter()
+                        .flat_map(|g| g.rows)
+                        .filter(|r| {
+                            close
+                                .iter()
+                                .any(|c| c.key == crate::function_key::of(&r.function, "/"))
+                        })
+                        .map(|r| r.function)
+                        .collect();
+                    (close, functions)
+                }
+                Err(_) => (Vec::new(), Vec::new()),
             };
             let within = match &self.set {
                 Some(s) => format!("set {s}"),
                 None => library.to_string(),
             };
             return Some(QueueState::NoMatch {
+                functions,
                 words: format!("No function in {within} matches \"{search}\"."),
                 close: QueueGroup {
                     key: "close".into(),

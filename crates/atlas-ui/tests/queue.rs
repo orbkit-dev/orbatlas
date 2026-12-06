@@ -37,6 +37,100 @@ fn tiny() -> Recording {
     Fake::tiny().recording().clone()
 }
 
+/// A widget key is opaque: opening a row keeps its image through to the code resolver.
+/// Control: dropping only the image from the same row opens the recorded base function.
+#[test]
+fn clicking_an_alternate_image_row_reaches_the_resolver_with_its_image() {
+    let base = support::function();
+    let cases = [Some("alternate.sprx"), Some("other/alternate.sprx"), None]
+        .into_iter()
+        .flat_map(|image| [false, true].map(|close| (image, close)));
+    for (image, close) in cases {
+        let mut function = base.clone();
+        function.image = image.map(str::to_string);
+        let mut recording = tiny();
+        for (_, answer) in &mut recording.function_views.lists {
+            if let Ok(list) = answer {
+                for group in &mut list.groups {
+                    group.rows.retain(|r| r.function == base);
+                    group.group = "exhausted".into();
+                    for row in &mut group.rows {
+                        row.function = function.clone();
+                    }
+                }
+                list.groups.retain(|g| !g.rows.is_empty());
+            }
+        }
+        let query = ListQuery::of("libSceTiny");
+        let all = recording
+            .function_views
+            .lists
+            .iter()
+            .find(|(q, _)| *q == query)
+            .expect("the default list")
+            .1
+            .as_ref()
+            .unwrap()
+            .clone();
+        let row = all
+            .groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .find(|r| r.function == function)
+            .expect("the planted row");
+        let label = atlas_ui::words::entry(&row.name, &row.function, row.named);
+        let search = if close { "PassesSeconx" } else { "" };
+        if close {
+            // Close matches come from the unfiltered answer, not the empty search result.
+            let mut empty = all;
+            empty.groups.clear();
+            recording.function_views.lists.push((
+                ListQuery {
+                    search: search.into(),
+                    ..query
+                },
+                Ok(empty),
+            ));
+        }
+        let mut app = AtlasUi::new(Box::new(Fake::new(recording)));
+        app.sel.function = Some(takes_path());
+        app.functions.search = search.into();
+        app.show_tab(Tab::Functions);
+        // Navigation uses egui's pointer events and accessibility tree, with no pixels to render.
+        let mut h = Harness::builder()
+            .with_size(support::SIZE)
+            .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+        h.run_steps(3);
+        assert_eq!(has(&h, atlas_ui::words::CLOSE_MATCHES), close);
+        h.get_by_role_and_label(Role::Button, &label).click();
+        h.run_steps(3);
+        assert_eq!(h.state().sel.function.as_ref(), Some(&function));
+        h.state_mut().show_tab(Tab::Code);
+        h.run_steps(3);
+        let app = h.state();
+        let resolved = app.atlas.function_c(
+            app.atlas.revision(),
+            app.sel.function.as_ref().expect("the clicked function"),
+        );
+        if image.is_some() {
+            assert_eq!(
+                resolved.unwrap_err(),
+                function.require_base_image().unwrap_err()
+            );
+            assert!(h
+                .query_all_by_label_contains("alternate image not yet supported")
+                .next()
+                .is_some());
+        } else {
+            assert_eq!(resolved.expect("base row opens").function, base);
+            assert!(h
+                .query_all_by_label_contains("alternate image not yet supported")
+                .next()
+                .is_none());
+        }
+    }
+}
+
 fn top(h: &H, label: &str) -> f32 {
     h.get_by_role_and_label(Role::Button, label).rect().top()
 }

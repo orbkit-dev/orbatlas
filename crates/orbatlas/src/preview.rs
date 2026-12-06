@@ -5,6 +5,7 @@
 //! page polls `/.preview/revision` and reloads itself when the project's revision moves.
 //! docs/preview.md.
 
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
@@ -17,7 +18,7 @@ use atlas_ui::cache::Asker;
 pub const BIND: &str = "127.0.0.1:0";
 /// Where a page asks the project's revision.
 pub const REVISION: &str = "/.preview/revision";
-/// Where the window sends the browser for a function's page: `/.preview/go/<library>/<nid>`.
+/// Where the window sends the browser for a function's page, with an opaque route key.
 pub const GO: &str = "/.preview/go/";
 /// How much of a request is read: a request line and its headers, never a body.
 const MOST: usize = 16 * 1024;
@@ -29,11 +30,21 @@ pub trait Pages: Send + Sync {
     fn page(&self, path: &str) -> (Revision, Result<PreviewFile, Refusal>);
     /// Where the site has `function`'s page.
     fn url(&self, function: &FunctionId) -> Result<String, Refusal>;
+    /// The identity retained by the window for an opaque navigation route.
+    fn function_at(&self, _path: &str) -> Option<FunctionId> {
+        None
+    }
 }
 
 /// The project as the window's worker answers it, replaced when the window opens another.
 #[derive(Clone, Default)]
-pub struct Project(Arc<Mutex<Option<Asker>>>);
+pub struct Project(Arc<Mutex<ProjectState>>);
+
+#[derive(Default)]
+struct ProjectState {
+    asker: Option<Asker>,
+    functions: BTreeMap<String, FunctionId>,
+}
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -41,11 +52,21 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 impl Project {
     pub fn set(&self, asker: Asker) {
-        *lock(&self.0) = Some(asker);
+        lock(&self.0).asker = Some(asker);
+    }
+
+    fn go(&self, function: &FunctionId) -> String {
+        let mut state = lock(&self.0);
+        if let Some((path, _)) = state.functions.iter().find(|(_, f)| *f == function) {
+            return path.clone();
+        }
+        let path = format!("{GO}{}", state.functions.len());
+        state.functions.insert(path.clone(), function.clone());
+        path
     }
 
     fn asker(&self) -> Result<Asker, Refusal> {
-        lock(&self.0).clone().ok_or_else(|| Refusal::Refused {
+        lock(&self.0).asker.clone().ok_or_else(|| Refusal::Refused {
             field: None,
             why: "no project is open".into(),
         })
@@ -53,6 +74,10 @@ impl Project {
 }
 
 impl Pages for Project {
+    fn function_at(&self, path: &str) -> Option<FunctionId> {
+        lock(&self.0).functions.get(path).cloned()
+    }
+
     fn revision(&self) -> Revision {
         self.asker().map_or(Revision(0), |a| a.revision())
     }
@@ -273,11 +298,10 @@ pub fn answer(request: &str, port: u16, pages: &dyn Pages) -> Response {
     if path == REVISION {
         return Response::text(200, &pages.revision().0.to_string());
     }
-    if let Some(rest) = path.strip_prefix(GO) {
-        let Some((library, function)) = rest.split_once('/') else {
-            return Response::text(400, "go to /.preview/go/<library>/<nid>");
+    if path.starts_with(GO) {
+        let Some(f) = pages.function_at(&path) else {
+            return Response::text(404, "no such function route");
         };
-        let f = FunctionId::base(library, function);
         return match pages.url(&f) {
             Ok(url) => redirect(&format!(
                 "/{}",
@@ -382,12 +406,7 @@ impl Browser {
         }
         let base = self.server.as_ref().map(Server::base).unwrap_or_default();
         let url = match f {
-            Some(f) => format!(
-                "{base}{}{}/{}",
-                &GO[1..],
-                encoded(&f.library),
-                encoded(&f.function)
-            ),
+            Some(f) => format!("{base}{}", &self.project.go(f)[1..]),
             None => format!("{base}index.html"),
         };
         open(&url)?;
@@ -418,7 +437,7 @@ mod tests {
 
     const PAGE: &str = "/libSceTiny/sceTinyTakesPath.html";
 
-    /// Refuse before lowering the identity to the legacy URL. Control: dropping only the
+    /// Refuse before registering a navigation route. Control: dropping only the
     /// image opens the browser and the server redirects that URL to the base function's page.
     #[test]
     fn browser_refuses_an_alternate_image_before_opening_a_url() {
@@ -449,10 +468,7 @@ mod tests {
                 Ok(())
             })
             .expect("base preview opens");
-        assert_eq!(
-            opened,
-            ["http://127.0.0.1:7999/.preview/go/libSceTiny/MJ0kZzetO8g"]
-        );
+        assert_eq!(opened, ["http://127.0.0.1:7999/.preview/go/0"]);
         let path = opened[0].strip_prefix("http://127.0.0.1:7999").unwrap();
         let response = answer(&get(path, "127.0.0.1:7999"), 7999, &project);
         assert_eq!(response.status, 302);
@@ -501,7 +517,9 @@ mod tests {
     #[test]
     fn go_leads_to_the_function_s_page() {
         let (_c, p) = project();
-        let go = format!("{GO}libSceTiny/MJ0kZzetO8g");
+        let function = FunctionId::base("libSceTiny", "MJ0kZzetO8g");
+        let go = p.go(&function);
+        assert_eq!(p.go(&function), go, "the route is reused");
         let r = answer(&get(&go, "127.0.0.1:1"), 1, &p);
         assert_eq!(r.status, 302);
         assert!(r
@@ -511,6 +529,24 @@ mod tests {
             answer(&get("/nothing.html", "127.0.0.1:1"), 1, &p).status,
             404
         );
+        // Control: an unregistered key cannot be decoded into a function identity.
+        let unregistered = format!("{GO}libSceTiny/MJ0kZzetO8g");
+        assert_eq!(
+            answer(&get(&unregistered, "127.0.0.1:1"), 1, &p).status,
+            404
+        );
+        // The server clones the registered identity, including an alternate image.
+        let alternate = FunctionId::in_image(
+            &function.library,
+            &function.function,
+            "other/alternate.sprx",
+        );
+        let go = p.go(&alternate);
+        assert_eq!(p.function_at(&go), Some(alternate.clone()));
+        let refused = answer(&get(&go, "127.0.0.1:1"), 1, &p);
+        assert!(String::from_utf8(refused.body)
+            .unwrap()
+            .contains("alternate image not yet supported"));
     }
 
     /// The site's files as given, by path, at revision 7.
