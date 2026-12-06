@@ -18,10 +18,14 @@ runs:
           ~/.cargo/registry/cache
           ~/.cargo/git/db
           target/debug
-        key: build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-${{ github.sha }}
+        key: build-v4-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-${{ github.sha }}
         restore-keys: |
-          build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-
+          build-v4-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-
     # This runs before the first cargo invocation, including the xtask launcher build.
-    - name: Restore committed source mtimes and invalidate changed package fingerprints
+    - name: Restore checkout mtimes before Cargo using the xtask Rust implementation
       shell: bash
-      run: python3 xtask/restore-mtimes.py
+      env:
+        CACHE_KEY: ${{ steps.restore.outputs.cache-matched-key }}
+      run: |
+        rustc --edition=2024 -D warnings xtask/restore-mtimes.rs -o "$RUNNER_TEMP/atlas-restore-mtimes"
+        "$RUNNER_TEMP/atlas-restore-mtimes" restore "$CACHE_KEY"

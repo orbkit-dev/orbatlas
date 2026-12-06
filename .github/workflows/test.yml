@@ -66,6 +66,10 @@ jobs:
           if-no-files-found: error
 
       - if: success() && steps.setup.outputs.build-cache-hit != 'true'
+        env:
+          CACHE_KEY: ${{ steps.setup.outputs.build-cache-key }}
+        run: cargo xtask ci cache-state "$CACHE_KEY"
+      - if: success() && steps.setup.outputs.build-cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -169,6 +173,10 @@ jobs:
       # here; UI execution stays exclusively in its parallel job. Usually these are already fresh.
       - if: steps.setup.outputs.build-cache-hit != 'true'
         run: cargo xtask ci list target/ci-ui-cache.json -p atlas-ui --profile ci
+      - if: success() && steps.setup.outputs.build-cache-hit != 'true'
+        env:
+          CACHE_KEY: ${{ steps.setup.outputs.build-cache-key }}
+        run: cargo xtask ci cache-state "$CACHE_KEY"
       - if: success() && steps.setup.outputs.build-cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
