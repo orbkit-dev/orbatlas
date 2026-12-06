@@ -103,7 +103,9 @@ dependency rule changes.
   one, `http://` and the same; anything else is 403. GET only (405); a path with `..` is 400.
 - `/<path>` is the site's file, asked of the project through atlas-ui's `Asker` (the window's
   worker), `orbis-headers.tar.gz` (ATL-18) among them: the headers generated now and the libc
-  report, archived as `atlas-cli site` archives them, as `application/gzip`; `/.preview/go/<library>/<nid>` redirects to a function's page; `/.preview/revision` is
+  report, archived as `atlas-cli site` archives them, as `application/gzip`;
+  `/.preview/go/<key>` redirects to the page of the function identity retained by the window
+  for that opaque key; `/.preview/revision` is
   the project's revision.
 - Every HTML page carries a script that polls `/.preview/revision` each second and reloads the page
   when it moves. A refusal is a page that says it, and reloads the same way.

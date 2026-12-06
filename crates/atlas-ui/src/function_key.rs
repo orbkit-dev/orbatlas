@@ -1,5 +1,6 @@
-//! String keys for UI state retain the complete function identity. Base keys keep their
-//! legacy spelling so the viewer's saved state remains usable.
+//! Opaque widget keys distinguish complete function identities. Navigation keeps the typed
+//! identity in the original row, never decodes these keys. Base keys keep their legacy spelling
+//! so the viewer's saved state remains usable.
 
 use atlas_api::FunctionId;
 
@@ -27,8 +28,6 @@ mod tests {
             );
             let keys = [of(&base, separator), of(&a, separator), of(&b, separator)];
             assert_eq!(std::collections::BTreeSet::from(keys).len(), 3);
-            assert_eq!(ron::from_str::<FunctionId>(&of(&a, separator)).unwrap(), a);
-            assert_eq!(ron::from_str::<FunctionId>(&of(&b, separator)).unwrap(), b);
             // Control: removing the image collapses the keys.
             assert_eq!(
                 of(&FunctionId::base(&a.library, &a.function), separator),
