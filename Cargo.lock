@@ -4542,9 +4542,11 @@ dependencies = [
  "atlas-app",
  "atlas-fake",
  "atlas-testkit",
+ "proc-macro2",
  "resvg",
  "serde",
  "serde_json",
+ "syn 2.0.119",
  "toml",
 ]
 

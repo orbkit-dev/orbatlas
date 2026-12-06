@@ -18,3 +18,8 @@ serde_json.workspace = true
 toml = "1"
 # ATL-50: `icon` renders assets/orbkit-logo.svg to the PNGs, no system tool; no text, so no fonts.
 resvg = { version = "0.48", default-features = false }
+
+[dev-dependencies]
+# Source checks follow Rust module declarations, including their attributes and source spans.
+syn = { version = "2", features = ["full", "visit"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
