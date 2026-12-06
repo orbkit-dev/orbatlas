@@ -227,10 +227,10 @@ fn low_confidence_escalates_before_submission_with_at_threshold_control() {
         confidence(&mut first, 0.9);
         // All other choices are stronger; even an open-item reason participates in the minimum.
         first["open_items"][0]["reason"]["confidence"] = json!(level);
-        first["description"]["value"] = json!("First rung answer marker.");
+        first["name"]["value"] = json!("first_rung_answer_marker");
         let mut next = first.clone();
         next["open_items"][0]["reason"]["confidence"] = json!(0.9);
-        next["description"]["value"] = json!("Next rung answer marker.");
+        next["name"]["value"] = json!("next_rung_answer_marker");
         let transport = Models::new([(FIRST, vec![typed(&first)]), (NEXT, vec![typed(&next)])]);
         let (report, paths) = execute_ladder(&fixture, &scope, &transport, None, ladder(0.7, 2, 4));
         let escalated = level < 0.7;
@@ -270,14 +270,14 @@ fn low_confidence_escalates_before_submission_with_at_threshold_control() {
         );
         let diff = git_at(accepted, &["show", "--format=", "HEAD"]);
         assert!(diff.contains(if escalated {
-            "Next rung answer marker."
+            "next_rung_answer_marker"
         } else {
-            "First rung answer marker."
+            "first_rung_answer_marker"
         }));
         assert!(!diff.contains(if escalated {
-            "First rung answer marker."
+            "first_rung_answer_marker"
         } else {
-            "Next rung answer marker."
+            "next_rung_answer_marker"
         }));
         assert!(!diff.contains("ready: true"));
         let run = committed_review(&fixture, &id, accepted);

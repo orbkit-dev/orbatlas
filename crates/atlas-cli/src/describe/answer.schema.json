@@ -21,32 +21,14 @@
           },
           "ty": {
             "$ref": "#/$defs/text_choice"
-          },
-          "description": {
-            "$ref": "#/$defs/text_choice"
           }
         },
         "required": [
           "position",
           "name",
-          "ty",
-          "description"
+          "ty"
         ],
         "additionalProperties": false
-      },
-      "minItems": 0
-    },
-    "errors": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/error_choice"
-      },
-      "minItems": 0
-    },
-    "side_effects": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/text_choice"
       },
       "minItems": 0
     },
@@ -89,9 +71,6 @@
           "signature": {
             "$ref": "#/$defs/signature_choice"
           },
-          "description": {
-            "$ref": "#/$defs/text_choice"
-          },
           "parameter_names": {
             "type": "array",
             "items": {
@@ -104,7 +83,6 @@
           "address",
           "name",
           "signature",
-          "description",
           "parameter_names"
         ],
         "additionalProperties": false
@@ -141,12 +119,6 @@
       },
       "minItems": 0
     },
-    "return": {
-      "$ref": "#/$defs/text_choice"
-    },
-    "description": {
-      "$ref": "#/$defs/text_choice"
-    },
     "open_items": {
       "type": "array",
       "items": {
@@ -171,12 +143,8 @@
   },
   "required": [
     "name",
-    "description",
     "signature",
     "parameters",
-    "return",
-    "errors",
-    "side_effects",
     "locals",
     "internal_functions",
     "globals"
@@ -329,47 +297,6 @@
           "additionalProperties": false
         }
       ]
-    },
-    "error_choice": {
-      "type": "object",
-      "properties": {
-        "value": {
-          "type": "object",
-          "properties": {
-            "code": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "required": [
-            "code",
-            "description"
-          ],
-          "additionalProperties": false
-        },
-        "confidence": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "evidence": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/evidence"
-          },
-          "minItems": 1
-        }
-      },
-      "required": [
-        "value",
-        "confidence",
-        "evidence"
-      ],
-      "additionalProperties": false
     }
   }
 }

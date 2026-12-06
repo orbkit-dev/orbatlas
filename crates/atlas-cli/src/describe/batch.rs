@@ -80,44 +80,24 @@ pub(super) fn convert(
     let reading = Reading { model, image };
     reading.source(&answer.name)?;
     let mut edits = Vec::new();
-    let mut description = answer.description.value.clone();
-    let doc_source = reading.source(&answer.description)?;
-    for effect in &answer.side_effects {
-        reading.shared(&doc_source, effect)?;
-        description.push_str(&format!(" Side effect: {}", effect.value));
-    }
     if let Some(address) = function.function.strip_prefix("fn_") {
         let address = u64::from_str_radix(address, 16)
             .map_err(|_| "internal function identity needs a hexadecimal address")?;
-        reading.shared(&doc_source, &answer.name)?;
-        reading.shared(&doc_source, &answer.signature)?;
-        reading.shared(&doc_source, &answer.returns)?;
-        description.push_str(&format!(" Return: {}", answer.returns.value));
+        let source = reading.source(&answer.name)?;
+        reading.shared(&source, &answer.signature)?;
         let mut names = vec![String::new(); answer.parameters.len()];
         for parameter in &answer.parameters {
-            reading.shared(&doc_source, &parameter.name)?;
-            reading.shared(&doc_source, &parameter.ty)?;
-            reading.shared(&doc_source, &parameter.description)?;
+            reading.shared(&source, &parameter.name)?;
+            reading.shared(&source, &parameter.ty)?;
             names[parameter.position] = parameter.name.value.clone();
-            description.push_str(&format!(
-                " {}: {}",
-                parameter.name.value, parameter.description.value
-            ));
-        }
-        for error in &answer.errors {
-            reading.shared(&doc_source, error)?;
-            description.push_str(&format!(
-                " Error {}: {}",
-                error.value.code, error.value.description
-            ));
         }
         edits.push(Edit::Label {
             function: function.clone(),
             address,
             name: answer.name.value.clone(),
-            source: doc_source,
+            source,
             prototype: Some(prototype(&answer.signature.value, &names)?),
-            description: Some(description),
+            description: None,
         });
     } else {
         // FunctionName deliberately has no source: the ordinary gate checks its NID.
@@ -145,13 +125,6 @@ pub(super) fn convert(
             source: signature_source,
             also: vec![],
         });
-        edits.push(Edit::Doc {
-            function: function.clone(),
-            param: None,
-            text: description,
-            source: doc_source,
-            also: vec![],
-        });
         let mut parameters: Vec<_> = answer.parameters.iter().collect();
         parameters.sort_by_key(|parameter| parameter.position);
         for parameter in parameters {
@@ -166,28 +139,6 @@ pub(super) fn convert(
                     also: vec![],
                 });
             }
-            edits.push(Edit::Doc {
-                function: function.clone(),
-                param: Some(parameter.position),
-                text: parameter.description.value.clone(),
-                source: reading.source(&parameter.description)?,
-                also: vec![],
-            });
-        }
-        edits.push(Edit::ReturnsDoc {
-            function: function.clone(),
-            text: answer.returns.value.clone(),
-            source: reading.source(&answer.returns)?,
-            also: vec![],
-        });
-        for error in &answer.errors {
-            edits.push(Edit::Error {
-                function: function.clone(),
-                code: error.value.code.clone(),
-                text: error.value.description.clone(),
-                source: reading.source(error)?,
-                also: vec![],
-            });
         }
     }
     for local in &answer.locals {
@@ -207,7 +158,6 @@ pub(super) fn convert(
     for internal in &answer.internal_functions {
         let source = reading.source(&internal.name)?;
         reading.shared(&source, &internal.signature)?;
-        reading.shared(&source, &internal.description)?;
         let mut names = Vec::new();
         for name in &internal.parameter_names {
             reading.shared(&source, name)?;
@@ -219,7 +169,7 @@ pub(super) fn convert(
             name: internal.name.value.clone(),
             source,
             prototype: Some(prototype(&internal.signature.value, &names)?),
-            description: Some(internal.description.value.clone()),
+            description: None,
         });
     }
     for global in &answer.globals {
@@ -250,4 +200,25 @@ pub(super) fn convert(
         answer,
         batch: Edit::Batch { edits },
     })
+}
+
+/// The tool rung uses native edits, so enforce the same first-pass boundary there.
+/// Copies and carried manual sections can write documentation without a Doc edit.
+pub(super) fn first_pass(edit: &Edit) -> bool {
+    match edit {
+        Edit::Batch { edits } => edits.iter().all(first_pass),
+        Edit::Doc { .. }
+        | Edit::ReturnsDoc { .. }
+        | Edit::Error { .. }
+        | Edit::Carry { .. }
+        | Edit::Paragraph { .. }
+        | Edit::SeeAlso { .. }
+        | Edit::Take { .. }
+        | Edit::TakeThere { .. }
+        | Edit::Label {
+            description: Some(_),
+            ..
+        } => false,
+        _ => true,
+    }
 }

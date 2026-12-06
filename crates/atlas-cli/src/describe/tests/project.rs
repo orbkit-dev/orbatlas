@@ -243,7 +243,7 @@ impl Transport for FromContext {
         let listing = serde_json::from_value(context["assembly"].clone()).unwrap();
         let mut answer = sample(&instructions(&listing));
         if self.refuse {
-            answer.as_object_mut().unwrap().remove("return");
+            answer.as_object_mut().unwrap().remove("signature");
         }
         Ok(completion(&answer).to_string())
     }
@@ -486,13 +486,7 @@ fn signature_proposal(
         .collect::<Vec<_>>());
     // Positions, not the model's array order, define the signature.
     value["parameters"].as_array_mut().unwrap().reverse();
-    for key in [
-        "locals",
-        "internal_functions",
-        "globals",
-        "errors",
-        "side_effects",
-    ] {
+    for key in ["locals", "internal_functions", "globals"] {
         value[key] = json!([]);
     }
     batch::convert(
@@ -535,9 +529,9 @@ fn answer_requires_exact_listing_spacing_and_passes_the_real_gate() {
     let mut broken = serde_json::to_value(&proposal.answer).unwrap();
     let collapsed = printed.split_whitespace().collect::<Vec<_>>().join(" ");
     assert_ne!(collapsed, *printed, "the control changes only spacing");
-    broken["description"]["evidence"][0]["instruction"] = json!(collapsed);
+    broken["name"]["evidence"][0]["instruction"] = json!(collapsed);
     let why = answer::parse(&broken.to_string(), &insns).unwrap_err();
-    assert!(why.contains("answer.description.evidence"), "{why}");
+    assert!(why.contains("answer.name.evidence"), "{why}");
     assert!(why.contains("0x1000"), "{why}");
     assert!(
         why.contains(&format!("the listing prints {printed:?}")),
@@ -545,7 +539,7 @@ fn answer_requires_exact_listing_spacing_and_passes_the_real_gate() {
     );
 
     // Control: the exact quote parses, converts and is accepted by the image-backed gate.
-    broken["description"]["evidence"][0]["instruction"] = json!(printed);
+    broken["name"]["evidence"][0]["instruction"] = json!(printed);
     let exact = answer::parse(&broken.to_string(), &insns).unwrap();
     let proposal = batch::convert(exact, &function, "invented/model", "libInvented.sprx").unwrap();
     apply(&mut app, proposal.batch).expect("the listing's exact instruction passes the real gate");

@@ -208,14 +208,11 @@ impl Fixture {
                         }
                     }
                 }
-                let text = choice(json!(format!("Scripted reading of {name}.")));
                 let mut keys: BTreeSet<_> = context
                     .reading
                     .items
                     .iter()
-                    .filter(|i| {
-                        !i.settled() && i.key != format!("function:{:#x}", context.reading.address)
-                    })
+                    .filter(|i| !i.settled())
                     .map(|i| i.key.clone())
                     .collect();
                 keys.extend(
@@ -227,17 +224,20 @@ impl Fixture {
                                 && s.state != atlas_api::StepState::Waiting
                                 && !matches!(
                                     s.kind.as_str(),
-                                    "ready" | "name" | "arity" | "returns" | "param" | "doc"
+                                    "ready" | "name" | "arity" | "returns" | "param"
                                 )
                         })
                         .map(atlas_api::words::step_key),
                 );
                 let answer = json!({
-                    "name":choice(json!(name)), "description":text,
+                    "name":choice(json!(name)),
                     "signature":choice(json!({"return_type":returns, "parameter_types":vec!["int";arity as usize], "variadic":false})),
-                    "parameters":(0..arity).map(|position| json!({"position":position,"name":choice(json!(format!("arg_{position}"))),"ty":choice(json!("int")),"description":text})).collect::<Vec<_>>(),
-                    "return":text,"errors":[],"side_effects":[],"locals":[],"internal_functions":[],"globals":[],
-                    "open_items":keys.into_iter().map(|item| json!({"item":item,"reason":choice(json!("Synthetic evidence does not establish this meaning."))})).collect::<Vec<_>>()
+                    "parameters":(0..arity).map(|position| json!({"position":position,"name":choice(json!(format!("arg_{position}"))),"ty":choice(json!("int"))})).collect::<Vec<_>>(),
+                    "locals":[],"internal_functions":[],"globals":[],
+                    "open_items":keys.into_iter().map(|item| {
+                        let doc = item.starts_with("function:") || item == "step:doc" || item == "step:errors";
+                        json!({"item":item,"reason":choice(json!(if doc { "documentation pass" } else { "Synthetic evidence does not establish this meaning." }))})
+                    }).collect::<Vec<_>>()
                 });
                 script.push((f.id, answer));
             }
@@ -483,9 +483,10 @@ fn library_runs_through_the_gate_and_commits_each_acceptance_with_open_item_cont
         assert_eq!(accepted.usage["total_tokens"], 160);
         let diff = git_at(path, &["show", "--format=", &accepted.commit]);
         assert!(diff.contains("synthetic/model"));
+        let answer = &script.iter().find(|(id, _)| id == &accepted.id).unwrap().1;
         assert!(
-            diff.contains("Scripted reading of"),
-            "the accepted answer is applied"
+            diff.contains(answer["name"]["value"].as_str().unwrap()),
+            "the accepted name is applied"
         );
         assert!(!diff
             .lines()
@@ -587,7 +588,6 @@ fn each_function_gets_a_fresh_conversation_with_reused_message_list_control() {
         first["reading"]["address"].as_u64().unwrap()
     )));
     assert!(!second_bytes.contains(script[0].1["name"]["value"].as_str().unwrap()));
-    assert!(!second_bytes.contains(script[0].1["description"]["value"].as_str().unwrap()));
     let second: Value = serde_json::from_str(
         requests[1]["messages"][1]["content"]
             .as_str()
@@ -796,8 +796,7 @@ fn helper_context_isolation(public: bool) {
         .filter(|(id, _)| scope.members.as_ref().unwrap().contains(&id.function))
         .collect();
     let helper_answer = &mut script.iter_mut().find(|(id, _)| id == &helper).unwrap().1;
-    helper_answer["description"]["value"] = json!("UNIQUE_ACCEPTED_HELPER_PROSE");
-    helper_answer["description"]["confidence"] = json!(0.314159);
+    helper_answer["name"]["confidence"] = json!(0.314159);
     if public {
         // This synthetic SDK helper writes a 32-bit result through its pointer argument.
         helper_answer["signature"]["value"]["parameter_types"] = json!(["uint32_t *"]);
@@ -857,11 +856,17 @@ fn helper_context_isolation(public: bool) {
                 })
                 .map(atlas_api::words::step_key),
         );
-        let mut reason = helper_answer["description"].clone();
+        let mut reason = helper_answer["name"].clone();
         reason["value"] = json!("Synthetic evidence does not establish this meaning.");
         helper_answer["open_items"] = json!(keys
             .into_iter()
-            .map(|item| json!({"item":item,"reason":reason}))
+            .map(|item| {
+                let mut reason = reason.clone();
+                if item.starts_with("function:") || item == "step:doc" || item == "step:errors" {
+                    reason["value"] = json!("documentation pass");
+                }
+                json!({"item":item,"reason":reason})
+            })
             .collect::<Vec<_>>());
     } else {
         helper_answer["signature"]["value"]["parameter_types"] = json!(["int"]);
@@ -869,11 +874,20 @@ fn helper_context_isolation(public: bool) {
         name["value"] = json!("input_value");
         let mut ty = name.clone();
         ty["value"] = json!("int");
-        helper_answer["parameters"] = json!([{ "position":0, "name":name, "ty":ty, "description":helper_answer["description"] }]);
+        helper_answer["parameters"] = json!([{ "position":0, "name":name, "ty":ty }]);
         helper_answer["open_items"]
             .as_array_mut()
             .unwrap()
-            .retain(|i| i["item"].as_str().unwrap().starts_with("local:"));
+            .retain(|i| {
+                let key = i["item"].as_str().unwrap();
+                key.starts_with("local:") || key.starts_with("function:")
+            });
+    }
+    if public {
+        // The synthetic SDK gate caller reads a 32-bit value through its second argument.
+        let caller_answer = &mut script.iter_mut().find(|(id, _)| id == &caller).unwrap().1;
+        caller_answer["signature"]["value"]["parameter_types"][1] = json!("uint32_t *");
+        caller_answer["parameters"][1]["ty"]["value"] = json!("uint32_t *");
     }
     let (report, requests, paths) = execute(&fixture, &scope, &script, None, false);
     assert!(
@@ -918,9 +932,11 @@ fn helper_context_isolation(public: bool) {
         choice(json!({"field":"returns"})),
         json!([answer["signature"]["value"]["return_type"]])
     );
-    assert!(choice(json!({"field":"doc","param":null}))
-        .to_string()
-        .contains("UNIQUE_ACCEPTED_HELPER_PROSE"));
+    assert!(callee["choices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|c| c["of"]["field"] != "doc"));
     assert_eq!(
         callee["review"],
         json!({"origin":"model","model":"synthetic/model","from_this_run":true,"reviewed":false})
@@ -965,7 +981,11 @@ fn helper_context_isolation(public: bool) {
         // Control: the former public projection serialized the entire sourced FillField.
         let at = saved.revision();
         let steps = saved.steps(at, &helper.function).unwrap();
-        let step = steps.steps.iter().position(|s| s.kind == "doc").unwrap();
+        let step = steps
+            .steps
+            .iter()
+            .position(|s| s.kind == "returns")
+            .unwrap();
         let fill = saved
             .fill_in(
                 at,
@@ -993,9 +1013,8 @@ fn helper_context_isolation(public: bool) {
             .iter_mut()
             .find(|c| c["function"] == json!(helper.function))
             .unwrap();
-        // Recreate the old projection in the actual caller request: its descriptions
-        // carried the entire FillField, including the earlier answer's ModelReading citation.
-        entry["descriptions"] = json!([field]);
+        // Control: an entire FillField leaks the earlier answer's ModelReading citation.
+        entry["returns"] = json!([field]);
         assert!(!values_only(entry));
         let mut leaking = requests[1].clone();
         leaking["messages"][1]["content"] = json!(format!(
@@ -1007,11 +1026,9 @@ fn helper_context_isolation(public: bool) {
             "control: the old projection leaks helper evidence"
         );
     }
-    // The prose exists only in this accepted callee entry, not another context field.
+    // No earlier answer or confidence crosses through another context field.
     caller_context["accepted_callees"] = json!([]);
-    assert!(!caller_context
-        .to_string()
-        .contains("UNIQUE_ACCEPTED_HELPER_PROSE"));
+    assert!(!caller_context.to_string().contains("0.314159"));
     // Control: replaying the helper's prior messages and raw answer fails the same check.
     let mut leaking = requests[1].clone();
     leaking["messages"]
@@ -1409,3 +1426,5 @@ mod retries;
 mod tools;
 
 mod ladder;
+
+mod documentation;

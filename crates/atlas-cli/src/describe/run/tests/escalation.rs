@@ -432,6 +432,62 @@ fn failed_escalation_advances_to_the_next_function_with_acceptance_control() {
     for path in &paths {
         assert!(git_at(path, &["status", "--porcelain"]).is_empty());
         assert!(!git_at(path, &["diff", "fixture-base..HEAD"])
-            .contains(good["description"]["value"].as_str().unwrap()));
+            .contains(good["name"]["value"].as_str().unwrap()));
+    }
+}
+
+#[test]
+fn first_pass_tool_documentation_is_refused_with_names_only_control() {
+    for documented in [false, true] {
+        let fixture = Fixture::new();
+        let (_, id, good) = target(&fixture);
+        let mut submission = submit(&fixture, &id, &good, "first-pass");
+        if documented {
+            let mut args: Value =
+                serde_json::from_str(submission["function"]["arguments"].as_str().unwrap())
+                    .unwrap();
+            let source = args["batch"]["edits"][0]["source"].clone();
+            args["batch"]["edits"].as_array_mut().unwrap().push(json!({
+                "edit":"batch", "edits":[{
+                    "edit":"label", "function":id.function,
+                    "address":u64::from_str_radix(id.function.function.strip_prefix("fn_").unwrap(), 16).unwrap(),
+                    "name":good["name"]["value"], "source":source,
+                    "prototype":null, "description":"Documentation must wait."
+                }]
+            }));
+            submission["function"]["arguments"] = json!(args.to_string());
+        }
+        let transport = Tools::new([calls(vec![submission])]);
+        let mut session = fixture.open(&id, 1).unwrap();
+        let context = context(&session.app, &id.function).unwrap();
+        let outcome = engine::run(
+            &mut session.app,
+            &context,
+            &config(true, 1, 1),
+            &transport,
+            &mut Io {
+                out: &mut Vec::new(),
+                err: &mut Vec::new(),
+            },
+        );
+        assert_eq!(outcome.accepted, !documented, "{outcome:?}");
+        if documented {
+            assert!(outcome.refused[0]["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("documentation pass"));
+            assert!(session
+                .app
+                .unsaved(session.app.revision())
+                .unwrap()
+                .is_empty());
+            assert!(git_at(session.batch.worktree(), &["diff", "fixture-base"]).is_empty());
+        } else {
+            assert!(!session
+                .app
+                .unsaved(session.app.revision())
+                .unwrap()
+                .is_empty());
+        }
     }
 }

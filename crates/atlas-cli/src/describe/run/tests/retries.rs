@@ -82,14 +82,22 @@ pub(super) fn corrected(
     let SubmitRefusal::Items { items } = refusal else {
         panic!("{refusal:?}")
     };
-    let mut reason = answer["description"].clone();
+    let mut reason = answer["name"].clone();
     reason["value"] = json!("Synthetic evidence does not establish this meaning.");
     answer["open_items"] = json!(items
         .into_iter()
         .map(|issue| {
-            let atlas_api::SubmitItem::Reading { key } = issue.item else {
-                panic!("{issue:?}")
+            let key = match issue.item {
+                atlas_api::SubmitItem::Reading { key } => key,
+                atlas_api::SubmitItem::Step { kind, position } => {
+                    position.map_or_else(|| format!("step:{kind}"), |p| format!("step:{kind}:{p}"))
+                }
+                _ => panic!("{issue:?}"),
             };
+            let mut reason = reason.clone();
+            if key.starts_with("function:") || key == "step:doc" || key == "step:errors" {
+                reason["value"] = json!("documentation pass");
+            }
             json!({"item":key,"reason":reason})
         })
         .collect::<Vec<_>>());
@@ -184,7 +192,7 @@ fn refusal_feedback_and_corrected_commit_with_repeat_control() {
             assert_eq!(report.accepted[0].id, id);
             assert_eq!(report.accepted[0].usage["total_tokens"], 160);
             let diff = git_at(&paths[0], &["show", "--format=", "HEAD"]);
-            assert!(diff.contains(good["description"]["value"].as_str().unwrap()));
+            assert!(diff.contains(good["name"]["value"].as_str().unwrap()));
             assert!(!diff.contains("ready: true"));
         } else {
             // Control: ignoring feedback does not bypass the ordinary gate on retry.
@@ -282,7 +290,7 @@ fn refusal_limit_escalates_and_next_function_starts_fresh_with_n_plus_one_contro
                 assert!(git_at(path, &["status", "--porcelain"]).is_empty());
                 let diff = git_at(path, &["diff", "fixture-base..HEAD"]);
                 assert!(
-                    !diff.contains(good["description"]["value"].as_str().unwrap()),
+                    !diff.contains(good["name"]["value"].as_str().unwrap()),
                     "nothing of the escalated function was saved"
                 );
             }

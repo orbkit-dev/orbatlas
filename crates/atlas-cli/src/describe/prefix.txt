@@ -27,19 +27,25 @@ address (JSON integer) and the exact instruction string at that address from the
 supplied assembly, trimmed, with the address column and notes excluded. Cite current-function instructions
 also for a proposed internal helper, such as the call to it. Do not cite invented
 instructions. Empty arrays mean no choices are proposed for that category.
-Name, description, signature, parameters, return, errors and side effects describe public API
-choices. Locals, internal functions and globals are GUI-only annotations/ choices,
-never public names/. Local identities use storage, not line numbers. Internal
-function identities use their addresses. Globals include an explicit positive byte size.
-Signature.value holds return_type, parameter_types and variadic. Each parameter
-position is counted from zero. Internal functions include parameter_names in signature
-order (each a text choice). Errors have a choice value with code and description, never an inferred code.
+This is the first pass: choose names and signatures, never documentation. Do not
+return descriptions, parameter documentation, return documentation, errors or side
+effects. Leave documentation items open with the exact reason "documentation pass"
+in open_items, citing an instruction as for every other choice. For a public
+function include step:doc and any other open documentation step from FUNCTION_CONTEXT;
+for an internal function use its function:<address> reading key. Internal callees
+whose descriptions are missing need the same reason on their function:<address> key.
+Name, signature and parameters describe public API choices. Locals, internal functions
+and globals are GUI-only annotations/ choices, never public names/. Local identities
+use storage, not line numbers. Internal function identities use their addresses.
+Globals include an explicit positive byte size. Signature.value holds return_type,
+parameter_types and variadic. Each parameter position is counted from zero. Internal
+functions include parameter_names in signature order (each a text choice).
 The current edit API accepts fixed signatures only. Cite exactly one instruction per
-choice. Choices combined in one edit must cite the same instruction: description and
-side_effects, each local's name and type, each internal function's name, signature, parameter names and
-description, and each global's name and type. For an internal FUNCTION_CONTEXT,
-name, signature, parameters, description, return, errors and side_effects describe
-that internal function in annotations/ only; all these choices share one instruction.
+choice. Choices combined in one edit must cite the same instruction: each local's
+name and type, each internal function's name, signature and parameter names, and each
+global's name and type. For an internal FUNCTION_CONTEXT, name, signature and
+parameters describe that internal function in annotations/ only; these choices
+share one instruction.
 Only accepted_callees contains accepted descriptions; C guesses and unavailable
 callee entries are not accepted knowledge. Acceptance does not imply readiness.
 

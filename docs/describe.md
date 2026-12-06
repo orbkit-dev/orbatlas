@@ -37,6 +37,23 @@ there are no intermediate models, and the final tool model is optional. Configur
 intermediate models requires a final tool model. The JSON file can also supply the
 model for a single-request dry run; dry runs do not execute the ladder.
 
+Describe currently runs the first pass: names, signatures, parameter names and types,
+locals, internal functions and globals. Its typed answer has no documentation fields;
+legacy answers with descriptions, parameter prose, return prose, errors or side effects
+are refused. The converter never emits documentation edits, including descriptions on
+internal labels. The final tool rung enforces the same boundary, including nested edits,
+whole-entry copies and carried manual sections.
+
+Leave `step:doc` and other open documentation steps in `open_items` with the exact
+sourced reason `"documentation pass"`. An internal function's description belongs to its
+`function:<address>` reading item; leave that item open with the same reason. These
+ordinary `ReadingOpen` edits keep the items open and show the reason in review and the
+step notes. Removing the reason makes the ordinary submission gate refuse the open doc
+item. Every reason carries the choosing model's `ModelReading` source, as other choices do.
+The second documentation pass (`--pass doc`) is not implemented yet. It will require names
+and signatures merged to the accepted data reference; a first-pass model commit alone
+is not that acceptance.
+
 A typed answer's function confidence is the **minimum of all its choices**, including
 nested choices and explicit open-item reasons. A weak choice must not be hidden by
 averaging it with stronger ones in the same atomic batch. Below the threshold the
@@ -59,8 +76,9 @@ function. A run-local attempted-identity cursor advances past refused or still
 open functions without changing their reading or review decisions. The same
 byte-identical system prefix starts every request. Messages, raw answers, confidence
 and answer evidence from earlier functions are never replayed. A caller's independently
-built context includes its callees' accepted choices, including descriptions committed
-earlier in this run. Public and internal callees use the same value-only `choices`
+built context includes its callees' accepted choices, including existing sourced
+descriptions read from the batch worktree. Public and internal callees use the same
+value-only `choices`
 projection: field identities and accepted names, prototype parts, descriptions and types.
 Sources determine eligibility and are excluded from this projection, along with generated
 header/manual text, confidence and raw answers. Those entries are marked as model work

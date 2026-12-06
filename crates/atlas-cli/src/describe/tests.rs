@@ -55,11 +55,11 @@ fn batch_conversion_keeps_model_provenance_and_refuses_unrepresentable_choices()
     let atlas_api::Edit::Batch { edits } = &proposal.batch else {
         panic!("expected a batch")
     };
-    assert_eq!(edits.len(), 12);
+    assert_eq!(edits.len(), 8);
     let expected = json!({"kind":"model-reading","model":"invented/model","image":"invented.sprx","at":"0x100","insn":"mov eax, edi"});
     let correct = |batch: &Value| {
         batch["edits"].as_array().is_some_and(|edits| {
-            edits.len() == 12
+            edits.len() == 8
                 && edits
                     .iter()
                     .all(|edit| edit["edit"] == "function_name" || edit["source"] == expected)
@@ -78,8 +78,7 @@ fn batch_conversion_keeps_model_provenance_and_refuses_unrepresentable_choices()
     let mut empty = serialized.clone();
     empty["edits"] = json!([]);
     assert!(!correct(&empty), "control: an answer without conversion");
-    assert!(edits.iter().any(|e| matches!(e, atlas_api::Edit::Doc { param: None, text, .. } if text.contains("Side effect:"))));
-    assert!(edits.iter().any(|e| matches!(e, atlas_api::Edit::Error { code, text, .. } if code == "0x80000001" && text == "invented failure")));
+    assert!(batch::first_pass(&proposal.batch));
     assert!(edits.iter().any(|e| matches!(e, atlas_api::Edit::Local(_))));
     assert!(edits
         .iter()
@@ -89,9 +88,6 @@ fn batch_conversion_keeps_model_provenance_and_refuses_unrepresentable_choices()
         .any(|e| matches!(e, atlas_api::Edit::Arity { arity: 1, .. })));
     assert!(edits.iter().any(|e| matches!(e, atlas_api::Edit::Param { index: 0, part: atlas_api::Part::Name, text, .. } if text == "value")));
     assert!(edits.iter().any(|e| matches!(e, atlas_api::Edit::Param { index: 0, part: atlas_api::Part::Type, text, .. } if text == "int")));
-    assert!(edits
-        .iter()
-        .any(|e| matches!(e, atlas_api::Edit::ReturnsDoc { .. })));
     for index in 0..edits.len() {
         let mut missing = serialized.clone();
         missing["edits"].as_array_mut().unwrap().remove(index);
@@ -194,6 +190,7 @@ fn batch_conversion_keeps_model_provenance_and_refuses_unrepresentable_choices()
         ..function
     };
     let proposal = convert(&value, &internal, "invented/model", "invented.sprx").unwrap();
+    assert!(batch::first_pass(&proposal.batch));
     let atlas_api::Edit::Batch { edits } = proposal.batch else {
         panic!("expected batch")
     };
@@ -221,13 +218,11 @@ fn function(fake: &Fake, name: &str) -> FunctionId {
 fn sample(instructions: &BTreeMap<u64, String>) -> Value {
     let (&address, instruction) = instructions.iter().next().unwrap();
     let choice = |value: Value| json!({"value":value,"confidence":0.75,"evidence":[{"address":address,"instruction":instruction}]});
-    let text = choice(json!("invented description"));
     let signature = choice(json!({"return_type":"int","parameter_types":["int"],"variadic":false}));
-    json!({"name":choice(json!("sceInventedFunction")),"description":text,"signature":signature,
-        "parameters":[{"position":0,"name":choice(json!("value")),"ty":choice(json!("int")),"description":text}],
-        "return":text,"errors":[choice(json!({"code":"0x80000001","description":"invented failure"}))],"side_effects":[text],
+    json!({"name":choice(json!("sceInventedFunction")),"signature":signature,
+        "parameters":[{"position":0,"name":choice(json!("value")),"ty":choice(json!("int"))}],
         "locals":[{"storage":{"register":{"register":"rax","at":"0x100"}},"name":choice(json!("invented_value")),"ty":choice(json!("int"))}],
-        "internal_functions":[{"address":512,"parameter_names":[choice(json!("value"))],"name":choice(json!("invented_helper")),"signature":signature,"description":text}],
+        "internal_functions":[{"address":512,"parameter_names":[choice(json!("value"))],"name":choice(json!("invented_helper")),"signature":signature}],
         "globals":[{"address":768,"size":4,"name":choice(json!("invented_value")),"ty":choice(json!("int"))}]})
 }
 
@@ -452,7 +447,7 @@ fn malformed_json_unknown_fields_confidence_and_false_evidence_are_refused_with_
     let mut stack = value.clone();
     stack["locals"][0]["storage"] = json!({"stack":{"offset":"-0x40"}});
     stack["name"]["confidence"] = json!(0.0);
-    stack["return"]["confidence"] = json!(1.0);
+    stack["signature"]["confidence"] = json!(1.0);
     assert!(answer::parse(&stack.to_string(), &insns).is_ok());
     stack["locals"][0]["storage"]["register"] = json!({"register":"rax","at":"0x100"});
     assert!(answer::parse(&stack.to_string(), &insns)
@@ -482,7 +477,7 @@ fn one_fake_call_reports_usage_and_writes_no_project_state_even_when_answer_refu
     let insns = instructions(&fake.listing(fake.revision(), &f).unwrap());
     let good = sample(&insns);
     let mut missing = good.clone();
-    missing.as_object_mut().unwrap().remove("return");
+    missing.as_object_mut().unwrap().remove("signature");
     for (response, success) in [(completion(&good), true), (completion(&missing), false)] {
         let transport = FakeTransport {
             response,
@@ -840,4 +835,27 @@ fn a_sourced_callee_description_needs_no_public_name_and_unsourced_fields_are_ex
         .unwrap()
         .accepted_callees
         .is_empty());
+}
+
+#[test]
+fn first_pass_answer_refuses_documentation_fields_with_name_signature_control() {
+    let insns = BTreeMap::from([(256, "mov eax, edi".into())]);
+    let value = sample(&insns);
+    assert!(answer::parse(&value.to_string(), &insns).is_ok());
+    for (path, field) in [
+        ("", "description"),
+        ("", "return"),
+        ("", "errors"),
+        ("", "side_effects"),
+        ("/parameters/0", "description"),
+        ("/internal_functions/0", "description"),
+    ] {
+        let mut documented = value.clone();
+        documented.pointer_mut(path).unwrap()[field] = value["name"].clone();
+        let why = answer::parse(&documented.to_string(), &insns).unwrap_err();
+        assert!(why.contains("unsupported field"), "{path}/{field}: {why}");
+    }
+    assert!(PREFIX.contains("documentation pass"));
+    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
+    assert!(schema["properties"].get("description").is_none());
 }

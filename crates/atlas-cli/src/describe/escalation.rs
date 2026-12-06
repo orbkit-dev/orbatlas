@@ -92,6 +92,16 @@ pub(super) fn run(
                             "submit only this function with the escalation model id".into(),
                         ));
                     }
+                    if name == "submit_function" {
+                        let batch: atlas_api::Edit = serde_json::from_value(args["batch"].clone())
+                            .map_err(|_| (-32602, "batch needs Atlas Edit JSON".into()))?;
+                        if !super::batch::first_pass(&batch) {
+                            return Err((
+                                -32602,
+                                "first pass leaves documentation open with reason documentation pass".into(),
+                            ));
+                        }
+                    }
                     if name != "submit_function"
                         && !server.tools().iter().any(|tool| {
                             tool["name"] == name && tool["annotations"]["readOnlyHint"] == true

@@ -689,6 +689,22 @@ per-response provider usage, committed acceptances and PRs. `--limit` counts fun
 `Batch::finish` seals a partial batch on exhaustion or a limit, including after a
 refused last function; an empty batch publishes nothing. See `docs/describe.md`.
 
+### First-pass documentation deferral (ATL-107.12, part A)
+
+The typed first-pass answer contains names, signatures and annotations, with no
+function or parameter documentation, return prose, errors or side effects. The batch
+converter emits no documentation edits and uses `description: None` on internal labels.
+The native tool rung refuses documentation edits recursively, including descriptions
+on labels, copied entries and carried manual sections, before dispatching to MCP.
+The ordinary submission gate remains the sole completeness and provenance gate.
+
+The fixed prefixes request sourced `ReadingOpen` reasons of exactly `documentation pass`
+for the public doc steps and internal function reading keys. The reasons come from the
+answer, never an implicit exception added by the coordinator. A missing reason reaches
+the ordinary gate and is refused as an open item; an explicit reason keeps it open and
+visible in the existing step notes and review. A later doc queue over merged names and
+signatures is not implemented in this slice.
+
 ### Describe model ladder (ATL-107.11, slice 1)
 
 The CLI reads an owner-edited JSON `--describe-config` with the default OpenRouter

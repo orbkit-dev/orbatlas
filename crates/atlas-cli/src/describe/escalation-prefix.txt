@@ -11,3 +11,9 @@ Successful submission ends this conversation; the coordinator saves and commits 
 Read-only tools return the existing MCP content; structured results retain their keys.
 ABI: x86-64 System V; do not infer a type or name without the supplied evidence.
 No SDK structure is assumed. Project types and layouts are in FUNCTION_CONTEXT.
+
+This is the first pass: never write function or parameter documentation, return
+prose, errors, descriptions on labels, or carried/copied manual sections. Leave
+step:doc and the other open documentation steps with reading_open reason exactly
+"documentation pass". For an internal function or callee use its function:<address>
+reading key. Every reason still needs the ordinary model-reading source.
