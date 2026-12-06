@@ -841,21 +841,90 @@ fn a_sourced_callee_description_needs_no_public_name_and_unsourced_fields_are_ex
 fn first_pass_answer_refuses_documentation_fields_with_name_signature_control() {
     let insns = BTreeMap::from([(256, "mov eax, edi".into())]);
     let value = sample(&insns);
-    assert!(answer::parse(&value.to_string(), &insns).is_ok());
+    let function = FunctionId {
+        library: "libInvented".into(),
+        function: "AAAAAAAAAAA".into(),
+    };
+    let convert = |value: &Value| {
+        batch::convert(
+            answer::parse(&value.to_string(), &insns)?,
+            &function,
+            "invented/model",
+            "invented.sprx",
+        )
+    };
     for (path, field) in [
         ("", "description"),
+        ("", "doc"),
         ("", "return"),
+        ("", "returns_doc"),
         ("", "errors"),
+        ("", "error_name"),
         ("", "side_effects"),
+        ("", "examples"),
+        ("", "freebsd_page"),
+        ("", "carry"),
+        ("", "paragraph"),
+        ("", "see_also"),
+        ("", "take"),
+        ("", "take_there"),
         ("/parameters/0", "description"),
+        ("/parameters/0", "doc"),
         ("/internal_functions/0", "description"),
     ] {
         let mut documented = value.clone();
         documented.pointer_mut(path).unwrap()[field] = value["name"].clone();
-        let why = answer::parse(&documented.to_string(), &insns).unwrap_err();
+        let why = convert(&documented).unwrap_err();
         assert!(why.contains("unsupported field"), "{path}/{field}: {why}");
+        // Control: remove just the documentation field; names/signatures still convert.
+        documented
+            .pointer_mut(path)
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .remove(field);
+        assert!(convert(&documented).is_ok(), "{path}/{field}");
     }
     assert!(PREFIX.contains("documentation pass"));
     let schema: Value = serde_json::from_str(SCHEMA).unwrap();
     assert!(schema["properties"].get("description").is_none());
+}
+
+#[test]
+fn first_pass_conversion_requires_exact_documentation_reasons_with_other_reading_control() {
+    let insns = BTreeMap::from([(256, "mov eax, edi".into())]);
+    let value = sample(&insns);
+    let function = FunctionId {
+        library: "libInvented".into(),
+        function: "AAAAAAAAAAA".into(),
+    };
+    for item in [
+        "step:doc",
+        "step:errors",
+        "function:0x100",
+        "local:invented",
+    ] {
+        for reason in [
+            "documentation pass",
+            "Needs documentation",
+            "Documentation pass",
+            "documentation pass ",
+        ] {
+            let mut answer = value.clone();
+            let mut choice = answer["name"].clone();
+            choice["value"] = json!(reason);
+            answer["open_items"] = json!([{"item":item, "reason":choice}]);
+            let result = batch::convert(
+                answer::parse(&answer.to_string(), &insns).unwrap(),
+                &function,
+                "invented/model",
+                "invented.sprx",
+            );
+            let allowed = reason == "documentation pass" || item == "local:invented";
+            assert_eq!(result.is_ok(), allowed, "{item}: {reason:?}: {result:?}");
+            if !allowed {
+                assert_eq!(result.unwrap_err(), batch::FIRST_PASS_REFUSAL);
+            }
+        }
+    }
 }

@@ -694,8 +694,10 @@ refused last function; an empty batch publishes nothing. See `docs/describe.md`.
 The typed first-pass answer contains names, signatures and annotations, with no
 function or parameter documentation, return prose, errors or side effects. The batch
 converter emits no documentation edits and uses `description: None` on internal labels.
-The native tool rung refuses documentation edits recursively, including descriptions
-on labels, copied entries and carried manual sections, before dispatching to MCP.
+One recursive batch policy is shared by the typed converter and native tool rung.
+It refuses documentation edits, including error names, FreeBSD page matches,
+descriptions on labels, copied entries and carried manual sections, and enforces the
+exact explicit documentation reason. `docs/describe.md` lists the generator fields audited.
 The ordinary submission gate remains the sole completeness and provenance gate.
 
 The fixed prefixes request sourced `ReadingOpen` reasons of exactly `documentation pass`

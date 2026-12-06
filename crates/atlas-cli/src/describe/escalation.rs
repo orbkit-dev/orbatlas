@@ -96,10 +96,7 @@ pub(super) fn run(
                         let batch: atlas_api::Edit = serde_json::from_value(args["batch"].clone())
                             .map_err(|_| (-32602, "batch needs Atlas Edit JSON".into()))?;
                         if !super::batch::first_pass(&batch) {
-                            return Err((
-                                -32602,
-                                "first pass leaves documentation open with reason documentation pass".into(),
-                            ));
+                            return Err((-32602, super::batch::FIRST_PASS_REFUSAL.into()));
                         }
                     }
                     if name != "submit_function"

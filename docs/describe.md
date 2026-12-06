@@ -41,15 +41,32 @@ Describe currently runs the first pass: names, signatures, parameter names and t
 locals, internal functions and globals. Its typed answer has no documentation fields;
 legacy answers with descriptions, parameter prose, return prose, errors or side effects
 are refused. The converter never emits documentation edits, including descriptions on
-internal labels. The final tool rung enforces the same boundary, including nested edits,
-whole-entry copies and carried manual sections.
+internal labels. One recursive batch policy checks both converted typed answers and
+native tool submissions before the ordinary gate, including whole-entry copies.
+
+The documentation audit covers `manuals::page`, its FreeBSD and cross-reference readers,
+and the header generator's `doc_block` and `return_paragraphs`: function and parameter
+`doc` (`Doc`), `returns_doc` (`ReturnsDoc`), `errors[].text` and `errors[].name`
+(`Error` and `ErrorName`), `freebsd_page` (`FreebsdPage`), `carry` and its paragraph/error
+selections (`Carry`, `Paragraph`), and `see_also` (`SeeAlso`). All are refused, as are
+`Take`/`TakeThere` copies that can import them and `Label` descriptions in annotations/.
+There are no dedicated side-effect or example fields or edits in the current names
+schema: such prose belongs to the blocked documentation or carried sections; the typed
+schema also refuses `side_effects` and `examples`. Names, parameter names/types, return
+types, arity, structure and constant declarations remain first-pass choices, including
+their generated synopsis, return-value lists and evidence. The manual's library/image,
+firmware history and provenance come from measurements or these declarations; private
+`note` fields are not published as function documentation. The site uses this same
+manual, and header comments use the documentation fields listed above.
 
 Leave `step:doc` and other open documentation steps in `open_items` with the exact
 sourced reason `"documentation pass"`. An internal function's description belongs to its
 `function:<address>` reading item; leave that item open with the same reason. These
 ordinary `ReadingOpen` edits keep the items open and show the reason in review and the
-step notes. Removing the reason makes the ordinary submission gate refuse the open doc
-item. Every reason carries the choosing model's `ModelReading` source, as other choices do.
+step notes. Both rungs refuse any other explicit documentation reason, including changes
+in case or trailing spaces. Removing the reason makes the ordinary submission gate refuse
+the open doc item. Every reason carries the choosing model's `ModelReading` source, as
+other choices do.
 The second documentation pass (`--pass doc`) is not implemented yet. It will require names
 and signatures merged to the accepted data reference; a first-pass model commit alone
 is not that acceptance.

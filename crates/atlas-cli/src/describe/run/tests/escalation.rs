@@ -438,56 +438,151 @@ fn failed_escalation_advances_to_the_next_function_with_acceptance_control() {
 
 #[test]
 fn first_pass_tool_documentation_is_refused_with_names_only_control() {
-    for documented in [false, true] {
-        let fixture = Fixture::new();
-        let (_, id, good) = target(&fixture);
-        let mut submission = submit(&fixture, &id, &good, "first-pass");
-        if documented {
-            let mut args: Value =
-                serde_json::from_str(submission["function"]["arguments"].as_str().unwrap())
-                    .unwrap();
-            let source = args["batch"]["edits"][0]["source"].clone();
-            args["batch"]["edits"].as_array_mut().unwrap().push(json!({
-                "edit":"batch", "edits":[{
-                    "edit":"label", "function":id.function,
-                    "address":u64::from_str_radix(id.function.function.strip_prefix("fn_").unwrap(), 16).unwrap(),
-                    "name":good["name"]["value"], "source":source,
-                    "prototype":null, "description":"Documentation must wait."
-                }]
-            }));
+    let fixture = Fixture::new();
+    let (_, id, good) = super::documentation::public_target(&fixture);
+    let control = submit(&fixture, &id, &good, "first-pass");
+    let args: Value =
+        serde_json::from_str(control["function"]["arguments"].as_str().unwrap()).unwrap();
+    let source = args["batch"]["edits"][1]["source"].clone();
+    let mut documentation = vec![
+        json!({"edit":"doc", "param":null, "text":"Documentation must wait.", "source":source}),
+        json!({"edit":"doc", "param":0, "text":"Parameter prose.", "source":source}),
+        json!({"edit":"returns_doc", "text":"Return prose.", "source":source}),
+        json!({"edit":"error", "code":"0x80020016", "text":"Error prose.", "source":source}),
+        json!({"edit":"error_name", "code":"0x80020016", "name":"SCE_SYNTHETIC_ERROR", "source":source, "returned":source}),
+        json!({"edit":"freebsd_page", "page":{"name":"invented", "section":"3"}, "source":source}),
+        json!({"edit":"see_also", "page":"invented(3)", "listed":true}),
+        json!({"edit":"take", "from":"ps5"}),
+        json!({"edit":"take_there", "to":"ps5"}),
+        json!({"edit":"label", "address":256, "name":"invented_helper", "description":"Internal prose.", "source":source}),
+        // Even removing documentation is outside this pass.
+        json!({"edit":"label", "address":256, "name":"invented_helper", "description":"", "source":source}),
+    ];
+    for section in ["description", "return-values", "errors"] {
+        documentation.push(json!({"edit":"carry", "section":section, "carried":true}));
+        documentation.push(json!({"edit":"paragraph", "section":section, "paragraph":"Synthetic paragraph", "ticked":true}));
+    }
+    for (serial, mut edit) in documentation.into_iter().enumerate() {
+        edit["function"] = json!(id.function);
+        let mut session = fixture.open(&id, serial + 1).unwrap();
+        // Test the same kind directly and two batches deep. A refusal must come from
+        // the first-pass policy, not from an unrelated ordinary-gate validation error.
+        for nested in [false, true] {
+            let mut args = args.clone();
+            let edit = if nested {
+                json!({"edit":"batch", "edits":[{"edit":"batch", "edits":[edit]}]})
+            } else {
+                edit.clone()
+            };
+            args["batch"]["edits"].as_array_mut().unwrap().push(edit);
+            let mut submission = control.clone();
             submission["function"]["arguments"] = json!(args.to_string());
+            assert_first_pass_refusal(&mut session, &id, submission);
         }
-        let transport = Tools::new([calls(vec![submission])]);
-        let mut session = fixture.open(&id, 1).unwrap();
-        let context = context(&session.app, &id.function).unwrap();
-        let outcome = engine::run(
-            &mut session.app,
-            &context,
-            &config(true, 1, 1),
-            &transport,
-            &mut Io {
-                out: &mut Vec::new(),
-                err: &mut Vec::new(),
-            },
-        );
-        assert_eq!(outcome.accepted, !documented, "{outcome:?}");
-        if documented {
-            assert!(outcome.refused[0]["error"]["message"]
-                .as_str()
+        // Control for each edit kind: remove only the forbidden edit. The otherwise
+        // identical names/signature batch now passes the actual tool dispatcher/gate.
+        let outcome = run_submission(&mut session, &id, control.clone());
+        assert!(outcome.accepted, "{edit}: {outcome:?}");
+        assert!(!session
+            .app
+            .unsaved(session.app.revision())
+            .unwrap()
+            .is_empty());
+    }
+}
+
+fn run_submission(
+    session: &mut Session,
+    id: &ReviewFunctionId,
+    submission: Value,
+) -> engine::Outcome {
+    let transport = Tools::new([calls(vec![submission])]);
+    let context = context(&session.app, &id.function).unwrap();
+    engine::run(
+        &mut session.app,
+        &context,
+        &config(true, 1, 1),
+        &transport,
+        &mut Io {
+            out: &mut Vec::new(),
+            err: &mut Vec::new(),
+        },
+    )
+}
+
+fn assert_first_pass_refusal(session: &mut Session, id: &ReviewFunctionId, submission: Value) {
+    let revision = session.app.revision();
+    let outcome = run_submission(session, id, submission);
+    assert!(!outcome.accepted, "{outcome:?}");
+    assert_eq!(outcome.refusals, 1, "{outcome:?}");
+    assert_eq!(
+        outcome.refused[0]["error"]["message"],
+        batch::FIRST_PASS_REFUSAL
+    );
+    assert_eq!(session.app.revision(), revision);
+    assert!(session.app.unsaved(revision).unwrap().is_empty());
+    assert!(git_at(session.batch.worktree(), &["diff", "fixture-base"]).is_empty());
+}
+
+#[test]
+fn first_pass_tool_requires_exact_documentation_reasons_with_gate_controls() {
+    let fixture = Fixture::new();
+    let (_, public, public_answer) = super::documentation::public_target(&fixture);
+    let (_, internal, internal_answer) = target(&fixture);
+    let mut serial = 0;
+    for (id, good) in [(&public, &public_answer), (&internal, &internal_answer)] {
+        let control = submit(&fixture, id, good, "doc-reason");
+        let args: Value =
+            serde_json::from_str(control["function"]["arguments"].as_str().unwrap()).unwrap();
+        let doc = args["batch"]["edits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| {
+                e["edit"] == "reading_open"
+                    && (e["item"] == "step:doc"
+                        || e["item"].as_str().unwrap().starts_with("function:"))
+            })
+            .unwrap();
+        for reason in [
+            json!("Needs documentation"),
+            json!("Documentation pass"),
+            json!("documentation pass "),
+            Value::Null,
+        ] {
+            serial += 1;
+            let mut session = fixture.open(id, serial).unwrap();
+            let mut args = args.clone();
+            args["batch"]["edits"]
+                .as_array_mut()
                 .unwrap()
-                .contains("documentation pass"));
-            assert!(session
-                .app
-                .unsaved(session.app.revision())
+                .retain(|e| e != doc);
+            let mut doc = doc.clone();
+            doc["reason"] = reason.clone();
+            args["batch"]["edits"]
+                .as_array_mut()
                 .unwrap()
-                .is_empty());
-            assert!(git_at(session.batch.worktree(), &["diff", "fixture-base"]).is_empty());
-        } else {
-            assert!(!session
-                .app
-                .unsaved(session.app.revision())
-                .unwrap()
-                .is_empty());
+                .push(json!({"edit":"batch", "edits":[doc]}));
+            let mut submission = control.clone();
+            submission["function"]["arguments"] = json!(args.to_string());
+            if reason.is_null() {
+                // Removing the reason still reaches the ordinary completeness gate.
+                let outcome = run_submission(&mut session, id, submission);
+                assert!(!outcome.accepted, "{outcome:?}");
+                let refusal: SubmitRefusal =
+                    serde_json::from_value(outcome.refused[0].clone()).unwrap();
+                assert!(matches!(refusal, SubmitRefusal::Items { .. }));
+                assert!(session
+                    .app
+                    .unsaved(session.app.revision())
+                    .unwrap()
+                    .is_empty());
+            } else {
+                assert_first_pass_refusal(&mut session, id, submission);
+            }
+            // Control: restoring the exact reason permits submission on the same app.
+            let outcome = run_submission(&mut session, id, control.clone());
+            assert!(outcome.accepted, "{outcome:?}");
         }
     }
 }

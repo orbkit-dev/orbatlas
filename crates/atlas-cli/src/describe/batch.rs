@@ -196,20 +196,35 @@ pub(super) fn convert(
             source: reading.source(&open.reason)?,
         });
     }
-    Ok(Proposal {
-        answer,
-        batch: Edit::Batch { edits },
-    })
+    let batch = Edit::Batch { edits };
+    if !first_pass(&batch) {
+        return Err(FIRST_PASS_REFUSAL.into());
+    }
+    Ok(Proposal { answer, batch })
 }
 
-/// The tool rung uses native edits, so enforce the same first-pass boundary there.
-/// Copies and carried manual sections can write documentation without a Doc edit.
+pub(super) const FIRST_PASS_REFUSAL: &str =
+    "first pass leaves documentation open with reason documentation pass";
+
+/// One policy for converted typed answers and native tool submissions. Missing reasons
+/// still reach the ordinary completeness gate; explicit documentation reasons must be exact.
+/// See docs/describe.md for the generator fields audited here. Keep this match exhaustive
+/// so adding an edit requires deciding whether it can write documentation.
 pub(super) fn first_pass(edit: &Edit) -> bool {
     match edit {
         Edit::Batch { edits } => edits.iter().all(first_pass),
+        Edit::ReadingOpen {
+            item,
+            reason: Some(reason),
+            ..
+        } if item == "step:doc" || item == "step:errors" || item.starts_with("function:") => {
+            reason == "documentation pass"
+        }
         Edit::Doc { .. }
         | Edit::ReturnsDoc { .. }
         | Edit::Error { .. }
+        | Edit::ErrorName { .. }
+        | Edit::FreebsdPage { .. }
         | Edit::Carry { .. }
         | Edit::Paragraph { .. }
         | Edit::SeeAlso { .. }
@@ -219,6 +234,58 @@ pub(super) fn first_pass(edit: &Edit) -> bool {
             description: Some(_),
             ..
         } => false,
-        _ => true,
+        Edit::ReadingOpen { .. }
+        | Edit::FunctionName { .. }
+        | Edit::Param { .. }
+        | Edit::Returns { .. }
+        | Edit::Arity { .. }
+        | Edit::NoArguments { .. }
+        | Edit::Structure { .. }
+        | Edit::Field { .. }
+        | Edit::Split { .. }
+        | Edit::Merge { .. }
+        | Edit::Local(_)
+        | Edit::Value { .. }
+        | Edit::SplitLocal { .. }
+        | Edit::ImageStructure { .. }
+        | Edit::Label {
+            description: None, ..
+        }
+        | Edit::Global { .. }
+        | Edit::GlobalScalar { .. }
+        | Edit::GlobalVariable { .. }
+        | Edit::Object { .. }
+        | Edit::GlobalInstance { .. }
+        | Edit::GlobalField { .. }
+        | Edit::Restructure { .. }
+        | Edit::ConstantValue { .. }
+        | Edit::ConstantNew { .. }
+        | Edit::ConstantKind { .. }
+        | Edit::ConstantBase { .. }
+        | Edit::ConstantFrom { .. }
+        | Edit::ConstantRemoveValue { .. }
+        | Edit::ConstantBind { .. }
+        | Edit::ConstantUnbind { .. }
+        | Edit::ConstantRemove { .. }
+        | Edit::ConstantRename { .. }
+        | Edit::ConstantMake { .. }
+        | Edit::ConstantOwn { .. }
+        | Edit::Ready { .. }
+        | Edit::Note { .. }
+        | Edit::TakeSuggestion { .. }
+        | Edit::AcceptFlow { .. }
+        | Edit::BindStructure { .. }
+        | Edit::AddField { .. }
+        | Edit::Opaque { .. }
+        | Edit::StructureReady { .. }
+        | Edit::StructureUnsure { .. }
+        | Edit::RemoveField { .. }
+        | Edit::TakeFreebsd { .. }
+        | Edit::MergeRanges { .. }
+        | Edit::MoveToStructures { .. }
+        | Edit::Save { .. }
+        | Edit::Undo
+        | Edit::Redo
+        | Edit::Discard => true,
     }
 }
