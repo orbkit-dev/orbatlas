@@ -34,8 +34,8 @@ depend on what, and the order of work.
 - **Running the tests** (ATL-26): `cargo xtask test` runs every test with the pinned cargo-nextest
   (each test a process, the binaries side by side; extra arguments go to `nextest run`, e.g.
   `cargo xtask test -E 'binary(parity)'`) and then the doc tests. No hook runs it: GitHub Actions
-  (`.github/workflows/test.yml`) splits the same run across six Linux partitions, macos-15
-  for atlas-ui and a Linux doc-test job (atl-108.10; [CI and its controls](docs/ci.md)). The final
+  (`.github/workflows/test.yml`) splits the same run across six Linux partitions, parallel macos-15
+  jobs for atlas-ui and Ghidra consumers, and a Linux doc-test job (atl-108.10; [CI and its controls](docs/ci.md)). The final
   `test` check gates a merge to `main` (owner, 2026-12-02, atl-108.4). About two minutes warm on
   the owner's machine; the split CI targets thirty minutes warm, measured by the coordinator.
   `cargo test --workspace` runs the same tests one binary after another, several times slower.

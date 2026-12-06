@@ -1,7 +1,7 @@
-# atl-108.10: build once on Linux, run six partitions; only atlas-ui runs on macos-15.
+# atl-108.10: build once on Linux, run six partitions; UI and Ghidra run separately on macOS.
 # macos-15 draws snapshots exactly as the owner's machine does (atl-108.2); Linux with lavapipe
-# differs on about 1.6% of their pixels. The Linux archive includes UI binaries only so nextest
-# can give an independent FULL workspace inventory, never to render them there.
+# differs on about 1.6% of their pixels. Linux builds a FULL unfiltered workspace inventory,
+# then archives only the Linux selection to avoid transferring unused UI/Ghidra binaries.
 # Store tests stay local: they read the owner's firmware. Ignored tests stay ignored.
 name: test
 on:
@@ -9,10 +9,6 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      ghidra-on-macos:
-        description: Run Ghidra consumers on macOS if pinned Linux libc++ cannot reproduce the SLA
-        type: boolean
-        default: false
       control:
         description: Negative control (the required test check must turn red)
         type: choice
@@ -31,7 +27,6 @@ permissions:
 env:
   # Cache products, not incremental compiler state (which can dwarf the products).
   CARGO_INCREMENTAL: '0'
-  ATLAS_CI_GHIDRA_OS: ${{ inputs.ghidra-on-macos && 'macos' || 'linux' }}
 jobs:
   linux-build:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
@@ -39,21 +34,23 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - id: setup
         uses: ./.github/actions/test-setup
-      # Strict SLA verification stays in place. Retain the output if libc++ does not reproduce it.
-      - if: failure() && steps.setup.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+      - run: cargo xtask ci runner target/ci-runner.tar
+      - uses: actions/upload-artifact@v4
         with:
-          name: linux-ghidra-sla
-          path: ~/.cache/ps4-abi-ghidra/**/x86-64.sla
-          include-hidden-files: true
+          name: linux-test-runner
+          path: target/ci-runner.tar
+          compression-level: 0
           retention-days: 2
-          if-no-files-found: warn
-      - run: cargo xtask ci archive target/ci-tests.tar.zst --workspace
+          if-no-files-found: error
       # No package filter here: this is the oracle, independent of the run selections below.
-      - run: cargo xtask ci list target/ci-expected/nextest.json --archive-file target/ci-tests.tar.zst --profile ci --ignore-default-filter
+      - run: cargo xtask ci list target/ci-expected/nextest.json --workspace --profile ci --ignore-default-filter
       - run: cargo xtask ci doc-list target/ci-expected/docs.json --workspace
+      # Oracle above is full and independent; transfer only binaries Linux actually runs.
+      - run: cargo xtask ci archive-linux target/ci-tests.tar.zst
       - uses: actions/upload-artifact@v4
         with:
           name: linux-test-archive
@@ -89,7 +86,9 @@ jobs:
         partition: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/test-setup
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/test-runtime
       - uses: actions/download-artifact@v4
         with:
           name: linux-test-archive
@@ -98,7 +97,7 @@ jobs:
         env:
           ATLAS_CI_CONTROL: ${{ matrix.partition == 1 && inputs.control != 'skip-ui' && inputs.control || 'none' }}
         run: >-
-          cargo xtask ci run-linux target/ci-ran/linux-${{ matrix.partition }}.json
+          target/debug/xtask ci run-linux target/ci-ran/linux-${{ matrix.partition }}.json
           --archive-file target/ci-tests.tar.zst --profile ci
           --partition hash:${{ matrix.partition }}/6
       - uses: actions/upload-artifact@v4
@@ -114,6 +113,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/test-setup
       - run: cargo xtask ci docs-linux target/ci-ran/docs.json
       - uses: actions/upload-artifact@v4
@@ -128,14 +129,15 @@ jobs:
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
       && inputs.control != 'skip-ui'
     runs-on: macos-15
-    # Fallback rebuilds and runs backend crates here too; it gives up the thirty-minute target.
-    timeout-minutes: ${{ inputs.ghidra-on-macos && 90 || 40 }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - id: setup
-        uses: ./.github/actions/test-setup
-      - run: cargo xtask ci run-macos target/ci-ran/ui.json --profile ci
-      - run: cargo xtask ci docs-macos target/ci-ran/macos-docs.json
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/test-setup
+        with:
+          role: ui
+      - run: cargo xtask ci run-ui target/ci-ran/ui.json --profile ci
       - uses: actions/upload-artifact@v4
         with:
           name: test-ran-ui
@@ -143,6 +145,30 @@ jobs:
           retention-days: 2
           if-no-files-found: error
 
+  macos-ghidra:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: setup
+        uses: ./.github/actions/test-setup
+        with:
+          role: ghidra
+      - run: cargo xtask ci run-ghidra target/ci-ran/ghidra.json --profile ci
+      - run: cargo xtask ci docs-ghidra target/ci-ran/ghidra-docs.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-ran-ghidra
+          path: target/ci-ran/*.json
+          retention-days: 2
+          if-no-files-found: error
+      # One macOS cache writer per commit. Include UI products for the next run without rendering
+      # here; UI execution stays exclusively in its parallel job. Usually these are already fresh.
+      - if: steps.setup.outputs.build-cache-hit != 'true'
+        run: cargo xtask ci list target/ci-ui-cache.json -p atlas-ui --profile ci
       - if: success() && steps.setup.outputs.build-cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
@@ -158,16 +184,18 @@ jobs:
   test:
     if: >-
       always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
-    needs: [linux-build, linux-test, doc-tests, macos-ui]
+    needs: [linux-build, linux-test, doc-tests, macos-ui, macos-ghidra]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/build-cache
       - name: Every prerequisite must have succeeded, including every matrix partition
         env:
           ATLAS_CI_NEEDS: ${{ toJSON(needs) }}
-        run: cargo xtask ci results linux-build linux-test doc-tests macos-ui
+        run: cargo xtask ci results linux-build linux-test doc-tests macos-ui macos-ghidra
       - uses: actions/download-artifact@v4
         with:
           name: test-expected

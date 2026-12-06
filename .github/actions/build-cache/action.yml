@@ -18,6 +18,10 @@ runs:
           ~/.cargo/registry/cache
           ~/.cargo/git/db
           target/debug
-        key: build-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-${{ github.sha }}
+        key: build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-${{ github.sha }}
         restore-keys: |
-          build-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-
+          build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-
+    # This runs before the first cargo invocation, including the xtask launcher build.
+    - name: Restore committed source mtimes and invalidate changed package fingerprints
+      shell: bash
+      run: python3 xtask/restore-mtimes.py
