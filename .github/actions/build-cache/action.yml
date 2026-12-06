@@ -1,0 +1,23 @@
+name: Restore build cache
+description: One immutable build entry per OS and commit, with reuse from earlier commits
+outputs:
+  key:
+    description: Commit-specific primary key to save after a successful build job
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+  hit:
+    description: Whether this exact commit has already been saved
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target/debug
+        key: build-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-${{ github.sha }}
+        restore-keys: |
+          build-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-
