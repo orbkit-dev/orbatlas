@@ -37,6 +37,17 @@ impl Session {
             .or_else(|| list.iter().position(|e| mine(e) && e.get("when").is_none()))
     }
 
+    /// Select the current library's declared firmware/SDK while working on a platform
+    /// copy, returning the viewer's selection to restore after the operation.
+    pub(crate) fn select_declared(&mut self) -> atlas_generate::versions::Selection {
+        let declared = atlas_generate::versions::Selection {
+            platform: self.lib.platform.clone(),
+            firmware: self.declared(),
+            arm: None,
+        };
+        std::mem::replace(&mut self.selection, declared)
+    }
+
     /// What is looked at: the platform, the firmware and the arm.
     pub fn selection(&self) -> &atlas_generate::versions::Selection {
         &self.selection

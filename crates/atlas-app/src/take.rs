@@ -120,7 +120,6 @@ pub fn offer(
         }
         _ => HereHolds::Nothing,
     };
-    let reading = reading_items(&entry, &structures);
     let holds = EntryHolds {
         returns: entry.contains_key("returns"),
         params: entry
@@ -148,7 +147,7 @@ pub fn offer(
             ready,
             here,
             needs: Vec::new(),
-            reading,
+            reading: Vec::new(),
         },
     })
 }
@@ -187,89 +186,6 @@ fn strip_image_sources(entry: &mut Map<String, Value>) {
             }
         }
     }
-}
-
-/// The same open items for the offer and the current reading. Derived from the taken
-/// values and their current evidence, so providing a source settles the item immediately.
-pub(crate) fn reading_items(
-    entry: &Map<String, Value>,
-    structures: &[Map<String, Value>],
-) -> Vec<atlas_api::ReadingItem> {
-    fn walk(
-        entry: &Map<String, Value>,
-        what: &str,
-        key: &str,
-        label: &str,
-        out: &mut Vec<atlas_api::ReadingItem>,
-    ) {
-        let value = Value::Object(entry.clone());
-        let backed = names::backed_parts(what, &value);
-        for part in names::parts_to_source(what, entry) {
-            if !backed.contains(part) {
-                out.push(atlas_api::ReadingItem {
-                    key: format!("taken:{key}:{part}"),
-                    label: atlas_api::words::taken_part(label, part),
-                    needs: vec![atlas_api::ReadingNeed::ImageReading],
-                    left_open: None,
-                });
-            }
-        }
-        if what == "structure" {
-            for (position, binding) in names::unbacked_bindings(entry).into_iter().enumerate() {
-                out.push(atlas_api::ReadingItem {
-                    key: format!("taken:{key}:binding:{binding}"),
-                    label: atlas_api::words::taken_part(
-                        label,
-                        &format!("layout binding {}", position + 2),
-                    ),
-                    needs: vec![atlas_api::ReadingNeed::ImageReading],
-                    left_open: None,
-                });
-            }
-        }
-        for (section, child_kind, child_label) in [
-            ("params", "param", "Argument"),
-            ("fields", "field", "Field"),
-            ("errors", "error", "Error"),
-        ] {
-            for (i, child) in entry
-                .get(section)
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
-                if let Some(child) = child.as_object() {
-                    walk(
-                        child,
-                        child_kind,
-                        &format!("{key}:{section}:{i}"),
-                        &format!("{label} · {child_label} {}", i + 1),
-                        out,
-                    );
-                }
-            }
-        }
-        if let Some(arity) = entry.get("arity").and_then(Value::as_object) {
-            walk(arity, "arity", &format!("{key}:arity"), label, out);
-        }
-    }
-    let mut out = Vec::new();
-    walk(entry, "function", "function", "Function", &mut out);
-    for structure in structures {
-        let name = structure
-            .get("structure")
-            .and_then(Value::as_str)
-            .unwrap_or("?");
-        walk(
-            structure,
-            "structure",
-            &format!("structure:{name}"),
-            &format!("Structure {name}"),
-            &mut out,
-        );
-    }
-    out
 }
 
 /// What of an entry a take compares: everything but its judgement, words and versions.
@@ -318,6 +234,47 @@ pub fn settle(before: &Map<String, Value>, now: &mut Map<String, Value>) -> bool
 mod tests {
     use super::*;
     use serde_json::json;
+
+    use crate::api::reading::choice_items as reading_items;
+
+    // Exercise the plan's evidence rows through the gate's selected-state reader.
+    fn offer(
+        nid: &str,
+        from: &str,
+        there: &Map<String, Value>,
+        measured: &Value,
+        here_entry: Option<&Value>,
+        here_structures: &[Value],
+    ) -> Option<Offer> {
+        let mut offer = super::offer(nid, from, there, measured, here_entry, here_structures)?;
+        let mut measured = measured.clone();
+        let mut layouts = Map::new();
+        for s in here_structures
+            .iter()
+            .cloned()
+            .chain(offer.structures.iter().cloned().map(Value::Object))
+        {
+            for key in names::bound_keys(&s) {
+                layouts.insert(key.to_string(), json!({}));
+            }
+        }
+        measured["library"] = json!("libSceTiny");
+        measured["structures"] = Value::Object(layouts);
+        let here = json!({"schema": names::SCHEMA, "library": "libSceTiny", "functions": here_entry.into_iter().cloned().collect::<Vec<_>>(), "structures": here_structures});
+        let text = names::write(here.as_object().unwrap(), "");
+        let mut session = crate::Session::from_parts(
+            crate::NamesPath::new(
+                std::env::temp_dir().join("atlas-take-test/names/libSceTiny.yaml"),
+            )
+            .unwrap(),
+            measured,
+            Some(&text),
+        )
+        .unwrap();
+        session.write_take(nid, &offer).unwrap();
+        offer.there.reading = session.choice_reading(nid);
+        Some(offer)
+    }
 
     const NAME: &str = "sceTinyTakesMode";
 

@@ -1111,34 +1111,12 @@ impl Session {
         }
     }
 
-    /// ATL-66.7 (decision-20): `offer`, the other platform's entry of the function at `nid`
-    /// ([`crate::take::offer`]), written as this platform's entry, this entry's note and versions
-    /// kept, and the structures taken with it added. ⚠ Taken back and refused where check, over
-    /// this platform's measurement, finds a contradiction in what was taken that it did not find
-    /// before: a measurement refuses a take as it refuses any choice. The refusal is check's code
-    /// and sentence; the caller names the measurement.
-    pub fn take_entry(&mut self, nid: &str, offer: &crate::take::Offer) -> Result<(), Refusal> {
-        let name = offer.entry["function"]
-            .as_str()
-            .ok_or_else(|| Refusal("the entry taken has no name".into()))?
-            .to_string();
-        let mut prefixes = vec![format!("functions.{name}")];
-        prefixes.extend(
-            offer
-                .structures
-                .iter()
-                .filter_map(|s| s["structure"].as_str())
-                .map(|s| format!("structures.{s}")),
-        );
-        let under = |f: &Fault| prefixes.iter().any(|p| names::is_under(&f.at, p));
-        // ATL-73: the save's own check (check, the see_also, the pages carried), so a take is
-        // refused when it is made, never when its file is saved.
-        let mut had: Vec<Fault> = self
-            .save_check()?
-            .into_iter()
-            .filter(|f| under(f))
-            .collect();
-        let before = self.snapshot();
+    /// The exact state a take produces, shared by its reading trial and checked application.
+    pub(crate) fn write_take(
+        &mut self,
+        nid: &str,
+        offer: &crate::take::Offer,
+    ) -> Result<(), Refusal> {
         let mut entry = offer.entry.clone();
         match self.function_entry(nid) {
             Some(i) => {
@@ -1170,6 +1148,41 @@ impl Session {
             }
         }
         self.lib.touch();
+        Ok(())
+    }
+
+    /// ATL-66.7 (decision-20): `offer`, the other platform's entry of the function at `nid`
+    /// ([`crate::take::offer`]), written as this platform's entry, this entry's note and versions
+    /// kept, and the structures taken with it added. ⚠ Taken back and refused where check, over
+    /// this platform's measurement, finds a contradiction in what was taken that it did not find
+    /// before: a measurement refuses a take as it refuses any choice. The refusal is check's code
+    /// and sentence; the caller names the measurement.
+    pub fn take_entry(&mut self, nid: &str, offer: &crate::take::Offer) -> Result<(), Refusal> {
+        let name = offer.entry["function"]
+            .as_str()
+            .ok_or_else(|| Refusal("the entry taken has no name".into()))?
+            .to_string();
+        let mut prefixes = vec![format!("functions.{name}")];
+        prefixes.extend(
+            offer
+                .structures
+                .iter()
+                .filter_map(|s| s["structure"].as_str())
+                .map(|s| format!("structures.{s}")),
+        );
+        let under = |f: &Fault| prefixes.iter().any(|p| names::is_under(&f.at, p));
+        // ATL-73: the save's own check (check, the see_also, the pages carried), so a take is
+        // refused when it is made, never when its file is saved.
+        let mut had: Vec<Fault> = self
+            .save_check()?
+            .into_iter()
+            .filter(|f| under(f))
+            .collect();
+        let before = self.snapshot();
+        if let Err(r) = self.write_take(nid, offer) {
+            self.restore(before);
+            return Err(r);
+        }
         let now = match self.save_check() {
             Ok(f) => f,
             Err(r) => {

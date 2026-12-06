@@ -5,6 +5,14 @@
 
 use crate::*;
 
+/// The viewer's library context, held aside while a platform copy is current.
+pub(crate) struct AcrossContext {
+    selection: atlas_generate::versions::Selection,
+    paths: Option<(PathBuf, PathBuf)>,
+    others: std::collections::BTreeMap<String, Result<Library, String>>,
+    moved: Vec<(String, String)>,
+}
+
 impl Session {
     /// The current library's name.
     pub fn library(&self) -> &str {
@@ -854,7 +862,10 @@ impl Session {
         }
         let key = (platform.to_string(), self.library().to_string());
         if !self.across.contains_key(&key) {
-            let lib = Library::open(NamesPath::new(names)?, measured_dir, self.library())?;
+            let mut lib = Library::open(NamesPath::new(names)?, measured_dir, self.library())?;
+            if let Some(root) = &self.annotations_root {
+                lib.attach_annotations(root)?;
+            }
             self.across.insert(key, lib);
         }
         Ok(())
@@ -868,6 +879,74 @@ impl Session {
             .map(|l| &l.names)
     }
 
+    /// Exchange the current library with its already opened platform copy. Call twice
+    /// around a trial; callers that read at a firmware also preserve their selection.
+    pub(crate) fn swap_across(&mut self, platform: &str) -> Result<(), String> {
+        let key = (platform.to_string(), self.library().to_string());
+        let lib = self
+            .across
+            .get_mut(&key)
+            .ok_or_else(|| format!("{platform}'s names of {} are not open", key.1))?;
+        std::mem::swap(&mut self.lib, lib);
+        Ok(())
+    }
+
+    /// Read and write a platform copy in its own context: imports come from its paths
+    /// and unsaved platform copies, never the viewer's cached libraries.
+    pub(crate) fn begin_across(&mut self, platform: &str) -> Result<AcrossContext, String> {
+        self.swap_across(platform)?;
+        let selection = self.select_declared();
+        let others = std::mem::take(self.others.get_mut());
+        let moved: Vec<_> = self
+            .across
+            .keys()
+            .filter(|(p, l)| p == platform && l != self.library())
+            .cloned()
+            .collect();
+        for key in &moved {
+            if let Some(lib) = self.across.remove(key) {
+                self.others.get_mut().insert(key.1.clone(), Ok(lib));
+            }
+        }
+        let paths = self.catalog.as_mut().map(|c| {
+            let old = (c.measured_dir.clone(), c.names_dir.clone());
+            c.measured_dir = c.base.0.join(platform);
+            c.names_dir = if platform == atlas_format::conventions::DEFAULT_PLATFORM {
+                c.base.1.clone()
+            } else {
+                c.base.1.join(platform)
+            };
+            old
+        });
+        Ok(AcrossContext {
+            selection,
+            paths,
+            others,
+            moved,
+        })
+    }
+
+    /// Restore the viewer and keep the destination's original unsaved library copies.
+    pub(crate) fn end_across(
+        &mut self,
+        platform: &str,
+        context: AcrossContext,
+    ) -> Result<(), String> {
+        let mut read = std::mem::replace(self.others.get_mut(), context.others);
+        for key in context.moved {
+            if let Some(Ok(lib)) = read.remove(&key.1) {
+                self.across.insert(key, lib);
+            }
+        }
+        if let (Some(c), Some((measured, names))) = (&mut self.catalog, context.paths) {
+            c.measured_dir = measured;
+            c.names_dir = names;
+        }
+        self.swap_across(platform)?;
+        self.selection = context.selection;
+        Ok(())
+    }
+
     /// `f` over the current library's file on `platform`, opened ([`Self::open_across`]), as if it
     /// were the current library: every edit and check of a library is the session's own, so a
     /// take sent there is the take's path, held to that platform's measurement.
@@ -876,15 +955,9 @@ impl Session {
         platform: &str,
         f: impl FnOnce(&mut Session) -> R,
     ) -> Result<R, String> {
-        let key = (platform.to_string(), self.library().to_string());
-        let mut lib = self
-            .across
-            .remove(&key)
-            .ok_or_else(|| format!("{platform}'s names of {} are not open", key.1))?;
-        std::mem::swap(&mut self.lib, &mut lib);
+        let context = self.begin_across(platform)?;
         let out = f(self);
-        std::mem::swap(&mut self.lib, &mut lib);
-        self.across.insert(key, lib);
+        self.end_across(platform, context)?;
         Ok(out)
     }
 }

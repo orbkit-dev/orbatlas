@@ -283,7 +283,15 @@ fn save_and_take_verify_hand_edited_sources_and_leave_refused_changes_unwritten(
             )
             .unwrap();
             assert!(offer.entry["sources"].as_array().unwrap().is_empty());
-            assert!(!offer.there.reading.is_empty());
+            let mut probe = Session::from_parts(
+                NamesPath::new(&path).unwrap(),
+                f.measured.clone(),
+                Some(&text),
+            )
+            .unwrap()
+            .with_images(f.root.clone(), None);
+            probe.take_entry(&nid(function), &offer).unwrap();
+            assert!(!probe.choice_reading(&nid(function)).is_empty());
             // Control: bypass cross-platform sanitization deliberately. The ordinary gate
             // must still refuse an invalid retained source, and accept its local repair.
             offer
@@ -509,7 +517,15 @@ fn take_checks_accompanying_structure_evidence_by_name_and_rolls_back() {
                 .as_array()
                 .unwrap()
                 .is_empty());
-            assert!(!offer.there.reading.is_empty());
+            let mut probe = Session::from_parts(
+                NamesPath::new(&path).unwrap(),
+                f.measured.clone(),
+                Some(&text),
+            )
+            .unwrap()
+            .with_images(f.root.clone(), None);
+            probe.take_entry(&nid(function), &offer).unwrap();
+            assert!(!probe.choice_reading(&nid(function)).is_empty());
             // Control: deliberately keep the original citations to exercise the gate's
             // check and rollback for both a structure's name and its field evidence.
             offer

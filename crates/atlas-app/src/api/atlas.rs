@@ -2062,6 +2062,7 @@ impl App {
         ) else {
             return Ok(None);
         };
+        self.assess_take(function, &mut offer, None)?;
         // ATL-73: what this platform must declare first, by the save's own see_also rule.
         offer.there.needs = self.needs_of(lib, |s| s.see_also_needs(&offer.entry))?;
         Ok(Some(offer))
@@ -2166,6 +2167,15 @@ impl App {
         from: &str,
         offer: &crate::take::Offer,
     ) -> Result<String, Refusal> {
+        let mut offer = offer.clone();
+        self.assess_take(
+            &FunctionId {
+                library: lib.into(),
+                function: nid.into(),
+            },
+            &mut offer,
+            None,
+        )?;
         let platform = self.held.borrow().inputs.platform().to_string();
         let here = match &self.firmware {
             Some(fw) => format!("{platform} {fw}"),
@@ -2173,7 +2183,7 @@ impl App {
         };
         self.on_function(lib, nid, |wb| {
             // Check's own sentence names the measurement it holds the entry to.
-            wb.session.take_entry(nid, offer).map_err(|r| {
+            wb.session.take_entry(nid, &offer).map_err(|r| {
                 refused(format!(
                     "{from}'s entry is not taken: {here}'s measurement refuses it: {}",
                     r.0
@@ -2219,6 +2229,34 @@ fn holds_said(h: &atlas_api::EntryHolds) -> String {
 /// platform as the source, and [`crate::Session::take_entry`] over that platform's file and
 /// measurement ([`crate::Session::on_across`]).
 impl App {
+    /// One assessment for offers and application, including requests resolved before an
+    /// earlier edit in a batch changed the destination. Read only the state the take writes.
+    fn assess_take(
+        &self,
+        function: &FunctionId,
+        offer: &mut crate::take::Offer,
+        to: Option<&str>,
+    ) -> Result<(), Refusal> {
+        let paths = to.map(|to| self.across_paths(&function.library, to));
+        let (reading, complete) = self.on_code(&function.library, |wb| {
+            if let (Some(to), Some((names, measured))) = (to, paths) {
+                wb.session
+                    .open_across(to, names, &measured)
+                    .map_err(refused)?;
+            }
+            wb.take_reading(function, offer, to)
+        })?;
+        offer.there.reading = reading;
+        if to.is_some() {
+            offer.there.ready &= complete;
+            offer.entry.remove("ready");
+            if offer.there.ready {
+                offer.entry.insert("ready".into(), Value::Bool(true));
+            }
+        }
+        Ok(())
+    }
+
     /// The other platform `to`'s names of `lib`: the session's, unsaved edits included, where it
     /// opened that file, else as it is on disk.
     fn names_there(&self, lib: &str, to: &str) -> Option<crate::api::NamesDoc> {
@@ -2272,10 +2310,8 @@ impl App {
         ) {
             return Ok(None);
         }
-        offer.there.ready = same && offer.there.ready && offer.there.reading.is_empty();
-        if offer.there.ready {
-            offer.entry.insert("ready".into(), Value::Bool(true));
-        }
+        offer.there.ready &= same;
+        self.assess_take(function, &mut offer, Some(to))?;
         // ATL-73: what `to` must declare first, by the save's own see_also rule over its file.
         let (names_path, measured_dir) = self.across_paths(lib, to);
         let entry = offer.entry.clone();
@@ -2361,6 +2397,15 @@ impl App {
         to: &str,
         offer: &crate::take::Offer,
     ) -> Result<String, Refusal> {
+        let mut offer = offer.clone();
+        self.assess_take(
+            &FunctionId {
+                library: lib.into(),
+                function: nid.into(),
+            },
+            &mut offer,
+            Some(to),
+        )?;
         let (names, measured_dir) = self.across_paths(lib, to);
         let current = self.held.borrow().inputs.platform().to_string();
         self.on_function(lib, nid, |wb| {
@@ -2368,7 +2413,7 @@ impl App {
                 .open_across(to, names, &measured_dir)
                 .map_err(refused)?;
             wb.session
-                .on_across(to, |s| s.take_entry(nid, offer))
+                .on_across(to, |s| s.take_entry(nid, &offer))
                 .map_err(refused)?
                 .map_err(|r| {
                     refused(format!(
@@ -2382,7 +2427,8 @@ impl App {
                 ""
             };
             Ok(format!(
-                "{current}'s entry taken to {to}: {}, with its portable sources (from: {current}){ready}. {}",
+                "This entry taken to {}: {}, with its portable sources (from: {current}){ready}. {}",
+                to.to_uppercase(),
                 holds_said(&offer.there.holds),
                 atlas_api::words::take_reading(&offer.there.reading)
             ))

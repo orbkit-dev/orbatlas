@@ -14,7 +14,7 @@ mod next_function;
 use crate::commands::jobs;
 pub mod layouts;
 pub mod project;
-mod reading;
+pub(crate) mod reading;
 mod references;
 mod requests;
 pub mod result;

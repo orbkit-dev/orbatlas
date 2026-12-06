@@ -1,7 +1,8 @@
 //! One reading computation for the GUI and submit_function.
 use super::*;
 use atlas_api::{Reading, ReadingItem, ReadingNeed as Need, Subject, TokenKind};
-use atlas_choices::annotations::Annotations;
+use atlas_choices::{annotations::Annotations, names};
+use serde_json::Map;
 
 fn chosen(name: &str) -> bool {
     !name.trim().is_empty()
@@ -53,200 +54,189 @@ impl App {
     }
 
     pub(crate) fn reading_of(&self, function: &FunctionId) -> Result<Reading, Refusal> {
-        let c = self.c_of(function)?;
-        // A read-only corpus cannot acquire reasons or names through this session.
-        if c.banner.is_some() {
-            return Err(refused("this image is read only"));
-        }
         self.on_shown(&function.library, &function.function, |wb, shown| {
-            let measured = wb.session.shown_measured().map_err(unread)?;
-            let a = wb
-                .session
-                .annotations_for(measured)
-                .transpose()
-                .map_err(unread)?
-                .unwrap_or_default();
-            let f = wb.session.shown_file();
-            let mut items = BTreeMap::<String, ReadingItem>::new();
-            let mut put = |key: String, label: String, needs: Vec<Need>| {
-                let left_open = f
-                    .and_then(|f| {
-                        f.list("reading_open").iter().find(|e| {
-                            e["function"]
-                                .as_str()
-                                .and_then(atlas_format::conventions::address)
-                                == Some(c.address)
-                                && e["item"].as_str() == Some(&key)
-                                && atlas_choices::names::backed_parts("reading-open", e)
-                                    .contains("reason")
-                        })
+            reading(wb, shown, function)
+        })
+    }
+}
+
+/// The reading gate over the workbench's current state, also used during a take trial.
+fn reading(wb: &Workbench, shown: &Shown, function: &FunctionId) -> Result<Reading, Refusal> {
+    if matches!(shown, Shown::Unmeasured(_)) {
+        return Err(refused("this image is read only"));
+    }
+    let p = wb.decompile(shown).map_err(refused)?;
+    let mut c = super::code::function_c(function, &p).map_err(unread)?;
+    c.image = wb.image_read(shown);
+    let measured = wb.session.shown_measured().map_err(unread)?;
+    let a = wb
+        .session
+        .annotations_for(measured)
+        .transpose()
+        .map_err(unread)?
+        .unwrap_or_default();
+    let f = wb.session.shown_file();
+    let mut items = BTreeMap::<String, ReadingItem>::new();
+    let mut put = |key: String, label: String, needs: Vec<Need>| {
+        let left_open = f
+            .and_then(|f| {
+                f.list("reading_open").iter().find(|e| {
+                    e["function"]
+                        .as_str()
+                        .and_then(atlas_format::conventions::address)
+                        == Some(c.address)
+                        && e["item"].as_str() == Some(&key)
+                        && atlas_choices::names::backed_parts("reading-open", e).contains("reason")
+                })
+            })
+            .and_then(|e| e["reason"].as_str())
+            .map(str::to_string);
+        // Repeated uses stay open if any occurrence still needs a choice.
+        let item = items.entry(key.clone()).or_insert(ReadingItem {
+            key,
+            label,
+            needs: Vec::new(),
+            left_open,
+        });
+        for need in needs {
+            if !item.needs.contains(&need) {
+                item.needs.push(need);
+            }
+        }
+    };
+    let entry = wb
+        .session
+        .function_entry(&function.function)
+        .map(|i| &wb.session.list("functions")[i]);
+    let param_named = |name: &str| {
+        entry.is_some_and(|e| {
+            e["params"].as_array().into_iter().flatten().any(|p| {
+                p["name"].as_str() == Some(name)
+                    && atlas_choices::names::backed_parts("param", p).contains("name")
+            })
+        }) || a
+            .prototypes
+            .get(&c.address)
+            .is_some_and(|p| p.params.iter().any(|(_, n)| n == name))
+    };
+    let annotated_local = |text: &str| {
+        let name = text.trim_start_matches('&');
+        a.locals_of(c.address).find(|l| {
+            l.name == name
+                && f.is_some_and(|f| {
+                    f.list("locals").iter().any(|e| {
+                        e["function"]
+                            .as_str()
+                            .and_then(atlas_format::conventions::address)
+                            == Some(c.address)
+                            && e["name"].as_str() == Some(name)
+                            && atlas_choices::names::backed_parts("param", e).contains("name")
                     })
-                    .and_then(|e| e["reason"].as_str())
-                    .map(str::to_string);
-                // Repeated uses stay open if any occurrence still needs a choice.
-                let item = items.entry(key.clone()).or_insert(ReadingItem {
-                    key,
-                    label,
-                    needs: Vec::new(),
-                    left_open,
-                });
-                for need in needs {
-                    if !item.needs.contains(&need) {
-                        item.needs.push(need);
-                    }
-                }
-            };
-            let entry = wb
-                .session
-                .function_entry(&function.function)
-                .map(|i| &wb.session.list("functions")[i]);
-            let param_named = |name: &str| {
-                entry.is_some_and(|e| {
-                    e["params"].as_array().into_iter().flatten().any(|p| {
-                        p["name"].as_str() == Some(name)
-                            && atlas_choices::names::backed_parts("param", p).contains("name")
-                    })
-                }) || a
-                    .prototypes
-                    .get(&c.address)
-                    .is_some_and(|p| p.params.iter().any(|(_, n)| n == name))
-            };
-            let annotated_local = |text: &str| {
-                let name = text.trim_start_matches('&');
-                a.locals_of(c.address).find(|l| {
-                    l.name == name
-                        && f.is_some_and(|f| {
-                            f.list("locals").iter().any(|e| {
-                                e["function"]
-                                    .as_str()
-                                    .and_then(atlas_format::conventions::address)
-                                    == Some(c.address)
-                                    && e["name"].as_str() == Some(name)
-                                    && atlas_choices::names::backed_parts("param", e)
-                                        .contains("name")
+                })
+        })
+    };
+    for line in &c.lines {
+        for t in &line.tokens {
+            match &t.subject {
+                Some(Subject::Global { address }) => {
+                    let g = a.global_at(*address);
+                    let global_backed = |part: &str| {
+                        g.is_some_and(|g| {
+                            f.is_some_and(|f| {
+                                f.list("globals").iter().any(|e| {
+                                    e["at"]
+                                        .as_str()
+                                        .and_then(atlas_format::conventions::address)
+                                        == Some(g.at)
+                                        && atlas_choices::names::backed_parts("global", e)
+                                            .contains(part)
+                                })
                             })
                         })
-                })
-            };
-            for line in &c.lines {
-                for t in &line.tokens {
-                    match &t.subject {
-                        Some(Subject::Global { address }) => {
-                            let g = a.global_at(*address);
-                            let global_backed = |part: &str| {
-                                g.is_some_and(|g| {
-                                    f.is_some_and(|f| {
-                                        f.list("globals").iter().any(|e| {
-                                            e["at"]
-                                                .as_str()
-                                                .and_then(atlas_format::conventions::address)
-                                                == Some(g.at)
-                                                && atlas_choices::names::backed_parts("global", e)
-                                                    .contains(part)
-                                        })
-                                    })
-                                })
-                            };
-                            let mut needs = Vec::new();
-                            if g.is_none_or(|g| !chosen(&g.name)) || !global_backed("name") {
-                                needs.push(Need::Name);
-                            }
-                            if g.is_none_or(|g| {
-                                g.scalar && g.ty.as_deref().is_none_or(|t| t.trim().is_empty())
-                            }) || !global_backed("type")
-                            {
-                                needs.push(Need::Type);
-                            }
-                            // Exported/imported objects use the same names/ choices as their editor.
-                            if g.is_none() {
-                                if let Ok(p) = wb.global_at(shown, *address) {
-                                    if let Some(o) = p.object {
-                                        needs.clear();
-                                        if !o.person || !chosen(&o.name) {
-                                            needs.push(Need::Name);
-                                        }
-                                        if o.ty.as_deref().is_none_or(|t| t.trim().is_empty()) {
-                                            needs.push(Need::Type);
-                                        }
-                                    }
+                    };
+                    let mut needs = Vec::new();
+                    if g.is_none_or(|g| !chosen(&g.name)) || !global_backed("name") {
+                        needs.push(Need::Name);
+                    }
+                    if g.is_none_or(|g| {
+                        g.scalar && g.ty.as_deref().is_none_or(|t| t.trim().is_empty())
+                    }) || !global_backed("type")
+                    {
+                        needs.push(Need::Type);
+                    }
+                    // Exported/imported objects use the same names/ choices as their editor.
+                    if g.is_none() {
+                        if let Ok(p) = wb.global_at(shown, *address) {
+                            if let Some(o) = p.object {
+                                needs.clear();
+                                if !o.person || !chosen(&o.name) {
+                                    needs.push(Need::Name);
+                                }
+                                if o.ty.as_deref().is_none_or(|t| t.trim().is_empty()) {
+                                    needs.push(Need::Type);
                                 }
                             }
-                            put(
-                                format!("global:{:#x}", g.map_or(*address, |g| g.at)),
-                                g.map_or_else(|| t.text.clone(), |g| g.name.clone()),
-                                needs,
-                            );
                         }
-                        Some(Subject::Local { storage }) => {
-                            let local = annotated_local(&t.text);
-                            let key = local.map_or_else(
-                                || local_key(storage, None),
-                                |l| local_key(&super::code::storage(&l.storage), l.range),
-                            );
-                            let name = t.text.trim_start_matches('&');
-                            let named = chosen(name) && (param_named(name) || local.is_some());
-                            put(
-                                key,
-                                t.text.clone(),
-                                if named { vec![] } else { vec![Need::Name] },
-                            );
-                        }
-                        Some(
-                            Subject::Field { .. } | Subject::Call { .. } | Subject::Type { .. },
-                        ) => {}
-                        _ if matches!(t.kind, TokenKind::Variable | TokenKind::Parameter)
+                    }
+                    put(
+                        format!("global:{:#x}", g.map_or(*address, |g| g.at)),
+                        g.map_or_else(|| t.text.clone(), |g| g.name.clone()),
+                        needs,
+                    );
+                }
+                Some(Subject::Local { storage }) => {
+                    let local = annotated_local(&t.text);
+                    let key = local.map_or_else(
+                        || local_key(storage, None),
+                        |l| local_key(&super::code::storage(&l.storage), l.range),
+                    );
+                    let name = t.text.trim_start_matches('&');
+                    let named = chosen(name) && (param_named(name) || local.is_some());
+                    put(
+                        key,
+                        t.text.clone(),
+                        if named { vec![] } else { vec![Need::Name] },
+                    );
+                }
+                Some(Subject::Field { .. } | Subject::Call { .. } | Subject::Type { .. }) => {}
+                _ if matches!(t.kind, TokenKind::Variable | TokenKind::Parameter)
                             // Ghidra prints the null pointer constant with Variable colouring.
                             && t.text != "NULL"
                             && !t.text.trim().is_empty() =>
-                        {
-                            // Temporaries without storage still count; their generated spelling is
-                            // the only identity the decompiler supplies. They may be left open explicitly.
-                            let local = annotated_local(&t.text);
-                            let name = t.text.trim_start_matches('&');
-                            let named = chosen(name) && (param_named(name) || local.is_some());
-                            let key = local.map_or_else(
-                                || format!("variable:{}", t.text),
-                                |l| local_key(&super::code::storage(&l.storage), l.range),
-                            );
-                            put(
-                                key,
-                                t.text.clone(),
-                                if named { vec![] } else { vec![Need::Name] },
-                            );
-                        }
-                        _ => {}
-                    }
+                {
+                    // Temporaries without storage still count; their generated spelling is
+                    // the only identity the decompiler supplies. They may be left open explicitly.
+                    let local = annotated_local(&t.text);
+                    let name = t.text.trim_start_matches('&');
+                    let named = chosen(name) && (param_named(name) || local.is_some());
+                    let key = local.map_or_else(
+                        || format!("variable:{}", t.text),
+                        |l| local_key(&super::code::storage(&l.storage), l.range),
+                    );
+                    put(
+                        key,
+                        t.text.clone(),
+                        if named { vec![] } else { vec![Need::Name] },
+                    );
                 }
+                _ => {}
             }
-            for address in references::function_addresses(&c, &function.library) {
-                if address != c.address || matches!(shown, Shown::Unexported { .. }) {
-                    put_function(&mut put, &a, wb, address);
-                }
-            }
-            if let Some(entry) = entry.and_then(Value::as_object) {
-                let structures = wb
-                    .session
-                    .list("structures")
-                    .iter()
-                    .filter(|s| {
-                        atlas_choices::names::bound_keys(s)
-                            .iter()
-                            .any(|k| k.split(':').nth(1) == Some(&function.function))
-                    })
-                    .filter_map(|s| s.as_object().cloned())
-                    .collect::<Vec<_>>();
-                for item in crate::take::reading_items(entry, &structures) {
-                    put(item.key, item.label, item.needs);
-                }
-            }
-            Ok(Reading {
-                function: function.clone(),
-                image: c.image.clone().unwrap_or_default(),
-                address: c.address,
-                items: items.into_values().collect(),
-            })
-        })
+        }
     }
+    for address in references::function_addresses(&c, &function.library) {
+        if address != c.address || matches!(shown, Shown::Unexported { .. }) {
+            put_function(&mut put, &a, wb, address);
+        }
+    }
+    for item in wb.session.choice_reading(&function.function) {
+        put(item.key, item.label, item.needs);
+    }
+    Ok(Reading {
+        function: function.clone(),
+        image: c.image.clone().unwrap_or_default(),
+        address: c.address,
+        items: items.into_values().collect(),
+    })
 }
 
 fn put_function(
@@ -289,4 +279,310 @@ fn put_function(
         name.cloned().unwrap_or_else(|| format!("fn_{address:x}")),
         needs,
     );
+}
+
+/// The same open items for the offer and the current reading. Derived from the taken
+/// values and their current evidence, so providing a source settles the item immediately.
+pub(crate) fn choice_items(
+    entry: &Map<String, Value>,
+    structures: &[Map<String, Value>],
+) -> Vec<atlas_api::ReadingItem> {
+    fn walk(
+        entry: &Map<String, Value>,
+        what: &str,
+        key: &str,
+        label: &str,
+        out: &mut Vec<atlas_api::ReadingItem>,
+    ) {
+        let value = Value::Object(entry.clone());
+        let backed = names::backed_parts(what, &value);
+        for part in names::parts_to_source(what, entry) {
+            if !backed.contains(part) {
+                out.push(atlas_api::ReadingItem {
+                    key: format!("taken:{key}:{part}"),
+                    label: atlas_api::words::taken_part(label, part),
+                    needs: vec![atlas_api::ReadingNeed::ImageReading],
+                    left_open: None,
+                });
+            }
+        }
+        if what == "structure" {
+            for (position, binding) in names::unbacked_bindings(entry).into_iter().enumerate() {
+                out.push(atlas_api::ReadingItem {
+                    key: format!("taken:{key}:binding:{binding}"),
+                    label: atlas_api::words::taken_part(
+                        label,
+                        &format!("layout binding {}", position + 2),
+                    ),
+                    needs: vec![atlas_api::ReadingNeed::ImageReading],
+                    left_open: None,
+                });
+            }
+        }
+        for (section, child_kind, child_label) in [
+            ("params", "param", "Argument"),
+            ("fields", "field", "Field"),
+            ("errors", "error", "Error"),
+        ] {
+            for (i, child) in entry
+                .get(section)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                if let Some(child) = child.as_object() {
+                    walk(
+                        child,
+                        child_kind,
+                        &format!("{key}:{section}:{i}"),
+                        &format!("{label} · {child_label} {}", i + 1),
+                        out,
+                    );
+                }
+            }
+        }
+        if let Some(arity) = entry.get("arity").and_then(Value::as_object) {
+            walk(arity, "arity", &format!("{key}:arity"), label, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(entry, "function", "function", "Function", &mut out);
+    for structure in structures {
+        let name = structure
+            .get("structure")
+            .and_then(Value::as_str)
+            .unwrap_or("?");
+        walk(
+            structure,
+            "structure",
+            &format!("structure:{name}"),
+            &format!("Structure {name}"),
+            &mut out,
+        );
+    }
+    out
+}
+
+impl crate::Session {
+    /// Evidence rows for the applicable function and the structures its layouts use.
+    /// Resolve each binding through the editor's firmware/SDK-aware lookup, deduplicating
+    /// structures bound to several arguments. Retained destination structures count too.
+    pub fn choice_reading(&self, nid: &str) -> Vec<ReadingItem> {
+        let Some(entry) = self
+            .function_entry(nid)
+            .and_then(|i| self.list("functions")[i].as_object())
+        else {
+            return Vec::new();
+        };
+        let structures = self
+            .structure_entries_of_function(nid)
+            .into_iter()
+            .filter_map(|i| self.list("structures")[i].as_object().cloned())
+            .collect::<Vec<_>>();
+        choice_items(entry, &structures)
+    }
+}
+
+impl Workbench {
+    /// Trial the exact write used by a take, then ask the ordinary reading gate. No
+    /// choices, dirty flags, revisions, selection or decompiler reader escape the trial.
+    pub(crate) fn take_reading(
+        &mut self,
+        function: &FunctionId,
+        offer: &crate::take::Offer,
+        to: Option<&str>,
+    ) -> Result<(Vec<ReadingItem>, bool), Refusal> {
+        let context = to
+            .map(|to| self.session.begin_across(to))
+            .transpose()
+            .map_err(refused)?;
+        let before = self.session.snapshot();
+        let kept = self.kept();
+        let reader = self.code.as_ref().map(|c| c.trial_reader());
+        let result = (|| {
+            self.session
+                .write_take(&function.function, offer)
+                .map_err(|r| refused(r.0))?;
+            let shown = show(self, &function.library, &function.function)?;
+            // Missing C cannot prove completeness. The names' evidence rows can still be
+            // offered, through the same computation the gate uses when C is available.
+            Ok(match reading(self, &shown, function) {
+                Ok(reading) => {
+                    let complete = reading.complete();
+                    (
+                        reading.items.into_iter().filter(|i| !i.settled()).collect(),
+                        complete,
+                    )
+                }
+                Err(_) => (self.session.choice_reading(&function.function), false),
+            })
+        })();
+        self.session.restore(before);
+        if let (Some(code), Some(reader)) = (&self.code, reader) {
+            code.restore_reader(reader);
+        }
+        self.put_back(kept);
+        if let (Some(to), Some(context)) = (to, context) {
+            self.session.end_across(to, context).map_err(refused)?;
+        }
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Across-platform trials and writes use the destination's firmware and restore the
+    /// viewer. Control: the source firmware picks the other, backed variant. Without C,
+    /// even a fully backed names entry cannot prove readiness.
+    #[test]
+    fn take_trials_and_writes_select_the_destination_and_missing_c_never_proves_ready() {
+        let nid = atlas_shared::nid("sceSyntheticTake");
+        let key = format!("libSynthetic:{nid}:arg0");
+        let measured = |platform: &str, firmware: &str| {
+            json!({"library": "libSynthetic",
+            "image": {"platform": platform, "firmware": firmware},
+            "functions": {&nid: {}}, "structures": {&key: {}}})
+        };
+        let make = |platform: &str, firmware: &str, names: &Value| {
+            let mut session = crate::Session::from_parts(
+                crate::NamesPath::new(if platform == "ps4" {
+                    "/tmp/atlas-take-reading/names/libSynthetic.yaml"
+                } else {
+                    "/tmp/atlas-take-reading/names/ps5/libSynthetic.yaml"
+                })
+                .unwrap(),
+                measured(platform, firmware),
+                Some(&names::write(names.as_object().unwrap(), "")),
+            )
+            .unwrap();
+            // from_parts has no measured directory to select a platform/firmware from.
+            session.lib.platform = platform.into();
+            session.lib.reference = firmware.into();
+            session.select_declared();
+            session
+        };
+        let portable =
+            json!({"kind": "console-run", "run": "synthetic", "for": ["returns", "structure"]});
+        let entry = json!({"function": "sceSyntheticTake", "returns": "int32_t", "sources": [portable.clone()]});
+        let source = json!({"schema": names::SCHEMA, "library": "libSynthetic", "functions": [entry.clone()]});
+        let destination = json!({"schema": names::SCHEMA, "library": "libSynthetic", "functions": [], "structures": [
+            {"structure": "Current", "measured": key, "when": {"firmware": ["7.00"]}},
+            {"structure": "Inactive", "measured": key, "when": {"firmware": ["11.00"]}, "sources": [portable]}
+        ]});
+        let mut session = make("ps4", "11.00", &source);
+        session.across.insert(
+            ("ps5".into(), "libSynthetic".into()),
+            make("ps5", "7.00", &destination).lib,
+        );
+        // An unsaved library on the destination must win over the viewer's cached
+        // failure for that import. Afterward the viewer must recover its own cache.
+        session
+            .others
+            .get_mut()
+            .insert("libNeighbor".into(), Err("viewer-only cache".into()));
+        session.others.get_mut().insert(
+            "libViewerOnly".into(),
+            Err("must not cross platforms".into()),
+        );
+        let mut neighbor_names = source.clone();
+        neighbor_names["library"] = json!("libNeighbor");
+        let mut neighbor_measured = measured("ps5", "7.00");
+        neighbor_measured["library"] = json!("libNeighbor");
+        let neighbor = crate::Session::from_parts(
+            crate::NamesPath::new("/tmp/atlas-take-reading/names/ps5/libNeighbor.yaml").unwrap(),
+            neighbor_measured,
+            Some(&names::write(neighbor_names.as_object().unwrap(), "")),
+        )
+        .unwrap();
+        session
+            .across
+            .insert(("ps5".into(), "libNeighbor".into()), neighbor.lib);
+        session.catalog = Some(crate::Catalog {
+            names_dir: "/tmp/atlas-take-reading/names".into(),
+            measured_dir: "/tmp/atlas-take-reading/measured/ps4".into(),
+            hints_dir: None,
+            base: (
+                "/tmp/atlas-take-reading/measured".into(),
+                "/tmp/atlas-take-reading/names".into(),
+            ),
+        });
+        let mut wb = Workbench::new(session);
+        let context = wb.session.begin_across("ps5").unwrap();
+        assert!(!wb.session.others.borrow().contains_key("libViewerOnly"));
+        let (_, neighbor_read) = wb.session.library_parts("libNeighbor").unwrap();
+        assert_eq!(neighbor_read["library"], "libNeighbor");
+        assert_eq!(neighbor_read["functions"], neighbor_names["functions"]);
+        let catalog = wb.session.catalog.as_ref().unwrap();
+        assert_eq!(
+            catalog.measured_dir,
+            PathBuf::from("/tmp/atlas-take-reading/measured/ps5")
+        );
+        assert_eq!(
+            catalog.names_dir,
+            PathBuf::from("/tmp/atlas-take-reading/names/ps5")
+        );
+        wb.session.end_across("ps5", context).unwrap();
+        assert!(wb.session.others.borrow()["libNeighbor"].is_err());
+        assert!(wb.session.others.borrow()["libViewerOnly"].is_err());
+        assert!(wb.session.across_names("ps5").is_some());
+        assert_eq!(
+            wb.session.catalog.as_ref().unwrap().names_dir,
+            PathBuf::from("/tmp/atlas-take-reading/names")
+        );
+        let selection = wb.session.selection().clone();
+        let before = wb.session.edits();
+        let revision = wb.session.revision();
+        let mut entry = entry.as_object().unwrap().clone();
+        entry.insert("from".into(), json!("ps4"));
+        let offer = crate::take::Offer {
+            entry,
+            structures: vec![],
+            there: atlas_api::EntryThere {
+                holds: Default::default(),
+                ready: true,
+                here: atlas_api::HereHolds::Nothing,
+                needs: vec![],
+                reading: vec![],
+            },
+        };
+        let function = FunctionId {
+            library: "libSynthetic".into(),
+            function: nid.clone(),
+        };
+        let (tried, complete) = wb.take_reading(&function, &offer, Some("ps5")).unwrap();
+        assert!(!complete);
+        assert_eq!(tried.len(), 1);
+        assert!(tried[0].key.contains("Current"));
+        assert_eq!(wb.session.selection(), &selection);
+        let after = wb.session.edits();
+        assert_eq!(after.names, before.names);
+        assert_eq!(after.across, before.across);
+        assert_eq!(after.dirty, before.dirty);
+        assert_eq!(wb.session.revision(), revision);
+        wb.session
+            .on_across("ps5", |s| {
+                s.write_take(&nid, &offer).unwrap();
+                assert_eq!(s.choice_reading(&nid), tried);
+                // Deliberately use the source selection: its inactive evidence cannot settle
+                // the reading that the destination selection above left open.
+                s.selection = selection.clone();
+                assert!(s.choice_reading(&nid).is_empty());
+            })
+            .unwrap();
+        assert_eq!(wb.session.selection(), &selection);
+        wb.session
+            .on_across("ps5", |s| {
+                s.list_mut("structures").unwrap()[0]["sources"] = json!([{
+                    "kind": "console-run", "run": "synthetic", "for": ["structure"]
+                }]);
+            })
+            .unwrap();
+        let (items, complete) = wb.take_reading(&function, &offer, Some("ps5")).unwrap();
+        assert!(items.is_empty());
+        assert!(!complete, "no C cannot prove a reading complete");
+    }
 }

@@ -123,14 +123,22 @@ impl Session {
     /// the comparison view's layout reader; the ordinary structure lookup handles single keys,
     /// lists of keys and scoped variants alike.
     pub(crate) fn structures_of_function(&self, nid: &str) -> BTreeSet<String> {
-        crate::compare::layouts_of(&self.lib.measured, nid)
-            .keys()
-            .filter_map(|at| self.structure_entry(&format!("{}:{nid}:{at}", self.library())))
+        self.structure_entries_of_function(nid)
+            .into_iter()
             .filter_map(|i| {
                 self.list("structures")[i]["structure"]
                     .as_str()
                     .map(str::to_string)
             })
+            .collect()
+    }
+
+    /// Applicable entries for the layouts this function uses at the selected firmware/SDK.
+    /// Both reading completeness and ownership use the editor's structure lookup.
+    pub(crate) fn structure_entries_of_function(&self, nid: &str) -> BTreeSet<usize> {
+        crate::compare::layouts_of(self.shown_measured().unwrap_or(&self.lib.measured), nid)
+            .keys()
+            .filter_map(|at| self.structure_entry(&format!("{}:{nid}:{at}", self.library())))
             .collect()
     }
 

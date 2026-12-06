@@ -53,6 +53,9 @@ fn a_step_s_best_proposal_is_taken_in_one_edit() {
     a_proposal_is_taken_from_its_step_in_one_edit_and_one_undo();
     an_unnamed_parameter_s_first_suggestion_is_taken_from_its_step();
     a_cross_platform_take_opens_each_part_until_read_here();
+    a_reading_uses_only_the_applicable_structure_variant();
+    a_retained_structure_blocks_ready_until_its_fields_are_read();
+    a_take_uses_the_destinations_annotation_reading_with_missing_file_control();
 }
 
 fn f(name: &str) -> FunctionId {
@@ -416,7 +419,15 @@ fn a_cross_platform_take_opens_each_part_until_read_here() {
             .entry
             .clone()
             .unwrap();
-        assert_eq!(offered.reading.len(), 7, "{offered:?}");
+        assert_eq!(
+            offered
+                .reading
+                .iter()
+                .filter(|i| i.key.starts_with("taken:"))
+                .count(),
+            7,
+            "{offered:?}"
+        );
         assert!(offered.holds.returns && offered.holds.arity && offered.holds.documentation);
         assert_eq!(offered.holds.params, 1);
         // Control: an ordinary edit retaining this source cannot pass the image gate.
@@ -456,9 +467,23 @@ fn a_cross_platform_take_opens_each_part_until_read_here() {
             .filter(|i| i.key.starts_with("taken:"))
             .cloned()
             .collect::<Vec<_>>();
-        let mut expected = offered.reading.clone();
+        let mut expected = offered
+            .reading
+            .iter()
+            .filter(|i| i.key.starts_with("taken:"))
+            .cloned()
+            .collect::<Vec<_>>();
         expected.sort_by(|a, b| a.key.cmp(&b.key));
         assert_eq!(taken, expected);
+        assert_eq!(
+            reading
+                .items
+                .iter()
+                .filter(|i| !i.settled())
+                .cloned()
+                .collect::<Vec<_>>(),
+            offered.reading
+        );
         assert!(taken.iter().all(|i| !i.settled()
             && i.needs == [ReadingNeed::ImageReading]
             && atlas_api::words::reading_needs(i)
@@ -529,6 +554,10 @@ fn a_cross_platform_take_opens_each_part_until_read_here() {
         .unwrap();
         assert_eq!(app.revision().0, revision.0 + 1);
         assert_eq!(app.history(app.revision()).unwrap().undo.len(), history + 1);
+        assert!(
+            message.starts_with(&format!("This entry taken to {}:", to.to_uppercase())),
+            "{message}"
+        );
         assert!(message.contains(&atlas_api::words::take_reading(&sent.reading)));
         assert!(app.other_sides(app.revision(), &function).unwrap()[0]
             .send
@@ -542,6 +571,387 @@ fn a_cross_platform_take_opens_each_part_until_read_here() {
                 .reading,
             sent.reading
         );
+    }
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// Shared synthetic layouts on two simple functions. The measurements are planted by the
+/// test, independently of the C; no reference data or console identity is used.
+fn structure_project(tag: &str) -> (PathBuf, PathBuf, serde_json::Value) {
+    use serde_json::json;
+    let dir = project(tag);
+    let both = tiny::both(&dir).unwrap();
+    let first = f(tiny::TINY_PAGE);
+    let second = f(tiny::TINY_ERRORS);
+    let keys = [
+        format!("{}:{}:arg0", tiny::TINY, first.function),
+        format!("{}:{}:arg0", tiny::TINY, second.function),
+    ];
+    for platform in ["ps4", "ps5"] {
+        let measured_dir = both
+            .join(tiny::REPO)
+            .join(format!("measured/{platform}/{}", tiny::TINY));
+        let mut measured = support::ime::read_doc(&measured_dir);
+        let mut layout = measured["structures"][tiny::tiny_layout()].clone();
+        assert!(layout.is_object(), "tiny's measured layout");
+        // Plant starts for all three synthetic fields; the layout check still holds the
+        // take to these facts instead of accepting arbitrary field boundaries.
+        for (offset, width) in [(0, 4), (8, 16)] {
+            let mut access = layout["accesses"][0].clone();
+            access["offset"] = json!(offset);
+            access["width"] = json!(width);
+            access["access"] = json!("read");
+            access["zero"] = serde_json::Value::Null;
+            layout["accesses"].as_array_mut().unwrap().push(access);
+        }
+        for key in &keys {
+            measured["structures"][key] = layout.clone();
+        }
+        support::ime::write_doc(&measured_dir, &measured);
+    }
+    let source_measurement = support::ime::read_doc(
+        &both
+            .join(tiny::REPO)
+            .join(format!("measured/ps5/{}", tiny::TINY)),
+    );
+    let source_at = source_measurement["functions"][&first.function]["address"].clone();
+    let portable = |parts: &[&str]| json!({"kind": "console-run", "run": "synthetic-take-reading", "for": parts});
+    let function = |name| {
+        json!({"function": name, "returns": "int32_t", "ready": true,
+        "params": [{"name": "path", "type": "const char *", "sources": [portable(&["name", "type"])]}],
+        "arity": {"value": 1, "sources": [portable(&["arity"])]}, "sources": [portable(&["returns"])]})
+    };
+    let mut doc = json!({"schema": atlas_choices::names::SCHEMA, "library": tiny::TINY,
+        "functions": [function(tiny::TINY_PAGE), function(tiny::TINY_ERRORS)],
+        "structures": [{"structure": "SharedTake", "measured": keys,
+            "fields": [
+                {"offset": 0, "name": "head", "type": "uint32_t"},
+                {"offset": 4, "name": "mode", "type": "int32_t"},
+                {"offset": 8, "name": "tail", "type": "uint8_t[16]"}],
+            "sources": [portable(&["structure"]), {"kind": "console-run", "run": "synthetic-take-reading", "for": ["binding"], "key": keys[1]}]}]});
+    for field in doc["structures"][0]["fields"].as_array_mut().unwrap() {
+        field["sources"] = json!([{"kind": "reading", "image": "libSceTiny.sprx", "at": source_at, "for": ["name", "type"]}]);
+    }
+    write_names(&both, "ps5", &doc);
+    let empty =
+        json!({"schema": atlas_choices::names::SCHEMA, "library": tiny::TINY, "functions": []});
+    write_names(&both, "ps4", &empty);
+    (dir, both, doc)
+}
+
+fn write_names(both: &std::path::Path, platform: &str, doc: &serde_json::Value) {
+    let path = if platform == "ps4" {
+        format!("names/{}.yaml", tiny::TINY)
+    } else {
+        format!("names/{platform}/{}.yaml", tiny::TINY)
+    };
+    std::fs::write(
+        both.join(tiny::REPO).join(path),
+        atlas_choices::names::write(doc.as_object().unwrap(), ""),
+    )
+    .unwrap();
+}
+
+/// The current firmware's evidence settles its reading even while another variant remains
+/// unsourced. Control: evidence on the inactive variant alone leaves the current reading open.
+fn a_reading_uses_only_the_applicable_structure_variant() {
+    use serde_json::json;
+    let (dir, both, mut doc) = structure_project("structure-variant");
+    doc["functions"] = json!([doc["functions"][0].clone()]);
+    for field in doc["structures"][0]["fields"].as_array_mut().unwrap() {
+        field.as_object_mut().unwrap().remove("sources");
+    }
+    let mut inactive = doc["structures"][0].clone();
+    inactive["structure"] = json!("InactiveTake");
+    inactive["when"] = json!({"firmware": ["9.00"]});
+    for field in inactive["fields"].as_array_mut().unwrap() {
+        field["sources"] =
+            json!([{"kind": "console-run", "run": "synthetic-inactive", "for": ["name", "type"]}]);
+    }
+    doc["structures"].as_array_mut().unwrap().push(inactive);
+    write_names(&both, "ps4", &doc);
+    let mut app = tiny::open_both(&both, &support::settings()).unwrap();
+    let function = f(tiny::TINY_PAGE);
+    let open = app.reading(app.revision(), &function).unwrap();
+    assert!(
+        !open.complete(),
+        "inactive evidence settled the current variant: {open:?}"
+    );
+    let layout = format!("{}:{}:arg0", tiny::TINY, function.function);
+    let source = support::reading(&app, &function);
+    for (index, (name, ty)) in [
+        ("head", "uint32_t"),
+        ("mode", "int32_t"),
+        ("tail", "uint8_t[16]"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for (part, text) in [(atlas_api::Part::Name, name), (atlas_api::Part::Type, ty)] {
+            run(
+                &mut app,
+                Edit::Field {
+                    layout: layout.clone(),
+                    index,
+                    part,
+                    text: text.into(),
+                    source: source.clone(),
+                },
+            )
+            .unwrap();
+        }
+    }
+    assert!(app.reading(app.revision(), &function).unwrap().complete());
+    // Remove inactive evidence entirely: it still cannot recreate current open rows.
+    drop(app);
+    for field in doc["structures"][0]["fields"].as_array_mut().unwrap() {
+        field["sources"] =
+            json!([{"kind": "console-run", "run": "synthetic-current", "for": ["name", "type"]}]);
+    }
+    for field in doc["structures"][1]["fields"].as_array_mut().unwrap() {
+        field.as_object_mut().unwrap().remove("sources");
+    }
+    write_names(&both, "ps4", &doc);
+    let app = tiny::open_both(&both, &support::settings()).unwrap();
+    assert!(app.reading(app.revision(), &function).unwrap().complete());
+    drop(app);
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// Take a shared structure, source a field locally (dropping from), then send another ready
+/// function. Its retained open fields block ready. Control: settle those fields, ready travels.
+fn a_retained_structure_blocks_ready_until_its_fields_are_read() {
+    use atlas_api::{Part, Select, Selection};
+    let (dir, both, mut fixture) = structure_project("retained-structure");
+    let first = f(tiny::TINY_PAGE);
+    let second = f(tiny::TINY_ERRORS);
+    let mut app = tiny::open_both(&both, &support::settings()).unwrap();
+    let offered = app.other_sides(app.revision(), &first).unwrap()[0]
+        .entry
+        .clone()
+        .unwrap();
+    assert_eq!(offered.holds.structures, 1);
+    run(
+        &mut app,
+        Edit::Take {
+            function: first.clone(),
+            from: "ps5".into(),
+        },
+    )
+    .unwrap();
+    let layout = format!("{}:{}:arg0", tiny::TINY, first.function);
+    let source = support::reading(&app, &first);
+    for (part, text) in [(Part::Name, "head"), (Part::Type, "uint32_t")] {
+        run(
+            &mut app,
+            Edit::Field {
+                layout: layout.clone(),
+                index: 0,
+                part,
+                text: text.into(),
+                source: source.clone(),
+            },
+        )
+        .unwrap();
+    }
+    // Reopen from the source side with the equivalent retained destination fixture: the
+    // field edit's evidence, other fields still unsourced, and no from marker. A platform
+    // switch refuses unsaved edits, and Save refuses this incomplete reading.
+    let mut retained = serde_json::json!({"schema": atlas_choices::names::SCHEMA, "library": tiny::TINY,
+        "functions": [fixture["functions"][0].clone()], "structures": []});
+    retained["functions"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("ready");
+    let mut field_source = serde_json::to_value(&source).unwrap();
+    field_source["for"] = serde_json::json!(["name", "type"]);
+    for field in fixture["structures"][0]["fields"].as_array_mut().unwrap() {
+        field.as_object_mut().unwrap().remove("sources");
+    }
+    fixture["structures"][0]["fields"][0]["sources"] = serde_json::json!([field_source]);
+    retained["structures"] = fixture["structures"].clone();
+    drop(app);
+    write_names(&both, "ps4", &retained);
+    for settled in [false, true] {
+        if settled {
+            for field in retained["structures"][0]["fields"].as_array_mut().unwrap() {
+                field["sources"] = serde_json::json!([{"kind": "console-run", "run": "synthetic-local", "for": ["name", "type"]}]);
+            }
+            write_names(&both, "ps4", &retained);
+        }
+        let mut app = tiny::open_both(&both, &support::settings()).unwrap();
+        app.select(Select {
+            against: app.revision(),
+            selection: Selection {
+                platform: "ps5".into(),
+            },
+        })
+        .unwrap();
+        let before = app.revision();
+        let sent = app.other_sides(before, &second).unwrap()[0]
+            .send
+            .clone()
+            .unwrap();
+        assert_eq!(
+            sent.holds.structures, 0,
+            "the locally owned structure must be retained"
+        );
+        assert_eq!(sent.ready, settled, "{sent:?}");
+        assert_eq!(sent.reading.is_empty(), settled, "{sent:?}");
+        assert_eq!(app.revision(), before, "offer changed revision");
+        assert_eq!(
+            app.unsaved(before).unwrap().edits(),
+            0,
+            "offer leaked its trial"
+        );
+        let message = run(
+            &mut app,
+            Edit::TakeThere {
+                function: second.clone(),
+                to: "ps4".into(),
+            },
+        )
+        .unwrap();
+        assert!(message.starts_with("This entry taken to PS4:"), "{message}");
+        let unsaved = app.unsaved(app.revision()).unwrap();
+        assert_eq!(unsaved.edits(), 1);
+        // Inspect the exact produced state via Save only in the settled control. An open
+        // reading must remain an unsaved edit and never acquire a ready flag.
+        if settled {
+            assert!(message.contains("ready there"));
+            let saved = run(&mut app, Edit::Save { confirmed: vec![] }).unwrap();
+            assert!(!saved.contains("not saved"), "{saved}");
+            let text = std::fs::read_to_string(
+                both.join(tiny::REPO)
+                    .join(format!("names/{}.yaml", tiny::TINY)),
+            )
+            .unwrap();
+            let saved = atlas_choices::names::read(&text).unwrap();
+            let entry = saved["functions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["function"] == tiny::TINY_ERRORS)
+                .unwrap();
+            assert_eq!(entry["ready"], true);
+            app.select(Select {
+                against: app.revision(),
+                selection: Selection {
+                    platform: "ps4".into(),
+                },
+            })
+            .unwrap();
+            assert!(app.reading(app.revision(), &second).unwrap().complete());
+        } else {
+            assert!(!message.contains("ready there"));
+        }
+    }
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// The destination's already sourced globals settle its reading, even while the viewer
+/// has no such annotations. Control: remove that destination file; the same send stays open.
+fn a_take_uses_the_destinations_annotation_reading_with_missing_file_control() {
+    use atlas_api::{Select, Selection, Subject};
+    use serde_json::json;
+    let dir = project("destination-annotations");
+    let both = tiny::both(&dir).unwrap();
+    let function = f(tiny::TAKE_FROM_PS5);
+    let mut target = tiny::open_both(&both, &support::settings()).unwrap();
+    target
+        .select(Select {
+            against: target.revision(),
+            selection: Selection {
+                platform: "ps5".into(),
+            },
+        })
+        .unwrap();
+    let c = target.function_c(target.revision(), &function).unwrap();
+    let addresses: std::collections::BTreeSet<_> = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .filter_map(|t| match t.subject {
+            Some(Subject::Global { address }) => Some(address),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(addresses.len(), 2, "tiny_state.a and tiny_state.c");
+    let source = support::reading(&target, &function);
+    for (index, address) in addresses.into_iter().enumerate() {
+        let (size, ty) = if index == 0 {
+            (4, "int32_t")
+        } else {
+            (8, "int64_t")
+        };
+        run(
+            &mut target,
+            Edit::GlobalVariable {
+                function: function.clone(),
+                at: address,
+                size,
+                name: format!("destination_state_{index}"),
+                ty: Some(ty.into()),
+                source: source.clone(),
+                structure: None,
+            },
+        )
+        .unwrap();
+    }
+    assert!(target
+        .reading(target.revision(), &function)
+        .unwrap()
+        .complete());
+    let saved = run(&mut target, Edit::Save { confirmed: vec![] }).unwrap();
+    assert!(!saved.contains("not saved"), "{saved}");
+    drop(target);
+    let annotations = atlas_choices::annotations::path_for(
+        &both.join(tiny::REPO).join("annotations"),
+        "ps5",
+        "7.00",
+        tiny::TINY,
+    );
+    assert!(annotations.is_file());
+    let portable = |parts: &[&str]| json!({"kind": "console-run", "run": "synthetic-destination-reading", "for": parts});
+    let source_doc = json!({"schema": atlas_choices::names::SCHEMA, "library": tiny::TINY,
+        "functions": [{"function": tiny::TAKE_FROM_PS5, "ready": true, "returns": "int32_t",
+            "params": [{"name": "value", "type": "int32_t", "sources": [portable(&["name", "type"])]}],
+            "arity": {"value": 1, "sources": [portable(&["arity"])]}, "sources": [portable(&["returns"])]}]});
+    let empty =
+        json!({"schema": atlas_choices::names::SCHEMA, "library": tiny::TINY, "functions": []});
+    for has_annotations in [true, false] {
+        if !has_annotations {
+            std::fs::remove_file(&annotations).unwrap();
+        }
+        write_names(&both, "ps4", &source_doc);
+        write_names(&both, "ps5", &empty);
+        let mut app = tiny::open_both(&both, &support::settings()).unwrap();
+        let sent = app.other_sides(app.revision(), &function).unwrap()[0]
+            .send
+            .clone()
+            .unwrap();
+        assert_eq!(sent.ready, has_annotations, "{sent:?}");
+        assert_eq!(sent.reading.is_empty(), has_annotations, "{sent:?}");
+        if has_annotations {
+            run(
+                &mut app,
+                Edit::TakeThere {
+                    function: function.clone(),
+                    to: "ps5".into(),
+                },
+            )
+            .unwrap();
+            let saved = run(&mut app, Edit::Save { confirmed: vec![] }).unwrap();
+            assert!(!saved.contains("not saved"), "{saved}");
+            app.select(Select {
+                against: app.revision(),
+                selection: Selection {
+                    platform: "ps5".into(),
+                },
+            })
+            .unwrap();
+            assert!(app.reading(app.revision(), &function).unwrap().complete());
+        }
     }
     std::fs::remove_dir_all(dir).ok();
 }

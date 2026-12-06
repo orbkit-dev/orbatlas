@@ -21894,7 +21894,7 @@
         "from": "ps5"
       },
       {
-        "Ok": "PS5's entry taken: the return type, 1 parameter, with its portable sources (from: ps5). Left open: Function · return type, Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
+        "Ok": "PS5's entry taken: the return type, 1 parameter, with its portable sources (from: ps5). Left open: Function · Argument 1 · name, Function · Argument 1 · type, Function · return type, data. Needs a reading in this platform's image."
       }
     ],
     [
@@ -21907,7 +21907,7 @@
         "from": "ps5"
       },
       {
-        "Ok": "PS5's entry taken: the return type, 1 parameter, with its portable sources (from: ps5). Left open: Function · return type, Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
+        "Ok": "PS5's entry taken: the return type, 1 parameter, with its portable sources (from: ps5). Left open: iRam0000000000010030, iRam0000000000010038, Function · Argument 1 · name, Function · Argument 1 · type, Function · return type, v. Needs a reading in this platform's image."
       }
     ],
     [
@@ -21920,7 +21920,7 @@
         "to": "ps5"
       },
       {
-        "Ok": "ps4's entry taken to ps5: the return type, 1 parameter, with its portable sources (from: ps4). Left open: Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
+        "Ok": "This entry taken to PS5: the return type, 1 parameter, with its portable sources (from: ps4). Left open: Function · Argument 1 · name, Function · Argument 1 · type, path. Needs a reading in this platform's image."
       }
     ],
     [
@@ -21933,7 +21933,7 @@
         "from": "ps5"
       },
       {
-        "Ok": "PS5's entry taken: the return type, 1 parameter, with its portable sources (from: ps5). Left open: Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
+        "Ok": "PS5's entry taken: the return type, 1 parameter, with its portable sources (from: ps5). Left open: fn_5f0, fn_600, iVar1, piVar2, Function · Argument 1 · name, Function · Argument 1 · type, y. Needs a reading in this platform's image."
       }
     ],
     [
@@ -21946,7 +21946,7 @@
         "to": "ps5"
       },
       {
-        "Ok": "ps4's entry taken to ps5: the return type, 1 parameter, with its portable sources (from: ps4). Left open: Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
+        "Ok": "This entry taken to PS5: the return type, 1 parameter, with its portable sources (from: ps4). Left open: fn_5f0, fn_600, iVar1, piVar2, Function · Argument 1 · name, Function · Argument 1 · type, x. Needs a reading in this platform's image."
       }
     ],
     [
@@ -136077,14 +136077,6 @@
               "here": "own",
               "reading": [
                 {
-                  "key": "taken:function:returns",
-                  "label": "Function · return type",
-                  "needs": [
-                    "image_reading"
-                  ],
-                  "left_open": null
-                },
-                {
                   "key": "taken:function:params:0:name",
                   "label": "Function · Argument 1 · name",
                   "needs": [
@@ -136097,6 +136089,22 @@
                   "label": "Function · Argument 1 · type",
                   "needs": [
                     "image_reading"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "taken:function:returns",
+                  "label": "Function · return type",
+                  "needs": [
+                    "image_reading"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "variable:data",
+                  "label": "data",
+                  "needs": [
+                    "name"
                   ],
                   "left_open": null
                 }
@@ -136128,10 +136136,20 @@
               "here": "nothing",
               "reading": [
                 {
-                  "key": "taken:function:returns",
-                  "label": "Function · return type",
+                  "key": "global:0x10030",
+                  "label": "iRam0000000000010030",
                   "needs": [
-                    "image_reading"
+                    "name",
+                    "type"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "global:0x10038",
+                  "label": "iRam0000000000010038",
+                  "needs": [
+                    "name",
+                    "type"
                   ],
                   "left_open": null
                 },
@@ -136148,6 +136166,22 @@
                   "label": "Function · Argument 1 · type",
                   "needs": [
                     "image_reading"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "taken:function:returns",
+                  "label": "Function · return type",
+                  "needs": [
+                    "image_reading"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "variable:v",
+                  "label": "v",
+                  "needs": [
+                    "name"
                   ],
                   "left_open": null
                 }
@@ -136217,6 +136251,14 @@
                     "image_reading"
                   ],
                   "left_open": null
+                },
+                {
+                  "key": "variable:path",
+                  "label": "path",
+                  "needs": [
+                    "name"
+                  ],
+                  "left_open": null
                 }
               ]
             },
@@ -136246,6 +136288,42 @@
               "here": "own",
               "reading": [
                 {
+                  "key": "function:0x5f0",
+                  "label": "fn_5f0",
+                  "needs": [
+                    "name",
+                    "prototype",
+                    "description"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "function:0x600",
+                  "label": "fn_600",
+                  "needs": [
+                    "name",
+                    "prototype",
+                    "description"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "local:register:RAX:0x14",
+                  "label": "iVar1",
+                  "needs": [
+                    "name"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "local:register:RAX:0x1f",
+                  "label": "piVar2",
+                  "needs": [
+                    "name"
+                  ],
+                  "left_open": null
+                },
+                {
                   "key": "taken:function:params:0:name",
                   "label": "Function · Argument 1 · name",
                   "needs": [
@@ -136258,6 +136336,14 @@
                   "label": "Function · Argument 1 · type",
                   "needs": [
                     "image_reading"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "variable:y",
+                  "label": "y",
+                  "needs": [
+                    "name"
                   ],
                   "left_open": null
                 }
@@ -136271,6 +136357,42 @@
               "there": "changed",
               "reading": [
                 {
+                  "key": "function:0x5f0",
+                  "label": "fn_5f0",
+                  "needs": [
+                    "name",
+                    "prototype",
+                    "description"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "function:0x600",
+                  "label": "fn_600",
+                  "needs": [
+                    "name",
+                    "prototype",
+                    "description"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "local:register:RAX:0x14",
+                  "label": "iVar1",
+                  "needs": [
+                    "name"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "local:register:RAX:0x1f",
+                  "label": "piVar2",
+                  "needs": [
+                    "name"
+                  ],
+                  "left_open": null
+                },
+                {
                   "key": "taken:function:params:0:name",
                   "label": "Function · Argument 1 · name",
                   "needs": [
@@ -136283,6 +136405,14 @@
                   "label": "Function · Argument 1 · type",
                   "needs": [
                     "image_reading"
+                  ],
+                  "left_open": null
+                },
+                {
+                  "key": "variable:x",
+                  "label": "x",
+                  "needs": [
+                    "name"
                   ],
                   "left_open": null
                 }
@@ -160510,7 +160640,7 @@
               "from": "ps4"
             },
             {
-              "Ok": "PS4's entry taken: the return type, 1 parameter, the documentation, with its portable sources (from: ps4). Left open: Function · errors, Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
+              "Ok": "PS4's entry taken: the return type, 1 parameter, the documentation, with its portable sources (from: ps4). Left open: Function · errors, Function · Argument 1 · name, Function · Argument 1 · type, buffer. Needs a reading in this platform's image."
             }
           ],
           [
@@ -160523,7 +160653,7 @@
               "to": "ps4"
             },
             {
-              "Ok": "ps5's entry taken to ps4: the return type, 1 parameter, with its portable sources (from: ps5). Left open: Function · return type, Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
+              "Ok": "This entry taken to PS4: the return type, 1 parameter, with its portable sources (from: ps5). Left open: iRam0000000000010030, iRam0000000000010038, Function · Argument 1 · name, Function · Argument 1 · type, Function · return type, v. Needs a reading in this platform's image."
             }
           ],
           [
@@ -160536,7 +160666,7 @@
               "from": "ps4"
             },
             {
-              "Ok": "PS4's entry taken: the return type, 1 parameter, with its portable sources (from: ps4). Left open: Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
+              "Ok": "PS4's entry taken: the return type, 1 parameter, with its portable sources (from: ps4). Left open: Function · Argument 1 · name, Function · Argument 1 · type, path. Needs a reading in this platform's image."
             }
           ],
           [
@@ -160549,7 +160679,7 @@
               "from": "ps4"
             },
             {
-              "Ok": "PS4's entry taken: the return type, 1 parameter, with its portable sources (from: ps4). Left open: Function · Argument 1 · name, Function · Argument 1 · type. Needs a reading in this platform's image."
+              "Ok": "PS4's entry taken: the return type, 1 parameter, with its portable sources (from: ps4). Left open: fn_5f0, fn_600, iVar1, piVar2, Function · Argument 1 · name, Function · Argument 1 · type, x. Needs a reading in this platform's image."
             }
           ],
           [
@@ -259617,6 +259747,14 @@
                           "image_reading"
                         ],
                         "left_open": null
+                      },
+                      {
+                        "key": "variable:mode",
+                        "label": "mode",
+                        "needs": [
+                          "name"
+                        ],
+                        "left_open": null
                       }
                     ]
                   },
@@ -259669,6 +259807,14 @@
                           "image_reading"
                         ],
                         "left_open": null
+                      },
+                      {
+                        "key": "variable:buffer",
+                        "label": "buffer",
+                        "needs": [
+                          "name"
+                        ],
+                        "left_open": null
                       }
                     ]
                   },
@@ -259698,10 +259844,20 @@
                     "there": "nothing",
                     "reading": [
                       {
-                        "key": "taken:function:returns",
-                        "label": "Function · return type",
+                        "key": "global:0x10030",
+                        "label": "iRam0000000000010030",
                         "needs": [
-                          "image_reading"
+                          "name",
+                          "type"
+                        ],
+                        "left_open": null
+                      },
+                      {
+                        "key": "global:0x10038",
+                        "label": "iRam0000000000010038",
+                        "needs": [
+                          "name",
+                          "type"
                         ],
                         "left_open": null
                       },
@@ -259718,6 +259874,22 @@
                         "label": "Function · Argument 1 · type",
                         "needs": [
                           "image_reading"
+                        ],
+                        "left_open": null
+                      },
+                      {
+                        "key": "taken:function:returns",
+                        "label": "Function · return type",
+                        "needs": [
+                          "image_reading"
+                        ],
+                        "left_open": null
+                      },
+                      {
+                        "key": "variable:v",
+                        "label": "v",
+                        "needs": [
+                          "name"
                         ],
                         "left_open": null
                       }
@@ -259787,6 +259959,14 @@
                           "image_reading"
                         ],
                         "left_open": null
+                      },
+                      {
+                        "key": "variable:path",
+                        "label": "path",
+                        "needs": [
+                          "name"
+                        ],
+                        "left_open": null
                       }
                     ]
                   },
@@ -259816,6 +259996,42 @@
                     "here": "changed",
                     "reading": [
                       {
+                        "key": "function:0x5f0",
+                        "label": "fn_5f0",
+                        "needs": [
+                          "name",
+                          "prototype",
+                          "description"
+                        ],
+                        "left_open": null
+                      },
+                      {
+                        "key": "function:0x600",
+                        "label": "fn_600",
+                        "needs": [
+                          "name",
+                          "prototype",
+                          "description"
+                        ],
+                        "left_open": null
+                      },
+                      {
+                        "key": "local:register:RAX:0x14",
+                        "label": "iVar1",
+                        "needs": [
+                          "name"
+                        ],
+                        "left_open": null
+                      },
+                      {
+                        "key": "local:register:RAX:0x1f",
+                        "label": "piVar2",
+                        "needs": [
+                          "name"
+                        ],
+                        "left_open": null
+                      },
+                      {
                         "key": "taken:function:params:0:name",
                         "label": "Function · Argument 1 · name",
                         "needs": [
@@ -259828,6 +260044,14 @@
                         "label": "Function · Argument 1 · type",
                         "needs": [
                           "image_reading"
+                        ],
+                        "left_open": null
+                      },
+                      {
+                        "key": "variable:x",
+                        "label": "x",
+                        "needs": [
+                          "name"
                         ],
                         "left_open": null
                       }
