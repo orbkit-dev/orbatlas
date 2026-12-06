@@ -67,11 +67,13 @@ pub const FENCES: &[(&str, &[&str])] = &[
     ("atlas-probe", &["atlas-image", "atlas-measure"]),
     // decision-2: the test support, a dev-dependency of these (xtask's bootstrap excepted);
     // decision-16: atlas-project's left out, no edge of the graph used it.
+    // decision-2 amended for ATL-107.9: CLI tests use tiny and the unique temp/git helpers.
     (
         "atlas-testkit",
         &[
             "xtask",
             "atlas-app",
+            "atlas-cli",
             "atlas-measure",
             "atlas-choices",
             "atlas-decomp",
@@ -345,7 +347,8 @@ pub fn violations(metadata: &Value) -> Vec<String> {
 }
 
 /// decision-6 amended: atlas-app's `tiny` (the synthetic project of tiny.c) is turned on by
-/// xtask's `record` and by atlas-app's own tests alone, so no front end is built with it.
+/// xtask's `record` and atlas-app's own tests; ATL-107.9 explicitly requires CLI tests over tiny.
+/// The CLI's normal dependency still cannot turn it on.
 fn tiny_holders(metadata: &Value) -> Vec<String> {
     let mut broken = Vec::new();
     for p in metadata["packages"].as_array().into_iter().flatten() {
@@ -355,10 +358,11 @@ fn tiny_holders(metadata: &Value) -> Vec<String> {
             let tiny = d["features"]
                 .as_array()
                 .is_some_and(|f| f.iter().any(|f| f == "tiny"));
-            let allowed = from == "xtask" || (from == "atlas-app" && kind == "dev");
+            let allowed =
+                from == "xtask" || (matches!(from, "atlas-app" | "atlas-cli") && kind == "dev");
             if d["name"] == "atlas-app" && tiny && !allowed {
                 broken.push(format!(
-                    "{from} -> atlas-app ({kind}): only xtask and atlas-app's own tests turn on \
+                    "{from} -> atlas-app ({kind}): only xtask, atlas-app's tests and atlas-cli's tests turn on \
                      atlas-app's tiny"
                 ));
             }
@@ -908,10 +912,10 @@ mod tests {
     }
 
     /// decision-6 amended: atlas-app's `tiny` is turned on by xtask and by atlas-app's own
-    /// dev-dependency on itself, and by nothing else. The controls: a front end turning it on is
-    /// refused, and so is atlas-app on itself as a normal dependency.
+    /// dev-dependency on itself, and by atlas-cli's tests (the explicit ATL-107.9 fixture).
+    /// Controls: a normal CLI dependency is refused, as is atlas-app on itself normally.
     #[test]
-    fn only_xtask_and_atlas_apps_tests_turn_on_tiny() {
+    fn only_xtask_and_app_or_cli_tests_turn_on_tiny() {
         let metadata = workspace();
         let holders: Vec<(String, String)> = metadata["packages"]
             .as_array()
@@ -941,6 +945,7 @@ mod tests {
             holders,
             [
                 ("atlas-app".to_string(), "dev".to_string()),
+                ("atlas-cli".to_string(), "dev".to_string()),
                 ("xtask".to_string(), "normal".to_string())
             ]
         );
@@ -956,11 +961,11 @@ mod tests {
             .as_array_mut()
             .expect("dependencies")
             .iter_mut()
-            .find(|d| d["name"] == "atlas-app")
+            .find(|d| d["name"] == "atlas-app" && d["kind"].is_null())
             .expect("atlas-cli holds atlas-app")["features"] = json!(["tiny"]);
         assert_eq!(
             violations(&planted),
-            vec!["atlas-cli -> atlas-app (normal): only xtask and atlas-app's own tests turn on atlas-app's tiny".to_string()]
+            vec!["atlas-cli -> atlas-app (normal): only xtask, atlas-app's tests and atlas-cli's tests turn on atlas-app's tiny".to_string()]
         );
         let broken = violations(&with_edge(
             workspace(),
@@ -1105,6 +1110,22 @@ mod tests {
     }
 
     #[test]
+    fn cli_testkit_is_dev_only_with_normal_dependency_control() {
+        let metadata = workspace();
+        assert!(violations(&metadata).is_empty());
+        let broken = violations(&with_edge(
+            metadata,
+            "atlas-cli",
+            "atlas-testkit",
+            Value::Null,
+        ));
+        assert_eq!(
+            broken,
+            ["atlas-cli -> atlas-testkit (normal): atlas-testkit is a dev-dependency only"]
+        );
+    }
+
+    #[test]
     fn control_atlas_testkit_outside_the_tests_is_refused() {
         let broken = violations(&with_edge(
             workspace(),
@@ -1120,7 +1141,7 @@ mod tests {
 
     #[test]
     fn control_atlas_testkit_in_atlas_probe_or_the_front_end_is_refused() {
-        for from in ["atlas-probe", "atlas-ui", "atlas-api", "atlas-cli"] {
+        for from in ["atlas-probe", "atlas-ui", "atlas-api"] {
             let broken = violations(&with_edge(workspace(), from, "atlas-testkit", json!("dev")));
             assert!(
                 broken.iter().any(|b| b.contains("only xtask, atlas-app")),

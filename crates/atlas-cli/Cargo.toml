@@ -15,6 +15,8 @@ serde_json.workspace = true
 ureq.workspace = true
 
 [dev-dependencies]
+atlas-app = { path = "../atlas-app", features = ["tiny"] }
+atlas-testkit = { path = "../atlas-testkit" }
 atlas-fake = { path = "../atlas-fake" }
 # The sha256 of a manifest a test writes by hand.
 sha2 = "0.10"

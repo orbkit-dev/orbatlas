@@ -63,3 +63,12 @@ read must be one code path, not two that drift (the owner's "reuse, one path").
   gains atlas-testkit (`FENCES` and deny.toml, with a test and its controls).
 - atlas-app's `settings` locates the tools from those pins in the cache under `$HOME`; the domain
   crates are still handed every path and look nothing up.
+
+## Amendment (ATL-107.9, 2026-12-06)
+
+The describe-loop task explicitly requires tests over `atlas_app::tiny`, unique
+`atlas_testkit::temp::TempDir` fixtures and `atlas_testkit::git` with GIT_* cleared.
+Atlas-cli may therefore hold atlas-testkit as a **dev-dependency only**. Both
+`FENCES` and deny.toml add atlas-cli to its wrappers together. The normal-dependency
+control still refuses it; atlas-ui and atlas-api gain no testkit dependency.
+This adds no test support to a product build. See decision-6's matching tiny amendment.

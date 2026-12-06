@@ -16,6 +16,24 @@ impl App {
         libraries: &[String],
         returned: Vec<crate::review::Returned>,
     ) -> Result<NextFunction, Refusal> {
+        self.next_function_run(libraries, returned, &[])
+    }
+
+    pub(crate) fn next_function_after_of(
+        &self,
+        libraries: &[String],
+        attempted: &[ReviewFunctionId],
+    ) -> Result<NextFunction, Refusal> {
+        let returned = crate::review::returned(self).map_err(refused)?;
+        self.next_function_run(libraries, returned, attempted)
+    }
+
+    fn next_function_run(
+        &self,
+        libraries: &[String],
+        returned: Vec<crate::review::Returned>,
+        attempted: &[ReviewFunctionId],
+    ) -> Result<NextFunction, Refusal> {
         if libraries.is_empty() {
             return Err(refused("next_function needs at least one library"));
         }
@@ -74,6 +92,11 @@ impl App {
         let mut groups = queue_groups(images.clone());
         let not_answerable = take_not_answerable(&images, &groups, &mut returns);
         attach_returns(&mut groups, returns)?;
+        // Preserve the SCC's priority, then remove work already attempted in this run.
+        for group in &mut groups {
+            group.retain(|f| !attempted.contains(&f.id));
+        }
+        groups.retain(|group| !group.is_empty());
         let mut next = next_pending(groups, |id| {
             // Ordinary groups use the viewer's platform and firmware. Returned groups are
             // selected whole before completeness is consulted, including complete members.

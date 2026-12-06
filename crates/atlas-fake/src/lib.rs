@@ -266,6 +266,8 @@ use serde::{Deserialize, Serialize};
 
 /// An argument: a function and a parameter's position.
 pub type Argument = (FunctionId, usize);
+/// Libraries and run-local attempted identities, in canonical order.
+pub type NextFunctionRun = (Vec<String>, Vec<atlas_api::ReviewFunctionId>);
 /// What a family is asked with: the library, the family, the argument it is held to.
 pub type FamilyAsked = (String, Family, Option<Argument>);
 /// What headers are asked with: the library, the tree, the argument whose name proposes them.
@@ -286,6 +288,8 @@ pub struct Recording {
     pub steps: Vec<Steps>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub next_functions: Vec<(Vec<String>, Result<atlas_api::NextFunction, Refusal>)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub next_function_runs: Vec<(NextFunctionRun, Result<atlas_api::NextFunction, Refusal>)>,
     #[serde(default)]
     pub readings: Vec<atlas_api::Reading>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -921,6 +925,7 @@ impl Fake {
     fn apply(&mut self, edit: &Edit) {
         // Queue snapshots belong to the recorded choices. No second scheduler lives in the fake.
         self.recording.next_functions.clear();
+        self.recording.next_function_runs.clear();
         // A reason changes no choices. Applying its independently recorded snapshot here
         // would undo choices made by earlier commands.
         if !matches!(edit, Edit::ReadingOpen { .. } | Edit::Batch { .. }) {
@@ -1581,6 +1586,30 @@ impl Atlas for Fake {
             .find(|(q, _)| q == &scope)
             .map(|(_, a)| a.clone())
             .unwrap_or_else(|| Err(not_recorded("next_function".into())))
+    }
+
+    fn next_function_after(
+        &self,
+        at: Revision,
+        libraries: &[String],
+        attempted: &[atlas_api::ReviewFunctionId],
+    ) -> Result<atlas_api::NextFunction, Refusal> {
+        self.at(at)?;
+        if attempted.is_empty() {
+            return self.next_function(at, libraries);
+        }
+        let mut scope = libraries.to_vec();
+        scope.sort();
+        scope.dedup();
+        let mut attempted = attempted.to_vec();
+        attempted.sort();
+        attempted.dedup();
+        self.recording
+            .next_function_runs
+            .iter()
+            .find(|(q, _)| q == &(scope.clone(), attempted.clone()))
+            .map(|(_, a)| a.clone())
+            .unwrap_or_else(|| Err(not_recorded("next_function_after".into())))
     }
 
     fn reading(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Reading, Refusal> {

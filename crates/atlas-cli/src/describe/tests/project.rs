@@ -723,3 +723,40 @@ fn converted_batch_creates_parameters_on_an_unnamed_export_and_saves_them() {
         assert_eq!(declared(&app, &function).in_header.unwrap().c, expected);
     }
 }
+
+#[test]
+fn description_opens_the_exact_queue_image_with_unavailable_image_controls() {
+    let (scratch, locator, settings) = fixture("queue-image");
+    let root = scratch.0.join("project");
+    let id = atlas_api::ReviewFunctionId {
+        platform: "ps4".into(),
+        firmware: "11.00".into(),
+        function: FunctionId {
+            library: LIBRARY.into(),
+            function: NIDS[0].into(),
+        },
+    };
+    let before = snapshot(&scratch.0);
+    let opened =
+        atlas_app::commands::project::open_description(&root, &id, &locator, Ok(settings.clone()))
+            .unwrap();
+    assert_eq!(opened.app.submitted_function(&id.function).unwrap(), id);
+    for (platform, firmware) in [("ps4", "99.99"), ("ps5", "1.00")] {
+        let wrong = atlas_api::ReviewFunctionId {
+            platform: platform.into(),
+            firmware: firmware.into(),
+            ..id.clone()
+        };
+        assert!(
+            atlas_app::commands::project::open_description(
+                &root,
+                &wrong,
+                &locator,
+                Ok(settings.clone())
+            )
+            .is_err(),
+            "control: do not fall back to the viewer's image"
+        );
+    }
+    assert_eq!(snapshot(&scratch.0), before);
+}

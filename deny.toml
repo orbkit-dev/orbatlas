@@ -32,7 +32,8 @@ deny = [
     { crate = "atlas-probe", wrappers = ["atlas-image", "atlas-measure"] },
     # decision-2: the test support, a dev-dependency of these (xtask's bootstrap excepted);
     # decision-16: atlas-project's left out, no edge of the graph used it.
-    { crate = "atlas-testkit", wrappers = ["xtask", "atlas-app", "atlas-measure", "atlas-choices", "atlas-decomp", "atlas-generate", "atlas-external", "atlas-image", "atlas-format"] },
+    # decision-2 amended for ATL-107.9: atlas-cli uses testkit only as a dev-dependency.
+    { crate = "atlas-testkit", wrappers = ["xtask", "atlas-app", "atlas-cli", "atlas-measure", "atlas-choices", "atlas-decomp", "atlas-generate", "atlas-external", "atlas-image", "atlas-format"] },
     # decision-12: the ELF builder and the pinned llvm-objdump, with no platform knowledge, a
     # dev-dependency of these.
     { crate = "atlas-elftest", wrappers = ["atlas-probe", "atlas-testkit", "atlas-image", "atlas-measure"] },

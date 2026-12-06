@@ -225,7 +225,7 @@ pub fn open_on(
     locator: &Locator,
     settings: Result<Settings, Unlocated>,
 ) -> Result<Opened, String> {
-    open_with(dir, library, platform, locator, settings, false)
+    open_with(dir, library, platform, locator, settings, false, None)
 }
 
 /// A project for a read-only front end: no persistent cross-reference or decompiler caches.
@@ -235,7 +235,26 @@ pub fn open_read_only(
     locator: &Locator,
     settings: Result<Settings, Unlocated>,
 ) -> Result<Opened, String> {
-    open_with(dir, None, None, locator, settings, true)
+    open_with(dir, None, None, locator, settings, true, None)
+}
+
+/// A describe worktree opened on the queue's exact image, including a returned older image.
+/// Persistent C/xref caches remain disabled; writes use the ordinary submission/save gates.
+pub fn open_description(
+    dir: &Path,
+    id: &atlas_api::ReviewFunctionId,
+    locator: &Locator,
+    settings: Result<Settings, Unlocated>,
+) -> Result<Opened, String> {
+    open_with(
+        dir,
+        Some(&id.function.library),
+        Some(&id.platform),
+        locator,
+        settings,
+        true,
+        Some(&id.firmware),
+    )
 }
 
 fn open_with(
@@ -245,6 +264,7 @@ fn open_with(
     locator: &Locator,
     settings: Result<Settings, Unlocated>,
     read_only: bool,
+    requested_firmware: Option<&str>,
 ) -> Result<Opened, String> {
     let project = Project::open(dir).map_err(|e| e.to_string())?;
     // The session reads the conventional layout (measured/, names/, external/, annotations/).
@@ -278,7 +298,9 @@ fn open_with(
         }
         None => starting_platform(&project, &root),
     };
-    let firmware = firmware_for(&project, &platform);
+    let firmware = requested_firmware
+        .map(str::to_string)
+        .or_else(|| firmware_for(&project, &platform));
     let library = library
         .map(str::to_string)
         .or_else(|| first_library(&root, &platform));
@@ -302,6 +324,7 @@ fn open_with(
     // ATL-66.5: the session opens the platform's measured/ and names/ directories.
     let inputs = Inputs {
         platform: Some(platform),
+        firmware: requested_firmware.map(str::to_string),
         ..inputs
     };
     let shown = canonical.display().to_string();

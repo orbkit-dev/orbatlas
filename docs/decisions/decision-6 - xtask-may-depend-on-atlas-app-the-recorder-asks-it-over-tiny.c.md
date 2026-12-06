@@ -48,3 +48,11 @@ one (`atlas_fake::replay`). The fences allowed atlas-app only to the front ends'
 - Alternatives: `required-features` on the test, which `cargo test -p atlas-app` would skip
   silently; the recording's test moved into xtask, which would take atlas-app's trait tests with
   it. Reversed if the synthetic project moves to a crate of its own.
+
+## Amendment (ATL-107.9, 2026-12-06)
+
+The describe-loop task explicitly requires atlas-cli's scripted transport tests
+against `atlas_app::tiny`. Atlas-cli's **dev-dependency** on atlas-app may enable
+`tiny`; its normal dependency still cannot. Check-deps keeps the normal CLI edge
+as a refusing control. The synthetic builder remains outside product builds.
+Decision-2 records the corresponding testkit-only dependency for those fixtures.

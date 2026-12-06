@@ -21,6 +21,15 @@ pub(super) struct Answer {
     pub locals: Vec<Local>,
     pub internal_functions: Vec<Internal>,
     pub globals: Vec<Global>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open_items: Vec<OpenItem>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct OpenItem {
+    pub item: String,
+    pub reason: Choice<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

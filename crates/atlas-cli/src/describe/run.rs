@@ -1,0 +1,359 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! Run coordination only. The queue, submission and commit gates own their decisions.
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use atlas_api::{Atlas, FunctionId, NextFunctionUnavailable, ReviewFunctionId, SubmitFunction};
+use atlas_app::api::App;
+use atlas_app::model_batch::{Batch, Config, Publisher, PullRequests};
+use serde::Serialize;
+use serde_json::Value;
+
+use super::{Io, Transport};
+
+struct Scope {
+    libraries: Vec<String>,
+    members: Option<BTreeSet<FunctionId>>,
+}
+
+impl Scope {
+    fn read(source: &dyn Atlas, target: &str) -> Result<Self, String> {
+        let project = source
+            .project(source.revision())
+            .map_err(|e| e.to_string())?;
+        if project.libraries.iter().any(|l| l.library == target) {
+            return Ok(Self {
+                libraries: vec![target.into()],
+                members: None,
+            });
+        }
+        if !project.sets.iter().any(|s| s == target) {
+            // A returned library can exist only on its recorded platform, outside the
+            // viewer's library list. Let the queue validate that identity too.
+            let libraries = vec![target.into()];
+            source
+                .next_function(source.revision(), &libraries)
+                .map_err(|e| e.to_string())?;
+            return Ok(Self {
+                libraries,
+                members: None,
+            });
+        }
+        let list = source
+            .function_list(
+                source.revision(),
+                &atlas_api::ListQuery {
+                    set: Some(target.into()),
+                    ..Default::default()
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        if !list.unmeasured.is_empty() {
+            return Err(format!(
+                "set has unmeasured members: {}",
+                list.unmeasured.join(", ")
+            ));
+        }
+        let members: BTreeSet<_> = list
+            .groups
+            .into_iter()
+            .flat_map(|g| g.rows)
+            .map(|r| r.function)
+            .collect();
+        let libraries = members
+            .iter()
+            .map(|f| f.library.clone())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        Ok(Self {
+            libraries,
+            members: Some(members),
+        })
+    }
+}
+
+#[derive(Default, Debug, Serialize)]
+struct Report {
+    model: String,
+    accepted: Vec<Accepted>,
+    refused: Vec<Refused>,
+    skipped: Vec<NextFunctionUnavailable>,
+    pull_requests: Vec<String>,
+    error: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct Accepted {
+    id: ReviewFunctionId,
+    commit: String,
+    usage: Value,
+}
+
+#[derive(Debug, Serialize)]
+struct Refused {
+    id: ReviewFunctionId,
+    refusal: Failure,
+    usage: Value,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "stage", content = "detail", rename_all = "snake_case")]
+enum Failure {
+    Answer(String),
+    Submission(atlas_api::SubmitRefusal),
+}
+
+struct Session {
+    app: App,
+    batch: Batch,
+}
+
+struct Services<'a> {
+    transport: &'a dyn Transport,
+    open: &'a mut dyn FnMut(&ReviewFunctionId, usize) -> Result<Session, String>,
+    publisher: &'a mut dyn Publisher,
+    prs: &'a mut dyn PullRequests,
+}
+
+fn drive(
+    source: &dyn Atlas,
+    scope: &Scope,
+    limit: Option<usize>,
+    services: &mut Services<'_>,
+    report: &mut Report,
+    io: &mut Io<'_>,
+) -> Result<(), String> {
+    let mut attempted = Vec::new();
+    let mut sessions = BTreeMap::<(String, String, String), Session>::new();
+    let mut serial = 0;
+    let mut count = 0;
+    loop {
+        if scope.libraries.is_empty() {
+            break;
+        }
+        let next = source
+            .next_function_after(source.revision(), &scope.libraries, &attempted)
+            .map_err(|e| e.to_string())?;
+        for unavailable in next.not_answerable {
+            if scope
+                .members
+                .as_ref()
+                .is_none_or(|members| members.contains(&unavailable.id.function))
+                && !report.skipped.iter().any(|f| f.id == unavailable.id)
+            {
+                report.skipped.push(unavailable);
+            }
+        }
+        if next.functions.is_empty() || limit.is_some_and(|n| count >= n) {
+            break;
+        }
+        for item in next.functions {
+            if limit.is_some_and(|n| count >= n) {
+                break;
+            }
+            let id = item.id;
+            if attempted.contains(&id) {
+                return Err("next_function repeated an attempted identity".into());
+            }
+            attempted.push(id.clone());
+            if scope
+                .members
+                .as_ref()
+                .is_some_and(|members| !members.contains(&id.function))
+            {
+                continue;
+            }
+            count += 1;
+            let library = &id.function.library;
+            let session_key = (library.clone(), id.platform.clone(), id.firmware.clone());
+            if sessions.get(&session_key).is_none_or(|s| s.batch.ended()) {
+                serial += 1;
+                let session = (services.open)(&id, serial)?;
+                sessions.insert(session_key.clone(), session);
+            }
+            let session = sessions.get_mut(&session_key).expect("session opened");
+            // Never silently read a returned function in the viewer's different image.
+            if session
+                .app
+                .submitted_function(&id.function)
+                .map_err(|e| e.to_string())?
+                != id
+            {
+                report.skipped.push(NextFunctionUnavailable {
+                    id,
+                    returned: item.returned,
+                    reason: "the model worktree cannot open this recorded platform and firmware"
+                        .into(),
+                });
+                continue;
+            }
+            let mut usage = Value::Null;
+            let proposal = match super::proposal(
+                &session.app,
+                &id.function,
+                &report.model,
+                services.transport,
+                io,
+                &mut usage,
+            ) {
+                Ok(proposal) => proposal,
+                Err(why) => {
+                    report.refused.push(Refused {
+                        id,
+                        refusal: Failure::Answer(why),
+                        usage,
+                    });
+                    continue;
+                }
+            };
+            match session.app.submit_function(SubmitFunction {
+                against: session.app.revision(),
+                function: id.function.clone(),
+                model: report.model.clone(),
+                batch: proposal.batch,
+            }) {
+                Err(refusal) => report.refused.push(Refused {
+                    id,
+                    refusal: Failure::Submission(refusal),
+                    usage,
+                }),
+                Ok(_) => {
+                    // Batch can retain a successful commit even when publication fails. Capture
+                    // that outcome too, then stop; never submit the same answer a second time.
+                    let library_end = limit.is_some_and(|n| count >= n)
+                        || source
+                            .next_function_after(
+                                source.revision(),
+                                std::slice::from_ref(library),
+                                &attempted,
+                            )
+                            .map_err(|e| e.to_string())?
+                            .functions
+                            .is_empty();
+                    let before = session.batch.function_count();
+                    let committed = session.batch.accepted(
+                        &mut session.app,
+                        &id.function,
+                        library_end,
+                        services.publisher,
+                        services.prs,
+                    );
+                    match committed {
+                        Ok(commit) => report.accepted.push(Accepted {
+                            id,
+                            commit: commit.commit,
+                            usage,
+                        }),
+                        Err(why) => {
+                            if session.batch.function_count() > before {
+                                let head =
+                                    atlas_app::commands::project::head(session.batch.worktree())?;
+                                report.accepted.push(Accepted {
+                                    id,
+                                    commit: head,
+                                    usage,
+                                });
+                            }
+                            return Err(why);
+                        }
+                    }
+                    if let Some(url) = session.batch.pull_request() {
+                        report.pull_requests.push(url.into());
+                    }
+                }
+            }
+        }
+    }
+    for session in sessions.values_mut() {
+        if let Some(url) = session.batch.finish(services.publisher, services.prs)? {
+            if !report.pull_requests.contains(&url) {
+                report.pull_requests.push(url);
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn project(
+    p: &crate::args::Parsed,
+    model: &str,
+    transport: &dyn Transport,
+    io: &mut Io<'_>,
+) -> Result<(), String> {
+    let root = Path::new(p.value("--project").unwrap_or("."));
+    let locator = atlas_app::commands::Locator::from_process();
+    let settings = atlas_app::settings::Settings::located().map_err(|e| e.to_string())?;
+    let source =
+        atlas_app::commands::project::open_read_only(root, &locator, Ok(settings.clone()))?;
+    for finding in source.findings {
+        io.err(&finding);
+    }
+    let scope = Scope::read(&source.app, &p.positional[0])?;
+    let worktrees = Path::new(p.value("--worktree").expect("arguments validated"));
+    let branch = p.value("--branch").expect("arguments validated");
+    let base = p.value("--base").unwrap_or("main");
+    let email = p.value("--author-email").expect("arguments validated");
+    let functions_per_batch = p
+        .value("--functions-per-batch")
+        .unwrap_or("50")
+        .parse()
+        .expect("arguments validated");
+    let mut open = |id: &ReviewFunctionId, serial: usize| {
+        let library = &id.function.library;
+        let batch = Batch::create(
+            root,
+            &worktrees.join(serial.to_string()),
+            Config {
+                model: model.into(),
+                author_email: email.into(),
+                branch: format!("{branch}/{serial}"),
+                base: base.into(),
+                library: library.clone(),
+                functions_per_batch,
+            },
+        )?;
+        // Read-only opening disables persistent caches, not the ordinary edit gate. All writes
+        // below are explicit submission/save/commit operations in this new data worktree.
+        let app = atlas_app::commands::project::open_description(
+            batch.worktree(),
+            id,
+            &locator,
+            Ok(settings.clone()),
+        )?
+        .app;
+        Ok(Session { app, batch })
+    };
+    let mut report = Report {
+        model: model.into(),
+        ..Default::default()
+    };
+    let mut publisher = atlas_app::model_batch::GitPublisher {
+        remote: p.value("--remote").expect("arguments validated").into(),
+    };
+    let mut prs = atlas_app::model_batch::GhPullRequests;
+    let result = drive(
+        &source.app,
+        &scope,
+        p.value("--limit")
+            .map(|n| n.parse().expect("arguments validated")),
+        &mut Services {
+            transport,
+            open: &mut open,
+            publisher: &mut publisher,
+            prs: &mut prs,
+        },
+        &mut report,
+        io,
+    );
+    report.error = result.as_ref().err().cloned();
+    serde_json::to_writer_pretty(&mut *io.out, &report)
+        .map_err(|_| "could not write run report")?;
+    std::io::Write::write_all(io.out, b"\n").map_err(|_| "could not write run report")?;
+    result
+}
+
+#[cfg(test)]
+mod tests;

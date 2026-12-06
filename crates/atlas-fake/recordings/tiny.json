@@ -80518,6 +80518,111 @@
       }
     ]
   ],
+  "next_function_runs": [
+    [
+      [
+        [
+          "libSceTiny"
+        ],
+        [
+          {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_5f0"
+            }
+          }
+        ]
+      ],
+      {
+        "Ok": {
+          "functions": [
+            {
+              "id": {
+                "platform": "ps4",
+                "firmware": "11.00",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fn_600"
+                }
+              },
+              "returned": []
+            }
+          ]
+        }
+      }
+    ],
+    [
+      [
+        [
+          "libSceTinyCaller"
+        ],
+        [
+          {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "function": {
+              "library": "libSceTinyCaller",
+              "function": "fn_20"
+            }
+          }
+        ]
+      ],
+      {
+        "Ok": {
+          "functions": [
+            {
+              "id": {
+                "platform": "ps4",
+                "firmware": "11.00",
+                "function": {
+                  "library": "libSceTinyCaller",
+                  "function": "fn_100"
+                }
+              },
+              "returned": []
+            }
+          ]
+        }
+      }
+    ],
+    [
+      [
+        [
+          "libSceTiny",
+          "libSceTinyCaller"
+        ],
+        [
+          {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "function": {
+              "library": "libSceTinyCaller",
+              "function": "fn_20"
+            }
+          }
+        ]
+      ],
+      {
+        "Ok": {
+          "functions": [
+            {
+              "id": {
+                "platform": "ps4",
+                "firmware": "11.00",
+                "function": {
+                  "library": "libSceTinyCaller",
+                  "function": "fn_100"
+                }
+              },
+              "returned": []
+            }
+          ]
+        }
+      }
+    ]
+  ],
   "readings": [
     {
       "function": {

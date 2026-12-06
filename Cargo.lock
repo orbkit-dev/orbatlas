@@ -186,6 +186,7 @@ dependencies = [
  "atlas-api",
  "atlas-app",
  "atlas-fake",
+ "atlas-testkit",
  "serde",
  "serde_json",
  "sha2",

@@ -1427,6 +1427,23 @@ pub trait Atlas: Send {
     /// Next returned function or bottom-up recursion group in these libraries. Empty means
     /// nothing left. Each identity retains its platform and firmware; names never identify it.
     fn next_function(&self, at: Revision, libraries: &[String]) -> Result<NextFunction, Refusal>;
+    /// The same queue with run-local attempts omitted. This changes no reading or review mark.
+    /// Attempted members are removed only after whole recursion groups have been prioritized.
+    fn next_function_after(
+        &self,
+        at: Revision,
+        libraries: &[String],
+        attempted: &[ReviewFunctionId],
+    ) -> Result<NextFunction, Refusal> {
+        if attempted.is_empty() {
+            self.next_function(at, libraries)
+        } else {
+            Err(Refusal::Refused {
+                field: None,
+                why: "run-local queue cursor unavailable".into(),
+            })
+        }
+    }
 
     fn manual(&self, at: Revision, page: &PageId) -> Result<ManualPage, Refusal>;
     fn versions(&self, at: Revision, library: &str) -> Result<Versions, Refusal>;

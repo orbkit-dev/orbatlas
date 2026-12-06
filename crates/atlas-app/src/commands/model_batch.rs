@@ -313,18 +313,22 @@ impl Batch {
         if self.ended && (!correction || self.pull_request.is_none()) {
             return Err("the batch ended: open its PR before correcting returned functions".into());
         }
-        app.command(EditCommand {
-            against: app.revision(),
-            edit: Edit::Save { confirmed: vec![] },
-        })
-        .map_err(|e| e.to_string())?;
+        let saved = app
+            .command(EditCommand {
+                against: app.revision(),
+                edit: Edit::Save { confirmed: vec![] },
+            })
+            .map_err(|e| e.to_string())?;
         if !app
             .history(app.revision())
             .map_err(|e| e.to_string())?
             .undo
             .is_empty()
         {
-            return Err("the save left unsaved edits; no function is committed".into());
+            return Err(format!(
+                "the save left unsaved edits; no function is committed: {}",
+                saved.message
+            ));
         }
         run(app, Job::ReviewChanges)?;
         let review = app.review(app.revision()).map_err(|e| e.to_string())?;
@@ -387,6 +391,20 @@ impl Batch {
             self.open_pull_request(publisher, prs)?;
         }
         Ok(commit.clone())
+    }
+
+    /// Seal a partial batch when a run ends (including a limit or a refused final function).
+    /// Empty batches have no commit to publish and create no pull request.
+    pub fn finish(
+        &mut self,
+        publisher: &mut dyn Publisher,
+        prs: &mut dyn PullRequests,
+    ) -> Result<Option<String>, String> {
+        if self.functions.is_empty() {
+            return Ok(None);
+        }
+        self.ended = true;
+        self.open_pull_request(publisher, prs).map(Some)
     }
 
     /// Retry PR creation after an external failure. Once successful, repeated calls return the

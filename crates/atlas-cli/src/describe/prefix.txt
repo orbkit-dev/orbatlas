@@ -38,3 +38,8 @@ name, signature, parameters, description, return, errors and side_effects descri
 that internal function in annotations/ only; all these choices share one instruction.
 Only accepted_callees contains accepted descriptions; C guesses and unavailable
 callee entries are not accepted knowledge. Acceptance does not imply readiness.
+
+When an item cannot be settled, optional open_items holds its exact reading key or
+step key from FUNCTION_CONTEXT and a reason text choice with instruction evidence.
+A reason permits submission but leaves that item open; never invent a reason to
+bypass missing evidence. Omitted open_items means no reasons are proposed.

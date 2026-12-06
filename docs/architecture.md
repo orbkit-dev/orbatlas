@@ -643,3 +643,22 @@ settling it: reading rows remain open and form steps keep their state, displayin
 their notes. A reason never excuses an unsourced choice. atlas-fake replays recorded gate answers
 from a fresh session and uses its ordinary batch history for acceptance; it refuses an unrecorded
 submission or a submission in an edited session.
+
+## Describe runs (ATL-107.9, slice 1)
+
+`atlas-cli describe <library|set>` coordinates the existing queue, typed prompt and
+batch conversion, `Atlas::submit_function`, and `model_batch::Batch::accepted`.
+`Atlas::next_function_after` uses the same queue with run-local attempted identities
+removed after recursion-group prioritization. This cursor changes no choices,
+readings, or review decisions; refusals and accepted but still open readings cannot
+block the rest of a run. atlas-fake replays recorded cursor queries, never schedules.
+The source App owns review returns; each model App opens in its new data worktree.
+
+Each request builds a fresh message list with the fixed prefix. Context includes the
+reading and stable step keys; optional sourced `open_items` become ordinary
+`Edit::ReadingOpen` edits. Submission refusals retain their structured issues in
+the run report and the loop moves on, without retries or escalation. Queue entries
+marked `not_answerable` are skipped and reported. The report retains the model id,
+per-response provider usage, committed acceptances and PRs. `--limit` counts attempts.
+`Batch::finish` seals a partial batch on exhaustion or a limit, including after a
+refused last function; an empty batch publishes nothing. See `docs/describe.md`.

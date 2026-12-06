@@ -84,7 +84,7 @@ pub(super) fn convert(
     let doc_source = reading.source(&answer.description)?;
     for effect in &answer.side_effects {
         reading.shared(&doc_source, effect)?;
-        description.push_str(&format!("\n\nSide effect: {}", effect.value));
+        description.push_str(&format!(" Side effect: {}", effect.value));
     }
     if let Some(address) = function.function.strip_prefix("fn_") {
         let address = u64::from_str_radix(address, 16)
@@ -92,7 +92,7 @@ pub(super) fn convert(
         reading.shared(&doc_source, &answer.name)?;
         reading.shared(&doc_source, &answer.signature)?;
         reading.shared(&doc_source, &answer.returns)?;
-        description.push_str(&format!("\n\nReturn: {}", answer.returns.value));
+        description.push_str(&format!(" Return: {}", answer.returns.value));
         let mut names = vec![String::new(); answer.parameters.len()];
         for parameter in &answer.parameters {
             reading.shared(&doc_source, &parameter.name)?;
@@ -100,14 +100,14 @@ pub(super) fn convert(
             reading.shared(&doc_source, &parameter.description)?;
             names[parameter.position] = parameter.name.value.clone();
             description.push_str(&format!(
-                "\n\n{}: {}",
+                " {}: {}",
                 parameter.name.value, parameter.description.value
             ));
         }
         for error in &answer.errors {
             reading.shared(&doc_source, error)?;
             description.push_str(&format!(
-                "\n\nError {}: {}",
+                " Error {}: {}",
                 error.value.code, error.value.description
             ));
         }
@@ -233,6 +233,17 @@ pub(super) fn convert(
             ty: Some(global.ty.value.clone()),
             source,
             structure: None,
+        });
+    }
+    for open in &answer.open_items {
+        if open.item.trim().is_empty() || open.reason.value.trim().is_empty() {
+            return Err("open items need a key and a nonempty reason".into());
+        }
+        edits.push(Edit::ReadingOpen {
+            function: function.clone(),
+            item: open.item.clone(),
+            reason: Some(open.reason.value.clone()),
+            source: reading.source(&open.reason)?,
         });
     }
     Ok(Proposal {

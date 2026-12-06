@@ -21084,6 +21084,111 @@
       }
     ]
   ],
+  "next_function_runs": [
+    [
+      [
+        [
+          "libSceTiny"
+        ],
+        [
+          {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_5f0"
+            }
+          }
+        ]
+      ],
+      {
+        "Ok": {
+          "functions": [
+            {
+              "id": {
+                "platform": "ps4",
+                "firmware": "11.00",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "fn_600"
+                }
+              },
+              "returned": []
+            }
+          ]
+        }
+      }
+    ],
+    [
+      [
+        [
+          "libSceTinyCaller"
+        ],
+        [
+          {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "function": {
+              "library": "libSceTinyCaller",
+              "function": "fn_20"
+            }
+          }
+        ]
+      ],
+      {
+        "Ok": {
+          "functions": [
+            {
+              "id": {
+                "platform": "ps4",
+                "firmware": "11.00",
+                "function": {
+                  "library": "libSceTinyCaller",
+                  "function": "fn_100"
+                }
+              },
+              "returned": []
+            }
+          ]
+        }
+      }
+    ],
+    [
+      [
+        [
+          "libSceTiny",
+          "libSceTinyCaller"
+        ],
+        [
+          {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "function": {
+              "library": "libSceTinyCaller",
+              "function": "fn_20"
+            }
+          }
+        ]
+      ],
+      {
+        "Ok": {
+          "functions": [
+            {
+              "id": {
+                "platform": "ps4",
+                "firmware": "11.00",
+                "function": {
+                  "library": "libSceTinyCaller",
+                  "function": "fn_100"
+                }
+              },
+              "returned": []
+            }
+          ]
+        }
+      }
+    ]
+  ],
   "readings": [
     {
       "function": {
@@ -159890,6 +159995,42 @@
                 "not_found": {
                   "why": "absent: measured/ps5/absent/core.json: No such file or directory (os error 2)"
                 }
+              }
+            }
+          ]
+        ],
+        "next_function_runs": [
+          [
+            [
+              [
+                "libSceTiny"
+              ],
+              [
+                {
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_0"
+                  }
+                }
+              ]
+            ],
+            {
+              "Ok": {
+                "functions": [
+                  {
+                    "id": {
+                      "platform": "ps5",
+                      "firmware": "7.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "fn_5f0"
+                      }
+                    },
+                    "returned": []
+                  }
+                ]
               }
             }
           ]

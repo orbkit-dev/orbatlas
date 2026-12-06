@@ -1058,6 +1058,15 @@ pub fn found(
         vec![tiny::TINY.into(), tiny::TINY_CALLER.into()],
         vec!["absent".into()],
     ];
+    for scope in &q.next_functions {
+        if let Ok(next) = a.next_function(at, scope) {
+            let mut attempted: Vec<_> = next.functions.into_iter().map(|f| f.id).collect();
+            attempted.sort();
+            if !attempted.is_empty() {
+                q.next_function_runs.push((scope.clone(), attempted));
+            }
+        }
+    }
     q.versions = plan.versions.clone();
     q.lists = plan.lists.clone();
     let mut functions = plan.whole.clone();

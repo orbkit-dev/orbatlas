@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! One read-only conversation per function. All project context comes through Atlas.
+//! One fresh conversation per function. All project context comes through Atlas.
 mod answer;
 mod batch;
+mod run;
 mod transport;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,6 +30,8 @@ struct Context {
     layouts: Vec<atlas_api::Layout>,
     accepted_callees: Vec<Value>,
     unavailable_callees: Vec<Value>,
+    reading: atlas_api::Reading,
+    steps: Vec<Value>,
 }
 
 #[derive(Serialize)]
@@ -184,6 +187,18 @@ fn context(atlas: &dyn Atlas, function: &FunctionId) -> Result<Context, String> 
         layouts,
         accepted_callees,
         unavailable_callees,
+        reading: atlas.reading(at, function).map_err(read)?,
+        steps: if function.function.starts_with("fn_") {
+            Vec::new()
+        } else {
+            atlas
+                .steps(at, function)
+                .map_err(read)?
+                .steps
+                .iter()
+                .map(|step| json!({"key": atlas_api::words::step_key(step), "step": step}))
+                .collect()
+        },
     })
 }
 
@@ -235,6 +250,17 @@ fn dry_run(
     transport: &dyn Transport,
     io: &mut Io<'_>,
 ) -> Result<batch::Proposal, String> {
+    proposal(atlas, function, model, transport, io, &mut Value::Null)
+}
+
+fn proposal(
+    atlas: &dyn Atlas,
+    function: &FunctionId,
+    model: &str,
+    transport: &dyn Transport,
+    io: &mut Io<'_>,
+    usage: &mut Value,
+) -> Result<batch::Proposal, String> {
     let context = context(atlas, function)?;
     let request = Prompt::new(&context).request(model);
     let response = match transport.complete(&request) {
@@ -251,6 +277,7 @@ fn dry_run(
             return Err("OpenRouter returned malformed completion JSON".into());
         }
     };
+    *usage = value.get("usage").cloned().unwrap_or(Value::Null);
     io.err(&transport::usage_report(&value));
     let wire: transport::Completion = serde_json::from_value(value)
         .map_err(|_| "OpenRouter completion is missing or has invalid fields".to_string())?;
@@ -281,6 +308,45 @@ fn project_dry_run(
     dry_run(&opened.app, function, model, transport, io)
 }
 
+pub fn validate(p: &crate::args::Parsed) -> Result<(), String> {
+    if p.value("--model").is_none_or(|s| s.trim().is_empty()) {
+        return Err("describe needs --model <OpenRouter model id>".into());
+    }
+    let run_flags = [
+        "--limit",
+        "--branch",
+        "--base",
+        "--author-email",
+        "--worktree",
+        "--remote",
+        "--functions-per-batch",
+    ];
+    if p.has("--dry-run") {
+        if p.positional.len() != 2 || run_flags.iter().any(|flag| p.value(flag).is_some()) {
+            return Err(
+                "describe --dry-run takes a library and function, without run flags".into(),
+            );
+        }
+    } else {
+        if p.positional.len() != 1 {
+            return Err("describe takes one library or set; use --dry-run for one function".into());
+        }
+        for flag in ["--branch", "--author-email", "--worktree", "--remote"] {
+            if p.value(flag).is_none_or(|s| s.trim().is_empty()) {
+                return Err(format!("describe needs {flag}"));
+            }
+        }
+        for flag in ["--limit", "--functions-per-batch"] {
+            if let Some(value) = p.value(flag) {
+                if value.parse::<std::num::NonZeroUsize>().is_err() {
+                    return Err(format!("{flag} needs a positive function count"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn run(p: &crate::args::Parsed, io: &mut Io<'_>) -> i32 {
     let result = (|| {
         let model = p
@@ -289,6 +355,9 @@ pub fn run(p: &crate::args::Parsed, io: &mut Io<'_>) -> i32 {
             .ok_or("describe needs --model <OpenRouter model id>")?;
         let transport = transport::OpenRouter::from_env()?;
         let root = p.value("--project").unwrap_or(".");
+        if !p.has("--dry-run") {
+            return run::project(p, model, &transport, io);
+        }
         let function = FunctionId {
             library: p.positional[0].clone(),
             function: p.positional[1].clone(),

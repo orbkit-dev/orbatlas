@@ -2,7 +2,7 @@
 use std::process::Command;
 
 #[test]
-fn describe_requires_dry_run_model_and_two_identities_with_startup_control() {
+fn describe_requires_valid_run_or_dry_run_arguments_with_startup_control() {
     for args in [
         vec!["describe", "libInvented", "nid"],
         vec!["describe", "--dry-run", "libInvented", "nid"],
@@ -66,4 +66,43 @@ fn describe_requires_dry_run_model_and_two_identities_with_startup_control() {
             assert!(err.contains("OPENROUTER_API_KEY"));
         }
     }
+}
+
+#[test]
+fn run_flags_validate_before_any_network_with_repaired_control() {
+    let valid = [
+        "describe",
+        "libInvented",
+        "--model",
+        "invented/model",
+        "--branch",
+        "models/invented",
+        "--worktree",
+        "/nonexistent-atlas-models",
+        "--author-email",
+        "model@example.invalid",
+        "--remote",
+        "origin",
+    ];
+    for (flag, value) in [
+        ("--limit", "0"),
+        ("--limit", "bad"),
+        ("--functions-per-batch", "0"),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_atlas-cli"))
+            .args(valid)
+            .args([flag, value])
+            .env_remove("OPENROUTER_API_KEY")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2));
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_atlas-cli"))
+        .args(valid)
+        .args(["--limit", "2"])
+        .env_remove("OPENROUTER_API_KEY")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("OPENROUTER_API_KEY"));
 }

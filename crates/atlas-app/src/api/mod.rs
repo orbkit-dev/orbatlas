@@ -955,7 +955,7 @@ impl App {
     }
 
     /// The exact image being described, rather than the newest image used by names/.
-    pub(crate) fn submitted_function(
+    pub fn submitted_function(
         &self,
         function: &FunctionId,
     ) -> Result<atlas_api::ReviewFunctionId, Refusal> {

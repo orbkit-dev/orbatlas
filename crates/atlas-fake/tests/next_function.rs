@@ -5,6 +5,48 @@ use atlas_api::{Atlas, Command};
 use atlas_fake::Fake;
 
 #[test]
+fn run_cursor_replays_recorded_answers_with_missing_and_stale_controls() {
+    let mut fake = Fake::tiny();
+    let at = fake.revision();
+    let ((libraries, attempted), expected) = fake.recording().next_function_runs[0].clone();
+    let expected = expected.unwrap();
+    assert_eq!(
+        fake.next_function_after(at, &libraries, &attempted)
+            .unwrap(),
+        expected
+    );
+    assert!(expected
+        .functions
+        .iter()
+        .all(|f| !attempted.contains(&f.id)));
+    assert_ne!(
+        fake.next_function(at, &libraries).unwrap(),
+        expected,
+        "control: forgetting the run cursor repeats the first pending function"
+    );
+    let mut removed = fake.recording().clone();
+    removed.next_function_runs.clear();
+    assert!(Fake::new(removed)
+        .next_function_after(at, &libraries, &attempted)
+        .is_err());
+    let edit = fake
+        .recording()
+        .commands
+        .iter()
+        .find(|(_, result)| result.is_ok())
+        .unwrap()
+        .0
+        .clone();
+    fake.command(Command { against: at, edit }).unwrap();
+    assert!(fake
+        .next_function_after(at, &libraries, &attempted)
+        .is_err());
+    assert!(fake
+        .next_function_after(fake.revision(), &libraries, &attempted)
+        .is_err());
+}
+
+#[test]
 fn queue_replays_app_answers_and_refuses_removed_or_stale_snapshots() {
     let mut fake = Fake::tiny();
     let scope = vec!["libSceTiny".into(), "libSceTinyCaller".into()];

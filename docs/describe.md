@@ -1,4 +1,57 @@
-# Describe one function without writing
+# Describe a library or set
+
+```sh
+atlas-cli describe libSceExample --model <OpenRouter-model-id> \
+  --branch models/example-run --worktree /path/to/new-worktrees \
+  --author-email model@example.invalid --remote origin --limit 10
+```
+
+The target is a measured library or a function set from `sets/`. A set restricts
+submission to its measured members. Unknown targets and unmeasured set members
+are refused before sending a request. `--project <dir>` selects the source
+project; `--base <branch>` defaults to `main`. Choose an unused branch prefix
+and worktree directory: each new batch uses `<prefix>/<number>` and
+`<directory>/<number>`. The source checkout stays on its branch.
+
+The loop asks the application's `next_function` queue, reads returned work from
+the source project's review session, and sends one fresh conversation per
+function. A run-local attempted-identity cursor advances past refused or still
+open functions without changing their reading or review decisions. The same
+byte-identical system prefix starts every request; no conversation messages or
+answers cross function boundaries. Saved accepted callee choices can appear as
+evidence in another function's independently built context.
+
+Every typed answer is converted by the same batch converter as `--dry-run`, then
+submitted with the chosen model id through `Atlas::submit_function`, the request
+behind MCP's submission tool. A gate refusal retains its structured items and
+moves on. This slice does not hand refusals back or escalate them. Queue entries
+marked `not_answerable` are skipped with their identities and reasons.
+
+Accepted choices are saved and committed through `model_batch::Batch::accepted`:
+one function per commit, with the model's author identity and the ordinary
+review/commit gate and hooks. Models never set ready. `--functions-per-batch N`
+defaults to 50. A full batch or the end of the run publishes its branch to the
+explicit remote and opens a PR through the existing batch coordinator. A limit
+counts attempted functions, including refusals, and finishes any partial batch.
+No PR is opened for an empty batch. Startup, commit and publication failures stop
+the run; the report retains earlier results and any commit already made before
+a publication failure. Resuming a run is outside this slice.
+
+Stdout is the final JSON run report: `model`, `accepted` (identity, commit and
+usage), `refused` (identity, answer error or structured submission refusal and
+usage), `skipped`, `pull_requests`, and `error`. Usage is the provider's JSON
+usage object; `null` means unavailable. Stderr also prints the token/cache report
+per response. Refused answers do not change the process's success status when
+the loop completes normally. Startup/run failures exit one; invalid arguments
+exit two. The API key comes only from `OPENROUTER_API_KEY`, as below.
+
+Optional `open_items` in a typed answer gives each unresolved item's exact key
+from context and a sourced `reason` text choice. The ordinary gate checks these
+reasons; they permit submission while leaving the items open. Omitting a needed
+reason refuses the submission. Context includes the reading and the steps with
+their stable keys.
+
+## Describe one function without writing
 
 In a project, run:
 
@@ -74,4 +127,5 @@ and type, a helper's name/prototype/parameter names/description, and a global's 
 for an internal input's own label share one source. Variadic signatures cannot be
 set by the current edit API and are refused. Confidence remains in `answer`; it is
 not a readiness judgement. The batch is constructed without applying it. Submission,
-ordinary gate validation and acceptance await atl-107.4's `submit_function`.
+ordinary gate validation and acceptance are performed only by the loop through
+atl-107.4's `submit_function`.

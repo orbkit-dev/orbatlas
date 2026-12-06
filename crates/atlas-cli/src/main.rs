@@ -22,6 +22,10 @@ use atlas_app::commands::store::StoreCommand;
 use atlas_app::commands::{Io, Locator, USAGE as USAGE_CODE};
 
 const USAGE: &str = "usage:
+  atlas-cli describe <library|set> --model <id> --branch <prefix> --worktree <dir>
+                 --author-email <email> --remote <remote> [--base <branch>] [--limit N]
+                 [--functions-per-batch N] [--project <dir>]
+                 Describe through the submission gate; commit per function and open batch PRs
   atlas-cli describe --dry-run <library> <function> --model <OpenRouter model id> [--project <dir>]
                  one hosted model conversation, parsed JSON on stdout; tokens and cache hits on
                  stderr; OPENROUTER_API_KEY from the environment; no project writes (docs/describe.md)
@@ -262,10 +266,20 @@ const RESAVE: Spec = Spec {
 const DESCRIBE: Spec = Spec {
     name: "describe",
     switches: &["--dry-run"],
-    values: &["--model", "--project"],
+    values: &[
+        "--model",
+        "--project",
+        "--limit",
+        "--branch",
+        "--base",
+        "--author-email",
+        "--worktree",
+        "--remote",
+        "--functions-per-batch",
+    ],
     repeated: &[],
     exclusive: &[],
-    positional: (2, 2),
+    positional: (1, 2),
 };
 const MCP: Spec = Spec {
     name: "mcp",
@@ -394,11 +408,8 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
     }
     match spec.name {
         "describe" => {
-            if !p.has("--dry-run") || p.value("--model").is_none_or(|s| s.trim().is_empty()) {
-                return usage(
-                    io,
-                    "describe needs --dry-run and --model <OpenRouter model id>",
-                );
+            if let Err(why) = describe::validate(&p) {
+                return usage(io, &why);
             }
             describe::run(&p, io)
         }

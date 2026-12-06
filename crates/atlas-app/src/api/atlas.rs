@@ -81,6 +81,16 @@ impl Atlas for App {
         self.next_function_of(libraries)
     }
 
+    fn next_function_after(
+        &self,
+        at: Revision,
+        libraries: &[String],
+        attempted: &[atlas_api::ReviewFunctionId],
+    ) -> Result<atlas_api::NextFunction, Refusal> {
+        self.at(at)?;
+        self.next_function_after_of(libraries, attempted)
+    }
+
     fn reading(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Reading, Refusal> {
         self.at(at)?;
         self.reading_of(function)
