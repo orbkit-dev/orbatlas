@@ -157,10 +157,11 @@ impl Workbench {
                 address, callers, ..
             } => {
                 // A label is a person's name for the current library's image, and no other's.
-                let label = shown_unmeasured
-                    .is_none()
-                    .then(|| self.session.label(*address))
-                    .flatten();
+                let label = self
+                    .session
+                    .labels_of(shown.measured(&self.session)?)
+                    .get(address)
+                    .cloned();
                 let shown = label.map_or_else(
                     || format!("fn_{address:x}"),
                     |l| format!("{l} (fn_{address:x})"),
@@ -179,10 +180,13 @@ impl Workbench {
                     .map(Self::unmeasured_followed)
             }
             Jump::Export { nids, .. } => {
-                let measured = &self.session.measured()["functions"];
+                let measured = &shown.measured(&self.session)?["functions"];
                 let nid = nids
                     .iter()
-                    .find(|n| measured.get(n.as_str()).is_some())
+                    .find(|n| {
+                        matches!(shown, Shown::InImage { explicit: true, .. })
+                            || measured.get(n.as_str()).is_some()
+                    })
                     .ok_or_else(|| format!("{here} measures none of {}", nids.join(", ")))?;
                 let name = self.export_name(nid);
                 Ok(Followed::Place {
@@ -222,7 +226,7 @@ impl Workbench {
     /// function of a library nothing measures (ps4-abi ABI-136.22) read-only, at the firmware of the
     /// current library, which stays current.
     pub fn shown(&mut self, library: &str, function: &str) -> Result<Shown, String> {
-        self.shown_function(&atlas_api::FunctionId::base(library, function))
+        self.resolve_function(&atlas_api::FunctionId::base(library, function), false)
     }
 
     /// Map an identity to its image's measurement. An omitted image always means the base.
@@ -241,6 +245,14 @@ impl Workbench {
 
     /// Open a function in the image its identity names, keeping that measurement with the read.
     pub(crate) fn shown_function(&mut self, id: &atlas_api::FunctionId) -> Result<Shown, String> {
+        self.resolve_function(id, true)
+    }
+
+    fn resolve_function(
+        &mut self,
+        id: &atlas_api::FunctionId,
+        read: bool,
+    ) -> Result<Shown, String> {
         let (library, function) = (id.library.as_str(), id.function.as_str());
         if !self.is_measured(library) {
             if let Some(image) = &id.image {
@@ -288,14 +300,27 @@ impl Workbench {
                     .ok_or(Self::NO_CODE)?
                     .export_address(&self.session, &measured, function)?
                     .ok_or_else(|| format!("{library} image {image} has no export {function}"))?
+            } else if read {
+                // Legacy identities use the measurement's address, including aliases whose
+                // public NID differs from the synthetic binary's export table.
+                record["address"]
+                    .as_str()
+                    .and_then(|a| u64::from_str_radix(a.trim_start_matches("0x"), 16).ok())
+                    .ok_or_else(|| {
+                        format!(
+                            "measured/ records no address for {function} at {}",
+                            self.session.selection().tag()
+                        )
+                    })?
             } else {
-                // Legacy exports resolve their address when their code is read.
+                // Editing forms need no code lookup.
                 0
             };
             (start, None)
         };
-        if id.image.is_some() {
+        if read || id.image.is_some() {
             return Ok(Shown::InImage {
+                explicit: id.image.is_some(),
                 measured: Box::new(measured.into_owned()),
                 function: function.into(),
                 start,
@@ -541,11 +566,8 @@ impl Workbench {
             }
         };
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
-        let image = match shown {
-            Shown::Unmeasured(u) => u.image.clone(),
-            _ => self.session.shown_measured()?.clone(),
-        };
-        let f = code.function_at(&self.session, &image, &jump)?;
+        let image = shown.measured(&self.session)?;
+        let f = code.function_at(&self.session, image, &jump)?;
         let said = f.as_ref().map_or_else(
             || crate::code::Said::Guess("decomp knows no function there by a name".into()),
             crate::code::Said::of,
@@ -578,7 +600,7 @@ impl Workbench {
                         )
                     }
                     // ATL-39: a person's prototype of an unexported function, this image only.
-                    FactFrom::Annotations => self.session.annotations_path(&image).map_or_else(
+                    FactFrom::Annotations => self.session.annotations_path(image).map_or_else(
                         || "annotations/ (decision-38)".to_string(),
                         |p| format!("{} (decision-38)", annotations_shown(&p)),
                     ),
@@ -597,7 +619,13 @@ impl Workbench {
             Some(Prototype::Guess { .. }) | None => ("Ghidra's guess (ABI-131)".into(), None),
         };
         if let Jump::Function { address, .. } = &jump {
-            if let Some((text, sources)) = self.session.description(*address) {
+            if let Some((text, sources)) = self
+                .session
+                .read_annotations_file(image)
+                .ok()
+                .flatten()
+                .and_then(|file| file.description(*address))
+            {
                 doc = Some(text);
                 from_chip = sources
                     .iter()
@@ -654,7 +682,7 @@ impl Workbench {
             doc,
             from: from_chip,
             follow,
-            followable: place.is_ok(),
+            followable: place.is_ok() && !matches!(shown, Shown::InImage { explicit: true, .. }),
             passed,
         })
     }

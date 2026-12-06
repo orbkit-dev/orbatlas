@@ -314,8 +314,7 @@ impl<'a> Server<'a> {
                 }
                 .map_err(|_| invalid("address needs a decimal or 0x hexadecimal u64 string"))?;
                 self.atlas
-                    .function_at(at, library, address)
-                    .and_then(|f| self.atlas.call_sites(at, &f.function))
+                    .call_sites_at(at, library, args["image"].as_str(), address)
                     .map(|r| pretty(json!(r)))
                     .map_err(|e| e.to_string())
             }
@@ -430,7 +429,7 @@ fn tools() -> Vec<Value> {
         ("function_c", "Decompiled C tokens, unchanged, cached for this session. function is a NID or fn_<address> from the API.", vec!["library", "function"], vec!["image"]),
         ("function_steps", "The GUI's names/ step rows and reading items, projected from Atlas steps and reading at one revision. function is a NID or fn_<address>; internal functions have reading items only.", vec!["library", "function"], vec!["image"]),
         ("function_asm", "Assembly tokens with their instruction addresses. function is a NID or fn_<address>.", vec!["library", "function"], vec!["image"]),
-        ("xrefs", "Call sites of the function containing address (decimal or 0x hexadecimal string). Returns API JSON, with the API's analysis limits.", vec!["library", "address"], vec![]),
+        ("xrefs", "Call sites of the function containing address (decimal or 0x hexadecimal string). Returns API JSON, with the API's analysis limits.", vec!["library", "address"], vec!["image"]),
         ("types", "API structure layouts of a library, including their evidence. Returns API JSON.", vec!["library"], vec![]),
         ("globals", "Measured module-state candidate ranges of a library. Returns API JSON.", vec!["library"], vec![]),
     ].into_iter().map(|(name, description, required, optional)| {

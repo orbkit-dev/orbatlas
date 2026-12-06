@@ -26,9 +26,8 @@ impl Atlas for App {
 
     fn call_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {
         self.at(at)?;
-        call.function.require_base_image()?;
         let f = &call.function;
-        let card = self.on_shown(&f.library, &f.function, |wb, shown| {
+        let card = self.on_shown_function(f, |wb, shown| {
             wb.card(
                 shown,
                 CardFrom::C {
@@ -40,10 +39,15 @@ impl Atlas for App {
         })?;
         let mut card = code::card(&card);
         // ATL-100.7 (decision-31): the known functions with the same code as the callee.
-        card.same = self
-            .held
-            .borrow_mut()
-            .same_code(&card.callee.library, &card.callee.function);
+        if f.image.is_some() && card.callee.library == f.library {
+            card.callee.image.clone_from(&f.image);
+        }
+        if f.image.is_none() {
+            card.same = self
+                .held
+                .borrow_mut()
+                .same_code(&card.callee.library, &card.callee.function);
+        }
         Ok(card)
     }
 
@@ -899,13 +903,16 @@ impl Atlas for App {
 
     fn listing_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {
         self.at(at)?;
-        call.function.require_base_image()?;
         let f = &call.function;
-        let card = self.on_shown(&f.library, &f.function, |wb, shown| {
+        let card = self.on_shown_function(f, |wb, shown| {
             wb.card(shown, CardFrom::Listing(call.line))
                 .map_err(refused)
         })?;
-        Ok(code::card(&card))
+        let mut card = code::card(&card);
+        if f.image.is_some() && card.callee.library == f.library {
+            card.callee.image.clone_from(&f.image);
+        }
+        Ok(card)
     }
 
     fn listing_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal> {
@@ -1036,9 +1043,8 @@ impl Atlas for App {
         ty: &atlas_api::TypeAt,
     ) -> Result<atlas_api::TypeCard, Refusal> {
         self.at(at)?;
-        ty.function.require_base_image()?;
         let f = &ty.function;
-        self.on_shown(&f.library, &f.function, |wb, shown| {
+        self.on_shown_function(f, |wb, shown| {
             let mut card =
                 code::type_card(&ty.name, |n| wb.type_described(shown, n)).map_err(refused)?;
             // ATL-85: a set of one's own says the person's notes, the family's and each value's.
@@ -1054,15 +1060,16 @@ impl Atlas for App {
 
     fn summary(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Summary, Refusal> {
         self.at(at)?;
-        function.require_base_image()?;
         let f = function;
-        let mut s = self.on_shown(&f.library, &f.function, |wb, shown| {
+        let mut s = self.on_shown_function(f, |wb, shown| {
             let summary = wb.summary(shown).map_err(refused)?;
             let symbol = wb.decompile(shown).map_err(refused)?.name.clone();
             Ok(code::summary(f, &summary, &symbol))
         })?;
         // ATL-100.7 (decision-31): the known functions with the same code.
-        s.same = self.held.borrow_mut().same_code(&f.library, &f.function);
+        if f.image.is_none() {
+            s.same = self.held.borrow_mut().same_code(&f.library, &f.function);
+        }
         Ok(s)
     }
 
@@ -1188,20 +1195,66 @@ impl Atlas for App {
         function: &FunctionId,
     ) -> Result<atlas_api::CallSites, Refusal> {
         self.at(at)?;
-        function.require_base_image()?;
-        let (lib, nid) = (function.library.as_str(), function.function.as_str());
-        self.on_function(lib, nid, |wb| wb.call_sites(nid, function).map_err(refused))
+        self.on_shown_function(function, |wb, _| {
+            wb.call_sites(&function.function, function).map_err(refused)
+        })
+    }
+
+    fn call_sites_at(
+        &self,
+        at: Revision,
+        library: &str,
+        image: Option<&str>,
+        address: u64,
+    ) -> Result<atlas_api::CallSites, Refusal> {
+        self.at(at)?;
+        let Some(image) = image else {
+            let function = self.function_at(at, library, address)?;
+            return self.call_sites(at, &function.function);
+        };
+        self.on_code(library, |wb| {
+            let id = FunctionId::in_image(library, "", image);
+            let measured = wb.function_measured(&id).map_err(missing)?;
+            let (_, _, jump) = wb
+                .code
+                .as_ref()
+                .ok_or_else(|| missing(Workbench::NO_CODE))?
+                .function_around_of(&wb.session, &measured, address)
+                .map_err(refused)?
+                .ok_or_else(|| {
+                    missing(format!("{address:#x} lies in no function of image {image}"))
+                })?;
+            let function = match jump {
+                atlas_decomp::listing::Jump::Export { nids, .. } => nids
+                    .into_iter()
+                    .next()
+                    .ok_or_else(|| missing("export has no NID"))?,
+                atlas_decomp::listing::Jump::Function { address, .. } => format!("fn_{address:x}"),
+                _ => {
+                    return Err(missing(format!(
+                        "{address:#x} is no function of image {image}"
+                    )))
+                }
+            };
+            let id = FunctionId::in_image(library, function, image);
+            wb.shown_function(&id).map_err(missing)?;
+            wb.call_sites(&id.function, &id).map_err(refused)
+        })
     }
 
     fn kept_c(&self, at: Revision, function: &FunctionId) -> Result<FunctionC, Refusal> {
         self.at(at)?;
-        function.require_base_image()?;
-        self.kept_c_of(function)
+        if function.image.is_some() {
+            self.on_shown_function(function, |_, _| {
+                Err(missing(format!("no C of {} is kept", function.function)))
+            })
+        } else {
+            self.kept_c_of(function)
+        }
     }
 
     fn kept_current(&self, at: Revision, function: &FunctionId) -> Result<bool, Refusal> {
         self.at(at)?;
-        function.require_base_image()?;
         self.kept_current_of(function)
     }
 

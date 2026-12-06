@@ -51,7 +51,7 @@ fn queries(app: &dyn Atlas, q: &Questions, image_reads: bool) {
                     controls += 1;
                     let $key = &alternate;
                     let answer = app.$method(at, $($args),+);
-                    if image_reads && matches!(stringify!($method), "function_c" | "reading" | "listing" | "preview_url") {
+                    if image_reads && matches!(stringify!($method), "function_c" | "reading" | "listing" | "preview_url" | "call_card" | "listing_card" | "summary" | "type_card" | "call_sites") {
                         assert!(matches!(answer, Err(Refusal::NotFound { .. })), "{answer:?}");
                     } else {
                         refuses(answer, stringify!($method));

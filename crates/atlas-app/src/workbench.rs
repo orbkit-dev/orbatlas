@@ -832,8 +832,9 @@ pub enum Shown {
         end: u64,
     },
     Unmeasured(Unmeasured),
-    /// An explicitly identified measured image, carried with the read, never selected for edits.
+    /// A complete measured view carried with a read, never selected for edits.
     InImage {
+        explicit: bool,
         measured: Box<Value>,
         function: String,
         start: u64,

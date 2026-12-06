@@ -28,7 +28,12 @@ fn alternate_export_and_internal_read_their_image_with_dropped_image_controls() 
     let alternate = atlas_testkit::sce::build_copy_as(
         &root.join("alternate"),
         &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
-        &["fnBumps", "fnNoArgs"],
+        &[
+            "fnBumps",
+            "fnNoArgs",
+            "sceTinySdkViaCallee",
+            "sceTinySdkGatedCallee",
+        ],
         tiny::TINY,
     )
     .unwrap();
@@ -36,9 +41,83 @@ fn alternate_export_and_internal_read_their_image_with_dropped_image_controls() 
         tiny::image_reads(&root, &base, &alternate, &Settings::located().unwrap()).unwrap();
     let app = &fixture.app;
     let at = app.revision();
+    assert!(
+        matches!(app.call_sites_at(atlas_api::Revision(at.0 + 1), tiny::TINY,
+        Some("libSceTiny_sys.sprx"), 0), Err(Refusal::Stale { now }) if now == at)
+    );
     let before = app.unsaved(at).unwrap();
     let base_c = app.function_c(at, &fixture.base).unwrap();
     let base_reading = app.reading(at, &fixture.base).unwrap();
+    let panels = FunctionId::in_image(
+        tiny::TINY,
+        atlas_shared::nid("sceTinySdkViaCallee"),
+        "libSceTiny_sys.sprx",
+    );
+    let c = app.function_c(at, &panels).unwrap();
+    let (line, call) = c
+        .lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| (!l.calls.is_empty()).then_some((i, 0)))
+        .expect("alternate C calls a function");
+    let call = atlas_api::CallAt {
+        function: panels.clone(),
+        line,
+        call,
+    };
+    let card = app.call_card(at, &call).unwrap();
+    assert!(!card.followable);
+    assert_eq!(card.callee.image, panels.image);
+    let listing = app.listing(at, &panels).unwrap();
+    let line = listing
+        .lines
+        .iter()
+        .position(|l| !l.line.calls.is_empty())
+        .expect("alternate listing calls a function");
+    let listing_call = atlas_api::CallAt {
+        line,
+        ..call.clone()
+    };
+    assert!(!app.listing_card(at, &listing_call).unwrap().followable);
+    assert_eq!(app.summary(at, &panels).unwrap().function, panels);
+    let callee = FunctionId::in_image(
+        tiny::TINY,
+        atlas_shared::nid("sceTinySdkGatedCallee"),
+        "libSceTiny_sys.sprx",
+    );
+    assert!(matches!(app.summary(at, &callee).unwrap().direct,
+        Some(atlas_api::DirectCalls::Called { sites }) if sites > 0));
+    missing(app.summary(at, &FunctionId::base(&callee.library, &callee.function)));
+    app.type_card(
+        at,
+        &atlas_api::TypeAt {
+            function: panels.clone(),
+            name: "int32_t".into(),
+        },
+    )
+    .unwrap();
+    missing(app.kept_c(at, &panels));
+    missing(app.kept_current(at, &panels));
+    assert_eq!(app.call_sites(at, &panels).unwrap().function, panels);
+    let dropped = FunctionId::base(&panels.library, &panels.function);
+    missing(app.call_card(
+        at,
+        &atlas_api::CallAt {
+            function: dropped.clone(),
+            ..call.clone()
+        },
+    ));
+    missing(app.listing_card(
+        at,
+        &atlas_api::CallAt {
+            function: dropped.clone(),
+            ..listing_call
+        },
+    ));
+    missing(app.summary(at, &dropped));
+    missing(app.call_sites(at, &dropped));
+    // Read panels do not grant edit or navigation authority.
+    assert!(app.follow(at, atlas_api::View::C, &call).is_err());
     let shared = FunctionId::in_image(
         &fixture.base.library,
         &fixture.base.function,
@@ -176,5 +255,64 @@ fn alternate_export_and_internal_read_their_image_with_dropped_image_controls() 
         reading.items.iter().find(|i| i.key == key).unwrap().label,
         fixture.internal.function
     );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn alternate_c_cannot_borrow_base_global_values_with_base_c_control() {
+    use atlas_app::{api::App, launch::Inputs};
+    use serde_json::json;
+    let root = std::env::temp_dir().join(format!("atlas-image-globals-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let built = atlas_testkit::sce::build_cells(&root.join("build")).unwrap();
+    let modules = root.join("store/ps4/firmware/1.00/system/common/lib");
+    std::fs::create_dir_all(&modules).unwrap();
+    let base = modules.join("libSceCells.sprx");
+    std::fs::copy(&built, &base).unwrap();
+    let mut alternate = std::fs::read(&built).unwrap();
+    // Distinct synthetic image identity; its instructions are identical. There is deliberately
+    // no globals measurement for this image, so it cannot assert any initial value is stable.
+    alternate.extend_from_slice(b"synthetic alternate image");
+    let other = modules.join("libSceCells_sys.sprx");
+    std::fs::write(&other, &alternate).unwrap();
+    let mut measured = atlas_measure::ingest::ingest(
+        &base,
+        &atlas_measure::ingest::Options {
+            library: "libSceCells".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    measured["other_images"] = json!({"libSceCells_sys.sprx":{
+        "name":"libSceCells_sys.sprx", "source_path":"system/common/lib/libSceCells_sys.sprx",
+        "sha256":atlas_shared::sha256(&alternate), "firmware":"1.00"
+    }});
+    atlas_format::layout::write(
+        &root.join("measured/ps4/libSceCells"),
+        &measured,
+        atlas_format::layout::Family::Library,
+        &|_| "0".repeat(64),
+        None,
+    )
+    .unwrap();
+    let mut inputs = Inputs::new(&root, root.join("store"), Settings::located().unwrap());
+    inputs.pinned_pages = false;
+    let app = App::opened(inputs, None, None, "synthetic globals").unwrap();
+    let at = app.revision();
+    let text = |c: atlas_api::FunctionC| {
+        c.lines
+            .iter()
+            .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let base_id = FunctionId::base("libSceCells", atlas_shared::nid("sceCellsLength"));
+    let base_c = text(app.function_c(at, &base_id).unwrap());
+    assert!(base_c.contains("/* → \"vm.budget\" */"), "{base_c}");
+    let mut alternate_id = base_id.clone();
+    alternate_id.image = Some("libSceCells_sys.sprx".into());
+    let alternate_c = text(app.function_c(at, &alternate_id).unwrap());
+    assert!(!alternate_c.contains("/* →"), "{alternate_c}");
+    assert_eq!(text(app.function_c(at, &base_id).unwrap()), base_c);
     std::fs::remove_dir_all(root).unwrap();
 }

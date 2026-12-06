@@ -20,7 +20,11 @@ fn alternate_image_read_tools_use_the_full_identity_with_dropped_image_controls(
     .unwrap();
     let alternate = atlas_testkit::sce::build_copy_as(
         &root.join("alternate"),
-        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+        &[
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+            "-DTINY_SDK_REACH",
+        ],
         &["fnBumps", "fnNoArgs"],
         tiny::TINY,
     )
@@ -91,6 +95,57 @@ fn alternate_image_read_tools_use_the_full_identity_with_dropped_image_controls(
         // A failed base read must not poison the explicit-image C cache.
         assert_eq!(collect(&mut server, "function_c", args), expected);
     }
+    // Find an internal start with callers in this binary and a different base answer at
+    // the same address. This is a genuine address-context query, including inside the function.
+    let image = atlas_testkit::sce::functions(&root.join("alternate/tiny.so"))
+        .unwrap()
+        .into_values();
+    let (address, expected, base_sites) = image
+        .into_iter()
+        .find_map(|address| {
+            let sites = fixture
+                .app
+                .call_sites_at(at, tiny::TINY, Some("libSceTiny_sys.sprx"), address + 1)
+                .ok()?;
+            let base = fixture
+                .app
+                .call_sites_at(at, tiny::TINY, None, address + 1)
+                .ok()?;
+            let callers = |s: &atlas_api::CallSites| {
+                s.groups
+                    .iter()
+                    .flat_map(|g| &g.sites)
+                    .map(|s| (s.at, s.caller.clone()))
+                    .collect::<Vec<_>>()
+            };
+            (!callers(&sites).is_empty() && callers(&sites) != callers(&base)).then_some((
+                address + 1,
+                sites,
+                base,
+            ))
+        })
+        .expect("alternate image has callers different from the base at the same address");
+    let args = json!({"library":tiny::TINY,"address":format!("0x{address:x}"),"image":"libSceTiny_sys.sprx"});
+    let answer: Value = serde_json::from_str(&collect(&mut server, "xrefs", args.clone())).unwrap();
+    assert_eq!(answer, json!(expected));
+    assert!(expected
+        .groups
+        .iter()
+        .flat_map(|g| &g.sites)
+        .all(|s| s.image == "libSceTiny_sys.sprx" && s.opens.is_none()));
+    let mut dropped = args.clone();
+    dropped.as_object_mut().unwrap().remove("image");
+    let answer: Value = serde_json::from_str(&collect(&mut server, "xrefs", dropped)).unwrap();
+    assert_eq!(answer, json!(base_sites));
+    assert_ne!(answer, json!(expected));
+    let mut unknown = args;
+    unknown["image"] = json!("missing-synthetic.sprx");
+    assert_eq!(
+        server
+            .call(&json!({"name":"xrefs","arguments":unknown}))
+            .unwrap()["isError"],
+        true
+    );
     let base_args = json!({"library":fixture.base.library,"function":fixture.base.function});
     assert_gui_function_steps(&fixture.app, &fixture.base);
     assert!(!collect(&mut server, "function_c", base_args).is_empty());
@@ -215,6 +270,11 @@ fn every_tool_reads_the_api_and_refuses_a_missing_subject() {
     let sites = fake
         .call_sites(revision, &found.as_ref().unwrap().function)
         .unwrap();
+    assert!(
+        matches!(fake.call_sites_at(Revision(revision.0 + 1), xref_library,
+        Some("unknown-synthetic.sprx"), *address),
+        Err(atlas_api::Refusal::Stale { now }) if now == revision)
+    );
     assert_eq!(
         serde_json::from_str::<Value>(&collect(
             &mut s,

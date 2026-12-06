@@ -977,3 +977,36 @@ fn public_structure_readings_accept_data_bytes_and_refuse_instruction_interiors(
         }
     }
 }
+
+/// The image resolver must retain every recorded base read panel. Keep this query-only
+/// check separate from the comprehensive command replay; stale revisions are its controls.
+#[test]
+fn base_function_read_panels_match_recordings_with_stale_controls() {
+    let fake = Fake::tiny();
+    let q = Questions::of(fake.recording());
+    let app = open();
+    let at = app.revision();
+    let stale = Revision(at.0 + 1);
+    macro_rules! panels {
+        ($field:ident, $method:ident) => {{
+            let mut successful = 0;
+            for key in &q.$field {
+                let expected = fake.$method(at, key);
+                assert_eq!(app.$method(at, key), expected, "{}: {key:?}", stringify!($method));
+                if expected.is_ok() {
+                    successful += 1;
+                    assert!(matches!(app.$method(stale, key), Err(Refusal::Stale { now }) if now == at));
+                }
+            }
+            assert!(successful > 0, "{} needs a recorded success control", stringify!($method));
+        }};
+    }
+    panels!(c, function_c);
+    panels!(cards, call_card);
+    panels!(listings, listing);
+    panels!(listing_cards, listing_card);
+    panels!(summaries, summary);
+    panels!(types, type_card);
+    panels!(call_sites, call_sites);
+    panels!(readings, reading);
+}

@@ -284,6 +284,21 @@ impl Code {
         })
     }
 
+    /// Legacy NID/address aliases and argument names, in the retained measured view.
+    pub(crate) fn read_lines_of(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        nid: &str,
+    ) -> Result<Vec<Line>, String> {
+        self.with_image_of(
+            session,
+            measured,
+            Self::arg_names(session, nid),
+            |image, naming| listing::list(image, nid, measured, naming),
+        )
+    }
+
     /// Where the image `measured` names exports the function `nid`, by its own export table; `None`
     /// where it exports none by that NID, or why the image cannot say.
     pub fn export_address(
@@ -484,7 +499,16 @@ impl Code {
         session: &Session,
         address: u64,
     ) -> Result<Option<(u64, u64, Jump)>, String> {
-        self.with_opened_of(session, session.shown_measured()?, Vec::new(), |o, _| {
+        self.function_around_of(session, session.shown_measured()?, address)
+    }
+
+    pub(crate) fn function_around_of(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        address: u64,
+    ) -> Result<Option<(u64, u64, Jump)>, String> {
+        self.with_opened_of(session, measured, Vec::new(), |o, _| {
             let i = o.functions.partition_point(|&(start, _)| start <= address);
             let Some(&(start, end)) = i.checked_sub(1).and_then(|i| o.functions.get(i)) else {
                 return Ok(None);
@@ -584,6 +608,8 @@ impl Code {
         args: Vec<Option<String>>,
         f: impl FnOnce(&Opened, &Naming) -> Result<R, String>,
     ) -> Result<R, String> {
+        let view = measured_image(measured, record_image(measured, &serde_json::Value::Null))?;
+        let measured = view.as_ref();
         let mut images = self.images.borrow_mut();
         let image = images
             .entry(image_key(measured))
@@ -780,6 +806,8 @@ impl Code {
         measured: &serde_json::Value,
         address: u64,
     ) -> Result<Arc<Pseudo>, String> {
+        let view = measured_image(measured, record_image(measured, &serde_json::Value::Null))?;
+        let measured = view.as_ref();
         if let Some(done) = self.decompiled_of(session, measured, address) {
             return done;
         }
@@ -1121,6 +1149,8 @@ impl Code {
         session: &Session,
         measured: &serde_json::Value,
     ) -> Result<(BinaryImage, Facts, BTreeSet<String>), String> {
+        let view = measured_image(measured, record_image(measured, &serde_json::Value::Null))?;
+        let measured = view.as_ref();
         let ghidra = self.ghidra.as_ref().ok_or(NO_GHIDRA)?;
         if !ghidra.binary.is_file() {
             return Err(format!(
@@ -1556,6 +1586,62 @@ impl Code {
         .flatten()
     }
 
+    /// Call-site reads of an explicit image use its own instructions, never the base NID index.
+    pub(crate) fn image_call_sites(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        function: &atlas_api::FunctionId,
+        start: u64,
+    ) -> Result<atlas_api::CallSites, String> {
+        self.with_opened_of(session, measured, Vec::new(), |o, naming| {
+            use atlas_api::{CallSite, NotReached, SiteGroup, SiteKind, SiteRecord, SiteSource};
+            use atlas_image::callsites::Class;
+            let sites = o
+                .evidence
+                .sites_to(start)
+                .map(|site| {
+                    let caller = site.function.map(|(at, _)| {
+                        let name = o
+                            .image
+                            .exports()
+                            .get(&at)
+                            .and_then(|n| n.first())
+                            .map(|nid| naming.image.function(nid))
+                            .unwrap_or_else(|| naming.unexported(at));
+                        (name, at)
+                    });
+                    CallSite {
+                        image: record_image(measured, &serde_json::Value::Null).into(),
+                        library: Some((function.library.clone(), true)),
+                        title: None,
+                        caller,
+                        at: site.at,
+                        kind: match site.class {
+                            Class::Call => SiteKind::Call,
+                            Class::Tail => SiteKind::Tail,
+                            Class::Indirect => SiteKind::Indirect,
+                            Class::Ref => SiteKind::Reference,
+                        },
+                        record: SiteRecord::NotReached(NotReached::NotMeasured),
+                        // Navigation remains base-only until slice 4.
+                        opens: None,
+                    }
+                })
+                .collect();
+            Ok(atlas_api::CallSites {
+                function: function.clone(),
+                groups: vec![SiteGroup {
+                    source: SiteSource::Own,
+                    name: None,
+                    sites,
+                    not_run: Vec::new(),
+                }],
+                problems: Vec::new(),
+            })
+        })
+    }
+
     /// The global's range, separating loaded pointers from the data laid in place (ATL-92).
     /// A person's existing instance or variable is kept; the instruction evidence is still read.
     pub fn global_proposal(
@@ -1849,27 +1935,129 @@ pub(crate) fn record_image<'a>(
     })
 }
 
-/// Open a measured image by the same name used by `record_image` and header evidence.
-/// Keep the base document borrowed; alternate images inherit its platform and firmware.
+/// Build the complete read view of one image. Alternate metadata contains comparisons,
+/// not a second measurement: retain only records explicitly measured there. In particular,
+/// absent globals, objects, kernel facts and caller runs must never inherit the base's facts.
+/// Platform and firmware describe the selection; addresses and facts describe this image only.
 pub(crate) fn measured_image<'a>(
     measured: &'a serde_json::Value,
     name: &str,
 ) -> Result<std::borrow::Cow<'a, serde_json::Value>, String> {
     if name == record_image(measured, &serde_json::Value::Null) {
-        return Ok(std::borrow::Cow::Borrowed(measured));
+        let foreign = ["functions", "structures"].iter().any(|section| {
+            measured[section]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .any(|(_, record)| record_image(measured, record) != name)
+        });
+        if !foreign {
+            return Ok(std::borrow::Cow::Borrowed(measured));
+        }
+        let mut source = measured.clone();
+        for section in ["functions", "structures"] {
+            if let Some(records) = source[section].as_object_mut() {
+                records.retain(|_, record| record_image(measured, record) == name);
+            }
+        }
+        // `images::elsewhere` measures a library wholly in another binary while retaining
+        // a base image identity. Its unqualified top-level measurements belong there too.
+        if measured["functions"]
+            .as_object()
+            .is_some_and(|f| !f.is_empty())
+            && source["functions"]
+                .as_object()
+                .is_some_and(|f| f.is_empty())
+        {
+            for field in ["globals", "objects", "kernel", "caller_relocations"] {
+                source
+                    .as_object_mut()
+                    .expect("measured document")
+                    .remove(field);
+            }
+        }
+        return Ok(std::borrow::Cow::Owned(source));
     }
     let other = measured["other_images"][name]
         .as_object()
         .ok_or_else(|| format!("no measured image for {name}"))?;
-    let mut source = measured.clone();
-    for field in ["name", "source_path", "sha256", "firmware"] {
-        if let Some(value) = other.get(field).filter(|v| !v.is_null()) {
-            source["image"][field] = value.clone();
+    let mut image = serde_json::Map::new();
+    for field in ["platform", "firmware"] {
+        if let Some(value) = measured["image"].get(field) {
+            image.insert(field.into(), value.clone());
         }
     }
-    // Facts from another binary at the same address must not describe this image's code.
-    if let Some(functions) = source["functions"].as_object_mut() {
-        functions.retain(|_, record| record_image(measured, record) == name);
+    for field in ["name", "source_path", "sha256", "firmware"] {
+        if let Some(value) = other.get(field).filter(|v| !v.is_null()) {
+            image.insert(field.into(), value.clone());
+        }
+    }
+    let mut source = serde_json::json!({
+        "library": measured["library"], "image": image, "module": other.get("module"),
+    });
+    for section in ["functions", "structures"] {
+        let records: serde_json::Map<_, _> = measured[section]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, record)| record_image(measured, record) == name)
+            .map(|(key, record)| (key.clone(), record.clone()))
+            .collect();
+        source[section] = serde_json::Value::Object(records);
     }
     Ok(std::borrow::Cow::Owned(source))
+}
+
+#[cfg(test)]
+mod image_view_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn image_view_retains_only_facts_of_its_image_with_base_control() {
+        let base = json!({
+            "library":"synthetic", "image":{"source_path":"base.sprx","sha256":"base", "platform":"ps4","firmware":"1.00"},
+            "module":"base", "globals":{"addresses":[{"address":"0x100"}]},
+            "objects":{"base":{}}, "kernel":{"calls":[1]}, "caller_relocations":{"images":[1]},
+            "functions":{"base":{"address":"0x10"}, "alternate":{"only_in":"other.sprx","address":"0x20"}},
+            "structures":{"base":{},"alternate":{"only_in":"other.sprx"}},
+            "other_images":{"other.sprx":{"name":"other.sprx","source_path":"other.sprx","sha256":"other","module":"other"}}
+        });
+        let other = measured_image(&base, "other.sprx").unwrap();
+        for field in [
+            "globals",
+            "objects",
+            "kernel",
+            "caller_relocations",
+            "other_images",
+        ] {
+            assert!(other.get(field).is_none(), "{field}");
+            assert!(
+                measured_image(&base, "base.sprx")
+                    .unwrap()
+                    .get(field)
+                    .is_some(),
+                "{field}"
+            );
+        }
+        for field in ["functions", "structures"] {
+            assert!(other[field].get("base").is_none());
+            assert!(other[field].get("alternate").is_some());
+            let base_view = measured_image(&base, "base.sprx").unwrap();
+            assert!(base_view[field].get("base").is_some());
+            assert!(base_view[field].get("alternate").is_none());
+        }
+        let mut elsewhere = base.clone();
+        elsewhere["functions"]
+            .as_object_mut()
+            .unwrap()
+            .remove("base");
+        let empty_base = measured_image(&elsewhere, "base.sprx").unwrap();
+        assert!(empty_base.get("globals").is_none());
+        assert!(base.get("globals").is_some());
+        assert_eq!(other["image"]["sha256"], "other");
+        assert_eq!(other["module"], "other");
+        assert_eq!(other["image"]["firmware"], "1.00");
+        assert!(measured_image(&base, "missing.sprx").is_err());
+    }
 }

@@ -1640,6 +1640,25 @@ pub trait Atlas: Send {
     /// the cross-reference index and the measurement, nothing decompiled. A caller's code is read
     /// when its [`CallSite::opens`] is asked for, as any function's is.
     fn call_sites(&self, at: Revision, function: &FunctionId) -> Result<CallSites, Refusal>;
+    /// Call sites of the function containing an address in one measured image. Omitting the
+    /// image uses the base. This read does not supply a navigation target in another image.
+    fn call_sites_at(
+        &self,
+        at: Revision,
+        library: &str,
+        image: Option<&str>,
+        address: u64,
+    ) -> Result<CallSites, Refusal> {
+        let now = self.revision();
+        if at != now {
+            return Err(Refusal::Stale { now });
+        }
+        if let Some(image) = image {
+            FunctionId::in_image(library, "", image).require_base_image()?;
+        }
+        let function = self.function_at(at, library, address)?;
+        self.call_sites(at, &function.function)
+    }
     /// ATL-84: a caller's C as an earlier run of the app decompiled it and kept it on this
     /// machine, read without decompiling or checking anything, so it is shown while
     /// [`Atlas::function_c`] is asked; not found where none is kept (a function of a library, a

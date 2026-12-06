@@ -26,6 +26,18 @@ impl Workbench {
         nid: &str,
         function: &atlas_api::FunctionId,
     ) -> Result<atlas_api::CallSites, String> {
+        let measured = self.function_measured(function)?;
+        let base = crate::code::record_image(self.session.shown_measured()?, &Value::Null);
+        if crate::code::record_image(&measured, &Value::Null) != base || nid.starts_with("fn_") {
+            let shown = self.shown_function(function)?;
+            let start = self.shown_address(&shown)?;
+            return self.code.as_ref().ok_or(Self::NO_CODE)?.image_call_sites(
+                &self.session,
+                shown.measured(&self.session)?,
+                function,
+                start,
+            );
+        }
         let xrefs = self.xrefs.as_mut().ok_or(
             "no module cache was looked in: call sites are listed where the store's modules are",
         )?;

@@ -85,6 +85,13 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   the id, refusing explicit images with `alternate image not yet supported`. Commands, source
   forms check nested identities too. Open, C, listing and reading queries resolve the full id
   through `Workbench::function_measured`, retaining that measurement with the displayed function.
+  `code::measured_image` builds the complete view: alternate facts are retained only when recorded
+  for that image; unmeasured globals, objects, kernel facts and caller runs never inherit the base's.
+  Summary, call cards, type cards and call-site reads use the retained image too. MCP xrefs accepts
+  optional image context through `Atlas::call_sites_at`, resolving address containment and callers
+  in that same image. Alternate call-site reads use that binary's instruction scan; no base caller
+  run is applied to it. [The read-query audit](image-read-audit.md) lists every API/MCP read and the
+  editing and navigation APIs that still refuse explicit images.
   An unknown image or a function absent from that image is not found. Explicit-image previews
   show that function's C and reading. MCP's function read tools accept an optional `image`;
   their names/ form steps remain base-only. Edits, source checks, lists, navigation and describe

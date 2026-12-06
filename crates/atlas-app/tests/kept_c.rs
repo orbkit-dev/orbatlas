@@ -137,9 +137,8 @@ fn a_restart_reads_the_kept_c(dir: &Path, cache: &Path) -> FunctionC {
         app.kept_c(app.revision(), &alternate).unwrap_err(),
         app.kept_current(app.revision(), &alternate).unwrap_err(),
     ] {
-        assert!(why
-            .to_string()
-            .contains("alternate image not yet supported"));
+        assert!(matches!(why, atlas_api::Refusal::NotFound { ref why }
+            if why.contains("has no measured image alternate-synthetic.sprx")));
     }
     // The same caller without the image resolved above, without decompiling.
     assert_eq!(first, c(&app, &caller));

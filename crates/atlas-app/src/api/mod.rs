@@ -1076,7 +1076,7 @@ impl App {
 
     /// ATL-84: whether the kept C of the caller `f` is what decomp is told for now.
     pub(crate) fn kept_current_of(&self, f: &FunctionId) -> Result<bool, Refusal> {
-        self.on_shown(&f.library, &f.function, |wb, shown| {
+        self.on_shown_function(f, |wb, shown| {
             wb.kept_current(shown)
                 .ok_or_else(|| missing(format!("no C of {} is kept", f.function)))
         })

@@ -24,10 +24,18 @@ impl Workbench {
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
         match shown {
             Shown::InImage {
+                explicit: false,
+                measured,
+                function,
+                end: None,
+                ..
+            } => code.read_lines_of(&self.session, measured, function),
+            Shown::InImage {
                 measured,
                 function,
                 start,
                 end,
+                ..
             } => match end {
                 Some(end) => code.range_lines_of(&self.session, measured, *start, *end),
                 None => code.export_lines(&self.session, measured, function),
@@ -127,11 +135,7 @@ impl Workbench {
         name: &str,
     ) -> Result<Option<atlas_decomp::ghidra_facts::Described>, String> {
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
-        let image = match shown {
-            Shown::Unmeasured(u) => u.image.clone(),
-            _ => self.session.shown_measured()?.clone(),
-        };
-        code.described(&self.session, &image, name)
+        code.described(&self.session, shown.measured(&self.session)?, name)
     }
 
     /// The C of the function `shown`, read by the decompiler when it was not yet (ps4-abi decision-25).

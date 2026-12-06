@@ -185,10 +185,7 @@ impl Workbench {
         let p = self.decompile(shown)?;
         let start = p.address;
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
-        let measured = match shown {
-            Shown::Unmeasured(u) => &u.image,
-            _ => self.session.shown_measured()?,
-        };
+        let measured = shown.measured(&self.session)?;
         // The line of the C an instruction is printed on, by its ops or its tokens, else the
         // line printing the next op after it (decomp prints an op of some instructions only).
         let line_of = |at: u64| {

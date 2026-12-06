@@ -104,6 +104,10 @@ impl Evidence {
         Ok(Self { functions, calls })
     }
 
+    pub(crate) fn sites_to(&self, start: u64) -> impl Iterator<Item = &callsites::Direct> {
+        self.calls.iter().filter(move |site| site.target == start)
+    }
+
     fn lines(
         &self,
         image: &Image,
