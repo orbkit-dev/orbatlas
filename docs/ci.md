@@ -20,9 +20,19 @@ on Linux. UI doctests run on Linux because they do not render. There is no alloc
 Linux never restores, fetches or builds Ghidra; the abandoned Linux libc++ selection is gone.
 The macOS build and strict installed/recompiled SLA digest checks are unchanged.
 
-The full nextest listing is built **before** the smaller archive, with `--workspace` and
-`--ignore-default-filter`. It includes UI and Ghidra tests without executing them. Thus narrowing
-the archive cannot narrow the oracle: a forgotten package still fails the final comparison.
+The full nextest listing is built **before** the smaller archive, with `--workspace`, `--profile ci`
+and `--ignore-default-filter`. It includes UI and Ghidra tests without executing them. The archive
+also builds with `--workspace` and `--profile ci`, using the same default Cargo profile, features,
+target and job-wide flags. It narrows transfer with nextest's binary filter (`-E`), **never Cargo
+package exclusions**. Exclusions change feature unification: for example a feature enabled by a
+macOS package can disappear from a Linux dependency, recompiling it and its consumers. The archive
+filter operates after Cargo's identical build, so Cargo reuses every test artifact from the full
+listing. Doctest listing follows the archive, keeping other Cargo compilation out of this pair.
+Both steps invoke the already-built `target/debug/xtask` directly, so an outer `cargo run -p xtask`
+cannot insert a narrower dependency build between them.
+Thus narrowing the archive cannot narrow the oracle: a forgotten package still fails the
+final comparison. The real Cargo fixture below checks every archive build artifact's `fresh` flag
+and proves that reverting to exclusions both rebuilds and loses a feature-gated test.
 
 Every job has a timeout. Pushes and fork pull requests run the workflow; same-repository pull
 requests are already covered by pushes. Concurrent runs of the same ref cancel the older run.
@@ -32,7 +42,8 @@ skipped or cancelled prerequisite, even when downstream jobs were skipped.
 ## Commands and evidence
 
 Test commands live in xtask. `ci archive <file> [cargo selection]` wraps pinned nextest archive;
-`ci archive-linux <file>` adds workspace exclusions from the same lane definition. Only the
+`ci archive-linux <file> --profile ci` adds the full workspace and a binary filter from the same
+lane definition, preserving the inventory's feature graph. Only the
 Linux selection is transferred, avoiding the unused UI and Ghidra binaries in every download.
 `ci runner <tar>` packages the already-built xtask and pinned nextest with executable modes;
 archive runners unpack it and invoke `target/debug/xtask` directly.
@@ -99,6 +110,8 @@ The xtask unit tests pair the checks with planted failures:
 | Nextest result receipts | `ci::tests::nextest_receipts_require_terminal_results_and_stable_binary_ids` and `real_nextest_receipts_follow_execution_including_ignored_controls`: library, proc-macro, integration and binary identities; start without completing, skip a runnable test, execute an ignored test, corrupt counts or truncate results. Real pinned-nextest executions prove the inclusion/omission controls. |
 | Every prerequisite succeeded | `ci::tests::required_jobs_refuse_failure_skipped_cancelled_and_absent_results`: replace each success with failure, skipped or cancelled, or remove its result. |
 | Three lanes cover every test and doctest | `ci::tests::three_lanes_cover_real_runner_results_and_docs_exactly_once`: real nextest/rustdoc fixtures for every allocated package. The Linux-only archive is listed and executed via reused extracted metadata, matching the Linux oracle; absent metadata fails. Omit or duplicate each lane: comparison fails. |
+| Child tools are independent of CI's environment | `ci::tests::nested_tools_clear_ci_profile_target_flags_and_wrappers` runs the three-lane fixture in a child test process with `NEXTEST_PROFILE=ci`, invalid Cargo target/flags, a missing compiler wrapper and a foreign Git directory. It passes. Control: reintroduce `NEXTEST_PROFILE=ci` in nextest's child environment; the standalone project fails with `profile ci not found`. `atlas-testkit`'s `process::tests::child_tools_clear_configuration_but_keep_host_settings_and_explicit_overrides` plants every tool-variable family; clearing removes all, omitting it exposes all, host settings and intentional overrides survive. |
+| List and Linux archive compile tests once | `ci::tests::linux_archive_reuses_the_full_inventory_feature_graph_without_compiling`: a UI dependency enables a Linux crate feature; every Cargo artifact from archiving is fresh after the full listing, and the Linux archive retains the feature-gated test. Control: restore Cargo's old package exclusion; artifacts rebuild and the archive loses that test, failing comparison with the full oracle. |
 | Same-commit cache reuse | `ci::mtimes::tests::same_commit_reuses_every_unit_and_touch_rebuilds_consumers`: real Git/Cargo workspace with fresh checkout times; all units stay fresh after restoration. Control: touch one source without restoration; its crate and dependent rebuild, independent units stay fresh. |
 | Cross-package embedded inputs | `ci::mtimes::tests::embedded_cross_package_input_rebuilds_its_test_but_unrelated_file_does_not`: an old-dated child changes an input embedded by another package's integration test, without a Cargo dependency; only that test rebuilds. Control: change an unrelated file in the input's package; every unit stays fresh. |
 | Directory-watching build scripts | `ci::mtimes::tests::directory_watcher_stays_warm_but_added_deleted_and_renamed_paths_rerun_it`: fresh checkout directories, including an empty directory, do not rerun the script on a same-commit hit. Controls: touch a watched directory, or add, rename, delete a watched file or replace a directory with a file in an old-dated child; each reruns the script. |
@@ -191,7 +204,42 @@ No such hosted reruns were dispatched by this builder. The local synthetic Cargo
 same-commit and child-commit behavior, including a child dated before cached build products.
 The coordinator must supply the actual hosted logs and wall times before claiming the target.
 
+## Test child processes
+
+`atlas_testkit::process` is the sibling of its shared Git helper. `without_tool_env` removes all
+`NEXTEST_*`, `CARGO_*`, `GIT_*` and `RUST*` settings, plus `CARGO` and `NEXTEST`. This includes
+compiler flags/wrappers, rustup selection and custom target lookup. `command` applies it to the inherited
+environment and explicitly disables host-configured compiler wrappers, so fixture builds do
+not use a shared compiler cache. Tests apply intentional overrides afterwards (for example a
+fixture's own `CARGO_TARGET_DIR`). No test changes its parent's environment.
+
+xtask's tool-command factory applies that helper in test builds, including nextest listing,
+archiving and execution, cargo metadata, doctests, the mtime fixtures, cargo-deny and tool probes.
+Git fixture commands also use the existing shared Git isolation. Ordinary xtask invocations
+continue to honor the user's Cargo/nextest settings. The standalone fixtures need no explicit
+`--profile default` workaround: all child operations see the fixture's own configuration.
+
 ## Timing budget
+
+Cold run 47652588712 (round 4) spent 15 minutes in Linux setup and 25.5 minutes in the full
+test build/list. The archive then began another compilation and hit the old 45-minute limit.
+The archive now reuses the full feature graph; that second compilation is removed. A cache miss
+after a key change remains a normal supported run. Timeouts allow cold work plus margin:
+
+| Job | Supplied cold measurement | Timeout and provision beyond measurement |
+| --- | --- | --- |
+| linux-build | 15 setup + 25.5 build/list = 40.5 min before remaining work | 75 min: 34.5 min for doc listing, archiving, uploads/cache save and margin |
+| linux-test, each | Prior run 47600953333: 9 setup + 4 download + 9 tests = 22 min | 40 min: 18 min margin, conservatively retaining the older, heavier setup baseline |
+| doc-tests | Setup reached 15 min on Linux; no completed cold doctest job supplied | 60 min: provision 45 min for docs, artifacts and margin; total needs hosted measurement |
+| macos-ui | 23 min total | 40 min: 17 min margin |
+| macos-ghidra | 9 setup + 26.5 build/tests = 35.5 min before remaining work | 75 min: 39.5 min for docs, warming UI cache products, uploads/save and margin |
+| final test | Failed-run result command compiled xtask for 4.5 min on a miss | 20 min: 15.5 min for checkout/cache/artifact fan-in, comparison and margin |
+
+These allowances include work not separately measured, rather than inventing cold totals for
+cancelled or skipped jobs. In the next hosted run, the archive may report Cargo's `Finished`
+freshness check but should have **no `Compiling` lines** after the full listing. Check that the
+archive invocation retains `--workspace`, `--profile ci` and the job-wide flags, with no package
+exclusions. The independent full inventory and execution receipts must still match exactly once.
 
 Run 47600953333's supplied measurements: approximately 65 minutes overall; linux-build setup
 9 minutes and archive/build 21.5 minutes; each Linux partition setup 9 minutes, download 4 minutes

@@ -3,8 +3,6 @@
 //! recording, atl-108.8), each a crate's `tests/store.rs`, ignored by `cargo test` and run here
 //! with `--ignored`.
 
-use std::process::Command;
-
 /// The crates whose tests/store.rs read the store, in the order they are run (a test holds it to
 /// the workspace).
 pub const STORE_TESTS: &[&str] = &[
@@ -34,9 +32,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
             "store-tests: the crates with a tests/store.rs are {found:?}, STORE_TESTS names {named:?}"
         ));
     }
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let cargo = crate::tools::cargo();
     for krate in STORE_TESTS {
-        let status = Command::new(&cargo)
+        let status = crate::tools::command(&cargo)
             .current_dir(crate::tools::root())
             .args([
                 "test",

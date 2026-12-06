@@ -1,8 +1,6 @@
 //! The dependency rules of docs/architecture.md, held over `cargo metadata`, and the fences
 //! deny.toml gives cargo-deny, held equal to [`FENCES`] (ATL-3).
 
-use std::process::Command;
-
 use serde_json::Value;
 
 /// The workspace's crates by layer.
@@ -211,7 +209,7 @@ pub fn run() -> Result<(), String> {
     }
     crate::tools::layout().map_err(|e| format!("check-deps: {e}"))?;
     crate::tools::hooks_installed().map_err(|e| format!("check-deps: {e}"))?;
-    let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+    let out = crate::tools::command(crate::tools::cargo())
         .args(["metadata", "--format-version", "1", "--no-deps"])
         .output()
         .map_err(|e| format!("cargo metadata: {e}"))?;
@@ -373,7 +371,7 @@ mod tests {
     use serde_json::json;
 
     fn workspace() -> Value {
-        let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+        let out = crate::tools::command(crate::tools::cargo())
             .args(["metadata", "--format-version", "1", "--no-deps"])
             .current_dir(env!("CARGO_MANIFEST_DIR"))
             .output()

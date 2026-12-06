@@ -22,6 +22,7 @@ pub use atlas_shared::git;
 // at run time; the inputs as a test finds them on this machine are here.
 pub mod cil;
 pub mod pins;
+pub mod process;
 pub mod reference;
 pub mod rename;
 pub mod sce;

@@ -1,6 +1,5 @@
 use super::*;
 use std::collections::BTreeMap;
-use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const KEY: &str = "synthetic-cache-parent";
@@ -93,8 +92,7 @@ impl Fixture {
     }
 
     fn build(&self) -> BTreeMap<String, Vec<bool>> {
-        let mut cmd = Command::new(crate::tools::cargo());
-        git::without_git_env(&mut cmd, std::env::vars_os());
+        let mut cmd = crate::tools::command(crate::tools::cargo());
         let out = cmd
             .current_dir(&self.0)
             .args([
@@ -106,8 +104,6 @@ impl Fixture {
             ])
             .env("CARGO_TARGET_DIR", self.0.join("target"))
             .env("CARGO_INCREMENTAL", "0")
-            .env("RUSTC_WRAPPER", "")
-            .env("RUSTC_WORKSPACE_WRAPPER", "")
             .output()
             .unwrap();
         assert!(
