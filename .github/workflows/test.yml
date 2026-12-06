@@ -9,6 +9,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      ghidra-on-macos:
+        description: Run Ghidra consumers on macOS if pinned Linux libc++ cannot reproduce the SLA
+        type: boolean
+        default: false
       control:
         description: Negative control (the required test check must turn red)
         type: choice
@@ -27,6 +31,7 @@ permissions:
 env:
   # Cache products, not incremental compiler state (which can dwarf the products).
   CARGO_INCREMENTAL: '0'
+  ATLAS_CI_GHIDRA_OS: ${{ inputs.ghidra-on-macos && 'macos' || 'linux' }}
 jobs:
   linux-build:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
@@ -36,7 +41,7 @@ jobs:
       - uses: actions/checkout@v4
       - id: setup
         uses: ./.github/actions/test-setup
-      # Bootstrap failure evidence: obtain the actual SLA before deciding whether OS pins are safe.
+      # Strict SLA verification stays in place. Retain the output if libc++ does not reproduce it.
       - if: failure() && steps.setup.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
@@ -89,13 +94,13 @@ jobs:
         with:
           name: linux-test-archive
           path: target
-      - name: Run one sixth of every crate except atlas-ui, from the archive
+      - name: Run one sixth of the Linux selection, from the archive
         env:
           ATLAS_CI_CONTROL: ${{ matrix.partition == 1 && inputs.control != 'skip-ui' && inputs.control || 'none' }}
         run: >-
-          cargo xtask ci run target/ci-ran/linux-${{ matrix.partition }}.json
+          cargo xtask ci run-linux target/ci-ran/linux-${{ matrix.partition }}.json
           --archive-file target/ci-tests.tar.zst --profile ci
-          -E '!package(atlas-ui)' --partition hash:${{ matrix.partition }}/6
+          --partition hash:${{ matrix.partition }}/6
       - uses: actions/upload-artifact@v4
         with:
           name: test-ran-linux-${{ matrix.partition }}
@@ -110,7 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/test-setup
-      - run: cargo xtask ci docs target/ci-ran/docs.json --workspace
+      - run: cargo xtask ci docs-linux target/ci-ran/docs.json
       - uses: actions/upload-artifact@v4
         with:
           name: test-ran-docs
@@ -123,12 +128,14 @@ jobs:
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
       && inputs.control != 'skip-ui'
     runs-on: macos-15
-    timeout-minutes: 40
+    # Fallback rebuilds and runs backend crates here too; it gives up the thirty-minute target.
+    timeout-minutes: ${{ inputs.ghidra-on-macos && 90 || 40 }}
     steps:
       - uses: actions/checkout@v4
       - id: setup
         uses: ./.github/actions/test-setup
-      - run: cargo xtask ci run target/ci-ran/ui.json -p atlas-ui --profile ci
+      - run: cargo xtask ci run-macos target/ci-ran/ui.json --profile ci
+      - run: cargo xtask ci docs-macos target/ci-ran/macos-docs.json
       - uses: actions/upload-artifact@v4
         with:
           name: test-ran-ui

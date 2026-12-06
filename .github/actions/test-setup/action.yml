@@ -42,9 +42,9 @@ runs:
           ~/.cache/ps4-abi-ps4libdoc
           ~/.cache/ps4-abi-sce-symbols-*
           ~/.cache/ps4-abi-llvm/downloads
-        key: inputs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pins.toml') }}
+        key: inputs-v2-${{ env.ATLAS_CI_GHIDRA_OS }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pins.toml', 'xtask/src/bootstrap.rs') }}
     - shell: bash
-      run: cargo xtask bootstrap
+      run: cargo xtask ci bootstrap
     - if: steps.inputs.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
       with:

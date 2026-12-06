@@ -11,10 +11,11 @@ other explicitly ignored tests stay ignored. CI splits that same selection (atl-
 | `macos-ui` (macos-15) | Build and run `atlas-ui` only, with the owner's snapshot renderer, and upload its receipt. |
 | `test` (ubuntu-24.04) | Always check every prerequisite result explicitly; then compare the receipt multiset with the full inventory. This remains org-infra's required check. |
 
-Only UI tests execute on macOS. Their snapshots differ on Linux/lavapipe (atl-108.2).
+By default only UI tests execute on macOS. Their snapshots differ on Linux/lavapipe (atl-108.2).
 The Linux archive includes UI test binaries so the expected list comes from nextest's full
-workspace list independently of the job filters; listing them renders nothing. No other test
-is excluded for Linux. A Linux-specific failure must be diagnosed, not filtered away.
+workspace list independently of the job filters; listing them renders nothing. The explicit
+`ghidra-on-macos` dispatch fallback moves the complete Ghidra consumer crates and their doctests
+to macOS, as described below; the same full inventory and comparison apply.
 
 Every job has a timeout. Pushes and fork pull requests run the workflow; same-repository pull
 requests are already covered by pushes. Concurrent runs of the same ref cancel the older run.
@@ -55,6 +56,12 @@ A job failure produces no uploaded successful receipt and also fails the prerequ
 explicit `success` result for each named job. A successful matrix result requires every partition
 to succeed; `fail-fast: false` lets the others finish after a failure.
 
+`ci run-linux` / `ci run-macos` select complementary nextest lanes; the macOS lane also
+selects packages for compilation so normal runs still build only UI there.
+`ci docs-linux` / `ci docs-macos` split doctests only in fallback mode; otherwise Linux runs
+them all and macOS writes an empty receipt. `ATLAS_CI_GHIDRA_OS` accepts only `linux` (default)
+or `macos`. All jobs inherit it from the dispatch input, so their selections stay consistent.
+
 `ci reference` clones the source and path from pins.toml's `[reference]`, at HEAD without pinning
 a commit. Three attempts use fresh staging directories, with a short backoff and interactive Git
 prompts disabled, before reporting failure. Existing destinations are refused and left untouched.
@@ -74,6 +81,8 @@ The xtask unit tests pair the checks with planted failures:
 | Ignored doctest discovery and result receipts | `ci::tests::doc_discovery_marks_ignored_and_receipts_follow_results` and `real_rustdoc_reports_ignored_compile_only_and_executed_examples`: real runnable, ignored, `no_run` and `compile_fail` examples; execute the ignored example or skip a runnable example and comparison rejects the receipt. Absent/malformed summaries fail. |
 | Nextest result receipts | `ci::tests::nextest_receipts_require_terminal_results_and_stable_binary_ids` and `real_nextest_receipts_follow_execution_including_ignored_controls`: library, proc-macro, integration and binary identities; start without completing, skip a runnable test, execute an ignored test, corrupt counts or truncate results. Real pinned-nextest executions prove the inclusion/omission controls. |
 | Every prerequisite succeeded | `ci::tests::required_jobs_refuse_failure_skipped_cancelled_and_absent_results`: replace each success with failure, skipped or cancelled, or remove its result. |
+| Ghidra lanes cover every test and doctest | `ci::tests::both_ghidra_lanes_cover_real_runner_results_and_docs_exactly_once`: real nextest/rustdoc fixtures for every moved package plus an ordinary Linux package, in both modes. Drop the macOS lane or duplicate it: comparison fails. |
+| Pinned Linux C++ library | `bootstrap::tests::linux_libcxx_requires_pinned_headers_and_transitive_runtime_libraries`: flat/per-target layouts; remove each header or runtime library in turn and selection fails instead of using host libstdc++. |
 | Clone retry | `ci::tests::clone_retries_transient_failures_but_exhaustion_is_red`: succeed on attempt three; persistent failures still return an error. |
 
 The coordinator can dispatch the workflow on this branch with these `control` inputs. These
@@ -128,24 +137,72 @@ and a successful save under its own SHA. Repeat that SHA: an exact hit and no ne
 builder must have no save step. Partitions/docs/final must never save build entries. The old
 `shared-key` plus `key` configuration fails this control because the primary key never advances.
 
-## First Linux run: unresolved Ghidra evidence
+## Ghidra on Linux: libc++ attempt and macOS fallback
 
-Run 47584565985 passed macOS UI (28 minutes cold) and failed Linux bootstrap because its built
-`x86-64.sla` hashed to `c836cab8c74f7794d1ca8c85b520287f4455800c5c28305962938ececb8b4bd9`,
-versus the macOS pin `b8476951754449bed32a4ad56adc53db2985e33f880164deff81b8468d6c9943`.
-The consequent skipped partitions/docs and red required `test` check demonstrate the failure gate.
-Other Linux inputs verified; no Linux test portability result is available yet.
+Run 47584565985 passed macOS UI (28 minutes cold) and failed Linux bootstrap: its SLA hash was
+`c836cab8c74f7794d1ca8c85b520287f4455800c5c28305962938ececb8b4bd9`, versus the unchanged
+`b8476951754449bed32a4ad56adc53db2985e33f880164deff81b8468d6c9943` pin. The skipped
+partitions/docs and red required `test` check demonstrated the failure gate.
 
-The SLA has a four-byte `sla`/version header and a zlib-compressed packed specification (pinned
-Ghidra's `slaformat.cc`, `compression.cc`). The cached macOS file decodes to 4,475,469 bytes,
-SHA-256 `784f134e33e418fd4ae760cd6c514b008d1b5f307554b800d1dee2a3bd296424`.
-Recompressing those bytes using upstream zlib 1.3.1 reproduces the macOS encoded hash exactly,
-not Linux's. This does **not** establish equality of the decoded Linux specification. The Linux
-file was not retained by that run and cannot be reconstructed from its digest. Strict verification
-and test allocation therefore remain unchanged pending the owner's evidence decision. A new
-failure-only `linux-ghidra-sla` artifact retains the actual built file for comparison. No Linux pin
-is accepted solely on the reported hash. If decoded content differs, Ghidra-dependent tests must
-stay on macOS and the split/inventory must be updated together after that decision.
+The coordinator retrieved the actual Linux SLA from run 47589288097. After the four-byte
+`sla\x04` header, both files decode to 4,475,469 bytes. macOS hashes to
+`784f134e33e418fd4ae760cd6c514b008d1b5f307554b800d1dee2a3bd296424`, Linux to
+`f09decf2f51c3c77e9ae8413b853f9b74339640b299fa394eae52ab9ca396595`. The byte multisets
+are equal, with 105,118 changed bytes in offsets 3157084–3265792. The decoded specification
+really differs; per-OS pins would accept different specifications and are not permitted.
+
+Bootstrap previously compiled Ghidra with pinned clang++ but the host's C++ library: SDK libc++
+on macOS, libstdc++ on Linux. Different ordering of equivalent elements is a plausible cause,
+not yet a proven one. The pinned LLVM 22.1.8 [release configuration](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/clang/cmake/caches/Release.cmake)
+includes libc++, libc++abi and libunwind in its default runtimes; the
+[release workflow](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/.github/workflows/release-binaries.yml)
+uses that configuration. The binary archive could not be downloaded locally (sandbox DNS), so
+CI must establish its actual contents. Bootstrap now requires a complete flat or per-target
+libc++ installation under the unpacked pinned LLVM root. `-nostdinc++`, explicit `-isystem`
+paths and `-stdlib=libc++` select its headers; `-L` and `-stdlib=libc++` select its libraries.
+An ELF DT_RPATH points to that directory, including for indirect libc++abi/libunwind dependencies.
+Both `sleigh` and `decomp` use the same compile/link selections; `obj/sleigh.log` stays beside
+the objects. Missing components fail with a diagnostic, never fall back to libstdc++.
+
+The local SDK's `_LIBCPP_VERSION` is 220106, while pinned LLVM is 220108. The hosted SDK may
+also differ. Matching the library family does not promise identical ordering across versions.
+The next normal CI run must show the selected pinned libc++ paths, both binaries building and
+running without a loader error, and bootstrap verifying the **same b8476951… digest** twice
+(the installed SLA and one recompiled during verification), plus decomp's smoke check. Then
+all Linux partitions, doctests, macOS UI and the final full-inventory comparison must pass.
+If the archive lacks components or the digest still differs, the run must fail; the failure-only
+`linux-ghidra-sla` artifact remains and retains any SLA produced. A missing-component failure
+before SLA generation may have no SLA to upload. No new digest is accepted.
+
+If that attempt fails, dispatch the same branch with **`ghidra-on-macos: true`**. This is an
+explicit alternate allocation, not an automatic recovery that masks a failing check. The
+`macos-ui` job runs these whole crates, with UI and their doctests:
+
+| Crate | Why it belongs on macOS in fallback mode |
+| --- | --- |
+| `atlas-decomp` | Runs the native decompiler over synthetic inputs. |
+| `atlas-image` | `ghidra_image` integration tests load/decompile its XML through Ghidra. |
+| `atlas-app` | Decompiles synthetic projects and checks recorded application output. |
+| `atlas-cli` | Command tests use application settings, which require the Ghidra binary. |
+| `orbatlas` | Front-end tests exercise application opening/settings. |
+| `xtask` | Verifies all pinned inputs, recompiles SLA and runs decomp; recording checks use the app. |
+
+Every remaining crate stays in the six Linux partitions. Linux still builds the full archive
+and independent full inventories. In this mode only, `ci bootstrap` omits Ghidra on Linux;
+ordinary `bootstrap` and `bootstrap --verify` still require it everywhere, and macOS still
+verifies the unchanged pin. Inputs cache keys include the mode and bootstrap source so a
+Ghidra-free Linux cache cannot satisfy normal setup. The unchanged final compare rejects any
+missing, repeated or unexpected result in either mode, including doctests. Existing dispatch
+controls (`omit-test`, `duplicate-test`, `fail-partition`, `skip-ui`) remain available.
+
+The fallback sacrifices much of the speedup: its macOS lane builds backend crates and runs them
+without the six-way Linux partitioning. Using the original 25.5-minute build and 30-minute test
+stage as a conservative baseline, allow roughly 30–40 minutes warm and up to 60–65 minutes cold,
+plus setup/transfers; these are estimates, not measurements. Its timeout is 90 minutes (40 in
+normal mode). macOS build cache size may grow to roughly 1–2 GB. A SHA whose normal UI-only cache
+was already saved cannot replace that immutable entry during fallback; a subsequent source
+commit dispatched in fallback mode can save the expanded build products. The coordinator must measure
+two warm runs; fallback does not claim to meet the thirty-minute target.
 
 Only Actions runs can establish Linux portability of every existing test, hosted-runner GPU
 snapshot parity, cache hits and transfer/disk costs, artifact fan-in and matrix result semantics,

@@ -9,6 +9,74 @@ use serde::{Deserialize, Serialize};
 
 use crate::tools;
 
+// Whole crates move together, including tests which locate Settings before using a backend.
+// atlas-image's ghidra_image tests run decomp; xtask verifies/recompiles the pinned SLA.
+const GHIDRA_PACKAGES: &[&str] = &[
+    "atlas-app",
+    "atlas-cli",
+    "atlas-decomp",
+    "atlas-image",
+    "orbatlas",
+    "xtask",
+];
+
+fn ghidra_on_macos() -> Result<bool, String> {
+    match std::env::var("ATLAS_CI_GHIDRA_OS").as_deref() {
+        Ok("macos") => Ok(true),
+        Ok("linux") | Err(std::env::VarError::NotPresent) => Ok(false),
+        other => Err(format!(
+            "ATLAS_CI_GHIDRA_OS must be linux or macos: {other:?}"
+        )),
+    }
+}
+
+fn macos_packages(fallback: bool) -> Vec<&'static str> {
+    let mut packages = vec!["atlas-ui"];
+    if fallback {
+        packages.extend(GHIDRA_PACKAGES);
+    }
+    packages
+}
+
+/// Both lanes are complementary selections of the independent full inventory. The final compare
+/// still consumes runner results; moving a package never changes the oracle or waives a test.
+fn lane_args(args: &[String], macos: bool, docs: bool, fallback: bool) -> Vec<String> {
+    let packages = macos_packages(fallback);
+    let mut args = args.to_vec();
+    if docs {
+        if !macos {
+            args.push("--workspace".into());
+        }
+        for package in packages {
+            args.extend([
+                if macos { "-p" } else { "--exclude" }.into(),
+                package.into(),
+            ]);
+        }
+    } else {
+        // Restrict compilation on macOS too: a filter alone still builds the whole workspace.
+        if macos {
+            for package in &packages {
+                args.extend(["-p".into(), (*package).into()]);
+            }
+        }
+        let selection = packages
+            .iter()
+            .map(|p| format!("package(={p})"))
+            .collect::<Vec<_>>()
+            .join(" | ");
+        args.extend([
+            "-E".into(),
+            if macos {
+                selection
+            } else {
+                format!("!({selection})")
+            },
+        ]);
+    }
+    args
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 struct TestId {
     kind: String,
@@ -18,6 +86,30 @@ struct TestId {
 
 pub fn run(args: &[String]) -> Result<(), String> {
     match args.split_first().map(|(s, a)| (s.as_str(), a)) {
+        Some((verb @ ("run-linux" | "run-macos" | "docs-linux" | "docs-macos"), [path, args @ ..])) => {
+            let docs = verb.starts_with("docs");
+            let macos = verb.ends_with("macos");
+            let fallback = ghidra_on_macos()?;
+            // In normal mode all doctests run on Linux, including atlas-ui's.
+            let selected = if docs && !fallback {
+                if macos { return write(path, &[]); }
+                let mut selected = args.to_vec();
+                selected.push("--workspace".into());
+                selected
+            } else {
+                lane_args(args, macos, docs, fallback)
+            };
+            let mut forwarded = vec![if docs { "docs" } else { "run" }.into(), path.clone()];
+            forwarded.extend(selected);
+            run(&forwarded)
+        }
+        Some(("bootstrap", [])) => {
+            let with_ghidra = !cfg!(target_os = "linux") || !ghidra_on_macos()?;
+            if !with_ghidra {
+                println!("CI fallback: Ghidra and all its consumer tests run on macOS");
+            }
+            crate::bootstrap::run_selected(false, with_ghidra)
+        }
         Some(("archive", [path, args @ ..])) => {
             let mut cmd = nextest("archive")?;
             cmd.args(["--archive-file", path]).args(args);
@@ -68,7 +160,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
         Some(("reference", [])) => reference(),
         Some(("linux-deps", [])) => linux_deps(),
-        _ => Err("usage: ci archive <file> [cargo selection] | list <file> [nextest selection] | run <receipt> [nextest selection] | doc-list <file> [cargo selection] | docs <receipt> [cargo selection] | compare <expected-dir> <receipt-dir> | results <job>... | reference | linux-deps".into()),
+        _ => Err("usage: ci archive <file> [cargo selection] | list <file> [nextest selection] | run[-linux|-macos] <receipt> [nextest selection] | doc-list <file> [cargo selection] | docs[-linux|-macos] <receipt> [cargo selection] | compare <expected-dir> <receipt-dir> | results <job>... | reference | linux-deps | bootstrap".into()),
     }
 }
 
@@ -768,6 +860,86 @@ mod tests {
     impl Drop for Fixture {
         fn drop(&mut self) {
             std::fs::remove_dir_all(&self.0).unwrap();
+        }
+    }
+
+    #[test]
+    fn both_ghidra_lanes_cover_real_runner_results_and_docs_exactly_once() {
+        let fixture = Fixture::new("lanes");
+        let packages: Vec<_> = macos_packages(true)
+            .into_iter()
+            .chain(["atlas-probe"])
+            .collect();
+        fixture.put(
+            "Cargo.toml",
+            &format!("[workspace]\nresolver = \"3\"\nmembers = {packages:?}\n"),
+        );
+        for package in &packages {
+            std::fs::create_dir(fixture.0.join(package)).unwrap();
+            fixture.put(&format!("{package}/Cargo.toml"), &format!("[package]\nname = {package:?}\nversion = \"0.0.0\"\nedition = \"2024\"\n[lib]\npath = \"lib.rs\"\n"));
+            fixture.put(
+                &format!("{package}/lib.rs"),
+                "//! ```\n//! assert_eq!(2 + 2, 4);\n//! ```\n#[test] fn runnable() {}\n",
+            );
+        }
+        let args = vec![
+            "--manifest-path".into(),
+            fixture.0.join("Cargo.toml").display().to_string(),
+        ];
+        let mut nextest_args = args.clone();
+        nextest_args.extend(["--profile".into(), "default".into()]);
+        let mut expected = list(&nextest_args).unwrap();
+        let mut doc_args = args.clone();
+        doc_args.push("--workspace".into());
+        expected.extend(doc_list(&doc_args).unwrap());
+        assert_eq!(expected.len(), packages.len() * 2);
+        for fallback in [false, true] {
+            let mut linux = run_tests(&lane_args(&nextest_args, false, false, fallback)).unwrap();
+            let mut macos = run_tests(&lane_args(&nextest_args, true, false, fallback)).unwrap();
+            for host_macos in [false, true] {
+                if host_macos && !fallback {
+                    continue;
+                }
+                let selection = if fallback {
+                    lane_args(&args, host_macos, true, true)
+                } else {
+                    doc_args.clone()
+                };
+                let bytes = output(doc_command(&selection).args([
+                    "--",
+                    "--format",
+                    "pretty",
+                    "--test-threads",
+                    "1",
+                ]))
+                .unwrap();
+                let ran = parse_doc_results(std::str::from_utf8(&bytes).unwrap()).unwrap();
+                if host_macos {
+                    macos.extend(ran);
+                } else {
+                    linux.extend(ran);
+                }
+            }
+            let mut ran = linux.clone();
+            ran.extend(macos.clone());
+            compare(&expected, &ran).unwrap();
+            // Controls: drop the macOS lane, or also execute it on Linux. Both must fail.
+            assert!(compare(&expected, &linux)
+                .unwrap_err()
+                .contains("ran 0 times"));
+            ran.extend(macos);
+            assert!(compare(&expected, &ran)
+                .unwrap_err()
+                .contains("ran 2 times"));
+            for package in GHIDRA_PACKAGES {
+                assert_eq!(
+                    linux
+                        .iter()
+                        .any(|id| id.kind == "nextest" && id.binary == *package),
+                    !fallback,
+                    "{package}"
+                );
+            }
         }
     }
 
