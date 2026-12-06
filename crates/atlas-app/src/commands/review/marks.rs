@@ -180,6 +180,7 @@ mod tests {
             mark: ReviewMark::Unread,
             history: vec![],
             model_run: None,
+            model_run_unreadable: false,
         }]
     }
 

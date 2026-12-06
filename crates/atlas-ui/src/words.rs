@@ -12,7 +12,7 @@
 //! The keys stay as they are: a group's id, a step's kind, `Said::kind`, an edit's family and the
 //! files of orbdata are never reworded, only how they are shown.
 
-pub use atlas_api::words::model_run;
+pub use atlas_api::words::{model_run, review_model_run};
 use atlas_api::{Action, BindTarget, Edit, FunctionId, ListView, Part, Refusal, StructureChange};
 
 mod facts;

@@ -499,7 +499,9 @@ fn names_show_each_choice_and_its_source_and_a_returned_comment_survives_reopeni
 fn committed_model_and_escalation_are_shown_with_model_only_control_and_snapshots() {
     const WRITE: &str = "ORBATLAS_SCREENSHOTS";
     let mut shots = vec![];
-    for escalated in [true, false] {
+    for state in ["escalated", "model-only", "unreadable", "unknown"] {
+        let escalated = state == "escalated";
+        let unreadable = matches!(state, "unreadable" | "unknown");
         let mut recording = Fake::review().recording().clone();
         if !escalated {
             // Same model and choices; remove only the recorded path, as in a legacy commit.
@@ -509,13 +511,19 @@ fn committed_model_and_escalation_are_shown_with_model_only_control_and_snapshot
                         if let Some(run) = &mut function.model_run {
                             run.escalations.clear();
                         }
+                        function.model_run_unreadable = unreadable;
+                        if state == "unknown" {
+                            function.model_run = None;
+                        }
                     }
                 }
             }
         }
         let mut h = over_recording(recording);
         review(&mut h, "pr/model-reading");
-        assert!(has(&h, "Chosen by example/model"));
+        assert_eq!(has(&h, "Chosen by example/model"), state != "unknown");
+        assert_eq!(has(&h, "Choosing model unknown"), state == "unknown");
+        assert_eq!(has(&h, "Model record could not be read"), unreadable);
         for line in [
             "Escalated from example/first: confidence 0.4 below 0.7",
             "Escalated from example/second: 2 refusals; last refused items: description, argument 1",
@@ -526,9 +534,8 @@ fn committed_model_and_escalation_are_shown_with_model_only_control_and_snapshot
             &h,
             &support::model_reading_label("sceTinyTakesPath")
         ));
-        let name = if escalated { "escalated" } else { "model-only" };
         shots.push((
-            name.into(),
+            state.into(),
             support::images::png(&h.render().expect("GPU renders review")),
         ));
     }

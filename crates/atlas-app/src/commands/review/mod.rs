@@ -824,6 +824,14 @@ fn functions(
     let mut model_ids = BTreeSet::new();
     for (commit, message, changed) in git::history(root, cache, sides)? {
         let model = model_function(&message, &changed, &sides.head_dir);
+        let (mut model_run, mut unreadable) = crate::model_batch::read_model_run(&message);
+        unreadable |= has_model_metadata(&message)
+            && (model.is_none() || model_run.is_none() || model_image(&message).is_err());
+        if unreadable {
+            if let Some(run) = &mut model_run {
+                run.escalations.clear();
+            }
+        }
         if let Some(id) = &model {
             model_ids.insert(id.clone());
         }
@@ -840,10 +848,18 @@ fn functions(
             entry_owners.extend(model.iter().cloned());
             affected.extend(entry_owners.iter().cloned());
         }
-        advance_heads(&mut functions, affected, &commit);
-        if let Some(id) = model {
-            functions.get_mut(&id).unwrap().model_run =
-                crate::model_batch::read_model_run(&message)?;
+        // Damaged identity metadata falls back to the entry diff's owners. It cannot hide
+        // those entries or stop other functions in the batch from being reviewed.
+        advance_heads(&mut functions, affected.iter().cloned(), &commit);
+        let provenance_ids = match model {
+            Some(id) => BTreeSet::from([id]),
+            None if unreadable => affected,
+            None => BTreeSet::new(),
+        };
+        for id in provenance_ids {
+            let function = functions.get_mut(&id).unwrap();
+            function.model_run.clone_from(&model_run);
+            function.model_run_unreadable = unreadable;
         }
     }
     for change in &changes.changes {
@@ -888,6 +904,7 @@ fn advance_heads(
                 mark: atlas_api::ReviewMark::Unread,
                 history: vec![],
                 model_run: None,
+                model_run_unreadable: false,
             });
     }
 }
@@ -910,28 +927,51 @@ fn owner(change: &ReviewChange) -> Option<atlas_api::ReviewFunctionId> {
     })
 }
 
+fn has_model_metadata(message: &str) -> bool {
+    message.lines().any(|line| {
+        ["Model:", "Platform:", "Firmware:", "Atlas-Model-Run-v1:"]
+            .iter()
+            .any(|key| line.starts_with(key))
+    })
+}
+
+fn model_image(message: &str) -> Result<Option<(&str, &str)>, ()> {
+    let platform = crate::model_batch::model_commit_field(message, "Platform:")?;
+    let firmware = crate::model_batch::model_commit_field(message, "Firmware:")?;
+    match (platform, firmware) {
+        (None, None) => Ok(None),
+        (Some(p), Some(fw))
+            if atlas_shared::platforms::is_platform(p)
+                && atlas_format::conventions::is_firmware(fw) =>
+        {
+            Ok(Some((p, fw)))
+        }
+        _ => Err(()),
+    }
+}
+
 fn model_function(
     message: &str,
     changed: &entries::Changes,
     head: &Path,
 ) -> Option<atlas_api::ReviewFunctionId> {
-    if !message
-        .lines()
-        .any(|l| l.starts_with("Model: ") && !l[7..].trim().is_empty())
-    {
+    if !has_model_metadata(message) {
         return None;
     }
     let subject = message.lines().next()?.strip_prefix("data: ")?;
     let (library, function) = subject.split_once(' ')?;
-    if function.contains(char::is_whitespace) {
+    let identifier = |s: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_+.-".contains(&b))
+    };
+    if !identifier(library) || !identifier(function) {
         return None;
     }
-    let field = |key: &str| message.lines().find_map(|line| line.strip_prefix(key));
-    let (platform, firmware) = (field("Platform: "), field("Firmware: "));
-    if platform.is_some() || firmware.is_some() {
+    if let Some((platform, firmware)) = model_image(message).ok().flatten() {
         return Some(atlas_api::ReviewFunctionId {
-            platform: platform.filter(|p| !p.trim().is_empty())?.into(),
-            firmware: firmware.filter(|fw| !fw.trim().is_empty())?.into(),
+            platform: platform.into(),
+            firmware: firmware.into(),
             function: atlas_api::FunctionId {
                 library: library.into(),
                 function: function.into(),
@@ -1049,12 +1089,17 @@ mod function_tests {
             Path::new("unused")
         )
         .is_none());
-        assert!(model_function(
-            &message.replace("Model: synthetic/model\n", ""),
-            &changed,
-            Path::new("unused")
-        )
-        .is_none());
+        assert_eq!(
+            model_function(
+                &message.replace("Model: synthetic/model\n", ""),
+                &changed,
+                Path::new("unused")
+            )
+            .unwrap()
+            .function,
+            function,
+            "a missing model still allows the submitted identity to be read"
+        );
     }
 
     #[test]

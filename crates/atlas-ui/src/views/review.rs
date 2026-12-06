@@ -713,10 +713,8 @@ impl ReviewView {
             Ink::Bright,
         );
         small(ui, &words::review_function_image(&function.id), Ink::Muted);
-        if let Some(run) = &function.model_run {
-            for line in words::model_run(run) {
-                small(ui, &line, Ink::Muted);
-            }
+        for line in words::review_model_run(function) {
+            small(ui, &line, Ink::Muted);
         }
         if review.merged {
             small(ui, words::MERGED_REVIEW, Ink::Green);

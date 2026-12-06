@@ -21,6 +21,7 @@ mod annotations;
 mod model_run;
 pub(crate) mod transaction;
 
+pub(crate) use model_run::field as model_commit_field;
 pub(crate) use model_run::read as read_model_run;
 pub use model_run::trailer as model_run_trailer;
 pub use transaction::{prepare as prepare_worktree, WorktreeRefusal};

@@ -716,8 +716,13 @@ checks that its model agrees with this record before the existing save/commit tr
 Review reads it from that function's submission commit, independently of the run report,
 and returns it through `ReviewFunction::model_run`. Other functions' commits and ordinary
 corrections retain that provenance; a new model submission replaces it. Older commits with
-only `Model` yield that model and no escalation path. A malformed v1 trailer refuses review.
-The per-function GUI words these facts through `atlas-api::words::model_run`; a function
+only `Model` yield that model and no escalation path. Commit metadata never blocks review of
+its changes. Unreadable, repeated, mismatched or invalid metadata retains the model only when
+its own field is readable, drops the escalation path and explicitly says the model record could
+not be read in the shared GUI words. Damaged function/image metadata falls back to the entry diff
+and any readable submission identity; an unreadable model is shown as unknown.
+The per-function GUI words these facts through `atlas-api::words::review_model_run`; a function
 with no escalation shows only its choosing model. The fake review fixture includes both
 confidence and refusal escalations. `cargo xtask record --review` records its API answers;
-`cargo xtask record --review-model-snapshot` records the two review snapshots on a GPU host.
+`cargo xtask record --review-model-snapshot` records the review snapshots, including unreadable
+records with known and unknown models, on a GPU host.

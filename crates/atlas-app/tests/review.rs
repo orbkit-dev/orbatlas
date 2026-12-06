@@ -1058,6 +1058,130 @@ fn local_publisher(batch: &atlas_app::model_batch::Batch) -> atlas_app::model_ba
 }
 
 #[test]
+fn unreadable_commit_metadata_keeps_every_function_reviewable_with_valid_path_controls() {
+    let _l = lock();
+    let (mut batch, mut model) = model_batch("review-unreadable-model", 50);
+    let mut publisher = local_publisher(&batch);
+    let mut prs = BatchPrs::default();
+    let first = model_doc(&mut model, tiny::TINY_PAGE, "First reviewable function.");
+    batch
+        .accepted(&mut model, &first, false, &mut publisher, &mut prs)
+        .unwrap();
+    let second = model_doc(
+        &mut model,
+        "sceTinyTakesMode",
+        "Second reviewable function.",
+    );
+    let run = atlas_api::ModelRun {
+        model: "Synthetic Model".into(),
+        escalations: vec![atlas_api::ModelEscalation {
+            model: "synthetic/first".into(),
+            reason: atlas_api::ModelEscalationReason::LowConfidence {
+                confidence: "0.4".into(),
+                threshold: "0.7".into(),
+            },
+        }],
+    };
+    batch
+        .accepted_with_run(
+            &mut model,
+            &second,
+            false,
+            Some(&run),
+            &mut publisher,
+            &mut prs,
+        )
+        .unwrap();
+    let valid = batch_git(&batch, &["log", "-1", "--format=%B"]);
+    let block = atlas_app::model_batch::model_run_trailer(&run).unwrap();
+    let pr = batch.worktree().display().to_string();
+    let amend = |message: &str| {
+        batch_git(
+            &batch,
+            &[
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "--amend",
+                "-m",
+                message,
+            ],
+        );
+    };
+    let check = |unreadable, unknown| {
+        let (_, reviewer) = reviewed(&pr); // The entire Review job must succeed.
+        let functions = reviewer.review_functions(reviewer.revision()).unwrap();
+        assert_eq!(functions.len(), 2, "{functions:?}");
+        let unchanged = functions.iter().find(|f| f.id.function == first).unwrap();
+        assert!(!unchanged.model_run_unreadable);
+        assert!(unchanged.model_run.as_ref().unwrap().escalations.is_empty());
+        let function = functions.iter().find(|f| f.id.function == second).unwrap();
+        assert!(!function.changes.is_empty());
+        assert_eq!(function.model_run_unreadable, unreadable);
+        let words = atlas_api::words::review_model_run(function);
+        assert_eq!(
+            words.iter().any(|w| w == "Model record could not be read"),
+            unreadable
+        );
+        if unknown {
+            assert!(function.model_run.is_none());
+            assert!(words.iter().any(|w| w == "Choosing model unknown"));
+        } else if unreadable {
+            let fallback = function.model_run.as_ref().unwrap();
+            assert_eq!(fallback.model, run.model);
+            assert!(fallback.escalations.is_empty());
+        } else {
+            assert_eq!(function.model_run.as_ref(), Some(&run));
+            assert!(words
+                .iter()
+                .any(|w| w == "Escalated from synthetic/first: confidence 0.4 below 0.7"));
+        }
+        // The metadata warning must not prevent opening the changed material.
+        assert!(!reviewer
+            .review_function_detail(reviewer.revision(), &function.id)
+            .unwrap()
+            .manual
+            .is_empty());
+    };
+    check(false, false);
+    for (message, unknown) in [
+        (
+            valid.replace(block.trim_end(), "Atlas-Model-Run-v1: not-json"),
+            false,
+        ),
+        (format!("{valid}\n{block}"), false),
+        (
+            valid.replace(
+                "\"model\":\"Synthetic Model\"",
+                "\"model\":\"synthetic/other\"",
+            ),
+            false,
+        ),
+        (
+            valid.replace("\"confidence\":\"0.4\"", "\"confidence\":\"NaN\""),
+            false,
+        ),
+        (format!("{valid}\nModel: Synthetic Model"), true),
+        (valid.replace("Model: Synthetic Model", "Model:"), true),
+        (valid.replace("Model: Synthetic Model\n", ""), true),
+        (valid.replace("Platform: ps4", "Platform: invalid"), false),
+        (format!("{valid}\nPlatform: ps5"), false),
+        (valid.replace("Platform: ps4\n", ""), false),
+        (valid.replace("Firmware: 11.00", "Firmware: invalid"), false),
+        (format!("{valid}\nFirmware: 9.00"), false),
+        (valid.replace("Firmware: 11.00\n", ""), false),
+        (valid.replacen("data: ", "unreadable subject: ", 1), false),
+    ] {
+        amend(&message);
+        check(true, unknown);
+        // Control for every corruption: the same choices with valid metadata retain the path.
+        amend(&valid);
+        check(false, false);
+    }
+}
+
+#[test]
 fn a_model_commits_each_function_as_its_author_and_the_limit_opens_one_pr() {
     let _l = lock();
     let (mut batch, mut app) = model_batch("model-limit", 2);

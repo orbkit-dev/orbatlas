@@ -104,6 +104,9 @@ pub struct ReviewFunction {
     /// The latest model submission's committed provenance; ordinary corrections retain it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_run: Option<ModelRun>,
+    /// Commit metadata could not be read. The readable model is retained, without a path.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub model_run_unreadable: bool,
 }
 
 /// A compact record of a successful function's ladder, independent of the run report.

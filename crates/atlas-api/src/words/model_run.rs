@@ -1,6 +1,23 @@
 //! Committed model provenance, shared by every front end.
 use crate::{ModelEscalationReason, ModelRun};
 
+pub fn review_model_run(function: &crate::ReviewFunction) -> Vec<String> {
+    let mut lines = function
+        .model_run
+        .as_ref()
+        .map(model_run)
+        .unwrap_or_default();
+    if function.model_run_unreadable {
+        // Never show a partial path as if it were the complete record.
+        lines.truncate(1);
+        if lines.is_empty() {
+            lines.push("Choosing model unknown".into());
+        }
+        lines.push("Model record could not be read".into());
+    }
+    lines
+}
+
 pub fn model_run(run: &ModelRun) -> Vec<String> {
     let mut lines = vec![format!("Chosen by {}", run.model)];
     for rung in &run.escalations {
@@ -63,5 +80,47 @@ mod tests {
             1,
             "removing the path removes every escalation line"
         );
+    }
+
+    #[test]
+    fn unreadable_record_is_visible_with_known_and_unknown_model_controls() {
+        let mut function = crate::ReviewFunction {
+            id: crate::ReviewFunctionId {
+                platform: "ps4".into(),
+                firmware: "11.00".into(),
+                function: crate::FunctionId {
+                    library: "libSynthetic".into(),
+                    function: "fn_100".into(),
+                },
+            },
+            name: "synthetic".into(),
+            head: "synthetic-head".into(),
+            changes: vec![],
+            mark: crate::ReviewMark::Unread,
+            history: vec![],
+            model_run: Some(ModelRun {
+                model: "synthetic/last".into(),
+                escalations: vec![],
+            }),
+            model_run_unreadable: true,
+        };
+        assert_eq!(
+            review_model_run(&function),
+            ["Chosen by synthetic/last", "Model record could not be read"]
+        );
+        function.model_run = None;
+        assert_eq!(
+            review_model_run(&function),
+            ["Choosing model unknown", "Model record could not be read"]
+        );
+        // Controls: absence of provenance is ordinary for a person's commit; a readable
+        // legacy model has no warning. The path's rendering has its own control above.
+        function.model_run_unreadable = false;
+        assert!(review_model_run(&function).is_empty());
+        function.model_run = Some(ModelRun {
+            model: "synthetic/last".into(),
+            escalations: vec![],
+        });
+        assert_eq!(review_model_run(&function), ["Chosen by synthetic/last"]);
     }
 }

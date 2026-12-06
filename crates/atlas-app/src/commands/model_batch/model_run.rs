@@ -15,32 +15,61 @@ pub fn trailer(run: &ModelRun) -> Result<String, String> {
     ))
 }
 
-pub(crate) fn read(message: &str) -> Result<Option<ModelRun>, String> {
-    let Some(model) = message.lines().find_map(|l| l.strip_prefix("Model: ")) else {
+/// A field is readable only when it occurs once and holds one nonempty, short line.
+pub(crate) fn field<'a>(message: &'a str, key: &str) -> Result<Option<&'a str>, ()> {
+    let mut fields = message.lines().filter_map(|line| line.strip_prefix(key));
+    let Some(value) = fields.next() else {
         return Ok(None);
     };
-    let mut blocks = message.lines().filter_map(|l| l.strip_prefix(KEY));
-    let run = match blocks.next() {
-        Some(json) => serde_json::from_str::<ModelRun>(json)
-            .map_err(|e| format!("invalid model run trailer: {e}"))?,
-        None => ModelRun {
+    if fields.next().is_some() {
+        return Err(());
+    }
+    let value = value.strip_prefix(' ').ok_or(())?;
+    if !short(value) || value.trim() != value {
+        return Err(());
+    }
+    Ok(Some(value))
+}
+
+/// Reading provenance is best effort; unreadable metadata must never refuse a review.
+/// The boolean reports damage independently of whether the Model field can be read.
+pub(crate) fn read(message: &str) -> (Option<ModelRun>, bool) {
+    let model = field(message, "Model:");
+    let mut blocks = message
+        .lines()
+        .filter_map(|line| line.strip_prefix("Atlas-Model-Run-v1:"));
+    let block = blocks.next();
+    let repeated = blocks.next().is_some();
+    let fallback = model
+        .as_ref()
+        .ok()
+        .copied()
+        .flatten()
+        .map(|model| ModelRun {
             model: model.into(),
             escalations: vec![],
-        },
+        });
+    let Some(block) = block else {
+        return (fallback, model.is_err());
     };
-    if blocks.next().is_some() || run.model != model {
-        return Err("model run trailer is repeated or disagrees with Model".into());
+    let run = serde_json::from_str::<ModelRun>(block).ok();
+    match (model, run) {
+        (Ok(Some(model)), Some(run))
+            if !repeated && run.model == model && validate(&run).is_ok() =>
+        {
+            (Some(run), false)
+        }
+        _ => (fallback, true),
     }
-    validate(&run)?;
-    Ok(Some(run))
+}
+
+fn short(text: &str) -> bool {
+    !text.trim().is_empty()
+        && text.chars().count() <= 160
+        && !text.chars().any(|c| c.is_control() || c == '\u{fffd}')
 }
 
 fn validate(run: &ModelRun) -> Result<(), String> {
-    let short = |text: &str| {
-        !text.trim().is_empty()
-            && text.chars().count() <= 160
-            && !text.chars().any(char::is_control)
-    };
     if !short(&run.model) {
         return Err("invalid model run model".into());
     }
@@ -73,7 +102,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn trailer_round_trips_with_missing_mismatched_and_malformed_controls() {
+    fn unreadable_records_fall_back_with_a_valid_path_control() {
         let run = ModelRun {
             model: "synthetic/next".into(),
             escalations: vec![atlas_api::ModelEscalation {
@@ -86,14 +115,42 @@ mod tests {
         };
         let legacy = "data: libSynthetic fn_100\n\nModel: synthetic/next\n";
         let block = trailer(&run).unwrap();
-        assert_eq!(
-            read(&format!("{legacy}{block}")).unwrap(),
-            Some(run.clone())
-        );
-        assert_eq!(read(legacy).unwrap().unwrap().escalations, vec![]);
-        assert!(read(&format!("{legacy}{KEY}not-json")).is_err());
-        assert!(read(&format!("{legacy}{block}{block}")).is_err());
-        assert!(read(&format!("Model: synthetic/other\n{block}")).is_err());
+        let valid = format!("{legacy}{block}");
+        assert_eq!(read(&valid), (Some(run.clone()), false));
+        let model_only = Some(ModelRun {
+            model: run.model.clone(),
+            escalations: vec![],
+        });
+        assert_eq!(read(legacy), (model_only.clone(), false));
+        for damaged in [
+            format!("{legacy}{KEY}not-json"),
+            format!("{legacy}{block}{block}"),
+            valid.replace(
+                "\"model\":\"synthetic/next\"",
+                "\"model\":\"synthetic/other\"",
+            ),
+            valid.replace("\"confidence\":\"0.4\"", "\"confidence\":\"NaN\""),
+            valid.replace("\"confidence\":\"0.4\"", "\"confidence\":\"0.7\""),
+            valid.replace("\"threshold\":\"0.7\"", "\"threshold\":\"2\""),
+            valid.replace("\"escalations\":", "\"unexpected\":true,\"escalations\":"),
+        ] {
+            assert_eq!(read(&damaged), (model_only.clone(), true), "{damaged}");
+            // Control for each damaged record: restoring the block restores its path.
+            assert_eq!(read(&valid), (Some(run.clone()), false));
+        }
+        for damaged in [
+            valid.replace("Model: synthetic/next\n", ""),
+            valid.replace("Model: synthetic/next", "Model:"),
+            valid.replace("Model: synthetic/next", "Model: "),
+            valid.replace("Model: synthetic/next", "Model: synthetic/next\t"),
+            valid.replace("Model: synthetic/next", "Model: \u{fffd}"),
+            format!("{valid}Model: synthetic/next\n"),
+            format!("{valid}Model: synthetic/other\n"),
+        ] {
+            assert_eq!(read(&damaged), (None, true), "{damaged}");
+            assert_eq!(read(&valid), (Some(run.clone()), false));
+        }
+        assert_eq!(read("A person's correction"), (None, false));
         let mut bad = run;
         bad.model = "synthetic/model\nModel: injected".into();
         assert!(trailer(&bad).is_err());
@@ -116,7 +173,27 @@ mod tests {
             .is_err());
         }
         let refusal = |count, items| run(ModelEscalationReason::Refusals { count, items });
-        assert!(trailer(&refusal(2, vec!["description".into()])).is_ok());
+        let valid = refusal(2, vec!["description".into()]);
+        for bad in [refusal(0, vec!["description".into()]), refusal(2, vec![])] {
+            let message = |run: &ModelRun| {
+                format!(
+                    "Model: synthetic/next\n{KEY}{}",
+                    serde_json::to_string(run).unwrap()
+                )
+            };
+            assert_eq!(
+                read(&message(&bad)),
+                (
+                    Some(ModelRun {
+                        model: "synthetic/next".into(),
+                        escalations: vec![]
+                    }),
+                    true
+                )
+            );
+            assert_eq!(read(&message(&valid)), (Some(valid.clone()), false));
+        }
+        assert!(trailer(&valid).is_ok());
         assert!(trailer(&refusal(0, vec!["description".into()])).is_err());
         assert!(trailer(&refusal(2, vec![])).is_err());
         for text in ["".into(), "x".repeat(161), "description\ninjected".into()] {
