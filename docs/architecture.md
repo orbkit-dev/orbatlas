@@ -698,6 +698,8 @@ One recursive batch policy is shared by the typed converter and native tool rung
 It refuses documentation edits, including error names, FreeBSD page matches,
 descriptions on labels, copied entries and carried manual sections, and enforces the
 exact explicit documentation reason. `docs/describe.md` lists the generator fields audited.
+Documentation step kinds are derived from `atlas_api::words::manual_sections`, also used
+by the GUI's manual sections, unfolded result sections and choice of manual material.
 The ordinary submission gate remains the sole completeness and provenance gate.
 
 The fixed prefixes request sourced `ReadingOpen` reasons of exactly `documentation pass`

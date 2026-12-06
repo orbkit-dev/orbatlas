@@ -525,64 +525,127 @@ fn assert_first_pass_refusal(session: &mut Session, id: &ReviewFunctionId, submi
 }
 
 #[test]
-fn first_pass_tool_requires_exact_documentation_reasons_with_gate_controls() {
+fn first_pass_tool_doc_reason_is_exact_with_restored_control() {
+    documentation_reason("step:doc", false);
+}
+
+#[test]
+fn first_pass_tool_covers_every_manual_step_without_a_describe_list() {
     let fixture = Fixture::new();
-    let (_, public, public_answer) = super::documentation::public_target(&fixture);
-    let (_, internal, internal_answer) = target(&fixture);
-    let mut serial = 0;
-    for (id, good) in [(&public, &public_answer), (&internal, &internal_answer)] {
-        let control = submit(&fixture, id, good, "doc-reason");
-        let args: Value =
-            serde_json::from_str(control["function"]["arguments"].as_str().unwrap()).unwrap();
-        let doc = args["batch"]["edits"]
-            .as_array()
+    let (_, id, good) = super::documentation::public_target(&fixture);
+    let control = submit(&fixture, &id, &good, "manual-steps");
+    let args: Value =
+        serde_json::from_str(control["function"]["arguments"].as_str().unwrap()).unwrap();
+    let source = args["batch"]["edits"][1]["source"].clone();
+    // Enumerate the app's definition, including kinds added after this test was written.
+    let keys: BTreeSet<_> = atlas_api::words::manual_sections()
+        .iter()
+        .filter_map(|(_, kind)| *kind)
+        .flat_map(|kind| [format!("step:{kind}"), format!("step:{kind}:0")])
+        .collect();
+    for (serial, key) in keys.into_iter().enumerate() {
+        let mut session = fixture.open(&id, serial + 1).unwrap();
+        let mut args = args.clone();
+        let mut open = json!({"edit":"reading_open", "function":id.function,
+            "item":key, "reason":"Needs documentation", "source":source});
+        args["batch"]["edits"]
+            .as_array_mut()
             .unwrap()
-            .iter()
-            .find(|e| {
-                e["edit"] == "reading_open"
-                    && (e["item"] == "step:doc"
-                        || e["item"].as_str().unwrap().starts_with("function:"))
-            })
-            .unwrap();
-        for reason in [
-            json!("Needs documentation"),
-            json!("Documentation pass"),
-            json!("documentation pass "),
-            Value::Null,
-        ] {
-            serial += 1;
-            let mut session = fixture.open(id, serial).unwrap();
-            let mut args = args.clone();
-            args["batch"]["edits"]
-                .as_array_mut()
+            .push(json!({"edit":"batch", "edits":[open.clone()]}));
+        let mut submission = control.clone();
+        submission["function"]["arguments"] = json!(args.to_string());
+        assert_first_pass_refusal(&mut session, &id, submission);
+        // Restoring the exact reason passes the shared policy, even for a newly defined
+        // kind whose form is not present in this synthetic function's ordinary gate.
+        open["reason"] = json!("documentation pass");
+        let edit: atlas_api::Edit = serde_json::from_value(open).unwrap();
+        assert!(batch::first_pass(&edit), "{key}");
+        // Control: removing only the extra reason permits the original batch through
+        // the actual tool dispatcher and ordinary gate on the unchanged session.
+        let outcome = run_submission(&mut session, &id, control.clone());
+        assert!(outcome.accepted, "{key}: {outcome:?}");
+    }
+}
+
+#[test]
+fn first_pass_tool_errors_reason_is_exact_with_restored_control() {
+    documentation_reason("step:errors", false);
+}
+
+#[test]
+fn first_pass_tool_see_also_reason_is_exact_with_restored_control() {
+    documentation_reason("step:see_also", false);
+}
+
+#[test]
+fn first_pass_tool_internal_description_reason_is_exact_with_restored_control() {
+    documentation_reason("function:", true);
+}
+
+fn documentation_reason(key: &str, internal: bool) {
+    let fixture = Fixture::new();
+    let (_, id, good) = if internal {
+        target(&fixture)
+    } else {
+        super::documentation::public_target(&fixture)
+    };
+    let (id, good) = (&id, &good);
+    let control = submit(&fixture, id, good, "doc-reason");
+    let args: Value =
+        serde_json::from_str(control["function"]["arguments"].as_str().unwrap()).unwrap();
+    let doc = args["batch"]["edits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| {
+            e["edit"] == "reading_open"
+                && if internal {
+                    e["item"].as_str().unwrap().starts_with(key)
+                } else {
+                    e["item"] == key
+                }
+        })
+        .unwrap();
+    for (serial, reason) in [
+        json!("Needs documentation"),
+        json!("Documentation pass"),
+        json!("documentation pass "),
+        Value::Null,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut session = fixture.open(id, serial + 1).unwrap();
+        let mut args = args.clone();
+        args["batch"]["edits"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|e| e != doc);
+        let mut doc = doc.clone();
+        doc["reason"] = reason.clone();
+        args["batch"]["edits"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"edit":"batch", "edits":[doc]}));
+        let mut submission = control.clone();
+        submission["function"]["arguments"] = json!(args.to_string());
+        if reason.is_null() {
+            // Removing the reason still reaches the ordinary completeness gate.
+            let outcome = run_submission(&mut session, id, submission);
+            assert!(!outcome.accepted, "{outcome:?}");
+            let refusal: SubmitRefusal =
+                serde_json::from_value(outcome.refused[0].clone()).unwrap();
+            assert!(matches!(refusal, SubmitRefusal::Items { .. }));
+            assert!(session
+                .app
+                .unsaved(session.app.revision())
                 .unwrap()
-                .retain(|e| e != doc);
-            let mut doc = doc.clone();
-            doc["reason"] = reason.clone();
-            args["batch"]["edits"]
-                .as_array_mut()
-                .unwrap()
-                .push(json!({"edit":"batch", "edits":[doc]}));
-            let mut submission = control.clone();
-            submission["function"]["arguments"] = json!(args.to_string());
-            if reason.is_null() {
-                // Removing the reason still reaches the ordinary completeness gate.
-                let outcome = run_submission(&mut session, id, submission);
-                assert!(!outcome.accepted, "{outcome:?}");
-                let refusal: SubmitRefusal =
-                    serde_json::from_value(outcome.refused[0].clone()).unwrap();
-                assert!(matches!(refusal, SubmitRefusal::Items { .. }));
-                assert!(session
-                    .app
-                    .unsaved(session.app.revision())
-                    .unwrap()
-                    .is_empty());
-            } else {
-                assert_first_pass_refusal(&mut session, id, submission);
-            }
-            // Control: restoring the exact reason permits submission on the same app.
-            let outcome = run_submission(&mut session, id, control.clone());
-            assert!(outcome.accepted, "{outcome:?}");
+                .is_empty());
+        } else {
+            assert_first_pass_refusal(&mut session, id, submission);
         }
+        // Control: restoring the exact reason permits submission on the same app.
+        let outcome = run_submission(&mut session, id, control.clone());
+        assert!(outcome.accepted, "{outcome:?}");
     }
 }

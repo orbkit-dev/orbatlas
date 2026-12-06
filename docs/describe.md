@@ -59,8 +59,11 @@ firmware history and provenance come from measurements or these declarations; pr
 `note` fields are not published as function documentation. The site uses this same
 manual, and header comments use the documentation fields listed above.
 
-Leave `step:doc` and other open documentation steps in `open_items` with the exact
-sourced reason `"documentation pass"`. An internal function's description belongs to its
+The documentation step kinds come from `atlas_api::words::manual_sections`, the same
+section-to-step mapping used by the GUI's manual and material selection. Describe keeps
+no separate list: adding a documentation step there also applies the first-pass policy.
+Leave `step:doc`, `step:errors`, `step:see_also` and any other open documentation steps
+in `open_items` with the exact sourced reason `"documentation pass"`. An internal function's description belongs to its
 `function:<address>` reading item; leave that item open with the same reason. These
 ordinary `ReadingOpen` edits keep the items open and show the reason in review and the
 step notes. Both rungs refuse any other explicit documentation reason, including changes

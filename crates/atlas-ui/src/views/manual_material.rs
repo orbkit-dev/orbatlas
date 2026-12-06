@@ -215,16 +215,6 @@ fn words_of(words: &str) -> Vec<Prose> {
     }
 }
 
-/// The sections the page shows, in its order, and the step that fills each.
-const SHOWN: &[(&str, Option<&str>)] = &[
-    ("NAME", None),
-    ("SYNOPSIS", None),
-    ("DESCRIPTION", Some("doc")),
-    ("RETURN VALUES", Some("errors")),
-    ("ERRORS", Some("errors")),
-    ("SEE ALSO", Some("see_also")),
-];
-
 /// A section of FreeBSD's page, owned: its title, aside, status, pulled, the step's, its
 /// button, its text.
 type OwnedRow = (
@@ -366,7 +356,7 @@ impl FunctionView {
             })
             .unwrap_or_else(|| steps.name.clone());
         let mut owned: Vec<Owned> = Vec::new();
-        for (title, by) in SHOWN {
+        for (title, by) in atlas_api::words::manual_sections() {
             let mut o = Owned {
                 title: title.to_string(),
                 ..Owned::default()
@@ -556,7 +546,7 @@ impl FunctionView {
             .as_ref()
             .filter(|r| r.at.function == f && r.manual)
         {
-            if let Some(i) = SHOWN
+            if let Some(i) = atlas_api::words::manual_sections()
                 .iter()
                 .position(|(_, by)| *by == Some(r.at.kind.as_str()))
             {

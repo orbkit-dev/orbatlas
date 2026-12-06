@@ -651,7 +651,7 @@ impl FunctionView {
                 r.header.clone(),
             )
         };
-        let focus = (manual && self.shows == Shows::ByStep).then_some(sections);
+        let focus = (manual && self.shows == Shows::ByStep).then_some(sections.as_slice());
         // A manual page block by block, as mandoc lays it out; the header line by line.
         let page = if manual {
             model::page_rows(&lines, before, will.map(Vec::as_slice), focus)

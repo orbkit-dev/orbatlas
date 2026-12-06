@@ -217,7 +217,12 @@ pub(super) fn first_pass(edit: &Edit) -> bool {
             item,
             reason: Some(reason),
             ..
-        } if item == "step:doc" || item == "step:errors" || item.starts_with("function:") => {
+        } if item
+            .strip_prefix("step:")
+            .map(|key| key.split(':').next().unwrap_or(key))
+            .is_some_and(atlas_api::words::documentation)
+            || item.starts_with("function:") =>
+        {
             reason == "documentation pass"
         }
         Edit::Doc { .. }

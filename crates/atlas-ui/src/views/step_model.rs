@@ -322,13 +322,13 @@ pub fn result_lines(
 
 /// The sections of the manual page a documentation step writes (its headings), which the result
 /// shows unfolded.
-pub fn sections_of(kind: &str) -> &'static [&'static str] {
-    match kind {
-        "doc" => &["NAME", "DESCRIPTION"],
-        "errors" => &["RETURN VALUES", "ERRORS"],
-        "see_also" => &["SEE ALSO"],
-        _ => &[],
-    }
+pub fn sections_of(kind: &str) -> Vec<&'static str> {
+    atlas_api::words::manual_sections()
+        .iter()
+        // NAME's summary is shown with the description, though it has no form of its own.
+        .filter(|(title, by)| *by == Some(kind) || (*title == "NAME" && kind == "doc"))
+        .map(|(title, _)| *title)
+        .collect()
 }
 
 /// An after-preview's lines as the card shows them: what is taken away and put in, the lines
@@ -531,12 +531,30 @@ pub fn preview_page(lines: &[DiffLine], limit: usize) -> (Vec<PageRow>, Option<S
 /// Whether a step's material is the manual page (docs/ui/redesign.md 11.4): the documentation
 /// steps show it as their result, the prototype steps the header.
 pub fn documentation(kind: &str) -> bool {
-    matches!(kind, "doc" | "errors" | "see_also")
+    atlas_api::words::documentation(kind)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_sections_select_documentation_with_prototype_controls() {
+        for (title, kind) in atlas_api::words::manual_sections() {
+            if let Some(kind) = kind {
+                assert!(documentation(kind), "{title}: {kind}");
+                assert!(sections_of(kind).contains(title), "{title}: {kind}");
+            }
+        }
+        assert_eq!(sections_of("doc"), ["NAME", "DESCRIPTION"]);
+        assert_eq!(sections_of("errors"), ["RETURN VALUES", "ERRORS"]);
+        assert_eq!(sections_of("see_also"), ["SEE ALSO"]);
+        // Control: prototype and unknown steps neither select the manual nor unfold prose.
+        for kind in ["name", "returns", "arity", "param", "ready", "invented"] {
+            assert!(!documentation(kind), "{kind}");
+            assert!(sections_of(kind).is_empty(), "{kind}");
+        }
+    }
 
     fn step(kind: &str, position: Option<usize>, state: StepState) -> Step {
         Step {
@@ -696,13 +714,13 @@ mod tests {
         ]
         .map(String::from)
         .into();
-        let shown = result_lines(&page, None, None, Some(sections_of("doc")));
+        let shown = result_lines(&page, None, None, Some(&sections_of("doc")));
         assert_eq!(shown.len(), 5, "{shown:?}");
         assert_eq!(shown[4].0, Mark::Folded);
         assert!(shown[4].1.starts_with("4 line(s) folded"));
         let mut before = page.clone();
         before[7] = "Another page.".into();
-        let marked = result_lines(&page, Some(&before), None, Some(sections_of("doc")));
+        let marked = result_lines(&page, Some(&before), None, Some(&sections_of("doc")));
         assert!(marked.contains(&(Mark::Changed, "No page is referenced.".to_string())));
         assert_eq!(result_lines(&page, None, None, None).len(), page.len());
     }
@@ -847,7 +865,7 @@ mod tests {
     #[test]
     fn a_manual_page_folds_by_block_what_the_step_does_not_write() {
         let page = md(PAGE);
-        let rows = page_rows(&page, None, None, Some(sections_of("doc")));
+        let rows = page_rows(&page, None, None, Some(&sections_of("doc")));
         let folds: Vec<String> = rows
             .iter()
             .filter(|(m, _)| *m == Mark::Folded)
@@ -863,7 +881,7 @@ mod tests {
         let mut before = page.clone();
         let at = page.iter().position(|l| l.starts_with("[unlink")).unwrap();
         before[at] = "No page is referenced.".into();
-        let marked = page_rows(&page, Some(&before), None, Some(sections_of("doc")));
+        let marked = page_rows(&page, Some(&before), None, Some(&sections_of("doc")));
         // The link kept in the block: the reader follows it.
         let linked = Prose::Para(vec![crate::blocks::prose::line_of(
             "[unlink(2)](man:unlink.2)",

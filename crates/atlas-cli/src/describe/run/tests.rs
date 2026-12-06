@@ -235,7 +235,7 @@ impl Fixture {
                     "parameters":(0..arity).map(|position| json!({"position":position,"name":choice(json!(format!("arg_{position}"))),"ty":choice(json!("int"))})).collect::<Vec<_>>(),
                     "locals":[],"internal_functions":[],"globals":[],
                     "open_items":keys.into_iter().map(|item| {
-                        let doc = item.starts_with("function:") || item == "step:doc" || item == "step:errors";
+                        let doc = item.starts_with("function:") || item.strip_prefix("step:").is_some_and(atlas_api::words::documentation);
                         json!({"item":item,"reason":choice(json!(if doc { "documentation pass" } else { "Synthetic evidence does not establish this meaning." }))})
                     }).collect::<Vec<_>>()
                 });
@@ -862,7 +862,11 @@ fn helper_context_isolation(public: bool) {
             .into_iter()
             .map(|item| {
                 let mut reason = reason.clone();
-                if item.starts_with("function:") || item == "step:doc" || item == "step:errors" {
+                if item.starts_with("function:")
+                    || item
+                        .strip_prefix("step:")
+                        .is_some_and(atlas_api::words::documentation)
+                {
                     reason["value"] = json!("documentation pass");
                 }
                 json!({"item":item,"reason":reason})

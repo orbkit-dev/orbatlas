@@ -22,7 +22,22 @@ pub(super) fn public_target(fixture: &Fixture) -> (Scope, ReviewFunctionId, Valu
 }
 
 #[test]
-fn first_pass_commits_with_doc_open_and_missing_or_wrong_doc_reason_is_refused() {
+fn first_pass_doc_reason_is_exact_with_missing_and_restored_controls() {
+    documentation_reason("doc");
+}
+
+#[test]
+fn first_pass_errors_reason_is_exact_with_missing_and_restored_controls() {
+    documentation_reason("errors");
+}
+
+#[test]
+fn first_pass_see_also_reason_is_exact_with_missing_and_restored_controls() {
+    documentation_reason("see_also");
+}
+
+fn documentation_reason(kind: &str) {
+    let key = format!("step:{kind}");
     for reason in [
         None,
         Some("Needs documentation"),
@@ -33,15 +48,13 @@ fn first_pass_commits_with_doc_open_and_missing_or_wrong_doc_reason_is_refused()
         let reasons = answer["open_items"].as_array_mut().unwrap();
         assert!(reasons
             .iter()
-            .any(|r| r["item"] == "step:doc" && r["reason"]["value"] == "documentation pass"));
+            .any(|r| r["item"] == key && r["reason"]["value"] == "documentation pass"));
         if let Some(reason) = reason {
-            reasons
-                .iter_mut()
-                .find(|r| r["item"] == "step:doc")
-                .unwrap()["reason"]["value"] = json!(reason);
+            reasons.iter_mut().find(|r| r["item"] == key).unwrap()["reason"]["value"] =
+                json!(reason);
         } else {
-            // Control: keep every choice and every other reason; remove only doc's.
-            reasons.retain(|r| r["item"] != "step:doc");
+            // Control: keep every choice and every other reason; remove only this step's.
+            reasons.retain(|r| r["item"] != key);
         }
         let with_reason = reason == Some("documentation pass");
         let (report, _, paths) = execute(&fixture, &scope, &[(id.clone(), answer)], None, false);
@@ -54,7 +67,7 @@ fn first_pass_commits_with_doc_open_and_missing_or_wrong_doc_reason_is_refused()
         let saved = fixture.app_at(&paths[0], &id, 100).unwrap();
         if with_reason {
             let steps = saved.steps(saved.revision(), &id.function).unwrap();
-            let doc = steps.steps.iter().find(|s| s.kind == "doc").unwrap();
+            let doc = steps.steps.iter().find(|s| s.kind == kind).unwrap();
             assert_ne!(doc.state, atlas_api::StepState::Done);
             assert!(doc.notes.iter().any(|n| n.contains("documentation pass")));
             let declaration = saved.declaration(saved.revision(), &id.function).unwrap();
@@ -68,10 +81,13 @@ fn first_pass_commits_with_doc_open_and_missing_or_wrong_doc_reason_is_refused()
                 let Failure::Submission(SubmitRefusal::Items { items }) = &refusal.refusal else {
                     panic!("expected a gate refusal: {refusal:?}");
                 };
-                assert_eq!(items.len(), 1, "only the doc reason was removed: {items:?}");
+                assert_eq!(items.len(), 1, "only this reason was removed: {items:?}");
                 assert!(matches!(&items[0].item,
-                    atlas_api::SubmitItem::Step { kind, .. } if kind == "doc"));
-                assert_eq!(items[0].label, "description");
+                    atlas_api::SubmitItem::Step { kind: refused, .. } if refused == kind));
+                assert_eq!(
+                    items[0].label,
+                    atlas_api::words::step_label(kind, None, kind)
+                );
             }
             assert!(git_at(&paths[0], &["diff", "fixture-base"]).is_empty());
         } else {

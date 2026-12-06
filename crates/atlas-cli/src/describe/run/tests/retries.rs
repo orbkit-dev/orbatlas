@@ -95,7 +95,11 @@ pub(super) fn corrected(
                 _ => panic!("{issue:?}"),
             };
             let mut reason = reason.clone();
-            if key.starts_with("function:") || key == "step:doc" || key == "step:errors" {
+            if key.starts_with("function:")
+                || key
+                    .strip_prefix("step:")
+                    .is_some_and(atlas_api::words::documentation)
+            {
                 reason["value"] = json!("documentation pass");
             }
             json!({"item":key,"reason":reason})

@@ -7,6 +7,25 @@ mod plain;
 pub use model_run::{model_run, review_model_run};
 pub use plain::{layout_key, layout_keys, layout_row, plain, precise};
 
+/// The function manual's sections, in page order, and the documentation step that fills each.
+/// Sections made from the name or prototype have no documentation step of their own.
+/// This is also the definition of which function steps are documentation.
+pub fn manual_sections() -> &'static [(&'static str, Option<&'static str>)] {
+    &[
+        ("NAME", None),
+        ("SYNOPSIS", None),
+        ("DESCRIPTION", Some("doc")),
+        ("RETURN VALUES", Some("errors")),
+        ("ERRORS", Some("errors")),
+        ("SEE ALSO", Some("see_also")),
+    ]
+}
+
+/// Whether a function step fills documentation in the manual.
+pub fn documentation(kind: &str) -> bool {
+    manual_sections().iter().any(|(_, by)| *by == Some(kind))
+}
+
 /// A list group, by its id: `ready`, `exhausted`, `in_progress`, `untouched`, `contradicts`,
 /// `linked`, `system`, and the internal view's `named` and `unnamed`.
 pub fn group(id: &str) -> String {

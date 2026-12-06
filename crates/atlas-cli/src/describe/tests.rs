@@ -898,12 +898,15 @@ fn first_pass_conversion_requires_exact_documentation_reasons_with_other_reading
         library: "libInvented".into(),
         function: "AAAAAAAAAAA".into(),
     };
-    for item in [
-        "step:doc",
-        "step:errors",
-        "function:0x100",
-        "local:invented",
-    ] {
+    // Enumerate the manual's definition, so a newly added documentation step is exercised
+    // without adding a case here or in describe's policy.
+    let items: BTreeSet<_> = atlas_api::words::manual_sections()
+        .iter()
+        .filter_map(|(_, kind)| *kind)
+        .flat_map(|kind| [format!("step:{kind}"), format!("step:{kind}:0")])
+        .chain(["function:0x100".into(), "local:invented".into()])
+        .collect();
+    for item in items {
         for reason in [
             "documentation pass",
             "Needs documentation",
@@ -922,6 +925,27 @@ fn first_pass_conversion_requires_exact_documentation_reasons_with_other_reading
             );
             let allowed = reason == "documentation pass" || item == "local:invented";
             assert_eq!(result.is_ok(), allowed, "{item}: {reason:?}: {result:?}");
+            // Native tools supply Edit JSON directly. Exercise their policy recursively,
+            // including every kind newly introduced by the manual's definition.
+            let edit = atlas_api::Edit::ReadingOpen {
+                function: function.clone(),
+                item: item.clone(),
+                reason: Some(reason.into()),
+                source: atlas_api::Source::ModelReading {
+                    model: "invented/model".into(),
+                    image: "invented.sprx".into(),
+                    at: "0x100".into(),
+                    insn: "mov eax, edi".into(),
+                },
+            };
+            assert_eq!(batch::first_pass(&edit), allowed, "{item}: {reason:?}");
+            assert_eq!(
+                batch::first_pass(&atlas_api::Edit::Batch {
+                    edits: vec![atlas_api::Edit::Batch { edits: vec![edit] }],
+                }),
+                allowed,
+                "nested {item}: {reason:?}"
+            );
             if !allowed {
                 assert_eq!(result.unwrap_err(), batch::FIRST_PASS_REFUSAL);
             }
