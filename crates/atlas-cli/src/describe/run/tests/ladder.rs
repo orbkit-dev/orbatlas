@@ -18,10 +18,7 @@ fn committed_provenance_omits_response_usage_and_refused_source_text() {
         id: ReviewFunctionId {
             platform: "ps4".into(),
             firmware: "1.00".into(),
-            function: FunctionId {
-                library: "libSynthetic".into(),
-                function: "fn_100".into(),
-            },
+            function: FunctionId::base("libSynthetic", "fn_100"),
         },
         rungs: vec![Rung {
             model: FIRST.into(),

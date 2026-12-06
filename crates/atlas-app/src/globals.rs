@@ -209,10 +209,7 @@ impl Session {
             .map(str::to_string);
         Some(atlas_api::Returned {
             layout,
-            function: atlas_api::FunctionId {
-                library,
-                function: h.nid,
-            },
+            function: atlas_api::FunctionId::base(library, h.nid),
             address: h.address,
             structure,
             moved,
@@ -463,10 +460,10 @@ impl Session {
                 None => {
                     starts.push(a.function);
                     functions.push(atlas_api::Toucher {
-                        function: atlas_api::FunctionId {
-                            library: library.to_string(),
-                            function: self.function_start_id(measured, a.function),
-                        },
+                        function: atlas_api::FunctionId::base(
+                            library.to_string(),
+                            self.function_start_id(measured, a.function),
+                        ),
                         name: a.name.clone(),
                         touches: vec![touch],
                     });
@@ -480,10 +477,10 @@ impl Session {
             .flatten()
             .filter_map(|u| {
                 let f = u.as_str()?.split_whitespace().next()?;
-                Some(atlas_api::FunctionId {
-                    library: library.to_string(),
-                    function: self.function_start_id(measured, parse_address(f)?),
-                })
+                Some(atlas_api::FunctionId::base(
+                    library.to_string(),
+                    self.function_start_id(measured, parse_address(f)?),
+                ))
             })
             .collect();
         Ok(atlas_api::Touches {

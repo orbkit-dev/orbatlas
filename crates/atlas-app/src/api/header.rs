@@ -136,10 +136,7 @@ pub fn declarations(
             evidence: function_evidence(wb, &nid, &name).into(),
             kind: DeclarationKind::Function,
             name,
-            function: Some(FunctionId {
-                library: library.to_string(),
-                function: nid,
-            }),
+            function: Some(FunctionId::base(library.to_string(), nid)),
             layout: None,
             first,
             end,

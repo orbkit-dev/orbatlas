@@ -575,10 +575,7 @@ mod tests {
     }
 
     fn f() -> FunctionId {
-        FunctionId {
-            library: "libSceTiny".into(),
-            function: "y8KQ-PJxzxI".into(),
-        }
+        FunctionId::base("libSceTiny", "y8KQ-PJxzxI")
     }
 
     /// sceTinyTakesBuffer's steps as board StepVariants has them: name and returns done, argument

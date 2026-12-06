@@ -989,10 +989,7 @@ mod tests {
         let mut function = atlas_api::ReviewFunctionId {
             platform: "ps4".into(),
             firmware: "11.00".into(),
-            function: atlas_api::FunctionId {
-                library: "libSynthetic".into(),
-                function: "syntheticNid".into(),
-            },
+            function: atlas_api::FunctionId::base("libSynthetic", "syntheticNid"),
         };
         assert_eq!(review_function_image(&function), "PS4 11.00");
         function.platform = "ps5".into();
@@ -1210,10 +1207,7 @@ mod tests {
 
     #[test]
     fn a_nid_unnamed_is_an_entry_with_no_name_yet() {
-        let f = FunctionId {
-            library: "libSceTiny".into(),
-            function: "MJ0kZzetO8g".into(),
-        };
+        let f = FunctionId::base("libSceTiny", "MJ0kZzetO8g");
         assert_eq!(entry("MJ0kZzetO8g", &f, false), "MJ0kZzetO8g · no name yet");
         // Control: a name of ps4libdoc's, or one of names/, is the entry itself.
         assert_eq!(entry("sceTinyTakesPath", &f, false), "sceTinyTakesPath");

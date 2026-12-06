@@ -9,6 +9,8 @@
 //! ⚠ The project is the working directory while it is open (its paths are relative to it): every
 //! test of this binary opens the same one, except saving tests, which use private copies.
 
+#[path = "atlas/function_id.rs"]
+mod function_id;
 mod support;
 
 use std::path::{Path, PathBuf};
@@ -249,10 +251,7 @@ fn sequence_unsaved_answers_match_atlas_app_across_partial_save() {
         .find(|(edit, _)| matches!(edit, Edit::Local(_)))
         .expect("make a structure, then retype a local");
     let name = Edit::FunctionName {
-        function: atlas_api::FunctionId {
-            library: tiny::TINY.into(),
-            function: atlas_shared::nid(tiny::TINY_FUNCTION),
-        },
+        function: atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_FUNCTION)),
         name: tiny::TINY_FUNCTION.into(),
     };
     let apply = |atlas: &mut dyn Atlas, edit: &Edit| {
@@ -364,10 +363,7 @@ trait Local {
 
 impl Local for atlas_app::api::App {
     fn recorded_local(&self, at: Revision) -> Option<atlas_api::CustomizeForm> {
-        let f = atlas_api::FunctionId {
-            library: tiny::TINY.into(),
-            function: atlas_shared::nid(tiny::TINY_FUNCTION),
-        };
+        let f = atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_FUNCTION));
         let c = self.function_c(at, &f).ok()?;
         let storage = c
             .lines
@@ -390,10 +386,7 @@ impl Local for atlas_app::api::App {
 
 fn text_of(app: &atlas_app::api::App, name: &str) -> bool {
     let at = app.revision();
-    let f = atlas_api::FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_FUNCTION),
-    };
+    let f = atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_FUNCTION));
     let c = app.function_c(at, &f).expect("the C");
     c.lines
         .iter()
@@ -417,10 +410,7 @@ fn an_edit_is_by_identity_against_a_revision_and_undone_and_redone() {
     assert!(text_of(&app, "atlas_named"), "the C names the local");
     // A query of the revision before is stale, and so is a command made against it; neither
     // changes anything.
-    let f = atlas_api::FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_FUNCTION),
-    };
+    let f = atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_FUNCTION));
     assert_eq!(
         app.function_c(r1, &f).err(),
         Some(Refusal::Stale { now: r2 })
@@ -483,10 +473,7 @@ fn a_refusal_names_its_field_and_takes_the_edit_back_whole() {
     assert!(app.history(r1).expect("history").undo.is_empty());
     // A command of two edits whose second is refused leaves nothing of the first.
     let returns = Edit::Returns {
-        function: atlas_api::FunctionId {
-            library: tiny::TINY.into(),
-            function: atlas_shared::nid(tiny::TINY_PAGE),
-        },
+        function: atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_PAGE)),
         ty: "int".into(),
         source: atlas_api::Source::Reading {
             corpus: None,
@@ -506,10 +493,7 @@ fn a_refusal_names_its_field_and_takes_the_edit_back_whole() {
     let unsaved = app
         .declaration(
             r1,
-            &atlas_api::FunctionId {
-                library: tiny::TINY.into(),
-                function: atlas_shared::nid(tiny::TINY_PAGE),
-            },
+            &atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_PAGE)),
         )
         .expect("the declaration");
     assert!(
@@ -675,10 +659,7 @@ fn a_local_decomp_keeps_in_a_temporary_is_said_to_be_one_and_is_not_named() {
     use atlas_api::{Action, TokenAt};
     let app = open();
     let at = app.revision();
-    let f = atlas_api::FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_LAYOUT_FUNCTION),
-    };
+    let f = atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_LAYOUT_FUNCTION));
     let c = app.function_c(at, &f).expect("the C");
     let tokens = |name: &str| -> Vec<(usize, usize, Option<Subject>)> {
         c.lines
@@ -744,10 +725,7 @@ fn model_reading_uses_the_edit_gate_and_survives_save_and_reopen() {
     use atlas_api::{By, FormFor, FunctionId, Origin, Source};
     let project = PrivateProject::new("model-reading");
     let mut app = project.open();
-    let function = FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_PAGE),
-    };
+    let function = FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_PAGE));
     let model_reading = |function: &FunctionId| {
         let listing = app.listing(app.revision(), function).unwrap();
         let line = listing

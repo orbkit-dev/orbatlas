@@ -49,10 +49,7 @@ fn project() -> PathBuf {
 }
 
 fn f(name: &str) -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(name),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(name))
 }
 
 fn apply(app: &mut App, edit: Edit) -> Result<String, Refusal> {

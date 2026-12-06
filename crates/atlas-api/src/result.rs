@@ -200,10 +200,7 @@ mod tests {
     /// annotations/ names none.
     #[test]
     fn an_entry_s_edit_names_its_function() {
-        let f = FunctionId {
-            library: "libSceTiny".into(),
-            function: "MJ0kZzetO8g".into(),
-        };
+        let f = FunctionId::base("libSceTiny", "MJ0kZzetO8g");
         let ready = Edit::Ready {
             function: f.clone(),
             ready: true,

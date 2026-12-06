@@ -46,10 +46,7 @@ fn project() -> PathBuf {
 }
 
 fn nid(name: &str) -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(name),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(name))
 }
 
 #[test]
@@ -87,10 +84,7 @@ fn a_function_s_page_is_found_in_another_library_as_the_generator_writes_it() {
     let passes = nid(tiny::TINY_FUNCTION);
     assert_eq!(app.pages_of(at, &passes).expect("its pages").manual, None);
     // Control: a function nothing names has none.
-    let unnamed = FunctionId {
-        library: tiny::TINY.into(),
-        function: "daSK3+x2RDQ".into(),
-    };
+    let unnamed = FunctionId::base(tiny::TINY, "daSK3+x2RDQ");
     assert_eq!(app.pages_of(at, &unnamed).expect("its pages").manual, None);
     std::fs::remove_dir_all(&dir).ok();
 }

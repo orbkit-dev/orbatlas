@@ -148,10 +148,9 @@ impl Workbench {
         self.save_faults()
             .into_iter()
             .map(|f| atlas_api::SaveFault {
-                function: f.nid.map(|n| atlas_api::FunctionId {
-                    library: f.library.clone(),
-                    function: n,
-                }),
+                function: f
+                    .nid
+                    .map(|n| atlas_api::FunctionId::base(f.library.clone(), n)),
                 name: f.name,
                 step: f.step.and_then(|k| {
                     serde_json::to_value(k)

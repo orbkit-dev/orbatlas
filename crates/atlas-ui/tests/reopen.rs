@@ -37,10 +37,7 @@ impl eframe::Storage for Mem {
 }
 
 fn tiny(f: &str) -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: f.into(),
-    }
+    FunctionId::base("libSceTiny", f)
 }
 
 /// sceTinyTakesMode, not the function a window opens at.
@@ -271,10 +268,7 @@ fn a_function_gone_opens_its_library_a_library_gone_the_default() {
     let caller = first_of("libSceTinyCaller");
     assert_ne!(caller, default_function(), "the library is the default's");
     let gone = Left {
-        function: FunctionId {
-            library: "libSceTinyCaller".into(),
-            function: "nOsUcHfUnc0".into(),
-        },
+        function: FunctionId::base("libSceTinyCaller", "nOsUcHfUnc0"),
         view: View::Listing,
         step: Some(1),
         ..left_at(mode())

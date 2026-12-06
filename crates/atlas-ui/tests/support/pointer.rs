@@ -9,10 +9,7 @@ use atlas_fake::{typed, Fake, Recording};
 
 /// The export whose C writes the datum (by its NID).
 pub fn state_set() -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: "daSK3+x2RDQ".into(),
-    }
+    FunctionId::base("libSceTiny", "daSK3+x2RDQ")
 }
 
 /// The datum's token in its C.

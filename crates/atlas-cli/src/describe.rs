@@ -571,10 +571,7 @@ pub fn run(p: &crate::args::Parsed, io: &mut Io<'_>) -> i32 {
         if !p.has("--dry-run") {
             return run::project(p, model, &transport, io);
         }
-        let function = FunctionId {
-            library: p.positional[0].clone(),
-            function: p.positional[1].clone(),
-        };
+        let function = FunctionId::base(p.positional[0].clone(), p.positional[1].clone());
         let answer = project_dry_run(
             std::path::Path::new(root),
             &atlas_app::commands::Locator::from_process(),

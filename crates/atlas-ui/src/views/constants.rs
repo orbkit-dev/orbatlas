@@ -2358,10 +2358,7 @@ mod tests {
     use atlas_api::{MakeProposal, PassedValue};
 
     fn argument(set: Option<&str>, via: Option<&str>, gaps: &[&str]) -> ArgumentDetails {
-        let f = FunctionId {
-            library: "libSceTiny".into(),
-            function: "lLMT9vJAck0".into(),
-        };
+        let f = FunctionId::base("libSceTiny", "lLMT9vJAck0");
         let passed = |v: i64, n: Option<&str>| PassedValue {
             value: v,
             words: v.to_string(),

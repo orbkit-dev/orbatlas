@@ -22,10 +22,7 @@ fn tiny() -> Recording {
 }
 
 fn f(nid: &str) -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: nid.into(),
-    }
+    FunctionId::base("libSceTiny", nid)
 }
 
 /// sceTinyTakesPath: its arg 0 has a suggestion, from FreeBSD's page, and no flow.

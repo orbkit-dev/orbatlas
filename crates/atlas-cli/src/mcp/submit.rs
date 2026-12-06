@@ -32,10 +32,7 @@ impl Server<'_> {
                 return Err(invalid(format!("Unknown argument: {key}")));
             }
         }
-        let function = FunctionId {
-            library: string(args, "library")?.into(),
-            function: string(args, "function")?.into(),
-        };
+        let function = FunctionId::base(string(args, "library")?, string(args, "function")?);
         let model = string(args, "model")?.into();
         let batch: Edit = serde_json::from_value(args["batch"].clone())
             .map_err(|e| invalid(format!("batch needs Atlas Edit JSON: {e}")))?;

@@ -108,10 +108,7 @@ fn a_page_carried_in_the_session_is_transposed_at_once_and_written_on_save() {
         .find(|t| t.name == "11")
         .cloned()
         .expect("FreeBSD 11 is pinned");
-    let function = FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_testkit::nid(tiny::TINY_PAGE),
-    };
+    let function = FunctionId::base(tiny::TINY, atlas_testkit::nid(tiny::TINY_PAGE));
     let page = PageId {
         name: "stat".into(),
         section: "2".into(),

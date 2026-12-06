@@ -37,10 +37,7 @@ fn tiny_fn(name: &str) -> FunctionId {
 const DEVICE_SIZE: &str = "xRam0000000000010068";
 
 fn unexported(address: u64) -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: format!("fn_{address:x}"),
-    }
+    FunctionId::base("libSceTiny", format!("fn_{address:x}"))
 }
 
 fn open_with(fake: Fake, f: &FunctionId) -> H {

@@ -20,10 +20,7 @@ pub const FUNCTIONS: &[(&str, &str)] = &[
 ];
 
 fn f(library: &str, nid: &str) -> FunctionId {
-    FunctionId {
-        library: library.into(),
-        function: nid.into(),
-    }
+    FunctionId::base(library, nid)
 }
 
 /// The judgements on the functions recorded whole, as the spike's tests start from them whatever

@@ -87,10 +87,7 @@ fn run(app: &mut atlas_app::api::App, edit: Edit) -> Result<String, Refusal> {
 fn a_global_s_names_are_proposed_from_what_the_code_does_with_it() {
     let dir = project();
     let mut app = tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
-    let size = FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_DEVICE),
-    };
+    let size = FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_DEVICE));
     let sc = c(&app, &size);
     let init = sc
         .lines

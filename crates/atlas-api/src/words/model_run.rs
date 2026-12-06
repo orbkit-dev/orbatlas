@@ -88,10 +88,7 @@ mod tests {
             id: crate::ReviewFunctionId {
                 platform: "ps4".into(),
                 firmware: "11.00".into(),
-                function: crate::FunctionId {
-                    library: "libSynthetic".into(),
-                    function: "fn_100".into(),
-                },
+                function: crate::FunctionId::base("libSynthetic", "fn_100"),
             },
             name: "synthetic".into(),
             head: "synthetic-head".into(),

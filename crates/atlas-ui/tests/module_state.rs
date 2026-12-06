@@ -84,10 +84,7 @@ fn contains(h: &Harness<'_, AtlasUi>, words: &str) -> bool {
 }
 
 fn f(nid: &str) -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: nid.into(),
-    }
+    FunctionId::base("libSceTiny", nid)
 }
 
 /// The function the image's structures are asked by, as the recording holds them.

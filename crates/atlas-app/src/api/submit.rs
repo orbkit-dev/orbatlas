@@ -9,6 +9,8 @@ use atlas_api::{StepState, SubmitFunction, SubmitIssue, SubmitItem, SubmitRefusa
 impl App {
     pub(crate) fn submit(&mut self, submission: SubmitFunction) -> SubmitResult {
         self.at(submission.against)?;
+        submission.function.require_base_image()?;
+        submission.batch.require_base_image()?;
         let SubmitFunction {
             against,
             function,

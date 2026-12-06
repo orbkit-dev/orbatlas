@@ -49,10 +49,7 @@ fn main() {
     .unwrap_or_else(|e| panic!("{e}"))
     .app;
     eprintln!("project opened: {:.0} ms", ms(t));
-    let f = FunctionId {
-        library: library.clone(),
-        function: nid.clone(),
-    };
+    let f = FunctionId::base(library.clone(), nid.clone());
     let rev = app.revision();
     // `--tab-first`: the tab clicked before anything of the function was asked, so its query
     // builds the index; else the function opened first, as the window opens it.

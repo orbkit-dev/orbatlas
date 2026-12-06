@@ -207,10 +207,7 @@ fn returns_use_their_own_platform_and_firmware_and_unknown_libraries_refuse_with
     let id = ReviewFunctionId {
         platform: "ps5".into(),
         firmware: "7.00".into(),
-        function: FunctionId {
-            library: crate::tiny::TINY.into(),
-            function: atlas_shared::nid("sceTinyTakesBuffer"),
-        },
+        function: FunctionId::base(crate::tiny::TINY, atlas_shared::nid("sceTinyTakesBuffer")),
     };
     let returned = vec![(
         "synthetic-pull".into(),

@@ -83,10 +83,7 @@ fn the_list_searches_readable_names_and_preserves_the_symbol() {
 
 #[test]
 fn cards_carry_readable_text_separately_from_the_symbol() {
-    let f = FunctionId {
-        library: "libOrbTest".into(),
-        function: nid(SYMBOL),
-    };
+    let f = FunctionId::base("libOrbTest", nid(SYMBOL));
     for (symbol, extra) in [
         (SYMBOL, Some(READABLE)),
         ("orb_test_plain", None),
@@ -124,10 +121,7 @@ fn c_and_assembly_keep_mangled_symbols() {
     use atlas_app::code::{CLine, CToken, Call, Pseudo, Said};
     use atlas_decomp::decomp::TokenKind;
     use atlas_decomp::listing::{Jump, Line, Span, SpanKind};
-    let f = FunctionId {
-        library: "libOrbTest".into(),
-        function: nid(SYMBOL),
-    };
+    let f = FunctionId::base("libOrbTest", nid(SYMBOL));
     for symbol in [SYMBOL, "orb_test_plain", "_Zbroken"] {
         let token = CToken {
             kind: TokenKind::Function,

@@ -20,10 +20,7 @@ const NAME: &str = "atlas_label";
 const MESSAGE: &str = "fn_1234 named atlas_label";
 
 fn shown() -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: "daSK3+x2RDQ".into(),
-    }
+    FunctionId::base("libSceTiny", "daSK3+x2RDQ")
 }
 
 fn tok(text: &str, kind: TokenKind, subject: Option<Subject>) -> Token {
@@ -79,19 +76,13 @@ fn recording() -> Recording {
             Call {
                 name: "fn_1234".into(),
                 said: None,
-                target: Some(FunctionId {
-                    library: "libSceTiny".into(),
-                    function: "fn_1234".into(),
-                }),
+                target: Some(FunctionId::base("libSceTiny", "fn_1234")),
                 passed: false,
             },
             Call {
                 name: "sceTinyExported".into(),
                 said: None,
-                target: Some(FunctionId {
-                    library: "libSceTiny".into(),
-                    function: "pl1SObUN+Jg".into(),
-                }),
+                target: Some(FunctionId::base("libSceTiny", "pl1SObUN+Jg")),
                 passed: false,
             },
         ],

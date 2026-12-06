@@ -1099,10 +1099,7 @@ mod tests {
 
     #[test]
     fn a_field_s_edit_is_the_one_it_is() {
-        let f = FunctionId {
-            library: "libkernel".into(),
-            function: "52NcYU9+lEo".into(),
-        };
+        let f = FunctionId::base("libkernel", "52NcYU9+lEo");
         let source = Source::ConsoleRun { run: "r".into() };
         let e = FieldOf::Error
             .edit(

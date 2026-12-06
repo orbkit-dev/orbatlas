@@ -35,10 +35,7 @@ fn project() -> PathBuf {
 }
 
 fn f(name: &str) -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(name),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(name))
 }
 fn source(app: &App, function: &FunctionId) -> Source {
     let listing = app.listing(app.revision(), function).unwrap();
@@ -63,10 +60,7 @@ fn submit(app: &mut App, function: &FunctionId, edits: Vec<Edit>) -> SubmitResul
     })
 }
 fn internal() -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: "fn_600".into(),
-    }
+    FunctionId::base(tiny::TINY, "fn_600")
 }
 fn run(app: &mut App, edit: Edit) {
     app.command(Command {
@@ -154,6 +148,39 @@ fn reasons(app: &App, function: &FunctionId, include_steps: bool) -> Vec<Edit> {
             source: source.clone(),
         })
         .collect()
+}
+
+#[test]
+fn explicit_images_refuse_submission_and_nested_edits_with_base_controls() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    for function in [internal(), f(tiny::TINY_PAGE)] {
+        let edits = reasons(&app, &function, !function.function.starts_with("fn_"));
+        assert!(!edits.is_empty());
+        let alternate = FunctionId::in_image(
+            function.library.clone(),
+            function.function.clone(),
+            "alternate-synthetic.sprx",
+        );
+        let revision = app.revision();
+        let refused = submit(&mut app, &alternate, edits.clone());
+        assert!(matches!(refused, Err(SubmitRefusal::Request { why })
+            if why.to_string().contains("alternate image not yet supported")));
+        let mut nested = edits.clone();
+        let Edit::ReadingOpen {
+            function: changed, ..
+        } = &mut nested[0]
+        else {
+            panic!("a sourced open reason")
+        };
+        *changed = alternate;
+        let refused = submit(&mut app, &function, vec![Edit::Batch { edits: nested }]);
+        assert!(matches!(refused, Err(SubmitRefusal::Request { why })
+            if why.to_string().contains("alternate image not yet supported")));
+        assert_eq!(app.revision(), revision);
+        // Control: removing the image from the same function and edits passes the gate.
+        submit(&mut app, &function, edits).unwrap();
+    }
 }
 
 #[test]

@@ -20,10 +20,7 @@ type H = Harness<'static, AtlasUi>;
 
 /// sceTinyTakesPath: the person's move.
 fn takes_path() -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: "MJ0kZzetO8g".into(),
-    }
+    FunctionId::base("libSceTiny", "MJ0kZzetO8g")
 }
 
 /// The queue open over `r`, sceTinyTakesPath worked on.

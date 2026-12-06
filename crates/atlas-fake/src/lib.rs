@@ -1008,10 +1008,7 @@ impl Fake {
                 description: Some(_),
                 ..
             } => {
-                let target = FunctionId {
-                    library: function.library.clone(),
-                    function: format!("fn_{address:x}"),
-                };
+                let target = FunctionId::base(function.library.clone(), format!("fn_{address:x}"));
                 if let Some((_, description)) = self
                     .recording
                     .code_views
@@ -1523,6 +1520,7 @@ impl Atlas for Fake {
 
     fn function_c(&self, at: Revision, function: &FunctionId) -> Result<FunctionC, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.recording
             .c
             .iter()
@@ -1533,6 +1531,7 @@ impl Atlas for Fake {
 
     fn call_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {
         self.at(at)?;
+        call.function.require_base_image()?;
         self.recording
             .cards
             .iter()
@@ -1548,6 +1547,7 @@ impl Atlas for Fake {
 
     fn token_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal> {
         self.at(at)?;
+        token.function.require_base_image()?;
         self.recording
             .menus
             .iter()
@@ -1563,6 +1563,7 @@ impl Atlas for Fake {
 
     fn customize_form(&self, at: Revision, local: &LocalId) -> Result<CustomizeForm, Refusal> {
         self.at(at)?;
+        local.function.require_base_image()?;
         self.recording
             .forms
             .iter()
@@ -1614,6 +1615,7 @@ impl Atlas for Fake {
 
     fn reading(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Reading, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.recording
             .readings
             .iter()
@@ -1624,6 +1626,7 @@ impl Atlas for Fake {
 
     fn steps(&self, at: Revision, function: &FunctionId) -> Result<Steps, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.recording
             .steps
             .iter()
@@ -1751,31 +1754,37 @@ impl Atlas for Fake {
 
     fn declaration(&self, at: Revision, function: &FunctionId) -> Result<Declaration, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.recording.function_views.declaration(function)
     }
 
     fn step_evidence(&self, at: Revision, step: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal> {
         self.at(at)?;
+        step.function.require_base_image()?;
         self.recording.function_views.evidence(step)
     }
 
     fn fill_in(&self, at: Revision, step: &StepAt) -> Result<FillIn, Refusal> {
         self.at(at)?;
+        step.function.require_base_image()?;
         self.recording.function_views.fill_in(step)
     }
 
     fn carry(&self, at: Revision, function: &FunctionId) -> Result<CarryView, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.recording.function_views.carry(function)
     }
 
     fn source_form(&self, at: Revision, of: &FormFor) -> Result<SourceForm, Refusal> {
         self.at(at)?;
+        of.require_base_image()?;
         self.recording.function_views.source_form(of)
     }
 
     fn check_source(&self, at: Revision, ask: &CheckAsk) -> Result<Checked, Refusal> {
         self.at(at)?;
+        ask.of.require_base_image()?;
         self.recording.function_views.check(ask)
     }
 
@@ -1825,6 +1834,9 @@ impl Atlas for Fake {
         argument: Option<&(FunctionId, usize)>,
     ) -> Result<FamilyYield, Refusal> {
         self.at(at)?;
+        if let Some((function, _)) = argument {
+            function.require_base_image()?;
+        }
         found(
             self.recording
                 .families
@@ -1841,6 +1853,7 @@ impl Atlas for Fake {
         argument: &(FunctionId, usize),
     ) -> Result<atlas_api::ArgumentDetails, Refusal> {
         self.at(at)?;
+        argument.0.require_base_image()?;
         found(
             self.recording
                 .constant_arguments
@@ -1858,6 +1871,7 @@ impl Atlas for Fake {
         argument: &(FunctionId, usize),
     ) -> Result<Vec<HeaderProposal>, Refusal> {
         self.at(at)?;
+        argument.0.require_base_image()?;
         found(
             self.recording
                 .headers
@@ -1870,6 +1884,7 @@ impl Atlas for Fake {
 
     fn arg_values(&self, at: Revision, function: &FunctionId) -> Result<Vec<ArgValues>, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         let values: Vec<ArgValues> = self
             .recording
             .arg_values
@@ -1943,6 +1958,7 @@ impl Atlas for Fake {
         function: &FunctionId,
     ) -> Result<atlas_api::FunctionPages, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         found(
             self.recording
                 .function_pages
@@ -1954,31 +1970,37 @@ impl Atlas for Fake {
 
     fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.recording.code_views.listing(function)
     }
 
     fn listing_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {
         self.at(at)?;
+        call.function.require_base_image()?;
         self.recording.code_views.card(call)
     }
 
     fn listing_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal> {
         self.at(at)?;
+        token.function.require_base_image()?;
         self.recording.code_views.menu(token)
     }
 
     fn follow(&self, at: Revision, view: View, call: &CallAt) -> Result<Followed, Refusal> {
         self.at(at)?;
+        call.function.require_base_image()?;
         self.recording.code_views.follow(view, call)
     }
 
     fn trial(&self, at: Revision, ask: &TrialAsk) -> Result<Vec<CodeLine>, Refusal> {
         self.at(at)?;
+        ask.require_base_image()?;
         self.recording.code_views.trial(ask)
     }
 
     fn global_proposal(&self, at: Revision, token: &TokenAt) -> Result<GlobalProposal, Refusal> {
         self.at(at)?;
+        token.function.require_base_image()?;
         self.recording.code_views.global(token)
     }
 
@@ -1988,11 +2010,13 @@ impl Atlas for Fake {
         ty: &atlas_api::TypeAt,
     ) -> Result<atlas_api::TypeCard, Refusal> {
         self.at(at)?;
+        ty.function.require_base_image()?;
         self.recording.code_views.type_card(ty)
     }
 
     fn summary(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Summary, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.recording.code_views.summary(function)
     }
 
@@ -2003,6 +2027,7 @@ impl Atlas for Fake {
         token: &TokenAt,
     ) -> Result<Vec<atlas_api::PointerTarget>, Refusal> {
         self.at(at)?;
+        token.function.require_base_image()?;
         self.recording.code_views.pointer_targets(view, token)
     }
     fn pointer_accesses(
@@ -2040,16 +2065,19 @@ impl Atlas for Fake {
         function: &FunctionId,
     ) -> Result<atlas_api::CallSites, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.recording.code_views.call_sites(function)
     }
 
     fn kept_c(&self, at: Revision, function: &FunctionId) -> Result<FunctionC, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.kept(function).map(|(c, _)| c)
     }
 
     fn kept_current(&self, at: Revision, function: &FunctionId) -> Result<bool, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.kept(function).map(|(_, current)| current)
     }
 
@@ -2075,6 +2103,7 @@ impl Atlas for Fake {
 
     fn split_panel(&self, at: Revision, local: &LocalId) -> Result<atlas_api::SplitPanel, Refusal> {
         self.at(at)?;
+        local.function.require_base_image()?;
         self.recording.code_views.split_panel(local)
     }
 
@@ -2084,6 +2113,7 @@ impl Atlas for Fake {
         function: &FunctionId,
     ) -> Result<atlas_api::Internal, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.recording.code_views.internal(function)
     }
 
@@ -2093,6 +2123,7 @@ impl Atlas for Fake {
         function: &FunctionId,
     ) -> Result<atlas_api::ImageStructures, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.recording.structures.list(function)
     }
 
@@ -2102,6 +2133,7 @@ impl Atlas for Fake {
         of: &atlas_api::StructureAt,
     ) -> Result<atlas_api::ImageStructure, Refusal> {
         self.at(at)?;
+        of.function.require_base_image()?;
         self.recording.structures.table(of)
     }
 
@@ -2111,6 +2143,7 @@ impl Atlas for Fake {
         of: &atlas_api::TypeSizeAt,
     ) -> Result<Option<u64>, Refusal> {
         self.at(at)?;
+        of.function.require_base_image()?;
         self.recording.structures.size(of)
     }
 
@@ -2126,6 +2159,7 @@ impl Atlas for Fake {
 
     fn preview_url(&self, at: Revision, function: &FunctionId) -> Result<String, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         self.recording.previews.url(function)
     }
 
@@ -2135,6 +2169,7 @@ impl Atlas for Fake {
         function: &FunctionId,
     ) -> Result<atlas_api::FunctionResult, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         found(
             self.recording
                 .results
@@ -2151,6 +2186,7 @@ impl Atlas for Fake {
         trial: &atlas_api::EditTrial,
     ) -> Result<atlas_api::Tried, Refusal> {
         self.at(at)?;
+        trial.require_base_image()?;
         found(
             self.recording
                 .edit_trials
@@ -2163,6 +2199,7 @@ impl Atlas for Fake {
 
     fn preview_edit(&self, at: Revision, edit: &Edit) -> Result<atlas_api::EditPreview, Refusal> {
         self.at(at)?;
+        edit.require_base_image()?;
         found(
             self.recording
                 .edit_previews
@@ -2235,6 +2272,7 @@ impl Atlas for Fake {
         function: &atlas_api::ReviewFunctionId,
     ) -> Result<atlas_api::ReviewDetail, Refusal> {
         self.at(at)?;
+        function.function.require_base_image()?;
         self.recording
             .review
             .as_ref()
@@ -2412,6 +2450,8 @@ impl Atlas for Fake {
         mut submission: atlas_api::SubmitFunction,
     ) -> atlas_api::SubmitResult {
         self.at(submission.against)?;
+        submission.function.require_base_image()?;
+        submission.batch.require_base_image()?;
         let against = submission.against;
         submission.against = Revision(0);
         let answer = self
@@ -2437,6 +2477,7 @@ impl Atlas for Fake {
 
     fn command(&mut self, command: Command) -> Result<Applied, Refusal> {
         self.at(command.against)?;
+        command.edit.require_base_image()?;
         match &command.edit {
             Edit::Undo => {
                 let history = self.history(self.revision)?;
@@ -2616,6 +2657,7 @@ impl Atlas for Fake {
         other: &str,
     ) -> Result<atlas_api::CodeComparison, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         found(
             self.recording
                 .code_comparisons
@@ -2698,6 +2740,7 @@ impl Atlas for Fake {
         function: &FunctionId,
     ) -> Result<Vec<atlas_api::OtherSide>, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         found(
             self.recording
                 .other_sides
@@ -2732,6 +2775,7 @@ impl Atlas for Fake {
         other: &str,
     ) -> Result<atlas_api::CodeComparison, Refusal> {
         self.at(at)?;
+        function.require_base_image()?;
         found(
             self.recording
                 .platform_codes
@@ -2761,10 +2805,7 @@ mod tests {
     use atlas_api::{CodeLine, Source, SourceLine, Storage};
 
     fn function() -> FunctionId {
-        FunctionId {
-            library: "libtiny".into(),
-            function: "fn_10".into(),
-        }
+        FunctionId::base("libtiny", "fn_10")
     }
 
     fn storage() -> Storage {
@@ -3154,10 +3195,7 @@ mod firmware_tests {
     use super::*;
 
     fn id() -> FunctionId {
-        FunctionId {
-            library: "libtiny".into(),
-            function: "AAAAAAAAAAA".into(),
-        }
+        FunctionId::base("libtiny", "AAAAAAAAAAA")
     }
 
     /// ATL-55.11: a comparison recorded is answered as recorded, revision kept; one not recorded

@@ -32,10 +32,7 @@ pub fn in_names(platform: &str, library: &str, names: &Map<String, Value>) -> Ve
         }
         out.push(FunctionNote {
             platform: platform.to_string(),
-            function: FunctionId {
-                library: library.to_string(),
-                function: nid,
-            },
+            function: FunctionId::base(library.to_string(), nid),
             name: name.to_string(),
             ready: entry["ready"] == true,
             note: note.to_string(),

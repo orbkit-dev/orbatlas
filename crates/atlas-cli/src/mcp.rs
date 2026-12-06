@@ -217,10 +217,7 @@ impl<'a> Server<'a> {
         }
         let at = self.atlas.revision();
         let function = || -> Result<FunctionId, (i32, String)> {
-            Ok(FunctionId {
-                library: library.into(),
-                function: string(args, "function")?.into(),
-            })
+            Ok(FunctionId::base(library, string(args, "function")?))
         };
         // Validate identities before calling the backend. Backend refusals are tool errors;
         // malformed arguments and unknown tools are JSON-RPC errors.

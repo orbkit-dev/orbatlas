@@ -845,10 +845,7 @@ fn opens(
     } else {
         return None;
     };
-    Some(FunctionId {
-        library: of,
-        function,
-    })
+    Some(FunctionId::base(of, function))
 }
 
 /// How the callers use the result (ps4-abi ABI-28), one entry: atlas-measure's counts of each set
@@ -1857,10 +1854,7 @@ pub fn annotation_target(of: &FormFor) -> Option<Target> {
 /// The function an API structure's layout key names (`<library>:<nid>:arg<n>`).
 pub fn layout_function(layout: &str) -> Option<FunctionId> {
     let mut it = layout.split(':');
-    Some(FunctionId {
-        library: it.next()?.into(),
-        function: it.next()?.into(),
-    })
+    Some(FunctionId::base(it.next()?, it.next()?))
 }
 
 /// The session's source form as atlas-api's, for `of`. A form asked for another subject (an API

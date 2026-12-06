@@ -146,10 +146,7 @@ pub fn view(function: &FunctionId, v: StructureView) -> ImageStructure {
         users: v
             .users
             .into_iter()
-            .map(|nid| FunctionId {
-                library: function.library.clone(),
-                function: nid,
-            })
+            .map(|nid| FunctionId::base(function.library.clone(), nid))
             .collect(),
         at,
     }

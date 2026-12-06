@@ -9,10 +9,7 @@ mod project;
 #[test]
 fn internal_context_uses_annotations_and_missing_address_is_refused() {
     let fake = Fake::tiny();
-    let f = FunctionId {
-        library: "libSceTiny".into(),
-        function: "fn_600".into(),
-    };
+    let f = FunctionId::base("libSceTiny", "fn_600");
     assert!(
         fake.declaration(fake.revision(), &f).is_err(),
         "control: public declaration cannot read an internal function"
@@ -28,10 +25,7 @@ fn internal_context_uses_annotations_and_missing_address_is_refused() {
         context(&Fake::new(r), &f).is_err(),
         "control: internal declaration is required even with C and assembly present"
     );
-    let absent = FunctionId {
-        function: "fn_ffffffff".into(),
-        ..f
-    };
+    let absent = FunctionId::base(f.library, "fn_ffffffff");
     assert!(context(&fake, &absent).is_err());
 }
 
@@ -39,10 +33,7 @@ fn internal_context_uses_annotations_and_missing_address_is_refused() {
 fn batch_conversion_keeps_model_provenance_and_refuses_unrepresentable_choices() {
     let insns = BTreeMap::from([(256, "mov eax, edi".into()), (258, "ret".into())]);
     let value = sample(&insns);
-    let function = FunctionId {
-        library: "libInvented".into(),
-        function: "AAAAAAAAAAA".into(),
-    };
+    let function = FunctionId::base("libInvented", "AAAAAAAAAAA");
     let convert = |value: &Value, function: &FunctionId, model: &str, image: &str| {
         batch::convert(
             answer::parse(&value.to_string(), &insns)?,
@@ -185,10 +176,7 @@ fn batch_conversion_keeps_model_provenance_and_refuses_unrepresentable_choices()
     assert!(!edits
         .iter()
         .any(|edit| matches!(edit, atlas_api::Edit::NoArguments { .. })));
-    let internal = FunctionId {
-        function: "fn_100".into(),
-        ..function
-    };
+    let internal = FunctionId::base(function.library, "fn_100");
     let proposal = convert(&value, &internal, "invented/model", "invented.sprx").unwrap();
     assert!(batch::first_pass(&proposal.batch));
     let atlas_api::Edit::Batch { edits } = proposal.batch else {
@@ -841,10 +829,7 @@ fn a_sourced_callee_description_needs_no_public_name_and_unsourced_fields_are_ex
 fn first_pass_answer_refuses_documentation_fields_with_name_signature_control() {
     let insns = BTreeMap::from([(256, "mov eax, edi".into())]);
     let value = sample(&insns);
-    let function = FunctionId {
-        library: "libInvented".into(),
-        function: "AAAAAAAAAAA".into(),
-    };
+    let function = FunctionId::base("libInvented", "AAAAAAAAAAA");
     let convert = |value: &Value| {
         batch::convert(
             answer::parse(&value.to_string(), &insns)?,
@@ -894,10 +879,7 @@ fn first_pass_answer_refuses_documentation_fields_with_name_signature_control() 
 fn first_pass_conversion_requires_exact_documentation_reasons_with_other_reading_control() {
     let insns = BTreeMap::from([(256, "mov eax, edi".into())]);
     let value = sample(&insns);
-    let function = FunctionId {
-        library: "libInvented".into(),
-        function: "AAAAAAAAAAA".into(),
-    };
+    let function = FunctionId::base("libInvented", "AAAAAAAAAAA");
     // Enumerate the manual's definition, so a newly added documentation step is exercised
     // without adding a case here or in describe's policy.
     let items: BTreeSet<_> = atlas_api::words::manual_sections()

@@ -77,6 +77,14 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   A mismatch is refused as `Stale`, and the front end reads again.
 - **Answers** are typed. `Refused { field, why }` says which field of a form it is about, so the
   UI puts it there.
+- **Function identity** includes an optional `image`, the same string path the measurement,
+  store and reading sources use. `FunctionId::base` keeps the legacy library and NID (or
+  `fn_<address>`) identity: an absent image resolves in the library's base image and writes no
+  JSON field. `FunctionId::in_image` names an explicit image; equality, hashing and ordering
+  include it. Resolvers that still use the base image call `require_base_image` before lowering
+  the id, refusing explicit images with `alternate image not yet supported`. Commands, source
+  forms and previews check nested identities too. Image-aware resolution is introduced in
+  later slices, without silently opening or editing the base image instead.
 - **Jobs** (ATL-12) are what takes minutes: a store add, a library measured, measured/
   regenerated, a pull request reviewed (ATL-51: `review` and `review_detail` answer it once the
   job finished; each side is opened as a project of its own, read only, so the check, the
@@ -614,7 +622,8 @@ edges and recursion membership but are never answered or checked for completenes
 block exhaustion. Only base-image exports and internals have answerable identities. Returned
 graph-only functions appear in `NextFunction::not_answerable` with their full recorded identity,
 pull requests, owner comments and the image-identity reason, even when no answerable work remains.
-An image-aware function identity across the app needs a separate owner decision.
+The optional image in `FunctionId` records that identity (owner, 2026-12-05); the queue and
+resolvers retain their base-image behavior until their image-aware slices land.
 
 Strongly connected components stay together. Internal components come first, sink levels before
 callers; components containing exports come last with the same ordering. Within a level, the lowest

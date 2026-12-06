@@ -563,18 +563,12 @@ fn what_i_changed_is_reviewed_against_head_its_unsaved_edits_named_and_left_out(
     app.command(atlas_api::Command {
         against,
         edit: atlas_api::Edit::Doc {
-            function: atlas_api::FunctionId {
-                library: tiny::TINY.into(),
-                function: atlas_shared::nid(tiny::TINY_PAGE),
-            },
+            function: atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_PAGE)),
             param: None,
             text: doc.into(),
             source: support::reading(
                 &app,
-                &atlas_api::FunctionId {
-                    library: tiny::TINY.into(),
-                    function: atlas_shared::nid(tiny::TINY_PAGE),
-                },
+                &atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_PAGE)),
             ),
             also: vec![],
         },
@@ -875,10 +869,7 @@ fn review_keeps_a_models_reading_distinct_from_a_persons() {
         .iter()
         .find(|f| f.field == "sources")
         .expect("source changed");
-    let function = atlas_api::FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_PAGE),
-    };
+    let function = atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_PAGE));
     let listing = app.listing(app.revision(), &function).unwrap();
     let line = listing
         .lines
@@ -1000,10 +991,7 @@ fn model_batch_on(
 }
 
 fn model_doc(app: &mut atlas_app::api::App, name: &str, text: &str) -> atlas_api::FunctionId {
-    let function = atlas_api::FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(name),
-    };
+    let function = atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(name));
     app.command(atlas_api::Command {
         against: app.revision(),
         edit: atlas_api::Edit::Doc {
@@ -1470,14 +1458,8 @@ fn a_batch_refuses_another_project_library_branch_or_head_before_saving() {
         remote: Some(publisher.remote.clone()),
         ..Default::default()
     };
-    let f = atlas_api::FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_PAGE),
-    };
-    let wrong = atlas_api::FunctionId {
-        library: tiny::TINY_CALLER.into(),
-        ..f.clone()
-    };
+    let f = atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_PAGE));
+    let wrong = atlas_api::FunctionId::base(tiny::TINY_CALLER, f.function.clone());
     let why = batch
         .accepted(&mut app, &wrong, false, &mut publisher, &mut prs)
         .expect_err("other library");
@@ -1573,14 +1555,14 @@ fn preexisting_ps5_annotations_are_refused_and_preserved_with_clean_model_save_c
         let (mut batch, mut app) = model_batch_at(name, 50, &source);
         let mut publisher = local_publisher(&batch);
         let mut prs = BatchPrs::default();
-        let f = atlas_api::FunctionId {
-            library: tiny::TINY.into(),
-            function: if section == "locals" {
+        let f = atlas_api::FunctionId::base(
+            tiny::TINY,
+            if section == "locals" {
                 atlas_shared::nid(tiny::TINY_PAGE)
             } else {
                 format!("fn_{:x}", internals[0])
             },
-        };
+        );
         let at = |name: &str| measured["functions"][atlas_shared::nid(name)]["address"].clone();
         let entries = if section == "locals" {
             [(tiny::TINY_PAGE, "first_local"), ("sceTinyTakesMode", "second_local")]
@@ -1782,14 +1764,14 @@ fn retained_reason_counts_only_while_unresolved(platform: &str, names_only: bool
         },
     })
     .unwrap();
-    let function = atlas_api::FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(if platform == "ps4" {
+    let function = atlas_api::FunctionId::base(
+        tiny::TINY,
+        atlas_shared::nid(if platform == "ps4" {
             tiny::TINY_MERGED
         } else {
             tiny::TINY_FUNCTION
         }),
-    };
+    );
     let c = app.function_c(app.revision(), &function).unwrap();
     let (text, storage) = c
         .lines
@@ -1981,10 +1963,7 @@ fn retained_reason_counts_only_while_unresolved(platform: &str, names_only: bool
 fn review_sources(annotations: bool, corpus: bool) {
     use serde_json::json;
     let _l = lock();
-    let function = atlas_api::FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_PAGE),
-    };
+    let function = atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_PAGE));
     let source_at = |app: &atlas_app::api::App, function: &atlas_api::FunctionId| {
         let listing = app.listing(app.revision(), function).unwrap();
         let line = listing
@@ -2027,10 +2006,10 @@ fn review_sources(annotations: bool, corpus: bool) {
                     "reading-outside-function" => {
                         source = source_at(
                             &app,
-                            &atlas_api::FunctionId {
-                                library: tiny::TINY.into(),
-                                function: atlas_shared::nid(tiny::TINY_ERRNO),
-                            },
+                            &atlas_api::FunctionId::base(
+                                tiny::TINY,
+                                atlas_shared::nid(tiny::TINY_ERRNO),
+                            ),
                         )
                     }
                     _ => source["insn"] = json!("invented instruction"),
@@ -2356,6 +2335,15 @@ fn a_functions_annotations_open_as_its_c_before_and_after_through_the_entry_path
     let detail = app
         .review_function_detail(app.revision(), &function.id)
         .unwrap();
+    let mut alternate = function.id.clone();
+    alternate.function.image = Some("alternate-synthetic.sprx".into());
+    let why = app
+        .review_function_detail(app.revision(), &alternate)
+        .unwrap_err();
+    assert!(why
+        .to_string()
+        .contains("alternate image not yet supported"));
+    // Control: dropping only the image resolved the same review detail above.
     assert!(detail.c_rows.iter().any(|l| l
         .there
         .as_ref()
@@ -2839,10 +2827,7 @@ fn an_older_firmware_model_submission_reviews_its_own_c_and_returns_its_exact_im
     );
     let (mut batch, mut model) =
         model_batch_on("older-model", 50, &root, "older-model-base", Some("9.00"));
-    let function = atlas_api::FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_MERGED),
-    };
+    let function = atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_MERGED));
     let code = model.function_c(model.revision(), &function).unwrap();
     let listing = model.listing(model.revision(), &function).unwrap();
     let line = listing
@@ -2984,16 +2969,10 @@ fn renaming_a_submitted_callee_clears_the_returned_queue_and_keeps_its_comment_i
     use atlas_api::{FunctionId, MarkReview, ReviewMark};
     let _l = lock();
     let (batch, model) = model_batch("review-owned-callee", 50);
-    let caller = FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_ERRNO),
-    };
+    let caller = FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_ERRNO));
     // This address belongs to tiny.c's synthetic errno callee, not a console image.
     let at = tiny::TINY_COPY_ERRNO_CALLEE.0;
-    let callee = FunctionId {
-        library: tiny::TINY.into(),
-        function: format!("fn_{at:x}"),
-    };
+    let callee = FunctionId::base(tiny::TINY, format!("fn_{at:x}"));
     let listing = model.listing(model.revision(), &callee).unwrap();
     let line = listing
         .lines

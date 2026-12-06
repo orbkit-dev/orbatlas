@@ -2,10 +2,7 @@ use atlas_api::{FunctionId, Reading, ReadingItem, ReadingNeed};
 #[test]
 fn reasons_allow_submission_without_settling_a_reading() {
     let mut r = Reading {
-        function: FunctionId {
-            library: "synthetic".into(),
-            function: "fn_10".into(),
-        },
+        function: FunctionId::base("synthetic", "fn_10"),
         image: "synthetic.sprx".into(),
         address: 16,
         items: vec![ReadingItem {
@@ -48,10 +45,7 @@ fn review_counts_current_needs_even_when_a_settled_item_keeps_its_reason() {
         mine: None,
         merged: false,
         readings: vec![Reading {
-            function: FunctionId {
-                library: "synthetic".into(),
-                function: "fn_10".into(),
-            },
+            function: FunctionId::base("synthetic", "fn_10"),
             image: "synthetic.sprx".into(),
             address: 16,
             items: vec![ReadingItem {

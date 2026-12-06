@@ -22,10 +22,7 @@ const NAME: &str = "sceTinyPassesSecond";
 const TAKE: &str = "Accept sceTinyPassesSecond";
 
 fn f(nid: &str) -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: nid.into(),
-    }
+    FunctionId::base("libSceTiny", nid)
 }
 
 /// sceTinyPassesSecond: no names entry, and ps4libdoc's name hashing to its NID.

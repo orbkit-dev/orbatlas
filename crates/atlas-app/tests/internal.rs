@@ -51,10 +51,7 @@ fn project() -> PathBuf {
 }
 
 fn export(name: &str) -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(name),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(name))
 }
 
 fn c(app: &atlas_app::api::App, f: &FunctionId) -> FunctionC {

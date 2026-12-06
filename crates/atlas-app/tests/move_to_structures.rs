@@ -154,10 +154,7 @@ fn an_image_structure_a_function_hands_out_moves_to_structures() {
         },
     );
     assert!(format!("{refused:?}").contains("first"), "{refused:?}");
-    let scales_id = atlas_api::FunctionId {
-        library: tiny::TINY.into(),
-        function: scales.clone(),
-    };
+    let scales_id = atlas_api::FunctionId::base(tiny::TINY, scales.clone());
     send(
         &mut app,
         Edit::FunctionName {

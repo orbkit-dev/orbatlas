@@ -58,17 +58,11 @@ fn project() -> PathBuf {
 }
 
 fn unexported(at: u64) -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: format!("fn_{at:x}"),
-    }
+    FunctionId::base(tiny::TINY, format!("fn_{at:x}"))
 }
 
 fn export(library: &str, name: &str) -> FunctionId {
-    FunctionId {
-        library: library.into(),
-        function: nid(name),
-    }
+    FunctionId::base(library, nid(name))
 }
 
 #[test]

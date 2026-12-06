@@ -29,10 +29,7 @@ fn unmeasured() -> FunctionId {
 
 /// sceTinyTakesPath, which the selected function (sceTinyPassesSecond) calls.
 fn takes_path() -> FunctionId {
-    FunctionId {
-        library: "libSceTiny".into(),
-        function: "MJ0kZzetO8g".into(),
-    }
+    FunctionId::base("libSceTiny", "MJ0kZzetO8g")
 }
 
 /// The call of [`takes_path`] in the selected function's C, by its name, scrolled into view as a

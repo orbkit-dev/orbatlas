@@ -94,10 +94,7 @@ impl Drop for Fixture {
 }
 
 fn function() -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_FUNCTION),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_FUNCTION))
 }
 
 fn source(app: &App, function: &FunctionId) -> Source {

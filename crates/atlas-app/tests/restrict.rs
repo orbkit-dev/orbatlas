@@ -49,10 +49,7 @@ fn project() -> PathBuf {
 }
 
 fn paged() -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_PAGE),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_PAGE))
 }
 
 fn steps(app: &atlas_app::api::App) -> Steps {

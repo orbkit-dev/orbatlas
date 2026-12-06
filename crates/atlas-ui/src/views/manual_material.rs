@@ -1293,10 +1293,7 @@ mod tests {
         let p = pulling_of(&["p1", "p2", "p3", "p4"], &["p1", "p2", "p3", "p4"], false);
         assert_eq!("Paragraphs 1 to 4 of FreeBSD's DESCRIPTION", p.words());
         assert!(p.reason().ends_with("The proposal leaves out paragraph 5."));
-        let f = FunctionId {
-            library: "l".into(),
-            function: "n".into(),
-        };
+        let f = FunctionId::base("l", "n");
         let take = Edit::Carry {
             function: f.clone(),
             section: CarrySection::Description,
@@ -1336,10 +1333,7 @@ mod tests {
     /// entry. The control: a section with no paragraph pulls nothing.
     #[test]
     fn an_errors_section_that_is_no_wrapper_s_is_pulled_by_paragraph() {
-        let f = FunctionId {
-            library: "l".into(),
-            function: "n".into(),
-        };
+        let f = FunctionId::base("l", "n");
         let paragraph = |id: &str| atlas_api::Paragraph {
             id: id.into(),
             rendered: vec![format!("{id} text")],

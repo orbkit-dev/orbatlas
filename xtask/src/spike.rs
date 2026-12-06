@@ -41,10 +41,7 @@ fn plan(edit: Edit) -> Plan {
 }
 
 fn f(library: &str, nid: &str) -> FunctionId {
-    FunctionId {
-        library: library.into(),
-        function: nid.into(),
-    }
+    FunctionId::base(library, nid)
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {

@@ -67,10 +67,7 @@ const POINTER: &str = "struct TinyHandle *";
 
 /// sceTinyStateSet, whose C writes the bytes at [`AT`].
 fn state_set() -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid("sceTinyStateSet"),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid("sceTinyStateSet"))
 }
 
 fn reading() -> Source {

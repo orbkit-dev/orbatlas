@@ -327,10 +327,10 @@ mod tests {
     }
     #[test]
     fn measured_structure_scope_loses_ownership_when_binding_is_removed() {
-        let function = FunctionId {
-            library: crate::tiny::TINY.into(),
-            function: atlas_shared::nid(crate::tiny::TINY_LAYOUT_FUNCTION),
-        };
+        let function = FunctionId::base(
+            crate::tiny::TINY,
+            atlas_shared::nid(crate::tiny::TINY_LAYOUT_FUNCTION),
+        );
         let key = crate::tiny::tiny_layout();
         let other = format!(
             "{}:{}:arg0",

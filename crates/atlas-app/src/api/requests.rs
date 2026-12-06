@@ -361,6 +361,7 @@ pub(crate) fn field_of(
 impl App {
     /// The edits `edit` is, in order; refused where what it names is not there.
     pub(crate) fn requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
+        edit.require_base_image()?;
         match edit {
             Edit::Batch { edits } => {
                 if edits.is_empty() {
@@ -920,10 +921,7 @@ impl App {
         let lib = layout_library(layout)?.library;
         let m = self.on(&lib, |wb| wb.session.moving(layout).map_err(refused))?;
         let source = layouts::source(&m.source).map_err(refused)?;
-        let function = FunctionId {
-            library: lib.clone(),
-            function: m.nid.clone(),
-        };
+        let function = FunctionId::base(lib.clone(), m.nid.clone());
         let mut out = Vec::new();
         if let Some(name) = &m.function_name {
             out.extend(self.function_requests(&Edit::FunctionName {

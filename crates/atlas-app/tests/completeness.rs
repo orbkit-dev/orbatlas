@@ -39,10 +39,7 @@ fn project() -> PathBuf {
     dir
 }
 fn f(name: &str) -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(name),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(name))
 }
 fn reading(app: &App, f: &FunctionId) -> Reading {
     app.reading(app.revision(), f).unwrap()
@@ -111,10 +108,7 @@ fn locals_and_parameters_need_chosen_names_and_defaults_do_not_settle_them() {
     };
     let form = app.customize_form(app.revision(), &local).unwrap();
     let listing = app.listing(app.revision(), &function).unwrap();
-    let missing = FunctionId {
-        function: "fn_ffffffff".into(),
-        ..function.clone()
-    };
+    let missing = FunctionId::base(function.library.clone(), "fn_ffffffff");
     assert!(
         app.reading(app.revision(), &missing).is_err(),
         "missing C is never a complete reading"
@@ -198,10 +192,7 @@ fn called_and_passed_internal_functions_and_their_own_reading_need_all_three_cho
             vec![Need::Name, Need::Prototype, Need::Description]
         );
         let address = u64::from_str_radix(item.key.trim_start_matches("function:0x"), 16).unwrap();
-        let own = FunctionId {
-            library: function.library.clone(),
-            function: format!("fn_{address:x}"),
-        };
+        let own = FunctionId::base(function.library.clone(), format!("fn_{address:x}"));
         // A passed function address is not a direct call: cite the internal function itself.
         let listing = app.listing(app.revision(), &own).unwrap();
         let label = |name: &str, prototype, description, model| Edit::Label {

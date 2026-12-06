@@ -691,10 +691,7 @@ mod tests {
 
     #[test]
     fn a_review_on_another_platform_still_belongs_to_one_function_and_never_changes_ready() {
-        let function = FunctionId {
-            library: "libSceTiny".into(),
-            function: atlas_shared::nid("sceTiny"),
-        };
+        let function = FunctionId::base("libSceTiny", atlas_shared::nid("sceTiny"));
         let mut change = atlas_api::ReviewChange {
             id: 0,
             library: "ps5/libSceTiny".into(),

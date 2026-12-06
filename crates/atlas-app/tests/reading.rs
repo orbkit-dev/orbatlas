@@ -1583,10 +1583,7 @@ fn a_type_without_an_instance_offers_its_existing_evidence_to_the_field_editor()
     )
     .unwrap();
     let view = wb.image_structure(&shown, "Shape").unwrap();
-    let function = atlas_api::FunctionId {
-        library: "libSceTiny".into(),
-        function: nid("fnNoArgs"),
-    };
+    let function = atlas_api::FunctionId::base("libSceTiny", nid("fnNoArgs"));
     let mut table = atlas_app::api::structures::view(&function, view);
     assert!(table.instances.is_empty());
     let reading_at = table
@@ -1985,10 +1982,7 @@ fn binding_app(f: &Fixture) -> atlas_app::api::App {
 fn check_binding(f: &Fixture, target: atlas_api::BindTarget, source: Value, accepted: bool) {
     use atlas_api::{Atlas, Command, Edit, EditTrial, TrialOf};
     let mut app = binding_app(f);
-    let function = atlas_api::FunctionId {
-        library: "libSceTiny".into(),
-        function: nid("sceTinySdkViaCallee"),
-    };
+    let function = atlas_api::FunctionId::base("libSceTiny", nid("sceTinySdkViaCallee"));
     let edit = Edit::ConstantBind {
         library: "libSceTiny".into(),
         set: "TinyMode".into(),
@@ -2025,10 +2019,7 @@ fn check_binding(f: &Fixture, target: atlas_api::BindTarget, source: Value, acce
 fn atlas_api_refuses_overflowing_reading_addresses_in_preview_and_edit() {
     let f = Fixture::new();
     let target = atlas_api::BindTarget::Param {
-        function: atlas_api::FunctionId {
-            library: "libSceTiny".into(),
-            function: nid("sceTinySdkViaCallee"),
-        },
+        function: atlas_api::FunctionId::base("libSceTiny", nid("sceTinySdkViaCallee")),
         param: 0,
     };
     for model in [false, true] {
@@ -2048,10 +2039,7 @@ fn atlas_api_refuses_overflowing_reading_addresses_in_preview_and_edit() {
 fn function_bindings_preview_and_edit_keep_the_models_function_and_callee_scope() {
     use atlas_api::{BindTarget, FunctionId};
     let f = Fixture::new();
-    let function = FunctionId {
-        library: "libSceTiny".into(),
-        function: nid("sceTinySdkViaCallee"),
-    };
+    let function = FunctionId::base("libSceTiny", nid("sceTinySdkViaCallee"));
     for target in [
         BindTarget::Param {
             function: function.clone(),

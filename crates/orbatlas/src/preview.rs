@@ -277,10 +277,7 @@ pub fn answer(request: &str, port: u16, pages: &dyn Pages) -> Response {
         let Some((library, function)) = rest.split_once('/') else {
             return Response::text(400, "go to /.preview/go/<library>/<nid>");
         };
-        let f = FunctionId {
-            library: library.into(),
-            function: function.into(),
-        };
+        let f = FunctionId::base(library, function);
         return match pages.url(&f) {
             Ok(url) => redirect(&format!(
                 "/{}",

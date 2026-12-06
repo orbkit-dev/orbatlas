@@ -67,10 +67,7 @@ fn rows(l: &FunctionList) -> Vec<FunctionId> {
 }
 
 fn nid(library: &str, name: &str) -> FunctionId {
-    FunctionId {
-        library: library.into(),
-        function: atlas_testkit::nid(name),
-    }
+    FunctionId::base(library, atlas_testkit::nid(name))
 }
 
 #[test]

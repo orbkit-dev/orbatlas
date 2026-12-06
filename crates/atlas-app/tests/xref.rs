@@ -49,10 +49,7 @@ fn project() -> PathBuf {
 }
 
 fn size() -> FunctionId {
-    FunctionId {
-        library: tiny::TINY.into(),
-        function: atlas_shared::nid(tiny::TINY_DEVICE),
-    }
+    FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_DEVICE))
 }
 
 /// tiny_device_init: the function sceTinyDeviceSize passes by its address.
