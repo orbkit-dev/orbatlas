@@ -1,0 +1,21 @@
+name: Archived test runtime
+description: Run Linux archives without a Rust build, tool installation or native input bootstrap
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: linux-test-runner
+        path: target
+    # tar preserves executable bits; the runner was built at this same checkout path.
+    - shell: bash
+      run: tar -xf target/ci-runner.tar
+    - shell: bash
+      run: target/debug/xtask ci linux-runtime-deps
+    - uses: ./.github/actions/test-inputs
+      with:
+        required: 'true'
+    - shell: bash
+      run: target/debug/xtask ci runtime-inputs
+    - shell: bash
+      run: target/debug/xtask ci reference

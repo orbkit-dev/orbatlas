@@ -1,8 +1,12 @@
 name: Test setup
+inputs:
+  role:
+    description: ui needs no backend inputs or reference; build and ghidra do
+    default: build
 description: Pinned tools, OS-specific inputs and reference data for the split test workflow
 outputs:
   build-cache-key:
-    description: Build primary key, saved only by the two successful builder jobs
+    description: Build primary key, saved only by the successful Linux and Ghidra builder jobs
     value: ${{ steps.build-cache.outputs.key }}
   build-cache-hit:
     description: Whether this exact commit has a build cache already
@@ -11,7 +15,7 @@ runs:
   using: composite
   steps:
     # Keep workspace products too: recompiling ours took 25.5 minutes on macos-15's 3 cores.
-    # Partitions restore the Linux builder's cache for the xtask launcher, not to rebuild tests.
+    # Archive runners download the built launcher; they never restore target or invoke Cargo.
     - id: build-cache
       uses: ./.github/actions/build-cache
     - if: runner.os == 'Linux'
@@ -30,32 +34,19 @@ runs:
       with:
         path: .tools
         key: ${{ steps.tools.outputs.cache-primary-key }}
-    # LLVM stays compressed in the cache (unpacked it is several gigabytes). Bootstrap verifies
-    # and unpacks this OS's archive on every runner: pins.toml's linux-x64 on ubuntu-24.04.
+    # UI only renders atlas-fake's committed recordings; it reads no pinned native inputs.
     - id: inputs
-      uses: actions/cache/restore@v4
-      with:
-        path: |
-          ~/.cache/ps4-abi-freebsd-*
-          ~/.cache/ps4-abi-ghidra
-          ~/.cache/ps4-abi-mandoc
-          ~/.cache/ps4-abi-ps4libdoc
-          ~/.cache/ps4-abi-sce-symbols-*
-          ~/.cache/ps4-abi-llvm/downloads
-        key: inputs-v2-${{ env.ATLAS_CI_GHIDRA_OS }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pins.toml', 'xtask/src/bootstrap.rs') }}
-    - shell: bash
+      if: inputs.role != 'ui'
+      uses: ./.github/actions/test-inputs
+    - if: inputs.role != 'ui'
+      shell: bash
       run: cargo xtask ci bootstrap
-    - if: steps.inputs.outputs.cache-hit != 'true'
+    - if: inputs.role != 'ui' && steps.inputs.outputs.hit != 'true'
       uses: actions/cache/save@v4
       with:
-        path: |
-          ~/.cache/ps4-abi-freebsd-*
-          ~/.cache/ps4-abi-ghidra
-          ~/.cache/ps4-abi-mandoc
-          ~/.cache/ps4-abi-ps4libdoc
-          ~/.cache/ps4-abi-sce-symbols-*
-          ~/.cache/ps4-abi-llvm/downloads
-        key: ${{ steps.inputs.outputs.cache-primary-key }}
+        path: ${{ steps.inputs.outputs.paths }}
+        key: ${{ steps.inputs.outputs.key }}
     - name: orbdata HEAD, with three fresh clone attempts
+      if: inputs.role != 'ui'
       shell: bash
       run: cargo xtask ci reference

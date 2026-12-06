@@ -26,8 +26,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     run_selected(verify, true)
 }
 
-/// CI may omit Ghidra only when all its consumers run on macOS instead. Ordinary bootstrap
-/// always includes it; neither path accepts a different SLA digest.
+/// CI omits Ghidra on Linux: all consumers run on macOS. Neither selection accepts a different
+/// SLA digest; direct Ghidra bootstrap on a non-macOS host fails before any fetch or build.
 pub fn run_selected(verify: bool, with_ghidra: bool) -> Result<(), String> {
     let pins = Pins::workspace()?;
     let found = pins.disagreements(&pins::workspace_root());
@@ -635,55 +635,6 @@ fn compile(
     }
 }
 
-/// The release's libc++ layout can be flat or per-target. Never fall back to host C++ headers
-/// or libraries: missing archive components are an error, with the macOS CI lane as the fallback.
-fn linux_libcxx(llvm: &Path) -> Result<(Vec<String>, Vec<String>), String> {
-    let headers = llvm.join("include/c++/v1");
-    let lib = llvm.join("lib");
-    let mut candidates = vec![lib.clone()];
-    if let Ok(entries) = std::fs::read_dir(&lib) {
-        let mut targets: Vec<_> = entries
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.is_dir())
-            .collect();
-        targets.sort();
-        candidates.extend(targets);
-    }
-    for libs in candidates {
-        let target_headers = llvm
-            .join("include")
-            .join(libs.strip_prefix(&lib).map_err(|e| e.to_string())?)
-            .join("c++/v1");
-        if !headers.join("__config").is_file()
-            || !target_headers.join("__config_site").is_file()
-            || !["libc++.so", "libc++abi.so.1", "libunwind.so.1"]
-                .iter()
-                .all(|f| libs.join(f).is_file())
-        {
-            continue;
-        }
-        let compile = vec![
-            "-stdlib=libc++".into(),
-            "-nostdinc++".into(),
-            "-isystem".into(),
-            target_headers.display().to_string(),
-            "-isystem".into(),
-            headers.display().to_string(),
-        ];
-        let link = vec![
-            "-stdlib=libc++".into(),
-            format!("-L{}", libs.display()),
-            // DT_RPATH, rather than RUNPATH, also resolves libc++'s indirect ABI/unwind deps.
-            format!("-Wl,--disable-new-dtags,-rpath,{}", libs.display()),
-        ];
-        return Ok((compile, link));
-    }
-    Err(format!(
-        "{} has no complete libc++ headers/libc++/libc++abi/libunwind installation; use CI's ghidra-on-macos fallback",
-        llvm.display()
-    ))
-}
-
 fn link(
     cxx: &Path,
     flags: &[String],
@@ -705,6 +656,11 @@ fn link(
 /// Ghidra's decompiler at the pinned commit, built with the pinned LLVM, and the x86-64 spec compiled
 /// by it. Only two directories of Ghidra are checked out; no Java, make, bison or flex is needed.
 pub fn ghidra(pins: &Pins, cache: &Cache, verify: bool) -> Result<String, String> {
+    if !cfg!(target_os = "macos") {
+        return Err(
+            "Ghidra builds and consumers require macOS; Linux never fetches or builds it".into(),
+        );
+    }
     let g = &pins.ghidra;
     let root = cache.ghidra(g);
     let Some(why) = ghidra_fault(pins, &root) else {
@@ -780,12 +736,6 @@ pub fn ghidra(pins: &Pins, cache: &Cache, verify: bool) -> Result<String, String
             format!("{sdk}/usr/include/c++/v1"),
         ]);
         link_flags = flags.clone();
-    } else if cfg!(target_os = "linux") {
-        let llvm = bin.parent().ok_or("LLVM bin has no parent")?;
-        let (compile, link) = linux_libcxx(llvm)?;
-        println!("ghidra: pinned libc++ compile {compile:?}, link {link:?}");
-        flags.extend(compile);
-        link_flags.extend(link);
     }
     let cc = src.join(&g.decompiler);
     // Every other source goes into decomp.
@@ -1100,55 +1050,6 @@ pub fn ps4libdoc(pins: &Pins, cache: &Cache, verify: bool) -> Result<String, Str
 mod tests {
     use super::*;
 
-    #[test]
-    fn linux_libcxx_requires_pinned_headers_and_transitive_runtime_libraries() {
-        let scratch = Scratch::new("libcxx").unwrap();
-        for target in ["", "x86_64-unknown-linux-gnu"] {
-            let llvm = scratch
-                .0
-                .join(if target.is_empty() { "flat" } else { "target" });
-            let headers = llvm.join("include/c++/v1");
-            let site = llvm.join("include").join(target).join("c++/v1");
-            let libs = if target.is_empty() {
-                llvm.join("lib")
-            } else {
-                llvm.join("lib").join(target)
-            };
-            for dir in [&headers, &site, &libs] {
-                std::fs::create_dir_all(dir).unwrap();
-            }
-            let files = [
-                headers.join("__config"),
-                site.join("__config_site"),
-                libs.join("libc++.so"),
-                libs.join("libc++abi.so.1"),
-                libs.join("libunwind.so.1"),
-            ];
-            for file in &files {
-                std::fs::write(file, "fixture").unwrap();
-            }
-            let (compile, link) = linux_libcxx(&llvm).unwrap();
-            assert!(compile.contains(&"-nostdinc++".into()));
-            assert!(compile.contains(&site.display().to_string()));
-            assert!(compile.contains(&headers.display().to_string()));
-            assert!(compile.contains(&"-stdlib=libc++".into()));
-            assert!(link.contains(&"-stdlib=libc++".into()));
-            assert!(link.contains(&format!("-L{}", libs.display())));
-            assert!(link.contains(&format!(
-                "-Wl,--disable-new-dtags,-rpath,{}",
-                libs.display()
-            )));
-            // Controls: each missing component must fail, never silently select host libstdc++.
-            for file in &files {
-                std::fs::remove_file(file).unwrap();
-                assert!(linux_libcxx(&llvm)
-                    .unwrap_err()
-                    .contains("no complete libc++"));
-                std::fs::write(file, "fixture").unwrap();
-            }
-        }
-    }
-
     /// ⚠ Every pinned input is on this machine and verifies, or this fails: nothing that needs one
     /// skips.
     #[test]
@@ -1171,14 +1072,14 @@ mod tests {
         std::fs::create_dir_all(&empty).expect("mkdir");
         let pins = Pins::workspace().expect("pins.toml");
         let found = inputs(&pins, &Cache::at(&empty), true);
-        // The CI fallback omits only Ghidra. Normal bootstrap still requires it, and every
-        // other missing input remains a failure rather than being hidden by the allocation.
-        let fallback = selected_inputs(&pins, &Cache::at(&empty), true, false);
-        assert_eq!(fallback.len() + 1, found.len());
+        // CI's Linux selection omits only Ghidra. Every other missing input remains a
+        // failure; the macOS selection still requires Ghidra with its strict digest.
+        let linux = selected_inputs(&pins, &Cache::at(&empty), true, false);
+        assert_eq!(linux.len() + 1, found.len());
         assert!(found
             .iter()
             .any(|(name, result)| name == "ghidra" && result.is_err()));
-        assert!(fallback
+        assert!(linux
             .iter()
             .all(|(name, result)| name != "ghidra" && result.is_err()));
         let created: Vec<_> = std::fs::read_dir(&empty).expect("read").collect();
