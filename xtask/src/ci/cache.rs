@@ -1,6 +1,7 @@
 //! Bounded reusable library caches and non-evictable, same-run input handoffs.
 use std::collections::BTreeMap;
 use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -18,6 +19,7 @@ struct Budget {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Entry {
+    measured_bytes: u64,
     ceiling_mb: u64,
     generations: u64,
 }
@@ -31,6 +33,16 @@ fn budget(text: &str) -> Result<Budget, String> {
     for (name, entry) in &b.entries {
         if entry.ceiling_mb == 0 || entry.generations == 0 {
             return Err(format!("empty cache allowance: {name}"));
+        }
+        let measured_ceiling = entry
+            .measured_bytes
+            .checked_mul(5)
+            .ok_or("cache measurement overflow")?
+            .div_ceil(4_000_000);
+        if entry.measured_bytes == 0 || entry.ceiling_mb != measured_ceiling {
+            return Err(format!(
+                "{name} ceiling must be measured bytes + 25%, rounded up to MB ({measured_ceiling})"
+            ));
         }
         let overlap = if name.starts_with("build-") { 2 } else { 1 };
         if entry.generations != overlap {
@@ -139,7 +151,7 @@ fn wiring(workflow: &str, runtime: &str, setup: &str) -> Result<(), String> {
     {
         return Err("doctests must use the builder's offline library/registry handoff".into());
     }
-    // Two literal library writers and two OS-expanded setup writers, all guarded on a miss.
+    // Two library writers, OS-expanded tools and macOS-only inputs, all guarded on a miss.
     if workflow
         .matches("uses: ./.github/actions/save-cache")
         .count()
@@ -147,6 +159,11 @@ fn wiring(workflow: &str, runtime: &str, setup: &str) -> Result<(), String> {
         || !build.contains("entry: build-Linux\n")
         || !job(workflow, "macos-ghidra")?.contains("entry: build-macOS\n")
         || job(workflow, "macos-ui")?.contains("save-cache")
+        || !setup.contains("- id: inputs\n      if: inputs.role != 'ui' && runner.os == 'macOS'\n")
+        || !setup.contains("- if: inputs.role != 'ui' && runner.os == 'macOS' && steps.inputs.outputs.hit != 'true'\n      uses: ./.github/actions/save-cache")
+        || !setup.contains("Cache inputs-Linux not saved or restored: retired")
+        || !setup.contains(">> \"$GITHUB_STEP_SUMMARY\"")
+        || !setup.contains("- if: inputs.role != 'ui' && steps.inputs.outputs.hit != 'true'\n      shell: bash\n      run: target/debug/xtask ci pack-inputs target/ci-inputs.tar.zst")
         || setup.matches("uses: ./.github/actions/save-cache").count() != 2
         || !setup.contains("entry: inputs-${{ runner.os }}\n")
         || !setup.contains("entry: tools-${{ runner.os }}\n")
@@ -167,16 +184,42 @@ fn wiring(workflow: &str, runtime: &str, setup: &str) -> Result<(), String> {
 /// The saved value is this packed file, so its on-disk length bounds the actual cache payload.
 /// Oversize entries simply aren't saved. They must never turn a cold run red.
 pub fn size(name: &str, path: &Path) -> Result<(), String> {
+    report(
+        name,
+        path,
+        std::env::var_os("GITHUB_OUTPUT").as_deref().map(Path::new),
+        std::env::var_os("GITHUB_STEP_SUMMARY")
+            .as_deref()
+            .map(Path::new),
+    )
+}
+
+fn report(
+    name: &str,
+    path: &Path,
+    output: Option<&Path>,
+    summary: Option<&Path>,
+) -> Result<(), String> {
     let (bytes, ceiling, save) = decision(name, path)?;
     println!("cache {name}: {bytes} bytes, ceiling {ceiling} MB; save={save}");
-    if let Some(output) = std::env::var_os("GITHUB_OUTPUT") {
-        use std::io::Write;
+    if let Some(output) = output {
         writeln!(
             fs::OpenOptions::new()
                 .append(true)
                 .open(output)
                 .map_err(|e| e.to_string())?,
             "save={save}"
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    if let Some(summary) = summary.filter(|_| !save) {
+        writeln!(
+            fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(summary)
+                .map_err(|e| e.to_string())?,
+            "Cache `{name}` **not saved**: packed payload {bytes} bytes exceeds ceiling {ceiling} MB. The next run may be cold."
         )
         .map_err(|e| e.to_string())?;
     }
@@ -338,23 +381,83 @@ mod tests {
     #[test]
     fn ceilings_include_overlap_and_refuse_over_budget_or_undeclared_caches() {
         let source = include_str!("../../../.github/cache-budget.toml");
-        budget(source).unwrap();
-        // Control: raising one generation's ceiling crosses the budget.
-        assert!(budget(&source.replacen("ceiling_mb = 550", "ceiling_mb = 1000", 1)).is_err());
+        let b = budget(source).unwrap();
+        assert_eq!(
+            b.entries
+                .values()
+                .map(|e| e.ceiling_mb * e.generations)
+                .sum::<u64>(),
+            5633
+        );
+        for (name, entry) in &b.entries {
+            assert!(fits(entry.measured_bytes, entry.ceiling_mb), "{name}");
+        }
+        // Control: restoring Linux input caching at its measured allowance exceeds 8 GB.
+        let restored = format!("{source}\n[entries.inputs-Linux]\nmeasured_bytes = 2885000000\nceiling_mb = 3607\ngenerations = 1\n");
+        assert!(budget(&restored).err().unwrap().contains("9240 MB"));
+        // Controls: the old Linux ceiling and one MB less than measured headroom are refused.
+        for ceiling in [550, 733] {
+            assert!(budget(&source.replacen(
+                "ceiling_mb = 734",
+                &format!("ceiling_mb = {ceiling}"),
+                1
+            ))
+            .is_err());
+        }
+        assert!(
+            budget(&source.replacen("measured_bytes = 587197312", "measured_bytes = 0", 1))
+                .is_err()
+        );
         assert!(budget(&source.replace("budget_mb = 8000", "budget_mb = 10000")).is_err());
         assert!(budget(&source.replacen("generations = 2", "generations = 1", 1)).is_err());
         assert!(size("undeclared", Path::new("unused")).is_err());
-        assert!(fits(550_000_000, 550));
+        assert!(size("inputs-Linux", Path::new("unused")).is_err());
+        assert!(fits(734_000_000, 734));
         // Control: an entry one byte over its declaration is not saved.
-        assert!(!fits(550_000_001, 550));
+        assert!(!fits(734_000_001, 734));
         let path = std::env::temp_dir().join(format!("atlas-cache-ceiling-{}", std::process::id()));
         let payload = File::create(&path).unwrap();
-        payload.set_len(550_000_000).unwrap();
+        // Regression: the exact round-7 Linux payload is admitted, unlike the old ceiling.
+        payload.set_len(587_197_312).unwrap();
+        assert!(decision("build-Linux", &path).unwrap().2);
+        assert!(!fits(587_197_312, 550));
+        payload.set_len(734_000_000).unwrap();
         assert!(decision("build-Linux", &path).unwrap().2);
         // A real oversized packed payload is a successful decision to omit the save.
-        payload.set_len(550_000_001).unwrap();
+        payload.set_len(734_000_001).unwrap();
         assert!(!decision("build-Linux", &path).unwrap().2);
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn oversized_payload_reports_omission_and_reason_in_run_summary() {
+        let root = std::env::temp_dir().join(format!("atlas-cache-summary-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("payload");
+        let output = root.join("output");
+        let summary = root.join("summary");
+        let payload = File::create(&path).unwrap();
+        File::create(&output).unwrap();
+        fs::write(&summary, "Earlier step summary\n").unwrap();
+        payload.set_len(734_000_001).unwrap();
+        report("build-Linux", &path, Some(&output), Some(&summary)).unwrap();
+        assert_eq!(fs::read_to_string(&output).unwrap(), "save=false\n");
+        assert_eq!(fs::read_to_string(&summary).unwrap(), "Earlier step summary\nCache `build-Linux` **not saved**: packed payload 734000001 bytes exceeds ceiling 734 MB. The next run may be cold.\n");
+        // Control: an admitted payload enables saving and adds no false omission report.
+        let previous = fs::read(&summary).unwrap();
+        payload.set_len(587_197_312).unwrap();
+        report("build-Linux", &path, Some(&output), Some(&summary)).unwrap();
+        assert_eq!(
+            fs::read_to_string(&output).unwrap(),
+            "save=false\nsave=true\n"
+        );
+        assert_eq!(fs::read(&summary).unwrap(), previous);
+        // Control: without the summary destination there can be no omission report.
+        fs::remove_file(&summary).unwrap();
+        payload.set_len(734_000_001).unwrap();
+        report("build-Linux", &path, None, None).unwrap();
+        assert!(!summary.exists());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -397,6 +500,26 @@ mod tests {
             &setup.replace("inputs.role != 'ui' && ", "")
         )
         .is_err());
+        // Controls: Linux input restore/save or an absent retirement summary is refused.
+        for changed_setup in [
+            setup.replace(" && runner.os == 'macOS'", ""),
+            setup.replacen(" && runner.os == 'macOS'", "", 1),
+            setup.replace(
+                " && runner.os == 'macOS' && steps.inputs",
+                " && steps.inputs",
+            ),
+            setup.replace(
+                "Cache inputs-Linux not saved or restored: retired",
+                "Cache retired",
+            ),
+            setup.replace(">> \"$GITHUB_STEP_SUMMARY\"", ""),
+            setup.replace(
+                "ci pack-inputs target/ci-inputs.tar.zst",
+                "ci pack-inputs missing.tar.zst",
+            ),
+        ] {
+            assert!(wiring(workflow, runtime, &changed_setup).is_err());
+        }
     }
 
     #[test]

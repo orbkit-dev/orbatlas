@@ -39,17 +39,21 @@ runs:
         entry: tools-${{ runner.os }}
         path: target/ci-tools.tar.zst
         key: ${{ steps.tools.outputs.cache-primary-key }}
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        echo 'Cache inputs-Linux not saved or restored: retired for the lowest estimated time saved per GB within the 8000 MB budget. Native inputs bootstrap every run; consumers receive verified same-run artifacts.' >> "$GITHUB_STEP_SUMMARY"
     - id: inputs
-      if: inputs.role != 'ui'
+      if: inputs.role != 'ui' && runner.os == 'macOS'
       uses: ./.github/actions/test-inputs
     - if: inputs.role != 'ui'
       shell: bash
       run: target/debug/xtask ci bootstrap
-    # The Linux artifact below always comes from this verified installation, hit or miss.
+    # Linux always bootstraps and packs; macOS can reuse its verified input archive.
     - if: inputs.role != 'ui' && steps.inputs.outputs.hit != 'true'
       shell: bash
       run: target/debug/xtask ci pack-inputs target/ci-inputs.tar.zst
-    - if: inputs.role != 'ui' && steps.inputs.outputs.hit != 'true'
+    - if: inputs.role != 'ui' && runner.os == 'macOS' && steps.inputs.outputs.hit != 'true'
       uses: ./.github/actions/save-cache
       with:
         entry: inputs-${{ runner.os }}

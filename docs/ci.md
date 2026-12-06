@@ -115,7 +115,8 @@ The xtask unit tests pair the checks with planted failures:
 | Directory-watching build scripts | `ci::mtimes::tests::directory_watcher_stays_warm_but_added_deleted_and_renamed_paths_rerun_it`: fresh checkout directories, including an empty directory, do not rerun the script on a same-commit hit. Controls: touch a watched directory, or add, rename, delete a watched file or replace a directory with a file in an old-dated child; each reruns the script. |
 | Cold cache provenance | `ci::mtimes::tests::unknown_missing_unrelated_or_wrong_key_provenance_leaves_mtimes_alone`: missing/malformed provenance, unknown commits, non-commit objects, commits outside HEAD history and mismatched keys leave file/directory mtimes and provenance unchanged. Control: the same checkout with trusted provenance gets normalized; dirty tracked sources refuse both restoration and recording. |
 | Runtime-only dependencies and missing cached inputs | `ci::tests::archive_runners_install_only_runtime_dependencies` contrasts builder/development packages with runtime packages. `bootstrap::tests::control_under_an_empty_home_every_input_is_missing` verifies the same no-Ghidra input selection under an empty synthetic home: every required input fails and nothing is created. |
-| Bounded cache capacity and single writers | `ci::cache::tests::ceilings_include_overlap_and_refuse_over_budget_or_undeclared_caches` raises a ceiling above the budget, raises the budget above 8 GB, requests an undeclared entry and exceeds an entry ceiling by one byte. `workflow_requires_same_run_handoffs_and_single_bounded_writers` removes each artifact producer, adds a raw cache writer, allows a second macOS writer, or substitutes an evictable cache for the runtime handoff; each fails. |
+| Measured cache capacity and single writers | `ci::cache::tests::ceilings_include_overlap_and_refuse_over_budget_or_undeclared_caches` admits the exact 587,197,312-byte Linux payload; controls reinstate its old ceiling, reduce 25% headroom, restore the retired Linux input entry (9,240 MB), raise the budget above 8 GB, request an undeclared/retired entry or exceed a ceiling by one byte. `workflow_requires_same_run_handoffs_and_single_bounded_writers` removes each artifact producer, adds a raw cache writer, allows a second macOS writer, restores Linux input caching, removes its retirement summary or removes input packing; each fails. |
+| Oversize saves are visible | `ci::cache::tests::oversized_payload_reports_omission_and_reason_in_run_summary` writes `save=false` and appends the exact omission reason without destroying earlier summary content. Controls: an admitted payload enables saving without a false omission, and omitting the summary destination produces no report. |
 | Offline artifact handoff | `ci::cache::tests::offline_doctests_reuse_handed_off_libraries_even_without_any_cache` builds real Cargo libraries and executes a doctest, removes target/, restores only the artifact and executes offline with every library fresh. Control: remove a required rlib; Cargo rebuilds it. A synthetic input roundtrip succeeds after removing its original installation; without extraction the input is absent. `library_handoff_keeps_build_inputs_and_drops_linked_tests` retains libraries, metadata, proc macros and fingerprints; controls plant a linked suite and incremental object and prove both are excluded. |
 | Clone retry | `ci::tests::clone_retries_transient_failures_but_exhaustion_is_red`: succeed on attempt three; persistent failures still return an error. |
 
@@ -179,7 +180,7 @@ Run 47659296601 attempt 2 had seven listed entries totalling **13,058 MB** (the 
 rounded sizes), versus GitHub's 10 GB repository quota. The current Linux build plus current
 Linux/macOS inputs alone were 11,364 MB. Eviction explains both the cold builder and the red
 partitions. A cache is now optional everywhere. There is no `fail-on-cache-miss` and no legacy
-input-key fallback. One pin generation per OS is read/written; macOS UI never writes tools
+input-key fallback. At most one pin generation per OS is read/written; macOS UI never writes tools
 or inputs. Key changes can still evict older entries; a missing entry bootstraps normally.
 
 All saved values are explicit zstd-packed files, so `ci cache-size <entry> <file>` measures
@@ -189,32 +190,52 @@ cache writer. `ci cache-budget`, run in the workflow and before each save, check
 ceilings, overlap and writer/handoff wiring. Raising the total above 8,000 decimal MB fails.
 The declaration is `.github/cache-budget.toml`; the hard upper budget is also checked in Rust.
 
-| Saved entry | Measured round-6 compressed size | Declared ceiling MB | Overlap counted | Sole writer | Restorers |
-| --- | ---: | ---: | ---: | --- | --- |
-| `libs-v1-Linux-X64-…-<sha>` | Full predecessor target: 6,198 MB; trimmed hosted value pending | 550 | 2 | linux-build | linux-build of a later run |
-| `libs-v1-macOS-ARM64-…-<sha>` | Full predecessor absent from supplied cache listing; trimmed hosted value pending | 550 | 2 | macos-ghidra | macos-ui, macos-ghidra of a later run |
-| `inputs-v4-Linux-X64-<pins>` | 2,887 MB | 3,100 | 1 | linux-build | linux-build of a later run |
-| `inputs-v4-macOS-ARM64-<pins>` | 2,279 MB | 2,450 | 1 | macos-ghidra | macos-ghidra of a later run |
-| `tools-v2-Linux-X64-<pins>` | 21 MB | 40 | 1 | linux-build | linux-build of a later run |
-| `tools-v2-macOS-ARM64-<pins>` | 19 MB (two branch-scoped copies listed) | 40 | 1 | macos-ghidra | macos-ui, macos-ghidra of a later run |
-| **Ceilings including parent and child library builds** | | **7,830 MB** | | | |
+Run 47675497981 supplies the current measurements below (the coordinator supplied rounded
+MB except Linux libraries, whose packed file is exactly **587,197,312 bytes**). These are
+decimal MB for the calculation. Tool sizes are approximately 20 MB each. Each active ceiling
+is **measured bytes × 1.25, rounded up to a whole decimal MB**; the declaration now records the
+measurement too, and Rust rejects a ceiling that does not implement that rule.
 
-This leaves 170 MB below the 8 GB working budget and 2,170 MB below the repository quota.
-Inputs/tools overlap with the next run through the same keys; both parent and child library
-entries are counted. The retired 1,635 MB macOS input generation and duplicated tool entry are
-not restored. Existing legacy/other-branch caches may persist until GitHub evicts them; this
-builder does not delete remote entries. A pin migration or additional active branches can
-still cause eviction, which is safe. The table bounds the requested run/next-run working set,
-not arbitrary concurrent branch history.
+| Entry | Measured MB | +25% ceiling MB | Generations | Budgeted MB | Sole writer / restorers |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `libs-v1-Linux-X64-…-<sha>` | 587.197312 | 734 | 2 | 1,468 | linux-build / later linux-build |
+| `libs-v1-macOS-ARM64-…-<sha>` | 508 | 635 | 2 | 1,270 | macos-ghidra / later macos-ui and macos-ghidra |
+| `inputs-v4-Linux-X64-<pins>` (retired) | 2,885 | 3,607 if retained | 1 | **0** | No writer or restorer; linux-build bootstraps and packs the same-run artifact |
+| `inputs-v4-macOS-ARM64-<pins>` | 2,276 | 2,845 | 1 | 2,845 | macos-ghidra / later macos-ghidra |
+| `tools-v2-Linux-X64-<pins>` | ~20 | 25 | 1 | 25 | linux-build / later linux-build |
+| `tools-v2-macOS-ARM64-<pins>` | ~20 | 25 | 1 | 25 | macos-ghidra / later macos-ui and macos-ghidra |
+| **Active total** | **4,506.394624 including library overlap** | | | **5,633** | |
 
-Local macOS packed measurements: inputs **2,389,656,931 bytes**, tools **20,812,418 bytes**.
-The existing worktree's library archive is **717,911,611 bytes**, including many accumulated
-profile/feature variants (3,307 MB of library/metadata files before compression); the 550 MB
-guard correctly refuses to save it. A clean hosted payload has not been measured. The old
-Actions listing reports MB without an explicit unit; its macOS value is consistent with MiB,
-so ceilings use explicit **decimal bytes** and allow for that conversion. Linux payload sizes
-and a clean macOS library payload need the next hosted run. The guard prints bytes, ceiling
-and save decision for every new entry. Do not claim a warm library-cache benefit if it is skipped.
+Keeping every entry would require **9,240 MB**, exceeding the 8,000 MB working budget.
+Retiring Linux inputs removes 3,607 MB of declared capacity, leaving **2,367 MB** below the
+working budget and **4,367 MB** below the repository quota. Both current/next library entries
+remain accounted for. The exact round-7 Linux build payload now fits, where the old 550 MB
+ceiling omitted it on both attempts. Linux native inputs remain mandatory: bootstrap runs on
+every builder, packs its verified installation, and uploads it before consumers start. The
+existing same-run artifact path does not depend on reusable input caching.
+
+The choice uses the following **time-per-GB estimates**, not isolated per-cache benchmarks:
+
+| Entry | Approximate avoided work per restore | Estimated minutes saved / decimal GB |
+| --- | --- | ---: |
+| Linux inputs, 2.885 GB | At most about 9 min: older cold setup 15 min versus round-7 setup 6 min; part of this difference may be tools/build work | at most ~3.1 |
+| Linux libraries, 0.587 GB | About 7–10 min of build work; the report contains 1,693 s of summed non-test library units (~7.1 min at four fully occupied slots), plus setup reuse | ~12–17 |
+| macOS libraries, 0.508 GB | About 10 min for UI: round-6 cold UI 23.5 min versus round-7 UI 13 min, though these are different revisions | ~20 |
+| macOS inputs, 2.276 GB | Roughly 20–25 min of round-7 cold-to-warm Ghidra setup saving, after allowing for library/tool reuse; only the total cold 60 min versus warm 30.5 min is supplied | ~9–11 |
+| Tools, ~0.020 GB per OS | Even 30 s avoiding pinned installs pays for the small payload | ~25 or more |
+
+These proxies put Linux inputs last. The logs do not isolate every restore's causal saving;
+the next hosted run should record bootstrap and restore durations separately. This sacrifices
+Linux setup time to retain useful library products on both operating systems. It does **not**
+claim that retiring this cache alone meets the thirty-minute target.
+
+Oversize entries still log their byte count/ceiling and return successfully with `save=false`.
+They also append `Cache <name> not saved`, the byte count, ceiling and cold-next-run consequence
+to **GITHUB_STEP_SUMMARY**. An admitted payload enables the guarded Actions save without falsely
+claiming the upload already succeeded. The Linux setup summary explicitly reports its retired
+input cache and required bootstrap on every run. Exact cache hits need no new save. Existing
+legacy/other-branch caches persist until GitHub evicts them; this builder deletes none. The
+budget bounds the requested run/next-run working set, not arbitrary concurrent branch history.
 
 The builder uploads **artifacts**, which do not consume the 10 GB Actions cache quota:
 
@@ -241,9 +262,10 @@ and independent inventory comparison still run on successful prerequisites.
 
 Run this commit twice and then a child touching one leaf crate. Inspect:
 
-1. `cache budget: 7830/8000 MB`, each new cache's byte count/save decision, and no overlapping
-   full target/legacy input generations. A library entry over 550 MB is deliberately not saved;
-   use its payload measurement before claiming a warm build benefit.
+1. `cache budget: 5633/8000 MB`, Linux/macOS library ceilings 734/635 MB, and the Linux
+   input-cache retirement summary. No Linux input restore/save should run. An oversized cache
+   must appear in both the log and job summary with its reason; verify an actual library hit
+   before calling the next build warm.
 2. A trusted same-commit library restore normalizes `0 changed paths`. Library units should be
    fresh; missing linked executables intentionally compile/link again. On a child, Cargo
    additionally rebuilds consumers of changed paths. Source-mtime fixture controls still apply.
@@ -312,28 +334,86 @@ before asserting the Linux cause or the thirty-minute goal.
 
 | Cost | Change |
 | --- | --- |
-| 6,198 MB Linux target cache, plus input generations, exceeds repository quota | Bounded library-only caches; one current input generation per OS, no raw/unbounded saves |
+| 6,198 MB Linux target cache, plus input generations, exceeds repository quota | Bounded library-only caches; macOS input caching only, no raw/unbounded saves |
 | Partitions require evictable input cache | Same-run verified input artifact, hit or miss |
 | 17 min doctest setup for 2.5 min tests | Same-run input, library and registry artifacts; offline Cargo; no bootstrap or xtask build |
 | Ghidra writer compiles every UI integration binary merely to fill a cache | Warm only UI's library target; no full macOS target cache |
 | CLI adapter's opt-level 2 compilation | Package-only opt-level 0, measured comparison and old-setting control above |
 | Final gate compiles xtask on a miss | Use builder's executable runner artifact after explicit prerequisite checks |
 
-Expected durations below include setup, packing, transfers and cache saves. They are
-**estimates**, not hosted results of this patch. Cold stays supported within existing generous
-timeouts. Warm assumes the new library payloads fit their ceilings; oversized payloads are
-safely skipped and require a revised measured estimate. Artifact transfer speed is also material.
+Round 7, run **47675497981**, is the current evidence: attempt 1 green in **60 min**;
+attempt 2 green in **43.5 min**, but Linux's library restore missed because 587,197,312 bytes
+exceeded the 550 MB ceiling. Its full list rebuilt for **23m 07s**; archiving reused that
+build (**0.31 s**). The Linux-only doctest graph warm-up compiled for **1m 59s**. Attempt 2
+jobs were Linux build 33.5 min, partitions 4–9.5 min, docs 4 min, UI 13 min and Ghidra
+30.5 min (setup 2.5 min, test step 27.5 min).
 
-| Job | Expected cold | Expected warm | Timeout |
+### Linux test-binary costs for the owner's decision
+
+The supplied `linux-build-timings/cargo-timing.html` embeds Cargo's `UNIT_DATA`. The table
+counts targets ending in `(test)` and separately targets containing `"test" (test)` for
+integration binaries. All durations are the sum of those units' wall times, **not elapsed
+job time**; several units overlap on four cores. Cargo gives `sections: null` for these
+units, so it does **not** expose pure linker-only seconds. These compile/link totals are
+the available proxy for summed link cost; reporting them as measured linker time would
+be incorrect. No integration binaries are merged in this task.
+
+| Crate | Test binaries (unit + integration) | Integration binaries | Summed integration compile/link s | Summed all test compile/link s |
+| --- | ---: | ---: | ---: | ---: |
+| atlas-api | 4 | 3 | 14.17 | 31.75 |
+| atlas-app | 111 | 110 | 993.82 | 1167.60 |
+| atlas-choices | 17 | 16 | 46.65 | 55.04 |
+| atlas-cli | 10 | 9 | 3.58 | 21.00 |
+| atlas-decomp | 13 | 12 | 57.67 | 81.34 |
+| atlas-elftest | 1 | 0 | 0.00 | 0.17 |
+| atlas-external | 12 | 11 | 18.26 | 28.08 |
+| atlas-fake | 12 | 11 | 249.26 | 313.66 |
+| atlas-format | 8 | 7 | 43.40 | 58.17 |
+| atlas-generate | 26 | 25 | 125.12 | 137.19 |
+| atlas-image | 9 | 8 | 17.68 | 18.14 |
+| atlas-measure | 32 | 31 | 85.02 | 106.48 |
+| atlas-probe | 27 | 26 | 44.01 | 45.81 |
+| atlas-project | 5 | 4 | 5.16 | 6.11 |
+| atlas-shared | 1 | 0 | 0.00 | 1.68 |
+| atlas-testkit | 7 | 6 | 4.90 | 5.91 |
+| atlas-ui | 75 | 74 | 1431.18 | 1479.11 |
+| orbatlas | 3 | 2 | 25.49 | 33.85 |
+| xtask | 1 | 0 | 0.00 | 35.50 |
+
+In particular, atlas-app's **110 integration binaries cost 993.82 s in aggregate** and span
+**299.69 s** (start 887.65, last end 1187.34). One expensive target, `mcp_submit`, costs
+141.45 s; the many others commonly cost 8–12 s. Consolidating them might save roughly
+**2–4 min of Linux elapsed build time**, if repeated linking dominates; 993.82 / 4 = 248.46 s
+is a four-slot work estimate before paying for the merged binary. It cannot remove 16.6 min
+from the job, and the actual saving needs an owner-authorized before/after experiment. A merged
+large test crate may increase compilation cost and affect parallel scheduling. The coordinator
+can propose that separate decision; this patch preserves every existing test target.
+
+Other slow units are atlas-app's library **217.65 s**, its unit tests **173.78 s**,
+atlas-fake's library **155.26 s**, its `demangled` integration **119.12 s**, and atlas-ui's
+library **131.93 s**. CLI test units together cost only **21.00 s**. The report therefore
+confirms that the old CLI progress-message attribution was wrong.
+
+### Expected warm jobs with library caches restored
+
+These are estimates for an unchanged commit, including setup, packing and transfers. Libraries
+and build scripts are retained, but **linked test executables are excluded from the cache**:
+nextest still compiles/links the test targets above. Linux setup also rebuilds native inputs
+because their reusable cache is retired. A source change can rebuild additional dependents.
+
+| Job | Round-7 attempt 2 observed | Expected with this policy | Timeout |
 | --- | --- | --- | --- |
-| linux-build | 30–45 min | 6–10 min | 75 min |
-| linux-test, each of six, after build | 5–10 min | 5–10 min | 40 min |
-| doc-tests, after build | 4–7 min | 4–7 min | 60 min |
-| macos-ui | 23–28 min | 12–23 min | 40 min |
-| macos-ghidra | 30–50 min | 18–27 min | 75 min |
-| final test, after all jobs | under 1 min | under 1 min | 20 min |
+| linux-build | 33.5 min, library miss | **27–36 min**: ~9–13 setup/bootstrap, ~15–19 list/links, ~2–4 doctest graph/packing/uploads | 75 min |
+| linux-test, each of six, after build | 4–9.5 min | **4–9.5 min**; verified same-run artifacts, no compilation | 40 min |
+| doc-tests, after build | 4 min | **about 4 min**; same-run offline libraries/registry | 60 min |
+| macos-ui | 13 min | **about 13–15 min**; library cache retained | 40 min |
+| macos-ghidra | 30.5 min | **about 30–32 min**; library and native input caches retained | 75 min |
+| final test, after all jobs | small gate | **under 1 min** | 20 min |
 
-Expected warm critical path is 19–28 minutes, with Ghidra or UI as likely long poles;
-cold about 35–56 minutes. Keep the 75-minute cold allowances until CI measures the new
-build and handoffs. The 30-minute warm target remains unverified: this builder did not push
-or dispatch hosted runs, and the supplied old log cannot resolve its compiler attribution.
+The expected critical path is therefore roughly **32–46 min**, depending mainly on Linux
+bootstrap/network and remaining test links. A warm run under thirty minutes is **not established**:
+Ghidra alone already measured 30.5 min, and library-only caches leave substantial test linking.
+A fully cold run remains supported by the unchanged timeouts (round-7 full cold observed 60 min).
+The first changed-commit run can also rebuild xtask due to its embedded policy/action inputs.
+The coordinator must confirm the new Linux save, a subsequent actual restore, bootstrap cost
+without the retired input cache, and the per-job times on hosted runners.
