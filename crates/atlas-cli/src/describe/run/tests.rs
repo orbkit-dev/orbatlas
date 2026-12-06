@@ -63,12 +63,21 @@ impl Fixture {
     }
 
     fn open(&self, id: &ReviewFunctionId, serial: usize) -> Result<Session, String> {
+        self.open_model(id, serial, "synthetic/model")
+    }
+
+    fn open_model(
+        &self,
+        id: &ReviewFunctionId,
+        serial: usize,
+        model: &str,
+    ) -> Result<Session, String> {
         let root = self.dir.path().join(tiny::REPO);
         let batch = Batch::create(
             &root,
             &self.dir.path().join(format!("model-{serial}")),
             Config {
-                model: "synthetic/model".into(),
+                model: model.into(),
                 author_email: "model@example.invalid".into(),
                 branch: format!("models/scripted-{serial}"),
                 base: "fixture-base".into(),
@@ -344,10 +353,21 @@ fn execute_with_transport(
     limit: Option<usize>,
     max_refusals: std::num::NonZeroUsize,
 ) -> (Report, Vec<PathBuf>) {
+    execute_configured(f, scope, transport, limit, max_refusals, None)
+}
+
+fn execute_configured(
+    f: &Fixture,
+    scope: &Scope,
+    transport: &dyn Transport,
+    limit: Option<usize>,
+    max_refusals: std::num::NonZeroUsize,
+    escalation: Option<crate::describe::escalation::Config>,
+) -> (Report, Vec<PathBuf>) {
     let publication = RefCell::new(Publication::default());
     let mut paths = Vec::new();
-    let mut open = |id: &ReviewFunctionId, serial| {
-        let session = f.open(id, serial)?;
+    let mut open = |id: &ReviewFunctionId, serial, model: &str| {
+        let session = f.open_model(id, serial, model)?;
         paths.push(session.batch.worktree().to_path_buf());
         Ok(session)
     };
@@ -361,6 +381,7 @@ fn execute_with_transport(
         limit,
         max_refusals,
         &mut Services {
+            escalation,
             transport,
             open: &mut open,
             publisher: &mut Publishing(&publication),
@@ -630,8 +651,9 @@ fn not_answerable_is_reported_without_a_request_with_removal_control() {
             None,
             1.try_into().unwrap(),
             &mut Services {
+                escalation: None,
                 transport: &transport,
-                open: &mut |_, _| panic!("skipped work never opens a batch"),
+                open: &mut |_, _, _| panic!("skipped work never opens a batch"),
                 publisher: &mut Publishing(&publication),
                 prs: &mut Prs(&publication),
             },
@@ -991,7 +1013,7 @@ fn dirty_model_worktree_is_refused_before_sending_and_preserved_with_clean_contr
         reuse: false,
     };
     let mut path = None;
-    let mut open = |id: &ReviewFunctionId, serial| {
+    let mut open = |id: &ReviewFunctionId, serial, _model: &str| {
         let session = fixture.open(id, serial)?;
         let root = session.batch.worktree();
         // Include staged, unstaged and untracked owner work (and a path with spaces).
@@ -1013,6 +1035,7 @@ fn dirty_model_worktree_is_refused_before_sending_and_preserved_with_clean_contr
         Some(1),
         1.try_into().unwrap(),
         &mut Services {
+            escalation: None,
             transport: &transport,
             open: &mut open,
             publisher: &mut Publishing(&publication),
@@ -1155,8 +1178,9 @@ fn a_save_failure_between_names_and_annotations_restores_head_with_partial_save_
         None,
         1.try_into().unwrap(),
         &mut Services {
+            escalation: None,
             transport: &transport,
-            open: &mut |_, _| Ok(opened.take().unwrap()),
+            open: &mut |_, _, _| Ok(opened.take().unwrap()),
             publisher: &mut Publishing(&publication),
             prs: &mut Prs(&publication),
         },
@@ -1350,3 +1374,6 @@ fn interrupted_second_batch_is_recovered_by_project_startup_with_no_preflight_co
 }
 
 mod retries;
+
+#[path = "tests/escalation.rs"]
+mod tools;

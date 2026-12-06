@@ -87,6 +87,9 @@ impl Server<'_> {
             Ok(answer) => answer,
             Err(why) => json!({"applied":applied,"batch":batch,"details_refusal":why}),
         };
+        if self.coordinated {
+            return Ok(result(answer, false));
+        }
         // Save is deliberately unconfirmed: an on-disk change belongs to the owner.
         if let Err(why) = atlas.command(Command {
             against: atlas.revision(),

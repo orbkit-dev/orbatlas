@@ -4,6 +4,7 @@
 //! One fresh conversation per function. All project context comes through Atlas.
 mod answer;
 mod batch;
+mod escalation;
 mod run;
 mod transport;
 
@@ -390,6 +391,18 @@ fn complete(
     io: &mut Io<'_>,
     usage: &mut Value,
 ) -> Result<String, String> {
+    let value = completion(request, transport, io, usage)?;
+    let wire: transport::Completion = serde_json::from_value(value)
+        .map_err(|_| "OpenRouter completion is missing or has invalid fields".to_string())?;
+    wire.answer().map(str::to_owned)
+}
+
+fn completion(
+    request: &Value,
+    transport: &dyn Transport,
+    io: &mut Io<'_>,
+    usage: &mut Value,
+) -> Result<Value, String> {
     *usage = Value::Null;
     let response = match transport.complete(request) {
         Ok(response) => response,
@@ -407,9 +420,7 @@ fn complete(
     };
     *usage = value.get("usage").cloned().unwrap_or(Value::Null);
     io.err(&transport::usage_report(&value));
-    let wire: transport::Completion = serde_json::from_value(value)
-        .map_err(|_| "OpenRouter completion is missing or has invalid fields".to_string())?;
-    wire.answer().map(str::to_owned)
+    Ok(value)
 }
 
 /// The command's project boundary, shared by production and filesystem tests.
@@ -442,6 +453,9 @@ pub fn validate(p: &crate::args::Parsed) -> Result<(), String> {
         "--remote",
         "--functions-per-batch",
         "--max-refusals",
+        "--escalate-with",
+        "--max-tool-calls",
+        "--escalation-max-refusals",
     ];
     if p.has("--dry-run") {
         if p.positional.len() != 2 || run_flags.iter().any(|flag| p.value(flag).is_some()) {
@@ -469,6 +483,21 @@ pub fn validate(p: &crate::args::Parsed) -> Result<(), String> {
             .is_some_and(|n| n.parse::<std::num::NonZeroUsize>().is_err())
         {
             return Err("--max-refusals needs a positive refusal count".into());
+        }
+        if p.value("--escalate-with")
+            .is_some_and(|s| s.trim().is_empty())
+        {
+            return Err("--escalate-with needs a nonempty model id".into());
+        }
+        for flag in ["--max-tool-calls", "--escalation-max-refusals"] {
+            if let Some(value) = p.value(flag) {
+                if p.value("--escalate-with").is_none() {
+                    return Err(format!("{flag} requires --escalate-with"));
+                }
+                if value.parse::<std::num::NonZeroUsize>().is_err() {
+                    return Err(format!("{flag} needs a positive count"));
+                }
+            }
         }
     }
     Ok(())

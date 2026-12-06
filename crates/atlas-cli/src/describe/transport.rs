@@ -146,9 +146,101 @@ pub(super) fn usage_report(value: &Value) -> String {
     )
 }
 
+/// Validate the entire assistant turn before dispatching any calls. Keep its ids
+/// and arguments unchanged when replaying it alongside MCP tool results.
+pub(super) fn tool_message(value: Value) -> Result<Value, String> {
+    let choices = value["choices"]
+        .as_array()
+        .ok_or("completion has no choices")?;
+    let [choice] = choices.as_slice() else {
+        return Err("OpenRouter must return exactly one choice".into());
+    };
+    let message = &choice["message"];
+    if !message.is_object()
+        || message.get("role").is_some_and(|role| role != "assistant")
+        || (!message["content"].is_null() && !message["content"].is_string())
+    {
+        return Err("malformed assistant tool message".into());
+    }
+    if !message["refusal"].is_null() {
+        return Err("model refused the tool request".into());
+    }
+    if choice["finish_reason"] != "tool_calls" {
+        return Err(
+            "escalation must finish with tool calls (no text, truncation or filtering)".into(),
+        );
+    }
+    let calls = message["tool_calls"]
+        .as_array()
+        .filter(|c| !c.is_empty())
+        .ok_or("escalation returned no tool calls")?;
+    let mut ids = std::collections::BTreeSet::new();
+    for call in calls {
+        let id = call["id"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or("tool call has no id")?;
+        if !ids.insert(id)
+            || call["type"] != "function"
+            || call["function"]["name"]
+                .as_str()
+                .is_none_or(|s| s.is_empty())
+            || !call["function"]["arguments"].is_string()
+        {
+            return Err("malformed or duplicate tool call".into());
+        }
+    }
+    // Providers may require reasoning metadata (for example signed tool reasoning)
+    // to accompany the next turn. Replay the assistant message without discarding it.
+    let mut message = message.clone();
+    message["role"] = "assistant".into();
+    Ok(message)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_tool_turn_preserves_ids_and_rejects_partial_responses_with_valid_control() {
+        let valid = serde_json::json!({"choices":[{"finish_reason":"tool_calls","message":{
+            "role":"assistant","content":null,"reasoning_details":[{"type":"reasoning.text","text":"synthetic reasoning"}],"tool_calls":[{"id":"unchanged-id","type":"function",
+                "function":{"name":"function_steps","arguments":"{}"}}]}}]});
+        let message = tool_message(valid.clone()).unwrap();
+        assert_eq!(message, valid["choices"][0]["message"]);
+        // The typed-answer path retains its refusal of tool responses.
+        assert!(serde_json::from_value::<Completion>(valid.clone())
+            .unwrap()
+            .answer()
+            .is_err());
+        for reason in ["stop", "length", "content_filter", "error"] {
+            let mut broken = valid.clone();
+            broken["choices"][0]["finish_reason"] = reason.into();
+            assert!(tool_message(broken).is_err());
+        }
+        for (key, value) in [
+            ("refusal", Value::from("cannot comply")),
+            ("role", Value::from("tool")),
+            ("content", serde_json::json!({"invalid":"content"})),
+            ("tool_calls", Value::Null),
+            ("tool_calls", serde_json::json!([])),
+        ] {
+            let mut broken = valid.clone();
+            broken["choices"][0]["message"][key] = value;
+            assert!(tool_message(broken).is_err());
+        }
+        let mut duplicate = valid.clone();
+        let call = duplicate["choices"][0]["message"]["tool_calls"][0].clone();
+        duplicate["choices"][0]["message"]["tool_calls"]
+            .as_array_mut()
+            .unwrap()
+            .push(call);
+        assert!(tool_message(duplicate).is_err());
+        let mut malformed = valid;
+        malformed["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] =
+            serde_json::json!({});
+        assert!(tool_message(malformed).is_err());
+    }
 
     #[test]
     fn credentials_are_memory_only_and_sensitive_with_controls() {

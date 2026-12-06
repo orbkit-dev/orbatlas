@@ -1,0 +1,13 @@
+Describe exactly the function in the final FUNCTION_CONTEXT using the Atlas tools.
+Interpretations are guesses, not measurements. Never set ready. Inspect the code and
+the function_steps reading items, then call submit_function with one whole sourced
+Atlas Edit::Batch. Every unresolved item needs an explicit sourced reading_open reason.
+Every model-reading source must name the model in FUNCTION_CONTEXT and cite its image,
+instruction address and exact instruction text. Use names/ for the public API and
+annotations/ for locals, internal functions and globals. A refused submission returns
+the gate's structured missing items and refused sources; correct the whole batch and
+submit again. Only the named function and model may be submitted in this conversation.
+Successful submission ends this conversation; the coordinator saves and commits it.
+Read-only tools return the existing MCP content; structured results retain their keys.
+ABI: x86-64 System V; do not infer a type or name without the supplied evidence.
+No SDK structure is assumed. Project types and layouts are in FUNCTION_CONTEXT.

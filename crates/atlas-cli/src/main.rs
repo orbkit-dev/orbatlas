@@ -25,6 +25,7 @@ const USAGE: &str = "usage:
   atlas-cli describe <library|set> --model <id> --branch <prefix> --worktree <dir>
                  --author-email <email> --remote <remote> [--base <branch>] [--limit N]
                  [--functions-per-batch N] [--max-refusals N] [--project <dir>]
+                 [--escalate-with <model>] [--max-tool-calls N] [--escalation-max-refusals N]
                  Describe through the submission gate; commit per function and open batch PRs
   atlas-cli describe --dry-run <library> <function> --model <OpenRouter model id> [--project <dir>]
                  one hosted model conversation, parsed JSON on stdout; tokens and cache hits on
@@ -277,6 +278,9 @@ const DESCRIBE: Spec = Spec {
         "--remote",
         "--functions-per-batch",
         "--max-refusals",
+        "--escalate-with",
+        "--max-tool-calls",
+        "--escalation-max-refusals",
     ],
     repeated: &[],
     exclusive: &[],

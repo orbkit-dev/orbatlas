@@ -34,7 +34,7 @@ impl Transport for Corrections {
     }
 }
 
-fn target(fixture: &Fixture) -> (Scope, ReviewFunctionId, Value) {
+pub(super) fn target(fixture: &Fixture) -> (Scope, ReviewFunctionId, Value) {
     let scope = Scope::read(&fixture.source, tiny::TINY).unwrap();
     let (id, answer) = fixture
         .script(&scope)
@@ -54,7 +54,11 @@ fn target(fixture: &Fixture) -> (Scope, ReviewFunctionId, Value) {
 
 /// A canned correction uses the actual gate's missing keys after the proposed
 /// prototype, not the pre-edit decompiler's parameter spellings. Nothing is saved.
-fn corrected(fixture: &Fixture, id: &ReviewFunctionId, mut answer: Value) -> Option<Value> {
+pub(super) fn corrected(
+    fixture: &Fixture,
+    id: &ReviewFunctionId,
+    mut answer: Value,
+) -> Option<Value> {
     let mut app = fixture
         .app_at(&fixture.dir.path().join(tiny::REPO), id, 1000)
         .unwrap();
@@ -92,7 +96,7 @@ fn corrected(fixture: &Fixture, id: &ReviewFunctionId, mut answer: Value) -> Opt
     Some(answer)
 }
 
-fn without_reasons(answer: &Value) -> Value {
+pub(super) fn without_reasons(answer: &Value) -> Value {
     let mut broken = answer.clone();
     broken["open_items"] = json!([]);
     broken
@@ -105,7 +109,7 @@ fn submission(refused: &Refused) -> &SubmitRefusal {
     refusal
 }
 
-fn commits(path: &Path) -> usize {
+pub(super) fn commits(path: &Path) -> usize {
     git_at(path, &["rev-list", "--count", "fixture-base..HEAD"])
         .parse()
         .unwrap()

@@ -673,8 +673,18 @@ and reasons. A corrected whole answer reuses the ordinary converter and submissi
 gate. After `--max-refusals N` gate refusals (default 3: an initial submission and two
 corrections), the function is reported escalated with its last refusal and no save or
 commit, and the next function starts fresh. Provider/answer/conversion failures advance
-without retrying. The tool-loop escalation transport remains an owner question. Queue entries
-marked `not_answerable` are skipped and reported. The report retains the model id,
+without retrying. `--escalate-with` starts a new conversation with a separate stable
+prefix and the function context last. Native OpenAI-compatible tool messages use the
+existing ureq OpenRouter transport. The in-process MCP server supplies its read-only
+tools plus submit_function, dispatches them with its ordinary --rw permission check,
+and returns structured results with the original tool-call ids. The coordinator
+defers the interactive tool's save to the same Batch::accepted transaction as typed
+answers; no second submission or persistence path exists. Escalation has independent
+limits: --max-tool-calls defaults to 16 individual calls and --escalation-max-refusals
+to 3 tool refusals. Hitting either records an escalated failure without saving and
+advances. Sessions are keyed by model as well as library/image; each accepted report
+entry names its accepting model and its batch uses that model's author identity.
+Queue entries marked `not_answerable` are skipped and reported. The report retains the model id,
 per-response provider usage, committed acceptances and PRs. `--limit` counts functions.
 `Batch::finish` seals a partial batch on exhaustion or a limit, including after a
 refused last function; an empty batch publishes nothing. See `docs/describe.md`.

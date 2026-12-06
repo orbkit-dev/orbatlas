@@ -50,15 +50,16 @@ fn error(id: Value, code: i32, message: &str) -> Value {
 }
 
 /// The wire owns only in-memory C text, keyed by revision and identity.
-struct Server<'a> {
+pub(crate) struct Server<'a> {
     atlas: Access<'a>,
     initialized: bool,
     ready: bool,
     c: HashMap<(Revision, FunctionId), String>,
+    coordinated: bool,
 }
 
 impl<'a> Server<'a> {
-    fn new(atlas: &'a dyn Atlas) -> Self {
+    pub(crate) fn new(atlas: &'a dyn Atlas) -> Self {
         Self::with_access(Access::Read(atlas))
     }
 
@@ -68,7 +69,16 @@ impl<'a> Server<'a> {
             initialized: false,
             ready: false,
             c: HashMap::new(),
+            coordinated: false,
         }
+    }
+
+    /// The describe coordinator owns the journalled save and commit. Tool dispatch,
+    /// write authority and the submission gate remain the interactive server's.
+    pub(crate) fn writing(atlas: &'a mut dyn Atlas, coordinated: bool) -> Self {
+        let mut server = Self::with_access(Access::Write(atlas));
+        server.coordinated = coordinated;
+        server
     }
 
     fn message(&mut self, v: Value) -> Option<Value> {
@@ -143,7 +153,7 @@ impl<'a> Server<'a> {
         }
     }
 
-    fn call(&mut self, p: &Value) -> RpcResult {
+    pub(crate) fn call(&mut self, p: &Value) -> RpcResult {
         let name = string(p, "name")?;
         if name == "submit_function" && matches!(self.atlas, Access::Read(_)) {
             return Err(invalid("submit_function requires atlas-cli mcp --rw"));
@@ -332,7 +342,7 @@ impl<'a> Server<'a> {
         }
     }
 
-    fn tools(&self) -> Vec<Value> {
+    pub(crate) fn tools(&self) -> Vec<Value> {
         let mut list = tools();
         if matches!(self.atlas, Access::Write(_)) {
             list.push(submit::definition());
@@ -443,7 +453,7 @@ pub fn serve(atlas: &dyn Atlas, mut input: impl BufRead, out: &mut dyn Write) ->
 
 /// An interactive writing session: accepted submissions use Atlas's ordinary Save, never git.
 pub fn serve_rw(atlas: &mut dyn Atlas, input: impl BufRead, out: &mut dyn Write) -> io::Result<()> {
-    run(Server::with_access(Access::Write(atlas)), input, out)
+    run(Server::writing(atlas, false), input, out)
 }
 
 fn run(mut server: Server<'_>, mut input: impl BufRead, out: &mut dyn Write) -> io::Result<()> {

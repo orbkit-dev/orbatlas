@@ -46,9 +46,32 @@ than model calls. Provider, malformed-answer and conversion failures are reporte
 in `refused` and advance to the next function without retrying. Dry runs remain one
 request and do not accept `--max-refusals`.
 
-Tool-loop escalation (`--escalate-with <model>`) is pending an owner decision on the
-OpenRouter tool-call wire contract; this version reports escalations without running
-another model.
+`--escalate-with <model>` retries each escalated function in a new tool conversation.
+No message, answer or refusal from its typed-answer conversation is carried over.
+The escalation system prefix is separate and byte-identical across functions; the
+function context is the final initial message. Native OpenAI-compatible `tools` and
+`tool_calls` use the same ureq OpenRouter transport. Tool-call ids are preserved and
+MCP structured results are returned unchanged as JSON tool-message content (read-only
+results retain their MCP content and paging metadata).
+
+The in-process MCP server supplies and dispatches its read-only tools plus
+`submit_function`, using its ordinary write-permission check. Describe grants this
+session write permission because the run explicitly requests model submissions.
+Submission is restricted to this function and the escalation model id. The gate
+applies the same sourced batch; the describe coordinator then performs the existing
+journalled save and commit. Interactive `atlas-cli mcp --rw` continues to save accepted
+submissions itself. There is one submission implementation and one describe persistence
+path. Each model gets its own batch sessions and author identity.
+
+`--max-tool-calls N` defaults to **16**, enough for several inspection calls and a
+submission while bounding an unproductive model. It counts individual calls, including
+multiple calls in one assistant turn and refused calls. `--escalation-max-refusals N`
+defaults to **3** and counts tool errors independently of the typed-answer refusal
+limit. At either bound the report records the function as escalated and failed,
+including the reason, tool-call count, refusals and per-response usage. No choices
+are saved or committed for it; the run advances. Provider failures, malformed tool
+turns and text answers without a submission also end that escalation. Both tool-loop
+limits require `--escalate-with` and are unavailable in dry runs.
 
 Accepted choices are saved and committed through `model_batch::Batch::accepted`:
 one function per commit, with the model's author identity and the ordinary
@@ -74,12 +97,14 @@ journal or HEAD; later owner changes refuse recovery without altering any files.
 existing destination still needs an unused branch/worktree destination after recovery;
 resuming batch handles remains outside this slice.
 
-Stdout is the final JSON run report: `model`, `accepted` (identity, commit and
-usage), `refused` (each failed attempt's identity, answer error or structured submission
-refusal and usage), `escalated` (identity, refusal count, last refusal), `skipped`,
+Stdout is the final JSON run report: `model`, `accepted` (identity, commit, accepting
+model and usage), `refused` (each failed attempt's identity, answer error or structured submission
+refusal and usage), `escalated` (identity, typed refusal count, last typed refusal, escalation model and
+tool-loop outcome), `skipped`,
 `pull_requests`, `error`, and `worktree_refusal`. A corrected function can appear in both
 `refused` and `accepted`; together these retain usage for every response. Usage is the provider's JSON
-usage object; `null` means unavailable. Stderr also prints the token/cache report
+usage object; `null` means unavailable. An escalation acceptance carries the array
+of its tool-loop response usage objects; its outcome retains this array even on failure. Stderr also prints the token/cache report
 per response. Refused answers do not change the process's success status when
 the loop completes normally. Startup/run failures exit one; invalid arguments
 exit two. The API key comes only from `OPENROUTER_API_KEY`, as below.

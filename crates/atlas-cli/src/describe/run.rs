@@ -11,7 +11,7 @@ use atlas_app::model_batch::{Batch, Config, Publisher, PullRequests};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{Io, Transport};
+use super::{escalation, Io, Transport};
 
 const DEFAULT_MAX_REFUSALS: &str = "3";
 
@@ -93,6 +93,7 @@ struct Report {
 struct Accepted {
     id: ReviewFunctionId,
     commit: String,
+    model: String,
     usage: Value,
 }
 
@@ -108,6 +109,8 @@ struct Escalated {
     id: ReviewFunctionId,
     refusals: usize,
     last_refusal: atlas_api::SubmitRefusal,
+    model: Option<String>,
+    outcome: Option<escalation::Outcome>,
 }
 
 #[derive(Debug, Serialize)]
@@ -125,7 +128,8 @@ struct Session {
 
 struct Services<'a> {
     transport: &'a dyn Transport,
-    open: &'a mut dyn FnMut(&ReviewFunctionId, usize) -> Result<Session, String>,
+    escalation: Option<escalation::Config>,
+    open: &'a mut dyn FnMut(&ReviewFunctionId, usize, &str) -> Result<Session, String>,
     publisher: &'a mut dyn Publisher,
     prs: &'a mut dyn PullRequests,
 }
@@ -140,7 +144,7 @@ fn drive(
     io: &mut Io<'_>,
 ) -> Result<(), String> {
     let mut attempted = Vec::new();
-    let mut sessions = BTreeMap::<(String, String, String), Session>::new();
+    let mut sessions = BTreeMap::<(String, String, String, String), Session>::new();
     let mut serial = 0;
     let mut count = 0;
     let mut accepted_this_run = BTreeSet::new();
@@ -182,10 +186,15 @@ fn drive(
             }
             count += 1;
             let library = &id.function.library;
-            let session_key = (library.clone(), id.platform.clone(), id.firmware.clone());
+            let session_key = (
+                library.clone(),
+                id.platform.clone(),
+                id.firmware.clone(),
+                report.model.clone(),
+            );
             if sessions.get(&session_key).is_none_or(|s| s.batch.ended()) {
                 serial += 1;
-                let session = (services.open)(&id, serial)?;
+                let session = (services.open)(&id, serial, &report.model)?;
                 sessions.insert(session_key.clone(), session);
             }
             let session = sessions.get_mut(&session_key).expect("session opened");
@@ -210,24 +219,9 @@ fn drive(
                 });
                 continue;
             }
-            let conversation = (|| {
-                let mut context = super::context(&session.app, &id.function)?;
-                for callee in &mut context.accepted_callees {
-                    let function: FunctionId = serde_json::from_value(callee["function"].clone())
-                        .expect("context callee has a function identity");
-                    if accepted_this_run.contains(&ReviewFunctionId {
-                        platform: id.platform.clone(),
-                        firmware: id.firmware.clone(),
-                        function,
-                    }) {
-                        callee["review"] = serde_json::json!({
-                            "origin":"model", "model":report.model,
-                            "from_this_run":true, "reviewed":false
-                        });
-                    }
-                }
-                Ok::<_, String>(super::Conversation::new(context, &report.model))
-            })();
+            let conversation =
+                function_context(&session.app, &id, &report.model, &accepted_this_run)
+                    .map(|context| super::Conversation::new(context, &report.model));
             let mut conversation = match conversation {
                 Ok(conversation) => conversation,
                 Err(why) => {
@@ -268,16 +262,67 @@ fn drive(
                         });
                         if refusals >= max_refusals.get() {
                             report.escalated.push(Escalated {
-                                id,
+                                id: id.clone(),
                                 refusals,
                                 last_refusal: refusal,
+                                model: services.escalation.as_ref().map(|c| c.model.clone()),
+                                outcome: None,
                             });
-                            continue 'functions;
+                            break None;
                         }
                         conversation.refused(&refusal);
                     }
-                    Ok(_) => break usage,
+                    Ok(_) => break Some(usage),
                 }
+            };
+            let (session, model, usage) = if let Some(usage) = usage {
+                (session, report.model.clone(), usage)
+            } else {
+                let Some(config) = &services.escalation else {
+                    continue;
+                };
+                let key = (
+                    library.clone(),
+                    id.platform.clone(),
+                    id.firmware.clone(),
+                    config.model.clone(),
+                );
+                if sessions.get(&key).is_none_or(|s| s.batch.ended()) {
+                    serial += 1;
+                    let session = (services.open)(&id, serial, &config.model)?;
+                    sessions.insert(key.clone(), session);
+                }
+                let session = sessions.get_mut(&key).expect("escalation session opened");
+                if let Err(refusal) =
+                    atlas_app::model_batch::prepare_worktree(session.batch.worktree())
+                {
+                    let why = refusal.to_string();
+                    report.worktree_refusal = Some(refusal);
+                    return Err(why);
+                }
+                if session
+                    .app
+                    .submitted_function(&id.function)
+                    .map_err(|e| e.to_string())?
+                    != id
+                {
+                    return Err("escalation worktree cannot open this recorded image".into());
+                }
+                let context =
+                    function_context(&session.app, &id, &config.model, &accepted_this_run)?;
+                let outcome =
+                    escalation::run(&mut session.app, &context, config, services.transport, io);
+                let accepted = outcome.accepted;
+                let usage = serde_json::json!(outcome.usage);
+                report
+                    .escalated
+                    .last_mut()
+                    .expect("escalation recorded")
+                    .outcome = Some(outcome);
+                if !accepted {
+                    continue;
+                }
+                (session, config.model.clone(), usage)
             };
             // Batch can retain a successful commit even when publication fails. Capture
             // that outcome too, then stop; never submit the same answer a second time.
@@ -301,10 +346,11 @@ fn drive(
             );
             match committed {
                 Ok(commit) => {
-                    accepted_this_run.insert(id.clone());
+                    accepted_this_run.insert((model.clone(), id.clone()));
                     report.accepted.push(Accepted {
                         id,
                         commit: commit.commit,
+                        model,
                         usage,
                     });
                 }
@@ -314,6 +360,7 @@ fn drive(
                         report.accepted.push(Accepted {
                             id,
                             commit: head,
+                            model,
                             usage,
                         });
                     } else {
@@ -339,6 +386,34 @@ fn drive(
         }
     }
     Ok(())
+}
+
+/// Reuse the value-only callee projection and its unreviewed-run marker in both
+/// conversation modes. A different model's branch is a separate context.
+fn function_context(
+    app: &App,
+    id: &ReviewFunctionId,
+    model: &str,
+    accepted: &BTreeSet<(String, ReviewFunctionId)>,
+) -> Result<super::Context, String> {
+    let mut context = super::context(app, &id.function)?;
+    for callee in &mut context.accepted_callees {
+        let function: FunctionId = serde_json::from_value(callee["function"].clone())
+            .expect("context callee has a function identity");
+        if accepted.contains(&(
+            model.into(),
+            ReviewFunctionId {
+                platform: id.platform.clone(),
+                firmware: id.firmware.clone(),
+                function,
+            },
+        )) {
+            callee["review"] = serde_json::json!({
+                "origin":"model", "model":model, "from_this_run":true, "reviewed":false
+            });
+        }
+    }
+    Ok(context)
 }
 
 pub(super) fn project(
@@ -403,14 +478,14 @@ fn project_with(
             .unwrap_or("50")
             .parse()
             .expect("arguments validated");
-        let mut open = |id: &ReviewFunctionId, serial: usize| {
+        let mut open = |id: &ReviewFunctionId, serial: usize, batch_model: &str| {
             let library = &id.function.library;
             let destination = worktrees.join(serial.to_string());
             let batch = Batch::create(
                 root,
                 &destination,
                 Config {
-                    model: model.into(),
+                    model: batch_model.into(),
                     author_email: email.into(),
                     branch: format!("{branch}/{serial}"),
                     base: base.into(),
@@ -444,6 +519,20 @@ fn project_with(
                 .expect("arguments validated"),
             &mut Services {
                 transport,
+                escalation: p.value("--escalate-with").map(|model| escalation::Config {
+                    model: model.into(),
+                    max_tool_calls: p
+                        .value("--max-tool-calls")
+                        .unwrap_or(escalation::DEFAULT_MAX_TOOL_CALLS)
+                        .parse()
+                        .expect("arguments validated"),
+                    max_refusals: p
+                        .value("--escalation-max-refusals")
+                        .unwrap_or(DEFAULT_MAX_REFUSALS)
+                        .parse()
+                        .expect("arguments validated"),
+                    writable: true,
+                }),
                 open: &mut open,
                 publisher: &mut publisher,
                 prs: &mut prs,

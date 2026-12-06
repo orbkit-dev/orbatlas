@@ -88,6 +88,9 @@ fn run_flags_validate_before_any_network_with_repaired_control() {
         ("--limit", "0"),
         ("--limit", "bad"),
         ("--functions-per-batch", "0"),
+        ("--escalate-with", " "),
+        ("--max-tool-calls", "2"),
+        ("--escalation-max-refusals", "3"),
         ("--max-refusals", "0"),
         ("--max-refusals", "-1"),
         ("--max-refusals", "bad"),
@@ -101,10 +104,25 @@ fn run_flags_validate_before_any_network_with_repaired_control() {
             .unwrap();
         assert_eq!(out.status.code(), Some(2));
     }
+    for flag in ["--max-tool-calls", "--escalation-max-refusals"] {
+        for value in ["0", "bad", "99999999999999999999999999999999999"] {
+            let out = Command::new(env!("CARGO_BIN_EXE_atlas-cli"))
+                .args(valid)
+                .args(["--escalate-with", "invented/escalation"])
+                .args([flag, value])
+                .env_remove("OPENROUTER_API_KEY")
+                .output()
+                .unwrap();
+            assert_eq!(out.status.code(), Some(2));
+        }
+    }
     let out = Command::new(env!("CARGO_BIN_EXE_atlas-cli"))
         .args(valid)
         .args(["--limit", "2"])
         .args(["--max-refusals", "3"])
+        .args(["--escalate-with", "invented/escalation"])
+        .args(["--max-tool-calls", "16"])
+        .args(["--escalation-max-refusals", "3"])
         .env_remove("OPENROUTER_API_KEY")
         .output()
         .unwrap();
