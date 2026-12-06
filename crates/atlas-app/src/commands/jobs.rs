@@ -1017,7 +1017,7 @@ mod tests {
 
     #[test]
     fn a_cancelled_job_is_cancelled_at_once_and_what_it_made_is_never_kept() {
-        let staging = std::env::temp_dir().join(format!("atlas-app-job-{}-c", std::process::id()));
+        let staging = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let (mut jobs, started, tx) = held(&staging);
         assert_eq!(started.watch.progress().state, JobState::Running);
         started.watch.cancel();
@@ -1036,7 +1036,7 @@ mod tests {
 
         // Control: the same job not cancelled succeeds, its line counted, and what it made is kept
         // for finishing.
-        let staging = std::env::temp_dir().join(format!("atlas-app-job-{}-s", std::process::id()));
+        let staging = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let (mut jobs, started, tx) = held(&staging);
         tx.send(()).expect("the body waits");
         let p = ended(&started);

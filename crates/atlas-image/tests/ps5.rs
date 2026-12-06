@@ -19,10 +19,8 @@ use atlas_shared::sce::{
     DT_SCE_IMPORT_LIB, DT_SCE_NEEDED_MODULE, DT_SCE_SYMTABSZ, PT_SCE_DYNLIBDATA,
 };
 
-fn scratch(what: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("atlas-image-ps5-{what}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
+fn scratch(_what: &str) -> atlas_testkit::temp::TempDir {
+    atlas_testkit::temp::TempDir::new().expect("fixture directory")
 }
 
 fn built(what: &str, build: impl FnOnce(&Path) -> Result<PathBuf, String>) -> Vec<u8> {

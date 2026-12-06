@@ -47,7 +47,7 @@ fn session_measured(dir: &std::path::Path, edit: impl FnOnce(&mut Value)) -> Ses
 /// proposed for either of its arguments.
 #[test]
 fn a_passed_argument_is_proposed_its_callees_name_and_a_computed_one_nothing() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-flow-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut s = session(&dir);
     let passes = nid("sceTinyPassesSecond");
     let proposals = s.flow_proposals(&passes, 1);
@@ -139,7 +139,7 @@ fn with_page(dir: &std::path::Path, second: &str) -> Session {
 /// joined to it.
 #[test]
 fn the_notes_of_a_suggestion_taken_read_as_clauses_of_their_own() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-notes-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let passes = nid("sceTinyPassesSecond");
     let note = |s: &Session| -> String {
         let i = s.function_entry(&passes).expect("an entry");
@@ -194,7 +194,7 @@ fn the_notes_of_a_suggestion_taken_read_as_clauses_of_their_own() {
 #[test]
 fn agreeing_origins_make_one_suggestion_and_differing_ones_a_conflict() {
     use atlas_app::Origin;
-    let dir = std::env::temp_dir().join(format!("ps4-abi-suggest-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let passes = nid("sceTinyPassesSecond");
 
     let mut s = with_page(&dir.join("agree"), "path");
@@ -269,7 +269,7 @@ fn agreeing_origins_make_one_suggestion_and_differing_ones_a_conflict() {
 /// and no derived edge.
 #[test]
 fn an_argument_reaching_a_call_after_arithmetic_is_context_and_never_a_name() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-derived-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let s = session(&dir);
     let computed = nid("sceTinyPassesComputed");
     let record = &s.measured()["functions"][&computed];
@@ -352,7 +352,7 @@ fn an_argument_reaching_a_call_after_arithmetic_is_context_and_never_a_name() {
 /// no name is. The control: sceTinyStoresPair stores the same pair where no ioctl reads it.
 #[test]
 fn an_argument_stored_into_an_ioctls_structure_is_proposed_as_a_field() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-ioctl-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let s = session(&dir);
     let pair = nid("sceTinyIoctlPair");
     for (position, offset) in [(0, "offset 0"), (1, "offset 8")] {
@@ -397,8 +397,7 @@ fn an_argument_stored_into_an_ioctls_structure_is_proposed_as_a_field() {
 /// chosen below the position refuses it too.
 #[test]
 fn a_suggestion_is_taken_into_a_parameter_the_entry_lacks_within_the_ceiling() {
-    let dir = std::env::temp_dir().join(format!("atlas-take-missing-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let root = dir.join("freebsd");
     let man = root.join("lib/libc/sys");
     std::fs::create_dir_all(&man).expect("mkdir");
@@ -477,7 +476,7 @@ fn a_suggestion_is_taken_into_a_parameter_the_entry_lacks_within_the_ceiling() {
 fn parameter_edits_add_missing_slots_with_the_same_bounds_as_a_take() {
     use atlas_app::Part;
 
-    let dir = std::env::temp_dir().join(format!("atlas-param-missing-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let passes = nid("sceTinyPassesSecond");
     let mut s = session_measured(&dir, |m| {
         m["functions"][&passes]["arity"]["floor"]["value"] = json!(1);

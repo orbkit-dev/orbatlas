@@ -7,8 +7,7 @@ use super::*;
 fn alternate_image_exports_remain_measured_graph_vertices_with_eligibility_controls() {
     use atlas_format::layout::{self, Family};
     const ALTERNATE: &str = "libSceTiny_sys.sprx";
-    let dir = std::env::temp_dir().join(format!("atlas-queue-images-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let base = atlas_testkit::sce::build_exporting(
         &dir.join("base-build"),
         &["-DTINY_VERSIONS"],

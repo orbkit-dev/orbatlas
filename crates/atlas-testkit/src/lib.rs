@@ -10,7 +10,7 @@
 //! never a skip.
 //!
 //! ```no_run
-//! let dir = std::env::temp_dir().join("my-test");
+//! let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
 //! let module = atlas_testkit::sce::build(&dir, &[]).expect("tiny.c builds");
 //! assert!(atlas_testkit::sce::EXPORTS.contains(&"fnThreeArgs"));
 //! # let _ = (module, atlas_testkit::nid("fnThreeArgs"));

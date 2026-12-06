@@ -2,11 +2,15 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! ATL-102: the syscall selector is required, parsed, and passed to the application command.
+// Reuse the std-only fixture owner without adding a dependency across the layer fence.
+#[path = "../../atlas-testkit/src/temp.rs"]
+mod fixture_temp;
+
 use std::process::Command;
 
 #[test]
 fn kernel_requires_a_number_and_accepts_a_platform() {
-    let dir = std::env::temp_dir().join(format!("atlas-cli-kernel-{}", std::process::id()));
+    let dir = fixture_temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(dir.join("measured/ps5")).unwrap();
     for args in [
         vec!["kernel"],

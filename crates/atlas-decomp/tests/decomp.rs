@@ -28,8 +28,7 @@ fn ghidra() -> Decomp {
 fn tiny() -> &'static Vec<u8> {
     static RAW: OnceLock<Vec<u8>> = OnceLock::new();
     RAW.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("atlas-decomp-tiny-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
         let module = atlas_testkit::sce::build(&dir, &flags).unwrap_or_else(|e| panic!("{e}"));
@@ -316,7 +315,7 @@ fn a_functions_comments_are_sent_when_it_is_read() {
         atlas_decomp::decomp::COMMENTS_CLOSE.into(),
     ]
     .into();
-    let dir = std::env::temp_dir().join(format!("atlas-decomp-defer-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).expect("a scratch directory");
     let read = |defer: bool| {
         let trace = dir.join(format!("trace-{defer}"));
@@ -379,8 +378,7 @@ const MERGED: &str = "sceTinyMergedValues";
 fn merged() -> &'static (Vec<u8>, BinaryImage, u64) {
     static BUILT: OnceLock<(Vec<u8>, BinaryImage, u64)> = OnceLock::new();
     BUILT.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("atlas-decomp-merged-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         let flags = [
             "-DTINY_MERGED_VALUES",

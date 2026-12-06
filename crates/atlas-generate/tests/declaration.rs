@@ -285,8 +285,7 @@ fn a_declaration_from_measurement_alone_is_measured_with_unnamed_parameters() {
 /// names it; it is never read as an empty record. The control: the record well typed is read.
 #[test]
 fn a_measured_record_that_does_not_read_as_its_model_is_refused() {
-    let dir =
-        std::env::temp_dir().join(format!("atlas-generate-unreadable-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).expect("mkdir");
     let good = json!({"schema": atlas_format::schema::MEASURED, "library": "libX", "functions": {"AAAA": {"widths": [
         {"position": 0, "bits": 64, "method": "m"}]}}});

@@ -579,7 +579,7 @@ mod tests {
     fn batch_creation_clears_git_environment_in_a_temporary_repository() {
         const CHILD: &str = "ATLAS_MODEL_BATCH_ENV_CHILD";
         if std::env::var_os(CHILD).is_none() {
-            let dir = std::env::temp_dir().join(format!("atlas-model-env-{}", std::process::id()));
+            let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
             std::fs::create_dir_all(&dir).expect("test directory");
             let out = Command::new(std::env::current_exe().expect("test executable"))
                 .args(["--exact", "commands::model_batch::tests::batch_creation_clears_git_environment_in_a_temporary_repository", "--nocapture"])
@@ -598,7 +598,7 @@ mod tests {
             std::fs::remove_dir_all(dir).expect("remove test directory");
             return;
         }
-        let dir = std::env::temp_dir().join(format!("atlas-model-branches-{}", std::process::id()));
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let repo = dir.join("repo");
         std::fs::create_dir_all(&repo).expect("test repository");
         // Control: plain git inherits the planted environment and cannot read this repository.

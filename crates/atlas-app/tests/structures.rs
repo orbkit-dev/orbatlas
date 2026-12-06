@@ -13,7 +13,7 @@
 
 mod support;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_app::code::Code;
 use atlas_app::workbench::structures::Change;
@@ -21,14 +21,6 @@ use atlas_app::workbench::{On, Shown, SourceWith, Target, Workbench};
 use atlas_app::{NamesPath, Part, Session};
 use atlas_shared::nid;
 use serde_json::json;
-
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
 
 const IMAGE: &str = "libSceStructures.sprx";
 const SIZE: u64 = 0x38;
@@ -128,9 +120,8 @@ fn lookup(wb: &Workbench, shown: &Shown) -> u64 {
 
 #[test]
 fn a_structure_s_gap_is_made_fields_its_accesses_and_a_prototype_propose() {
-    let dir = std::env::temp_dir().join(format!("atlas-app-structures-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _s = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let measured = placed(&dir);
     let at = cache(&measured);
     let mut wb = workbench(&dir, &measured);
@@ -343,8 +334,8 @@ fn a_structure_s_gap_is_made_fields_its_accesses_and_a_prototype_propose() {
 
 #[test]
 fn an_empty_union_offers_a_reused_slots_members_before_any_is_added() {
-    let dir = std::env::temp_dir().join(format!("atlas-app-empty-union-{}", std::process::id()));
-    let _s = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let module = atlas_testkit::sce::build_exporting(
         &dir.join("build"),
         &[

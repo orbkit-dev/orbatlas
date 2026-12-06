@@ -24,8 +24,7 @@ use serde_json::json;
 fn raw() -> &'static Vec<u8> {
     static RAW: OnceLock<Vec<u8>> = OnceLock::new();
     RAW.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("atlas-decomp-canary-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let module = atlas_testkit::sce::build_canary(&dir).unwrap_or_else(|e| panic!("{e}"));
         let raw = std::fs::read(module).expect("canary.oelf");
         let _ = std::fs::remove_dir_all(&dir);

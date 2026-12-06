@@ -8,7 +8,7 @@
 //! a chosen SDK: the program header retyped `PT_SCE_PROCPARAM` and the block rewritten, so each
 //! answer is known by construction. The module left as built is the system-module case: no param.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_elftest::elf::{build, Seg};
 use atlas_measure::ceilings::Corpus;
@@ -75,13 +75,7 @@ fn the_sdk_is_read_from_the_process_param_and_nothing_else_is() {
     }
 }
 
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
+struct Scratch(atlas_testkit::temp::TempDir);
 
 /// tiny_caller's module with its module param rewritten as a process param of `sdk` and `magic`.
 fn executable(module: &[u8], magic: u32, sdk: u32) -> Vec<u8> {
@@ -114,14 +108,10 @@ struct Fixture {
 fn fixture() -> Fixture {
     // One directory per fixture: the tests of this file run in parallel in one process, and one's
     // Scratch removed on drop must not take another's images with it.
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static N: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "ps4-abi-caller-sdk-{}-{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::Relaxed)
-    ));
-    let scratch = Scratch(dir.clone());
+
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let scratch = Scratch(dir);
+    let dir = &scratch.0;
     let tiny = atlas_testkit::sce::build_exporting(&dir.join("tiny"), SAME, &["sceTinySdkSame"])
         .expect("tiny builds");
     let options = atlas_measure::ingest::Options {
@@ -330,14 +320,8 @@ fn a_system_module_site_counts_toward_no_arm() {
 /// +0x10's word, so the PS5 answer is the rule, not a block unread.
 #[test]
 fn a_ps5_titles_process_param_is_not_read_as_its_sdk() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static N: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "atlas-caller-sdk-ps5-{}-{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _scratch = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let tiny = atlas_testkit::sce::build_ps5(&dir.join("tiny"), &[]).expect("tiny builds, PS5");
     let options = atlas_measure::ingest::Options {
         library: "libSceTiny".into(),

@@ -111,7 +111,7 @@ fn the_mask_is_idempotent_and_the_tags_are_the_records() {
 /// cut before the rule, byte for byte as ps4-abi cut it, is refused.
 #[test]
 fn the_raw_check_holds_a_klog_to_the_masked_cut() {
-    let dir = std::env::temp_dir().join(format!("atlas-measure-klog-cut-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let (hw, raw) = (dir.join("hardware"), dir.join("raw"));
     std::fs::create_dir_all(&hw).expect("mkdir");
     std::fs::create_dir_all(&raw).expect("mkdir");
@@ -184,7 +184,7 @@ fn no_user_id_is_left_in_the_references_klogs() {
     let tags = user_id_tags(&serde_json::from_str(&record).expect("JSON"));
     let planted = klog.replacen(&format!("user id {USER_TOKEN}"), "user id 1592597760", 1);
     assert_ne!(planted, klog, "the plant took");
-    let s = std::env::temp_dir().join(format!("atlas-measure-unmasked-{}", std::process::id()));
+    let s = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&s).expect("mkdir");
     std::fs::write(s.join(format!("{LIST_RUN}.klog")), &planted).expect("write");
     std::fs::write(s.join(format!("{LIST_RUN}.json")), &record).expect("write");
@@ -221,13 +221,7 @@ fn ingest_run(
     klog: &str,
     record: &str,
 ) -> Result<std::collections::BTreeMap<String, String>, String> {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static N: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "atlas-measure-masked-{}-{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::Relaxed)
-    ));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).expect("mkdir");
     std::fs::write(dir.join(format!("{LIST_RUN}.klog")), klog).expect("write");
     std::fs::write(dir.join(format!("{LIST_RUN}.json")), record).expect("write");
@@ -379,7 +373,7 @@ fn the_validator_refuses_an_id_and_any_other_token() {
 /// refused, and a capture of other bytes than the record's sha256 writes nothing.
 #[test]
 fn the_klogs_are_cut_again_from_their_captures_and_the_quotes_held_masked() {
-    let dir = std::env::temp_dir().join(format!("atlas-measure-cut-from-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let (hw, raw) = (dir.join("hardware"), dir.join("raw"));
     std::fs::create_dir_all(&hw).expect("mkdir");
     std::fs::create_dir_all(&raw).expect("mkdir");

@@ -25,10 +25,9 @@ use atlas_generate::reader::Paths;
 /// tiny's scratch, built once, its PS5 module in the store at PS5 7.00 and measured into the
 /// repository's measured/ps5/, PS4's names file laid into names/ps5/.
 fn scratch() -> &'static Path {
-    static SCRATCH: OnceLock<PathBuf> = OnceLock::new();
+    static SCRATCH: OnceLock<atlas_testkit::temp::TempDir> = OnceLock::new();
     SCRATCH.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("atlas-app-platforms-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let out = dir.join("build");
         let (flags, also) = tiny::flags();
         let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
@@ -110,13 +109,11 @@ fn run(f: impl FnOnce(&mut Io<'_>) -> i32) -> (i32, String) {
 }
 
 /// A copy of tiny's repository, removed when dropped.
-struct Copy(PathBuf);
+struct Copy(atlas_testkit::temp::TempDir);
 
 impl Copy {
-    fn new(name: &str) -> Copy {
-        let to =
-            std::env::temp_dir().join(format!("atlas-app-platforms-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&to).ok();
+    fn new(_name: &str) -> Copy {
+        let to = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         copy_tree(&scratch().join(tiny::REPO), &to);
         Copy(to)
     }
@@ -149,12 +146,6 @@ impl Copy {
     fn without_ps5(&self) {
         std::fs::remove_dir_all(self.0.join("measured/ps5")).expect("measured/ps5");
         std::fs::remove_dir_all(self.0.join("names/ps5")).expect("names/ps5");
-    }
-}
-
-impl Drop for Copy {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

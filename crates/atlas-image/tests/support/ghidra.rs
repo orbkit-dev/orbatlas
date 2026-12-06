@@ -18,10 +18,8 @@ pub fn ghidra() -> PathBuf {
     atlas_testkit::pins::ghidra().unwrap_or_else(|e| panic!("{e}"))
 }
 
-pub fn scratch(name: &str) -> PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("atlas-image-ghidra-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+pub fn scratch(_name: &str) -> atlas_testkit::temp::TempDir {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).expect("a scratch directory");
     dir
 }

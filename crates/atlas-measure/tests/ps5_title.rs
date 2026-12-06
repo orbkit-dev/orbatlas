@@ -11,14 +11,6 @@ use std::path::PathBuf;
 use atlas_measure::ceilings::Corpus;
 use serde_json::Value;
 
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
-
 /// Each function's callers, by NID, as `(image, site)` pairs.
 fn sites(doc: &Value) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
@@ -38,9 +30,8 @@ fn sites(doc: &Value) -> Vec<(String, String, String)> {
 /// listed unreadable and gives no site, so the sites above are the container's reading.
 #[test]
 fn a_ps5_titles_self_is_swept_as_the_elf_inside_it() {
-    let dir = std::env::temp_dir().join(format!("atlas-ps5-title-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
-    let _scratch = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let tiny = atlas_testkit::sce::build_ps5(&dir.join("tiny"), &[]).expect("tiny builds, PS5");
     let options = atlas_measure::ingest::Options {
         library: "libSceTiny".into(),

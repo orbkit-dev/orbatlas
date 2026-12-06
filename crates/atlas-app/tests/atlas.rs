@@ -21,10 +21,9 @@ use atlas_fake::Fake;
 
 /// The project, built once.
 fn scratch() -> &'static Path {
-    static SCRATCH: OnceLock<PathBuf> = OnceLock::new();
+    static SCRATCH: OnceLock<atlas_testkit::temp::TempDir> = OnceLock::new();
     SCRATCH.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("atlas-app-tiny-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let out = dir.join("build");
         let (flags, also) = tiny::flags();
         let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
@@ -69,13 +68,12 @@ fn open() -> atlas_app::api::App {
 }
 
 /// A writable copy of the project; the shared fixture's modules and pages stay read-only.
-struct PrivateProject(PathBuf);
+struct PrivateProject(atlas_testkit::temp::TempDir);
 
 impl PrivateProject {
-    fn new(name: &str) -> Self {
+    fn new(_name: &str) -> Self {
         let from = scratch().join("repo");
-        let dir = std::env::temp_dir().join(format!("atlas-app-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let mut pending = vec![(from, dir.clone())];
         while let Some((from, to)) = pending.pop() {
             std::fs::create_dir_all(&to).expect("private fixture directory");

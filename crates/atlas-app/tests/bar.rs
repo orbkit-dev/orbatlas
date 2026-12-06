@@ -6,8 +6,6 @@
 
 mod support;
 
-use std::path::PathBuf;
-
 use atlas_app::{NamesPath, Part, Session, Sourced};
 use serde_json::json;
 
@@ -15,12 +13,11 @@ mod bounds;
 
 /// The synthetic names document with sceImeOpen's one parameter typed and left unnamed, over the
 /// libSceIme measured for the tests (support::ime, decision-22), in a scratch directory.
-struct Tree(PathBuf);
+struct Tree(atlas_testkit::temp::TempDir);
 
 impl Tree {
-    fn new(name: &str) -> Tree {
-        let dir =
-            std::env::temp_dir().join(format!("ps4-abi-session-bar-{name}-{}", std::process::id()));
+    fn new(_name: &str) -> Tree {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         for sub in ["names", "measured"] {
             std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
         }
@@ -56,12 +53,6 @@ impl Tree {
         )
         .expect("generates");
         files["libSceIme.h"].clone()
-    }
-}
-
-impl Drop for Tree {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

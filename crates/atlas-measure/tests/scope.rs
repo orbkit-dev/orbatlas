@@ -42,7 +42,7 @@ fn among_ps5_callers_ps5_titles_are_read_and_ps4_retail_titles_refused() {
 #[test]
 fn the_sweep_refuses_an_image_of_the_other_platform() {
     use atlas_measure::ceilings::{sweep, Corpus};
-    let out = std::env::temp_dir().join(format!("atlas-measure-scope-{}", std::process::id()));
+    let out = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let ps4 = atlas_testkit::sce::build(&out.join("ps4"), &[]).expect("tiny.c builds");
     let ps5 = atlas_testkit::sce::build_ps5(&out.join("ps5"), &[]).expect("tiny.c, PS5");
     let targets = [atlas_shared::nid("sceTinyPassesSecond")]
@@ -84,7 +84,7 @@ fn the_sweep_refuses_an_image_of_the_other_platform() {
 fn a_corpus_file_is_made_for_a_callee_of_its_own_platform() {
     use atlas_measure::ceilings::Corpus;
     use atlas_measure::ingest::{ingest, Options};
-    let out = std::env::temp_dir().join(format!("atlas-measure-corpus-{}", std::process::id()));
+    let out = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let ps4 = atlas_testkit::sce::build(&out.join("ps4"), &[]).expect("tiny.c builds");
     let ps5 = atlas_testkit::sce::build_ps5(&out.join("ps5"), &[]).expect("tiny.c, PS5");
     let caller4 = atlas_testkit::sce::build_caller(&out.join("c4")).expect("caller");

@@ -266,8 +266,7 @@ fn a_corpus_split_and_assembled_is_the_document_it_was() {
 /// document is the one written; and the recorded digests are each file's.
 #[test]
 fn a_directory_written_twice_is_left_untouched_and_reads_back() {
-    let dir = std::env::temp_dir().join(format!("atlas-format-layout-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let doc = library();
     let written = layout::write(&dir, &doc, Family::Library, &digest, None).expect("writes");
     assert_eq!(written, layout::LIBRARY_KINDS);
@@ -295,8 +294,7 @@ fn a_directory_written_twice_is_left_untouched_and_reads_back() {
 /// corpora those under callers/.
 #[test]
 fn a_roots_libraries_and_corpora_are_listed_by_their_directories() {
-    let root = std::env::temp_dir().join(format!("atlas-format-roots-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     for dir in [
         "libA",
         "libB",

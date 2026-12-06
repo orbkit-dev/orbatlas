@@ -100,8 +100,7 @@ mod tests {
             assert_eq!(255, centre.alpha(), "{size}: the orb is opaque");
         }
 
-        let copy = std::env::temp_dir().join(format!("atl-50-icon-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&copy);
+        let copy = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(copy.join("assets")).unwrap();
         std::fs::copy(root.join(SVG), copy.join(SVG)).unwrap();
         for size in SIZES {

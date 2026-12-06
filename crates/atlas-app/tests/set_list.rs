@@ -15,10 +15,8 @@ use atlas_api::{Atlas, FunctionId, FunctionList, ListQuery, ListView};
 use atlas_app::tiny;
 
 /// The project, built in a directory of this test's own.
-fn project(name: &str) -> PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("atlas-app-set-list-{name}-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+fn project(_name: &str) -> atlas_testkit::temp::TempDir {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let out = dir.join("build");
     let (flags, also) = tiny::flags();
     let flags: Vec<&str> = flags.iter().map(String::as_str).collect();

@@ -52,8 +52,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
         other => return Err(format!("record takes --check and --review, not {other:?}")),
     };
-    let scratch = std::env::temp_dir().join(format!("orbatlas-record-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&scratch);
+    let scratch = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     if review_only {
         let made = (|| {
             let _open = project(&scratch)?;

@@ -14,9 +14,8 @@ use atlas_api::{Atlas, Command, Edit, FunctionId, Refusal, StepAt, StepState, St
 use atlas_app::tiny;
 
 /// The project, built in a directory of this test's own.
-fn project(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("atlas-app-take-{tag}-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+fn project(_tag: &str) -> atlas_testkit::temp::TempDir {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let out = dir.join("build");
     let (flags, also) = tiny::flags();
     let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
@@ -577,7 +576,7 @@ fn a_cross_platform_take_opens_each_part_until_read_here() {
 
 /// Shared synthetic layouts on two simple functions. The measurements are planted by the
 /// test, independently of the C; no reference data or console identity is used.
-fn structure_project(tag: &str) -> (PathBuf, PathBuf, serde_json::Value) {
+fn structure_project(tag: &str) -> (atlas_testkit::temp::TempDir, PathBuf, serde_json::Value) {
     use serde_json::json;
     let dir = project(tag);
     let both = tiny::both(&dir).unwrap();

@@ -65,7 +65,7 @@ fn caller(wb: &mut Workbench, function: &str, sites: &Sites, i: usize) -> Vec<St
 
 #[test]
 fn the_sites_are_listed_and_a_callers_code_opens_at_the_call() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-session-xrefs-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut wb = wb(&dir);
     let sites = wb
         .sites(&nid("sceTinyTakesPath"))
@@ -152,7 +152,7 @@ functions:
 /// and a function nothing calls shares no caller.
 #[test]
 fn see_also_proposes_a_function_that_shares_a_caller_the_caller_named() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-see-also-callers-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut wb = wb_named(&dir, Some(NAMES));
     let why = wb.see_also_why(&nid("sceTinyTakesPath"));
     let by_caller: Vec<(&str, &str)> = why

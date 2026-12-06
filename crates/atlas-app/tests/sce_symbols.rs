@@ -15,9 +15,46 @@ use std::path::{Path, PathBuf};
 use atlas_api::{Atlas, By, Command, Edit, FunctionId, ListQuery, StepAt, StepState, Steps};
 use atlas_app::tiny;
 
-fn project() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("atlas-app-sce-symbols-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+/// Plant only a marker of our own at the former fixture root. Never remove an existing leftover.
+struct Stale {
+    marker: PathBuf,
+    made: bool,
+}
+
+impl Stale {
+    fn plant() -> Self {
+        let sibling = atlas_testkit::temp::TempDir::new().unwrap();
+        let legacy = sibling
+            .path()
+            .parent()
+            .unwrap()
+            .join(format!("atlas-app-sce-symbols-{}", std::process::id()));
+        let made = match std::fs::create_dir(&legacy) {
+            Ok(()) => true,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => false,
+            Err(error) => panic!("plant stale directory: {error}"),
+        };
+        let marker = legacy.join(sibling.path().file_name().unwrap());
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&marker)
+            .unwrap();
+        Self { marker, made }
+    }
+}
+
+impl Drop for Stale {
+    fn drop(&mut self) {
+        std::fs::remove_file(&self.marker).unwrap();
+        if self.made {
+            std::fs::remove_dir(self.marker.parent().unwrap()).unwrap();
+        }
+    }
+}
+
+fn project() -> atlas_testkit::temp::TempDir {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let out = dir.join("build");
     let (flags, also) = tiny::flags();
     let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
@@ -82,7 +119,12 @@ fn found(app: &atlas_app::api::App, text: &str, f: &FunctionId) -> bool {
 /// ⚠ One test: a project open is the working directory (atlas_app::tiny).
 #[test]
 fn sce_symbols_proposes_a_name_no_other_list_gives() {
+    let stale = Stale::plant();
     let dir = project();
+    assert_ne!(dir.path(), stale.marker.parent().unwrap());
+    assert!(!dir.join(stale.marker.file_name().unwrap()).exists());
+    // Control: reusing the old PID root would see the planted file.
+    assert!(stale.marker.is_file());
     let mut app = tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));
     let lone = f(tiny::TINY_LONE);
 
@@ -215,4 +257,8 @@ fn sce_symbols_proposes_a_name_no_other_list_gives() {
     assert_eq!((emptied.sce_symbols, emptied.none), (0, row.none + 1));
     std::env::set_current_dir(Path::new("/")).ok();
     std::fs::remove_dir_all(&dir).ok();
+    assert!(
+        stale.marker.is_file(),
+        "the fixture left the old root intact"
+    );
 }

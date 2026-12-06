@@ -2,8 +2,12 @@
 //! ATL-55.2): each written as a palette PNG, compared pixel for pixel, written again on request,
 //! and the controls that show a comparison failing.
 
+// Reuse the std-only fixture owner without adding a dependency across the layer fence.
+#[path = "../../../atlas-testkit/src/temp.rs"]
+pub mod fixture_temp;
+
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// The image as committed: a palette PNG of the 256 colours the window draws most, every other
 /// colour (an edge of a glyph) drawn as the nearest of them, at the best compression. The same
@@ -173,23 +177,12 @@ pub fn controls(shots: &[(String, image::RgbImage)], dir: &Path, shown: &str) {
 }
 
 /// A fresh directory under the system's temp dir, removed when dropped.
-pub struct Scratch(pub PathBuf);
+pub struct Scratch(pub fixture_temp::TempDir);
 
 impl Scratch {
     pub fn new() -> Scratch {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let dir =
-            std::env::temp_dir().join(format!("orbatlas-images-{}-{nanos}", std::process::id()));
+        let dir = fixture_temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&dir).expect("scratch dir");
         Scratch(dir)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }

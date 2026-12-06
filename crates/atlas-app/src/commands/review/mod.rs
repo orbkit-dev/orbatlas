@@ -1123,11 +1123,7 @@ mod function_tests {
     }
 
     fn heads_follow_corrections(global: bool, rename: bool, duplicate: bool) {
-        let dir = std::env::temp_dir().join(format!(
-            "atlas-function-heads-{global}-{rename}-{duplicate}-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let root = dir.join("repo");
         let cache = dir.join("review");
         std::fs::create_dir_all(root.join("names")).unwrap();

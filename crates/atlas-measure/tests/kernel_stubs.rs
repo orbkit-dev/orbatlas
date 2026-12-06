@@ -6,9 +6,6 @@
 //! not, every planted stub call read with the registers it passes unchanged, and every function the
 //! reading refuses listed with why. Each with its control. Every value is invented.
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use atlas_image::callsites;
 use atlas_image::image::Image;
 use atlas_image::sce::SceImage;
@@ -26,12 +23,7 @@ struct Built {
 }
 
 fn built(ps5: bool) -> Built {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let out: PathBuf = std::env::temp_dir().join(format!(
-        "atlas-measure-kernel-stubs-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
+    let out = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let path = build_kernel_calls(&out, ps5).expect("kernel_calls.c builds");
     let elf = std::fs::read(&path).expect("the module reads");
     let _ = std::fs::remove_dir_all(&out);

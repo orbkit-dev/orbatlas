@@ -860,7 +860,7 @@ fn the_worked_example_is_not_judged_as_a_measured_file() {
 
 #[test]
 fn a_file_that_is_not_json_is_one_unreadable_fault() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-validate-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).expect("a scratch directory");
     let path = dir.join("bad.json");
     std::fs::write(&path, "{not json").expect("write");

@@ -60,20 +60,12 @@ fn session(dir: &std::path::Path, functions: Value) -> Session {
     .expect("the table reads")
 }
 
-struct Dir(std::path::PathBuf);
+struct Dir(atlas_testkit::temp::TempDir);
 
 impl Dir {
-    fn new(name: &str) -> Dir {
-        let d =
-            std::env::temp_dir().join(format!("ps4-abi-overstated-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+    fn new(_name: &str) -> Dir {
+        let d = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         Dir(d)
-    }
-}
-
-impl Drop for Dir {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

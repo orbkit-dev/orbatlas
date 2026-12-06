@@ -7,6 +7,10 @@
 //! [`pinned`] to its `pins::llvm_bin`, the layout bootstrap fills (tests/probe_objdump.rs there).
 //! ⚠ Its absence fails the test: a comparison that quietly does not run is never checked.
 
+// The same std-only fixture owner, without a platform dependency (decision-12).
+#[path = "../../atlas-testkit/src/temp.rs"]
+mod fixture_temp;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -75,14 +79,8 @@ pub fn located(tool: PathBuf) -> Result<PathBuf, String> {
 /// test fails, never skips.
 pub fn disassemble(elf: &[u8], start: u64, stop: u64) -> Vec<Line> {
     let tool = find().unwrap_or_else(|e| panic!("llvm-objdump: {e}"));
-    let dir = std::env::temp_dir();
-    // One file per call: tests run in parallel threads of one process.
-    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let path = dir.join(format!(
-        "atlas-elftest-objdump-{}-{call}-{start:x}.elf",
-        std::process::id()
-    ));
+    let dir = fixture_temp::TempDir::new().expect("objdump fixture directory");
+    let path = dir.join("image.elf");
     std::fs::write(&path, elf).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let out = Command::new(tool)
         .arg("-d")

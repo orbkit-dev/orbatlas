@@ -19,21 +19,15 @@ use serde_json::Value;
 const KEYBOARD_OPEN: &str = "eaFXjfJv3xs";
 
 struct Tree {
-    dir: PathBuf,
+    dir: atlas_testkit::temp::TempDir,
 }
 
 impl Tree {
     /// libSceIme with the pre-ABI-52 names document the tests edit, over the measurement written
     /// for the tests (support::ime, decision-22), and, where `keyboard`, libSceKeyboard measured
     /// with no names file; `hardware` writes its console measurement too.
-    fn new(name: &str, keyboard: bool, hardware: bool) -> Tree {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        static N: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "ps4-abi-libraries-{name}-{}-{}",
-            std::process::id(),
-            N.fetch_add(1, Ordering::Relaxed)
-        ));
+    fn new(_name: &str, keyboard: bool, hardware: bool) -> Tree {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         support::ime::project(&dir);
         if keyboard {
             support::ime::keyboard(&dir, hardware);

@@ -91,7 +91,7 @@ fn kernel(dir: &std::path::Path, pages: bool) -> Session {
 
 #[test]
 fn clock_gettime_s_clock_id_is_proposed_freebsd_s_clock_family_and_its_type() {
-    let dir = std::env::temp_dir().join(format!("atlas-constant-arguments-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let s = kernel(&dir, true);
     let clock = nid("clock_gettime");
     let a = atlas_app::constants::argument(&s, &clock, 0).expect("clock_gettime is measured");
@@ -133,7 +133,7 @@ fn clock_gettime_s_clock_id_is_proposed_freebsd_s_clock_family_and_its_type() {
 #[test]
 fn a_pointer_and_an_argument_passed_only_zero_are_proposed_no_set() {
     use atlas_app::constants::{arg_values, argument, list, Edit};
-    let dir = std::env::temp_dir().join(format!("atlas-constant-pointer-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut s = kernel(&dir, true);
     s.edit_constants(&Edit::New {
         name: "clockid_t".into(),

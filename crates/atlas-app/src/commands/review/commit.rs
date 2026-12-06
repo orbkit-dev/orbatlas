@@ -143,14 +143,13 @@ mod tests {
     /// read), and every GIT_* of this process cleared (atlas_shared::git).
     struct Repo {
         root: PathBuf,
+        _temp: atlas_testkit::temp::TempDir,
         env: Vec<(String, String)>,
     }
 
     impl Repo {
-        fn new(name: &str) -> Repo {
-            let dir = std::env::temp_dir()
-                .join(format!("atlas-app-commit-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
+        fn new(_name: &str) -> Repo {
+            let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
             let (root, home) = (dir.join("repo"), dir.join("home"));
             std::fs::create_dir_all(&root).expect("mkdir");
             std::fs::create_dir_all(&home).expect("mkdir");
@@ -160,7 +159,11 @@ mod tests {
                 ("XDG_CONFIG_HOME".to_string(), h),
                 ("GIT_CONFIG_NOSYSTEM".to_string(), "1".to_string()),
             ];
-            let r = Repo { root, env };
+            let r = Repo {
+                root,
+                env,
+                _temp: dir,
+            };
             r.git(&["init", "--quiet", "-b", "main"]);
             r.git(&["config", "user.name", "Ann Owner"]);
             r.git(&["config", "user.email", "ann@example.invalid"]);

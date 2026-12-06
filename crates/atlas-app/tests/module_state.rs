@@ -10,20 +10,13 @@
 
 mod support;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_app::steps::{Kind, State};
 use atlas_app::workbench::{On, Shown, SourceWith, Target, Workbench};
 use atlas_app::{NamesPath, Part, Session};
 use atlas_shared::nid;
 use serde_json::Value;
-
-struct Scratch(PathBuf);
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 /// tiny.c built and measured, and a session over it with annotations/ under `dir`.
 fn session(dir: &Path) -> (Session, Value) {
@@ -77,9 +70,8 @@ fn state_range(m: &Value) -> (u64, u64) {
 
 #[test]
 fn a_handed_out_range_is_api_and_a_range_becomes_steps() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-modstate-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _s = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let (session, measured) = session(&dir);
     let (start, end) = state_range(&measured);
 
@@ -132,9 +124,8 @@ fn a_handed_out_range_is_api_and_a_range_becomes_steps() {
 
 #[test]
 fn a_person_reshapes_a_range_into_annotations() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-reshape-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _s = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let (session, measured) = session(&dir);
     let (start, end) = state_range(&measured);
     let mut wb = Workbench::new(session);
@@ -238,9 +229,8 @@ fn a_person_reshapes_a_range_into_annotations() {
 /// input). The control: the same merge over tiny_state measured as one range is refused.
 #[test]
 fn two_adjacent_ranges_merge_into_one_structure() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-merge-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _s = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let (_, mut measured) = session(&dir);
     let (start, end) = state_range(&measured);
     let middle = start + 4;
@@ -299,9 +289,8 @@ fn two_adjacent_ranges_merge_into_one_structure() {
 /// makes the Structure step done — the control that the list follows what serve computes.
 #[test]
 fn an_api_structure_becomes_steps() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-layoutsteps-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _s = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let (session, measured) = session(&dir);
     let key = format!("libSceTiny:{}:arg0", nid("sceTinyPassesField"));
     assert!(
@@ -343,9 +332,8 @@ fn an_api_structure_becomes_steps() {
 /// named with no type are refused, the read at +1 inside them.
 #[test]
 fn a_variable_covers_the_bytes_its_type_gives() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-scalar-size-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _s = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let mut flags = 0;
     let (mut session, _) = session_with(&dir, |m| {
         let addresses = m["globals"]["addresses"].as_array_mut().expect("addresses");

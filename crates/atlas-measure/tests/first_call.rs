@@ -6,7 +6,7 @@
 //! `TINY_REWRITE_CALLER` has `tiny_six_after_a_call`, which calls fnTwoArgs and then fnSixArgs with
 //! all six registers written again, and `tiny_six_first`, which calls fnSixArgs first: the control.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_shared::nid;
 use serde_json::Value;
@@ -14,14 +14,6 @@ use serde_json::Value;
 const LIBRARY: &str = "libSceTiny";
 const BEFORE: &str = "fnTwoArgs";
 const SIX: &str = "fnSixArgs";
-
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
 
 fn measured(dir: &Path) -> Value {
     let flags = [
@@ -58,8 +50,8 @@ fn function(caller: &Value) -> Option<String> {
 
 #[test]
 fn a_call_after_an_emulated_one_is_no_first_call_though_every_register_was_rewritten() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-first-call-{}", std::process::id()));
-    let _scratch = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let doc = measured(&dir);
     let callers = doc["functions"][nid(SIX)]["callers"]
         .as_array()

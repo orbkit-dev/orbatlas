@@ -150,8 +150,7 @@ fn returned_cycles_keep_each_members_comments_and_complete_members_with_controls
 #[test]
 fn returns_use_their_own_platform_and_firmware_and_unknown_libraries_refuse_with_controls() {
     use atlas_format::layout::{self, Family};
-    let dir = std::env::temp_dir().join(format!("atlas-queue-platform-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let module = atlas_testkit::sce::build_ps5(&dir.join("build"), &[]).unwrap();
     let measured = atlas_measure::ingest::ingest(
         &module,

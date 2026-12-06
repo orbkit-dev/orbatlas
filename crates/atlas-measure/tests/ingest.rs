@@ -71,7 +71,7 @@ fn run_ingest(module: &Path) -> Measured {
 }
 
 fn build_all() -> Result<Fixture, String> {
-    let scratch = std::env::temp_dir().join(format!("ps4-abi-ingest-{}", std::process::id()));
+    let scratch = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let base_dir = scratch.join("base");
     let variant_dir = scratch.join("variant");
     let result = (|| {
@@ -1261,7 +1261,7 @@ fn sdk_gates_are_read_and_each_arm_is_run_apart() {
 fn reach_fixture() -> &'static Value {
     static REACH: OnceLock<Result<Value, String>> = OnceLock::new();
     let built = REACH.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("ps4-abi-ingest-reach-{}", std::process::id()));
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let built = atlas_testkit::sce::build_exporting(
             &dir,
             &[
@@ -1434,8 +1434,7 @@ fn the_recorded_measurements_are_what_this_ingest_gives() {
             include_str!("../../atlas-choices/tests/recorded/tiny-11.00.json"),
         ),
     ];
-    let scratch =
-        std::env::temp_dir().join(format!("atlas-measure-recorded-{}", std::process::id()));
+    let scratch = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let measure = |firmware: &str, flags: &[&str], also: &[&str]| -> Value {
         let module = atlas_testkit::sce::build_exporting(&scratch.join(firmware), flags, also)
             .unwrap_or_else(|e| panic!("tiny.c {flags:?}: {e}"));
@@ -1490,7 +1489,7 @@ fn the_recorded_measurements_are_what_this_ingest_gives() {
 /// FreeBSD's table is refused.
 #[test]
 fn a_ps5_image_is_measured_with_its_own_loader_and_borrows_nothing_of_ps4() {
-    let dir = std::env::temp_dir().join(format!("atlas-measure-ps5-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let module = atlas_testkit::sce::build_ps5(&dir, &[]).unwrap_or_else(|e| panic!("{e}"));
     let options = Options {
         library: LIBRARY.into(),
@@ -1575,7 +1574,7 @@ fn a_ps5_image_is_measured_with_its_own_loader_and_borrows_nothing_of_ps4() {
 /// bytes).
 #[test]
 fn a_ps5_exports_syscall_stub_records_its_number_at_its_nid() {
-    let dir = std::env::temp_dir().join(format!("atlas-measure-stub-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let stubs = [
         "sceTinySyscallStub",
         "sceTinySyscallMovEax",
@@ -1685,7 +1684,7 @@ fn an_exported_object_is_recorded_with_its_size() {
         f.first.doc.get("objects").is_none(),
         "control: tiny.c alone exports none"
     );
-    let scratch = std::env::temp_dir().join(format!("ps4-abi-objects-{}", std::process::id()));
+    let scratch = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let module = atlas_testkit::sce::build_exporting(&scratch, &[], &["gTinyCounter"])
         .expect("tiny.c exporting gTinyCounter");
     let measured = run_ingest(&module);

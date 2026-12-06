@@ -310,16 +310,11 @@ mod tests {
     use super::*;
 
     /// A fresh directory under the system's temp dir, removed when dropped.
-    struct Scratch(PathBuf);
+    struct Scratch(atlas_testkit::temp::TempDir);
 
     impl Scratch {
-        fn new(what: &str) -> Scratch {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0);
-            let dir = std::env::temp_dir()
-                .join(format!("orbatlas-{what}-{}-{nanos}", std::process::id()));
+        fn new(_what: &str) -> Scratch {
+            let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
             std::fs::create_dir_all(&dir).expect("scratch dir");
             Scratch(dir)
         }

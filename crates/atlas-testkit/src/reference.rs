@@ -211,12 +211,7 @@ pub fn root() -> &'static Path {
         if dir.join(".complete").is_file() {
             return dir;
         }
-        let part = std::env::temp_dir().join(format!(
-            "orbatlas-reference-{}.{}",
-            commit(),
-            std::process::id()
-        ));
-        std::fs::remove_dir_all(&part).ok();
+        let part = crate::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&part).expect("mkdir");
         let paths: Vec<String> = DATA.iter().flat_map(|d| listed(d)).collect();
         for (path, bytes) in files(&paths) {

@@ -3,18 +3,21 @@
 //! its own home, and every [`Locator`] is made here, so nothing reads the person's store.
 #![allow(dead_code)]
 
+// Reuse the std-only fixture owner without adding a dependency across the layer fence.
+#[path = "../../../atlas-testkit/src/temp.rs"]
+mod fixture_temp;
+
 use std::path::{Path, PathBuf};
 
 use atlas_project::Locator;
 
-pub struct Scratch(pub PathBuf);
+pub struct Scratch(pub fixture_temp::TempDir);
 
 impl Scratch {
-    pub fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("atlas-project-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+    pub fn new(_name: &str) -> Self {
+        let dir = fixture_temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(dir.join("home")).expect("a scratch directory");
-        Scratch(std::fs::canonicalize(dir).expect("canonical"))
+        Scratch(dir)
     }
 
     pub fn home(&self) -> PathBuf {
@@ -39,12 +42,6 @@ impl Scratch {
             home: Some(self.home()),
             store_var: Some(store.as_os_str().to_owned()),
         }
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

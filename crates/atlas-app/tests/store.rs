@@ -61,13 +61,11 @@ fn ghidra() -> Ghidra {
 }
 
 /// A scratch directory of its own with names/ in it, removed when dropped.
-struct Scratch(PathBuf);
+struct Scratch(atlas_testkit::temp::TempDir);
 
 impl Scratch {
-    fn new(name: &str) -> Scratch {
-        let dir =
-            std::env::temp_dir().join(format!("atlas-app-store-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn new(_name: &str) -> Scratch {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(dir.join("names")).expect("mkdir");
         Scratch(dir)
     }
@@ -115,12 +113,6 @@ impl Scratch {
             }
         }
         self.0.clone()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 
@@ -3654,8 +3646,7 @@ fn a_new_ps5_project_lists_the_store_s_ps5_libraries_as_not_measured_yet() {
     let store = std::env::var_os("ORBATLAS_STORE")
         .map(PathBuf::from)
         .expect("this test reads the store: set ORBATLAS_STORE (cargo xtask store-tests)");
-    let dir = std::env::temp_dir().join(format!("atlas-app-store-ps5-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).expect("mkdir");
     let locator = atlas_app::commands::Locator {
         home: Some(dir.join("home")),
@@ -3713,8 +3704,7 @@ fn one_project_holds_ps4_and_ps5_and_switches_between_them() {
         Atlas, Configure, ListQuery, OnPlatforms, OtherIs, ProjectChange, Select, Selection,
     };
     let store = modules();
-    let dir = std::env::temp_dir().join(format!("atlas-app-store-both-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let project = dir.join("project");
     std::fs::create_dir_all(&project).expect("mkdir");
     for d in [

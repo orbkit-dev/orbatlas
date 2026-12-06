@@ -21,8 +21,7 @@ const CALLS: [&str; 6] = [
 ];
 
 fn image() -> Image {
-    let dir = std::env::temp_dir().join(format!("atlas-decomp-effects-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let module = atlas_testkit::sce::build_exporting(
         &dir,
         &[
@@ -262,8 +261,7 @@ fn an_address_a_line_takes_is_the_global_or_the_function_there() {
 /// times longer than the function's whole effects.
 #[test]
 fn a_string_is_read_from_its_own_bytes_not_the_rest_of_its_segment() {
-    let dir = std::env::temp_dir().join(format!("atlas-decomp-large-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let module = atlas_testkit::sce::build_exporting(
         &dir,
         &[

@@ -10,7 +10,7 @@ const LIBRARY: &str = "libSceTinySys";
 const ALTERNATE: &str = "libSceTiny_sys.sprx";
 
 struct Fixture {
-    root: std::path::PathBuf,
+    root: atlas_testkit::temp::TempDir,
     measured: serde_json::Value,
 }
 
@@ -23,9 +23,8 @@ impl Fixture {
         Self::build(case, with_index, false)
     }
 
-    fn build(case: &str, with_index: bool, base_owned: bool) -> Self {
-        let root = std::env::temp_dir().join(format!("atlas-queue-{case}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+    fn build(_case: &str, with_index: bool, base_owned: bool) -> Self {
+        let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         // The base adds versioned functions, shifting later starts. The base's
         // unwind index is absent, so only its foreign exports are navigable graph vertices.
         let flags = [

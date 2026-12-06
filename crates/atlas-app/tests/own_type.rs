@@ -24,9 +24,8 @@ use atlas_app::tiny;
 /// test at a time in this binary.
 static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn build(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("atlas-app-own-{tag}-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+fn build(_tag: &str) -> atlas_testkit::temp::TempDir {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let out = dir.join("build");
     let (flags, also) = tiny::flags();
     let flags: Vec<&str> = flags.iter().map(String::as_str).collect();

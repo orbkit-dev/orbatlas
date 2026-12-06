@@ -360,7 +360,7 @@ mod tests {
     /// matches nothing, leave it, in a library that carries and in one that does not.
     #[test]
     fn the_key_moves_only_with_what_the_transposition_reads() {
-        let dir = std::env::temp_dir().join(format!("atlas-freebsd-key-{}", std::process::id()));
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&dir).expect("a directory");
         let key = |text: String| {
             let edited: crate::names_dir::Edited = [("libA".to_string(), text)].into();

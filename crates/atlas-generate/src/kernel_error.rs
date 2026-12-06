@@ -191,7 +191,7 @@ mod platforms {
     #[test]
     fn a_platform_with_no_kernel_error_map_names_no_error() {
         let errnos = "/*-\n * Copyright x\n */\n#define\tEPERM\t1\t/* Operation not permitted */\n";
-        let dir = std::env::temp_dir().join(format!("atlas-kernel-error-{}", std::process::id()));
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(dir.join("sys/sys")).expect("mkdir");
         std::fs::write(dir.join("sys/sys/errno.h"), errnos).expect("written");
         let tree = atlas_external::Tree {

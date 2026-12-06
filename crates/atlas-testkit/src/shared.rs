@@ -124,10 +124,8 @@ pub fn dir(parent: &Path, prefix: &str, key: &str, build: impl FnOnce(&Path)) ->
     let lock = std::fs::File::create(parent.join(format!("{name}.lock"))).expect("the lock file");
     lock.lock().expect("the lock");
     if !complete.is_file() {
-        let part = parent.join(format!("{name}.{}", std::process::id()));
-        std::fs::remove_dir_all(&part).ok();
+        let part = crate::temp::TempDir::new_in(parent).expect("generation staging directory");
         std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(&part).expect("mkdir");
         build(&part);
         std::fs::write(part.join(".complete"), key).expect("written");
         std::fs::rename(&part, &dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));

@@ -15,9 +15,8 @@ use atlas_api::{Atlas, Command, CustomizeLocal, Edit, FunctionId, Subject};
 use atlas_app::api::App;
 use atlas_app::tiny;
 
-fn build(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("atlas-app-{name}-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+fn build(_name: &str) -> atlas_testkit::temp::TempDir {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let out = dir.join("build");
     let (flags, also) = tiny::flags();
     let flags: Vec<&str> = flags.iter().map(String::as_str).collect();

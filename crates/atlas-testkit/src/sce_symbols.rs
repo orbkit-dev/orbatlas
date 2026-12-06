@@ -29,15 +29,14 @@ pub fn write(dir: &Path) -> Result<(), String> {
 /// The list as a test's settings name it: its directory (written once per process, under the
 /// system's temporary directory), [`COMMIT`] and [`FILES`].
 pub fn synthetic() -> (PathBuf, String, Vec<String>) {
-    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    static DIR: std::sync::OnceLock<crate::temp::TempDir> = std::sync::OnceLock::new();
     let dir = DIR.get_or_init(|| {
-        let dir =
-            std::env::temp_dir().join(format!("atlas-testkit-sce-symbols-{}", std::process::id()));
+        let dir = crate::temp::TempDir::new().expect("fixture directory");
         write(&dir).unwrap_or_else(|e| panic!("{e}"));
         dir
     });
     (
-        dir.clone(),
+        dir.path().to_path_buf(),
         COMMIT.to_string(),
         FILES.iter().map(|f| f.to_string()).collect(),
     )

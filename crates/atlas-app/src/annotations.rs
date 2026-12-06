@@ -1916,9 +1916,8 @@ mod union_tests {
     #[test]
     fn union_members_are_addressed_by_name_and_edits_are_checked() {
         let measured = json!({"library": "libSceScratch", "image": {"name": "libSceScratch.sprx", "source_path": "/synthetic/libSceScratch.sprx", "sha256": "a".repeat(64)}});
-        let root = std::env::temp_dir()
-            .join(format!("atlas-union-{}", std::process::id()))
-            .join("annotations");
+        let temp = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+        let root = temp.join("annotations");
         let mut file = File::open(&root, "ps4", "1.00", &measured).unwrap();
         file.set_structure("Scratch", Some(32)).unwrap();
         file.reshape("Scratch", &Reshape::Kind { union: true })

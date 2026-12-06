@@ -46,7 +46,7 @@ fn control_a_pin_that_drifted_is_caught() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].starts_with("[rust]"), "{found:?}");
 
-    let dir = std::env::temp_dir().join(format!("atlas-testkit-pins-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     copy_of_pinned_files(&dir);
     assert_eq!(
         p.disagreements(&dir),
@@ -130,7 +130,7 @@ fn the_pinned_llvm_is_there() {
 /// fetches it.
 #[test]
 fn control_a_missing_llvm_is_an_error() {
-    let empty = std::env::temp_dir().join(format!("atlas-testkit-empty-{}", std::process::id()));
+    let empty = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let p = Pins::workspace().expect("reads");
     let why = pins::llvm_bin_in(&p, &Cache::at(&empty)).expect_err("missing");
     assert!(why.contains("cargo xtask bootstrap"), "{why}");

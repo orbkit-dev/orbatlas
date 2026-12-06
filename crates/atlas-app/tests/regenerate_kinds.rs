@@ -24,13 +24,7 @@ use atlas_project::{Project, Store, Tool};
 const PRIVATE_LIB: &str = "system/priv/lib";
 const CALLS_IMAGE: &str = "libSceKernelCalls.sprx";
 
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
+struct Scratch(atlas_testkit::temp::TempDir);
 
 /// A project over a store of its own (tiny's module and its caller as firmware 11.00's system
 /// modules, the caller as the corpus `tinyapps`), libSceTiny measured into it with its corpus.
@@ -47,12 +41,8 @@ impl World {
 
     /// With `identity`, the identity images (atlas-testkit's identity_a and identity_b, which share
     /// code) below another directory of the firmware too, which no library is measured from.
-    fn with(name: &str, identity: bool) -> World {
-        let dir = std::env::temp_dir().join(format!(
-            "atlas-app-regenerate-{name}-{}",
-            std::process::id()
-        ));
-        std::fs::remove_dir_all(&dir).ok();
+    fn with(_name: &str, identity: bool) -> World {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&dir).expect("mkdir");
         let s = Scratch(dir);
         let build = s.0.join("build");

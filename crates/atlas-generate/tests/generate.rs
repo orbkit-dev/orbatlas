@@ -147,25 +147,13 @@ fn compile_header(include_dir: &Path, header: &str, cxx: bool) -> Output {
     compile_headers(include_dir, &[header.to_string()], cxx)
 }
 
-struct Scratch(PathBuf);
+struct Scratch(atlas_testkit::temp::TempDir);
 
 impl Scratch {
-    fn new(name: &str) -> Self {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        static N: AtomicUsize = AtomicUsize::new(0);
-        let n = N.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "ps4-abi-generate-{name}-{}-{n}",
-            std::process::id()
-        ));
+    fn new(_name: &str) -> Self {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         Scratch(dir)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

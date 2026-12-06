@@ -8,7 +8,7 @@
 
 mod support;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_app::code::Code;
 use atlas_app::workbench::{Shown, Workbench};
@@ -20,17 +20,11 @@ use serde_json::json;
 const PANEL_SIZE: &str = "ziPDcIjO0Vk";
 
 /// A scratch directory of its own, removed when dropped.
-struct Scratch(PathBuf);
+struct Scratch(atlas_testkit::temp::TempDir);
 
 impl Scratch {
-    fn new(name: &str) -> Scratch {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        static N: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "ps4-abi-session-evidence-{name}-{}-{}",
-            std::process::id(),
-            N.fetch_add(1, Ordering::Relaxed)
-        ));
+    fn new(_name: &str) -> Scratch {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(dir.join("names")).expect("mkdir");
         // The runs a names entry cites are found beside names/ (ps4-abi ABI-57): the one the tests cite.
         std::fs::create_dir_all(dir.join("hardware")).expect("mkdir");
@@ -40,12 +34,6 @@ impl Scratch {
         )
         .expect("write");
         Scratch(dir)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

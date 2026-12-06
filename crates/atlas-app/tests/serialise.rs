@@ -15,8 +15,7 @@ use atlas_shared::nid;
 /// the tests (support::ime, decision-22).
 #[test]
 fn every_view_serialises_to_json_with_what_it_holds() {
-    let root = std::env::temp_dir().join(format!("atlas-app-serialise-{}", std::process::id()));
-    std::fs::remove_dir_all(&root).ok();
+    let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     support::ime::project(&root);
     let path = NamesPath::new(root.join("names/libSceIme.yaml")).expect("a names path");
     let session = Session::open(path, &root.join("measured/ps4/libSceIme"))

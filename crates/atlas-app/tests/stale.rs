@@ -15,8 +15,7 @@ use atlas_fake::Fake;
 
 #[test]
 fn atlas_fake_answers_the_stale_project_s_jobs_as_atlas_app_does() {
-    let dir = std::env::temp_dir().join(format!("atlas-app-stale-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let out = dir.join("build");
     let (flags, also) = tiny::flags();
     let flags: Vec<&str> = flags.iter().map(String::as_str).collect();

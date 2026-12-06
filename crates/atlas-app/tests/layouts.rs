@@ -10,7 +10,7 @@
 
 mod support;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_app::layouts::{self, Go, LayoutView, Tone};
 use atlas_app::workbench::{On, Target, Workbench};
@@ -26,25 +26,13 @@ const SOC: &str = "libkernel:CA5jcDb2vYI:arg0";
 const RMTP: &str = "libkernel:QvsZxomvUHs:arg1";
 
 /// A scratch directory of its own, removed when dropped.
-struct Scratch(PathBuf);
+struct Scratch(atlas_testkit::temp::TempDir);
 
 impl Scratch {
-    fn new(name: &str) -> Scratch {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        static N: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "ps4-abi-session-layouts-{name}-{}-{}",
-            std::process::id(),
-            N.fetch_add(1, Ordering::Relaxed)
-        ));
+    fn new(_name: &str) -> Scratch {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(dir.join("names")).expect("mkdir");
         Scratch(dir)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

@@ -24,7 +24,7 @@ fn the_pinned_tools_are_located_in_the_cache_and_an_empty_cache_is_refused() {
     assert!(s.decomp.binary.is_file() && s.decomp.sleighhome.is_dir());
     assert_eq!(s.trees, s.pinned().trees);
 
-    let empty = std::env::temp_dir().join(format!("atlas-app-no-cache-{}", std::process::id()));
+    let empty = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&empty).expect("mkdir");
     let refused = Settings::from_pins(&pins, &Cache::at(&empty)).expect_err("nothing is there");
     assert!(

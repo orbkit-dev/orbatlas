@@ -19,11 +19,9 @@ use atlas_api::{Atlas, CarrySection, Command, Edit, FunctionId, Origin, PageId, 
 use atlas_app::tiny;
 
 fn scratch() -> &'static Path {
-    static SCRATCH: OnceLock<PathBuf> = OnceLock::new();
+    static SCRATCH: OnceLock<atlas_testkit::temp::TempDir> = OnceLock::new();
     SCRATCH.get_or_init(|| {
-        let dir =
-            std::env::temp_dir().join(format!("atlas-app-kernel-errors-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let out = dir.join("build");
         let (flags, also) = tiny::flags();
         let flags: Vec<&str> = flags.iter().map(String::as_str).collect();

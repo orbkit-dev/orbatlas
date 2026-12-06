@@ -129,7 +129,7 @@ mod tests {
     /// disk has one; the control, the same directory with nothing edited, reads the disk's.
     #[test]
     fn an_edited_file_is_read_in_place_of_the_disk() {
-        let dir = std::env::temp_dir().join(format!("atlas-names-dir-{}", std::process::id()));
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&dir).expect("a directory");
         std::fs::write(dir.join("libA.yaml"), "on disk").expect("written");
         let mut edited = Edited::new();

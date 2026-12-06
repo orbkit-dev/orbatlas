@@ -79,7 +79,7 @@ fn session(dir: &std::path::Path) -> Session {
 
 #[test]
 fn sonys_export_name_proposes_freebsds_page_where_it_agrees() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-export-name-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut s = session(&dir);
     let destroy = nid("scePthreadMutexDestroy");
 

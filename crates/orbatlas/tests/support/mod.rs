@@ -5,6 +5,10 @@
 //! skip.
 #![allow(dead_code)]
 
+// Reuse the std-only fixture owner without crossing the front-end fence.
+#[path = "../../../atlas-testkit/src/temp.rs"]
+mod fixture_temp;
+
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -40,9 +44,7 @@ pub fn project() -> &'static Path {
         if dir.join("orbatlas.toml").is_file() {
             return dir;
         }
-        let part =
-            std::env::temp_dir().join(format!("orbatlas-project-{commit}.{}", std::process::id()));
-        std::fs::remove_dir_all(&part).ok();
+        let part = fixture_temp::TempDir::new().expect("fixture directory");
         import(&part);
         // Another test binary may have finished first: its copy is the same commit's.
         if std::fs::rename(&part, &dir).is_err() {
@@ -54,12 +56,11 @@ pub fn project() -> &'static Path {
 }
 
 /// A project of this test's own, made from the reference under `name`, removed when dropped.
-pub struct Scratch(pub PathBuf);
+pub struct Scratch(pub fixture_temp::TempDir);
 
 impl Scratch {
-    pub fn new(name: &str) -> Scratch {
-        let dir = std::env::temp_dir().join(format!("orbatlas-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+    pub fn new(_name: &str) -> Scratch {
+        let dir = fixture_temp::TempDir::new().expect("fixture directory");
         Scratch(dir)
     }
 
@@ -72,12 +73,6 @@ impl Scratch {
 
     pub fn join(&self, p: impl AsRef<Path>) -> PathBuf {
         self.0.join(p)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

@@ -15,8 +15,6 @@ use atlas_shared::nid;
 use atlas_testkit::sce::{build_kernel_calls, KERNEL_CALLS_EXPORTS, KERNEL_CALLS_IMPORTS};
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, Mnemonic, OpKind, Register};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct Built {
     elf: Vec<u8>,
@@ -26,17 +24,13 @@ struct Built {
 const LAYOUTS: [(&str, bool); 2] = [("ps4", false), ("ps5", true)];
 
 /// A directory of its own for each build: the tests of one binary run side by side.
-fn scratch(tag: &str) -> PathBuf {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    std::env::temp_dir().join(format!(
-        "atlas-measure-kernel-calls-{tag}-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ))
+fn scratch(_tag: &str) -> atlas_testkit::temp::TempDir {
+    atlas_testkit::temp::TempDir::new().expect("fixture directory")
 }
 
 fn build_bytes(tag: &str, ps5: bool) -> Vec<u8> {
-    let path = build_kernel_calls(&scratch(tag), ps5).expect("kernel_calls.c builds");
+    let scratch = scratch(tag);
+    let path = build_kernel_calls(&scratch, ps5).expect("kernel_calls.c builds");
     std::fs::read(path).expect("the built module reads")
 }
 

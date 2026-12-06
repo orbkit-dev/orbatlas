@@ -24,23 +24,13 @@ use identity_record as record;
 
 const DIGEST: &str = "1111111111111111111111111111111111111111111111111111111111111111";
 
-struct Scratch(PathBuf);
+struct Scratch(atlas_testkit::temp::TempDir);
 
 impl Scratch {
-    fn new(name: &str) -> Scratch {
-        let d = std::env::temp_dir().join(format!(
-            "atlas-format-identity-{name}-{}",
-            std::process::id()
-        ));
-        std::fs::remove_dir_all(&d).ok();
+    fn new(_name: &str) -> Scratch {
+        let d = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&d).expect("mkdir");
         Scratch(d)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

@@ -15,7 +15,7 @@ const READABLE: &str = "OrbTest::read(int)";
 
 #[test]
 fn the_list_searches_readable_names_and_preserves_the_symbol() {
-    let dir = std::env::temp_dir().join(format!("atlas-app-demangled-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
     let functions = [SYMBOL, "orb_test_plain", "_Zbroken"];
     let mut measured = support::ime::measured();

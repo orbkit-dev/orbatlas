@@ -110,8 +110,7 @@ fn local(measured: &serde_json::Value, name: &str, ty: &str, stack: &str) -> Str
 
 #[test]
 fn a_local_typed_as_an_array_or_a_structure_reads_as_one_and_null_prints() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-local-types-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let (measured, sha) = placed(&dir);
 
     // The control: with no annotation decomp keeps the buffer as several locals.

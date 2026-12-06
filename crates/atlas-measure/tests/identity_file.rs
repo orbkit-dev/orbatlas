@@ -17,24 +17,14 @@ use atlas_measure::identity::file::{self, Made};
 use atlas_testkit::sce::{build_identity, IdentitySide, Opt};
 use serde_json::Value;
 
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
+struct Scratch(atlas_testkit::temp::TempDir);
 
 const LIB: &str = "system/common/lib";
 
 /// A firmware directory: identity_a and identity_b of PS4 in `system/common/lib`, identity_b of
 /// PS5 in `system/priv/lib` under its own name, and a text file beside them.
-fn firmware(name: &str) -> (Scratch, PathBuf) {
-    let s = Scratch(std::env::temp_dir().join(format!(
-        "atlas-measure-identity-file-{name}-{}",
-        std::process::id()
-    )));
-    std::fs::remove_dir_all(&s.0).ok();
+fn firmware(_name: &str) -> (Scratch, PathBuf) {
+    let s = Scratch(atlas_testkit::temp::TempDir::new().expect("fixture directory"));
     let fw = s.0.join("fw");
     let put = |side, ps5, to: &str| {
         let built = build_identity(&s.0.join(format!("build-{to}")), side, ps5, Opt::O1)

@@ -6,8 +6,6 @@
 //! read back by the same loader; the name of its directory; and `images/` never taken for a
 //! library. Each with its control. Every value is invented.
 
-use std::path::PathBuf;
-
 use atlas_format::image_kernel::{self, dir_names, is_image_path, render};
 use atlas_format::layout::{self, Family};
 use atlas_format::validate::{check_file, check_image};
@@ -35,23 +33,13 @@ fn record() -> Value {
 
 const DIGEST: &str = "1111111111111111111111111111111111111111111111111111111111111111";
 
-struct Scratch(PathBuf);
+struct Scratch(atlas_testkit::temp::TempDir);
 
 impl Scratch {
-    fn new(name: &str) -> Scratch {
-        let d = std::env::temp_dir().join(format!(
-            "atlas-format-image-kernel-{name}-{}",
-            std::process::id()
-        ));
-        std::fs::remove_dir_all(&d).ok();
+    fn new(_name: &str) -> Scratch {
+        let d = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&d).expect("mkdir");
         Scratch(d)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

@@ -16,10 +16,8 @@ use atlas_project::Store;
 
 #[test]
 fn a_job_writes_into_its_own_project_whatever_the_working_directory_is_by_then() {
-    let dir = std::env::temp_dir().join(format!("atlas-app-jobs-enter-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).expect("mkdir");
-    let dir = std::fs::canonicalize(&dir).expect("canonical");
     let tiny = atlas_testkit::sce::build(&dir.join("build"), &[]).expect("tiny.c builds");
     let lib = dir.join("dump").join(SYSTEM_LIB);
     std::fs::create_dir_all(&lib).expect("mkdir");

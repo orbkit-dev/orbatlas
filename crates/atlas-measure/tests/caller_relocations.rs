@@ -8,7 +8,7 @@
 //! nowhere. The clean image is the callee and the control.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_image::callsites;
 use atlas_image::sce::load_spec;
@@ -20,14 +20,6 @@ use serde_json::{json, Value};
 const LIBRARY: &str = "libSceTiny";
 const A: &str = "fnTwoArgs";
 const B: &str = "fnThreeArgs";
-
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
 
 fn build(dir: &Path) -> Vec<u8> {
     let sym = |name: &str, fun: &str| format!("-DTINY_RELOC_{name}_SYM=\"{}#A#A\"", nid(fun));
@@ -138,8 +130,8 @@ fn swept(dir: &Path, image: &[u8]) -> (BTreeSet<String>, atlas_measure::ceilings
 #[test]
 fn a_site_whose_run_read_an_unapplied_word_is_left_out_and_an_image_with_a_word_applied_nowhere_is_not_run(
 ) {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-relocs-{}", std::process::id()));
-    let _scratch = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let elf = build(&dir);
     let (slot, at, info) = slot_entry(&elf);
     let both: BTreeSet<String> = [nid(A), nid(B)].into();
@@ -187,8 +179,8 @@ fn a_site_whose_run_read_an_unapplied_word_is_left_out_and_an_image_with_a_word_
 /// to its schema.
 #[test]
 fn the_measured_file_records_which_callers_had_incomplete_relocations() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-relocs-rec-{}", std::process::id()));
-    let _scratch = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let elf = build(&dir);
     let (_, at, _) = slot_entry(&elf);
     let callee = dir.join("libSceTiny.sprx");

@@ -21,15 +21,15 @@ const CONSOLE_PATH: &str = "/system/common/lib/libSceTiny.sprx";
 
 struct Fixture {
     /// A store holding tiny's module where the measurement says it lies.
-    cache: PathBuf,
+    cache: atlas_testkit::temp::TempDir,
     raw: Vec<u8>,
     measured: Value,
 }
 
 fn build() -> Result<Fixture, String> {
-    let dir = std::env::temp_dir().join(format!("atlas-app-module-cache-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let module = support::sce_module::build(&dir.join("build"), &[])?;
-    let cache = dir.clone();
+    let cache = dir;
     let placed = placed(&cache);
     std::fs::create_dir_all(placed.parent().ok_or("a parent")?).map_err(|e| e.to_string())?;
     std::fs::copy(&module, &placed).map_err(|e| e.to_string())?;

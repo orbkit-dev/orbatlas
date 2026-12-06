@@ -6,21 +6,13 @@
 //! tiny_passes_fifteen, which calls it through an import; the controls, sceTinyClockAfter and
 //! tiny_passes_computed, pass a value they computed. The module is its own caller corpus.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_shared::nid;
 use serde_json::{json, Value};
 
 const LIBRARY: &str = "libSceTiny";
 const ALSO: &[&str] = &["sceTinyClockGet", "sceTinyProcessTime", "sceTinyClockAfter"];
-
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
 
 fn measured(dir: &Path) -> (Value, atlas_measure::ceilings::Corpus) {
     let flags = [
@@ -104,8 +96,8 @@ fn faults(doc: &Value) -> Vec<String> {
 
 #[test]
 fn the_constant_a_caller_passes_is_recorded_per_argument_and_a_computed_value_is_not() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-call-constants-{}", std::process::id()));
-    let _scratch = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let (doc, corpus) = measured(&dir);
 
     // AC2: 15 at argument 0, from the direct call in sceTinyProcessTime (this image's own, like

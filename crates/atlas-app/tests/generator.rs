@@ -51,7 +51,7 @@ fn an_import_from_libc_gets_the_pinned_pages_declaration_and_no_other_does() {
 /// errno template is recognised as none.
 #[test]
 fn the_errno_template_is_recognised_by_the_measurements_rule() {
-    let dir = std::env::temp_dir().join(format!("atlas-app-errno-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let raw = std::fs::read(support::sce_module::build(&dir, &[]).expect("tiny.c builds"))
         .expect("the module");
     let image = Image::read(raw).expect("tiny's image");

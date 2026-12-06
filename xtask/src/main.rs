@@ -55,6 +55,9 @@ fn main() -> ExitCode {
 }
 
 #[cfg(test)]
+mod fixture_paths;
+
+#[cfg(test)]
 mod building_docs {
     use crate::tools;
 

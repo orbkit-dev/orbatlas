@@ -5,8 +5,6 @@
 //! address of every function each defines, exported or not. Every value is invented.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use atlas_measure::identity::{self, ImageCode};
 use atlas_testkit::sce::{build_identity, functions, IdentitySide, Opt};
@@ -41,12 +39,7 @@ impl Built {
 
 /// `side` built in the layout `ps5` names, read under the name `name`.
 pub fn built(side: IdentitySide, ps5: bool, name: &str) -> Built {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let out: PathBuf = std::env::temp_dir().join(format!(
-        "atlas-measure-identity-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
+    let out = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let path = build_identity(&out, side, ps5, Opt::O1).expect("the identity image builds");
     let stem = match side {
         IdentitySide::A => "identity_a",

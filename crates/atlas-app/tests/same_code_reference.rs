@@ -123,8 +123,7 @@ fn the_same_code_is_read_for_every_function_the_reference_lists() {
 
     // The control: a copy of PS4's root with its class file taken away matches nothing.
     let from = atlas_format::layout::root(&measured, "ps4");
-    let to = std::env::temp_dir().join(format!("atlas-app-same-reference-{}", std::process::id()));
-    std::fs::remove_dir_all(&to).ok();
+    let to = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let library = "libkernel";
     let dir = atlas_format::layout::library_dir(&to, library);
     std::fs::create_dir_all(&dir).expect("mkdir");

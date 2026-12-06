@@ -803,10 +803,7 @@ mod tests {
     }
 
     fn global_identity(duplicate: bool) {
-        let root = std::env::temp_dir().join(format!(
-            "atlas-global-review-{duplicate}-{}",
-            std::process::id()
-        ));
+        let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let file = "annotations/ps4/11.00/libSynthetic.yaml";
         let write = |side: &str, name: &str, at: &str| {
             let path = root.join(side).join(file);
@@ -860,8 +857,7 @@ mod tests {
 
     #[test]
     fn annotation_reading_identities_use_the_exact_platform_firmware_library_and_address() {
-        let root =
-            std::env::temp_dir().join(format!("atlas-review-reading-{}", std::process::id()));
+        let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let library = "libSynthetic";
         let measured = |firmware: &str, nid: &str| {
             serde_json::json!({

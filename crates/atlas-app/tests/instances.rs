@@ -13,7 +13,7 @@
 
 mod support;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Instant;
 
 use atlas_app::code::Code;
@@ -22,14 +22,6 @@ use atlas_app::workbench::{On, Shown, Target, Workbench};
 use atlas_app::{NamesPath, Part, Session};
 use atlas_shared::nid;
 use serde_json::json;
-
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
 
 const IMAGE: &str = "libSceInstances.sprx";
 const SIZE: u64 = 0x38;
@@ -140,9 +132,8 @@ fn token_of(wb: &Workbench, shown: &Shown, address: u64) -> (usize, usize) {
 
 #[test]
 fn two_globals_are_instances_of_one_structure_each_with_its_own_name() {
-    let dir = std::env::temp_dir().join(format!("atlas-app-instances-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _s = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let measured = placed(&dir);
     let (total, avail) = caches(&measured);
     let mut wb = workbench(&dir, &measured);
@@ -344,9 +335,8 @@ fn two_globals_are_instances_of_one_structure_each_with_its_own_name() {
 #[test]
 fn bytes_no_code_touches_are_proposed_as_padding_and_the_check_takes_them() {
     use atlas_app::workbench::structures::Change;
-    let dir = std::env::temp_dir().join(format!("atlas-app-padding-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _s = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let measured = placed(&dir);
     let (total, avail) = caches(&measured);
     let mut wb = workbench(&dir, &measured);
@@ -478,8 +468,8 @@ fn bytes_no_code_touches_are_proposed_as_padding_and_the_check_takes_them() {
 fn instance_suggestions_exclude_neighbouring_pointers_in_each_element() {
     use atlas_app::pointer_access::{Access, Direction};
 
-    let dir = std::env::temp_dir().join(format!("atlas-instance-pointers-{}", std::process::id()));
-    let _s = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let mut measured = placed(&dir);
     let (total, avail) = caches(&measured);
     // A third copy of the second cache's synthetic cross-references permits array expansion.

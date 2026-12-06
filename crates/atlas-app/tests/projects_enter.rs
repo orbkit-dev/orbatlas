@@ -15,10 +15,8 @@ use atlas_project::Store;
 
 #[test]
 fn a_project_opened_is_entered_and_one_refused_leaves_the_directory() {
-    let dir = std::env::temp_dir().join(format!("atlas-app-enter-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).expect("mkdir");
-    let dir = std::fs::canonicalize(&dir).expect("canonical");
     let tiny = atlas_testkit::sce::build(&dir.join("build"), &[]).expect("tiny.c builds");
     let lib = dir.join("dump").join(SYSTEM_LIB);
     std::fs::create_dir_all(&lib).expect("mkdir");

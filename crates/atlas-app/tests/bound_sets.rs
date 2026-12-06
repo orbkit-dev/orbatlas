@@ -157,8 +157,7 @@ fn c(wb: &mut Workbench, function: &str) -> String {
 
 #[test]
 fn a_set_bound_to_a_return_and_to_a_libc_parameter_names_the_constants() {
-    let tmp = std::env::temp_dir();
-    let dir = tmp.join(format!("ps4-abi-bound-sets-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut w = wb(&dir, true);
     let open = c(&mut w, "sceLibcCallsOpen");
     assert!(
@@ -189,7 +188,7 @@ fn a_set_bound_to_a_return_and_to_a_libc_parameter_names_the_constants() {
     std::fs::remove_dir_all(&dir).ok();
 
     // The control: unbound, the numbers stay.
-    let dir = tmp.join(format!("ps4-abi-bound-sets-unbound-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut w = wb(&dir, false);
     let open = c(&mut w, "sceLibcCallsOpen");
     assert!(!open.contains("O_RDONLY"), "{open}");
@@ -203,8 +202,7 @@ fn a_set_bound_to_a_return_and_to_a_libc_parameter_names_the_constants() {
 /// reads by its names. The control: the same function spelled int32_t reads the numbers.
 #[test]
 fn a_return_and_an_argument_spelling_a_set_read_its_names() {
-    let tmp = std::env::temp_dir();
-    let dir = tmp.join(format!("ps4-abi-set-type-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut w = wb_with(&dir, &status_names("SceCommonDialogStatus"));
     let status = c(&mut w, "sceLibcCallsStatus");
     assert!(
@@ -219,7 +217,7 @@ fn a_return_and_an_argument_spelling_a_set_read_its_names() {
     std::fs::remove_dir_all(&dir).ok();
 
     // The control: spelled int32_t, the numbers stay.
-    let dir = tmp.join(format!("ps4-abi-set-type-int-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut w = wb_with(&dir, &status_names("int32_t"));
     let status = c(&mut w, "sceLibcCallsStatus");
     assert!(!status.contains("SCE_COMMON_DIALOG_STATUS"), "{status}");

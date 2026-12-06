@@ -130,11 +130,7 @@ fn renaming_an_owned_names_object_invalidates_the_submitters_return() {
 }
 
 fn correction(entry: Entry) {
-    let dir = std::env::temp_dir().join(format!(
-        "atlas-review-ownership-{entry:?}-{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let root = dir.join("repo");
     let cache = dir.join("review");
     std::fs::create_dir_all(&root).unwrap();
@@ -375,11 +371,7 @@ fn an_ordinary_shared_structure_correction_invalidates_every_owners_approval() {
 }
 
 fn shared_correction(correction: Correction, model: bool) {
-    let dir = std::env::temp_dir().join(format!(
-        "atlas-review-shared-{correction:?}-{model}-{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let root = dir.join("repo");
     let cache = dir.join("review");
     let file = "annotations/ps4/11.00/libSynthetic.yaml";

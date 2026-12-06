@@ -93,7 +93,7 @@ fn structure_faults(s: &Session) -> Vec<String> {
 
 #[test]
 fn a_structure_named_for_another_function_is_offered_with_its_evidence_and_bound_on_a_key() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-bind-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut s = session(&dir);
     let stat = nid("sceKernelStat");
     assert_eq!(Vec::<String>::new(), structure_faults(&s));

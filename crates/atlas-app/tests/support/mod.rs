@@ -47,11 +47,10 @@ pub mod ime;
 /// data repository that names nothing: FreeBSD's descriptions, generated once per test binary into
 /// a directory of its own, never read from the reference.
 pub fn freebsd_man() -> &'static std::path::Path {
-    static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    static DIR: std::sync::OnceLock<(atlas_testkit::temp::TempDir, std::path::PathBuf)> =
+        std::sync::OnceLock::new();
     DIR.get_or_init(|| {
-        let root =
-            std::env::temp_dir().join(format!("atlas-app-freebsd-man-{}", std::process::id()));
-        std::fs::remove_dir_all(&root).ok();
+        let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(root.join("names")).expect("mkdir");
         let out = root.join(atlas_external::freebsd_doc::DIR);
         let paths = atlas_generate::reader::Paths {
@@ -68,8 +67,10 @@ pub fn freebsd_man() -> &'static std::path::Path {
             std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
             std::fs::write(to, text).expect("written");
         }
-        out
+        (root, out)
     })
+    .1
+    .as_path()
 }
 
 /// decision-25: tiny's shell assemblies ([`atlas_app::tiny::SHELLS`]), atlas-testkit's synthetic

@@ -72,7 +72,7 @@ fn usage_lines(wb: &Workbench, function: &str) -> Vec<String> {
 
 #[test]
 fn the_protocol_is_given_with_its_corpus_and_points_at_a_sample_call() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-session-usage-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut wb = wb(&dir.join("ordered"), false);
     let lines = usage_lines(&wb, &nid(B));
     assert_eq!(2, lines.len(), "{lines:#?}");

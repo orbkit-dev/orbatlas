@@ -95,8 +95,7 @@ fn one(
 
 #[test]
 fn a_whole_flow_into_libcs_memcpy_proposes_its_pages_names_and_types() {
-    let tmp = std::env::temp_dir();
-    let dir = tmp.join(format!("ps4-abi-libc-flow-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let s = session(&dir, "libSceLibcInternal");
     let u = Origin::FlowPageUnchecked;
     let (name, ty, chain) = one(&s, "sceLibcCallerCopy", 0, u);
@@ -166,7 +165,7 @@ fn a_whole_flow_into_libcs_memcpy_proposes_its_pages_names_and_types() {
     std::fs::remove_dir_all(&dir).ok();
 
     // The control: the same import from another library proposes nothing.
-    let dir = tmp.join(format!("ps4-abi-libc-flow-other-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let s = session(&dir, "libSceNotLibc");
     assert!(unchecked(&s, "sceLibcCallerCopy", 0).is_empty());
     std::fs::remove_dir_all(&dir).ok();

@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! ATL-102's report over images built here; the store is a scratch manifest, never the owner's.
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::path::Path;
 
 use atlas_app::commands::{kernel, Locator};
 use atlas_format::{image_kernel, layout};
@@ -12,22 +11,12 @@ use atlas_project::Store;
 use atlas_testkit::sce::{build_kernel_calls, build_kernel_syscall};
 use serde_json::{json, Value};
 
-struct Scratch(PathBuf);
+struct Scratch(atlas_testkit::temp::TempDir);
 impl Scratch {
     fn new() -> Self {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let p = std::env::temp_dir().join(format!(
-            "atlas-kernel-listing-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let p = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&p).unwrap();
         Self(p)
-    }
-}
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 fn record(path: &Path, name: &str) -> (Vec<u8>, Value) {

@@ -4,6 +4,10 @@
 //! `atlas-cli notes`, read one way: its flags, and a directory that is no project refused. What it
 //! lists is atlas-app's `commands::notes`, held over tiny's project in atlas-app's tests/notes.rs.
 
+// Reuse the std-only fixture owner without adding a dependency across the layer fence.
+#[path = "../../atlas-testkit/src/temp.rs"]
+mod fixture_temp;
+
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -18,8 +22,7 @@ fn cli(dir: &Path, args: &[&str]) -> Output {
 
 #[test]
 fn notes_takes_its_flags_and_refuses_what_is_no_project() {
-    let dir = std::env::temp_dir().join(format!("atlas-cli-notes-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+    let dir = fixture_temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).expect("a scratch directory");
     // A flag it does not take, or a value missing, is a usage error, the usage naming notes.
     for bad in [

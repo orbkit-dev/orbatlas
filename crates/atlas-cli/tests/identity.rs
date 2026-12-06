@@ -5,6 +5,10 @@
 //! file refused. What it lists is atlas-app's `commands::identity`, held over synthetic images in
 //! atlas-app's tests/regenerate_kinds.rs.
 
+// Reuse the std-only fixture owner without adding a dependency across the layer fence.
+#[path = "../../atlas-testkit/src/temp.rs"]
+mod fixture_temp;
+
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -19,8 +23,7 @@ fn cli(dir: &Path, args: &[&str]) -> Output {
 
 #[test]
 fn identity_takes_its_flags_and_refuses_a_measured_without_its_files() {
-    let dir = std::env::temp_dir().join(format!("atlas-cli-identity-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+    let dir = fixture_temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(dir.join("measured/ps4")).expect("a scratch directory");
     for bad in [
         &["identity", "--nope"][..],

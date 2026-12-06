@@ -30,20 +30,13 @@ use serde_json::Value;
 
 mod support;
 
-struct Scratch(PathBuf);
+struct Scratch(atlas_testkit::temp::TempDir);
 
 impl Scratch {
-    fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("ps4-abi-store-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+    fn new(_name: &str) -> Self {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         Scratch(dir)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

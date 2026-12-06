@@ -42,9 +42,8 @@ const NAMED: &[&str] = &["open", "_open", "fstat", "sceKernelOpen"];
 /// The report over a measured libkernel of `functions` and `structures`, written for the test under
 /// a directory named for `tag`, its exports named by a module table written for the test
 /// ([`NAMED`]), never orbdata's external/ (decision-22).
-fn report_of(tag: &str, functions: Value, structures: Value) -> String {
-    let dir =
-        std::env::temp_dir().join(format!("ps4-abi-libc-report-{}-{tag}", std::process::id()));
+fn report_of(_tag: &str, functions: Value, structures: Value) -> String {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).expect("mkdir");
     let doc = json!({
         "library": "libkernel",
@@ -357,13 +356,7 @@ fn compile_beside_libc(
         .output()
         .expect("clang runs");
     let resource = PathBuf::from(String::from_utf8_lossy(&resource.stdout).trim());
-    let scratch = std::env::temp_dir().join(format!(
-        "ps4-abi-beside-libc-{}-{}-{cxx}-{}",
-        std::process::id(),
-        tree.short(),
-        source.len()
-    ));
-    std::fs::remove_dir_all(&scratch).ok();
+    let scratch = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let dir = tree.dir.clone();
     assert!(
         dir.is_dir(),

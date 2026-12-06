@@ -268,21 +268,14 @@ fn a_function_page_shows_the_evidence_its_manual_page_leaves_out() {
 /// tests/kernel, with `getpid` beside its exports (an export without the sce prefix a pinned page
 /// makes libc's), and libSceIme's measurement of tests/ime with the test names document as `edit`
 /// changes it; include/ generated from it with `plant` appended to libSceIme.h, and the libc report.
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
+struct Scratch(atlas_testkit::temp::TempDir);
 
 fn scratch(
-    name: &str,
+    _name: &str,
     edit: &dyn Fn(&mut serde_json::Map<String, Value>),
     plant: &str,
 ) -> (Scratch, Paths) {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-site-{name}-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     kernel::write_project(&dir);
     // getpid, linked by libc: measured beside libkernel's exports, and named by its module table.
     let ps4 = dir.join("measured/ps4");
@@ -863,9 +856,8 @@ fn with_one_firmware_there_is_nothing_to_compare() {
 /// fact, which is listed.
 #[test]
 fn the_changelog_lists_only_what_both_versions_measured() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-site-changelog-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
-    let _cleanup = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let lib = "libSceIme";
     // libSceIme's measurement written for the tests (tests/ime).
     let newest = ime::measured();

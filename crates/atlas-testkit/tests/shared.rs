@@ -8,12 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use atlas_testkit::shared;
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "atlas-testkit-shared-{name}-{}",
-        std::process::id()
-    ));
-    std::fs::remove_dir_all(&dir).ok();
+fn scratch(_name: &str) -> atlas_testkit::temp::TempDir {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).expect("mkdir");
     dir
 }

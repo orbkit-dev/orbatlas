@@ -6,7 +6,7 @@
 //! exports through imports, A then B then C; `TINY_ORDER_REVERSED`, the control, calls them C, B, A.
 //! The module is its own caller corpus, so the ingest measures the three and sweeps the call.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_shared::nid;
 use serde_json::{json, Value};
@@ -15,14 +15,6 @@ const LIBRARY: &str = "libSceTiny";
 const A: &str = "fnTwoArgs";
 const B: &str = "fnThreeArgs";
 const C: &str = "fnSixArgs";
-
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
 
 /// tiny.c with the ordered caller, `reversed` or not, measured with itself as its callers.
 fn measured(dir: &Path, reversed: bool) -> Value {
@@ -95,8 +87,8 @@ fn usage_faults(doc: &Value) -> Vec<String> {
 
 #[test]
 fn a_caller_calling_a_b_c_shows_a_before_and_c_after_b_and_the_reversed_order_shows_it_changed() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-usage-{}", std::process::id()));
-    let _scratch = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let doc = measured(&dir.join("ordered"), false);
     let (a, b, c) = (nid(A), nid(B), nid(C));
 

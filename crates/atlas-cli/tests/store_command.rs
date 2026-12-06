@@ -7,18 +7,20 @@
 //! construction. Every run has HOME in the scratch directory and ORBATLAS_STORE removed, so nothing
 //! reads the person's store or configuration.
 
+// Reuse the std-only fixture owner without adding a dependency across the layer fence.
+#[path = "../../atlas-testkit/src/temp.rs"]
+mod fixture_temp;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-struct Scratch(PathBuf);
+struct Scratch(fixture_temp::TempDir);
 
 impl Scratch {
-    fn new(name: &str) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("atlas-cli-store-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+    fn new(_name: &str) -> Self {
+        let dir = fixture_temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(dir.join("home")).expect("a scratch directory");
-        Scratch(std::fs::canonicalize(dir).expect("canonical"))
+        Scratch(dir)
     }
 
     fn home(&self) -> PathBuf {
@@ -47,12 +49,6 @@ impl Scratch {
         let s = self.store().to_string_lossy().into_owned();
         let out = self.run(&["store", "init", &s], None);
         assert_eq!(Some(0), out.status.code(), "{}", text(&out));
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

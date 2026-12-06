@@ -5,7 +5,6 @@
 //! tests build (ps4-abi's tests/sce_module.rs, the first of tests/probe_sce.rs, and the relocation
 //! controls of tests/formats.rs, ATL-5.5). ⚠ The pinned LLVM is required, never skipped.
 
-use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use atlas_elftest::imports::{self, Layout, IMPORT_SLOT, SYMBOL, TEXT};
@@ -14,10 +13,8 @@ use atlas_image::sce::{
 };
 use atlas_probe::{probe, Access, Arity, End, Module, ProbeConfig, RelocKind, TableBase};
 
-fn scratch(what: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("atlas-image-sce-{what}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
+fn scratch(_what: &str) -> atlas_testkit::temp::TempDir {
+    atlas_testkit::temp::TempDir::new().expect("fixture directory")
 }
 
 /// tiny.c's module, built once.

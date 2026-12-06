@@ -3,7 +3,6 @@
 //! builder: its type, its module and library names, and its exports by NID.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 // The reader's own values, not atlas_shared::sce's, which the builder writes by: a wrong value there
 // would otherwise be read back as right.
@@ -75,8 +74,8 @@ fn read(d: &[u8]) -> Read {
     }
 }
 
-fn scratch(what: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("atlas-testkit-{what}-{}", std::process::id()))
+fn scratch(_what: &str) -> atlas_testkit::temp::TempDir {
+    atlas_testkit::temp::TempDir::new().expect("fixture directory")
 }
 
 #[test]

@@ -73,7 +73,7 @@ fn no_names_prototype_is_lost_by_keeping_typedef_names() {
 
     // A typedef reads by its name; the control, the mapping before, reads decomp's core type; and a
     // spelling only a header could give takes the old fallback either way.
-    let dir = std::env::temp_dir().join(format!("atlas-app-kept-typedefs-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let module = support::sce_module::build(&dir.join("build"), &[]).expect("tiny.c builds");
     let options = atlas_measure::ingest::Options {
         library: "libSceTiny".into(),

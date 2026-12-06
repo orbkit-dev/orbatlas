@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! Real project and cache behavior over a byte-built module, never the owner's store.
+// Reuse the std-only fixture owner without adding a dependency across the layer fence.
+#[path = "../../../../atlas-testkit/src/temp.rs"]
+mod fixture_temp;
+
 use std::path::{Path, PathBuf};
 
 use super::*;
@@ -96,24 +100,16 @@ fn module() -> Vec<u8> {
     bytes
 }
 
-struct Scratch(PathBuf);
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).unwrap();
-    }
-}
+struct Scratch(fixture_temp::TempDir);
 
 fn fixture(
-    name: &str,
+    _name: &str,
 ) -> (
     Scratch,
     atlas_app::commands::Locator,
     atlas_app::settings::Settings,
 ) {
-    let scratch = Scratch(
-        std::env::temp_dir().join(format!("atlas-cli-describe-{name}-{}", std::process::id())),
-    );
-    std::fs::remove_dir_all(&scratch.0).ok();
+    let scratch = Scratch(fixture_temp::TempDir::new().expect("fixture directory"));
     let root = scratch.0.join("project");
     std::fs::create_dir_all(&root).unwrap();
     let locator = atlas_app::commands::Locator {

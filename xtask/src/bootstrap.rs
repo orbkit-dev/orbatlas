@@ -1038,9 +1038,8 @@ mod tests {
     /// command that fetches it, and nothing is created.
     #[test]
     fn control_under_an_empty_home_every_input_is_missing() {
-        let empty =
-            std::env::temp_dir().join(format!("atlas-bootstrap-empty-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&empty);
+        let empty = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
         std::fs::create_dir_all(&empty).expect("mkdir");
         let pins = Pins::workspace().expect("pins.toml");
         let found = inputs(&pins, &Cache::at(&empty), true);

@@ -115,8 +115,8 @@ fn session(dir: &std::path::Path) -> Session {
     .with_tools(support::tools().clone())
 }
 
-fn dir(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("ps4-abi-chains-{tag}-{}", std::process::id()))
+fn dir(_tag: &str) -> atlas_testkit::temp::TempDir {
+    atlas_testkit::temp::TempDir::new().expect("fixture directory")
 }
 
 /// Outer's second argument reaches munmap's `addr` through Inner: the name and the type are

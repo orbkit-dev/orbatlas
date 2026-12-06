@@ -186,7 +186,7 @@ mod tests {
 
     #[test]
     fn decisions_survive_reopening_and_changed_heads_keep_only_the_history() {
-        let dir = std::env::temp_dir().join(format!("atlas-review-marks-{}", std::process::id()));
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let path = dir.join("session.json");
         let _ = std::fs::remove_dir_all(&dir);
         let f = functions("first");

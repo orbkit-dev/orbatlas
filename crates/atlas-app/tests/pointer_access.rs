@@ -199,10 +199,7 @@ fn synthetic_pointer(exported: bool) {
     use atlas_image::{callsites, image::Image};
     use serde_json::json;
 
-    let dir = std::env::temp_dir().join(format!(
-        "atlas-pointer-image-{}-{exported}",
-        std::process::id()
-    ));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).unwrap();
     let module = atlas_testkit::sce::build_exporting(
         &dir.join("build"),
@@ -663,7 +660,7 @@ fn pointer_proposals_separate_neighbours_and_keep_in_place_accesses() {
     use atlas_app::{code::Code, NamesPath, Session};
     use atlas_image::{callsites, image::Image};
 
-    let dir = std::env::temp_dir().join(format!("atlas-pointer-proposal-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).unwrap();
     let module = atlas_testkit::sce::build(
         &dir.join("build"),

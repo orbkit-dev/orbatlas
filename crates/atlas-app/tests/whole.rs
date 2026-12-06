@@ -71,7 +71,7 @@ fn session_of(dir: &std::path::Path, records: &[serde_json::Value], named: &[&st
 /// syscall's, so nothing is copied — Sony reused syscall numbers.
 #[test]
 fn a_thin_wrapper_named_for_its_syscall_takes_the_whole_prototype() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-whole-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut s = session(&dir);
     let munmap = nid("sceKernelMunmap");
     let from = s.accept_freebsd_whole(&munmap).expect("copied");
@@ -115,7 +115,7 @@ fn a_thin_wrapper_named_for_its_syscall_takes_the_whole_prototype() {
 /// nothing is copied.
 #[test]
 fn the_syscall_path_is_held_to_stack_arguments_and_return_width() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-mmap-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mmap = nid("sceKernelMmap");
     let stack = |v: u64| {
         json!({"value": v, "source": "a test", "assumes": "a test", "method": "a test",
@@ -202,7 +202,7 @@ fn forwarding_session(dir: &std::path::Path, arity: u64, extra: serde_json::Valu
 /// measured arity the page contradicts proposes nothing.
 #[test]
 fn a_forwarder_takes_its_callees_whole_prototype() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-forwarder-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let exit = nid("scePthreadExit");
     let forwarder = json!({"forwarder": {"callee": "0x7770", "callee_nid": nid("pthread_exit"),
         "shape": "call-ud2", "returns": "nothing: ud2 follows the call", "method": "a test",
@@ -275,10 +275,7 @@ fn f_offers_a_list_the_measurement_does_not_fix_as_pending() {
         (wrapper("sceKernelMunmap", 73, 2, 32), true),
         (exact, false),
     ] {
-        let dir = std::env::temp_dir().join(format!(
-            "ps4-abi-whole-pending-{waits}-{}",
-            std::process::id()
-        ));
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let mut s = session_of(&dir, &[record], &["sceKernelMunmap"]);
         let offer = s
             .function_evidence(&munmap)

@@ -23,10 +23,9 @@ use atlas_generate::reader::Paths;
 
 /// The project, built once.
 fn scratch() -> &'static Path {
-    static SCRATCH: OnceLock<PathBuf> = OnceLock::new();
+    static SCRATCH: OnceLock<atlas_testkit::temp::TempDir> = OnceLock::new();
     SCRATCH.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("atlas-app-outputs-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let out = dir.join("build");
         let (flags, also) = tiny::flags();
         let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
@@ -56,21 +55,13 @@ fn scratch() -> &'static Path {
 }
 
 /// A copy of tiny's repository, removed when dropped.
-struct Copy(PathBuf);
+struct Copy(atlas_testkit::temp::TempDir);
 
 impl Copy {
-    fn new(name: &str) -> Copy {
-        let to =
-            std::env::temp_dir().join(format!("atlas-app-outputs-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&to).ok();
+    fn new(_name: &str) -> Copy {
+        let to = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         copy_tree(&scratch().join(tiny::REPO), &to);
         Copy(to)
-    }
-}
-
-impl Drop for Copy {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

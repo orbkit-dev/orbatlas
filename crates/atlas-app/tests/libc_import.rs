@@ -82,8 +82,7 @@ fn memcpy_said(wb: &Workbench, name: &str) -> (Said, String) {
 
 #[test]
 fn an_import_of_memcpy_from_libc_gets_freebsds_page_unchecked() {
-    let tmp = std::env::temp_dir();
-    let dir = tmp.join(format!("ps4-abi-libc-import-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let wb = wb(&dir, "libSceLibcInternal", "memcpy");
     let (said, text) = memcpy_said(&wb, "memcpy");
     assert_eq!("libc_unchecked", said.kind(), "{said:?}\n{text}");
@@ -107,14 +106,14 @@ fn an_import_of_memcpy_from_libc_gets_freebsds_page_unchecked() {
     std::fs::remove_dir_all(&dir).ok();
 
     // The control: the same import from another library keeps Ghidra's guess.
-    let dir = tmp.join(format!("ps4-abi-libc-import-other-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let wb = self::wb(&dir, "libSceNotLibc", "memcpy");
     let (said, text) = memcpy_said(&wb, "memcpy");
     assert!(said.is_guess(), "{said:?}\n{text}");
     std::fs::remove_dir_all(&dir).ok();
 
     // The control: a name that does not hash to the import's NID is not used for a page.
-    let dir = tmp.join(format!("ps4-abi-libc-import-hash-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let wb = self::wb(&dir, "libSceLibcInternal", "memmove");
     let (said, text) = memcpy_said(&wb, "memmove");
     assert!(said.is_guess(), "{said:?}\n{text}");

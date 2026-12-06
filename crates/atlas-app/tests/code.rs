@@ -72,7 +72,7 @@ fn export(wb: &mut Workbench, nid: &str) -> Shown {
 
 #[test]
 fn the_code_writes_nothing_and_the_saved_names_file_holds_none_of_it() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-session-code-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut wb = wb(&dir);
     let passes_shown = export(&mut wb, &nid("sceTinyPassesSecond"));
     let mut before = BTreeSet::new();
@@ -141,10 +141,7 @@ fn the_code_writes_nothing_and_the_saved_names_file_holds_none_of_it() {
 /// ps4-abi doc-5 §4: with no image in the cache the code says what to copy, and the findings still come.
 #[test]
 fn a_missing_image_says_what_to_copy_in_place_of_the_code() {
-    let dir = std::env::temp_dir().join(format!(
-        "ps4-abi-session-code-missing-{}",
-        std::process::id()
-    ));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut wb = wb(&dir);
     let passes = nid("sceTinyPassesSecond");
     let passes_shown = export(&mut wb, &passes);
@@ -177,10 +174,7 @@ fn call_line(wb: &Workbench, shown: &Shown, pick: impl Fn(&Jump) -> bool) -> Opt
 /// an address, and leads nowhere.
 #[test]
 fn following_an_unexported_function_answers_its_place_which_lists_it() {
-    let dir = std::env::temp_dir().join(format!(
-        "ps4-abi-session-code-unexported-{}",
-        std::process::id()
-    ));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
     let mut wb = wb_with(&dir, &flags);
     let wrapper = nid("sceTinyErrnoWrapper");
@@ -230,8 +224,7 @@ fn following_an_unexported_function_answers_its_place_which_lists_it() {
     std::fs::remove_dir_all(&dir).ok();
 
     // The control: without .eh_frame_hdr the call is a bare address, and leads nowhere.
-    let dir =
-        std::env::temp_dir().join(format!("ps4-abi-session-code-bare-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut wb = wb_with(&dir, &[]);
     let caller = export(&mut wb, &wrapper);
     assert_eq!(
@@ -250,8 +243,7 @@ fn following_an_unexported_function_answers_its_place_which_lists_it() {
 /// one line. The control: tiny_errno_location, the other unexported callee, keeps its `fn_`.
 #[test]
 fn a_label_names_an_unexported_function_across_the_code_and_is_saved() {
-    let dir =
-        std::env::temp_dir().join(format!("ps4-abi-session-code-label-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
     let mut wb = wb_with(&dir, &flags);
     let wrapper = nid("sceTinyErrnoWrapper");
@@ -346,10 +338,7 @@ fn a_label_names_an_unexported_function_across_the_code_and_is_saved() {
 /// fresh address, and a label at an address no export has, are taken.
 #[test]
 fn a_label_is_refused_at_an_export_and_twice_under_one_name() {
-    let dir = std::env::temp_dir().join(format!(
-        "ps4-abi-session-code-label-no-{}",
-        std::process::id()
-    ));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut wb = wb(&dir);
     std::fs::remove_dir_all(&dir).ok();
     let export = wb

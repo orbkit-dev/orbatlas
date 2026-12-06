@@ -16,10 +16,8 @@ use atlas_image::image::{Image, Naming};
 use atlas_image::sce::{nid, SceImage};
 use iced_x86::{Decoder, DecoderOptions, FlowControl};
 
-fn scratch(what: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("atlas-image-image-{what}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
+fn scratch(_what: &str) -> atlas_testkit::temp::TempDir {
+    atlas_testkit::temp::TempDir::new().expect("fixture directory")
 }
 
 const UNWIND: [&str; 2] = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];

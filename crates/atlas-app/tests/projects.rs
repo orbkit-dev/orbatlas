@@ -19,13 +19,7 @@ use atlas_app::commands::{Cache, Io, Locator};
 use atlas_app::projects::{AppProjects, Closed, NO_PROJECT};
 use atlas_project::{Project, Store, Tool};
 
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
+struct Scratch(atlas_testkit::temp::TempDir);
 
 /// A store holding PS4 11.00 (tiny's module and its caller) and PS5 7.00 (the caller alone, built
 /// as a PS5 module), and a PS4 project that measured libSceTiny from it.
@@ -35,12 +29,10 @@ struct World {
 }
 
 impl World {
-    fn new(name: &str) -> World {
-        let dir =
-            std::env::temp_dir().join(format!("atlas-app-projects-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+    fn new(_name: &str) -> World {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&dir).expect("mkdir");
-        let s = Scratch(std::fs::canonicalize(&dir).expect("canonical"));
+        let s = Scratch(dir);
         let build = s.0.join("build");
         let tiny = atlas_testkit::sce::build(&build.join("tiny"), &[]).expect("tiny.c builds");
         let caller = atlas_testkit::sce::build_caller(&build.join("caller")).expect("caller");

@@ -91,8 +91,7 @@ fn elf(path: &Path) -> Vec<u8> {
 /// ⚠ One test: a project open is the working directory (atlas_app::tiny).
 #[test]
 fn a_string_of_the_image_names_an_export_no_list_names() {
-    let dir = std::env::temp_dir().join(format!("atlas-app-image-strings-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let (flags, also) = tiny::flags();
     let built = modules(&dir.join("build"), &flags, &also);
     // Control: tiny without the flag, whose log string is not its name.

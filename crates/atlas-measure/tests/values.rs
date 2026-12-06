@@ -7,20 +7,12 @@
 //! returns what it loads, which is no constant, and the callers of sceTinyTakesPath compare its
 //! result with nothing.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::OnceLock;
 
 use atlas_format::validate::check_value;
 use atlas_shared::nid;
 use serde_json::Value;
-
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
 
 fn measure(dir: &Path) -> Value {
     let module = atlas_testkit::sce::build(&dir.join("tiny"), &[]).expect("tiny.c builds");
@@ -45,8 +37,8 @@ fn measure(dir: &Path) -> Value {
 fn doc() -> &'static Value {
     static DOC: OnceLock<Value> = OnceLock::new();
     DOC.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("orbatlas-values-{}", std::process::id()));
-        let _scratch = Scratch(dir.clone());
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
         measure(&dir)
     })
 }

@@ -12,17 +12,10 @@ use atlas_app::commands::store::read_title;
 use atlas_image::sce::self_digest;
 use atlas_project::store::sha256_hex;
 
-struct Scratch(PathBuf);
+struct Scratch(atlas_testkit::temp::TempDir);
 
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
-
-fn scratch(name: &str) -> Scratch {
-    let dir = std::env::temp_dir().join(format!("atlas-app-title-{name}-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+fn scratch(_name: &str) -> Scratch {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).expect("a scratch directory");
     Scratch(dir)
 }

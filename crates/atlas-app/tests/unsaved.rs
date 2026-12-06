@@ -17,24 +17,12 @@ use serde_json::json;
 
 mod support;
 
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
-
 const NAMES: &str = "schema: \"ps4-abi-names/1\"\nlibrary: \"libX\"\n\nfunctions:\n\
                      - function: \"sceXOpen\"\n  returns: \"int32_t\"\n  sources:\n  \
                      - {\"for\": [\"returns\"], \"kind\": \"measurement\", \"fact\": \"a test's\"}\n";
 
-fn workbench(name: &str) -> (Scratch, PathBuf, Workbench) {
-    let dir = std::env::temp_dir().join(format!(
-        "ps4-abi-session-unsaved-{name}-{}",
-        std::process::id()
-    ));
-    std::fs::remove_dir_all(&dir).ok();
+fn workbench(_name: &str) -> (atlas_testkit::temp::TempDir, PathBuf, Workbench) {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(dir.join("names")).expect("mkdir");
     let file = dir.join("names/libX.yaml");
     std::fs::write(&file, NAMES).expect("writes");
@@ -55,7 +43,7 @@ fn workbench(name: &str) -> (Scratch, PathBuf, Workbench) {
     let wb = Workbench::new(session);
     let open = nid("sceXOpen");
     assert!(wb.marks().rows.iter().any(|r| r.nid == open), "listed");
-    (Scratch(dir), file, wb)
+    (dir, file, wb)
 }
 
 #[test]

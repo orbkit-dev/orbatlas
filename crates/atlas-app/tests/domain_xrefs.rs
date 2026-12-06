@@ -19,7 +19,7 @@ use serde_json::Value;
 const FIRMWARE: &str = "1.00";
 
 struct Fixture {
-    dir: PathBuf,
+    dir: atlas_testkit::temp::TempDir,
     /// tiny_caller's export addresses, by name.
     caller_exports: BTreeMap<String, u64>,
     /// tiny's measurement, its callers swept over the system modules.
@@ -33,7 +33,7 @@ fn lib_dir(dir: &Path) -> PathBuf {
 }
 
 fn build() -> Result<Fixture, String> {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-xrefs-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     // .eh_frame_hdr, so a site lies in a function: the index and the sweep need one.
     let tiny = support::sce_module::build(
         &dir.join("build"),

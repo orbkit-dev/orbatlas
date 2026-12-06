@@ -39,8 +39,7 @@ struct Built {
 fn built() -> &'static Built {
     static BUILT: OnceLock<Built> = OnceLock::new();
     BUILT.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("atlas-decomp-split-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         let flags = [
             "-DTINY_DEVICE",

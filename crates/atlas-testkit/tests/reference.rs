@@ -51,13 +51,7 @@ fn control_what_the_commit_does_not_hold_is_refused() {
 }
 
 /// A scratch directory, removed when dropped.
-struct Scratch(std::path::PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
+struct Scratch(atlas_testkit::temp::TempDir);
 
 /// git in `dir`, no configuration of the person's read (no hook, no signing), every GIT_* cleared.
 fn git(dir: &std::path::Path, args: &[&str]) -> String {
@@ -89,11 +83,7 @@ fn git(dir: &std::path::Path, args: &[&str]) -> String {
 /// and is refused, never read as an empty reference.
 #[test]
 fn head_is_the_committed_state_never_the_working_tree() {
-    let s = Scratch(std::env::temp_dir().join(format!(
-        "atlas-testkit-reference-head-{}",
-        std::process::id()
-    )));
-    std::fs::remove_dir_all(&s.0).ok();
+    let s = Scratch(atlas_testkit::temp::TempDir::new().expect("fixture directory"));
     std::fs::create_dir_all(&s.0).expect("mkdir");
     git(&s.0, &["init", "-q"]);
     assert!(reference::head_of(&s.0).is_err(), "no commit, no HEAD");

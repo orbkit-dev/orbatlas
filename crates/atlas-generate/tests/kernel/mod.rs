@@ -277,13 +277,9 @@ fn transposed() -> &'static BTreeMap<String, String> {
 
 /// [`write_project`] once per test binary, in the temporary directory. ⚠ Read only.
 pub fn project() -> &'static std::path::Path {
-    static DIR: OnceLock<std::path::PathBuf> = OnceLock::new();
+    static DIR: OnceLock<atlas_testkit::temp::TempDir> = OnceLock::new();
     DIR.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!(
-            "atlas-generate-synthetic-kernel-{}",
-            std::process::id()
-        ));
-        std::fs::remove_dir_all(&dir).ok();
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         write_project(&dir);
         dir
     })

@@ -7,7 +7,7 @@
 //! passing it a 32-bit value there. Its caller class at position 1 exists only once the forwarder
 //! took its callee's floor of 2. The control is the same function made no forwarder.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_shared::nid;
 use serde_json::Value;
@@ -15,14 +15,6 @@ use serde_json::Value;
 const LIBRARY: &str = "libSceTiny";
 const FORWARDS: &str = "sceTinyForwards";
 const CALLEE: &str = "sceTinyLateSecond";
-
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
 
 /// tiny.c with the forwarder, `extra` flags beside, ingested with itself as its caller corpus.
 fn measured(dir: &Path, extra: &[&str]) -> Value {
@@ -59,8 +51,7 @@ const BUDGET: u64 = 14;
 
 #[test]
 fn a_caller_class_reads_the_floor_a_forwarder_took_from_its_callee() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-wrapper-order-{}", std::process::id()));
-    let _scratch = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
 
     let doc = measured(&dir.join("forwarder"), &[]);
     let callee = &doc["functions"][nid(CALLEE)];

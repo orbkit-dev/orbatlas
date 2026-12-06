@@ -16,18 +16,13 @@ use serde_json::{json, Map, Value};
 
 const LIBRARY: &str = "libSceTiny";
 
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
+struct Scratch(atlas_testkit::temp::TempDir);
 
 /// The caller module built and swept for the two imports: the scratch it lies in, and every site.
 fn swept() -> (Scratch, Vec<Site>) {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-shared-{}", std::process::id()));
-    let scratch = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let scratch = Scratch(dir);
+    let dir = &scratch.0;
     let (init, open) = (nid("sceTinyParamInit"), nid("sceTinyOpen"));
     let module = atlas_testkit::sce::build(
         &dir.join("build"),

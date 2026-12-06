@@ -67,7 +67,7 @@ fn c(wb: &mut Workbench, function: &str) -> String {
 
 #[test]
 fn a_pointer_nothing_writes_shows_what_it_points_at_and_one_written_or_in_bss_does_not() {
-    let dir = std::env::temp_dir().join(format!("atlas-app-cells-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut w = wb(&dir, false);
     let length = c(&mut w, "sceCellsLength");
     assert!(length.contains(" /* → \"vm.budget\" */"), "{length}");
@@ -105,7 +105,7 @@ fn a_pointer_nothing_writes_shows_what_it_points_at_and_one_written_or_in_bss_do
     std::fs::remove_dir_all(&dir).ok();
 
     // The control: with the globals unmeasured, nobody knows what writes them: nothing shows.
-    let dir = std::env::temp_dir().join(format!("atlas-app-cells-bare-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut w = wb(&dir, true);
     let length = c(&mut w, "sceCellsLength");
     assert!(!length.contains("/* →"), "{length}");

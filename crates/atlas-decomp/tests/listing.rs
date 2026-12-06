@@ -20,9 +20,8 @@ use atlas_testkit::nid;
 use serde_json::{json, Value};
 
 /// tiny.c's module, built with `flags`.
-fn build(name: &str, flags: &[&str]) -> Vec<u8> {
-    let dir = std::env::temp_dir().join(format!("atlas-decomp-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn build(_name: &str, flags: &[&str]) -> Vec<u8> {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let module = atlas_testkit::sce::build(&dir, flags).unwrap_or_else(|e| panic!("{e}"));
     let raw = std::fs::read(module).expect("tiny.oelf");
     let _ = std::fs::remove_dir_all(&dir);

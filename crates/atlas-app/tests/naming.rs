@@ -25,19 +25,13 @@ const PARAM: &str = "libSceIme:WmYDzdC4EHI:arg0";
 const NO_EXTENT: &str = "libSceIme:evjOsE18yuI:arg4";
 
 struct Tree {
-    dir: PathBuf,
+    dir: atlas_testkit::temp::TempDir,
 }
 
 impl Tree {
     /// names/ and measured/ copied into a scratch directory of their own.
-    fn new(name: &str) -> Tree {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        static N: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "ps4-abi-session-naming-{name}-{}-{}",
-            std::process::id(),
-            N.fetch_add(1, Ordering::Relaxed)
-        ));
+    fn new(_name: &str) -> Tree {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         // The pre-ABI-52 document, whose names the tests edit (ps4-abi decision-18), over the
         // measurement written for the tests (support::ime), and its ps4libdoc names.
         support::ime::project(&dir);

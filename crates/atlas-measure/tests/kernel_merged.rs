@@ -10,9 +10,6 @@
 
 mod support;
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use atlas_image::callsites;
 use atlas_image::sce::{unwrap_self, SceImage};
 use atlas_measure::kernel::sites::{self, Decoded};
@@ -22,13 +19,8 @@ use support::merged::{coarse, enumerated, grouped, image, same};
 
 const LAYOUTS: [(&str, bool); 2] = [("ps4", false), ("ps5", true)];
 
-fn scratch() -> PathBuf {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    std::env::temp_dir().join(format!(
-        "atlas-measure-kernel-merged-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ))
+fn scratch() -> atlas_testkit::temp::TempDir {
+    atlas_testkit::temp::TempDir::new().expect("fixture directory")
 }
 
 /// kernel_calls.c built in a layout, read as the scan reads an image.

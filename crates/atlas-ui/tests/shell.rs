@@ -5,6 +5,8 @@
 
 mod support;
 
+use support::images::fixture_temp;
+
 use atlas_api::{Choice, Edit, Subject, TokenAt};
 use atlas_fake::Fake;
 use atlas_ui::keys::KeyMap;
@@ -197,7 +199,7 @@ fn the_palette_finds_a_command_and_enter_runs_it() {
 
 #[test]
 fn the_key_map_is_read_from_a_file_and_changes_the_keys() {
-    let dir = std::env::temp_dir().join(format!("orbatlas-keys-{}", std::process::id()));
+    let dir = fixture_temp::TempDir::new().expect("fixture directory");
     std::fs::create_dir_all(&dir).expect("dir");
     let path = dir.join("keys.ron");
     std::fs::write(

@@ -22,13 +22,7 @@ use atlas_app::commands::in_project::{in_project, InProject, SYSTEM_LIB};
 use atlas_app::commands::{Cache, Io, Locator};
 use atlas_project::{Project, Store, Tool};
 
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
+struct Scratch(atlas_testkit::temp::TempDir);
 
 struct World {
     s: Scratch,
@@ -38,12 +32,10 @@ struct World {
 
 impl World {
     /// The store and the project; the project needs `needs`.
-    fn new(name: &str, needs: &[&str]) -> World {
-        let dir =
-            std::env::temp_dir().join(format!("atlas-app-platforms-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+    fn new(_name: &str, needs: &[&str]) -> World {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&dir).expect("mkdir");
-        let s = Scratch(std::fs::canonicalize(&dir).expect("canonical"));
+        let s = Scratch(dir);
         let build = s.0.join("build");
         let (flags, also) = atlas_app::tiny::flags();
         let flags: Vec<&str> = flags.iter().map(String::as_str).collect();

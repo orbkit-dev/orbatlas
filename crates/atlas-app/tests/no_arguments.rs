@@ -19,7 +19,7 @@ const F: &str = "sceKernelRename";
 const SOURCE: &str =
     "freebsd 5ed7eb0d97ba4436218e810f61bd059acba984c2 sys/kern/syscalls.master:270";
 
-struct Tree(std::path::PathBuf);
+struct Tree(atlas_testkit::temp::TempDir);
 
 impl Tree {
     /// The tree with `arity` as the function's integer bounds, and `params` in its entry where
@@ -30,15 +30,12 @@ impl Tree {
 
     /// [`Tree::new`], with `change` made to the function's record.
     fn with(
-        name: &str,
+        _name: &str,
         arity: Value,
         params: Option<&str>,
         change: impl FnOnce(&mut Value),
     ) -> Tree {
-        let dir = std::env::temp_dir().join(format!(
-            "orbatlas-no-arguments-{name}-{}",
-            std::process::id()
-        ));
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         for sub in ["names", "measured"] {
             std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
         }
@@ -73,12 +70,6 @@ impl Tree {
 
     fn names(&self) -> String {
         std::fs::read_to_string(self.0.join("names/libSceIme.yaml")).expect("read")
-    }
-}
-
-impl Drop for Tree {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

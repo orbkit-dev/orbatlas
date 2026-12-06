@@ -17,9 +17,8 @@ use atlas_app::tiny;
 use atlas_shared::nid;
 
 /// The project, built in a directory of this test's own, with the copy and PS5's module.
-fn project() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("atlas-app-same-code-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+fn project() -> atlas_testkit::temp::TempDir {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let out = dir.join("build");
     let (flags, also) = tiny::flags();
     let flags: Vec<&str> = flags.iter().map(String::as_str).collect();

@@ -26,7 +26,7 @@ fn graph(edges: &[(u64, u64)], exports: &[u64]) -> FunctionGraph {
 }
 #[test]
 fn scanned_starts_exclude_import_stubs_with_a_planted_stub_control() {
-    let dir = std::env::temp_dir().join(format!("atlas-queue-stubs-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let path = atlas_testkit::sce::build_caller(&dir).unwrap();
     let raw = std::fs::read(path).unwrap();
     let elf = atlas_image::sce::unwrap_self(raw).unwrap();
@@ -51,7 +51,7 @@ fn scanned_starts_exclude_import_stubs_with_a_planted_stub_control() {
 
 #[test]
 fn scanned_exports_keep_their_library_with_an_owner_removal_control() {
-    let dir = std::env::temp_dir().join(format!("atlas-queue-owners-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let path = atlas_testkit::sce::build_caller(&dir).unwrap();
     let elf = atlas_image::sce::unwrap_self(std::fs::read(path).unwrap()).unwrap();
     let image = atlas_image::image::Image::read(elf.clone()).unwrap();

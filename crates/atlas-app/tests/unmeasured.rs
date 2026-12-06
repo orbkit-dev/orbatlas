@@ -84,8 +84,7 @@ fn import_line(wb: &Workbench, shown: &Shown, name: &str) -> usize {
 
 #[test]
 fn a_call_into_a_library_nothing_measures_opens_its_code_read_only() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-unmeasured-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let measured = store(&dir, true);
     let mut wb = wb(&dir, measured.clone(), true);
     let second = nid("sceTinyPassesSecond");
@@ -207,9 +206,7 @@ fn a_call_into_a_library_nothing_measures_opens_its_code_read_only() {
 
 #[test]
 fn a_store_without_the_image_refuses_the_follow_and_says_what_to_copy() {
-    let dir =
-        std::env::temp_dir().join(format!("ps4-abi-unmeasured-absent-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let measured = store(&dir, false);
     let mut wb = wb(&dir, measured, true);
     let at = import_line(&wb, &two(), "sceTinyPassesSecond");

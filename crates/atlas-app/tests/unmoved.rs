@@ -82,7 +82,7 @@ fn chain(s: &Session, name: &str, position: usize, expected: &str) -> String {
 /// sceKernelFloored's position 0 is an argument by its floor, which its chain names instead.
 #[test]
 fn an_unmoved_value_below_the_callers_ceiling_proposes_and_says_so() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-unmoved-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let s = session(&dir);
 
     let by_ceiling = chain(&s, "scePthreadExit", 0, "value_ptr");

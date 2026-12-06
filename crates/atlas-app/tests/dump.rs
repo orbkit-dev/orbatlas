@@ -19,7 +19,7 @@ use atlas_project::Store;
 fn modules() -> &'static (Vec<u8>, Vec<u8>) {
     static M: std::sync::OnceLock<(Vec<u8>, Vec<u8>)> = std::sync::OnceLock::new();
     M.get_or_init(|| {
-        let out = std::env::temp_dir().join(format!("atlas-app-dump-{}", std::process::id()));
+        let out = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let ps4 = support::sce_module::build(&out.join("ps4"), &[]).expect("tiny.c builds");
         let ps5 = support::sce_module::build_ps5(&out.join("ps5"), &[]).expect("tiny.c, PS5");
         let read = |p: PathBuf| std::fs::read(p).expect("built");
@@ -50,13 +50,11 @@ fn carrying(module: &[u8], words: &[(u32, u32)]) -> Vec<u8> {
 }
 
 /// A dump of `files` (name, bytes) below `system/common/lib`, in a directory of its own.
-struct Dump(PathBuf);
+struct Dump(atlas_testkit::temp::TempDir);
 
 impl Dump {
-    fn new(name: &str, files: &[(&str, Vec<u8>)]) -> Dump {
-        let dir =
-            std::env::temp_dir().join(format!("atlas-app-dump-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+    fn new(_name: &str, files: &[(&str, Vec<u8>)]) -> Dump {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let lib = dir.join("system/common/lib");
         std::fs::create_dir_all(&lib).expect("mkdir");
         for (file, bytes) in files {
@@ -71,12 +69,6 @@ impl Dump {
 
     fn read(&self) -> Result<atlas_project::Dumped, String> {
         read_dump(&self.0, &self.keep())
-    }
-}
-
-impl Drop for Dump {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

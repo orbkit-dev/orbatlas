@@ -41,11 +41,17 @@ fn outside_tests(source: &str) -> String {
     let mut lines = source.lines();
     while let Some(line) = lines.next() {
         if line.trim() == "#[cfg(test)]" {
-            let item = lines.next().unwrap_or_default();
+            let item = lines
+                .by_ref()
+                .find(|line| !line.trim().starts_with("#["))
+                .unwrap_or_default();
             assert!(
-                item.starts_with("mod ") && item.ends_with('{'),
+                item.starts_with("mod ") && (item.ends_with('{') || item.ends_with(';')),
                 "a #[cfg(test)] item that is not a top-level mod: {item:?}"
             );
+            if item.ends_with(';') {
+                continue;
+            }
             for inner in lines.by_ref() {
                 if inner == "}" {
                     break;
@@ -314,6 +320,11 @@ fn the_reach_follows_code_and_not_tests_comments_or_strings() {
     .map(|(k, m)| (k.to_string(), m.to_string()))
     .collect();
     assert_eq!(got, want);
+    let external_test = "#[cfg(test)]\n#[path = \"fixture.rs\"]\nmod fixture_temp;\n";
+    assert!(outside_tests(external_test).trim().is_empty());
+    // Control: without cfg(test), the module is part of production reach.
+    let control = external_test.replace("#[cfg(test)]\n", "");
+    assert!(outside_tests(&control).contains("mod fixture_temp;"));
 }
 
 /// The digest covers the pinned crates and the compiler, and a listed file that is missing fails.
@@ -379,14 +390,10 @@ const RUSTC: &str = "release: 1.95.0\ncommit-hash: 59807616e1fa2540724bd5b6a39b8
 
 /// A copy of the workspace's measured inputs (the hashed files, Cargo.lock and the workspace's
 /// Cargo.toml) in a directory of its own, `what` naming it.
-fn copy_inputs(what: &str) -> PathBuf {
+fn copy_inputs(_what: &str) -> atlas_testkit::temp::TempDir {
     let root = root();
     let real = build::measure(&root, RUSTC).expect("the workspace");
-    let copy = std::env::temp_dir().join(format!(
-        "atlas-measure-digest-{what}-{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&copy);
+    let copy = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let copy_file = |rel: &str| {
         let to = copy.join(rel);
         std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");

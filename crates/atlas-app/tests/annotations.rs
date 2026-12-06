@@ -9,21 +9,13 @@
 
 mod support;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atlas_app::code::Code;
 use atlas_app::workbench::{On, Shown, Target, Workbench};
 use atlas_app::{NamesPath, Part, Session};
 use atlas_decomp::decomp::TokenKind;
 use atlas_shared::nid;
-
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
 
 /// tiny's module placed in a module cache under `dir`, and its measurement.
 fn placed(dir: &Path) -> serde_json::Value {
@@ -90,9 +82,8 @@ fn c(wb: &Workbench, shown: &Shown) -> String {
 #[test]
 fn a_local_and_an_unexported_function_are_named_applied_marked_and_a_wrong_sha256_applies_nothing()
 {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-annotations-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _s = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let measured = placed(&dir);
     let mut wb = workbench(&dir, &measured);
 
@@ -287,9 +278,8 @@ fn named(wb: &mut Workbench, shown: &Shown, target: Target, text: &str) {
 /// and the C names the address again.
 #[test]
 fn a_global_structure_is_proposed_named_laid_over_the_data_and_a_wrong_sha256_lays_nothing() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-globals-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _s = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let measured = placed(&dir);
     let mut wb = workbench(&dir, &measured);
     let set = nid("sceTinyStateSet");
@@ -439,9 +429,8 @@ fn a_global_structure_is_proposed_named_laid_over_the_data_and_a_wrong_sha256_la
 /// it was.
 #[test]
 fn a_file_in_todays_inline_form_reads_and_migrates_on_the_next_save() {
-    let dir = std::env::temp_dir().join(format!("atlas-app-inline-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _s = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let measured = placed(&dir);
     let mut wb = workbench(&dir, &measured);
     let set = nid("sceTinyStateSet");
@@ -520,9 +509,8 @@ fn a_file_in_todays_inline_form_reads_and_migrates_on_the_next_save() {
 /// is the type's, is refused and the C names the addresses again.
 #[test]
 fn an_instance_of_an_image_structure_of_an_odd_size_reads_by_its_fields() {
-    let dir = std::env::temp_dir().join(format!("atlas-app-odd-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _s = Scratch(dir.clone());
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
     let measured = placed(&dir);
     let set = nid("sceTinyStateSet");
     let mut wb = workbench(&dir, &measured);

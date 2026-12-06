@@ -4,6 +4,10 @@
 //! The executable refuses overflowing evidence addresses. The image is assembled here from
 //! ELF headers and eight synthetic data bytes; no console image or identifier is used.
 
+// Reuse the std-only fixture owner without adding a dependency across the layer fence.
+#[path = "../../atlas-testkit/src/temp.rs"]
+mod fixture_temp;
+
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -52,7 +56,7 @@ fn data_image() -> Vec<u8> {
 
 #[test]
 fn check_refuses_overflowing_person_and_model_addresses_with_a_mapped_data_control() {
-    let dir = std::env::temp_dir().join(format!("atlas-cli-evidence-{}", std::process::id()));
+    let dir = fixture_temp::TempDir::new().expect("fixture directory");
     let store = dir.join("store");
     let module = store.join("ps4/firmware/test/synthetic.sprx");
     std::fs::create_dir_all(module.parent().unwrap()).unwrap();

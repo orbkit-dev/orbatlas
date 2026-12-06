@@ -6,8 +6,6 @@
 //! with its control. Every value is invented.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use atlas_image::callsites;
 use atlas_measure::kernel::imports::{imports, ImportUse};
@@ -17,12 +15,7 @@ use atlas_testkit::sce::{build_kernel_calls, KERNEL_CALLS_IMPORTS};
 const LAYOUTS: [(&str, bool); 2] = [("ps4", false), ("ps5", true)];
 
 fn uses(ps5: bool) -> Vec<ImportUse> {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let out: PathBuf = std::env::temp_dir().join(format!(
-        "atlas-measure-kernel-imports-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
+    let out = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let path = build_kernel_calls(&out, ps5).expect("kernel_calls.c builds");
     let elf = std::fs::read(&path).expect("the module reads");
     let _ = std::fs::remove_dir_all(&out);

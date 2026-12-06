@@ -7,7 +7,6 @@
 //! control. Every value is invented.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use atlas_format::layout::Family;
 use atlas_format::validate::{check_kernel, check_value};
@@ -18,13 +17,8 @@ use serde_json::{json, Value};
 
 const LAYOUTS: [(&str, bool); 2] = [("ps4", false), ("ps5", true)];
 
-fn scratch() -> PathBuf {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    std::env::temp_dir().join(format!(
-        "atlas-measure-kernel-scan-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ))
+fn scratch() -> atlas_testkit::temp::TempDir {
+    atlas_testkit::temp::TempDir::new().expect("fixture directory")
 }
 
 fn measured(module: &Path) -> Value {
@@ -40,11 +34,11 @@ fn measured(module: &Path) -> Value {
     .expect("kernel_calls.c ingests")
 }
 
-fn built(ps5: bool) -> (PathBuf, Value) {
+fn built(ps5: bool) -> (atlas_testkit::temp::TempDir, PathBuf, Value) {
     let dir = scratch();
     let module = build_kernel_calls(&dir, ps5).expect("kernel_calls.c builds");
     let doc = measured(&module);
-    (module, doc)
+    (dir, module, doc)
 }
 
 fn hex(v: &Value) -> u64 {
@@ -54,7 +48,7 @@ fn hex(v: &Value) -> u64 {
 #[test]
 fn the_scan_is_valid_and_the_same_twice() {
     for (layout, ps5) in LAYOUTS {
-        let (module, doc) = built(ps5);
+        let (_temp, module, doc) = built(ps5);
         let kernel = &doc["kernel"];
         assert_eq!(check_kernel(kernel), vec![], "{layout}");
         assert_eq!(check_value(&doc, false), vec![], "{layout}");
@@ -70,7 +64,7 @@ fn the_scan_is_valid_and_the_same_twice() {
 
 #[test]
 fn the_kernel_file_holds_the_record_and_nothing_else() {
-    let (module, doc) = built(false);
+    let (_temp, module, doc) = built(false);
     let files = files(&doc, Family::Library).expect("the files");
     let kernel: Value = serde_json::from_str(&files["kernel"]).expect("kernel.json is JSON");
     assert_eq!(kernel["kind"], "kernel");
@@ -102,7 +96,7 @@ fn the_kernel_file_holds_the_record_and_nothing_else() {
 #[test]
 fn the_record_holds_the_planted_stubs_calls_and_sites() {
     for (layout, ps5) in LAYOUTS {
-        let (module, doc) = built(ps5);
+        let (_temp, module, doc) = built(ps5);
         let k = &doc["kernel"];
         let stubs: Vec<(Vec<String>, u64)> = k["stubs"]["found"]
             .as_array()
@@ -175,7 +169,7 @@ fn the_record_holds_the_planted_stubs_calls_and_sites() {
 fn an_images_file_holds_the_record_a_library_of_it_holds() {
     use atlas_image::sce::Platform;
     for (layout, ps5) in LAYOUTS {
-        let (module, doc) = built(ps5);
+        let (_temp, module, doc) = built(ps5);
         let platform = if ps5 { Platform::Ps5 } else { Platform::Ps4 };
         let atlas_measure::kernel::ImageFile::Made(text) =
             atlas_measure::kernel::image_file(&module, "the-dir", platform).expect("made")
@@ -220,13 +214,14 @@ fn an_images_file_holds_the_record_a_library_of_it_holds() {
 
 /// A built module's record and the export each function start is.
 struct Calls {
+    _temp: atlas_testkit::temp::TempDir,
     module: PathBuf,
     kernel: Value,
     exports: Vec<(u64, &'static str)>,
 }
 
 fn calls(ps5: bool) -> Calls {
-    let (module, doc) = built(ps5);
+    let (temp, module, doc) = built(ps5);
     let image =
         atlas_image::image::Image::read(std::fs::read(&module).expect("read")).expect("an image");
     let exports = atlas_testkit::sce::KERNEL_CALLS_EXPORTS
@@ -234,6 +229,7 @@ fn calls(ps5: bool) -> Calls {
         .filter_map(|n| image.export_address(&nid(n)).map(|a| (a, *n)))
         .collect();
     Calls {
+        _temp: temp,
         module,
         kernel: doc["kernel"].clone(),
         exports,

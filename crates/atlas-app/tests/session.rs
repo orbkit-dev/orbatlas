@@ -15,14 +15,12 @@ use atlas_shared::nid;
 
 /// names/ and measured/ for libSceIme in a scratch directory of their own.
 struct Tree {
-    dir: PathBuf,
+    dir: atlas_testkit::temp::TempDir,
 }
 
 impl Tree {
-    fn new(name: &str) -> Tree {
-        let dir =
-            std::env::temp_dir().join(format!("ps4-abi-session-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn new(_name: &str) -> Tree {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         for sub in ["names", "measured"] {
             std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
         }

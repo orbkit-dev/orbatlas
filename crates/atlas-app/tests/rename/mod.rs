@@ -7,8 +7,6 @@
 //! what the arity and the steps tests work on (ps4-abi decision-39, ABI-157, ABI-136.17).
 #![allow(dead_code)]
 
-use std::path::PathBuf;
-
 use atlas_app::workbench::Workbench;
 use atlas_app::{NamesPath, Session};
 use atlas_choices::names;
@@ -19,14 +17,11 @@ pub const RENAME: &str = "sceKernelRename";
 pub const SOURCE: &str =
     "freebsd 5ed7eb0d97ba4436218e810f61bd059acba984c2 sys/kern/syscalls.master:270";
 
-pub struct Tree(pub PathBuf);
+pub struct Tree(pub atlas_testkit::temp::TempDir);
 
 impl Tree {
-    pub fn new(name: &str) -> Tree {
-        let dir = std::env::temp_dir().join(format!(
-            "ps4-abi-session-arity-{name}-{}",
-            std::process::id()
-        ));
+    pub fn new(_name: &str) -> Tree {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         for sub in ["names", "measured"] {
             std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
         }
@@ -61,11 +56,5 @@ impl Tree {
             "the function is measured"
         );
         wb
-    }
-}
-
-impl Drop for Tree {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }

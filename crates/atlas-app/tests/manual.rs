@@ -63,17 +63,13 @@ fn measured() -> Value {
                       nid("sceKernelUsleep"): record("sceKernelUsleep", "0x200", "int")}})
 }
 
-struct Scratch(PathBuf);
+struct Scratch(atlas_testkit::temp::TempDir);
 
 impl Scratch {
     /// [`KERNEL`] and [`measured`], their ps4libdoc names, and one console run recorded in
     /// hardware/.
-    fn new(name: &str) -> Scratch {
-        let dir = std::env::temp_dir().join(format!(
-            "ps4-abi-session-manual-{name}-{}",
-            std::process::id()
-        ));
-        std::fs::remove_dir_all(&dir).ok();
+    fn new(_name: &str) -> Scratch {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         for sub in ["names", "measured", "hardware"] {
             std::fs::create_dir_all(dir.join(sub)).expect("mkdir");
         }
@@ -90,12 +86,6 @@ impl Scratch {
 
     fn names(&self) -> PathBuf {
         self.0.join("names/libkernel.yaml")
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
     }
 }
 

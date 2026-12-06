@@ -89,7 +89,7 @@ mod tests {
 
     #[test]
     fn annotation_ownership_uses_the_exact_image_and_checks_removed_and_changed_entries() {
-        let root = std::env::temp_dir().join(format!("atlas-batch-owners-{}", std::process::id()));
+        let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&root).expect("temporary repository");
         git(&root, &["init", "--quiet", "-b", "base"]).expect("init");
         let f = FunctionId {

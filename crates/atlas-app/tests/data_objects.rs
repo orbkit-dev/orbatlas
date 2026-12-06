@@ -19,18 +19,12 @@ use atlas_app::workbench::{Shown, Workbench};
 use atlas_app::{NamesPath, Session};
 use atlas_shared::nid;
 
-struct Scratch(PathBuf);
+struct Scratch(atlas_testkit::temp::TempDir);
 impl Scratch {
-    fn new(name: &str) -> Scratch {
-        let dir = std::env::temp_dir().join(format!("atl16-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn new(_name: &str) -> Scratch {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(dir.join("names")).expect("mkdir");
         Scratch(dir)
-    }
-}
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 

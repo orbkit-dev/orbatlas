@@ -17,13 +17,7 @@ use atlas_app::commands::in_project::{all_into, in_project, Context, InProject, 
 use atlas_app::commands::{Cache, Io, Locator};
 use atlas_project::{Project, Store, Tool};
 
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
+struct Scratch(atlas_testkit::temp::TempDir);
 
 /// A project over a store of its own: firmware 11.00's system/common/lib holds tiny's module and
 /// its caller; a dump of both and a title (the caller) lie beside it, to be added.
@@ -34,12 +28,10 @@ struct World {
 }
 
 impl World {
-    fn new(name: &str) -> World {
-        let dir =
-            std::env::temp_dir().join(format!("atlas-app-jobs-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+    fn new(_name: &str) -> World {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         std::fs::create_dir_all(&dir).expect("mkdir");
-        let s = Scratch(std::fs::canonicalize(&dir).expect("canonical"));
+        let s = Scratch(dir);
         let build = s.0.join("build");
         let tiny = atlas_testkit::sce::build(&build.join("tiny"), &[]).expect("tiny.c builds");
         let caller = atlas_testkit::sce::build_caller(&build.join("caller")).expect("caller");

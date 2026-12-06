@@ -18,9 +18,8 @@ use atlas_app::commands::Io;
 use atlas_app::tiny;
 
 /// The project, built in a directory of this binary's.
-fn scratch() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("atlas-app-transposition-{}", std::process::id()));
-    std::fs::remove_dir_all(&dir).ok();
+fn scratch() -> atlas_testkit::temp::TempDir {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let out = dir.join("build");
     let (flags, also) = tiny::flags();
     let flags: Vec<&str> = flags.iter().map(String::as_str).collect();

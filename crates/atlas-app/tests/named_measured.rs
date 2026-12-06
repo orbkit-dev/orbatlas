@@ -33,7 +33,7 @@ fn tiny() -> &'static Tiny {
 }
 
 fn built() -> Tiny {
-    let dir = std::env::temp_dir().join(format!("atlas-app-named-measured-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let module = support::sce_module::build(&dir.join("build"), &[]).expect("tiny.c builds");
     let options = atlas_measure::ingest::Options {
         library: "libSceTiny".into(),

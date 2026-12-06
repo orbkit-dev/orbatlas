@@ -90,7 +90,7 @@ fn name(s: &mut Session, key: &str) {
 /// the layout with a store across st_dev's end gets nothing, and accepting it changes nothing.
 #[test]
 fn a_structure_is_proposed_where_every_access_agrees_and_accepted_with_its_sources() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-layout-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut s = session(&dir);
 
     let proposals = s.freebsd_layout_proposals(AGREES).expect("proposals");
@@ -154,7 +154,7 @@ fn a_structure_is_proposed_where_every_access_agrees_and_accepted_with_its_sourc
 /// straddles tv_sec's end, and nothing is proposed.
 #[test]
 fn a_wide_clear_across_timespec_is_proposed_and_accepted() {
-    let dir = std::env::temp_dir().join(format!("ps4-abi-layout-clear-{}", std::process::id()));
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut s = session(&dir);
 
     let (found, fields) = s.freebsd_layout_proposal(RMTP_CLEARED).expect("agrees");
