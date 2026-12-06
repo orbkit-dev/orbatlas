@@ -113,20 +113,9 @@ struct Session {
     batch: Batch,
 }
 
-enum OpenFailure {
-    Other(String),
-    Worktree(atlas_app::model_batch::WorktreeRefusal),
-}
-
-impl From<String> for OpenFailure {
-    fn from(why: String) -> Self {
-        Self::Other(why)
-    }
-}
-
 struct Services<'a> {
     transport: &'a dyn Transport,
-    open: &'a mut dyn FnMut(&ReviewFunctionId, usize) -> Result<Session, OpenFailure>,
+    open: &'a mut dyn FnMut(&ReviewFunctionId, usize) -> Result<Session, String>,
     publisher: &'a mut dyn Publisher,
     prs: &'a mut dyn PullRequests,
 }
@@ -185,14 +174,7 @@ fn drive(
             let session_key = (library.clone(), id.platform.clone(), id.firmware.clone());
             if sessions.get(&session_key).is_none_or(|s| s.batch.ended()) {
                 serial += 1;
-                let session = (services.open)(&id, serial).map_err(|error| match error {
-                    OpenFailure::Other(why) => why,
-                    OpenFailure::Worktree(refusal) => {
-                        let why = refusal.to_string();
-                        report.worktree_refusal = Some(refusal);
-                        why
-                    }
-                })?;
+                let session = (services.open)(&id, serial)?;
                 sessions.insert(session_key.clone(), session);
             }
             let session = sessions.get_mut(&session_key).expect("session opened");
@@ -337,76 +319,107 @@ pub(super) fn project(
     transport: &dyn Transport,
     io: &mut Io<'_>,
 ) -> Result<(), String> {
-    let root = Path::new(p.value("--project").unwrap_or("."));
     let locator = atlas_app::commands::Locator::from_process();
     let settings = atlas_app::settings::Settings::located().map_err(|e| e.to_string())?;
-    let source =
-        atlas_app::commands::project::open_read_only(root, &locator, Ok(settings.clone()))?;
-    for finding in source.findings {
-        io.err(&finding);
-    }
-    let scope = Scope::read(&source.app, &p.positional[0])?;
-    let worktrees = Path::new(p.value("--worktree").expect("arguments validated"));
-    let branch = p.value("--branch").expect("arguments validated");
-    let base = p.value("--base").unwrap_or("main");
-    let email = p.value("--author-email").expect("arguments validated");
-    let functions_per_batch = p
-        .value("--functions-per-batch")
-        .unwrap_or("50")
-        .parse()
-        .expect("arguments validated");
-    let mut open = |id: &ReviewFunctionId, serial: usize| {
-        let library = &id.function.library;
-        let destination = worktrees.join(serial.to_string());
-        if destination.join(".git").exists() {
-            atlas_app::model_batch::prepare_worktree(&destination)
-                .map_err(OpenFailure::Worktree)?;
-        }
-        let batch = Batch::create(
-            root,
-            &destination,
-            Config {
-                model: model.into(),
-                author_email: email.into(),
-                branch: format!("{branch}/{serial}"),
-                base: base.into(),
-                library: library.clone(),
-                functions_per_batch,
-            },
-        )?;
-        // Read-only opening disables persistent caches, not the ordinary edit gate. All writes
-        // below are explicit submission/save/commit operations in this new data worktree.
-        let app = atlas_app::commands::project::open_description(
-            batch.worktree(),
-            id,
-            &locator,
-            Ok(settings.clone()),
-        )?
-        .app;
-        Ok(Session { app, batch })
-    };
+    project_with(p, model, transport, io, &locator, settings)
+}
+
+fn project_with(
+    p: &crate::args::Parsed,
+    model: &str,
+    transport: &dyn Transport,
+    io: &mut Io<'_>,
+    locator: &atlas_app::commands::Locator,
+    settings: atlas_app::settings::Settings,
+) -> Result<(), String> {
     let mut report = Report {
         model: model.into(),
         ..Default::default()
     };
-    let mut publisher = atlas_app::model_batch::GitPublisher {
-        remote: p.value("--remote").expect("arguments validated").into(),
-    };
-    let mut prs = atlas_app::model_batch::GhPullRequests;
-    let result = drive(
-        &source.app,
-        &scope,
-        p.value("--limit")
-            .map(|n| n.parse().expect("arguments validated")),
-        &mut Services {
-            transport,
-            open: &mut open,
-            publisher: &mut publisher,
-            prs: &mut prs,
-        },
-        &mut report,
-        io,
-    );
+    let result = (|| {
+        let worktrees = Path::new(p.value("--worktree").expect("arguments validated"));
+        // Enumerate the entire previous run before opening any new batch. An existing first
+        // branch can refuse creation; it must not prevent recovery of a later batch's journal.
+        let entries = match std::fs::read_dir(worktrees) {
+            Ok(entries) => Some(entries),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("{}: {e}", worktrees.display())),
+        };
+        let mut existing = Vec::new();
+        for entry in entries.into_iter().flatten() {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if path.join(".git").exists() {
+                existing.push(path);
+            }
+        }
+        existing.sort();
+        for path in existing {
+            if let Err(refusal) = atlas_app::model_batch::prepare_worktree(&path) {
+                let why = refusal.to_string();
+                report.worktree_refusal = Some(refusal);
+                return Err(why);
+            }
+        }
+        let root = Path::new(p.value("--project").unwrap_or("."));
+        let source =
+            atlas_app::commands::project::open_read_only(root, locator, Ok(settings.clone()))?;
+        for finding in source.findings {
+            io.err(&finding);
+        }
+        let scope = Scope::read(&source.app, &p.positional[0])?;
+        let branch = p.value("--branch").expect("arguments validated");
+        let base = p.value("--base").unwrap_or("main");
+        let email = p.value("--author-email").expect("arguments validated");
+        let functions_per_batch = p
+            .value("--functions-per-batch")
+            .unwrap_or("50")
+            .parse()
+            .expect("arguments validated");
+        let mut open = |id: &ReviewFunctionId, serial: usize| {
+            let library = &id.function.library;
+            let destination = worktrees.join(serial.to_string());
+            let batch = Batch::create(
+                root,
+                &destination,
+                Config {
+                    model: model.into(),
+                    author_email: email.into(),
+                    branch: format!("{branch}/{serial}"),
+                    base: base.into(),
+                    library: library.clone(),
+                    functions_per_batch,
+                },
+            )?;
+            // Read-only opening disables persistent caches, not the ordinary edit gate. All writes
+            // below are explicit submission/save/commit operations in this new data worktree.
+            let app = atlas_app::commands::project::open_description(
+                batch.worktree(),
+                id,
+                locator,
+                Ok(settings.clone()),
+            )?
+            .app;
+            Ok(Session { app, batch })
+        };
+        let mut publisher = atlas_app::model_batch::GitPublisher {
+            remote: p.value("--remote").expect("arguments validated").into(),
+        };
+        let mut prs = atlas_app::model_batch::GhPullRequests;
+        drive(
+            &source.app,
+            &scope,
+            p.value("--limit")
+                .map(|n| n.parse().expect("arguments validated")),
+            &mut Services {
+                transport,
+                open: &mut open,
+                publisher: &mut publisher,
+                prs: &mut prs,
+            },
+            &mut report,
+            io,
+        )
+    })();
     report.error = result.as_ref().err().cloned();
     serde_json::to_writer_pretty(&mut *io.out, &report)
         .map_err(|_| "could not write run report")?;

@@ -307,24 +307,22 @@ fn context_reads_c_assembly_nid_types_layouts_and_accepted_callees_with_controls
         );
     }
     let callee = function(&fake, "sceTinyTakesPath");
-    let result = fake.result(at, &callee).unwrap();
-    assert!(!result.manual.is_empty());
     assert!(ctx
         .accepted_callees
         .iter()
-        .any(|c| c["function"] == json!(callee) && c["manual"] == json!(result.manual)));
+        .any(|c| c["function"] == json!(callee)
+            && c["choices"].as_array().is_some_and(|c| !c.is_empty())));
     let layout_ctx = context(&fake, &callee).unwrap();
     assert!(!layout_ctx.layouts.is_empty());
     for layout in &layout_ctx.layouts {
         assert_eq!(*layout, fake.layout(at, &layout.key).unwrap());
     }
-    for remove in ["c", "assembly", "types", "result", "image"] {
+    for remove in ["c", "assembly", "types", "image"] {
         let mut r = fake.recording().clone();
         match remove {
             "c" => r.c.retain(|c| c.function != f),
             "assembly" => r.code_views.listings.retain(|(id, _)| id != &f),
             "types" => r.code_views.types.clear(),
-            "result" => r.results.retain(|(id, _)| id != &callee),
             "image" => r.c.iter_mut().find(|c| c.function == f).unwrap().image = None,
             _ => unreachable!(),
         }
@@ -341,6 +339,13 @@ fn context_reads_c_assembly_nid_types_layouts_and_accepted_callees_with_controls
                     row.named = false;
                     row.description = None;
                 }
+            }
+        }
+    }
+    for (_, fill) in &mut r.function_views.fill_ins {
+        if let Ok(fill) = fill {
+            for field in &mut fill.fields {
+                field.source = None;
             }
         }
     }
@@ -566,14 +571,43 @@ fn accepted_internal_descriptions_come_from_annotations_with_removal_control() {
     let internal = internal.as_mut().unwrap();
     internal.description = Some(atlas_api::Description {
         text: "invented accepted helper description".into(),
-        sources: vec![],
+        sources: vec![atlas_api::Cited {
+            kind: "model".into(),
+            label: "synthetic source".into(),
+            text: "synthetic evidence".into(),
+        }],
     });
-    let described = context(&Fake::new(r), &caller).unwrap();
+    let described = context(&Fake::new(r.clone()), &caller).unwrap();
+    // Control: an identical description without a source is not accepted context.
+    let (_, internal) = r
+        .code_views
+        .internals
+        .iter_mut()
+        .find(|(f, _)| f == &target)
+        .unwrap();
+    internal
+        .as_mut()
+        .unwrap()
+        .description
+        .as_mut()
+        .unwrap()
+        .sources
+        .clear();
+    assert!(!context(&Fake::new(r), &caller)
+        .unwrap()
+        .accepted_callees
+        .iter()
+        .any(|c| c["function"] == json!(target)));
     assert!(described
         .accepted_callees
         .iter()
         .any(|c| c["function"] == json!(target)
-            && c["description"]["text"] == "invented accepted helper description"));
+            && c["choices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["of"] == json!({"field":"doc","param":null})
+                    && c["value"] == json!(["invented accepted helper description"]))));
     let undescribed = context(&fake, &caller).unwrap();
     assert!(!undescribed
         .accepted_callees
@@ -778,8 +812,11 @@ fn a_sourced_callee_description_needs_no_public_name_and_unsourced_fields_are_ex
         .accepted_callees
         .iter()
         .any(|c| c["function"] == json!(callee)
-            && c["descriptions"][0]["value"]
-                == json!(["invented accepted description before its name"])));
+            && c["choices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["value"] == json!(["invented accepted description before its name"]))));
     for (_, fill) in &mut r.function_views.fill_ins {
         if let Ok(fill) = fill {
             for field in &mut fill.fields {

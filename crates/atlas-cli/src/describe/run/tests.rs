@@ -681,13 +681,30 @@ fn a_set_submits_only_its_members_with_unknown_target_control() {
 
 #[test]
 fn a_helper_from_this_run_reaches_its_caller_as_accepted_choices_with_history_control() {
+    helper_context_isolation(false);
+}
+
+#[test]
+fn a_public_helper_reaches_its_caller_without_evidence_with_old_projection_control() {
+    helper_context_isolation(true);
+}
+
+fn helper_context_isolation(public: bool) {
     let fixture = Fixture::new();
     let scope = Scope::read(&fixture.source, tiny::TINY).unwrap();
     let script = fixture.script(&scope);
+    let helper_id = if public {
+        fixture
+            .source
+            .nid_of(fixture.source.revision(), "sceKernelGetCompiledSdkVersion")
+            .unwrap()
+    } else {
+        "fn_600".into()
+    };
     let helper = script
         .iter()
-        .find(|(id, _)| id.function.function == "fn_600")
-        .unwrap()
+        .find(|(id, _)| id.function.function == helper_id)
+        .expect("helper has an open reading and is queued")
         .0
         .clone();
     let caller = script
@@ -719,17 +736,83 @@ fn a_helper_from_this_run_reaches_its_caller_as_accepted_choices_with_history_co
     let helper_answer = &mut script.iter_mut().find(|(id, _)| id == &helper).unwrap().1;
     helper_answer["description"]["value"] = json!("UNIQUE_ACCEPTED_HELPER_PROSE");
     helper_answer["description"]["confidence"] = json!(0.314159);
-    helper_answer["signature"]["value"]["parameter_types"] = json!(["int"]);
-    let mut name = helper_answer["name"].clone();
-    name["value"] = json!("input_value");
-    let mut ty = name.clone();
-    ty["value"] = json!("int");
-    helper_answer["parameters"] =
-        json!([{ "position":0, "name":name, "ty":ty, "description":helper_answer["description"] }]);
-    helper_answer["open_items"]
-        .as_array_mut()
-        .unwrap()
-        .retain(|i| i["item"].as_str().unwrap().starts_with("local:"));
+    if public {
+        // This synthetic SDK helper writes a 32-bit result through its pointer argument.
+        helper_answer["signature"]["value"]["parameter_types"] = json!(["uint32_t *"]);
+        helper_answer["parameters"][0]["ty"]["value"] = json!("uint32_t *");
+        // Signature edits can change the decompiler's variable identities. Build explicit
+        // reasons from the post-edit reading, rather than carrying stale pre-edit keys.
+        let mut preview = fixture.open(&helper, 1000).unwrap();
+        let mut answer = helper_answer.clone();
+        answer["open_items"] = json!([]);
+        let wire = Scripted {
+            answers: BTreeMap::from([(helper.function.clone(), answer)]),
+            requests: RefCell::new(vec![]),
+            reuse: false,
+        };
+        let proposed = super::super::proposal(
+            &preview.app,
+            &helper.function,
+            "synthetic/model",
+            &wire,
+            &mut Io {
+                out: &mut Vec::new(),
+                err: &mut Vec::new(),
+            },
+            &mut Value::Null,
+        )
+        .unwrap();
+        preview
+            .app
+            .command(atlas_api::Command {
+                against: preview.app.revision(),
+                edit: proposed.batch,
+            })
+            .unwrap();
+        let reading = preview
+            .app
+            .reading(preview.app.revision(), &helper.function)
+            .unwrap();
+        let steps = preview
+            .app
+            .steps(preview.app.revision(), &helper.function)
+            .unwrap();
+        let mut keys: BTreeSet<_> = reading
+            .items
+            .iter()
+            .filter(|i| !i.settled())
+            .map(|i| i.key.clone())
+            .collect();
+        keys.extend(
+            steps
+                .steps
+                .iter()
+                .filter(|s| {
+                    s.form
+                        && s.state != atlas_api::StepState::Done
+                        && s.state != atlas_api::StepState::Waiting
+                        && s.kind != "ready"
+                })
+                .map(atlas_api::words::step_key),
+        );
+        let mut reason = helper_answer["description"].clone();
+        reason["value"] = json!("Synthetic evidence does not establish this meaning.");
+        helper_answer["open_items"] = json!(keys
+            .into_iter()
+            .map(|item| json!({"item":item,"reason":reason}))
+            .collect::<Vec<_>>());
+    } else {
+        helper_answer["signature"]["value"]["parameter_types"] = json!(["int"]);
+        let mut name = helper_answer["name"].clone();
+        name["value"] = json!("input_value");
+        let mut ty = name.clone();
+        ty["value"] = json!("int");
+        helper_answer["parameters"] = json!([{ "position":0, "name":name, "ty":ty, "description":helper_answer["description"] }]);
+        helper_answer["open_items"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|i| i["item"].as_str().unwrap().starts_with("local:"));
+    }
     let (report, requests, paths) = execute(&fixture, &scope, &script, None, false);
     assert!(
         report.accepted.iter().any(|a| a.id == helper),
@@ -756,14 +839,25 @@ fn a_helper_from_this_run_reaches_its_caller_as_accepted_choices_with_history_co
         .find(|c| c["function"] == json!(helper.function))
         .unwrap();
     let answer = &script.iter().find(|(id, _)| id == &helper).unwrap().1;
-    assert_eq!(callee["name"], answer["name"]["value"]);
+    let choice = |of: Value| {
+        callee["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["of"] == of)
+            .unwrap()["value"]
+            .clone()
+    };
     assert_eq!(
-        callee["prototype"]["returns"],
-        answer["signature"]["value"]["return_type"]
+        choice(json!({"field":"name"})),
+        json!([answer["name"]["value"]])
     );
-    assert!(callee["description"]["text"]
-        .as_str()
-        .unwrap()
+    assert_eq!(
+        choice(json!({"field":"returns"})),
+        json!([answer["signature"]["value"]["return_type"]])
+    );
+    assert!(choice(json!({"field":"doc","param":null}))
+        .to_string()
         .contains("UNIQUE_ACCEPTED_HELPER_PROSE"));
     assert_eq!(
         callee["review"],
@@ -781,7 +875,6 @@ fn a_helper_from_this_run_reaches_its_caller_as_accepted_choices_with_history_co
         *callee, accepted_entry,
         "only the ordinary accepted entry and run review marker cross functions"
     );
-    assert!(callee["description"].get("sources").is_none());
     assert!(callee.get("evidence").is_none());
     assert!(callee.get("confidence").is_none());
     let isolated = |r: &Value| {
@@ -792,6 +885,66 @@ fn a_helper_from_this_run_reaches_its_caller_as_accepted_choices_with_history_co
             && !bytes.contains("first answer sentinel")
     };
     assert!(isolated(&requests[1]));
+    let values_only = |entry: &Value| {
+        entry
+            .as_object()
+            .unwrap()
+            .keys()
+            .all(|k| matches!(k.as_str(), "function" | "choices" | "review"))
+            && entry["choices"].as_array().unwrap().iter().all(|c| {
+                c.as_object()
+                    .unwrap()
+                    .keys()
+                    .all(|k| matches!(k.as_str(), "of" | "value"))
+            })
+    };
+    assert!(values_only(callee));
+    if public {
+        // Control: the former public projection serialized the entire sourced FillField.
+        let at = saved.revision();
+        let steps = saved.steps(at, &helper.function).unwrap();
+        let step = steps.steps.iter().position(|s| s.kind == "doc").unwrap();
+        let fill = saved
+            .fill_in(
+                at,
+                &atlas_api::StepAt {
+                    function: helper.function.clone(),
+                    step,
+                },
+            )
+            .unwrap();
+        let field = fill.fields.iter().find(|f| f.source.is_some()).unwrap();
+        let source = field.source.as_ref().unwrap();
+        let evidence_free = |request: &Value| {
+            let content = request["messages"][1]["content"].as_str().unwrap();
+            !content.contains(&json!(source.label).to_string())
+                && !content.contains(&json!(source.text).to_string())
+        };
+        assert!(
+            evidence_free(&requests[1]),
+            "helper's citation leaked into the caller request"
+        );
+        let mut leaking_context = parse(&requests[1]);
+        let entry = leaking_context["accepted_callees"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|c| c["function"] == json!(helper.function))
+            .unwrap();
+        // Recreate the old projection in the actual caller request: its descriptions
+        // carried the entire FillField, including the earlier answer's ModelReading citation.
+        entry["descriptions"] = json!([field]);
+        assert!(!values_only(entry));
+        let mut leaking = requests[1].clone();
+        leaking["messages"][1]["content"] = json!(format!(
+            "FUNCTION_CONTEXT\n{}",
+            serde_json::to_string_pretty(&leaking_context).unwrap()
+        ));
+        assert!(
+            !evidence_free(&leaking),
+            "control: the old projection leaks helper evidence"
+        );
+    }
     // The prose exists only in this accepted callee entry, not another context field.
     caller_context["accepted_callees"] = json!([]);
     assert!(!caller_context
@@ -1040,4 +1193,142 @@ fn a_save_failure_between_names_and_annotations_restores_head_with_partial_save_
         "{changed}"
     );
     drop(permissions);
+}
+
+#[test]
+fn interrupted_second_batch_is_recovered_by_project_startup_with_no_preflight_control() {
+    use sha2::{Digest, Sha256};
+
+    let fixture = Fixture::new();
+    let source = fixture.dir.path().join(tiny::REPO);
+    let worktrees = fixture.dir.path().join("batches");
+    let config = |serial| Config {
+        model: "synthetic/model".into(),
+        author_email: "model@example.invalid".into(),
+        branch: format!("models/recovery/{serial}"),
+        base: "fixture-base".into(),
+        library: tiny::TINY.into(),
+        functions_per_batch: 1.try_into().unwrap(),
+    };
+    let first = Batch::create(&source, &worktrees.join("1"), config(1)).unwrap();
+    git_at(
+        first.worktree(),
+        &["commit", "--allow-empty", "-m", "Completed first batch"],
+    );
+    let first_head = git_at(first.worktree(), &["rev-parse", "HEAD"]);
+    let second = Batch::create(&source, &worktrees.join("2"), config(2)).unwrap();
+    let root = second.worktree();
+    let head = git_at(root, &["rev-parse", "HEAD"]);
+    let names = git_at(root, &["ls-files", "names"])
+        .lines()
+        .next()
+        .unwrap()
+        .to_string();
+    let original = std::fs::read(root.join(&names)).unwrap();
+    let mut partial = original.clone();
+    partial.extend_from_slice(b"\n# interrupted second model batch\n");
+    let journal = PathBuf::from(git_at(root, &["rev-parse", "--absolute-git-dir"]))
+        .join("atlas-model-function.json");
+    // Materialize the durable state at the interruption boundary: the journal is written
+    // before replacing names; annotations and the commit still have their HEAD content.
+    let interrupt = || {
+        std::fs::write(
+            &journal,
+            serde_json::to_vec(&json!({
+                "root": root.canonicalize().unwrap(), "head": head,
+                "files": { &names: format!("{:x}", Sha256::digest(&partial)) }, "temps": []
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        std::fs::write(root.join(&names), &partial).unwrap();
+        assert!(!git_at(root, &["status", "--porcelain"]).is_empty());
+    };
+    interrupt();
+    // Control: the former startup prepared only batch 1, then failed to recreate its branch.
+    // Batch 2 is still half-applied; checking only the next destination cannot recover it.
+    atlas_app::model_batch::prepare_worktree(first.worktree()).unwrap();
+    assert!(Batch::create(&source, &worktrees.join("1"), config(1)).is_err());
+    assert_eq!(std::fs::read(root.join(&names)).unwrap(), partial);
+    assert!(journal.exists());
+
+    let parsed = crate::args::parse(
+        &crate::DESCRIBE,
+        &[
+            tiny::TINY.into(),
+            "--project".into(),
+            source.display().to_string(),
+            "--worktree".into(),
+            worktrees.display().to_string(),
+            "--branch".into(),
+            "models/recovery".into(),
+            "--base".into(),
+            "fixture-base".into(),
+            "--author-email".into(),
+            "model@example.invalid".into(),
+            "--remote".into(),
+            "unused".into(),
+            "--model".into(),
+            "synthetic/model".into(),
+        ],
+    )
+    .unwrap();
+    let locator = atlas_app::commands::Locator {
+        home: Some(fixture.dir.path().join("home")),
+        store_var: Some(fixture.dir.path().join("store").into_os_string()),
+    };
+    let transport = Scripted {
+        answers: BTreeMap::new(),
+        requests: RefCell::new(vec![]),
+        reuse: false,
+    };
+    let rerun = || {
+        let mut out = Vec::new();
+        let error = project_with(
+            &parsed,
+            "synthetic/model",
+            &transport,
+            &mut Io {
+                out: &mut out,
+                err: &mut Vec::new(),
+            },
+            &locator,
+            fixture.settings.clone(),
+        )
+        .unwrap_err();
+        (error, serde_json::from_slice::<Value>(&out).unwrap())
+    };
+    let (error, report) = rerun();
+    assert!(error.contains("already exists"), "{error}");
+    assert_eq!(report["error"], error);
+    assert!(report["worktree_refusal"].is_null());
+    assert_eq!(std::fs::read(root.join(&names)).unwrap(), original);
+    assert!(git_at(root, &["status", "--porcelain"]).is_empty());
+    assert!(!journal.exists());
+    assert_eq!(git_at(root, &["rev-parse", "HEAD"]), head);
+    assert_eq!(git_at(first.worktree(), &["rev-parse", "HEAD"]), first_head);
+    assert!(transport.requests.borrow().is_empty());
+
+    // Every existing worktree is preflighted even beyond a hole in the serials. Unowned
+    // changes there must be reported and preserved before batch 1 can fail creation.
+    let later = Batch::create(&source, &worktrees.join("4"), config(4)).unwrap();
+    std::fs::write(
+        later.worktree().join("owner note.txt"),
+        "synthetic owner work",
+    )
+    .unwrap();
+    let (_, report) = rerun();
+    assert_eq!(
+        report["worktree_refusal"]["worktree"],
+        json!(worktrees.join("4"))
+    );
+    assert_eq!(
+        report["worktree_refusal"]["files"],
+        json!(["owner note.txt"])
+    );
+    assert_eq!(
+        std::fs::read_to_string(later.worktree().join("owner note.txt")).unwrap(),
+        "synthetic owner work"
+    );
+    assert!(transport.requests.borrow().is_empty());
 }

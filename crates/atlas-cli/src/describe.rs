@@ -9,7 +9,7 @@ mod transport;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atlas_api::{Atlas, FunctionC, FunctionId, Listing, Subject, TypeAt};
+use atlas_api::{Atlas, FieldOf, FunctionC, FunctionId, Listing, Subject, TypeAt};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -39,6 +39,21 @@ struct Context {
 enum Declaration {
     Public(atlas_api::Declaration),
     Internal(atlas_api::Internal),
+}
+
+/// The only callee projection: saved choices, without citations or generated evidence prose.
+#[derive(Serialize)]
+struct CalleeChoice {
+    of: FieldOf,
+    value: Vec<String>,
+}
+
+fn accepted_callee(function: &FunctionId, choices: Vec<CalleeChoice>) -> Option<Value> {
+    let choices: Vec<_> = choices
+        .into_iter()
+        .filter(|c| c.value.iter().any(|v| !v.trim().is_empty()))
+        .collect();
+    (!choices.is_empty()).then(|| json!({"function":function,"choices":choices}))
 }
 
 fn context(atlas: &dyn Atlas, function: &FunctionId) -> Result<Context, String> {
@@ -116,16 +131,50 @@ fn context(atlas: &dyn Atlas, function: &FunctionId) -> Result<Context, String> 
         // Internal choices live in annotations/, and are absent from the public function list.
         if target.function.starts_with("fn_") {
             match atlas.internal(at, &target) {
-                Ok(internal)
-                    if internal.name.is_some()
-                        || internal.prototype.is_some()
-                        || internal.description.is_some() =>
-                {
-                    // Forward accepted prose, not the previous conversation's evidence.
-                    let description = internal.description.map(|d| json!({"text":d.text}));
-                    accepted_callees.push(json!({"function":target,"name":internal.name,"prototype":internal.prototype,"description":description}));
+                Ok(internal) => {
+                    let mut choices = Vec::new();
+                    if let Some(name) = internal.name {
+                        choices.push(CalleeChoice {
+                            of: FieldOf::Name,
+                            value: vec![name],
+                        });
+                    }
+                    if let Some(prototype) = internal.prototype {
+                        choices.push(CalleeChoice {
+                            of: FieldOf::Returns,
+                            value: vec![prototype.returns],
+                        });
+                        choices.push(CalleeChoice {
+                            of: FieldOf::Arity,
+                            value: vec![prototype.params.len().to_string()],
+                        });
+                        for (index, param) in prototype.params.into_iter().enumerate() {
+                            choices.push(CalleeChoice {
+                                of: FieldOf::Param {
+                                    index,
+                                    part: atlas_api::Part::Name,
+                                },
+                                value: vec![param.name],
+                            });
+                            choices.push(CalleeChoice {
+                                of: FieldOf::Param {
+                                    index,
+                                    part: atlas_api::Part::Type,
+                                },
+                                value: vec![param.ty],
+                            });
+                        }
+                    }
+                    if let Some(description) =
+                        internal.description.filter(|d| !d.sources.is_empty())
+                    {
+                        choices.push(CalleeChoice {
+                            of: FieldOf::Doc { param: None },
+                            value: vec![description.text],
+                        });
+                    }
+                    accepted_callees.extend(accepted_callee(&target, choices));
                 }
-                Ok(_) => {}
                 Err(e) => unavailable_callees.push(json!({"function":target,"why":e.to_string()})),
             }
             continue;
@@ -146,37 +195,52 @@ fn context(atlas: &dyn Atlas, function: &FunctionId) -> Result<Context, String> 
         else {
             continue;
         };
-        let mut descriptions = Vec::new();
+        let mut choices = Vec::new();
+        // A public name is accepted by its NID, without a separate source.
+        if row.named {
+            choices.push(CalleeChoice {
+                of: FieldOf::Name,
+                value: vec![row.name.clone()],
+            });
+        }
         match atlas.steps(at, &target) {
             Ok(steps) => {
-                for (step, item) in steps.steps.iter().enumerate() {
-                    if matches!(item.kind.as_str(), "doc" | "errors") {
-                        let fill = atlas
-                            .fill_in(
-                                at,
-                                &atlas_api::StepAt {
-                                    function: target.clone(),
-                                    step,
-                                },
-                            )
-                            .map_err(read)?;
-                        descriptions.extend(fill.fields.into_iter().filter(|field| {
-                            field.source.is_some()
-                                && !field.unsourced
-                                && field.value.iter().any(|text| !text.trim().is_empty())
-                        }));
-                    }
+                for (step, _) in steps.steps.iter().enumerate() {
+                    let fill = atlas
+                        .fill_in(
+                            at,
+                            &atlas_api::StepAt {
+                                function: target.clone(),
+                                step,
+                            },
+                        )
+                        .map_err(read)?;
+                    choices.extend(
+                        fill.fields
+                            .into_iter()
+                            .filter(|field| {
+                                field.source.is_some()
+                                    && !field.unsourced
+                                    && matches!(
+                                        field.of,
+                                        FieldOf::Returns
+                                            | FieldOf::Param { .. }
+                                            | FieldOf::Doc { .. }
+                                            | FieldOf::ReturnsDoc
+                                            | FieldOf::Error
+                                            | FieldOf::Arity
+                                    )
+                            })
+                            .map(|field| CalleeChoice {
+                                of: field.of,
+                                value: field.value,
+                            }),
+                    );
                 }
             }
             Err(e) => unavailable_callees.push(json!({"function":target,"why":e.to_string()})),
         }
-        if !row.named && descriptions.is_empty() {
-            continue;
-        }
-        // Description choices can be accepted before a public name is known. Read only saved,
-        // sourced fields; prefilled proposals are held elsewhere in FillIn and stay out.
-        let result = atlas.result(at, &target).map_err(read)?;
-        accepted_callees.push(json!({"function":target,"header":result.header,"manual":result.manual,"descriptions":descriptions}));
+        accepted_callees.extend(accepted_callee(&target, choices));
     }
     let nids = assembly.exports.clone();
     Ok(Context {

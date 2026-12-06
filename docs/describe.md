@@ -20,8 +20,12 @@ open functions without changing their reading or review decisions. The same
 byte-identical system prefix starts every request; earlier conversation messages,
 raw answers, confidence and answer evidence are never replayed. A caller's independently
 built context includes its callees' accepted choices, including descriptions committed
-earlier in this run. Those entries are marked as model work from this run, not yet
-reviewed; acceptance by the submission gate does not mean owner review or readiness.
+earlier in this run. Public and internal callees use the same value-only `choices`
+projection: field identities and accepted names, prototype parts, descriptions and types.
+Sources determine eligibility and are excluded from this projection, along with generated
+header/manual text, confidence and raw answers. Those entries are marked as model work
+from this run, not yet reviewed; acceptance by the submission gate does not mean owner
+review or readiness.
 
 Every typed answer is converted by the same batch converter as `--dry-run`, then
 submitted with the chosen model id through `Atlas::submit_function`, the request
@@ -41,9 +45,11 @@ new files are removed. The function is reported as a persistence failure and the
 stops because its App may still hold the failed edits. Publication failures also stop,
 retaining any completed commit and earlier results.
 
-Before any model request, startup refuses staged, unstaged or untracked changes in the
-model worktree, naming the files in `worktree_refusal` and leaving them intact. It never
-checks out or cleans the owner's source checkout. A write-ahead journal in the model
+Before opening a new batch, startup enumerates every existing worktree under `--worktree`
+and recovers its journal, including later batches from an interrupted run. It refuses
+staged, unstaged or untracked changes outside those journals, naming the files in
+`worktree_refusal` and leaving them intact. It never checks out or cleans the owner's
+source checkout. A write-ahead journal in the model
 worktree's Git metadata identifies each data write and temporary file. After a kill,
 startup restores an interrupted function to HEAD, or keeps its complete commit if Git
 already made it. Recovery first verifies every dirty file and index entry against the
