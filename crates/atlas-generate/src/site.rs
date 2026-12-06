@@ -1544,9 +1544,9 @@ pub struct Forbidden {
     pub host: Vec<String>,
     pub freebsd: HashSet<Vec<String>>,
     /// The strings the kernel summary publishes because they were read from console images
-    /// (device paths, sysctl names, the names of named objects): held to this host's paths alone,
-    /// never to the generic needles, since a console's `/tmp/` is the console's (decision-29
-    /// point 1).
+    /// (device paths, sysctl names, the names of named objects): held to paths that identify this
+    /// host alone, never to generic roots, since a console's `/tmp/` is the console's even when
+    /// this host's scratch root is also `/tmp` (decision-29 point 1).
     pub console: Vec<String>,
 }
 
@@ -1562,7 +1562,8 @@ fn words(text: &str) -> Vec<String> {
 }
 
 /// This host's paths: the caller's (its home and the project's store, wherever it is configured),
-/// the directory it runs in and its scratch directory.
+/// the directory it runs in and its scratch directory. A generic root such as Linux's `/tmp`
+/// cannot identify this host; [`host_path`] applies the console exemption to such roots.
 pub fn host_paths(stores: &[&std::path::Path]) -> Vec<String> {
     let mut out = Vec::new();
     for store in stores {
@@ -1905,14 +1906,18 @@ fn path_under(text: &str, needles: &[&str]) -> Option<String> {
 }
 
 /// A path on some host, or on this one (`host`). The strings of `console`, read from console
-/// images, are held to `host` alone: a generic needle inside one of them is the console's path, not
-/// a host's (decision-29 point 1). Every other text is held to both.
+/// images, are held only to paths that identify this host: a generic root shared with the console
+/// cannot identify a host leak (decision-29 point 1). Every other text is held to all paths.
 fn host_path(text: &str, host: &[String], console: &[String]) -> Option<String> {
-    let own: Vec<&str> = host.iter().map(String::as_str).collect();
+    let (generic, own): (Vec<&str>, Vec<&str>) = host.iter().map(String::as_str).partition(|p| {
+        // These roots belong to consoles too. Specific scratch directories below them, including
+        // macOS's /var/folders/..., still identify the host and stay in `own`.
+        matches!(p.trim_end_matches('/'), "/tmp" | "/var" | "/var/tmp")
+    });
     if let Some(hit) = path_under(text, &own) {
         return Some(hit);
     }
-    path_under(text, GENERIC_HOST)?;
+    path_under(text, GENERIC_HOST).or_else(|| path_under(text, &generic))?;
     // Only where a generic needle hits: the text with every console string, as it is written
     // plainly, escaped for HTML and quoted for JSON, taken out.
     let mut masked = text.to_string();
@@ -1930,7 +1935,7 @@ fn host_path(text: &str, host: &[String], console: &[String]) -> Option<String> 
             masked = masked.replace(&f, " ");
         }
     }
-    path_under(&masked, GENERIC_HOST)
+    path_under(&masked, GENERIC_HOST).or_else(|| path_under(&masked, &generic))
 }
 
 /// A line of a raw capture: `HH:MM:SS.mmm <priority>`, as the console's log prints each.
