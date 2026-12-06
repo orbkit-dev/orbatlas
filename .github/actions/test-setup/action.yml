@@ -1,21 +1,19 @@
 name: Test setup
 description: Pinned tools, OS-specific inputs and reference data for the split test workflow
-inputs:
-  save-build-cache:
-    description: Only the build and macOS jobs write the build cache
-    default: 'false'
+outputs:
+  build-cache-key:
+    description: Build primary key, saved only by the two successful builder jobs
+    value: ${{ steps.build-cache.outputs.key }}
+  build-cache-hit:
+    description: Whether this exact commit has a build cache already
+    value: ${{ steps.build-cache.outputs.hit }}
 runs:
   using: composite
   steps:
     # Keep workspace products too: recompiling ours took 25.5 minutes on macos-15's 3 cores.
     # Partitions restore the Linux builder's cache for the xtask launcher, not to rebuild tests.
-    - uses: Swatinem/rust-cache@v2
-      with:
-        shared-key: test-${{ runner.os }}-${{ runner.arch }}
-        key: ${{ github.sha }}
-        cache-workspace-crates: true
-        cache-on-failure: true
-        save-if: ${{ inputs.save-build-cache }}
+    - id: build-cache
+      uses: ./.github/actions/build-cache
     - if: runner.os == 'Linux'
       shell: bash
       run: cargo xtask ci linux-deps

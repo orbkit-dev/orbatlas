@@ -1,7 +1,7 @@
 //! CI's split test run (atl-108.10). Lists use binary ids, never host-specific paths or hashes.
-//! A receipt is written only after the same selection has successfully run, without retries.
+//! Listings are the oracle; receipts come only from the runners' execution results, without retries.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -33,29 +33,26 @@ pub fn run(args: &[String]) -> Result<(), String> {
             if !matches!(control.as_str(), "" | "none" | "omit-test" | "duplicate-test") {
                 return Err(format!("unknown CI control: {control}"));
             }
-            // Selection-only arguments are shared verbatim by list and run. Runner options which
-            // could turn a successful exit into a false receipt are deliberately unavailable.
+            // Listing validates selection arguments and chooses control targets. It never supplies
+            // a receipt: even a successful runner can have skipped a listed test.
             let mut args = archive_selection(args);
-            let mut tests = list(&args)?;
+            let tests = list(&args)?;
             if control == "omit-test" {
                 let name = &tests.first().ok_or("control needs a test")?.name;
                 args = controlled_selection(&args, name, true)?;
-                tests = list(&args)?;
             }
-            run_tests(&args)?;
+            let mut ran = run_tests(&args)?;
             if control == "duplicate-test" {
                 let name = &tests.first().ok_or("control needs a test")?.name;
                 let repeated_args = controlled_selection(&args, name, false)?;
-                let repeated = list(&repeated_args)?;
-                run_tests(&repeated_args)?;
-                tests.extend(repeated);
+                ran.extend(run_tests(&repeated_args)?);
             }
-            write(path, &tests)
+            write(path, &ran)
         }
         Some(("doc-list", [path, args @ ..])) => write(path, &doc_list(args)?),
         Some(("docs", [path, args @ ..])) => {
-            let tests = doc_list(args)?;
-            status(&mut doc_command(args))?;
+            let bytes = output(doc_command(args).args(["--", "--format", "pretty", "--color", "never", "--test-threads", "1"]))?;
+            let tests = parse_doc_results(std::str::from_utf8(&bytes).map_err(|e| e.to_string())?)?;
             write(path, &tests)
         }
         Some(("compare", [expected, actual])) => {
@@ -205,10 +202,80 @@ fn parse_docs(stdout: &str) -> Result<Vec<TestId>, String> {
     Ok(tests)
 }
 
+/// Rustdoc's ordinary listing does not mark ignored examples. Its ignored-only listing does:
+/// join the two before choosing the runnable oracle, without executing any example.
+fn runnable_docs(all: &[TestId], ignored: &[TestId]) -> Result<Vec<TestId>, String> {
+    let all_set: BTreeSet<_> = all.iter().collect();
+    let ignored_set: BTreeSet<_> = ignored.iter().collect();
+    if all_set.len() != all.len()
+        || ignored_set.len() != ignored.len()
+        || !ignored_set.is_subset(&all_set)
+    {
+        return Err(
+            "rustdoc list: duplicate identity or ignored identity absent from full list".into(),
+        );
+    }
+    Ok(all
+        .iter()
+        .filter(|id| !ignored_set.contains(id))
+        .cloned()
+        .collect())
+}
+
 fn doc_list(args: &[String]) -> Result<Vec<TestId>, String> {
-    let bytes = output(doc_command(args).args(["--", "--list"]))?;
-    let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
-    parse_docs(text)
+    let listed = |ignored: bool| {
+        let mut cmd = doc_command(args);
+        cmd.args(["--", "--list", "--format", "pretty", "--color", "never"]);
+        if ignored {
+            cmd.arg("--ignored");
+        }
+        let bytes = output(&mut cmd)?;
+        parse_docs(std::str::from_utf8(&bytes).map_err(|e| e.to_string())?)
+    };
+    runnable_docs(&listed(false)?, &listed(true)?)
+}
+
+/// Pinned rustdoc/libtest pretty results. no_run and compile_fail have execution-only suffixes;
+/// both count as checked by rustdoc. An ignored result never counts as executed.
+fn parse_doc_results(stdout: &str) -> Result<Vec<TestId>, String> {
+    let mut tests = Vec::new();
+    let mut passed = 0;
+    let mut summaries = 0;
+    for line in stdout.lines() {
+        if let Some(result) = line.strip_prefix("test result: ") {
+            let result = result.strip_prefix("ok. ").ok_or("rustdoc failed")?;
+            let count = result
+                .split_once(" passed;")
+                .ok_or("rustdoc result: missing passed count")?
+                .0;
+            passed += count.parse::<usize>().map_err(|e| e.to_string())?;
+            summaries += 1;
+        } else if let Some(result) = line.strip_prefix("test ") {
+            let (name, outcome) = result
+                .rsplit_once(" ... ")
+                .ok_or("rustdoc result: missing outcome")?;
+            match outcome {
+                "ok" => tests.push(TestId {
+                    kind: "doctest".into(),
+                    binary: "rustdoc".into(),
+                    name: name
+                        .strip_suffix(" - compile fail")
+                        .or_else(|| name.strip_suffix(" - compile"))
+                        .unwrap_or(name)
+                        .into(),
+                }),
+                outcome if outcome == "ignored" || outcome.starts_with("ignored, ") => (),
+                _ => return Err(format!("rustdoc result: unexpected outcome {outcome}")),
+            }
+        }
+    }
+    if summaries == 0 || tests.len() != passed {
+        return Err(format!(
+            "rustdoc results: parsed {} passes, summaries report {passed} ({summaries} summaries)",
+            tests.len()
+        ));
+    }
+    Ok(tests)
 }
 
 fn write(path: &str, tests: &[TestId]) -> Result<(), String> {
@@ -304,11 +371,113 @@ fn results(json: &str, names: &[String]) -> Result<(), String> {
     }
 }
 
-fn run_tests(args: &[String]) -> Result<(), String> {
+/// Read libtest-json-plus 0.1, emitted by the pinned nextest. Suite metadata supplies stable
+/// binary identity; only terminal `ok` events supply executions. Never consult a test listing.
+fn parse_nextest_results(bytes: &[u8]) -> Result<Vec<TestId>, String> {
+    let mut binaries = BTreeMap::new();
+    let mut started = BTreeMap::new();
+    let mut reported = BTreeMap::new();
+    let mut tests = Vec::new();
+    for line in bytes.split(|b| *b == b'\n').filter(|line| !line.is_empty()) {
+        let event: serde_json::Value =
+            serde_json::from_slice(line).map_err(|e| format!("nextest result: {e}"))?;
+        let string = |key| {
+            event[key]
+                .as_str()
+                .ok_or_else(|| format!("nextest result: no {key}"))
+        };
+        match (string("type")?, string("event")?) {
+            ("suite", state @ ("started" | "ok")) => {
+                let meta = &event["nextest"];
+                let package = meta["crate"].as_str().ok_or("nextest result: no crate")?;
+                let target = meta["test_binary"]
+                    .as_str()
+                    .ok_or("nextest result: no test_binary")?;
+                let kind = meta["kind"].as_str().ok_or("nextest result: no kind")?;
+                // nextest-metadata's stable RustBinaryId::from_parts convention.
+                let binary = match kind {
+                    "lib" | "proc-macro" => package.into(),
+                    "test" => format!("{package}::{target}"),
+                    _ => format!("{package}::{kind}/{target}"),
+                };
+                let prefix = format!("{package}::{target}");
+                if state == "started" {
+                    if binaries
+                        .insert(prefix, binary.clone())
+                        .is_some_and(|old| old != binary)
+                    {
+                        return Err("nextest result: ambiguous suite".into());
+                    }
+                    *started.entry(binary).or_insert(0usize) += 1;
+                } else {
+                    let count = event["passed"]
+                        .as_u64()
+                        .ok_or("nextest result: no passed count")?;
+                    if event["failed"].as_u64() != Some(0) || binaries.get(&prefix) != Some(&binary)
+                    {
+                        return Err("nextest result: failed or unknown suite".into());
+                    }
+                    // The pinned reporter can finish an ignored-only segment, then start the
+                    // same suite again for runnable cases. Sum its segment totals, not its lists.
+                    let (segments, passes) =
+                        reported.entry(binary.clone()).or_insert((0usize, 0u64));
+                    *segments += 1;
+                    *passes += count;
+                    if *segments > started[&binary] {
+                        return Err("nextest result: repeated completion".into());
+                    }
+                }
+            }
+            ("test", "ok") => {
+                let (prefix, name) = string("name")?
+                    .split_once('$')
+                    .ok_or("nextest result: no binary prefix")?;
+                tests.push(TestId {
+                    kind: "nextest".into(),
+                    binary: binaries
+                        .get(prefix)
+                        .ok_or("nextest result: unknown binary")?
+                        .clone(),
+                    name: name.into(),
+                });
+            }
+            ("test", "started" | "ignored") => (),
+            _ => {
+                return Err(format!(
+                    "nextest result: unsupported or failed event: {event}"
+                ))
+            }
+        }
+    }
+    if binaries.is_empty() || binaries.len() != reported.len() {
+        return Err("nextest result: absent or incomplete suite results".into());
+    }
+    for (binary, (segments, passed)) in reported {
+        if started[&binary] != segments {
+            return Err(format!("nextest result: incomplete suite {binary}"));
+        }
+        if tests.iter().filter(|test| test.binary == binary).count() as u64 != passed {
+            return Err(format!("nextest result: pass count disagrees for {binary}"));
+        }
+    }
+    Ok(tests)
+}
+
+fn run_tests(args: &[String]) -> Result<Vec<TestId>, String> {
     let mut cmd = nextest("run")?;
-    // Runner options precede any libtest arguments after `--`.
-    cmd.args(["--retries", "0", "--no-fail-fast"]).args(args);
-    status(&mut cmd)
+    // Runner options precede any libtest arguments after `--`. Pin the experimental format too.
+    cmd.env("NEXTEST_EXPERIMENTAL_LIBTEST_JSON", "1")
+        .args([
+            "--retries",
+            "0",
+            "--no-fail-fast",
+            "--message-format",
+            "libtest-json-plus",
+            "--message-format-version",
+            "0.1",
+        ])
+        .args(args);
+    parse_nextest_results(&output(&mut cmd)?)
 }
 
 /// The controls change actual execution: omit at least one test, or execute it a second time.
@@ -484,6 +653,204 @@ mod tests {
         let mut repeated = docs.clone();
         repeated.push(docs[0].clone());
         assert!(compare(&docs, &repeated).is_err());
+    }
+
+    #[test]
+    fn doc_discovery_marks_ignored_and_receipts_follow_results() {
+        let all = parse_docs(
+            "file.rs - (line 1): test\nfile.rs - (line 4): test\n2 tests, 0 benchmarks\n",
+        )
+        .unwrap();
+        let ignored = vec![all[1].clone()];
+        let expected = runnable_docs(&all, &ignored).unwrap();
+        let ran = parse_doc_results("running 2 tests\ntest file.rs - (line 1) - compile ... ok\ntest file.rs - (line 4) ... ignored\ntest result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0s\n").unwrap();
+        compare(&expected, &ran).unwrap();
+        // Controls: copying the full list, including ignored tests in execution, or omitting
+        // the runnable test must all fail. A listing is never an execution receipt.
+        assert!(compare(&expected, &all).is_err());
+        let included = parse_doc_results("test file.rs - (line 1) ... ok\ntest file.rs - (line 4) ... ok\ntest result: ok. 2 passed; 0 failed;\n").unwrap();
+        assert!(compare(&expected, &included)
+            .unwrap_err()
+            .contains("unexpected test"));
+        let omitted = parse_doc_results(
+            "test file.rs - (line 4) ... ignored\ntest result: ok. 0 passed; 0 failed;\n",
+        )
+        .unwrap();
+        assert!(compare(&expected, &omitted)
+            .unwrap_err()
+            .contains("ran 0 times"));
+        assert!(runnable_docs(&all, &[id("doctest", "absent")]).is_err());
+        assert!(runnable_docs(&all, &[all[1].clone(), all[1].clone()]).is_err());
+        assert!(
+            parse_doc_results("test file.rs - (line 1) ... ok\ntest result: ok. 2 passed;\n")
+                .is_err()
+        );
+        assert!(parse_doc_results("test file.rs - (line 1) ... FAILED\n").is_err());
+        assert!(parse_doc_results("changed format").is_err());
+    }
+
+    #[test]
+    fn nextest_receipts_require_terminal_results_and_stable_binary_ids() {
+        for (kind, binary) in [
+            ("lib", "fixture"),
+            ("proc-macro", "fixture"),
+            ("test", "fixture::runner"),
+            ("bin", "fixture::bin/runner"),
+        ] {
+            let meta = serde_json::json!({"crate":"fixture", "test_binary":"runner", "kind":kind});
+            let started = serde_json::json!({"type":"suite", "event":"started", "nextest":meta});
+            let passed = serde_json::json!({"type":"suite", "event":"ok", "passed":1,"failed":0,"nextest":meta});
+            let ok =
+                serde_json::json!({"type":"test","event":"ok","name":"fixture::runner$runnable"});
+            let ignored = serde_json::json!({"type":"test","event":"ignored","name":"fixture::runner$ignored"});
+            let stream = |events: &[serde_json::Value]| {
+                events
+                    .iter()
+                    .map(|event| format!("{event}\n"))
+                    .collect::<String>()
+                    .into_bytes()
+            };
+            let expected = vec![TestId {
+                kind: "nextest".into(),
+                binary: binary.into(),
+                name: "runnable".into(),
+            }];
+            let ran = parse_nextest_results(&stream(&[
+                started.clone(),
+                ok.clone(),
+                ignored.clone(),
+                passed.clone(),
+            ]))
+            .unwrap();
+            compare(&expected, &ran).unwrap();
+            // Controls: started is not executed; an ignored test reported ok is an extra run.
+            let zero = serde_json::json!({"type":"suite","event":"ok","passed":0,"failed":0,"nextest":meta});
+            let pending = serde_json::json!({"type":"test","event":"started","name":"fixture::runner$runnable"});
+            let omitted =
+                parse_nextest_results(&stream(&[started.clone(), pending, ignored.clone(), zero]))
+                    .unwrap();
+            assert!(compare(&expected, &omitted)
+                .unwrap_err()
+                .contains("ran 0 times"));
+            let extra =
+                serde_json::json!({"type":"test","event":"ok","name":"fixture::runner$ignored"});
+            let two = serde_json::json!({"type":"suite","event":"ok","passed":2,"failed":0,"nextest":meta});
+            let included =
+                parse_nextest_results(&stream(&[started.clone(), ok.clone(), extra, two])).unwrap();
+            assert!(compare(&expected, &included)
+                .unwrap_err()
+                .contains("unexpected test"));
+            assert!(
+                parse_nextest_results(&stream(&[started.clone(), ignored, passed.clone()]))
+                    .is_err()
+            );
+            assert!(parse_nextest_results(&stream(&[started, ok])).is_err());
+            assert!(parse_nextest_results(&stream(&[passed])).is_err());
+        }
+        assert!(parse_nextest_results(b"").is_err());
+        assert!(parse_nextest_results(b"{}").is_err());
+    }
+
+    struct Fixture(std::path::PathBuf);
+
+    impl Fixture {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("atlas-ci-{name}-{}", std::process::id()));
+            std::fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+
+        fn put(&self, name: &str, text: &str) {
+            std::fs::write(self.0.join(name), text).unwrap();
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).unwrap();
+        }
+    }
+
+    #[test]
+    fn real_rustdoc_reports_ignored_compile_only_and_executed_examples() {
+        let fixture = Fixture::new("rustdoc");
+        fixture.put("docs.rs", "//! ```\n//! assert_eq!(2 + 2, 4);\n//! ```\n//! ```ignore\n//! assert_eq!(2 + 2, 4);\n//! ```\n//! ```no_run\n//! panic!(\"must only compile\");\n//! ```\n//! ```compile_fail\n//! let x: u32 = \"wrong\";\n//! ```\n");
+        let invoke = |args: &[&str]| {
+            let bytes = output(
+                Command::new("rustdoc")
+                    .current_dir(&fixture.0)
+                    .args(["--edition", "2024", "--test", "docs.rs", "--test-args"])
+                    .arg(args.join(" ")),
+            )
+            .unwrap();
+            String::from_utf8(bytes).unwrap()
+        };
+        let all = parse_docs(&invoke(&["--list", "--format", "pretty"])).unwrap();
+        let ignored = parse_docs(&invoke(&["--list", "--ignored", "--format", "pretty"])).unwrap();
+        assert_eq!(all.len(), 4);
+        assert_eq!(ignored.len(), 1);
+        let expected = runnable_docs(&all, &ignored).unwrap();
+        let ran =
+            parse_doc_results(&invoke(&["--format", "pretty", "--test-threads", "1"])).unwrap();
+        compare(&expected, &ran).unwrap();
+        // Real runner controls: run the ignored example; skip a runnable example.
+        let included = parse_doc_results(&invoke(&[
+            "--format",
+            "pretty",
+            "--test-threads",
+            "1",
+            "--include-ignored",
+        ]))
+        .unwrap();
+        assert!(compare(&expected, &included)
+            .unwrap_err()
+            .contains("unexpected test"));
+        let omitted = parse_doc_results(&invoke(&[
+            "--format",
+            "pretty",
+            "--test-threads",
+            "1",
+            "--skip",
+            "(line 1)",
+        ]))
+        .unwrap();
+        assert!(compare(&expected, &omitted)
+            .unwrap_err()
+            .contains("ran 0 times"));
+    }
+
+    #[test]
+    fn real_nextest_receipts_follow_execution_including_ignored_controls() {
+        let fixture = Fixture::new("nextest");
+        fixture.put("Cargo.toml", "[package]\nname = \"atlas-ci-fixture\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[workspace]\n[lib]\npath = \"lib.rs\"\n[[bin]]\nname = \"fixture-runner\"\npath = \"main.rs\"\n");
+        fixture.put(
+            "lib.rs",
+            "#[test] fn runnable() {}\n#[test] #[ignore] fn ignored() {}\n",
+        );
+        fixture.put("main.rs", "fn main() {}\n#[test] fn runnable() {}\n");
+        let args = vec![
+            // The outer CI runner exports NEXTEST_PROFILE=ci; this standalone fixture has only
+            // nextest's built-in profiles. Keep its configuration independent of the caller.
+            "--profile".into(),
+            "default".into(),
+            "--manifest-path".into(),
+            fixture.0.join("Cargo.toml").display().to_string(),
+        ];
+        let expected = list(&args).unwrap();
+        assert_eq!(expected.len(), 2);
+        let ran = run_tests(&args).unwrap();
+        compare(&expected, &ran).unwrap();
+        let mut include = args.clone();
+        include.extend(["--run-ignored".into(), "all".into()]);
+        let included = run_tests(&include).unwrap();
+        assert!(compare(&expected, &included)
+            .unwrap_err()
+            .contains("unexpected test"));
+        let omitted =
+            run_tests(&controlled_selection(&include, "runnable", true).unwrap()).unwrap();
+        assert!(compare(&expected, &omitted)
+            .unwrap_err()
+            .contains("ran 0 times"));
     }
 
     #[test]
