@@ -6,6 +6,46 @@ atlas-cli describe libSceExample --model <OpenRouter-model-id> \
   --author-email model@example.invalid --remote origin --limit 10
 ```
 
+The owner can instead select the models and escalation policy in a JSON file:
+
+```json
+{
+  "model": "owner/default-model",
+  "escalation_models": ["owner/second-model", "owner/third-model"],
+  "tool_model": "owner/tool-model",
+  "confidence_threshold": 0.7,
+  "max_refusals": 3,
+  "max_tool_calls": 16,
+  "escalation_max_refusals": 3
+}
+```
+
+Pass `--describe-config /path/to/describe.json` in place of `--model`. Replace the
+example ids with the owner's OpenRouter model ids; no model is selected automatically.
+The file requires `model`, `tool_model` and `confidence_threshold`; `escalation_models`
+defaults to an empty list and the three limits default to the values above. Unknown
+fields are refused. Credentials belong only in `OPENROUTER_API_KEY`, never this file.
+
+The ladder tries the default model, each `escalation_models` entry in order, and
+finally the tool loop with `tool_model`. `--model` overrides the default;
+repeatable `--escalate-through <model>` replaces the entire intermediate list in
+flag order. `--escalate-with <model>` is retained as the final tool-model override.
+`--confidence-threshold`, `--max-refusals`, `--max-tool-calls` and
+`--escalation-max-refusals` override the corresponding settings for one run.
+Flag-only runs remain supported: without a file the confidence threshold is zero,
+there are no intermediate models, and the final tool model is optional. Configuring
+intermediate models requires a final tool model. The JSON file can also supply the
+model for a single-request dry run; dry runs do not execute the ladder.
+
+A typed answer's function confidence is the **minimum of all its choices**, including
+nested choices and explicit open-item reasons. A weak choice must not be hidden by
+averaging it with stronger ones in the same atomic batch. Below the threshold the
+whole answer is discarded before conversion or submission and the next rung starts.
+Equality passes the confidence check. Nothing from a lower rung's messages, answers
+or refusals enters the next rung's conversation; it reads its own function context.
+Each typed rung gets a new refusal counter. If no rung accepts, the function is
+reported failed, no choices are saved or committed, and the run continues.
+
 The target is a measured library or a function set from `sets/`. A set restricts
 submission to its measured members. Unknown targets and unmeasured set members
 are refused before sending a request. `--project <dir>` selects the source
@@ -36,17 +76,18 @@ shared GUI label, source and reason. The corrected whole answer goes through the
 same converter and gate again. Only this function's conversation grows. Queue entries
 marked `not_answerable` are skipped with their identities and reasons.
 
-`--max-refusals N` counts gate refusals per function and defaults to **3**, allowing
-an initial submission and two corrections before spending more calls requires an
+`--max-refusals N` counts gate refusals per function at each typed rung and defaults
+to **3**, allowing an initial submission and two corrections before spending more calls requires an
 explicit larger limit. At the Nth refusal, the function is reported in `escalated`
 with its identity, refusal count and last structured refusal; nothing of that
-function is saved or committed. The loop continues with the next function in a
-fresh conversation. `--limit` still counts functions, including escalations, rather
-than model calls. Provider, malformed-answer and conversion failures are reported
+function is saved or committed. The next rung starts a fresh conversation, or the
+run advances if the ladder is exhausted. `--limit` still counts functions, including
+escalations, rather than model calls. Provider, malformed-answer and conversion failures are reported
 in `refused` and advance to the next function without retrying. Dry runs remain one
 request and do not accept `--max-refusals`.
 
-`--escalate-with <model>` retries each escalated function in a new tool conversation.
+`--escalate-with <model>` selects the final rung, which retries the function in a
+new tool conversation.
 No message, answer or refusal from its typed-answer conversation is carried over.
 The escalation system prefix is separate and byte-identical across functions; the
 function context is the final initial message. Native OpenAI-compatible `tools` and
@@ -71,7 +112,7 @@ limit. At either bound the report records the function as escalated and failed,
 including the reason, tool-call count, refusals and per-response usage. No choices
 are saved or committed for it; the run advances. Provider failures, malformed tool
 turns and text answers without a submission also end that escalation. Both tool-loop
-limits require `--escalate-with` and are unavailable in dry runs.
+limits require `--escalate-with` or a configured `tool_model` and are unavailable in dry runs.
 
 Accepted choices are saved and committed through `model_batch::Batch::accepted`:
 one function per commit, with the model's author identity and the ordinary
@@ -101,7 +142,14 @@ Stdout is the final JSON run report: `model`, `accepted` (identity, commit, acce
 model and usage), `refused` (each failed attempt's identity, answer error or structured submission
 refusal and usage), `escalated` (identity, typed refusal count, last typed refusal, escalation model and
 tool-loop outcome), `skipped`,
-`pull_requests`, `error`, and `worktree_refusal`. A corrected function can appear in both
+`functions` (each identity, ordered `rungs`, and `failed`), `pull_requests`, `error`,
+and `worktree_refusal`. Each rung names its model and `typed` or `tools` mode,
+per-response usage, and an escalation reason: `low_confidence` records confidence
+and threshold; `refusals` records its count and last structured gate refusal.
+Answer failures and the final tool outcome are retained on their rung. A function's
+`failed` is false only once its acceptance was committed. `escalated` retains the
+legacy refusal-bound entries; `functions` also includes confidence escalations.
+A corrected function can appear in both
 `refused` and `accepted`; together these retain usage for every response. Usage is the provider's JSON
 usage object; `null` means unavailable. An escalation acceptance carries the array
 of its tool-loop response usage objects; its outcome retains this array even on failure. Stderr also prints the token/cache report

@@ -688,3 +688,24 @@ Queue entries marked `not_answerable` are skipped and reported. The report retai
 per-response provider usage, committed acceptances and PRs. `--limit` counts functions.
 `Batch::finish` seals a partial batch on exhaustion or a limit, including after a
 refused last function; an empty batch publishes nothing. See `docs/describe.md`.
+
+### Describe model ladder (ATL-107.11, slice 1)
+
+The CLI reads an owner-edited JSON `--describe-config` with the default OpenRouter
+model id, ordered `escalation_models`, final `tool_model`, confidence threshold and
+limits. Flags override settings for one run; `--escalate-with` remains the final
+tool-model override. No credential field is accepted. Flag-only runs retain their
+previous defaults and optional tool rung. No benchmark or automatic model selection
+is involved.
+
+Each typed rung starts a fresh conversation and refusal counter. The minimum over
+all answer choices (including nested choices and open-item reasons) is the function
+confidence, so a weak choice cannot be hidden in an atomic batch. Below the configured
+threshold, the whole answer is discarded before conversion or submission. Equality
+passes. At N gate refusals, the next typed model starts; after the typed list, the
+existing native MCP tool loop is the final rung. Exhaustion reports the function as
+failed without saving choices. Accepted answers retain the producing rung's model in
+every ModelReading and use the existing gate and journalled batch transaction.
+The report's `functions` records the ordered rungs tried, each model and mode, usage,
+confidence/threshold or refusal count/last refusal, and the final tool outcome.
+Review presentation of the model and escalation belongs to a later slice.

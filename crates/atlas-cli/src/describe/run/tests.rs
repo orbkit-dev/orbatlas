@@ -364,6 +364,28 @@ fn execute_configured(
     max_refusals: std::num::NonZeroUsize,
     escalation: Option<crate::describe::escalation::Config>,
 ) -> (Report, Vec<PathBuf>) {
+    execute_ladder(
+        f,
+        scope,
+        transport,
+        limit,
+        crate::describe::config::Ladder {
+            model: "synthetic/model".into(),
+            escalation_models: vec![],
+            tool: escalation,
+            confidence_threshold: 0.0,
+            max_refusals,
+        },
+    )
+}
+
+fn execute_ladder(
+    f: &Fixture,
+    scope: &Scope,
+    transport: &dyn Transport,
+    limit: Option<usize>,
+    ladder: crate::describe::config::Ladder,
+) -> (Report, Vec<PathBuf>) {
     let publication = RefCell::new(Publication::default());
     let mut paths = Vec::new();
     let mut open = |id: &ReviewFunctionId, serial, model: &str| {
@@ -372,16 +394,18 @@ fn execute_configured(
         Ok(session)
     };
     let mut report = Report {
-        model: "synthetic/model".into(),
+        model: ladder.model,
         ..Default::default()
     };
     drive(
         &f.source,
         scope,
         limit,
-        max_refusals,
+        ladder.max_refusals,
         &mut Services {
-            escalation,
+            escalation_models: ladder.escalation_models,
+            confidence_threshold: ladder.confidence_threshold,
+            escalation: ladder.tool,
             transport,
             open: &mut open,
             publisher: &mut Publishing(&publication),
@@ -651,6 +675,8 @@ fn not_answerable_is_reported_without_a_request_with_removal_control() {
             None,
             1.try_into().unwrap(),
             &mut Services {
+                escalation_models: vec![],
+                confidence_threshold: 0.0,
                 escalation: None,
                 transport: &transport,
                 open: &mut |_, _, _| panic!("skipped work never opens a batch"),
@@ -1035,6 +1061,8 @@ fn dirty_model_worktree_is_refused_before_sending_and_preserved_with_clean_contr
         Some(1),
         1.try_into().unwrap(),
         &mut Services {
+            escalation_models: vec![],
+            confidence_threshold: 0.0,
             escalation: None,
             transport: &transport,
             open: &mut open,
@@ -1178,6 +1206,8 @@ fn a_save_failure_between_names_and_annotations_restores_head_with_partial_save_
         None,
         1.try_into().unwrap(),
         &mut Services {
+            escalation_models: vec![],
+            confidence_threshold: 0.0,
             escalation: None,
             transport: &transport,
             open: &mut |_, _, _| Ok(opened.take().unwrap()),
@@ -1377,3 +1407,5 @@ mod retries;
 
 #[path = "tests/escalation.rs"]
 mod tools;
+
+mod ladder;

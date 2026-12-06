@@ -25,6 +25,26 @@ pub(super) struct Answer {
     pub open_items: Vec<OpenItem>,
 }
 
+impl Answer {
+    /// A weak choice must not be hidden by stronger ones in the same atomic batch.
+    pub fn confidence(&self) -> f64 {
+        fn minimum(value: &Value) -> f64 {
+            match value {
+                Value::Object(object) => object.values().map(minimum).fold(
+                    object
+                        .get("confidence")
+                        .and_then(Value::as_f64)
+                        .unwrap_or(1.0),
+                    f64::min,
+                ),
+                Value::Array(values) => values.iter().map(minimum).fold(1.0, f64::min),
+                _ => 1.0,
+            }
+        }
+        minimum(&serde_json::to_value(self).expect("typed answer serializes"))
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct OpenItem {

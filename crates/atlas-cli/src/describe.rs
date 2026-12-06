@@ -4,6 +4,7 @@
 //! One fresh conversation per function. All project context comes through Atlas.
 mod answer;
 mod batch;
+mod config;
 mod escalation;
 mod run;
 mod transport;
@@ -355,10 +356,23 @@ impl Conversation {
         io: &mut Io<'_>,
         usage: &mut Value,
     ) -> Result<batch::Proposal, String> {
+        let answer = self.answer(transport, io, usage)?;
+        self.convert(answer)
+    }
+
+    fn answer(
+        &mut self,
+        transport: &dyn Transport,
+        io: &mut Io<'_>,
+        usage: &mut Value,
+    ) -> Result<answer::Answer, String> {
         let text = complete(&self.request, transport, io, usage)?;
         self.messages()
             .push(json!({"role":"assistant","content":text}));
-        let answer = answer::parse(&text, &instructions(&self.context.assembly))?;
+        answer::parse(&text, &instructions(&self.context.assembly))
+    }
+
+    fn convert(&self, answer: answer::Answer) -> Result<batch::Proposal, String> {
         batch::convert(
             answer,
             &self.context.function,
@@ -441,9 +455,7 @@ fn project_dry_run(
 }
 
 pub fn validate(p: &crate::args::Parsed) -> Result<(), String> {
-    if p.value("--model").is_none_or(|s| s.trim().is_empty()) {
-        return Err("describe needs --model <OpenRouter model id>".into());
-    }
+    config::Ladder::read(p)?;
     let run_flags = [
         "--limit",
         "--branch",
@@ -453,12 +465,16 @@ pub fn validate(p: &crate::args::Parsed) -> Result<(), String> {
         "--remote",
         "--functions-per-batch",
         "--max-refusals",
+        "--confidence-threshold",
         "--escalate-with",
         "--max-tool-calls",
         "--escalation-max-refusals",
     ];
     if p.has("--dry-run") {
-        if p.positional.len() != 2 || run_flags.iter().any(|flag| p.value(flag).is_some()) {
+        if p.positional.len() != 2
+            || run_flags.iter().any(|flag| p.value(flag).is_some())
+            || !p.all("--escalate-through").is_empty()
+        {
             return Err(
                 "describe --dry-run takes a library and function, without run flags".into(),
             );
@@ -479,36 +495,14 @@ pub fn validate(p: &crate::args::Parsed) -> Result<(), String> {
                 }
             }
         }
-        if p.value("--max-refusals")
-            .is_some_and(|n| n.parse::<std::num::NonZeroUsize>().is_err())
-        {
-            return Err("--max-refusals needs a positive refusal count".into());
-        }
-        if p.value("--escalate-with")
-            .is_some_and(|s| s.trim().is_empty())
-        {
-            return Err("--escalate-with needs a nonempty model id".into());
-        }
-        for flag in ["--max-tool-calls", "--escalation-max-refusals"] {
-            if let Some(value) = p.value(flag) {
-                if p.value("--escalate-with").is_none() {
-                    return Err(format!("{flag} requires --escalate-with"));
-                }
-                if value.parse::<std::num::NonZeroUsize>().is_err() {
-                    return Err(format!("{flag} needs a positive count"));
-                }
-            }
-        }
     }
     Ok(())
 }
 
 pub fn run(p: &crate::args::Parsed, io: &mut Io<'_>) -> i32 {
     let result = (|| {
-        let model = p
-            .value("--model")
-            .filter(|s| !s.trim().is_empty())
-            .ok_or("describe needs --model <OpenRouter model id>")?;
+        let ladder = config::Ladder::read(p)?;
+        let model = ladder.model.as_str();
         let transport = transport::OpenRouter::from_env()?;
         let root = p.value("--project").unwrap_or(".");
         if !p.has("--dry-run") {

@@ -87,6 +87,12 @@ fn run_flags_validate_before_any_network_with_repaired_control() {
     for (flag, value) in [
         ("--limit", "0"),
         ("--limit", "bad"),
+        ("--confidence-threshold", "bad"),
+        ("--confidence-threshold", "NaN"),
+        ("--confidence-threshold", "inf"),
+        ("--confidence-threshold", "-0.1"),
+        ("--confidence-threshold", "1.1"),
+        ("--escalate-through", "invented/next"),
         ("--functions-per-batch", "0"),
         ("--escalate-with", " "),
         ("--max-tool-calls", "2"),
@@ -148,4 +154,42 @@ fn run_flags_validate_before_any_network_with_repaired_control() {
         Some(2),
         "dry-run remains a single request"
     );
+}
+
+#[test]
+fn configuration_supplies_model_before_key_validation_with_invalid_file_control() {
+    let dir = atlas_testkit::temp::TempDir::new().unwrap();
+    let path = dir.path().join("describe.json");
+    for valid in [false, true] {
+        std::fs::write(&path, if valid {
+            r#"{"model":"invented/default","escalation_models":["invented/next"],"tool_model":"invented/tools","confidence_threshold":0.7}"#
+        } else {
+            r#"{"model":"invented/default","tool_model":"invented/tools","confidence_threshold":0.7,"api_key":"invented-secret"}"#
+        }).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_atlas-cli"))
+            .args(["describe", "libInvented", "--describe-config"])
+            .arg(&path)
+            .args([
+                "--branch",
+                "models/invented",
+                "--worktree",
+                "/nonexistent-atlas-models",
+                "--author-email",
+                "model@example.invalid",
+                "--remote",
+                "origin",
+            ])
+            .env_remove("OPENROUTER_API_KEY")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(if valid { 1 } else { 2 }));
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(!error.contains("invented-secret"));
+        if valid {
+            assert!(error.starts_with("REFUSED"));
+            assert!(error.contains("OPENROUTER_API_KEY"));
+        } else {
+            assert!(error.contains("invalid describe configuration"));
+        }
+    }
 }

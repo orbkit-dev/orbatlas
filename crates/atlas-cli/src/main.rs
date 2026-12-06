@@ -22,9 +22,10 @@ use atlas_app::commands::store::StoreCommand;
 use atlas_app::commands::{Io, Locator, USAGE as USAGE_CODE};
 
 const USAGE: &str = "usage:
-  atlas-cli describe <library|set> --model <id> --branch <prefix> --worktree <dir>
+  atlas-cli describe <library|set> [--model <id>] [--describe-config <file>] --branch <prefix> --worktree <dir>
                  --author-email <email> --remote <remote> [--base <branch>] [--limit N]
                  [--functions-per-batch N] [--max-refusals N] [--project <dir>]
+                 [--confidence-threshold <0..1>] [--escalate-through <model>]...
                  [--escalate-with <model>] [--max-tool-calls N] [--escalation-max-refusals N]
                  Describe through the submission gate; commit per function and open batch PRs
   atlas-cli describe --dry-run <library> <function> --model <OpenRouter model id> [--project <dir>]
@@ -269,6 +270,8 @@ const DESCRIBE: Spec = Spec {
     switches: &["--dry-run"],
     values: &[
         "--model",
+        "--describe-config",
+        "--confidence-threshold",
         "--project",
         "--limit",
         "--branch",
@@ -282,7 +285,7 @@ const DESCRIBE: Spec = Spec {
         "--max-tool-calls",
         "--escalation-max-refusals",
     ],
-    repeated: &[],
+    repeated: &["--escalate-through"],
     exclusive: &[],
     positional: (1, 2),
 };

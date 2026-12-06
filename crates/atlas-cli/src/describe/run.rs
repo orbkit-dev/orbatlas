@@ -13,8 +13,6 @@ use serde_json::Value;
 
 use super::{escalation, Io, Transport};
 
-const DEFAULT_MAX_REFUSALS: &str = "3";
-
 struct Scope {
     libraries: Vec<String>,
     members: Option<BTreeSet<FunctionId>>,
@@ -84,9 +82,40 @@ struct Report {
     refused: Vec<Refused>,
     escalated: Vec<Escalated>,
     skipped: Vec<NextFunctionUnavailable>,
+    functions: Vec<FunctionRun>,
     pull_requests: Vec<String>,
     error: Option<String>,
     worktree_refusal: Option<atlas_app::model_batch::WorktreeRefusal>,
+}
+
+#[derive(Debug, Serialize)]
+struct FunctionRun {
+    id: ReviewFunctionId,
+    rungs: Vec<Rung>,
+    failed: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct Rung {
+    model: String,
+    mode: &'static str,
+    escalation: Option<Reason>,
+    failure: Option<String>,
+    usage: Vec<Value>,
+    tool_outcome: Option<Value>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "reason", rename_all = "snake_case")]
+enum Reason {
+    LowConfidence {
+        confidence: f64,
+        threshold: f64,
+    },
+    Refusals {
+        count: usize,
+        last_refusal: atlas_api::SubmitRefusal,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -128,6 +157,8 @@ struct Session {
 
 struct Services<'a> {
     transport: &'a dyn Transport,
+    escalation_models: Vec<String>,
+    confidence_threshold: f64,
     escalation: Option<escalation::Config>,
     open: &'a mut dyn FnMut(&ReviewFunctionId, usize, &str) -> Result<Session, String>,
     publisher: &'a mut dyn Publisher,
@@ -186,113 +217,43 @@ fn drive(
             }
             count += 1;
             let library = &id.function.library;
-            let session_key = (
-                library.clone(),
-                id.platform.clone(),
-                id.firmware.clone(),
-                report.model.clone(),
-            );
-            if sessions.get(&session_key).is_none_or(|s| s.batch.ended()) {
-                serial += 1;
-                let session = (services.open)(&id, serial, &report.model)?;
-                sessions.insert(session_key.clone(), session);
-            }
-            let session = sessions.get_mut(&session_key).expect("session opened");
-            if let Err(refusal) = atlas_app::model_batch::prepare_worktree(session.batch.worktree())
-            {
-                let why = refusal.to_string();
-                report.worktree_refusal = Some(refusal);
-                return Err(why);
-            }
-            // Never silently read a returned function in the viewer's different image.
-            if session
-                .app
-                .submitted_function(&id.function)
-                .map_err(|e| e.to_string())?
-                != id
-            {
-                report.skipped.push(NextFunctionUnavailable {
-                    id,
-                    returned: item.returned,
-                    reason: "the model worktree cannot open this recorded platform and firmware"
-                        .into(),
+            report.functions.push(FunctionRun {
+                id: id.clone(),
+                rungs: vec![],
+                failed: true,
+            });
+            let run_index = report.functions.len() - 1;
+            let models: Vec<_> = std::iter::once(report.model.clone())
+                .chain(services.escalation_models.clone())
+                .map(|model| (model, false))
+                .chain(
+                    services
+                        .escalation
+                        .as_ref()
+                        .map(|c| (c.model.clone(), true)),
+                )
+                .collect();
+            'rungs: for (rung_index, (model, tool)) in models.iter().enumerate() {
+                report.functions[run_index].rungs.push(Rung {
+                    model: model.clone(),
+                    mode: if *tool { "tools" } else { "typed" },
+                    escalation: None,
+                    failure: None,
+                    usage: vec![],
+                    tool_outcome: None,
                 });
-                continue;
-            }
-            let conversation =
-                function_context(&session.app, &id, &report.model, &accepted_this_run)
-                    .map(|context| super::Conversation::new(context, &report.model));
-            let mut conversation = match conversation {
-                Ok(conversation) => conversation,
-                Err(why) => {
-                    report.refused.push(Refused {
-                        id,
-                        refusal: Failure::Answer(why),
-                        usage: Value::Null,
-                    });
-                    continue;
-                }
-            };
-            let mut refusals = 0;
-            let usage = loop {
-                let mut usage = Value::Null;
-                let proposal = match conversation.proposal(services.transport, io, &mut usage) {
-                    Ok(proposal) => proposal,
-                    Err(why) => {
-                        report.refused.push(Refused {
-                            id,
-                            refusal: Failure::Answer(why),
-                            usage,
-                        });
-                        continue 'functions;
-                    }
-                };
-                match session.app.submit_function(SubmitFunction {
-                    against: session.app.revision(),
-                    function: id.function.clone(),
-                    model: report.model.clone(),
-                    batch: proposal.batch,
-                }) {
-                    Err(refusal) => {
-                        refusals += 1;
-                        report.refused.push(Refused {
-                            id: id.clone(),
-                            refusal: Failure::Submission(refusal.clone()),
-                            usage,
-                        });
-                        if refusals >= max_refusals.get() {
-                            report.escalated.push(Escalated {
-                                id: id.clone(),
-                                refusals,
-                                last_refusal: refusal,
-                                model: services.escalation.as_ref().map(|c| c.model.clone()),
-                                outcome: None,
-                            });
-                            break None;
-                        }
-                        conversation.refused(&refusal);
-                    }
-                    Ok(_) => break Some(usage),
-                }
-            };
-            let (session, model, usage) = if let Some(usage) = usage {
-                (session, report.model.clone(), usage)
-            } else {
-                let Some(config) = &services.escalation else {
-                    continue;
-                };
-                let key = (
+                let session_key = (
                     library.clone(),
                     id.platform.clone(),
                     id.firmware.clone(),
-                    config.model.clone(),
+                    model.clone(),
                 );
-                if sessions.get(&key).is_none_or(|s| s.batch.ended()) {
+                if sessions.get(&session_key).is_none_or(|s| s.batch.ended()) {
                     serial += 1;
-                    let session = (services.open)(&id, serial, &config.model)?;
-                    sessions.insert(key.clone(), session);
+                    let session = (services.open)(&id, serial, model)?;
+                    sessions.insert(session_key.clone(), session);
                 }
-                let session = sessions.get_mut(&key).expect("escalation session opened");
+                let session = sessions.get_mut(&session_key).expect("session opened");
                 if let Err(refusal) =
                     atlas_app::model_batch::prepare_worktree(session.batch.worktree())
                 {
@@ -306,75 +267,183 @@ fn drive(
                     .map_err(|e| e.to_string())?
                     != id
                 {
-                    return Err("escalation worktree cannot open this recorded image".into());
-                }
-                let context =
-                    function_context(&session.app, &id, &config.model, &accepted_this_run)?;
-                let outcome =
-                    escalation::run(&mut session.app, &context, config, services.transport, io);
-                let accepted = outcome.accepted;
-                let usage = serde_json::json!(outcome.usage);
-                report
-                    .escalated
-                    .last_mut()
-                    .expect("escalation recorded")
-                    .outcome = Some(outcome);
-                if !accepted {
-                    continue;
-                }
-                (session, config.model.clone(), usage)
-            };
-            // Batch can retain a successful commit even when publication fails. Capture
-            // that outcome too, then stop; never submit the same answer a second time.
-            let library_end = limit.is_some_and(|n| count >= n)
-                || source
-                    .next_function_after(
-                        source.revision(),
-                        std::slice::from_ref(library),
-                        &attempted,
-                    )
-                    .map_err(|e| e.to_string())?
-                    .functions
-                    .is_empty();
-            let before = session.batch.function_count();
-            let committed = session.batch.accepted(
-                &mut session.app,
-                &id.function,
-                library_end,
-                services.publisher,
-                services.prs,
-            );
-            match committed {
-                Ok(commit) => {
-                    accepted_this_run.insert((model.clone(), id.clone()));
-                    report.accepted.push(Accepted {
-                        id,
-                        commit: commit.commit,
-                        model,
-                        usage,
+                    report.skipped.push(NextFunctionUnavailable {
+                        id: id.clone(),
+                        returned: item.returned,
+                        reason:
+                            "the model worktree cannot open this recorded platform and firmware"
+                                .into(),
                     });
+                    report.functions[run_index].rungs[rung_index].failure =
+                        Some("recorded image unavailable".into());
+                    continue 'functions;
                 }
-                Err(why) => {
-                    if session.batch.function_count() > before {
-                        let head = atlas_app::commands::project::head(session.batch.worktree())?;
+                let context = match function_context(&session.app, &id, model, &accepted_this_run) {
+                    Ok(context) => context,
+                    Err(why) => {
+                        report.functions[run_index].rungs[rung_index].failure = Some(why.clone());
+                        report.refused.push(Refused {
+                            id: id.clone(),
+                            refusal: Failure::Answer(why),
+                            usage: Value::Null,
+                        });
+                        continue 'functions;
+                    }
+                };
+                let usage = if *tool {
+                    let config = services.escalation.as_ref().expect("tool rung configured");
+                    let outcome =
+                        escalation::run(&mut session.app, &context, config, services.transport, io);
+                    let accepted = outcome.accepted;
+                    let usage = serde_json::json!(outcome.usage);
+                    let rung = &mut report.functions[run_index].rungs[rung_index];
+                    rung.usage = outcome.usage.clone();
+                    rung.failure = outcome.failure.clone();
+                    rung.tool_outcome = Some(serde_json::json!(outcome));
+                    if let Some(escalated) = report.escalated.iter_mut().rev().find(|e| e.id == id)
+                    {
+                        escalated.outcome = Some(outcome);
+                    }
+                    if !accepted {
+                        continue 'functions;
+                    }
+                    usage
+                } else {
+                    let mut conversation = super::Conversation::new(context, model);
+                    let mut refusals = 0;
+                    loop {
+                        let mut usage = Value::Null;
+                        let proposal = conversation.answer(services.transport, io, &mut usage);
+                        report.functions[run_index].rungs[rung_index]
+                            .usage
+                            .push(usage.clone());
+                        let proposal = match proposal {
+                            Ok(proposal) => proposal,
+                            Err(why) => {
+                                report.functions[run_index].rungs[rung_index].failure =
+                                    Some(why.clone());
+                                report.refused.push(Refused {
+                                    id: id.clone(),
+                                    refusal: Failure::Answer(why),
+                                    usage,
+                                });
+                                continue 'functions;
+                            }
+                        };
+                        let confidence = proposal.confidence();
+                        if confidence < services.confidence_threshold {
+                            report.functions[run_index].rungs[rung_index].escalation =
+                                Some(Reason::LowConfidence {
+                                    confidence,
+                                    threshold: services.confidence_threshold,
+                                });
+                            continue 'rungs;
+                        }
+                        let proposal = match conversation.convert(proposal) {
+                            Ok(proposal) => proposal,
+                            Err(why) => {
+                                report.functions[run_index].rungs[rung_index].failure =
+                                    Some(why.clone());
+                                report.refused.push(Refused {
+                                    id: id.clone(),
+                                    refusal: Failure::Answer(why),
+                                    usage,
+                                });
+                                continue 'functions;
+                            }
+                        };
+                        match session.app.submit_function(SubmitFunction {
+                            against: session.app.revision(),
+                            function: id.function.clone(),
+                            model: model.clone(),
+                            batch: proposal.batch,
+                        }) {
+                            Err(refusal) => {
+                                refusals += 1;
+                                report.refused.push(Refused {
+                                    id: id.clone(),
+                                    refusal: Failure::Submission(refusal.clone()),
+                                    usage,
+                                });
+                                if refusals >= max_refusals.get() {
+                                    report.functions[run_index].rungs[rung_index].escalation =
+                                        Some(Reason::Refusals {
+                                            count: refusals,
+                                            last_refusal: refusal.clone(),
+                                        });
+                                    report.escalated.push(Escalated {
+                                        id: id.clone(),
+                                        refusals,
+                                        last_refusal: refusal,
+                                        model: models
+                                            .get(rung_index + 1)
+                                            .map(|(model, _)| model.clone()),
+                                        outcome: None,
+                                    });
+                                    continue 'rungs;
+                                }
+                                conversation.refused(&refusal);
+                            }
+                            Ok(_) => break usage,
+                        }
+                    }
+                };
+                // Batch can retain a successful commit even when publication fails. Capture
+                // that outcome too, then stop; never submit the same answer a second time.
+                let library_end = limit.is_some_and(|n| count >= n)
+                    || source
+                        .next_function_after(
+                            source.revision(),
+                            std::slice::from_ref(library),
+                            &attempted,
+                        )
+                        .map_err(|e| e.to_string())?
+                        .functions
+                        .is_empty();
+                let before = session.batch.function_count();
+                let committed = session.batch.accepted(
+                    &mut session.app,
+                    &id.function,
+                    library_end,
+                    services.publisher,
+                    services.prs,
+                );
+                match committed {
+                    Ok(commit) => {
+                        report.functions[run_index].failed = false;
+                        accepted_this_run.insert((model.clone(), id.clone()));
                         report.accepted.push(Accepted {
                             id,
-                            commit: head,
-                            model,
-                            usage,
-                        });
-                    } else {
-                        report.refused.push(Refused {
-                            id,
-                            refusal: Failure::Persistence(why.clone()),
+                            commit: commit.commit,
+                            model: model.clone(),
                             usage,
                         });
                     }
-                    return Err(why);
+                    Err(why) => {
+                        if session.batch.function_count() > before {
+                            report.functions[run_index].failed = false;
+                            let head =
+                                atlas_app::commands::project::head(session.batch.worktree())?;
+                            report.accepted.push(Accepted {
+                                id,
+                                commit: head,
+                                model: model.clone(),
+                                usage,
+                            });
+                        } else {
+                            report.refused.push(Refused {
+                                id,
+                                refusal: Failure::Persistence(why.clone()),
+                                usage,
+                            });
+                        }
+                        return Err(why);
+                    }
                 }
-            }
-            if let Some(url) = session.batch.pull_request() {
-                report.pull_requests.push(url.into());
+                if let Some(url) = session.batch.pull_request() {
+                    report.pull_requests.push(url.into());
+                }
+                break 'rungs;
             }
         }
     }
@@ -440,6 +509,7 @@ fn project_with(
         ..Default::default()
     };
     let result = (|| {
+        let ladder = super::config::Ladder::read(p)?;
         let worktrees = Path::new(p.value("--worktree").expect("arguments validated"));
         // Enumerate the entire previous run before opening any new batch. An existing first
         // branch can refuse creation; it must not prevent recovery of a later batch's journal.
@@ -513,26 +583,12 @@ fn project_with(
             &scope,
             p.value("--limit")
                 .map(|n| n.parse().expect("arguments validated")),
-            p.value("--max-refusals")
-                .unwrap_or(DEFAULT_MAX_REFUSALS)
-                .parse()
-                .expect("arguments validated"),
+            ladder.max_refusals,
             &mut Services {
                 transport,
-                escalation: p.value("--escalate-with").map(|model| escalation::Config {
-                    model: model.into(),
-                    max_tool_calls: p
-                        .value("--max-tool-calls")
-                        .unwrap_or(escalation::DEFAULT_MAX_TOOL_CALLS)
-                        .parse()
-                        .expect("arguments validated"),
-                    max_refusals: p
-                        .value("--escalation-max-refusals")
-                        .unwrap_or(DEFAULT_MAX_REFUSALS)
-                        .parse()
-                        .expect("arguments validated"),
-                    writable: true,
-                }),
+                escalation_models: ladder.escalation_models,
+                confidence_threshold: ladder.confidence_threshold,
+                escalation: ladder.tool,
                 open: &mut open,
                 publisher: &mut publisher,
                 prs: &mut prs,

@@ -34,11 +34,11 @@ impl Transport for Tools {
     }
 }
 
-fn typed(answer: &Value) -> Value {
+pub(super) fn typed(answer: &Value) -> Value {
     json!({"choices":[{"message":{"content":answer.to_string()},"finish_reason":"stop"}]})
 }
 
-fn calls(calls: Vec<Value>) -> Value {
+pub(super) fn calls(calls: Vec<Value>) -> Value {
     json!({"choices":[{"message":{"role":"assistant","content":null,"tool_calls":calls},
         "finish_reason":"tool_calls"}],"usage":{"total_tokens":42}})
 }
@@ -47,7 +47,7 @@ fn call(id: &str, name: &str, args: Value) -> Value {
     json!({"id":id,"type":"function","function":{"name":name,"arguments":args.to_string()}})
 }
 
-fn steps(id: &ReviewFunctionId, call_id: &str) -> Value {
+pub(super) fn steps(id: &ReviewFunctionId, call_id: &str) -> Value {
     call(
         call_id,
         "function_steps",
@@ -55,7 +55,12 @@ fn steps(id: &ReviewFunctionId, call_id: &str) -> Value {
     )
 }
 
-fn submit(fixture: &Fixture, id: &ReviewFunctionId, good: &Value, call_id: &str) -> Value {
+pub(super) fn submit(
+    fixture: &Fixture,
+    id: &ReviewFunctionId,
+    good: &Value,
+    call_id: &str,
+) -> Value {
     let c = context(&fixture.source, &id.function).unwrap();
     let proposal = batch::convert(
         answer::parse(&good.to_string(), &instructions(&c.assembly)).unwrap(),
@@ -72,7 +77,7 @@ fn submit(fixture: &Fixture, id: &ReviewFunctionId, good: &Value, call_id: &str)
     )
 }
 
-fn config(writable: bool, max_calls: usize, max_refusals: usize) -> engine::Config {
+pub(super) fn config(writable: bool, max_calls: usize, max_refusals: usize) -> engine::Config {
     engine::Config {
         model: MODEL.into(),
         writable,
