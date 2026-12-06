@@ -1,0 +1,551 @@
+//! Bounded reusable library caches and non-evictable, same-run input handoffs.
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use serde::Deserialize;
+
+use super::tools;
+use atlas_testkit::pins::{self, Cache, Pins};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Budget {
+    budget_mb: u64,
+    entries: BTreeMap<String, Entry>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Entry {
+    ceiling_mb: u64,
+    generations: u64,
+}
+
+fn budget(text: &str) -> Result<Budget, String> {
+    let b: Budget = toml::from_str(text).map_err(|e| e.to_string())?;
+    if b.budget_mb == 0 || b.budget_mb > 8000 || b.entries.is_empty() {
+        return Err("cache budget must be nonempty and at most 8000 MB".into());
+    }
+    let mut total = 0u64;
+    for (name, entry) in &b.entries {
+        if entry.ceiling_mb == 0 || entry.generations == 0 {
+            return Err(format!("empty cache allowance: {name}"));
+        }
+        let overlap = if name.starts_with("build-") { 2 } else { 1 };
+        if entry.generations != overlap {
+            return Err(format!("{name} must account for {overlap} generations"));
+        }
+        total = entry
+            .ceiling_mb
+            .checked_mul(entry.generations)
+            .and_then(|n| total.checked_add(n))
+            .ok_or("cache budget overflow")?;
+    }
+    if total > b.budget_mb {
+        return Err(format!(
+            "cache ceilings total {total} MB, budget {} MB",
+            b.budget_mb
+        ));
+    }
+    println!(
+        "cache budget: {total}/{} MB (including overlapping builds)",
+        b.budget_mb
+    );
+    Ok(b)
+}
+
+pub fn check() -> Result<(), String> {
+    budget(include_str!("../../../.github/cache-budget.toml"))?;
+    wiring(
+        include_str!("../../../.github/workflows/test.yml"),
+        include_str!("../../../.github/actions/test-runtime/action.yml"),
+        include_str!("../../../.github/actions/test-setup/action.yml"),
+    )?;
+    // Every raw cache writer must go through the size guard. This also catches new actions.
+    let actions = tools::root().join(".github/actions");
+    for action in fs::read_dir(actions).map_err(|e| e.to_string())? {
+        let action = action.map_err(|e| e.to_string())?;
+        if action.file_name() == "save-cache" {
+            continue;
+        }
+        let source =
+            fs::read_to_string(action.path().join("action.yml")).map_err(|e| e.to_string())?;
+        if source.contains("uses: actions/cache/")
+            && !source.contains("uses: actions/cache/restore@")
+        {
+            return Err("cache writers must use the bounded save-cache action".into());
+        }
+        if source.contains("uses: actions/cache/save@") {
+            return Err("cache writers must use the bounded save-cache action".into());
+        }
+    }
+    Ok(())
+}
+
+fn job<'a>(workflow: &'a str, name: &str) -> Result<&'a str, String> {
+    let header = format!("\n  {name}:\n");
+    let tail = workflow
+        .split_once(&header)
+        .ok_or_else(|| format!("missing job {name}"))?
+        .1;
+    let end = tail
+        .lines()
+        .scan(0, |offset, line| {
+            let here = *offset;
+            *offset += line.len() + 1;
+            Some((here, line))
+        })
+        .find(|(_, line)| line.starts_with("  ") && !line.starts_with("   ") && line.ends_with(':'))
+        .map_or(tail.len(), |(offset, _)| offset);
+    Ok(&tail[..end])
+}
+
+fn wiring(workflow: &str, runtime: &str, setup: &str) -> Result<(), String> {
+    if workflow.contains("uses: actions/cache/")
+        || runtime.contains("cache/")
+        || runtime.contains("uses: ./.github/actions/test-inputs")
+        || workflow.contains("fail-on-cache-miss")
+        || setup.contains("fail-on-cache-miss")
+    {
+        return Err("runners must not depend on evictable caches; saves must be bounded".into());
+    }
+    let build = job(workflow, "linux-build")?;
+    for artifact in ["linux-test-inputs", "linux-test-runner", "linux-doc-build"] {
+        if !build.contains(&format!("name: {artifact}\n")) {
+            return Err(format!(
+                "builder must upload {artifact} before consumers start"
+            ));
+        }
+    }
+    for consumer in ["linux-test", "doc-tests"] {
+        let body = job(workflow, consumer)?;
+        if !body.contains("needs: linux-build")
+            || !body.contains("uses: ./.github/actions/test-runtime")
+            || body.contains("uses: ./.github/actions/test-setup")
+            || body.contains("uses: ./.github/actions/build-cache")
+        {
+            return Err(format!("{consumer} must use this run's builder handoff"));
+        }
+    }
+    for artifact in ["linux-test-inputs", "linux-test-runner"] {
+        if !runtime.contains(&format!("name: {artifact}\n")) {
+            return Err(format!("runtime must download {artifact}"));
+        }
+    }
+    let docs = job(workflow, "doc-tests")?;
+    if !docs.contains("name: linux-doc-build\n")
+        || !docs.contains("ci docs-linux target/ci-ran/docs.json --offline")
+    {
+        return Err("doctests must use the builder's offline library/registry handoff".into());
+    }
+    // Two literal library writers and two OS-expanded setup writers, all guarded on a miss.
+    if workflow
+        .matches("uses: ./.github/actions/save-cache")
+        .count()
+        != 2
+        || !build.contains("entry: build-Linux\n")
+        || !job(workflow, "macos-ghidra")?.contains("entry: build-macOS\n")
+        || job(workflow, "macos-ui")?.contains("save-cache")
+        || setup.matches("uses: ./.github/actions/save-cache").count() != 2
+        || !setup.contains("entry: inputs-${{ runner.os }}\n")
+        || !setup.contains("entry: tools-${{ runner.os }}\n")
+        || setup
+            .lines()
+            .filter(|line| {
+                line.contains("- if:") && line.contains("cache-hit")
+                    || line.contains("- if:") && line.contains("outputs.hit")
+            })
+            .filter(|line| line.contains("!= 'true'"))
+            .any(|line| !line.contains("inputs.role != 'ui'"))
+    {
+        return Err("cache entries must have one declared writer per OS".into());
+    }
+    Ok(())
+}
+
+/// The saved value is this packed file, so its on-disk length bounds the actual cache payload.
+/// Oversize entries simply aren't saved. They must never turn a cold run red.
+pub fn size(name: &str, path: &Path) -> Result<(), String> {
+    let (bytes, ceiling, save) = decision(name, path)?;
+    println!("cache {name}: {bytes} bytes, ceiling {ceiling} MB; save={save}");
+    if let Some(output) = std::env::var_os("GITHUB_OUTPUT") {
+        use std::io::Write;
+        writeln!(
+            fs::OpenOptions::new()
+                .append(true)
+                .open(output)
+                .map_err(|e| e.to_string())?,
+            "save={save}"
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn decision(name: &str, path: &Path) -> Result<(u64, u64, bool), String> {
+    let b = budget(include_str!("../../../.github/cache-budget.toml"))?;
+    let ceiling = b
+        .entries
+        .get(name)
+        .ok_or_else(|| format!("undeclared cache: {name}"))?
+        .ceiling_mb;
+    let bytes = fs::metadata(path).map_err(|e| e.to_string())?.len();
+    let save = fits(bytes, ceiling);
+    Ok((bytes, ceiling, save))
+}
+
+fn fits(bytes: u64, ceiling_mb: u64) -> bool {
+    bytes <= ceiling_mb * 1_000_000
+}
+
+fn pack(base: &Path, paths: &[PathBuf], destination: &Path) -> Result<(), String> {
+    if paths.is_empty() {
+        return Err("cannot pack an empty handoff".into());
+    }
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let mut tar = Command::new("tar")
+        .arg("-cf")
+        .arg("-")
+        .arg("-C")
+        .arg(base)
+        .args(paths)
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let compressed = Command::new("zstd")
+        .args(["-T2", "-3", "-q", "-c"])
+        .stdin(tar.stdout.take().ok_or("tar has no stdout")?)
+        .stdout(File::create(destination).map_err(|e| e.to_string())?)
+        .status()
+        .map_err(|e| e.to_string());
+    let archived = tar.wait().map_err(|e| e.to_string())?;
+    if !archived.success() || !compressed?.success() {
+        return Err("packing handoff failed".into());
+    }
+    println!(
+        "handoff {}: {} bytes",
+        destination.display(),
+        fs::metadata(destination).map_err(|e| e.to_string())?.len()
+    );
+    Ok(())
+}
+
+fn library_paths(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut paths = Vec::new();
+    for dir in ["target/debug", "target/debug/deps"] {
+        for entry in fs::read_dir(root.join(dir)).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            // No linked test/app executables, incremental objects or stale .rcgu.o files.
+            if matches!(
+                path.extension().and_then(|s| s.to_str()),
+                Some("rlib" | "rmeta" | "so" | "dylib" | "d")
+            ) {
+                paths.push(path.strip_prefix(root).unwrap().to_path_buf());
+            }
+        }
+    }
+    for dir in [
+        "target/debug/build",
+        "target/debug/.fingerprint",
+        "target/debug/ci-source-state",
+    ] {
+        if root.join(dir).exists() {
+            paths.push(dir.into());
+        }
+    }
+    paths.sort();
+    Ok(paths)
+}
+
+pub fn build(path: &Path) -> Result<(), String> {
+    let root = tools::root();
+    pack(&root, &library_paths(&root)?, path)
+}
+
+pub fn inputs(path: &Path) -> Result<(), String> {
+    let home = PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?);
+    let pins = Pins::workspace()?;
+    let cache = Cache::from_env()?;
+    let mut paths = vec![
+        cache.llvm(&pins.llvm, pins::host().ok_or("unknown LLVM host")?),
+        cache.mandoc(&pins.mandoc),
+        cache.ps4libdoc(),
+        cache.sce_symbols(&pins.sce_symbols),
+    ];
+    paths.extend(pins.freebsd.iter().map(|tree| cache.freebsd(tree)));
+    if cfg!(target_os = "macos") {
+        paths.push(cache.ghidra(&pins.ghidra));
+    }
+    let paths = paths
+        .iter()
+        .map(|p| {
+            p.strip_prefix(&home)
+                .map(Path::to_path_buf)
+                .map_err(|e| e.to_string())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    pack(&home, &paths, path)
+}
+
+pub fn registry(path: &Path) -> Result<(), String> {
+    let home = PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?);
+    let paths: Vec<_> = [".cargo/registry", ".cargo/git"]
+        .iter()
+        .map(PathBuf::from)
+        .filter(|p| home.join(p).exists())
+        .collect();
+    pack(&home, &paths, path)
+}
+
+pub fn tool_archive(path: &Path) -> Result<(), String> {
+    let dir = tools::tools_dir();
+    pack(
+        dir.parent().ok_or("tools has no parent")?,
+        &[".tools".into()],
+        path,
+    )
+}
+
+pub fn unpack(path: &Path, destination: &Path) -> Result<(), String> {
+    // Only workflow-produced archives are accepted here. zstd runs on both hosted OS images.
+    // Explicit decompression works with both BSD tar (macOS) and GNU tar (Linux).
+    let mut decompressor = Command::new("zstd")
+        .args(["-d", "-q", "-c"])
+        .arg(path)
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let extracted = Command::new("tar")
+        .args(["-xf", "-", "-C"])
+        .arg(destination)
+        .stdin(decompressor.stdout.take().ok_or("zstd has no stdout")?)
+        .status()
+        .map_err(|e| e.to_string());
+    let decompressed = decompressor.wait().map_err(|e| e.to_string())?;
+    if !decompressed.success() || !extracted?.success() {
+        return Err("unpacking handoff failed".into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ceilings_include_overlap_and_refuse_over_budget_or_undeclared_caches() {
+        let source = include_str!("../../../.github/cache-budget.toml");
+        budget(source).unwrap();
+        // Control: raising one generation's ceiling crosses the budget.
+        assert!(budget(&source.replacen("ceiling_mb = 550", "ceiling_mb = 1000", 1)).is_err());
+        assert!(budget(&source.replace("budget_mb = 8000", "budget_mb = 10000")).is_err());
+        assert!(budget(&source.replacen("generations = 2", "generations = 1", 1)).is_err());
+        assert!(size("undeclared", Path::new("unused")).is_err());
+        assert!(fits(550_000_000, 550));
+        // Control: an entry one byte over its declaration is not saved.
+        assert!(!fits(550_000_001, 550));
+        let path = std::env::temp_dir().join(format!("atlas-cache-ceiling-{}", std::process::id()));
+        let payload = File::create(&path).unwrap();
+        payload.set_len(550_000_000).unwrap();
+        assert!(decision("build-Linux", &path).unwrap().2);
+        // A real oversized packed payload is a successful decision to omit the save.
+        payload.set_len(550_000_001).unwrap();
+        assert!(!decision("build-Linux", &path).unwrap().2);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn workflow_requires_same_run_handoffs_and_single_bounded_writers() {
+        let workflow = include_str!("../../../.github/workflows/test.yml");
+        let runtime = include_str!("../../../.github/actions/test-runtime/action.yml");
+        let setup = include_str!("../../../.github/actions/test-setup/action.yml");
+        check().unwrap();
+        for artifact in ["linux-test-inputs", "linux-test-runner", "linux-doc-build"] {
+            // Controls: each missing producer is refused before a cache can hide it.
+            assert!(wiring(
+                &workflow.replacen(&format!("name: {artifact}\n"), "name: missing\n", 1),
+                runtime,
+                setup
+            )
+            .is_err());
+        }
+        assert!(wiring(
+            workflow,
+            &format!("{runtime}\n    - uses: actions/cache/restore@v4"),
+            setup
+        )
+        .is_err());
+        assert!(wiring(
+            &workflow.replace("needs: linux-build", "needs: macos-ghidra"),
+            runtime,
+            setup
+        )
+        .is_err());
+        assert!(wiring(
+            &format!("{workflow}\n      - uses: actions/cache/save@v4"),
+            runtime,
+            setup
+        )
+        .is_err());
+        // Control: allowing UI to write the common tools/inputs keys makes two writers.
+        assert!(wiring(
+            workflow,
+            runtime,
+            &setup.replace("inputs.role != 'ui' && ", "")
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn library_handoff_keeps_build_inputs_and_drops_linked_tests() {
+        let root =
+            std::env::temp_dir().join(format!("atlas-library-handoff-{}", std::process::id()));
+        fs::create_dir_all(root.join("target/debug/deps")).unwrap();
+        fs::create_dir_all(root.join("target/debug/.fingerprint")).unwrap();
+        for name in [
+            "libdomain.rlib",
+            "libderive.dylib",
+            "unit.rmeta",
+            "suite",
+            "old.rcgu.o",
+        ] {
+            fs::write(root.join("target/debug/deps").join(name), name).unwrap();
+        }
+        let paths = library_paths(&root).unwrap();
+        assert!(paths.iter().any(|p| p.ends_with("libdomain.rlib")));
+        assert!(paths.iter().any(|p| p.ends_with("libderive.dylib")));
+        assert!(paths.iter().any(|p| p.ends_with("unit.rmeta")));
+        assert!(paths.iter().any(|p| p.ends_with(".fingerprint")));
+        // Controls: a linked test and an incremental object must not enter the cache.
+        assert!(!paths
+            .iter()
+            .any(|p| p.ends_with("suite") || p.ends_with("old.rcgu.o")));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn offline_doctests_reuse_handed_off_libraries_even_without_any_cache() {
+        let root = std::env::temp_dir().join(format!("atlas-doc-handoff-{}", std::process::id()));
+        fs::create_dir_all(root.join("dep")).unwrap();
+        fs::write(root.join("Cargo.toml"), "[workspace]\n[package]\nname='handoff'\nversion='0.0.0'\nedition='2024'\n[lib]\npath='lib.rs'\n[dependencies]\ndep={path='dep'}\n").unwrap();
+        fs::write(root.join("lib.rs"), "/// ```\n/// assert_eq!(handoff::answer(), 42);\n/// ```\npub fn answer() -> u8 { dep::answer() }\n").unwrap();
+        fs::write(
+            root.join("dep/Cargo.toml"),
+            "[package]\nname='dep'\nversion='0.0.0'\nedition='2024'\n[lib]\npath='lib.rs'\n",
+        )
+        .unwrap();
+        fs::write(root.join("dep/lib.rs"), "pub fn answer() -> u8 { 42 }\n").unwrap();
+        fs::write(
+            root.join(".gitignore"),
+            "/target\nCargo.lock\n*.tar.zst\n/synthetic-inputs\n",
+        )
+        .unwrap();
+        let git = |args: &[&str]| {
+            let out = atlas_testkit::git::git()
+                .current_dir(&root)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8(out.stdout).unwrap().trim().to_owned()
+        };
+        git(&["init", "-q"]);
+        git(&["add", "."]);
+        let tree = git(&["write-tree"]);
+        // commit-tree exercises provenance without running the host's commit hooks.
+        let commit = git(&[
+            "-c",
+            "user.name=CI fixture",
+            "-c",
+            "user.email=ci@example.invalid",
+            "commit-tree",
+            &tree,
+            "-m",
+            "synthetic handoff",
+        ]);
+        git(&["update-ref", "HEAD", &commit]);
+        let docs = || {
+            let out = tools::command(tools::cargo())
+                .current_dir(&root)
+                .args(["test", "--doc", "--offline", "--message-format=json"])
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let artifacts: Vec<_> = String::from_utf8(out.stdout)
+                .unwrap()
+                .lines()
+                .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+                .filter(|v| v["reason"] == "compiler-artifact")
+                .collect();
+            assert!(!artifacts.is_empty());
+            artifacts
+        };
+        assert!(docs().iter().any(|v| v["fresh"] == false));
+        super::super::mtimes::record(&root, "synthetic-run").unwrap();
+        let archive = root.join("libraries.tar.zst");
+        pack(&root, &library_paths(&root).unwrap(), &archive).unwrap();
+        // Simulate a fresh consumer with no Actions cache at all. Artifacts alone suffice.
+        fs::remove_dir_all(root.join("target")).unwrap();
+        unpack(&archive, &root).unwrap();
+        // Just like doc-tests, normalize checkout times against the builder's provenance.
+        // Tar timestamps may have lower precision than the original checkout's mtimes.
+        super::super::mtimes::restore(&root, "synthetic-run").unwrap();
+        assert!(docs().iter().all(|v| v["fresh"] == true));
+        // Control: take a required library out of the handoff; Cargo must rebuild it.
+        let dep = fs::read_dir(root.join("target/debug/deps"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| {
+                p.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("libdep-")
+                    && p.extension().is_some_and(|s| s == "rlib")
+            })
+            .unwrap();
+        fs::remove_file(dep).unwrap();
+        assert!(docs().iter().any(|v| v["fresh"] == false));
+        // The input handoff is independent of reusable cache files too, and preserves modes.
+        let input = root.join("synthetic-inputs");
+        fs::create_dir(&input).unwrap();
+        fs::write(input.join("pin"), "invented pinned input").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(input.join("pin"), fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let inputs = root.join("inputs.tar.zst");
+        pack(&root, &["synthetic-inputs".into()], &inputs).unwrap();
+        fs::remove_dir_all(&input).unwrap();
+        assert!(fs::read(input.join("pin")).is_err());
+        unpack(&inputs, &root).unwrap();
+        assert_eq!(
+            fs::read_to_string(input.join("pin")).unwrap(),
+            "invented pinned input"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(input.join("pin"))
+                    .unwrap()
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                0o755
+            );
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+}

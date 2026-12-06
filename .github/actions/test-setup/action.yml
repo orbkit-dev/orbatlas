@@ -3,50 +3,59 @@ inputs:
   role:
     description: ui needs no backend inputs or reference; build and ghidra do
     default: build
-description: Pinned tools, OS-specific inputs and reference data for the split test workflow
+description: Pinned tools, OS-specific inputs and reference data for CI builders
 outputs:
   build-cache-key:
-    description: Build primary key, saved only by the successful Linux and Ghidra builder jobs
+    description: Build primary key, saved only by the Linux/Ghidra builder for its OS
     value: ${{ steps.build-cache.outputs.key }}
   build-cache-hit:
-    description: Whether this exact commit has a build cache already
+    description: Exact build cache hit
     value: ${{ steps.build-cache.outputs.hit }}
 runs:
   using: composite
   steps:
-    # Keep workspace products too: recompiling ours took 25.5 minutes on macos-15's 3 cores.
-    # Archive runners download the built launcher; they never restore target or invoke Cargo.
     - id: build-cache
       uses: ./.github/actions/build-cache
     - if: runner.os == 'Linux'
       shell: bash
       run: cargo xtask ci linux-deps
-    # The pinned tools, under .tools/ (Cargo.toml's [workspace.metadata.tools]).
     - id: tools
       uses: actions/cache/restore@v4
       with:
-        path: .tools
-        key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'rust-toolchain.toml') }}
+        path: target/ci-tools.tar.zst
+        key: tools-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'rust-toolchain.toml') }}
+    - if: steps.tools.outputs.cache-hit == 'true'
+      shell: bash
+      run: cargo xtask ci unpack target/ci-tools.tar.zst .
     - shell: bash
       run: cargo xtask setup
-    - if: steps.tools.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+    # UI can restore/install tools, but Ghidra alone saves macOS's key.
+    - if: inputs.role != 'ui' && steps.tools.outputs.cache-hit != 'true'
+      shell: bash
+      run: target/debug/xtask ci pack-tools target/ci-tools.tar.zst
+    - if: inputs.role != 'ui' && steps.tools.outputs.cache-hit != 'true'
+      uses: ./.github/actions/save-cache
       with:
-        path: .tools
+        entry: tools-${{ runner.os }}
+        path: target/ci-tools.tar.zst
         key: ${{ steps.tools.outputs.cache-primary-key }}
-    # UI only renders atlas-fake's committed recordings; it reads no pinned native inputs.
     - id: inputs
       if: inputs.role != 'ui'
       uses: ./.github/actions/test-inputs
     - if: inputs.role != 'ui'
       shell: bash
-      run: cargo xtask ci bootstrap
+      run: target/debug/xtask ci bootstrap
+    # The Linux artifact below always comes from this verified installation, hit or miss.
     - if: inputs.role != 'ui' && steps.inputs.outputs.hit != 'true'
-      uses: actions/cache/save@v4
+      shell: bash
+      run: target/debug/xtask ci pack-inputs target/ci-inputs.tar.zst
+    - if: inputs.role != 'ui' && steps.inputs.outputs.hit != 'true'
+      uses: ./.github/actions/save-cache
       with:
-        path: ${{ steps.inputs.outputs.paths }}
+        entry: inputs-${{ runner.os }}
+        path: target/ci-inputs.tar.zst
         key: ${{ steps.inputs.outputs.key }}
     - name: orbdata HEAD, with three fresh clone attempts
       if: inputs.role != 'ui'
       shell: bash
-      run: cargo xtask ci reference
+      run: target/debug/xtask ci reference

@@ -1,11 +1,11 @@
-name: Restore build cache
-description: One immutable build entry per OS and commit, with reuse from earlier commits
+name: Restore library build cache
+description: Bounded libraries per OS and commit; linked tests are built locally
 outputs:
   key:
-    description: Commit-specific primary key to save after a successful build job
+    description: Commit-specific primary key, saved by exactly one builder per OS
     value: ${{ steps.restore.outputs.cache-primary-key }}
   hit:
-    description: Whether this exact commit has already been saved
+    description: Exact cache hit
     value: ${{ steps.restore.outputs.cache-hit }}
 runs:
   using: composite
@@ -13,16 +13,15 @@ runs:
     - id: restore
       uses: actions/cache/restore@v4
       with:
-        path: |
-          ~/.cargo/registry/index
-          ~/.cargo/registry/cache
-          ~/.cargo/git/db
-          target/debug
-        key: build-v4-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-${{ github.sha }}
+        path: target/ci-build-cache.tar.zst
+        key: libs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-${{ github.sha }}
         restore-keys: |
-          build-v4-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-
-    # This runs before the first cargo invocation, including the xtask launcher build.
-    - name: Restore checkout mtimes before Cargo using the xtask Rust implementation
+          libs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-
+    - if: steps.restore.outputs.cache-matched-key != ''
+      shell: bash
+      run: zstd -dc target/ci-build-cache.tar.zst | tar -xf -
+    # std-only, before the first Cargo invocation, even on a miss.
+    - name: Restore checkout mtimes from the library cache's provenance
       shell: bash
       env:
         CACHE_KEY: ${{ steps.restore.outputs.cache-matched-key }}

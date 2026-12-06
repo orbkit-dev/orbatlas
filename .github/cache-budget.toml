@@ -1,0 +1,22 @@
+# Decimal MB of packed files, including two overlapping commit-specific library builds.
+# Inputs/tools have one active pin generation per OS; no legacy key fallback is restored.
+budget_mb = 8000
+
+[entries.build-Linux]
+ceiling_mb = 550
+generations = 2
+[entries.build-macOS]
+ceiling_mb = 550
+generations = 2
+[entries.inputs-Linux]
+ceiling_mb = 3100
+generations = 1
+[entries.inputs-macOS]
+ceiling_mb = 2450
+generations = 1
+[entries.tools-Linux]
+ceiling_mb = 40
+generations = 1
+[entries.tools-macOS]
+ceiling_mb = 40
+generations = 1
