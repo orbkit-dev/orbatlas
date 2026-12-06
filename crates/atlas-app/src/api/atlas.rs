@@ -1935,7 +1935,14 @@ impl App {
                         .collect();
                     let current = wb.session.library().to_string();
                     let mut preview = self.preview.borrow_mut();
-                    if let Some(note) = held.write_transposition(&mut preview.transpositions) {
+                    let transposed = match held.write_transposition(&mut preview.transpositions) {
+                        Ok(note) => note,
+                        Err(why) if crate::model_batch::transaction::is_active() => {
+                            return Err(refused(why))
+                        }
+                        Err(why) => Some(why),
+                    };
+                    if let Some(note) = transposed {
                         saved.message = format!("{} · {note}", saved.message);
                     }
                     (saved, files, current)

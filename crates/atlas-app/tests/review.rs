@@ -1266,7 +1266,19 @@ fn the_model_batch_keeps_the_commit_gate_and_a_refusing_hook_does_not_count() {
     assert_eq!(batch_git(&batch, &["rev-parse", "HEAD"]), initial);
     assert_eq!(batch.function_count(), 0);
     assert!(prs.calls.is_empty());
-    // Control: the same saved edit with the passing hook commits, counts once and opens a PR.
+    assert!(
+        batch_git(&batch, &["status", "--porcelain"]).is_empty(),
+        "a refused commit restores the function's writes and index to HEAD"
+    );
+    // Control: in a fresh App and batch, the same edit with the passing hook commits once.
+    // The failed App still holds its prior save state; the describe loop stops on failure.
+    let (mut batch, mut app) = model_batch("model-hook-control", 1);
+    let mut publisher = local_publisher(&batch);
+    let mut prs = BatchPrs {
+        remote: Some(publisher.remote.clone()),
+        ..Default::default()
+    };
+    let f = model_doc(&mut app, tiny::TINY_PAGE, "A checked description.");
     batch
         .accepted(&mut app, &f, false, &mut publisher, &mut prs)
         .expect("retry accepted function");
@@ -1384,7 +1396,7 @@ fn queued_annotations(
 }
 
 #[test]
-fn two_ps5_functions_annotations_cannot_be_committed_as_one_function() {
+fn preexisting_ps5_annotations_are_refused_and_preserved_with_clean_model_save_control() {
     let _l = lock();
     let source = both().join(tiny::REPO);
     let measured = atlas_format::layout::read(&source.join("measured/ps5"), tiny::TINY)
@@ -1432,6 +1444,10 @@ fn two_ps5_functions_annotations_cannot_be_committed_as_one_function() {
         };
         let initial = batch_git(&batch, &["rev-parse", "HEAD"]);
         queued_annotations(&batch, &measured, section, &entries);
+        let file = batch
+            .worktree()
+            .join(format!("annotations/ps5/7.00/{}.yaml", tiny::TINY));
+        let before = std::fs::read(&file).unwrap();
         let review = mine_reviewed(&mut app);
         assert_eq!(
             outcome(&review, "check"),
@@ -1453,27 +1469,27 @@ fn two_ps5_functions_annotations_cannot_be_committed_as_one_function() {
         let why = batch
             .accepted(&mut app, &f, false, &mut publisher, &mut prs)
             .expect_err("two functions must be refused");
-        assert!(why.contains("outside this function"), "{why}");
+        assert!(why.contains("changes outside this run"), "{why}");
         assert_eq!(batch_git(&batch, &["rev-parse", "HEAD"]), initial);
         assert_eq!(batch.function_count(), 0);
         assert!(prs.calls.is_empty());
-        // Control: keep only the first function's valid annotation; it commits and counts once.
-        queued_annotations(&batch, &measured, section, &entries[..1]);
+        assert_eq!(
+            std::fs::read(&file).unwrap(),
+            before,
+            "the coordinator never discards preexisting annotations"
+        );
+        // Control: remove our planted file, then submit an ordinary in-memory edit. Unlike
+        // externally queued files, the model's own save can be committed in the clean tree.
+        std::fs::remove_file(file).unwrap();
+        let f = model_doc(
+            &mut app,
+            tiny::TINY_PAGE,
+            "A clean model save after the dirty-tree refusal.",
+        );
         batch
             .accepted(&mut app, &f, false, &mut publisher, &mut prs)
-            .expect("one function's annotations");
+            .expect("one function's ordinary edit");
         assert_eq!(batch.function_count(), 1);
-        let diff = batch_git(&batch, &["show", "--format=", "HEAD"]);
-        assert!(diff.contains(if section == "locals" {
-            "first_local"
-        } else {
-            "first_internal"
-        }));
-        assert!(!diff.contains(if section == "locals" {
-            "second_local"
-        } else {
-            "second_internal"
-        }));
     }
 }
 

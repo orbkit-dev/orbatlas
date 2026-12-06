@@ -126,7 +126,7 @@ pub fn write(out: &Path, files: &BTreeMap<String, String>, prune: bool) -> Resul
         }
         path.parent()
             .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&path, text))
+            .and_then(|()| crate::write_atomically(&path, text))
             .map_err(|e| format!("{}: {e}", path.display()))?;
         changed += 1;
     }
@@ -139,7 +139,9 @@ pub fn write(out: &Path, files: &BTreeMap<String, String>, prune: bool) -> Resul
             .iter()
             .any(|d| extra.starts_with(out.join(d)))
         }) {
-            std::fs::remove_file(&extra).map_err(|e| format!("{}: {e}", extra.display()))?;
+            crate::model_batch::transaction::writing(&extra, None, false)
+                .and_then(|()| std::fs::remove_file(&extra))
+                .map_err(|e| format!("{}: {e}", extra.display()))?;
             changed += 1;
         }
     }

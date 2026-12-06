@@ -793,6 +793,11 @@ fn on_disk_at(path: &Path) -> Result<Option<String>, String> {
 /// a kill or a full disk mid-save leaves the old file whole, never a truncated one (ps4-abi ABI-98). The
 /// temporary file is removed when anything fails.
 fn write_atomically(path: &Path, text: &str) -> std::io::Result<()> {
+    model_batch::transaction::writing(path, Some(text.as_bytes()), true)?;
+    write_atomically_unjournaled(path, text)
+}
+
+fn write_atomically_unjournaled(path: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
     let dir = path.parent().unwrap_or(Path::new("."));
     let file = path

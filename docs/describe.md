@@ -17,9 +17,11 @@ The loop asks the application's `next_function` queue, reads returned work from
 the source project's review session, and sends one fresh conversation per
 function. A run-local attempted-identity cursor advances past refused or still
 open functions without changing their reading or review decisions. The same
-byte-identical system prefix starts every request; no conversation messages or
-answers cross function boundaries. Saved accepted callee choices can appear as
-evidence in another function's independently built context.
+byte-identical system prefix starts every request; earlier conversation messages,
+raw answers, confidence and answer evidence are never replayed. A caller's independently
+built context includes its callees' accepted choices, including descriptions committed
+earlier in this run. Those entries are marked as model work from this run, not yet
+reviewed; acceptance by the submission gate does not mean owner review or readiness.
 
 Every typed answer is converted by the same batch converter as `--dry-run`, then
 submitted with the chosen model id through `Atlas::submit_function`, the request
@@ -33,13 +35,25 @@ review/commit gate and hooks. Models never set ready. `--functions-per-batch N`
 defaults to 50. A full batch or the end of the run publishes its branch to the
 explicit remote and opens a PR through the existing batch coordinator. A limit
 counts attempted functions, including refusals, and finishes any partial batch.
-No PR is opened for an empty batch. Startup, commit and publication failures stop
-the run; the report retains earlier results and any commit already made before
-a publication failure. Resuming a run is outside this slice.
+No PR is opened for an empty batch. A failed save, review or commit restores exactly the
+function's written files and index entries to HEAD, including generated FreeBSD pages;
+new files are removed. The function is reported as a persistence failure and the run
+stops because its App may still hold the failed edits. Publication failures also stop,
+retaining any completed commit and earlier results.
+
+Before any model request, startup refuses staged, unstaged or untracked changes in the
+model worktree, naming the files in `worktree_refusal` and leaving them intact. It never
+checks out or cleans the owner's source checkout. A write-ahead journal in the model
+worktree's Git metadata identifies each data write and temporary file. After a kill,
+startup restores an interrupted function to HEAD, or keeps its complete commit if Git
+already made it. Recovery first verifies every dirty file and index entry against the
+journal or HEAD; later owner changes refuse recovery without altering any files. An
+existing destination still needs an unused branch/worktree destination after recovery;
+resuming batch handles remains outside this slice.
 
 Stdout is the final JSON run report: `model`, `accepted` (identity, commit and
 usage), `refused` (identity, answer error or structured submission refusal and
-usage), `skipped`, `pull_requests`, and `error`. Usage is the provider's JSON
+usage), `skipped`, `pull_requests`, `error`, and `worktree_refusal`. Usage is the provider's JSON
 usage object; `null` means unavailable. Stderr also prints the token/cache report
 per response. Refused answers do not change the process's success status when
 the loop completes normally. Startup/run failures exit one; invalid arguments

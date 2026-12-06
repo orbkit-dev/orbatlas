@@ -415,11 +415,11 @@ impl Held {
     fn write_transposition(
         &self,
         transpositions: &mut crate::transposition::Transpositions,
-    ) -> Option<String> {
+    ) -> Result<Option<String>, String> {
         // external/freebsd-man is carried from PS4's names alone: the generator makes a tree per
         // platform (ATL-66.6), and the transposition stays one, PS4's.
         if self.inputs.platform() != atlas_format::conventions::DEFAULT_PLATFORM {
-            return None;
+            return Ok(None);
         }
         // PS4's trees: its root of measured/ (decision-26), the names/ PS4's sit at.
         let paths = atlas_generate::reader::Paths {
@@ -429,15 +429,20 @@ impl Held {
             freebsd_man: self.path(atlas_external::freebsd_doc::DIR),
             include: self.path("include"),
         };
-        let tools = self.workbench.as_ref()?.session.tools();
+        let Some(workbench) = self.workbench.as_ref() else {
+            return Ok(None);
+        };
+        let tools = workbench.session.tools();
         let written = tools
             .pinned()
             .and_then(|pinned| transpositions.write(&paths, pinned));
         let dir = atlas_external::freebsd_doc::DIR;
         match written {
-            Ok(0) => None,
-            Ok(n) => Some(format!("transposed {dir}: {n} file(s) written or removed")),
-            Err(why) => Some(format!("{dir} not transposed: {why}")),
+            Ok(0) => Ok(None),
+            Ok(n) => Ok(Some(format!(
+                "transposed {dir}: {n} file(s) written or removed"
+            ))),
+            Err(why) => Err(format!("{dir} not transposed: {why}")),
         }
     }
 

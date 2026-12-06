@@ -487,6 +487,15 @@ annotation entries on both sides of the diff, using the file's platform and firm
 function address. It refuses another function's edits and unresolved ownership, even where the
 review has no reference-image jump-to-C identity.
 
+Each model save and commit has a write-ahead journal in its worktree's Git metadata.
+Names, annotations, generated FreeBSD pages and pruned files are recorded before writing.
+Failure restores only those files and their index entries to HEAD; an interrupted save
+can be recovered by `model_batch::prepare_worktree` before opening an App. Recovery keeps
+a completed commit and refuses unknown working-tree or index changes without discarding
+them. A failed App must be reopened before further edits: the describe loop reports the
+function's persistence failure and stops. Publication happens after the transaction and
+retains its complete commit on failure.
+
 After a batch ends, new functions require a new batch. Handles live for the describe-loop process; restarting/resuming a run is outside this API.
 
 ## Reading completeness (ATL-107.2)

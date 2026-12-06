@@ -18,6 +18,9 @@ use serde::{Deserialize, Serialize};
 use crate::api::App;
 
 mod annotations;
+pub(crate) mod transaction;
+
+pub use transaction::{prepare as prepare_worktree, WorktreeRefusal};
 
 /// The describe loop's configuration. A missing limit is 50; zero is refused on deserialisation.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -294,6 +297,8 @@ impl Batch {
     /// Called once after accepted edits for one function, before the next function is edited.
     /// `library_end` comes from the describe loop's queue (not the model's response). Corrections
     /// use this same method and branch, add a commit, and do not count as another function.
+    /// A failed save or commit restores this function's disk writes to HEAD. Reopen the App
+    /// before retrying: its in-memory save state may still contain the failed function.
     pub fn accepted(
         &mut self,
         app: &mut App,
@@ -313,17 +318,34 @@ impl Batch {
         if self.ended && (!correction || self.pull_request.is_none()) {
             return Err("the batch ended: open its PR before correcting returned functions".into());
         }
+        let root = self.worktree.clone();
+        let commit = transaction::run(&root, || self.save_commit(app, function))?;
+        self.head.clone_from(&commit.commit);
+        if !correction {
+            self.functions.push(function.clone());
+        }
+        self.ended |= library_end || self.functions.len() >= self.config.functions_per_batch.get();
+        if self.ended {
+            // Commit/count are kept on publication or PR failure. This also publishes a
+            // correction to an existing PR; retry with open_pull_request, not accepted.
+            self.open_pull_request(publisher, prs)?;
+        }
+        Ok(commit)
+    }
+
+    fn save_commit(&self, app: &mut App, function: &FunctionId) -> Result<Committed, String> {
         let saved = app
             .command(EditCommand {
                 against: app.revision(),
                 edit: Edit::Save { confirmed: vec![] },
             })
             .map_err(|e| e.to_string())?;
-        if !app
-            .history(app.revision())
-            .map_err(|e| e.to_string())?
-            .undo
-            .is_empty()
+        let history = app.history(app.revision()).map_err(|e| e.to_string())?;
+        if !history.undo.is_empty()
+            || history
+                .last_save
+                .as_ref()
+                .is_some_and(|s| !s.refused.is_empty())
         {
             return Err(format!(
                 "the save left unsaved edits; no function is committed: {}",
@@ -380,16 +402,6 @@ impl Batch {
         let [commit] = made.as_slice() else {
             return Err("expected one commit per function".into());
         };
-        self.head.clone_from(&commit.commit);
-        if !correction {
-            self.functions.push(function.clone());
-        }
-        self.ended |= library_end || self.functions.len() >= self.config.functions_per_batch.get();
-        if self.ended {
-            // Commit/count are kept on publication or PR failure. This also publishes a
-            // correction to an existing PR; retry with open_pull_request, not accepted.
-            self.open_pull_request(publisher, prs)?;
-        }
         Ok(commit.clone())
     }
 

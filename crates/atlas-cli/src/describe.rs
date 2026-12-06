@@ -121,7 +121,9 @@ fn context(atlas: &dyn Atlas, function: &FunctionId) -> Result<Context, String> 
                         || internal.prototype.is_some()
                         || internal.description.is_some() =>
                 {
-                    accepted_callees.push(json!({"function":target,"name":internal.name,"prototype":internal.prototype,"description":internal.description}));
+                    // Forward accepted prose, not the previous conversation's evidence.
+                    let description = internal.description.map(|d| json!({"text":d.text}));
+                    accepted_callees.push(json!({"function":target,"name":internal.name,"prototype":internal.prototype,"description":description}));
                 }
                 Ok(_) => {}
                 Err(e) => unavailable_callees.push(json!({"function":target,"why":e.to_string()})),
@@ -262,6 +264,17 @@ fn proposal(
     usage: &mut Value,
 ) -> Result<batch::Proposal, String> {
     let context = context(atlas, function)?;
+    proposal_with_context(context, function, model, transport, io, usage)
+}
+
+fn proposal_with_context(
+    context: Context,
+    function: &FunctionId,
+    model: &str,
+    transport: &dyn Transport,
+    io: &mut Io<'_>,
+    usage: &mut Value,
+) -> Result<batch::Proposal, String> {
     let request = Prompt::new(&context).request(model);
     let response = match transport.complete(&request) {
         Ok(response) => response,

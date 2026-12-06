@@ -83,6 +83,7 @@ struct Report {
     skipped: Vec<NextFunctionUnavailable>,
     pull_requests: Vec<String>,
     error: Option<String>,
+    worktree_refusal: Option<atlas_app::model_batch::WorktreeRefusal>,
 }
 
 #[derive(Debug, Serialize)]
@@ -104,6 +105,7 @@ struct Refused {
 enum Failure {
     Answer(String),
     Submission(atlas_api::SubmitRefusal),
+    Persistence(String),
 }
 
 struct Session {
@@ -111,9 +113,20 @@ struct Session {
     batch: Batch,
 }
 
+enum OpenFailure {
+    Other(String),
+    Worktree(atlas_app::model_batch::WorktreeRefusal),
+}
+
+impl From<String> for OpenFailure {
+    fn from(why: String) -> Self {
+        Self::Other(why)
+    }
+}
+
 struct Services<'a> {
     transport: &'a dyn Transport,
-    open: &'a mut dyn FnMut(&ReviewFunctionId, usize) -> Result<Session, String>,
+    open: &'a mut dyn FnMut(&ReviewFunctionId, usize) -> Result<Session, OpenFailure>,
     publisher: &'a mut dyn Publisher,
     prs: &'a mut dyn PullRequests,
 }
@@ -130,6 +143,7 @@ fn drive(
     let mut sessions = BTreeMap::<(String, String, String), Session>::new();
     let mut serial = 0;
     let mut count = 0;
+    let mut accepted_this_run = BTreeSet::new();
     loop {
         if scope.libraries.is_empty() {
             break;
@@ -171,10 +185,23 @@ fn drive(
             let session_key = (library.clone(), id.platform.clone(), id.firmware.clone());
             if sessions.get(&session_key).is_none_or(|s| s.batch.ended()) {
                 serial += 1;
-                let session = (services.open)(&id, serial)?;
+                let session = (services.open)(&id, serial).map_err(|error| match error {
+                    OpenFailure::Other(why) => why,
+                    OpenFailure::Worktree(refusal) => {
+                        let why = refusal.to_string();
+                        report.worktree_refusal = Some(refusal);
+                        why
+                    }
+                })?;
                 sessions.insert(session_key.clone(), session);
             }
             let session = sessions.get_mut(&session_key).expect("session opened");
+            if let Err(refusal) = atlas_app::model_batch::prepare_worktree(session.batch.worktree())
+            {
+                let why = refusal.to_string();
+                report.worktree_refusal = Some(refusal);
+                return Err(why);
+            }
             // Never silently read a returned function in the viewer's different image.
             if session
                 .app
@@ -191,14 +218,32 @@ fn drive(
                 continue;
             }
             let mut usage = Value::Null;
-            let proposal = match super::proposal(
-                &session.app,
-                &id.function,
-                &report.model,
-                services.transport,
-                io,
-                &mut usage,
-            ) {
+            let proposed = (|| {
+                let mut context = super::context(&session.app, &id.function)?;
+                for callee in &mut context.accepted_callees {
+                    let function: FunctionId = serde_json::from_value(callee["function"].clone())
+                        .expect("context callee has a function identity");
+                    if accepted_this_run.contains(&ReviewFunctionId {
+                        platform: id.platform.clone(),
+                        firmware: id.firmware.clone(),
+                        function,
+                    }) {
+                        callee["review"] = serde_json::json!({
+                            "origin":"model", "model":report.model,
+                            "from_this_run":true, "reviewed":false
+                        });
+                    }
+                }
+                super::proposal_with_context(
+                    context,
+                    &id.function,
+                    &report.model,
+                    services.transport,
+                    io,
+                    &mut usage,
+                )
+            })();
+            let proposal = match proposed {
                 Ok(proposal) => proposal,
                 Err(why) => {
                     report.refused.push(Refused {
@@ -242,11 +287,14 @@ fn drive(
                         services.prs,
                     );
                     match committed {
-                        Ok(commit) => report.accepted.push(Accepted {
-                            id,
-                            commit: commit.commit,
-                            usage,
-                        }),
+                        Ok(commit) => {
+                            accepted_this_run.insert(id.clone());
+                            report.accepted.push(Accepted {
+                                id,
+                                commit: commit.commit,
+                                usage,
+                            });
+                        }
                         Err(why) => {
                             if session.batch.function_count() > before {
                                 let head =
@@ -254,6 +302,12 @@ fn drive(
                                 report.accepted.push(Accepted {
                                     id,
                                     commit: head,
+                                    usage,
+                                });
+                            } else {
+                                report.refused.push(Refused {
+                                    id,
+                                    refusal: Failure::Persistence(why.clone()),
                                     usage,
                                 });
                             }
@@ -303,9 +357,14 @@ pub(super) fn project(
         .expect("arguments validated");
     let mut open = |id: &ReviewFunctionId, serial: usize| {
         let library = &id.function.library;
+        let destination = worktrees.join(serial.to_string());
+        if destination.join(".git").exists() {
+            atlas_app::model_batch::prepare_worktree(&destination)
+                .map_err(OpenFailure::Worktree)?;
+        }
         let batch = Batch::create(
             root,
-            &worktrees.join(serial.to_string()),
+            &destination,
             Config {
                 model: model.into(),
                 author_email: email.into(),

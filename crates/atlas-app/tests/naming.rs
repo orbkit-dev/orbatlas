@@ -522,8 +522,10 @@ fn the_crate_writes_one_file_and_it_is_the_names_file() {
         .expect("the write");
     assert!(path.ends_with("atlas-app/src/lib.rs"), "{}", path.display());
     assert!(text.contains("write_atomically(self.path.as_path(), &text)"));
+    assert!(text.contains("model_batch::transaction::writing(path, Some(text.as_bytes()), true)?;"));
+    assert!(text.contains("write_atomically_unjournaled(path, text)"));
     let body = text
-        .split("fn write_atomically(")
+        .split("fn write_atomically_unjournaled(")
         .nth(1)
         .and_then(|b| b.split("\n}\n").next())
         .expect("its body");

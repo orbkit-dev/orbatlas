@@ -76,8 +76,13 @@ impl Fixture {
                 functions_per_batch: 50.try_into().unwrap(),
             },
         )?;
+        let app = self.app_at(batch.worktree(), id, serial)?;
+        Ok(Session { app, batch })
+    }
+
+    fn app_at(&self, root: &Path, id: &ReviewFunctionId, serial: usize) -> Result<App, String> {
         let mut inputs = tiny::inputs(&self.settings);
-        inputs.root = batch.worktree().into();
+        inputs.root = root.into();
         inputs.platform = Some(id.platform.clone());
         inputs.firmware = Some(id.firmware.clone());
         inputs.modules = self.dir.path().join("store");
@@ -104,7 +109,7 @@ impl Fixture {
             &id.function.library,
             "scripted",
         )?;
-        Ok(Session { app, batch })
+        Ok(app)
     }
 
     fn script(&self, scope: &Scope) -> Vec<(ReviewFunctionId, Value)> {
@@ -672,4 +677,367 @@ fn a_set_submits_only_its_members_with_unknown_target_control() {
     let function: FunctionId = serde_json::from_value(context["function"].clone()).unwrap();
     assert!(members.contains(&function));
     assert!(Scope::read(&fixture.source, "synthetic-absent-set").is_err());
+}
+
+#[test]
+fn a_helper_from_this_run_reaches_its_caller_as_accepted_choices_with_history_control() {
+    let fixture = Fixture::new();
+    let scope = Scope::read(&fixture.source, tiny::TINY).unwrap();
+    let script = fixture.script(&scope);
+    let helper = script
+        .iter()
+        .find(|(id, _)| id.function.function == "fn_600")
+        .unwrap()
+        .0
+        .clone();
+    let caller = script
+        .iter()
+        .find(|(id, _)| {
+            fixture
+                .source
+                .function_c(fixture.source.revision(), &id.function)
+                .unwrap()
+                .lines
+                .iter()
+                .flat_map(|l| &l.calls)
+                .any(|c| c.target.as_ref() == Some(&helper.function))
+        })
+        .unwrap()
+        .0
+        .clone();
+    let scope = Scope {
+        libraries: scope.libraries,
+        members: Some(BTreeSet::from([
+            helper.function.clone(),
+            caller.function.clone(),
+        ])),
+    };
+    let mut script: Vec<_> = script
+        .into_iter()
+        .filter(|(id, _)| scope.members.as_ref().unwrap().contains(&id.function))
+        .collect();
+    let helper_answer = &mut script.iter_mut().find(|(id, _)| id == &helper).unwrap().1;
+    helper_answer["description"]["value"] = json!("UNIQUE_ACCEPTED_HELPER_PROSE");
+    helper_answer["description"]["confidence"] = json!(0.314159);
+    helper_answer["signature"]["value"]["parameter_types"] = json!(["int"]);
+    let mut name = helper_answer["name"].clone();
+    name["value"] = json!("input_value");
+    let mut ty = name.clone();
+    ty["value"] = json!("int");
+    helper_answer["parameters"] =
+        json!([{ "position":0, "name":name, "ty":ty, "description":helper_answer["description"] }]);
+    helper_answer["open_items"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|i| i["item"].as_str().unwrap().starts_with("local:"));
+    let (report, requests, paths) = execute(&fixture, &scope, &script, None, false);
+    assert!(
+        report.accepted.iter().any(|a| a.id == helper),
+        "{report:#?}"
+    );
+    assert!(isolated_requests(&requests));
+    let parse = |r: &Value| -> Value {
+        serde_json::from_str(
+            r["messages"][1]["content"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("FUNCTION_CONTEXT\n")
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    assert_eq!(parse(&requests[0])["function"], json!(helper.function));
+    let mut caller_context = parse(&requests[1]);
+    assert_eq!(caller_context["function"], json!(caller.function));
+    let callee = caller_context["accepted_callees"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["function"] == json!(helper.function))
+        .unwrap();
+    let answer = &script.iter().find(|(id, _)| id == &helper).unwrap().1;
+    assert_eq!(callee["name"], answer["name"]["value"]);
+    assert_eq!(
+        callee["prototype"]["returns"],
+        answer["signature"]["value"]["return_type"]
+    );
+    assert!(callee["description"]["text"]
+        .as_str()
+        .unwrap()
+        .contains("UNIQUE_ACCEPTED_HELPER_PROSE"));
+    assert_eq!(
+        callee["review"],
+        json!({"origin":"model","model":"synthetic/model","from_this_run":true,"reviewed":false})
+    );
+    let saved = fixture.app_at(&paths[0], &caller, 100).unwrap();
+    let independent = super::super::context(&saved, &caller.function).unwrap();
+    let mut accepted_entry = independent
+        .accepted_callees
+        .into_iter()
+        .find(|c| c["function"] == json!(helper.function))
+        .unwrap();
+    accepted_entry["review"] = callee["review"].clone();
+    assert_eq!(
+        *callee, accepted_entry,
+        "only the ordinary accepted entry and run review marker cross functions"
+    );
+    assert!(callee["description"].get("sources").is_none());
+    assert!(callee.get("evidence").is_none());
+    assert!(callee.get("confidence").is_none());
+    let isolated = |r: &Value| {
+        let bytes = r["messages"][1]["content"].as_str().unwrap();
+        r["messages"].as_array().unwrap().len() == 2
+            && !bytes.contains("0.314159")
+            && !bytes.contains("\\\"evidence\\\"")
+            && !bytes.contains("first answer sentinel")
+    };
+    assert!(isolated(&requests[1]));
+    // The prose exists only in this accepted callee entry, not another context field.
+    caller_context["accepted_callees"] = json!([]);
+    assert!(!caller_context
+        .to_string()
+        .contains("UNIQUE_ACCEPTED_HELPER_PROSE"));
+    // Control: replaying the helper's prior messages and raw answer fails the same check.
+    let mut leaking = requests[1].clone();
+    leaking["messages"]
+        .as_array_mut()
+        .unwrap()
+        .extend(requests[0]["messages"].as_array().unwrap().clone());
+    leaking["messages"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"role":"assistant","content":answer.to_string()}));
+    assert!(!isolated(&leaking));
+}
+
+#[test]
+fn dirty_model_worktree_is_refused_before_sending_and_preserved_with_clean_control() {
+    let fixture = Fixture::new();
+    let scope = Scope::read(&fixture.source, tiny::TINY).unwrap();
+    let script = fixture.script(&scope);
+    let transport = Scripted {
+        answers: script
+            .iter()
+            .map(|(id, a)| (id.function.clone(), a.clone()))
+            .collect(),
+        requests: RefCell::new(vec![]),
+        reuse: false,
+    };
+    let mut path = None;
+    let mut open = |id: &ReviewFunctionId, serial| {
+        let session = fixture.open(id, serial)?;
+        let root = session.batch.worktree();
+        // Include staged, unstaged and untracked owner work (and a path with spaces).
+        std::fs::write(root.join("owner note.txt"), "owner's untracked text").unwrap();
+        std::fs::write(root.join("names/owner-staged.yaml"), "owner's staged text").unwrap();
+        git_at(root, &["add", "names/owner-staged.yaml"]);
+        std::fs::write(root.join("names/owner-staged.yaml"), "owner's later text").unwrap();
+        path = Some(root.to_path_buf());
+        Ok(session)
+    };
+    let publication = RefCell::new(Publication::default());
+    let mut report = Report {
+        model: "synthetic/model".into(),
+        ..Default::default()
+    };
+    let error = drive(
+        &fixture.source,
+        &scope,
+        Some(1),
+        &mut Services {
+            transport: &transport,
+            open: &mut open,
+            publisher: &mut Publishing(&publication),
+            prs: &mut Prs(&publication),
+        },
+        &mut report,
+        &mut Io {
+            out: &mut Vec::new(),
+            err: &mut Vec::new(),
+        },
+    )
+    .unwrap_err();
+    assert!(error.contains("changes outside this run"));
+    let refusal = report.worktree_refusal.unwrap();
+    assert_eq!(
+        refusal.files,
+        [
+            PathBuf::from("names/owner-staged.yaml"),
+            PathBuf::from("owner note.txt")
+        ]
+    );
+    assert!(transport.requests.borrow().is_empty());
+    let path = path.unwrap();
+    assert_eq!(
+        std::fs::read_to_string(path.join("owner note.txt")).unwrap(),
+        "owner's untracked text"
+    );
+    assert_eq!(
+        std::fs::read_to_string(path.join("names/owner-staged.yaml")).unwrap(),
+        "owner's later text"
+    );
+    assert_eq!(
+        git_at(&path, &["show", ":names/owner-staged.yaml"]),
+        "owner's staged text"
+    );
+    // Control: a clean, separate model worktree starts and sends normally.
+    let clean = Fixture::new();
+    let (report, requests, _) = execute(
+        &clean,
+        &Scope::read(&clean.source, tiny::TINY).unwrap(),
+        &script,
+        Some(1),
+        false,
+    );
+    assert_eq!(requests.len(), 1);
+    assert_eq!(report.accepted.len() + report.refused.len(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_save_failure_between_names_and_annotations_restores_head_with_partial_save_control() {
+    use std::os::unix::fs::PermissionsExt;
+    struct Permissions(PathBuf, std::fs::Permissions);
+    impl Drop for Permissions {
+        fn drop(&mut self) {
+            std::fs::set_permissions(&self.0, self.1.clone()).unwrap();
+        }
+    }
+    let fixture = Fixture::new();
+    let scope = Scope::read(&fixture.source, tiny::TINY).unwrap();
+    let script = fixture.script(&scope);
+    let transport = Scripted {
+        answers: script
+            .iter()
+            .map(|(id, a)| (id.function.clone(), a.clone()))
+            .collect(),
+        requests: RefCell::new(vec![]),
+        reuse: false,
+    };
+    let mut serial = 0;
+    let mut candidate = || {
+        for (id, _) in &script {
+            if id.function.function.starts_with("fn_") {
+                continue;
+            }
+            serial += 1;
+            let mut session = fixture.open(id, serial).unwrap();
+            let proposal = super::super::proposal(
+                &session.app,
+                &id.function,
+                "synthetic/model",
+                &transport,
+                &mut Io {
+                    out: &mut Vec::new(),
+                    err: &mut Vec::new(),
+                },
+                &mut Value::Null,
+            )
+            .unwrap();
+            if session
+                .app
+                .submit_function(SubmitFunction {
+                    against: session.app.revision(),
+                    function: id.function.clone(),
+                    model: "synthetic/model".into(),
+                    batch: proposal.batch,
+                })
+                .is_ok()
+            {
+                let unsaved = session.app.unsaved(session.app.revision()).unwrap();
+                if unsaved.files.iter().any(|f| f.file == "names")
+                    && unsaved.files.iter().any(|f| f.file == "annotations")
+                {
+                    return (id.clone(), session);
+                }
+            }
+        }
+        panic!("a canned public answer must change names and annotations");
+    };
+    let (id, mut session) = candidate();
+    let root = session.batch.worktree().to_path_buf();
+    let directory = root.join(format!("annotations/{}/{}", id.platform, id.firmware));
+    let permissions = Permissions(
+        directory.clone(),
+        std::fs::metadata(&directory).unwrap().permissions(),
+    );
+    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let initial = git_at(&root, &["rev-parse", "HEAD"]);
+    let publication = RefCell::new(Publication::default());
+    session
+        .app
+        .command(atlas_api::Command {
+            against: session.app.revision(),
+            edit: atlas_api::Edit::Undo,
+        })
+        .unwrap();
+    let mut opened = Some(session);
+    let only = Scope {
+        libraries: scope.libraries,
+        members: Some(BTreeSet::from([id.function.clone()])),
+    };
+    let mut report = Report {
+        model: "synthetic/model".into(),
+        ..Default::default()
+    };
+    let sent_before = transport.requests.borrow().len();
+    let why = drive(
+        &fixture.source,
+        &only,
+        None,
+        &mut Services {
+            transport: &transport,
+            open: &mut |_, _| Ok(opened.take().unwrap()),
+            publisher: &mut Publishing(&publication),
+            prs: &mut Prs(&publication),
+        },
+        &mut report,
+        &mut Io {
+            out: &mut Vec::new(),
+            err: &mut Vec::new(),
+        },
+    )
+    .unwrap_err();
+    assert_eq!(transport.requests.borrow().len(), sent_before + 1);
+    assert!(report.accepted.is_empty());
+    assert_eq!(report.refused.len(), 1);
+    assert_eq!(report.refused[0].id, id);
+    assert!(matches!(&report.refused[0].refusal, Failure::Persistence(message) if message == &why));
+    assert_eq!(report.refused[0].usage["total_tokens"], 160);
+    assert!(why.contains("not saved"), "{why}");
+    assert_eq!(git_at(&root, &["rev-parse", "HEAD"]), initial);
+    assert!(git_at(&root, &["status", "--porcelain"]).is_empty());
+    assert!(publication.borrow().requests.is_empty());
+    drop(permissions);
+    // Control: an ordinary partial Save, without the model transaction, leaves names changed
+    // when the same filesystem failure prevents writing the annotations.
+    let (control_id, mut control) = candidate();
+    let control_root = control.batch.worktree().to_path_buf();
+    let directory = control_root.join(format!(
+        "annotations/{}/{}",
+        control_id.platform, control_id.firmware
+    ));
+    let permissions = Permissions(
+        directory.clone(),
+        std::fs::metadata(&directory).unwrap().permissions(),
+    );
+    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let saved = control
+        .app
+        .command(atlas_api::Command {
+            against: control.app.revision(),
+            edit: atlas_api::Edit::Save { confirmed: vec![] },
+        })
+        .unwrap();
+    assert!(saved.message.contains("not saved"));
+    let changed = git_at(&control_root, &["diff", "--name-only", "HEAD"]);
+    assert!(
+        changed.lines().any(|p| p.starts_with("names/")),
+        "{changed}"
+    );
+    assert!(
+        !changed.lines().any(|p| p.starts_with("annotations/")),
+        "{changed}"
+    );
+    drop(permissions);
 }
