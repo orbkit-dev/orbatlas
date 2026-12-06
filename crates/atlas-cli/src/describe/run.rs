@@ -13,6 +13,8 @@ use serde_json::Value;
 
 use super::{Io, Transport};
 
+const DEFAULT_MAX_REFUSALS: &str = "3";
+
 struct Scope {
     libraries: Vec<String>,
     members: Option<BTreeSet<FunctionId>>,
@@ -80,6 +82,7 @@ struct Report {
     model: String,
     accepted: Vec<Accepted>,
     refused: Vec<Refused>,
+    escalated: Vec<Escalated>,
     skipped: Vec<NextFunctionUnavailable>,
     pull_requests: Vec<String>,
     error: Option<String>,
@@ -98,6 +101,13 @@ struct Refused {
     id: ReviewFunctionId,
     refusal: Failure,
     usage: Value,
+}
+
+#[derive(Debug, Serialize)]
+struct Escalated {
+    id: ReviewFunctionId,
+    refusals: usize,
+    last_refusal: atlas_api::SubmitRefusal,
 }
 
 #[derive(Debug, Serialize)]
@@ -124,6 +134,7 @@ fn drive(
     source: &dyn Atlas,
     scope: &Scope,
     limit: Option<usize>,
+    max_refusals: std::num::NonZeroUsize,
     services: &mut Services<'_>,
     report: &mut Report,
     io: &mut Io<'_>,
@@ -153,7 +164,7 @@ fn drive(
         if next.functions.is_empty() || limit.is_some_and(|n| count >= n) {
             break;
         }
-        for item in next.functions {
+        'functions: for item in next.functions {
             if limit.is_some_and(|n| count >= n) {
                 break;
             }
@@ -199,8 +210,7 @@ fn drive(
                 });
                 continue;
             }
-            let mut usage = Value::Null;
-            let proposed = (|| {
+            let conversation = (|| {
                 let mut context = super::context(&session.app, &id.function)?;
                 for callee in &mut context.accepted_callees {
                     let function: FunctionId = serde_json::from_value(callee["function"].clone())
@@ -216,90 +226,108 @@ fn drive(
                         });
                     }
                 }
-                super::proposal_with_context(
-                    context,
-                    &id.function,
-                    &report.model,
-                    services.transport,
-                    io,
-                    &mut usage,
-                )
+                Ok::<_, String>(super::Conversation::new(context, &report.model))
             })();
-            let proposal = match proposed {
-                Ok(proposal) => proposal,
+            let mut conversation = match conversation {
+                Ok(conversation) => conversation,
                 Err(why) => {
                     report.refused.push(Refused {
                         id,
                         refusal: Failure::Answer(why),
-                        usage,
+                        usage: Value::Null,
                     });
                     continue;
                 }
             };
-            match session.app.submit_function(SubmitFunction {
-                against: session.app.revision(),
-                function: id.function.clone(),
-                model: report.model.clone(),
-                batch: proposal.batch,
-            }) {
-                Err(refusal) => report.refused.push(Refused {
-                    id,
-                    refusal: Failure::Submission(refusal),
-                    usage,
-                }),
-                Ok(_) => {
-                    // Batch can retain a successful commit even when publication fails. Capture
-                    // that outcome too, then stop; never submit the same answer a second time.
-                    let library_end = limit.is_some_and(|n| count >= n)
-                        || source
-                            .next_function_after(
-                                source.revision(),
-                                std::slice::from_ref(library),
-                                &attempted,
-                            )
-                            .map_err(|e| e.to_string())?
-                            .functions
-                            .is_empty();
-                    let before = session.batch.function_count();
-                    let committed = session.batch.accepted(
-                        &mut session.app,
-                        &id.function,
-                        library_end,
-                        services.publisher,
-                        services.prs,
-                    );
-                    match committed {
-                        Ok(commit) => {
-                            accepted_this_run.insert(id.clone());
-                            report.accepted.push(Accepted {
+            let mut refusals = 0;
+            let usage = loop {
+                let mut usage = Value::Null;
+                let proposal = match conversation.proposal(services.transport, io, &mut usage) {
+                    Ok(proposal) => proposal,
+                    Err(why) => {
+                        report.refused.push(Refused {
+                            id,
+                            refusal: Failure::Answer(why),
+                            usage,
+                        });
+                        continue 'functions;
+                    }
+                };
+                match session.app.submit_function(SubmitFunction {
+                    against: session.app.revision(),
+                    function: id.function.clone(),
+                    model: report.model.clone(),
+                    batch: proposal.batch,
+                }) {
+                    Err(refusal) => {
+                        refusals += 1;
+                        report.refused.push(Refused {
+                            id: id.clone(),
+                            refusal: Failure::Submission(refusal.clone()),
+                            usage,
+                        });
+                        if refusals >= max_refusals.get() {
+                            report.escalated.push(Escalated {
                                 id,
-                                commit: commit.commit,
-                                usage,
+                                refusals,
+                                last_refusal: refusal,
                             });
+                            continue 'functions;
                         }
-                        Err(why) => {
-                            if session.batch.function_count() > before {
-                                let head =
-                                    atlas_app::commands::project::head(session.batch.worktree())?;
-                                report.accepted.push(Accepted {
-                                    id,
-                                    commit: head,
-                                    usage,
-                                });
-                            } else {
-                                report.refused.push(Refused {
-                                    id,
-                                    refusal: Failure::Persistence(why.clone()),
-                                    usage,
-                                });
-                            }
-                            return Err(why);
-                        }
+                        conversation.refused(&refusal);
                     }
-                    if let Some(url) = session.batch.pull_request() {
-                        report.pull_requests.push(url.into());
-                    }
+                    Ok(_) => break usage,
                 }
+            };
+            // Batch can retain a successful commit even when publication fails. Capture
+            // that outcome too, then stop; never submit the same answer a second time.
+            let library_end = limit.is_some_and(|n| count >= n)
+                || source
+                    .next_function_after(
+                        source.revision(),
+                        std::slice::from_ref(library),
+                        &attempted,
+                    )
+                    .map_err(|e| e.to_string())?
+                    .functions
+                    .is_empty();
+            let before = session.batch.function_count();
+            let committed = session.batch.accepted(
+                &mut session.app,
+                &id.function,
+                library_end,
+                services.publisher,
+                services.prs,
+            );
+            match committed {
+                Ok(commit) => {
+                    accepted_this_run.insert(id.clone());
+                    report.accepted.push(Accepted {
+                        id,
+                        commit: commit.commit,
+                        usage,
+                    });
+                }
+                Err(why) => {
+                    if session.batch.function_count() > before {
+                        let head = atlas_app::commands::project::head(session.batch.worktree())?;
+                        report.accepted.push(Accepted {
+                            id,
+                            commit: head,
+                            usage,
+                        });
+                    } else {
+                        report.refused.push(Refused {
+                            id,
+                            refusal: Failure::Persistence(why.clone()),
+                            usage,
+                        });
+                    }
+                    return Err(why);
+                }
+            }
+            if let Some(url) = session.batch.pull_request() {
+                report.pull_requests.push(url.into());
             }
         }
     }
@@ -410,6 +438,10 @@ fn project_with(
             &scope,
             p.value("--limit")
                 .map(|n| n.parse().expect("arguments validated")),
+            p.value("--max-refusals")
+                .unwrap_or(DEFAULT_MAX_REFUSALS)
+                .parse()
+                .expect("arguments validated"),
             &mut Services {
                 transport,
                 open: &mut open,

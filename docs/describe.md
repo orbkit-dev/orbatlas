@@ -17,8 +17,8 @@ The loop asks the application's `next_function` queue, reads returned work from
 the source project's review session, and sends one fresh conversation per
 function. A run-local attempted-identity cursor advances past refused or still
 open functions without changing their reading or review decisions. The same
-byte-identical system prefix starts every request; earlier conversation messages,
-raw answers, confidence and answer evidence are never replayed. A caller's independently
+byte-identical system prefix starts every request. Messages, raw answers, confidence
+and answer evidence from earlier functions are never replayed. A caller's independently
 built context includes its callees' accepted choices, including descriptions committed
 earlier in this run. Public and internal callees use the same value-only `choices`
 projection: field identities and accepted names, prototype parts, descriptions and types.
@@ -29,9 +29,26 @@ review or readiness.
 
 Every typed answer is converted by the same batch converter as `--dry-run`, then
 submitted with the chosen model id through `Atlas::submit_function`, the request
-behind MCP's submission tool. A gate refusal retains its structured items and
-moves on. This slice does not hand refusals back or escalate them. Queue entries
+behind MCP's submission tool. A gate refusal becomes the next user message in the
+same conversation, following the model's exact answer. Its JSON is identical to
+MCP's `structuredContent`: every missing item and refused source keeps its identity,
+shared GUI label, source and reason. The corrected whole answer goes through the
+same converter and gate again. Only this function's conversation grows. Queue entries
 marked `not_answerable` are skipped with their identities and reasons.
+
+`--max-refusals N` counts gate refusals per function and defaults to **3**, allowing
+an initial submission and two corrections before spending more calls requires an
+explicit larger limit. At the Nth refusal, the function is reported in `escalated`
+with its identity, refusal count and last structured refusal; nothing of that
+function is saved or committed. The loop continues with the next function in a
+fresh conversation. `--limit` still counts functions, including escalations, rather
+than model calls. Provider, malformed-answer and conversion failures are reported
+in `refused` and advance to the next function without retrying. Dry runs remain one
+request and do not accept `--max-refusals`.
+
+Tool-loop escalation (`--escalate-with <model>`) is pending an owner decision on the
+OpenRouter tool-call wire contract; this version reports escalations without running
+another model.
 
 Accepted choices are saved and committed through `model_batch::Batch::accepted`:
 one function per commit, with the model's author identity and the ordinary
@@ -58,8 +75,10 @@ existing destination still needs an unused branch/worktree destination after rec
 resuming batch handles remains outside this slice.
 
 Stdout is the final JSON run report: `model`, `accepted` (identity, commit and
-usage), `refused` (identity, answer error or structured submission refusal and
-usage), `skipped`, `pull_requests`, `error`, and `worktree_refusal`. Usage is the provider's JSON
+usage), `refused` (each failed attempt's identity, answer error or structured submission
+refusal and usage), `escalated` (identity, refusal count, last refusal), `skipped`,
+`pull_requests`, `error`, and `worktree_refusal`. A corrected function can appear in both
+`refused` and `accepted`; together these retain usage for every response. Usage is the provider's JSON
 usage object; `null` means unavailable. Stderr also prints the token/cache report
 per response. Refused answers do not change the process's success status when
 the loop completes normally. Startup/run failures exit one; invalid arguments
@@ -86,7 +105,7 @@ flag or key file and never prints the key. It sends firmware context to
 as allowed by the owner on 2026-12-02 and selected on 2026-12-03. Choose the model
 explicitly; there is no benchmark or automatic model selection.
 
-This is one blocking request per function. The command opens the project through
+This dry run is one blocking request per function. The command opens the project through
 the read-only application path, with persistent decompiler and cross-reference
 caches disabled. It reads through `Atlas`: the C, addressed assembly, every NID exported at its
 start (including aliases), current public declaration or internal annotations,

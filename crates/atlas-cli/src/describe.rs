@@ -328,19 +328,70 @@ fn proposal(
     usage: &mut Value,
 ) -> Result<batch::Proposal, String> {
     let context = context(atlas, function)?;
-    proposal_with_context(context, function, model, transport, io, usage)
+    Conversation::new(context, model).proposal(transport, io, usage)
 }
 
-fn proposal_with_context(
+/// Owned by one function only. Retries keep the exact assistant answer and the gate's
+/// structured refusal; a new function constructs a new conversation and context.
+struct Conversation {
     context: Context,
-    function: &FunctionId,
-    model: &str,
+    model: String,
+    request: Value,
+}
+
+impl Conversation {
+    fn new(context: Context, model: &str) -> Self {
+        Self {
+            request: Prompt::new(&context).request(model),
+            context,
+            model: model.into(),
+        }
+    }
+
+    fn proposal(
+        &mut self,
+        transport: &dyn Transport,
+        io: &mut Io<'_>,
+        usage: &mut Value,
+    ) -> Result<batch::Proposal, String> {
+        let text = complete(&self.request, transport, io, usage)?;
+        self.messages()
+            .push(json!({"role":"assistant","content":text}));
+        let answer = answer::parse(&text, &instructions(&self.context.assembly))?;
+        batch::convert(
+            answer,
+            &self.context.function,
+            &self.model,
+            self.context
+                .c
+                .image
+                .as_deref()
+                .expect("context checks image"),
+        )
+    }
+
+    fn refused(&mut self, refusal: &atlas_api::SubmitRefusal) {
+        // MCP returns this exact serialized gate value as structuredContent. Do not
+        // flatten identities, sources or the shared GUI labels and reasons into prose.
+        self.messages().push(json!({"role":"user","content":
+            serde_json::to_string(refusal).expect("API refusal serializes")}));
+    }
+
+    fn messages(&mut self) -> &mut Vec<Value> {
+        self.request["messages"]
+            .as_array_mut()
+            .expect("prompt messages")
+    }
+}
+
+fn complete(
+    request: &Value,
     transport: &dyn Transport,
     io: &mut Io<'_>,
     usage: &mut Value,
-) -> Result<batch::Proposal, String> {
-    let request = Prompt::new(&context).request(model);
-    let response = match transport.complete(&request) {
+) -> Result<String, String> {
+    *usage = Value::Null;
+    let response = match transport.complete(request) {
         Ok(response) => response,
         Err(error) => {
             io.err(&transport::usage_report(&Value::Null));
@@ -358,14 +409,7 @@ fn proposal_with_context(
     io.err(&transport::usage_report(&value));
     let wire: transport::Completion = serde_json::from_value(value)
         .map_err(|_| "OpenRouter completion is missing or has invalid fields".to_string())?;
-    let text = wire.answer()?;
-    let answer = answer::parse(text, &instructions(&context.assembly))?;
-    batch::convert(
-        answer,
-        function,
-        model,
-        context.c.image.as_deref().expect("context checks image"),
-    )
+    wire.answer().map(str::to_owned)
 }
 
 /// The command's project boundary, shared by production and filesystem tests.
@@ -397,6 +441,7 @@ pub fn validate(p: &crate::args::Parsed) -> Result<(), String> {
         "--worktree",
         "--remote",
         "--functions-per-batch",
+        "--max-refusals",
     ];
     if p.has("--dry-run") {
         if p.positional.len() != 2 || run_flags.iter().any(|flag| p.value(flag).is_some()) {
@@ -419,6 +464,11 @@ pub fn validate(p: &crate::args::Parsed) -> Result<(), String> {
                     return Err(format!("{flag} needs a positive function count"));
                 }
             }
+        }
+        if p.value("--max-refusals")
+            .is_some_and(|n| n.parse::<std::num::NonZeroUsize>().is_err())
+        {
+            return Err("--max-refusals needs a positive refusal count".into());
         }
     }
     Ok(())

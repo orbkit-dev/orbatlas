@@ -88,6 +88,10 @@ fn run_flags_validate_before_any_network_with_repaired_control() {
         ("--limit", "0"),
         ("--limit", "bad"),
         ("--functions-per-batch", "0"),
+        ("--max-refusals", "0"),
+        ("--max-refusals", "-1"),
+        ("--max-refusals", "bad"),
+        ("--max-refusals", "99999999999999999999999999999999999999"),
     ] {
         let out = Command::new(env!("CARGO_BIN_EXE_atlas-cli"))
             .args(valid)
@@ -100,9 +104,30 @@ fn run_flags_validate_before_any_network_with_repaired_control() {
     let out = Command::new(env!("CARGO_BIN_EXE_atlas-cli"))
         .args(valid)
         .args(["--limit", "2"])
+        .args(["--max-refusals", "3"])
         .env_remove("OPENROUTER_API_KEY")
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("OPENROUTER_API_KEY"));
+
+    let out = Command::new(env!("CARGO_BIN_EXE_atlas-cli"))
+        .args([
+            "describe",
+            "--dry-run",
+            "libInvented",
+            "nid",
+            "--model",
+            "invented/model",
+            "--max-refusals",
+            "3",
+        ])
+        .env_remove("OPENROUTER_API_KEY")
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "dry-run remains a single request"
+    );
 }

@@ -332,6 +332,18 @@ fn execute(
         requests: RefCell::new(vec![]),
         reuse,
     };
+    let (report, paths) =
+        execute_with_transport(f, scope, &transport, limit, 1.try_into().unwrap());
+    (report, transport.requests.into_inner(), paths)
+}
+
+fn execute_with_transport(
+    f: &Fixture,
+    scope: &Scope,
+    transport: &dyn Transport,
+    limit: Option<usize>,
+    max_refusals: std::num::NonZeroUsize,
+) -> (Report, Vec<PathBuf>) {
     let publication = RefCell::new(Publication::default());
     let mut paths = Vec::new();
     let mut open = |id: &ReviewFunctionId, serial| {
@@ -347,8 +359,9 @@ fn execute(
         &f.source,
         scope,
         limit,
+        max_refusals,
         &mut Services {
-            transport: &transport,
+            transport,
             open: &mut open,
             publisher: &mut Publishing(&publication),
             prs: &mut Prs(&publication),
@@ -370,7 +383,7 @@ fn execute(
         report.pull_requests.len(),
         publication.borrow().requests.len()
     );
-    (report, transport.requests.into_inner(), paths)
+    (report, paths)
 }
 
 #[test]
@@ -615,6 +628,7 @@ fn not_answerable_is_reported_without_a_request_with_removal_control() {
             &atlas_fake::Fake::new(recording),
             scope,
             None,
+            1.try_into().unwrap(),
             &mut Services {
                 transport: &transport,
                 open: &mut |_, _| panic!("skipped work never opens a batch"),
@@ -997,6 +1011,7 @@ fn dirty_model_worktree_is_refused_before_sending_and_preserved_with_clean_contr
         &fixture.source,
         &scope,
         Some(1),
+        1.try_into().unwrap(),
         &mut Services {
             transport: &transport,
             open: &mut open,
@@ -1138,6 +1153,7 @@ fn a_save_failure_between_names_and_annotations_restores_head_with_partial_save_
         &fixture.source,
         &only,
         None,
+        1.try_into().unwrap(),
         &mut Services {
             transport: &transport,
             open: &mut |_, _| Ok(opened.take().unwrap()),
@@ -1332,3 +1348,5 @@ fn interrupted_second_batch_is_recovered_by_project_startup_with_no_preflight_co
     );
     assert!(transport.requests.borrow().is_empty());
 }
+
+mod retries;
