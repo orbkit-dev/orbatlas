@@ -23,20 +23,39 @@ pub(super) struct Answer {
 impl Answer {
     /// A weak choice must not be hidden by stronger ones in the same atomic batch.
     pub fn confidence(&self) -> f64 {
-        fn minimum(value: &Value) -> f64 {
-            match value {
-                Value::Object(object) => object.values().map(minimum).fold(
-                    object
-                        .get("confidence")
-                        .and_then(Value::as_f64)
-                        .unwrap_or(1.0),
-                    f64::min,
-                ),
-                Value::Array(values) => values.iter().map(minimum).fold(1.0, f64::min),
-                _ => 1.0,
+        minimum(&serde_json::to_value(self).expect("typed answer serializes"))
+    }
+}
+
+pub(super) fn minimum(value: &Value) -> f64 {
+    match value {
+        Value::Object(object) => object.values().map(minimum).fold(
+            object
+                .get("confidence")
+                .and_then(Value::as_f64)
+                .unwrap_or(1.0),
+            f64::min,
+        ),
+        Value::Array(values) => values.iter().map(minimum).fold(1.0, f64::min),
+        _ => 1.0,
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub(super) enum TypedAnswer {
+    First(Answer),
+    Doc(super::doc::Answer),
+}
+
+impl TypedAnswer {
+    pub fn confidence(&self) -> f64 {
+        match self {
+            Self::First(answer) => answer.confidence(),
+            Self::Doc(answer) => {
+                minimum(&serde_json::to_value(answer).expect("doc answer serializes"))
             }
         }
-        minimum(&serde_json::to_value(self).expect("typed answer serializes"))
     }
 }
 
@@ -137,7 +156,12 @@ pub(super) fn parse(text: &str, instructions: &BTreeMap<u64, String>) -> Result<
 
 /// The small vocabulary used by the committed schema. Keeping validation and the prompt on
 /// the same schema makes every required field and nested choice receive the same refusals.
-fn validate(value: &Value, schema: &Value, root: &Value, path: &str) -> Result<(), String> {
+pub(super) fn validate(
+    value: &Value,
+    schema: &Value,
+    root: &Value,
+    path: &str,
+) -> Result<(), String> {
     if let Some(reference) = schema["$ref"].as_str() {
         return validate(
             value,
@@ -224,7 +248,7 @@ fn validate(value: &Value, schema: &Value, root: &Value, path: &str) -> Result<(
     Ok(())
 }
 
-fn check_evidence(
+pub(super) fn check_evidence(
     value: &Value,
     instructions: &BTreeMap<u64, String>,
     path: &str,

@@ -222,6 +222,17 @@ impl Batch {
     /// Create a new branch and worktree from `config.base`. Existing branches/worktrees are
     /// refused by git; the source checkout and its branch are never changed.
     pub fn create(repo: &Path, worktree: &Path, config: Config) -> Result<Self, String> {
+        Self::create_at(repo, worktree, config, None)
+    }
+
+    /// Pin a run to the committed reference it inspected. Refuse a moved base before
+    /// creating anything; use the resolved commit even if the branch moves afterwards.
+    pub fn create_at(
+        repo: &Path,
+        worktree: &Path,
+        config: Config,
+        expected_base: Option<&str>,
+    ) -> Result<Self, String> {
         for (field, value) in [
             ("model", &config.model),
             ("author email", &config.author_email),
@@ -248,6 +259,9 @@ impl Batch {
                 &format!("refs/heads/{}^{{commit}}", config.base),
             ],
         )?;
+        if expected_base.is_some_and(|expected| expected != base) {
+            return Err("the accepted reference moved; start a new describe run".into());
+        }
         // Resolve relative paths before git's -C changes their interpretation.
         let worktree = if worktree.is_absolute() {
             worktree.to_path_buf()

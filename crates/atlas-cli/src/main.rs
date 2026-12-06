@@ -22,7 +22,7 @@ use atlas_app::commands::store::StoreCommand;
 use atlas_app::commands::{Io, Locator, USAGE as USAGE_CODE};
 
 const USAGE: &str = "usage:
-  atlas-cli describe <library|set> [--model <id>] [--describe-config <file>] --branch <prefix> --worktree <dir>
+  atlas-cli describe [--pass first|doc] <library|set> [--model <id>] [--describe-config <file>] --branch <prefix> --worktree <dir>
                  --author-email <email> --remote <remote> [--base <branch>] [--limit N]
                  [--functions-per-batch N] [--max-refusals N] [--project <dir>]
                  [--confidence-threshold <0..1>] [--escalate-through <model>]...
@@ -269,6 +269,7 @@ const DESCRIBE: Spec = Spec {
     name: "describe",
     switches: &["--dry-run"],
     values: &[
+        "--pass",
         "--model",
         "--describe-config",
         "--confidence-threshold",

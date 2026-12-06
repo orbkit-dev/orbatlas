@@ -11,17 +11,17 @@ use super::answer::{Answer, Choice};
 
 #[derive(Debug, Serialize)]
 pub(super) struct Proposal {
-    pub answer: Answer,
+    pub answer: super::answer::TypedAnswer,
     pub batch: Edit,
 }
 
-struct Reading<'a> {
-    model: &'a str,
-    image: &'a str,
+pub(super) struct Reading<'a> {
+    pub model: &'a str,
+    pub image: &'a str,
 }
 
 impl Reading<'_> {
-    fn source<T>(&self, choice: &Choice<T>) -> Result<Source, String> {
+    pub fn source<T>(&self, choice: &Choice<T>) -> Result<Source, String> {
         // The API's edits take one source. Refuse rather than discard additional evidence.
         let [evidence] = choice.evidence.as_slice() else {
             return Err("batch conversion needs exactly one instruction per choice".into());
@@ -200,7 +200,18 @@ pub(super) fn convert(
     if !first_pass(&batch) {
         return Err(FIRST_PASS_REFUSAL.into());
     }
-    Ok(Proposal { answer, batch })
+    Ok(Proposal {
+        answer: super::answer::TypedAnswer::First(answer),
+        batch,
+    })
+}
+
+/// Both conversation rungs use this policy before the ordinary submission gate.
+pub(super) fn allowed(context: &super::Context, pass: super::Pass, edit: &Edit) -> bool {
+    match pass {
+        super::Pass::First => first_pass(edit),
+        super::Pass::Doc => super::doc::allowed(context, edit),
+    }
 }
 
 pub(super) const FIRST_PASS_REFUSAL: &str =

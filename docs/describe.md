@@ -37,7 +37,7 @@ there are no intermediate models, and the final tool model is optional. Configur
 intermediate models requires a final tool model. The JSON file can also supply the
 model for a single-request dry run; dry runs do not execute the ladder.
 
-Describe currently runs the first pass: names, signatures, parameter names and types,
+Describe defaults to `--pass first`: names, signatures, parameter names and types,
 locals, internal functions and globals. Its typed answer has no documentation fields;
 legacy answers with descriptions, parameter prose, return prose, errors or side effects
 are refused. The converter never emits documentation edits, including descriptions on
@@ -70,9 +70,49 @@ step notes. Both rungs refuse any other explicit documentation reason, including
 in case or trailing spaces. Removing the reason makes the ordinary submission gate refuse
 the open doc item. Every reason carries the choosing model's `ModelReading` source, as
 other choices do.
-The second documentation pass (`--pass doc`) is not implemented yet. It will require names
-and signatures merged to the accepted data reference; a first-pass model commit alone
-is not that acceptance.
+Run the second pass explicitly with `atlas-cli describe --pass doc <library|set>`
+and the same model, branch, worktree and publication options. It inspects only the
+committed `main` branch of `--project`, using `git archive` through the application's
+project reader. HEAD on another branch, unmerged model commits and dirty working files
+cannot make a function eligible. `--base` must be `main` in this pass. The run pins that
+commit, and a later batch refuses if the accepted branch has moved. The source checkout
+stays on its branch. This does not fetch or merge the reference automatically.
+
+A function is selected only when its name, arity, return type and every parameter
+step are done in that reference, and at least one documentation step remains open
+with exactly `documentation pass`. Completed documentation and steps left open for
+another reason are protected. Functions that fail selection appear in `skipped`
+with their identities and reasons. The pass reads the reference's public function
+list, including functions whose code reading is already complete; it does not depend
+on the first pass's incomplete-reading queue. A set still restricts work to its members.
+Internal functions have no public documentation steps and are outside this selection.
+
+The documentation prompt has a separate fixed prefix and a separate typed schema.
+Its context includes the accepted declaration (name, signature, parameter names and
+types), code, assembly and the same value-only callee projection as the first pass.
+The optional `description` and `returns` fields are sourced text choices;
+`parameters` contains only `position` and a sourced `description`, and `errors`
+contains choices with `{ "code": "...", "description": "..." }` values. Required
+arrays can be empty. `open_items` carries sourced replacement reasons, including for
+SEE ALSO when no related page can be established. Confidence and instruction evidence
+use the same checks as the first pass. Doc dry runs are refused because they would
+not establish committed-reference eligibility.
+
+One recursive policy checks typed batches and native tool submissions. Only
+`Doc`, `ReturnsDoc`, `Error`, `SeeAlso`, `Carry`, `Paragraph` and documentation
+`ReadingOpen` edits for this function's selected steps are allowed. Sections map back
+to the shared manual-section definition. Name, signature, parameter type, arity,
+structure, constant and annotation edits, whole-entry copies, error-name changes,
+FreeBSD rematches and ready are refused, including inside nested batches. A person's
+open documentation step cannot be changed even when another step selects the function.
+Every selected deferral must be removed or replaced before submission: the typed
+converter clears omitted reasons, and tool submissions must explicitly clear or
+replace each key in `documentation_items`. An unfinished step then reaches the ordinary
+gate without its old exception. It needs a new sourced reason other than exactly
+`documentation pass`; that deferral cannot be written again. The same ladder,
+refusal feedback, tool loop, journal, per-function commit, model-run trailer and
+review path handle both passes. Merging the doc batch is acceptance; ready remains
+the person's choice.
 
 A typed answer's function confidence is the **minimum of all its choices**, including
 nested choices and explicit open-item reasons. A weak choice must not be hidden by
@@ -250,16 +290,14 @@ cache hit or pad a request to a provider's cache threshold.
 Stdout contains `answer` (the typed JSON answer) and `batch` (the pure
 `Edit::Batch` conversion). Every choice contains `value`, `confidence`
 (from zero to one), and nonempty `evidence` with an integer `address` and exact
-`instruction` from the supplied assembly (trimmed, excluding the address column and notes). The required
-categories are `name`, `description`, `signature`, `parameters`, `return`, `errors`, `side_effects`,
-`locals`, `internal_functions`, and `globals`. Empty arrays propose nothing in a
-category. `signature.value` contains `return_type`, `parameter_types`, and
-`variadic`. Each parameter has a zero-based `position` and choices for `name`,
-`ty`, and `description`. Locals use the API's register/stack storage identity;
+`instruction` from the supplied assembly (trimmed, excluding the address column and
+notes). The first-pass required categories are `name`, `signature`, `parameters`,
+`locals`, `internal_functions`, and `globals`. Empty arrays propose nothing in a category. `signature.value` contains `return_type`, `parameter_types`, and
+`variadic`. Each parameter has a zero-based `position` and choices for `name` and `ty`.
+Locals use the API's register/stack storage identity;
 internal functions and globals use addresses. Globals require an explicit positive byte
-`size`; internal functions require `parameter_names` choices in signature order. Error choices
-have a value containing `code` and `description`. Locals, internal functions and
-globals are annotations/ only. Unknown fields (including `ready`), missing fields, duplicate
+`size`; internal functions require `parameter_names` choices in signature order.
+Locals, internal functions and globals are annotations/ only. Unknown fields (including `ready`), missing fields, duplicate
 fields, malformed JSON, invalid confidence, empty evidence, mismatched
 instructions, and inconsistent signature parameters are refused with a reason.
 A truncated, filtered or refused provider answer is also refused.
@@ -274,16 +312,15 @@ invalid arguments. No edit, save, job or readiness command is issued.
 
 The conversion uses the ordinary public edits for a public function and annotation
 edits for locals, internal functions and globals. An internal input's own proposal
-becomes an annotation label and prototype; return, parameter and error prose stays
-in its reading-only description. Side effects join the description. Every sourced
-edit cites `Source::ModelReading` with the requested model, the image read, and the
+becomes an annotation label and prototype; its documentation stays open for the later
+pass. Every sourced edit cites `Source::ModelReading` with the requested model, the image read, and the
 validated address and exact instruction. Public function names use `FunctionName`,
 whose ordinary gate checks the NID and deliberately takes no source.
 
 The API takes one source per edit. Conversion refuses multiple evidence instructions
 per choice or differing evidence for choices combined in one edit, rather than losing
-evidence. Such combined choices are description plus side effects, a local's name
-and type, a helper's name/prototype/parameter names/description, and a global's name/type. All choices
+evidence. Such combined choices are a local's name and type, a helper's
+name/prototype/parameter names, and a global's name/type. All choices
 for an internal input's own label share one source. Variadic signatures cannot be
 set by the current edit API and are refused. Confidence remains in `answer`; it is
 not a readiness judgement. The batch is constructed without applying it. Submission,

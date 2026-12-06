@@ -5,6 +5,7 @@
 mod answer;
 mod batch;
 mod config;
+mod doc;
 mod escalation;
 mod run;
 mod transport;
@@ -21,6 +22,31 @@ use transport::Transport;
 const PREFIX: &str = include_str!("describe/prefix.txt");
 const SCHEMA: &str = include_str!("describe/answer.schema.json");
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Pass {
+    #[default]
+    First,
+    Doc,
+}
+
+impl Pass {
+    fn read(p: &crate::args::Parsed) -> Result<Self, String> {
+        match p.value("--pass").unwrap_or("first") {
+            "first" => Ok(Self::First),
+            "doc" if p.value("--base").is_none_or(|base| base == "main") => Ok(Self::Doc),
+            "doc" => Err("--pass doc uses the accepted main reference; --base must be main".into()),
+            _ => Err("--pass needs first or doc".into()),
+        }
+    }
+
+    fn refusal(self) -> &'static str {
+        match self {
+            Self::First => batch::FIRST_PASS_REFUSAL,
+            Self::Doc => doc::REFUSAL,
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct Context {
     function: FunctionId,
@@ -34,6 +60,8 @@ struct Context {
     unavailable_callees: Vec<Value>,
     reading: atlas_api::Reading,
     steps: Vec<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    documentation_items: Option<Vec<String>>,
 }
 
 #[derive(Serialize)]
@@ -246,6 +274,7 @@ fn context(atlas: &dyn Atlas, function: &FunctionId) -> Result<Context, String> 
     }
     let nids = assembly.exports.clone();
     Ok(Context {
+        documentation_items: None,
         function: function.clone(),
         nids,
         c,
@@ -277,8 +306,16 @@ struct Prompt {
 
 impl Prompt {
     fn new(context: &Context) -> Self {
+        Self::for_pass(context, Pass::First)
+    }
+
+    fn for_pass(context: &Context, pass: Pass) -> Self {
+        let (prefix, schema) = match pass {
+            Pass::First => (PREFIX, SCHEMA),
+            Pass::Doc => (doc::PREFIX, doc::SCHEMA),
+        };
         Self {
-            prefix: format!("{PREFIX}\nOUTPUT_SCHEMA\n{SCHEMA}"),
+            prefix: format!("{prefix}\nOUTPUT_SCHEMA\n{schema}"),
             function: format!(
                 "FUNCTION_CONTEXT\n{}",
                 serde_json::to_string(context).expect("API context serializes")
@@ -339,14 +376,25 @@ struct Conversation {
     context: Context,
     model: String,
     request: Value,
+    pass: Pass,
 }
 
 impl Conversation {
     fn new(context: Context, model: &str) -> Self {
+        Self::for_pass(context, model, Pass::First)
+    }
+
+    fn for_pass(context: Context, model: &str, pass: Pass) -> Self {
         Self {
-            request: Prompt::new(&context).request(model),
+            request: if pass == Pass::First {
+                Prompt::new(&context)
+            } else {
+                Prompt::for_pass(&context, pass)
+            }
+            .request(model),
             context,
             model: model.into(),
+            pass,
         }
     }
 
@@ -365,24 +413,35 @@ impl Conversation {
         transport: &dyn Transport,
         io: &mut Io<'_>,
         usage: &mut Value,
-    ) -> Result<answer::Answer, String> {
+    ) -> Result<answer::TypedAnswer, String> {
         let text = complete(&self.request, transport, io, usage)?;
         self.messages()
             .push(json!({"role":"assistant","content":text}));
-        answer::parse(&text, &instructions(&self.context.assembly))
+        let instructions = instructions(&self.context.assembly);
+        match self.pass {
+            Pass::First => answer::parse(&text, &instructions).map(answer::TypedAnswer::First),
+            Pass::Doc => doc::parse(&text, &instructions).map(answer::TypedAnswer::Doc),
+        }
     }
 
-    fn convert(&self, answer: answer::Answer) -> Result<batch::Proposal, String> {
-        batch::convert(
-            answer,
-            &self.context.function,
-            &self.model,
-            self.context
-                .c
-                .image
-                .as_deref()
-                .expect("context checks image"),
-        )
+    fn convert(&self, answer: answer::TypedAnswer) -> Result<batch::Proposal, String> {
+        let proposal = match answer {
+            answer::TypedAnswer::Doc(answer) => doc::convert(answer, &self.context, &self.model),
+            answer::TypedAnswer::First(answer) => batch::convert(
+                answer,
+                &self.context.function,
+                &self.model,
+                self.context
+                    .c
+                    .image
+                    .as_deref()
+                    .expect("context checks image"),
+            ),
+        }?;
+        if !batch::allowed(&self.context, self.pass, &proposal.batch) {
+            return Err(self.pass.refusal().into());
+        }
+        Ok(proposal)
     }
 
     fn refused(&mut self, refusal: &atlas_api::SubmitRefusal) {
@@ -455,6 +514,10 @@ fn project_dry_run(
 }
 
 pub fn validate(p: &crate::args::Parsed) -> Result<(), String> {
+    let pass = Pass::read(p)?;
+    if p.has("--dry-run") && pass == Pass::Doc {
+        return Err("--pass doc needs a committed-reference run, without --dry-run".into());
+    }
     config::Ladder::read(p)?;
     let run_flags = [
         "--limit",

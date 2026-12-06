@@ -193,3 +193,55 @@ fn configuration_supplies_model_before_key_validation_with_invalid_file_control(
         }
     }
 }
+
+#[test]
+fn documentation_pass_is_explicit_and_uses_main_with_argument_controls() {
+    let run = [
+        "describe",
+        "libInvented",
+        "--model",
+        "invented/model",
+        "--branch",
+        "models/doc",
+        "--worktree",
+        "/nonexistent-atlas-doc",
+        "--author-email",
+        "model@example.invalid",
+        "--remote",
+        "origin",
+    ];
+    for (flags, code) in [
+        (vec![], 1),
+        (vec!["--pass", "first"], 1),
+        (vec!["--pass", "doc"], 1),
+        (vec!["--pass", "doc", "--base", "main"], 1),
+        (vec!["--pass", "other"], 2),
+        (vec!["--pass", "doc", "--base", "models/unmerged"], 2),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_atlas-cli"))
+            .args(run)
+            .args(flags)
+            .env_remove("OPENROUTER_API_KEY")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code));
+        if code == 1 {
+            assert!(String::from_utf8_lossy(&output.stderr).contains("OPENROUTER_API_KEY"));
+        }
+    }
+    let output = Command::new(env!("CARGO_BIN_EXE_atlas-cli"))
+        .args([
+            "describe",
+            "--dry-run",
+            "libInvented",
+            "AAAAAAAAAAA",
+            "--model",
+            "invented/model",
+            "--pass",
+            "doc",
+        ])
+        .env_remove("OPENROUTER_API_KEY")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+}

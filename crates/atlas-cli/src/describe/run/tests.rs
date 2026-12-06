@@ -403,6 +403,7 @@ fn execute_ladder(
         limit,
         ladder.max_refusals,
         &mut Services {
+            pass: Pass::First,
             escalation_models: ladder.escalation_models,
             confidence_threshold: ladder.confidence_threshold,
             escalation: ladder.tool,
@@ -675,6 +676,7 @@ fn not_answerable_is_reported_without_a_request_with_removal_control() {
             None,
             1.try_into().unwrap(),
             &mut Services {
+                pass: Pass::First,
                 escalation_models: vec![],
                 confidence_threshold: 0.0,
                 escalation: None,
@@ -1082,6 +1084,7 @@ fn dirty_model_worktree_is_refused_before_sending_and_preserved_with_clean_contr
         Some(1),
         1.try_into().unwrap(),
         &mut Services {
+            pass: Pass::First,
             escalation_models: vec![],
             confidence_threshold: 0.0,
             escalation: None,
@@ -1227,6 +1230,7 @@ fn a_save_failure_between_names_and_annotations_restores_head_with_partial_save_
         None,
         1.try_into().unwrap(),
         &mut Services {
+            pass: Pass::First,
             escalation_models: vec![],
             confidence_threshold: 0.0,
             escalation: None,
@@ -1432,3 +1436,5 @@ mod tools;
 mod ladder;
 
 mod documentation;
+
+mod doc_pass;

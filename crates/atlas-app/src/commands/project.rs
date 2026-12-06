@@ -76,6 +76,17 @@ pub fn head(clone: &Path) -> Result<String, String> {
     }
 }
 
+/// Resolve the accepted branch explicitly, independently of HEAD and dirty files.
+pub fn branch_head(clone: &Path, branch: &str) -> Result<String, String> {
+    let reference = format!("refs/heads/{branch}");
+    git_out(clone, &["check-ref-format", &reference])?;
+    let out = git_out(
+        clone,
+        &["rev-parse", "--verify", &format!("{reference}^{{commit}}")],
+    )?;
+    Ok(String::from_utf8_lossy(&out).trim().to_string())
+}
+
 fn git_out(checkout: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let out = git(checkout)
         .args(args)

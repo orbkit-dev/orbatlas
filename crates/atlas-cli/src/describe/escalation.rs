@@ -30,7 +30,16 @@ pub(super) struct Outcome {
     pub refused: Vec<Value>,
 }
 
-fn request(context: &Context, model: &str, server: &crate::mcp::Server<'_>) -> Value {
+fn request(
+    context: &Context,
+    model: &str,
+    server: &crate::mcp::Server<'_>,
+    pass: super::Pass,
+) -> Value {
+    let prefix = match pass {
+        super::Pass::First => PREFIX,
+        super::Pass::Doc => include_str!("doc-escalation-prefix.txt"),
+    };
     let tools: Vec<_> = server
         .tools()
         .into_iter()
@@ -41,11 +50,12 @@ fn request(context: &Context, model: &str, server: &crate::mcp::Server<'_>) -> V
         })
         .collect();
     json!({"model":model,"stream":false,"temperature":0,"tools":tools,
-        "messages":[{"role":"system","content":PREFIX},
+        "messages":[{"role":"system","content":prefix},
             {"role":"user","content":format!("FUNCTION_CONTEXT\n{}",
                 json!({"model":model,"context":context}))}]})
 }
 
+#[cfg(test)]
 pub(super) fn run(
     atlas: &mut dyn Atlas,
     context: &Context,
@@ -53,13 +63,24 @@ pub(super) fn run(
     transport: &dyn Transport,
     io: &mut Io<'_>,
 ) -> Outcome {
+    run_pass(atlas, context, config, transport, io, super::Pass::First)
+}
+
+pub(super) fn run_pass(
+    atlas: &mut dyn Atlas,
+    context: &Context,
+    config: &Config,
+    transport: &dyn Transport,
+    io: &mut Io<'_>,
+    pass: super::Pass,
+) -> Outcome {
     let mut server = if config.writable {
         crate::mcp::Server::writing(atlas, true)
     } else {
         crate::mcp::Server::new(atlas)
     };
     // Nothing from the typed-answer conversation is an input to this request.
-    let mut request = request(context, &config.model, &server);
+    let mut request = request(context, &config.model, &server, pass);
     let mut outcome = Outcome::default();
     let result = (|| {
         loop {
@@ -95,8 +116,8 @@ pub(super) fn run(
                     if name == "submit_function" {
                         let batch: atlas_api::Edit = serde_json::from_value(args["batch"].clone())
                             .map_err(|_| (-32602, "batch needs Atlas Edit JSON".into()))?;
-                        if !super::batch::first_pass(&batch) {
-                            return Err((-32602, super::batch::FIRST_PASS_REFUSAL.into()));
+                        if !super::batch::allowed(context, pass, &batch) {
+                            return Err((-32602, pass.refusal().into()));
                         }
                     }
                     if name != "submit_function"

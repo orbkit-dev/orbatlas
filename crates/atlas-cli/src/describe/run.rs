@@ -11,7 +11,7 @@ use atlas_app::model_batch::{Batch, Config, Publisher, PullRequests};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{escalation, Io, Transport};
+use super::{escalation, Io, Pass, Transport};
 
 struct Scope {
     libraries: Vec<String>,
@@ -208,6 +208,7 @@ struct Session {
 }
 
 struct Services<'a> {
+    pass: Pass,
     transport: &'a dyn Transport,
     escalation_models: Vec<String>,
     confidence_threshold: f64,
@@ -231,13 +232,29 @@ fn drive(
     let mut serial = 0;
     let mut count = 0;
     let mut accepted_this_run = BTreeSet::new();
+    let documentation = if services.pass == Pass::Doc {
+        documentation_queue(source, scope, report)?
+    } else {
+        Vec::new()
+    };
     loop {
         if scope.libraries.is_empty() {
             break;
         }
-        let next = source
-            .next_function_after(source.revision(), &scope.libraries, &attempted)
-            .map_err(|e| e.to_string())?;
+        let next = if services.pass == Pass::Doc {
+            atlas_api::NextFunction {
+                functions: documentation
+                    .iter()
+                    .filter(|f| !attempted.contains(&f.id))
+                    .cloned()
+                    .collect(),
+                ..Default::default()
+            }
+        } else {
+            source
+                .next_function_after(source.revision(), &scope.libraries, &attempted)
+                .map_err(|e| e.to_string())?
+        };
         for unavailable in next.not_answerable {
             if scope
                 .members
@@ -330,22 +347,38 @@ fn drive(
                         Some("recorded image unavailable".into());
                     continue 'functions;
                 }
-                let context = match function_context(&session.app, &id, model, &accepted_this_run) {
-                    Ok(context) => context,
-                    Err(why) => {
-                        report.functions[run_index].rungs[rung_index].failure = Some(why.clone());
-                        report.refused.push(Refused {
-                            id: id.clone(),
-                            refusal: Failure::Answer(why),
-                            usage: Value::Null,
-                        });
-                        continue 'functions;
-                    }
-                };
+                let mut context =
+                    match function_context(&session.app, &id, model, &accepted_this_run) {
+                        Ok(context) => context,
+                        Err(why) => {
+                            report.functions[run_index].rungs[rung_index].failure =
+                                Some(why.clone());
+                            report.refused.push(Refused {
+                                id: id.clone(),
+                                refusal: Failure::Answer(why),
+                                usage: Value::Null,
+                            });
+                            continue 'functions;
+                        }
+                    };
+                if services.pass == Pass::Doc {
+                    context.documentation_items = Some(super::doc::items(
+                        &source
+                            .steps(source.revision(), &id.function)
+                            .map_err(|e| e.to_string())?
+                            .steps,
+                    )?);
+                }
                 let usage = if *tool {
                     let config = services.escalation.as_ref().expect("tool rung configured");
-                    let outcome =
-                        escalation::run(&mut session.app, &context, config, services.transport, io);
+                    let outcome = escalation::run_pass(
+                        &mut session.app,
+                        &context,
+                        config,
+                        services.transport,
+                        io,
+                        services.pass,
+                    );
                     let accepted = outcome.accepted;
                     let usage = serde_json::json!(outcome.usage);
                     let rung = &mut report.functions[run_index].rungs[rung_index];
@@ -361,7 +394,8 @@ fn drive(
                     }
                     usage
                 } else {
-                    let mut conversation = super::Conversation::new(context, model);
+                    let mut conversation =
+                        super::Conversation::for_pass(context, model, services.pass);
                     let mut refusals = 0;
                     loop {
                         let mut usage = Value::Null;
@@ -443,15 +477,21 @@ fn drive(
                 // Batch can retain a successful commit even when publication fails. Capture
                 // that outcome too, then stop; never submit the same answer a second time.
                 let library_end = limit.is_some_and(|n| count >= n)
-                    || source
-                        .next_function_after(
-                            source.revision(),
-                            std::slice::from_ref(library),
-                            &attempted,
-                        )
-                        .map_err(|e| e.to_string())?
-                        .functions
-                        .is_empty();
+                    || if services.pass == Pass::Doc {
+                        !documentation.iter().any(|f| {
+                            &f.id.function.library == library && !attempted.contains(&f.id)
+                        })
+                    } else {
+                        source
+                            .next_function_after(
+                                source.revision(),
+                                std::slice::from_ref(library),
+                                &attempted,
+                            )
+                            .map_err(|e| e.to_string())?
+                            .functions
+                            .is_empty()
+                    };
                 let before = session.batch.function_count();
                 let run = report.functions[run_index].committed_run(model);
                 let committed = session.batch.accepted_with_run(
@@ -509,6 +549,93 @@ fn drive(
         }
     }
     Ok(())
+}
+
+/// The ordinary queue skips complete readings, which can still have deferred public
+/// documentation. Read every public row of the committed reference for this pass.
+fn documentation_queue(
+    source: &dyn Atlas,
+    scope: &Scope,
+    report: &mut Report,
+) -> Result<Vec<atlas_api::NextFunctionItem>, String> {
+    let mut queue = Vec::new();
+    let project = source
+        .project(source.revision())
+        .map_err(|e| e.to_string())?;
+    let firmware = project
+        .firmware
+        .ok_or("the accepted reference has no selected firmware")?;
+    for library in &scope.libraries {
+        let list = source
+            .function_list(source.revision(), &atlas_api::ListQuery::of(library))
+            .map_err(|e| e.to_string())?;
+        for row in list.groups.into_iter().flat_map(|g| g.rows) {
+            if scope
+                .members
+                .as_ref()
+                .is_some_and(|members| !members.contains(&row.function))
+            {
+                continue;
+            }
+            let id = ReviewFunctionId {
+                platform: project.platform.clone(),
+                firmware: firmware.clone(),
+                function: row.function.clone(),
+            };
+            let eligible = source
+                .steps(source.revision(), &row.function)
+                .map_err(|e| e.to_string())
+                .and_then(|steps| super::doc::items(&steps.steps));
+            match eligible {
+                Ok(_) => queue.push(atlas_api::NextFunctionItem {
+                    id,
+                    returned: vec![],
+                }),
+                Err(reason) => report.skipped.push(NextFunctionUnavailable {
+                    id,
+                    returned: vec![],
+                    reason,
+                }),
+            }
+        }
+    }
+    queue.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(queue)
+}
+
+/// Archive only committed files. No worktree or branch is changed to read the base.
+struct Reference {
+    path: std::path::PathBuf,
+    commit: String,
+}
+
+impl Reference {
+    fn read(root: &Path, base: &str) -> Result<Self, String> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SERIAL: AtomicU64 = AtomicU64::new(0);
+        let commit = atlas_app::commands::project::branch_head(root, base)?;
+        let path = loop {
+            let path = std::env::temp_dir().join(format!(
+                "atlas-describe-reference-{}-{}",
+                std::process::id(),
+                SERIAL.fetch_add(1, Ordering::Relaxed)
+            ));
+            match std::fs::create_dir(&path) {
+                Ok(()) => break path,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e.to_string()),
+            }
+        };
+        let reference = Self { path, commit };
+        atlas_app::commands::project::checkout(root, &reference.commit, &reference.path)?;
+        Ok(reference)
+    }
+}
+
+impl Drop for Reference {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
 }
 
 /// Reuse the value-only callee projection and its unreviewed-run marker in both
@@ -588,14 +715,23 @@ fn project_with(
             }
         }
         let root = Path::new(p.value("--project").unwrap_or("."));
-        let source =
-            atlas_app::commands::project::open_read_only(root, locator, Ok(settings.clone()))?;
+        let pass = Pass::read(p)?;
+        let base = p.value("--base").unwrap_or("main");
+        let reference = if pass == Pass::Doc {
+            Some(Reference::read(root, base)?)
+        } else {
+            None
+        };
+        let source = atlas_app::commands::project::open_read_only(
+            reference.as_ref().map_or(root, |r| r.path.as_path()),
+            locator,
+            Ok(settings.clone()),
+        )?;
         for finding in source.findings {
             io.err(&finding);
         }
         let scope = Scope::read(&source.app, &p.positional[0])?;
         let branch = p.value("--branch").expect("arguments validated");
-        let base = p.value("--base").unwrap_or("main");
         let email = p.value("--author-email").expect("arguments validated");
         let functions_per_batch = p
             .value("--functions-per-batch")
@@ -605,7 +741,7 @@ fn project_with(
         let mut open = |id: &ReviewFunctionId, serial: usize, batch_model: &str| {
             let library = &id.function.library;
             let destination = worktrees.join(serial.to_string());
-            let batch = Batch::create(
+            let batch = Batch::create_at(
                 root,
                 &destination,
                 Config {
@@ -616,6 +752,7 @@ fn project_with(
                     library: library.clone(),
                     functions_per_batch,
                 },
+                reference.as_ref().map(|r| r.commit.as_str()),
             )?;
             // Read-only opening disables persistent caches, not the ordinary edit gate. All writes
             // below are explicit submission/save/commit operations in this new data worktree.
@@ -639,6 +776,7 @@ fn project_with(
                 .map(|n| n.parse().expect("arguments validated")),
             ladder.max_refusals,
             &mut Services {
+                pass,
                 transport,
                 escalation_models: ladder.escalation_models,
                 confidence_threshold: ladder.confidence_threshold,

@@ -706,8 +706,32 @@ The fixed prefixes request sourced `ReadingOpen` reasons of exactly `documentati
 for the public doc steps and internal function reading keys. The reasons come from the
 answer, never an implicit exception added by the coordinator. A missing reason reaches
 the ordinary gate and is refused as an open item; an explicit reason keeps it open and
-visible in the existing step notes and review. A later doc queue over merged names and
-signatures is not implemented in this slice.
+visible in the existing step notes and review. The second pass is described below.
+
+### Documentation pass (ATL-107.12, part B)
+
+`atlas-cli describe --pass doc <library|set>` reads an archived, committed snapshot
+of the source data repository's `main`, independently of its HEAD and working files.
+That same commit is the model batches' base; `Batch::create_at` refuses a moved base
+before creating a branch. A model branch's first-pass commit is not acceptance.
+The default remains `--pass first`; a doc run cannot select an alternative base.
+
+The documentation queue reads public function rows, including complete code readings.
+It takes only functions whose name, arity, return and parameter steps are all done
+and which have a documentation step open with exactly `documentation pass` in that
+snapshot. The shared `words::manual_sections` defines documentation here too.
+Other open reasons and completed steps are protected; skips retain identity and reason.
+A separate fixed prefix and typed schema carry the accepted declaration and code,
+with the existing value-only callee projection. Documentation answers use the same
+confidence ladder, ordinary submission gate, refusal messages, tool dispatcher,
+journalled transaction, model-run trailer and review path.
+
+Both rungs share the recursive documentation-only batch policy. No declaration,
+annotation, structure, constant, whole-entry copy or readiness edit is allowed.
+Each selected deferral is explicitly cleared or replaced before the ordinary gate:
+a still-open step needs a new sourced reason other than `documentation pass`.
+The typed converter clears omitted reasons; tool submissions must include the
+corresponding `ReadingOpen` edits. Merging the batch accepts its documentation.
 
 ### Describe model ladder (ATL-107.11, slice 1)
 
