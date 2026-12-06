@@ -25,6 +25,67 @@ use crate::api::App;
 use crate::launch::Inputs;
 use crate::settings::Settings;
 
+/// A separate synthetic project for image-aware reads; it does not change the recorded tiny project.
+pub struct ImageReads {
+    pub app: App,
+    pub base: FunctionId,
+    pub export: FunctionId,
+    pub internal: FunctionId,
+}
+
+/// Lay out two caller-built tiny.c modules, measuring their exports together. The alternate must
+/// export `fnBumps` and have an unwind index with an internal start absent from the base.
+pub fn image_reads(
+    root: &Path,
+    base: &Path,
+    alternate: &Path,
+    settings: &Settings,
+) -> Result<ImageReads, String> {
+    const OTHER: &str = "libSceTiny_sys.sprx";
+    let modules = root.join("store/ps4/firmware/11.00/system/common/lib");
+    std::fs::create_dir_all(&modules).map_err(|e| e.to_string())?;
+    let base_path = modules.join("libSceTiny.sprx");
+    let other_path = modules.join(OTHER);
+    std::fs::copy(base, &base_path).map_err(|e| e.to_string())?;
+    std::fs::copy(alternate, &other_path).map_err(|e| e.to_string())?;
+    let measured = atlas_measure::ingest::ingest(
+        &base_path,
+        &atlas_measure::ingest::Options {
+            library: TINY.into(),
+            system_images: vec![other_path.clone()],
+            ..Default::default()
+        },
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    atlas_format::layout::write(
+        &root.join("measured/ps4").join(TINY),
+        &measured,
+        atlas_format::layout::Family::Library,
+        &|_| "0".repeat(64),
+        None,
+    )?;
+    let image = |path: &Path| -> Result<atlas_image::image::Image, String> {
+        let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+        atlas_image::image::Image::read(atlas_image::sce::unwrap_self(bytes)?)
+    };
+    let base_image = image(&base_path)?;
+    let other_image = image(&other_path)?;
+    let start = other_image
+        .unexported_starts()
+        .find(|at| base_image.unexported(*at).is_none())
+        .ok_or("synthetic alternate has no internal start absent from the base")?;
+    let mut inputs = Inputs::new(root, root.join("store"), settings.clone());
+    inputs.pinned_pages = false;
+    inputs.review_cache = Some(root.join("reviews"));
+    let app = App::opened(inputs, None, None, "synthetic image reads")?;
+    Ok(ImageReads {
+        app,
+        base: FunctionId::base(TINY, nid("fnNoArgs")),
+        export: FunctionId::in_image(TINY, nid("fnBumps"), OTHER),
+        internal: FunctionId::in_image(TINY, format!("fn_{start:x}"), OTHER),
+    })
+}
+
 /// The library, and its functions the recording is about.
 pub const TINY: &str = "libSceTiny";
 pub const TINY_FUNCTION: &str = "sceTinyPassesSecond";

@@ -222,7 +222,30 @@ impl Workbench {
     /// function of a library nothing measures (ps4-abi ABI-136.22) read-only, at the firmware of the
     /// current library, which stays current.
     pub fn shown(&mut self, library: &str, function: &str) -> Result<Shown, String> {
+        self.shown_function(&atlas_api::FunctionId::base(library, function))
+    }
+
+    /// Map an identity to its image's measurement. An omitted image always means the base.
+    /// This does not change the session's selection or its annotation write target.
+    pub(crate) fn function_measured<'a>(
+        &'a self,
+        id: &atlas_api::FunctionId,
+    ) -> Result<std::borrow::Cow<'a, Value>, String> {
+        let measured = self.session.shown_measured()?;
+        let name = id
+            .image
+            .as_deref()
+            .unwrap_or_else(|| crate::code::record_image(measured, &Value::Null));
+        crate::code::measured_image(measured, name)
+    }
+
+    /// Open a function in the image its identity names, keeping that measurement with the read.
+    pub(crate) fn shown_function(&mut self, id: &atlas_api::FunctionId) -> Result<Shown, String> {
+        let (library, function) = (id.library.as_str(), id.function.as_str());
         if !self.is_measured(library) {
+            if let Some(image) = &id.image {
+                return Err(format!("{library} has no measured image {image}"));
+            }
             let here = Shown::Export(String::new());
             return Ok(Shown::Unmeasured(
                 self.unmeasured_place(&here, library, function)?,
@@ -231,20 +254,58 @@ impl Workbench {
         if library != self.session.library() {
             self.open_library(library)?;
         }
-        if let Some(hex) = function.strip_prefix("fn_") {
+        let measured = self.function_measured(id)?;
+        let (start, end) = if let Some(hex) = function.strip_prefix("fn_") {
             let start = u64::from_str_radix(hex, 16)
                 .map_err(|_| format!("{function} is no function start: fn_<hex address>"))?;
             let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
-            let (end, _) = code.unexported(&self.session, start)?.ok_or_else(|| {
-                format!("{library} has no unexported function starting at {start:#x}")
-            })?;
-            return Ok(Shown::Unexported { start, end });
+            let (end, _) = code
+                .unexported_of(&self.session, &measured, start)?
+                .ok_or_else(|| {
+                    format!("{library} has no unexported function starting at {start:#x}")
+                })?;
+            (start, Some(end))
+        } else {
+            let record = &measured["functions"][function];
+            let image = crate::code::record_image(&measured, &Value::Null);
+            let known = &self.session.shown_measured()?["functions"][function];
+            let missing = if id.image.is_some() {
+                known.is_null()
+            } else {
+                record.is_null() || crate::code::record_image(&measured, record) != image
+            };
+            if missing {
+                return Err(if id.image.is_some() {
+                    format!("{library} measures no function {function} in image {image}")
+                } else {
+                    format!("{library} measures no function {function}")
+                });
+            }
+            // Look up the start in the actual binary, rather than borrowing a base address.
+            let start = if id.image.is_some() {
+                self.code
+                    .as_ref()
+                    .ok_or(Self::NO_CODE)?
+                    .export_address(&self.session, &measured, function)?
+                    .ok_or_else(|| format!("{library} image {image} has no export {function}"))?
+            } else {
+                // Legacy exports resolve their address when their code is read.
+                0
+            };
+            (start, None)
+        };
+        if id.image.is_some() {
+            return Ok(Shown::InImage {
+                measured: Box::new(measured.into_owned()),
+                function: function.into(),
+                start,
+                end,
+            });
         }
-        let measured = self.session.measured()["functions"].as_object();
-        if !measured.is_some_and(|m| m.contains_key(function)) {
-            return Err(format!("{library} measures no function {function}"));
-        }
-        Ok(Shown::Export(function.to_string()))
+        Ok(match end {
+            Some(end) => Shown::Unexported { start, end },
+            None => Shown::Export(function.into()),
+        })
     }
 
     /// The name an export of the current library goes by: a person's, else a name known for its

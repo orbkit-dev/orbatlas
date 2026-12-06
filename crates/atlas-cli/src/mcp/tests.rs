@@ -1,6 +1,104 @@
 use super::*;
 use atlas_fake::Fake;
 
+#[test]
+fn alternate_image_read_tools_use_the_full_identity_with_dropped_image_controls() {
+    use atlas_app::{settings::Settings, tiny};
+    let root = std::env::temp_dir().join(format!("atlas-mcp-image-reads-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let base = atlas_testkit::sce::build_copy_as(
+        &root.join("base"),
+        &[
+            "-DTINY_VERSIONS",
+            "-DTINY_VERSIONS_NEWER",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &["fnNoArgs"],
+        tiny::TINY,
+    )
+    .unwrap();
+    let alternate = atlas_testkit::sce::build_copy_as(
+        &root.join("alternate"),
+        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+        &["fnBumps", "fnNoArgs"],
+        tiny::TINY,
+    )
+    .unwrap();
+    let fixture =
+        tiny::image_reads(&root, &base, &alternate, &Settings::located().unwrap()).unwrap();
+    let mut server = initialized(&fixture.app);
+    let at = fixture.app.revision();
+    let unsaved = fixture.app.unsaved(at).unwrap();
+    for id in [&fixture.export, &fixture.internal] {
+        let c = fixture.app.function_c(at, id).unwrap();
+        let expected = c
+            .lines
+            .iter()
+            .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let args = json!({"library":id.library,"function":id.function,"image":id.image});
+        assert_eq!(collect(&mut server, "function_c", args.clone()), expected);
+        let steps: Value =
+            serde_json::from_str(&collect(&mut server, "function_steps", args.clone())).unwrap();
+        assert_eq!(steps["function"], json!(id));
+        assert_eq!(steps["reading"]["image"], json!(id.image));
+        assert_eq!(steps["reading"]["address"], c.address);
+        assert_eq!(
+            steps["reading"]["items"].as_array().unwrap().len(),
+            fixture.app.reading(at, id).unwrap().items.len()
+        );
+        let listing = fixture.app.listing(at, id).unwrap();
+        let asm = listing
+            .lines
+            .iter()
+            .map(|l| {
+                l.line
+                    .tokens
+                    .iter()
+                    .map(|t| t.text.as_str())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(collect(&mut server, "function_asm", args.clone()), asm);
+        for tool in ["function_c", "function_steps", "function_asm"] {
+            let mut dropped = args.clone();
+            dropped.as_object_mut().unwrap().remove("image");
+            let response = server
+                .call(&json!({"name":tool,"arguments":dropped}))
+                .unwrap();
+            assert_eq!(response["isError"], true, "{tool}: {response}");
+            assert!(
+                response["content"][0]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("no "),
+                "{response}"
+            );
+            let mut unknown = args.clone();
+            unknown["image"] = json!("missing-synthetic.sprx");
+            let response = server
+                .call(&json!({"name":tool,"arguments":unknown}))
+                .unwrap();
+            assert_eq!(response["isError"], true);
+            assert!(response["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("no measured image for missing-synthetic.sprx"));
+        }
+        // A failed base read must not poison the explicit-image C cache.
+        assert_eq!(collect(&mut server, "function_c", args), expected);
+    }
+    let base_args = json!({"library":fixture.base.library,"function":fixture.base.function});
+    assert_gui_function_steps(&fixture.app, &fixture.base);
+    assert!(!collect(&mut server, "function_c", base_args).is_empty());
+    assert_eq!(fixture.app.revision(), at);
+    assert_eq!(fixture.app.unsaved(at).unwrap(), unsaved);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 fn initialized(atlas: &dyn Atlas) -> Server<'_> {
     let mut s = Server::new(atlas);
     let r = s.request("initialize", &json!({"protocolVersion":VERSION,"capabilities":{},"clientInfo":{"name":"test","version":"1"}})).unwrap();
@@ -376,7 +474,7 @@ fn unanswerable_returns_keep_comments_in_mcp_even_when_queue_is_empty_with_list_
 
 /// These are the text functions used by FunctionView's list and ReadingView, not MCP's
 /// projection. Changing one word in that shared GUI source must change this answer too.
-fn assert_gui_function_steps(fake: &Fake, function: &FunctionId) -> Value {
+fn assert_gui_function_steps(fake: &dyn Atlas, function: &FunctionId) -> Value {
     use atlas_api::{words, StepState};
     let at = fake.revision();
     let answer: Value = serde_json::from_str(&collect(

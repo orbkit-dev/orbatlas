@@ -359,19 +359,32 @@ impl Code {
         session: &Session,
         nid: &str,
     ) -> Result<Vec<listing::Passed>, String> {
+        self.passed_along_of(session, session.shown_measured()?, nid)
+    }
+
+    pub fn passed_along_of(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        nid: &str,
+    ) -> Result<Vec<listing::Passed>, String> {
         let Some(settled) = session.settled_arity(nid) else {
             return Ok(Vec::new());
         };
-        let measured = session.shown_measured()?;
-        self.with_image(session, Self::arg_names(session, nid), |image, naming| {
-            Ok(listing::passed_along(
-                image,
-                measured,
-                nid,
-                naming,
-                settled as usize,
-            ))
-        })
+        self.with_image_of(
+            session,
+            measured,
+            Self::arg_names(session, nid),
+            |image, naming| {
+                Ok(listing::passed_along(
+                    image,
+                    measured,
+                    nid,
+                    naming,
+                    settled as usize,
+                ))
+            },
+        )
     }
 
     /// The listing of `nid` in the image `measured` was measured from, one of the current library's

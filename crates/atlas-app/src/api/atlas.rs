@@ -21,7 +21,6 @@ impl Atlas for App {
 
     fn function_c(&self, at: Revision, function: &FunctionId) -> Result<FunctionC, Refusal> {
         self.at(at)?;
-        function.require_base_image()?;
         self.c_of(function)
     }
 
@@ -97,7 +96,6 @@ impl Atlas for App {
 
     fn reading(&self, at: Revision, function: &FunctionId) -> Result<atlas_api::Reading, Refusal> {
         self.at(at)?;
-        function.require_base_image()?;
         self.reading_of(function)
     }
 
@@ -884,17 +882,15 @@ impl Atlas for App {
 
     fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal> {
         self.at(at)?;
-        function.require_base_image()?;
-        let (lines, passed, image, exports) =
-            self.on_shown(&function.library, &function.function, |wb, shown| {
-                let lines = wb.code_lines(shown).map_err(refused)?;
-                let passed = wb.passed_along(shown).map_err(refused)?;
-                let exports = match lines.iter().find_map(|line| line.address) {
-                    Some(address) => wb.exports_at(shown, address).map_err(refused)?,
-                    None => Vec::new(),
-                };
-                Ok((lines, passed, wb.image_read(shown), exports))
-            })?;
+        let (lines, passed, image, exports) = self.on_shown_function(function, |wb, shown| {
+            let lines = wb.code_lines(shown).map_err(refused)?;
+            let passed = wb.passed_along(shown).map_err(refused)?;
+            let exports = match lines.iter().find_map(|line| line.address) {
+                Some(address) => wb.exports_at(shown, address).map_err(refused)?,
+                None => Vec::new(),
+            };
+            Ok((lines, passed, wb.image_read(shown), exports))
+        })?;
         let mut l = code::listing(function, &lines, self.banner(function), &passed);
         l.image = image;
         l.exports = exports;
@@ -1374,6 +1370,11 @@ impl Atlas for App {
 
     fn preview_page(&self, at: Revision, path: &str) -> Result<PreviewFile, Refusal> {
         self.at(at)?;
+        if let Some(function) = super::image_preview::function(path)? {
+            let c = self.function_c(at, &function)?;
+            let reading = self.reading(at, &function)?;
+            return Ok(super::image_preview::page(path, &c, &reading));
+        }
         let mandoc = self.mandoc()?.0;
         let body = self.with_preview(|p, g| -> Result<Option<Vec<u8>>, String> {
             let site = p.site(g)?;
@@ -1393,7 +1394,10 @@ impl Atlas for App {
 
     fn preview_url(&self, at: Revision, function: &FunctionId) -> Result<String, Refusal> {
         self.at(at)?;
-        function.require_base_image()?;
+        if function.image.is_some() {
+            self.on_shown_function(function, |_, _| Ok(()))?;
+            return Ok(super::image_preview::url(function));
+        }
         let declared = self
             .with_preview(|p, g| p.declared_in(g, &function.library))?
             .map_err(refused)?;

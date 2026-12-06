@@ -83,8 +83,13 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   JSON field. `FunctionId::in_image` names an explicit image; equality, hashing and ordering
   include it. Resolvers that still use the base image call `require_base_image` before lowering
   the id, refusing explicit images with `alternate image not yet supported`. Commands, source
-  forms and previews check nested identities too. Image-aware resolution is introduced in
-  later slices, without silently opening or editing the base image instead.
+  forms check nested identities too. Open, C, listing and reading queries resolve the full id
+  through `Workbench::function_measured`, retaining that measurement with the displayed function.
+  An unknown image or a function absent from that image is not found. Explicit-image previews
+  show that function's C and reading. MCP's function read tools accept an optional `image`;
+  their names/ form steps remain base-only. Edits, source checks, lists, navigation and describe
+  scheduling still refuse explicit images; code read from an explicit image offers no jump targets
+  until navigation is image-aware. Reading another image's annotations never adds a write target.
 - **Jobs** (ATL-12) are what takes minutes: a store add, a library measured, measured/
   regenerated, a pull request reviewed (ATL-51: `review` and `review_detail` answer it once the
   job finished; each side is opened as a project of its own, read only, so the check, the

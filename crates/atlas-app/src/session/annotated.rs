@@ -17,8 +17,46 @@ impl Session {
         &self,
         measured: &Value,
     ) -> Option<Result<atlas_choices::annotations::Annotations, String>> {
-        let f = self.lib.annotations_of(measured)?;
-        f.exists().then(|| f.annotations())
+        match self.read_annotations_file(measured) {
+            Ok(file) => file.map(|f| f.annotations()),
+            Err(why) => Some(Err(why)),
+        }
+    }
+
+    /// Read another measured image's file without adding an annotation write target to the session.
+    pub(crate) fn read_annotations_file<'a>(
+        &'a self,
+        measured: &Value,
+    ) -> Result<Option<std::borrow::Cow<'a, annotations::File>>, String> {
+        if let Some(file) = self.lib.annotations_of(measured) {
+            return Ok(file.exists().then_some(std::borrow::Cow::Borrowed(file)));
+        }
+        // Store-only libraries and caller corpora have no annotations in this session.
+        let known_alternate = measured["library"].as_str() == Some(self.library())
+            && self
+                .shown_measured()?
+                .get("other_images")
+                .and_then(Value::as_object)
+                .is_some_and(|images| {
+                    images
+                        .values()
+                        .any(|i| i["sha256"] == measured["image"]["sha256"])
+                });
+        if !known_alternate {
+            return Ok(None);
+        }
+        let Some(root) = &self.annotations_root else {
+            return Ok(None);
+        };
+        let firmware = measured["image"]["firmware"]
+            .as_str()
+            .unwrap_or(&self.selection.firmware);
+        let file = annotations::File::open(root, &self.selection.platform, firmware, measured)?;
+        // The current layout has one file per library/firmware. A base image's file is not
+        // evidence for an alternate image, even at an address present in both binaries.
+        let matches = file.doc.get("image").and_then(|i| i["sha256"].as_str())
+            == measured["image"]["sha256"].as_str();
+        Ok((file.exists() && matches).then_some(std::borrow::Cow::Owned(file)))
     }
 
     /// The names of the unexported functions of the image `measured` was measured from, as its

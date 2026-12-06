@@ -54,9 +54,7 @@ impl App {
     }
 
     pub(crate) fn reading_of(&self, function: &FunctionId) -> Result<Reading, Refusal> {
-        self.on_shown(&function.library, &function.function, |wb, shown| {
-            reading(wb, shown, function)
-        })
+        self.on_shown_function(function, |wb, shown| reading(wb, shown, function))
     }
 }
 
@@ -68,14 +66,15 @@ fn reading(wb: &Workbench, shown: &Shown, function: &FunctionId) -> Result<Readi
     let p = wb.decompile(shown).map_err(refused)?;
     let mut c = super::code::function_c(function, &p).map_err(unread)?;
     c.image = wb.image_read(shown);
-    let measured = wb.session.shown_measured().map_err(unread)?;
+    let measured = shown.measured(&wb.session).map_err(unread)?;
     let a = wb
         .session
         .annotations_for(measured)
         .transpose()
         .map_err(unread)?
         .unwrap_or_default();
-    let f = wb.session.shown_file();
+    let file = wb.session.read_annotations_file(measured).map_err(unread)?;
+    let f = file.as_deref();
     let mut items = BTreeMap::<String, ReadingItem>::new();
     let mut put = |key: String, label: String, needs: Vec<Need>| {
         let left_open = f
@@ -223,9 +222,27 @@ fn reading(wb: &Workbench, shown: &Shown, function: &FunctionId) -> Result<Readi
             }
         }
     }
-    for address in references::function_addresses(&c, &function.library) {
-        if address != c.address || matches!(shown, Shown::Unexported { .. }) {
-            put_function(&mut put, &a, wb, address);
+    // Reading needs the internal starts even while navigation from explicit images is refused.
+    let addresses = if function.image.is_some() {
+        std::iter::once(c.address)
+            .chain(p.lines.iter().flat_map(|l| &l.calls).filter_map(|call| {
+                match call.jump.as_ref()? {
+                    atlas_decomp::listing::Jump::Function { address, .. } => Some(*address),
+                    _ => None,
+                }
+            }))
+            .collect()
+    } else {
+        references::function_addresses(&c, &function.library)
+    };
+    for address in addresses {
+        if address != c.address
+            || matches!(
+                shown,
+                Shown::Unexported { .. } | Shown::InImage { end: Some(_), .. }
+            )
+        {
+            put_function(&mut put, &a, f, address);
         }
     }
     for item in wb.session.choice_reading(&function.function) {
@@ -242,14 +259,12 @@ fn reading(wb: &Workbench, shown: &Shown, function: &FunctionId) -> Result<Readi
 fn put_function(
     put: &mut impl FnMut(String, String, Vec<Need>),
     a: &Annotations,
-    wb: &Workbench,
+    file: Option<&crate::annotations::File>,
     address: u64,
 ) {
     let mut needs = Vec::new();
     let name = a.labels.get(&address);
-    let backed = wb
-        .session
-        .shown_file()
+    let backed = file
         .and_then(|f| {
             f.list("functions").iter().find(|e| {
                 e["address"]
@@ -266,9 +281,8 @@ fn put_function(
     if !a.prototypes.contains_key(&address) || !backed.contains("prototype") {
         needs.push(Need::Prototype);
     }
-    if wb
-        .session
-        .description(address)
+    if file
+        .and_then(|f| f.description(address))
         .is_none_or(|(s, sources)| s.trim().is_empty() || sources.is_empty())
         || !backed.contains("doc")
     {

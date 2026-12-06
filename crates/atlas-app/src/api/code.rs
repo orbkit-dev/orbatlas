@@ -74,6 +74,8 @@ fn token_kind(k: atlas_decomp::decomp::TokenKind) -> Result<TokenKind, String> {
 /// the same image by its first NID, an unexported start as `fn_<address>`; `None` for a target
 /// nothing names.
 pub(crate) fn callee(function: &FunctionId, j: &Jump) -> Option<FunctionId> {
+    // Image-aware jumps are a later slice. Do not offer a base-image destination from this C.
+    function.require_base_image().ok()?;
     let here = |f: String| FunctionId::base(function.library.clone(), f);
     match j {
         Jump::Import { nid, library } => Some(FunctionId::base(library.clone()?, nid.clone())),
@@ -232,7 +234,7 @@ pub fn listing(
                     vec![Call {
                         name,
                         said: None,
-                        target,
+                        target: target.filter(|_| f.image.is_none()),
                         passed: false,
                     }]
                 }

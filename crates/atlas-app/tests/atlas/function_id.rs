@@ -1,5 +1,5 @@
-//! Every function-resolving query is refused for an explicit image; its successful recorded
-//! base-image question is the control. The recordings stay untouched.
+//! Unconverted queries refuse explicit images; image-aware reads report an unknown image as
+//! not found. Each successful recorded base-image question is the control. Recordings stay untouched.
 use super::*;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -36,7 +36,7 @@ fn refuses<T: std::fmt::Debug>(answer: Result<T, Refusal>, path: &str) {
     );
 }
 
-fn queries(app: &dyn Atlas, q: &Questions) {
+fn queries(app: &dyn Atlas, q: &Questions, image_reads: bool) {
     let at = app.revision();
     macro_rules! query {
         ($field:ident, $method:ident) => {
@@ -50,7 +50,12 @@ fn queries(app: &dyn Atlas, q: &Questions) {
                 if app.$method(at, $($args),+).is_ok() {
                     controls += 1;
                     let $key = &alternate;
-                    refuses(app.$method(at, $($args),+), stringify!($method));
+                    let answer = app.$method(at, $($args),+);
+                    if image_reads && matches!(stringify!($method), "function_c" | "reading" | "listing" | "preview_url") {
+                        assert!(matches!(answer, Err(Refusal::NotFound { .. })), "{answer:?}");
+                    } else {
+                        refuses(answer, stringify!($method));
+                    }
                     break;
                 }
             }
@@ -100,11 +105,11 @@ fn queries(app: &dyn Atlas, q: &Questions) {
 }
 
 #[test]
-fn resolving_queries_refuse_alternate_ids_with_base_image_controls() {
+fn resolving_queries_reject_unknown_images_with_base_image_controls() {
     let fake = Fake::tiny();
     let q = Questions::of(fake.recording());
-    queries(&open(), &q);
-    queries(&fake, &q);
+    queries(&open(), &q, true);
+    queries(&fake, &q, false);
 }
 
 #[test]

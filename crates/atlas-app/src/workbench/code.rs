@@ -9,10 +9,7 @@ impl Workbench {
     /// All NIDs the displayed image exports at this function start, including aliases that
     /// have no measured entry of their own.
     pub fn exports_at(&self, shown: &Shown, address: u64) -> Result<Vec<String>, String> {
-        let measured = match shown {
-            Shown::Unmeasured(u) => &u.image,
-            _ => self.session.shown_measured()?,
-        };
+        let measured = shown.measured(&self.session)?;
         self.code
             .as_ref()
             .ok_or(Self::NO_CODE)?
@@ -26,6 +23,15 @@ impl Workbench {
     pub fn code_lines(&self, shown: &Shown) -> Result<Vec<atlas_decomp::listing::Line>, String> {
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
         match shown {
+            Shown::InImage {
+                measured,
+                function,
+                start,
+                end,
+            } => match end {
+                Some(end) => code.range_lines_of(&self.session, measured, *start, *end),
+                None => code.export_lines(&self.session, measured, function),
+            },
             Shown::Unmeasured(u) => match u.end {
                 Some(end) => code.range_lines_of(&self.session, &u.image, u.start, end),
                 None => code.export_lines(&self.session, &u.image, &u.function),
@@ -40,6 +46,7 @@ impl Workbench {
     /// `None` for a caller corpus's image, which its library's id names, or where none is known.
     pub fn image_read(&self, shown: &Shown) -> Option<String> {
         let name = match shown {
+            Shown::InImage { measured, .. } => measured["image"]["name"].as_str()?.to_string(),
             Shown::Unmeasured(u) if atlas_api::CorpusImage::of(&u.library).is_some() => {
                 return None
             }
@@ -60,6 +67,13 @@ impl Workbench {
     ) -> Result<Vec<atlas_decomp::listing::Passed>, String> {
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
         match shown {
+            Shown::InImage {
+                measured,
+                function,
+                end: None,
+                ..
+            } => code.passed_along_of(&self.session, measured, function),
+            Shown::InImage { .. } => Ok(Vec::new()),
             Shown::Export(nid) => code.passed_along(&self.session, nid),
             Shown::Unmeasured(_) | Shown::Unexported { .. } => Ok(Vec::new()),
         }
@@ -68,6 +82,7 @@ impl Workbench {
     /// The address of the function `shown`.
     pub fn shown_address(&self, shown: &Shown) -> Result<u64, String> {
         let nid = match shown {
+            Shown::InImage { start, .. } => return Ok(*start),
             Shown::Unmeasured(u) => return Ok(u.start),
             Shown::Unexported { start, .. } => return Ok(*start),
             Shown::Export(nid) => nid,
@@ -89,6 +104,12 @@ impl Workbench {
         let Some(code) = self.code.as_ref() else {
             return Some(Err(Self::NO_CODE.into()));
         };
+        if let Shown::InImage {
+            measured, start, ..
+        } = shown
+        {
+            return code.decompiled_of(&self.session, measured, *start);
+        }
         if let Shown::Unmeasured(u) = shown {
             return code.decompiled_of(&self.session, &u.image, u.start);
         }
@@ -116,6 +137,12 @@ impl Workbench {
     /// The C of the function `shown`, read by the decompiler when it was not yet (ps4-abi decision-25).
     pub fn decompile(&self, shown: &Shown) -> Result<Arc<Pseudo>, String> {
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+        if let Shown::InImage {
+            measured, start, ..
+        } = shown
+        {
+            return code.decompile_of(&self.session, measured, *start);
+        }
         if let Shown::Unmeasured(u) = shown {
             return code.decompile_of(&self.session, &u.image, u.start);
         }
@@ -277,10 +304,7 @@ impl Workbench {
             )
         })?;
         let mut proposal = self.global_at(shown, address)?;
-        let measured = match shown {
-            Shown::Unmeasured(u) => &u.image,
-            _ => self.session.shown_measured()?,
-        };
+        let measured = shown.measured(&self.session)?;
         self.label_accesses(measured, &mut proposal.accesses);
         // ATL-29: the names what the code does with it proposes.
         proposal.names = self.global_names(shown, &proposal);
@@ -295,10 +319,7 @@ impl Workbench {
     ) -> Result<crate::globals::Proposal, String> {
         // ATL-16: an object the image exports or imports, named in names/ by its NID.
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
-        let object = match shown {
-            Shown::Unmeasured(u) => code.object_at(&self.session, &u.image, address)?,
-            _ => code.object_at(&self.session, self.session.shown_measured()?, address)?,
-        };
+        let object = code.object_at(&self.session, shown.measured(&self.session)?, address)?;
         let mut proposal = match object {
             Some(o) => self
                 .session

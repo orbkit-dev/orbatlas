@@ -827,11 +827,29 @@ pub fn sources(v: &impl Entry) -> (Vec<String>, Vec<String>) {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Shown {
     Export(String),
-    Unexported { start: u64, end: u64 },
+    Unexported {
+        start: u64,
+        end: u64,
+    },
     Unmeasured(Unmeasured),
+    /// An explicitly identified measured image, carried with the read, never selected for edits.
+    InImage {
+        measured: Box<Value>,
+        function: String,
+        start: u64,
+        end: Option<u64>,
+    },
 }
 
 impl Shown {
+    pub(crate) fn measured<'a>(&'a self, session: &'a Session) -> Result<&'a Value, String> {
+        match self {
+            Self::InImage { measured, .. } => Ok(measured),
+            Self::Unmeasured(u) => Ok(&u.image),
+            _ => session.shown_measured(),
+        }
+    }
+
     /// The export's NID, where the code shows one.
     pub fn nid(&self) -> Option<&str> {
         match self {

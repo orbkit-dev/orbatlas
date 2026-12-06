@@ -396,9 +396,6 @@ impl Browser {
         f: Option<&FunctionId>,
         open: impl FnOnce(&str) -> Result<(), String>,
     ) -> Result<String, String> {
-        if let Some(f) = f {
-            f.require_base_image().map_err(|e| e.to_string())?;
-        }
         let asker = asker.ok_or("the project is asked on the window's own thread")?;
         self.project.set(asker.clone());
         if self.server.is_none() {
@@ -437,10 +434,10 @@ mod tests {
 
     const PAGE: &str = "/libSceTiny/sceTinyTakesPath.html";
 
-    /// Refuse before registering a navigation route. Control: dropping only the
-    /// image opens the browser and the server redirects that URL to the base function's page.
+    /// The browser keeps the whole identity. The fake has no alternate recording;
+    /// dropping the image redirects to its recorded base page.
     #[test]
-    fn browser_refuses_an_alternate_image_before_opening_a_url() {
+    fn browser_retains_an_alternate_image_until_the_backend_with_base_control() {
         let (cached, project) = project();
         let asker = cached.asker().expect("a worker");
         let mut browser = Browser {
@@ -451,15 +448,19 @@ mod tests {
         };
         let alternate = FunctionId::in_image("libSceTiny", "MJ0kZzetO8g", "alternate.sprx");
         let mut opened = Vec::new();
-        let refused = browser.open_with(Some(&asker), Some(&alternate), |url| {
-            opened.push(url.to_string());
-            Ok(())
-        });
+        browser
+            .open_with(Some(&asker), Some(&alternate), |url| {
+                opened.push(url.to_string());
+                Ok(())
+            })
+            .unwrap();
         assert_eq!(
-            refused.unwrap_err(),
-            alternate.require_base_image().unwrap_err().to_string()
+            project.function_at("/.preview/go/0"),
+            Some(alternate.clone())
         );
-        assert!(opened.is_empty());
+        let response = answer(&get("/.preview/go/0", "127.0.0.1:7999"), 7999, &project);
+        assert_ne!(response.status, 302);
+        opened.clear();
 
         let base = FunctionId::base(&alternate.library, &alternate.function);
         browser
@@ -468,7 +469,7 @@ mod tests {
                 Ok(())
             })
             .expect("base preview opens");
-        assert_eq!(opened, ["http://127.0.0.1:7999/.preview/go/0"]);
+        assert_eq!(opened, ["http://127.0.0.1:7999/.preview/go/1"]);
         let path = opened[0].strip_prefix("http://127.0.0.1:7999").unwrap();
         let response = answer(&get(path, "127.0.0.1:7999"), 7999, &project);
         assert_eq!(response.status, 302);

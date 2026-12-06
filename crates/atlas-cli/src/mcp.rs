@@ -217,7 +217,14 @@ impl<'a> Server<'a> {
         }
         let at = self.atlas.revision();
         let function = || -> Result<FunctionId, (i32, String)> {
-            Ok(FunctionId::base(library, string(args, "function")?))
+            Ok(FunctionId {
+                library: library.into(),
+                function: string(args, "function")?.into(),
+                image: args
+                    .get("image")
+                    .map(|_| string(args, "image").map(str::to_string))
+                    .transpose()?,
+            })
         };
         // Validate identities before calling the backend. Backend refusals are tool errors;
         // malformed arguments and unknown tools are JSON-RPC errors.
@@ -260,23 +267,26 @@ impl<'a> Server<'a> {
             }
             "function_steps" => {
                 let f = function()?;
-                self.atlas
-                    .steps(at, &f)
-                    .map(Some)
-                    .or_else(|e| match e {
-                        // The GUI shows only Reading for internal functions: they have no
-                        // names/ export steps. The reading below validates the identity.
-                        atlas_api::Refusal::NotFound { .. } if f.function.starts_with("fn_") => {
-                            Ok(None)
-                        }
-                        e => Err(e),
-                    })
-                    .and_then(|steps| {
-                        self.atlas
-                            .reading(at, &f)
-                            .map(|reading| function_steps_text(steps.as_ref(), &reading))
-                    })
-                    .map_err(|e| e.to_string())
+                (if f.image.is_some() {
+                    // Image-specific reading is available before the names/ form resolver.
+                    Ok(None)
+                } else {
+                    self.atlas.steps(at, &f).map(Some)
+                })
+                .or_else(|e| match e {
+                    // The GUI shows only Reading for internal functions: they have no
+                    // names/ export steps. The reading below validates the identity.
+                    atlas_api::Refusal::NotFound { .. } if f.function.starts_with("fn_") => {
+                        Ok(None)
+                    }
+                    e => Err(e),
+                })
+                .and_then(|steps| {
+                    self.atlas
+                        .reading(at, &f)
+                        .map(|reading| function_steps_text(steps.as_ref(), &reading))
+                })
+                .map_err(|e| e.to_string())
             }
             "function_asm" => self
                 .atlas
@@ -417,9 +427,9 @@ fn number(args: &Value, name: &str, default: usize) -> Result<usize, (i32, Strin
 fn tools() -> Vec<Value> {
     let mut list: Vec<Value> = [
         ("list_functions", "Atlas function list, filtered by library and optional query. Returns API JSON.", vec!["library"], vec!["query"]),
-        ("function_c", "Decompiled C tokens, unchanged, cached for this session. function is a NID or fn_<address> from the API.", vec!["library", "function"], vec![]),
-        ("function_steps", "The GUI's names/ step rows and reading items, projected from Atlas steps and reading at one revision. function is a NID or fn_<address>; internal functions have reading items only.", vec!["library", "function"], vec![]),
-        ("function_asm", "Assembly tokens with their instruction addresses. function is a NID or fn_<address>.", vec!["library", "function"], vec![]),
+        ("function_c", "Decompiled C tokens, unchanged, cached for this session. function is a NID or fn_<address> from the API.", vec!["library", "function"], vec!["image"]),
+        ("function_steps", "The GUI's names/ step rows and reading items, projected from Atlas steps and reading at one revision. function is a NID or fn_<address>; internal functions have reading items only.", vec!["library", "function"], vec!["image"]),
+        ("function_asm", "Assembly tokens with their instruction addresses. function is a NID or fn_<address>.", vec!["library", "function"], vec!["image"]),
         ("xrefs", "Call sites of the function containing address (decimal or 0x hexadecimal string). Returns API JSON, with the API's analysis limits.", vec!["library", "address"], vec![]),
         ("types", "API structure layouts of a library, including their evidence. Returns API JSON.", vec!["library"], vec![]),
         ("globals", "Measured module-state candidate ranges of a library. Returns API JSON.", vec!["library"], vec![]),

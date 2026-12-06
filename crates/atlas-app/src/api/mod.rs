@@ -10,6 +10,7 @@ pub mod constants;
 mod demangle;
 pub mod function;
 mod header;
+mod image_preview;
 mod next_function;
 use crate::commands::jobs;
 pub mod layouts;
@@ -926,6 +927,18 @@ impl App {
         })
     }
 
+    /// The read-only resolver retains the full identity through image resolution.
+    fn on_shown_function<T>(
+        &self,
+        id: &FunctionId,
+        f: impl FnOnce(&mut Workbench, &Shown) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
+        self.on_code(&id.library, |wb| {
+            let shown = wb.shown_function(id).map_err(missing)?;
+            f(wb, &shown)
+        })
+    }
+
     /// Where a library's NIDs are exported among the platforms the project holds (ATL-66.5): the
     /// session's platform exports every row; each other's, what [`Held::nids_on`] reads. Read only
     /// where `needed`.
@@ -1040,7 +1053,7 @@ impl App {
 
     /// The C of `f`, with the banner of a library nothing measures and the image it is read from.
     fn c_of(&self, f: &FunctionId) -> Result<FunctionC, Refusal> {
-        let (p, image) = self.on_shown(&f.library, &f.function, |wb, shown| {
+        let (p, image) = self.on_shown_function(f, |wb, shown| {
             Ok((wb.decompile(shown).map_err(refused)?, wb.image_read(shown)))
         })?;
         let mut c = code::function_c(f, &p).map_err(unread)?;
