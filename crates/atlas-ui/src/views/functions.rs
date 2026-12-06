@@ -118,7 +118,7 @@ pub fn mark_notes(groups: &mut [QueueGroup], notes: &[atlas_api::FunctionNote]) 
     for row in groups.iter_mut().flat_map(|g| g.rows.iter_mut()) {
         row.remark = notes
             .iter()
-            .find(|n| format!("{}/{}", n.function.library, n.function.function) == row.key)
+            .find(|n| crate::function_key::of(&n.function, "/") == row.key)
             .map(|n| n.first_line().to_string());
     }
 }
@@ -154,7 +154,7 @@ pub fn groups(list: &FunctionList, selected: Option<&FunctionId>) -> Vec<QueueGr
             hover.push(format!("{}: {}", c.code, c.precise));
         }
         QueueRow {
-            key: format!("{}/{}", r.function.library, r.function.function),
+            key: crate::function_key::of(&r.function, "/"),
             title: crate::words::entry(&r.name, &r.function, r.named),
             side: None,
             note,
@@ -386,7 +386,7 @@ impl FunctionsView {
             if let Some((_, m)) = self
                 .marks
                 .iter()
-                .find(|(f, _)| format!("{}/{}", f.library, f.function) == row.key)
+                .find(|(f, _)| crate::function_key::of(f, "/") == row.key)
             {
                 row.side = Some(m.clone());
             }
@@ -689,7 +689,7 @@ pub fn close_matches(list: &FunctionList, search: &str) -> Vec<QueueRow> {
                 found.push((
                     d,
                     QueueRow {
-                        key: format!("{}/{}", r.function.library, r.function.function),
+                        key: crate::function_key::of(&r.function, "/"),
                         title: crate::words::entry(&r.name, &r.function, r.named),
                         side: Some(crate::words::group(&g.group)),
                         note: String::new(),
@@ -809,6 +809,51 @@ fn state_card(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queue_keys_and_notes_distinguish_images_with_base_control() {
+        use atlas_api::{Atlas, FunctionNote, ListQuery};
+        let fake = atlas_fake::Fake::tiny();
+        let mut list = fake
+            .function_list(fake.revision(), &ListQuery::of("libSceTiny"))
+            .unwrap();
+        let mut row = list
+            .groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .next()
+            .unwrap()
+            .clone();
+        let base = row.function.clone();
+        row.function = FunctionId::in_image(&base.library, &base.function, "alternate.sprx");
+        let alternate = row.function.clone();
+        let group = list.groups.iter_mut().find(|g| !g.rows.is_empty()).unwrap();
+        group.rows = vec![row.clone(), {
+            row.function = base.clone();
+            row
+        }];
+        list.groups
+            .retain(|g| g.rows.iter().any(|r| r.function == alternate));
+        let notes = [FunctionNote {
+            platform: "ps4".into(),
+            function: alternate.clone(),
+            name: "synthetic".into(),
+            ready: false,
+            note: "Only in the alternate image.".into(),
+        }];
+        let mut groups = groups(&list, Some(&alternate));
+        mark_notes(&mut groups, &notes);
+        let rows: Vec<_> = groups.iter().flat_map(|g| &g.rows).collect();
+        let chosen = rows.iter().find(|r| r.selected).unwrap();
+        let control = rows.iter().find(|r| !r.selected).unwrap();
+        assert_ne!(chosen.key, control.key);
+        assert_eq!(chosen.remark.as_deref(), Some(notes[0].note.as_str()));
+        assert_eq!(control.remark, None);
+        assert_eq!(control.key, format!("{}/{}", base.library, base.function));
+        let matches = close_matches(&list, &list.groups[0].rows[0].name);
+        assert_eq!(matches.len(), 2);
+        assert_ne!(matches[0].key, matches[1].key);
+    }
 
     #[test]
     fn a_name_a_letter_or_two_away_is_close() {

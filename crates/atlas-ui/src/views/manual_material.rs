@@ -637,7 +637,7 @@ impl FunctionView {
             .collect();
         let _ = name;
         // A step newly shown brings the section it fills into view.
-        let here = shown.map(|i| format!("{}:{}:{i}", f.library, f.function));
+        let here = shown.map(|i| format!("{}:{i}", crate::function_key::of(&f, ":")));
         let scroll_now = here.is_some() && self.manual_scrolled != here;
         self.manual_scrolled = here;
         let action = egui::ScrollArea::vertical()

@@ -721,6 +721,78 @@ fn not_answerable_is_reported_without_a_request_with_removal_control() {
 }
 
 #[test]
+fn alternate_identity_is_refused_before_the_session_key_with_base_open_control() {
+    let fake = atlas_fake::Fake::tiny();
+    let scope = Scope {
+        libraries: vec![tiny::TINY.into()],
+        members: None,
+    };
+    let transport = Scripted {
+        answers: BTreeMap::new(),
+        requests: RefCell::new(vec![]),
+        reuse: false,
+    };
+    let publication = RefCell::new(Publication::default());
+    for image in [Some("alternate.sprx"), None] {
+        let mut recording = fake.recording().clone();
+        let answer = recording
+            .next_functions
+            .iter_mut()
+            .find(|(q, _)| q == &scope.libraries)
+            .unwrap()
+            .1
+            .as_mut()
+            .unwrap();
+        answer.functions.truncate(1);
+        answer.functions[0].id.function.image = image.map(str::to_string);
+        let function = answer.functions[0].id.function.clone();
+        let mut opened = Vec::new();
+        let mut report = Report {
+            model: "synthetic/model".into(),
+            ..Default::default()
+        };
+        let error = drive(
+            &atlas_fake::Fake::new(recording),
+            &scope,
+            Some(1),
+            1.try_into().unwrap(),
+            &mut Services {
+                pass: Pass::First,
+                escalation_models: vec![],
+                confidence_threshold: 0.0,
+                escalation: None,
+                transport: &transport,
+                open: &mut |id, _, _| {
+                    opened.push(id.clone());
+                    Err("base session opened".into())
+                },
+                publisher: &mut Publishing(&publication),
+                prs: &mut Prs(&publication),
+            },
+            &mut report,
+            &mut Io {
+                out: &mut Vec::new(),
+                err: &mut Vec::new(),
+            },
+        )
+        .unwrap_err();
+        if image.is_some() {
+            assert_eq!(
+                error,
+                function.require_base_image().unwrap_err().to_string()
+            );
+            assert!(opened.is_empty());
+            assert!(report.functions.is_empty());
+        } else {
+            assert_eq!(error, "base session opened");
+            assert_eq!(opened.len(), 1);
+            assert_eq!(opened[0].function, function);
+        }
+    }
+    assert!(transport.requests.borrow().is_empty());
+}
+
+#[test]
 fn a_set_submits_only_its_members_with_unknown_target_control() {
     let fixture = Fixture::new();
     let scope = Scope::read(&fixture.source, tiny::SET).unwrap();

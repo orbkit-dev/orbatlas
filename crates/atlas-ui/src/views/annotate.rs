@@ -305,12 +305,11 @@ impl LabelDialog {
         }
     }
 
-    /// The unexported function itself, `fn_<address>` of the library shown.
+    /// The unexported function itself, `fn_<address>` in the same library and image.
     pub fn internal_id(&self) -> FunctionId {
-        FunctionId::base(
-            self.function.library.clone(),
-            format!("fn_{:x}", self.address),
-        )
+        let mut function = self.function.clone();
+        function.function = format!("fn_{:x}", self.address);
+        function
     }
 
     /// Its fields filled from what annotations/ holds, once, when the answer comes; fields typed
@@ -602,5 +601,24 @@ impl LabelDialog {
             prototype: self.prototype(),
         };
         self.take(atlas, edit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn internal_label_target_keeps_the_callers_image_with_base_control() {
+        let base = FunctionId::base("libSynthetic", "inventedNid");
+        let alternate = FunctionId::in_image(&base.library, &base.function, "alternate.sprx");
+        let target = LabelDialog::new(alternate, 0x100, Revision(0)).internal_id();
+        assert_eq!(
+            target,
+            FunctionId::in_image("libSynthetic", "fn_100", "alternate.sprx")
+        );
+        let control = LabelDialog::new(base, 0x100, Revision(0)).internal_id();
+        assert_eq!(control, FunctionId::base("libSynthetic", "fn_100"));
+        assert_ne!(target, control);
     }
 }
