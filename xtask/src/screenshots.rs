@@ -14,6 +14,33 @@ const TESTS: [(&str, &str); 2] = [
     ("guide", "the_guide_s_images_are_what_the_tests_draw"),
     ("gallery", "the_gallery_s_snapshots_are_what_it_draws"),
 ];
+const REVIEW_MODEL: (&str, &str) = (
+    "review",
+    "committed_model_and_escalation_are_shown_with_model_only_control_and_snapshots",
+);
+
+/// The function-review snapshots have a separate recorder so API recording needs no GPU.
+pub fn review_model_run() -> Result<(), String> {
+    let status = Command::new(crate::tools::cargo())
+        .current_dir(crate::tools::root())
+        .args([
+            "test",
+            "-p",
+            "atlas-ui",
+            "--test",
+            REVIEW_MODEL.0,
+            "--",
+            REVIEW_MODEL.1,
+        ])
+        .env(WRITE.0, WRITE.1)
+        .status()
+        .map_err(|e| format!("review model snapshot: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("review model snapshot failed".into())
+    }
+}
 
 pub fn run(args: &[String]) -> Result<(), String> {
     if !args.is_empty() {
@@ -50,7 +77,7 @@ mod tests {
     /// name is not in the test's source.
     #[test]
     fn the_command_writes_through_the_guide_s_and_the_gallery_s_tests() {
-        for (file, name) in super::TESTS {
+        for (file, name) in super::TESTS.into_iter().chain([super::REVIEW_MODEL]) {
             let test = std::fs::read_to_string(
                 crate::tools::root().join(format!("crates/atlas-ui/tests/{file}.rs")),
             )

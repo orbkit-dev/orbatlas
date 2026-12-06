@@ -1376,7 +1376,35 @@ pub fn review(scratch: &Path) -> Result<PathBuf, String> {
         review_git(&repo, &["checkout", "--quiet", "-b", name, "main"])?;
         make(&repo)?;
         review_git(&repo, &["add", "--all"])?;
-        review_git(&repo, &["commit", "--quiet", "-m", name])?;
+        let message = if name == PR_MODEL {
+            let run = atlas_api::ModelRun {
+                model: "example/model".into(),
+                escalations: vec![
+                    atlas_api::ModelEscalation {
+                        model: "example/first".into(),
+                        reason: atlas_api::ModelEscalationReason::LowConfidence {
+                            confidence: "0.4".into(),
+                            threshold: "0.7".into(),
+                        },
+                    },
+                    atlas_api::ModelEscalation {
+                        model: "example/second".into(),
+                        reason: atlas_api::ModelEscalationReason::Refusals {
+                            count: 2,
+                            items: vec!["description".into(), "argument 1".into()],
+                        },
+                    },
+                ],
+            };
+            format!(
+                "data: {TINY} {}\n\nModel: example/model\nPlatform: ps4\nFirmware: 11.00\n{}",
+                nid(TINY_PAGE),
+                crate::model_batch::model_run_trailer(&run)?
+            )
+        } else {
+            name.into()
+        };
+        review_git(&repo, &["commit", "--quiet", "-m", &message])?;
         review_git(&repo, &["checkout", "--quiet", "main"])?;
         Ok(())
     };

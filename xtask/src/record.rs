@@ -40,6 +40,9 @@ pub fn both_file() -> PathBuf {
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
+    if matches!(args, [a] if a == "--review-model-snapshot") {
+        return crate::screenshots::review_model_run();
+    }
     let (check, review_only) = match args {
         [] => (false, false),
         [a] if a == "--check" => (true, false),

@@ -656,7 +656,7 @@ submission or a submission in an edited session.
 ## Describe runs (ATL-107.9)
 
 `atlas-cli describe <library|set>` coordinates the existing queue, typed prompt and
-batch conversion, `Atlas::submit_function`, and `model_batch::Batch::accepted`.
+batch conversion, `Atlas::submit_function`, and `model_batch::Batch::accepted_with_run`.
 `Atlas::next_function_after` uses the same queue with run-local attempted identities
 removed after recursion-group prioritization. This cursor changes no choices,
 readings, or review decisions; refusals and accepted but still open readings cannot
@@ -708,4 +708,16 @@ failed without saving choices. Accepted answers retain the producing rung's mode
 every ModelReading and use the existing gate and journalled batch transaction.
 The report's `functions` records the ordered rungs tried, each model and mode, usage,
 confidence/threshold or refusal count/last refusal, and the final tool outcome.
-Review presentation of the model and escalation belongs to a later slice.
+Each accepted function commit also carries one `Atlas-Model-Run-v1` JSON trailer.
+`atlas-api::ModelRun` names the choosing model and the earlier rungs in order, with
+confidence/threshold decimal strings or refusal counts and short GUI item labels from
+the last refusal. It carries no response, usage, credentials or quoted source. The batch
+checks that its model agrees with this record before the existing save/commit transaction.
+Review reads it from that function's submission commit, independently of the run report,
+and returns it through `ReviewFunction::model_run`. Other functions' commits and ordinary
+corrections retain that provenance; a new model submission replaces it. Older commits with
+only `Model` yield that model and no escalation path. A malformed v1 trailer refuses review.
+The per-function GUI words these facts through `atlas-api::words::model_run`; a function
+with no escalation shows only its choosing model. The fake review fixture includes both
+confidence and refusal escalations. `cargo xtask record --review` records its API answers;
+`cargo xtask record --review-model-snapshot` records the two review snapshots on a GPU host.

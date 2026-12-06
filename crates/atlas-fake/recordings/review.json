@@ -597,7 +597,7 @@
         "pull_request": {
           "pr": "pr/model-reading",
           "title": "model reading",
-          "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787"
+          "head": "b04c42ed147d96b33a08989275da12b268b1780b"
         },
         "functions": [
           {
@@ -610,14 +610,38 @@
               }
             },
             "name": "sceTinyTakesPath",
-            "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
+            "head": "b04c42ed147d96b33a08989275da12b268b1780b",
             "changes": [
               0
             ],
             "mark": {
               "mark": "unread"
             },
-            "history": []
+            "history": [],
+            "model_run": {
+              "model": "example/model",
+              "escalations": [
+                {
+                  "model": "example/first",
+                  "reason": {
+                    "reason": "low_confidence",
+                    "confidence": "0.4",
+                    "threshold": "0.7"
+                  }
+                },
+                {
+                  "model": "example/second",
+                  "reason": {
+                    "reason": "refusals",
+                    "count": 2,
+                    "items": [
+                      "description",
+                      "argument 1"
+                    ]
+                  }
+                }
+              ]
+            }
           }
         ]
       },
@@ -1650,7 +1674,7 @@
             },
             "lines": [
               "fetching pr/model-reading of the project",
-              "base 11075cc1a711 (the merge base), head 0bfffc225c6b",
+              "base 11075cc1a711 (the merge base), head b04c42ed147d",
               "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
               "checking each side",
@@ -1819,7 +1843,7 @@
           "review": {
             "review": {
               "pr": "pr/model-reading",
-              "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
+              "head": "b04c42ed147d96b33a08989275da12b268b1780b",
               "base": "11075cc1a7115f8401db2d5c654af317a6536dbe",
               "verdict": {
                 "verdict": "accept"
@@ -1929,7 +1953,7 @@
                   "path": "names/libSceTiny.yaml"
                 }
               ],
-              "summary": "Review of pr/model-reading: base 11075cc1a711 (the merge base), head 0bfffc225c6b\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 1 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyTakesPath: changed\n      sources: params.0: name and type: reading libSceTiny.sprx 0x540; returns: measurement the synthetic module's own source -> params.0: name and type: model-reading example/model libSceTiny.sprx 0x540 push   rbp; returns: measurement the synthetic module's own source\n      source: params.0: name and type: model-reading example/model libSceTiny.sprx 0x540 push   rbp\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/model-reading: base 11075cc1a711 (the merge base), head b04c42ed147d\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 1 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyTakesPath: changed\n      sources: params.0: name and type: reading libSceTiny.sprx 0x540; returns: measurement the synthetic module's own source -> params.0: name and type: model-reading example/model libSceTiny.sprx 0x540 push   rbp; returns: measurement the synthetic module's own source\n      source: params.0: name and type: model-reading example/model libSceTiny.sprx 0x540 push   rbp\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [
@@ -2024,14 +2048,38 @@
                   }
                 },
                 "name": "sceTinyTakesPath",
-                "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
+                "head": "b04c42ed147d96b33a08989275da12b268b1780b",
                 "changes": [
                   0
                 ],
                 "mark": {
                   "mark": "unread"
                 },
-                "history": []
+                "history": [],
+                "model_run": {
+                  "model": "example/model",
+                  "escalations": [
+                    {
+                      "model": "example/first",
+                      "reason": {
+                        "reason": "low_confidence",
+                        "confidence": "0.4",
+                        "threshold": "0.7"
+                      }
+                    },
+                    {
+                      "model": "example/second",
+                      "reason": {
+                        "reason": "refusals",
+                        "count": 2,
+                        "items": [
+                          "description",
+                          "argument 1"
+                        ]
+                      }
+                    }
+                  ]
+                }
               }
             ],
             "function_details": [
@@ -2136,7 +2184,7 @@
                       "function": "MJ0kZzetO8g"
                     }
                   },
-                  "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
+                  "head": "b04c42ed147d96b33a08989275da12b268b1780b",
                   "mark": {
                     "mark": "ok"
                   }
@@ -2157,7 +2205,7 @@
                       "function": "MJ0kZzetO8g"
                     }
                   },
-                  "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
+                  "head": "b04c42ed147d96b33a08989275da12b268b1780b",
                   "mark": {
                     "mark": "returned",
                     "comment": "Please clarify this choice."
@@ -2179,7 +2227,7 @@
                       "function": "MJ0kZzetO8g"
                     }
                   },
-                  "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
+                  "head": "b04c42ed147d96b33a08989275da12b268b1780b",
                   "mark": {
                     "mark": "returned",
                     "comment": " "
@@ -2206,7 +2254,7 @@
                       "function": "MJ0kZzetO8g"
                     }
                   },
-                  "head": "0bfffc225c6bb66a5ccceacabc1ca433e1648787",
+                  "head": "b04c42ed147d96b33a08989275da12b268b1780b",
                   "mark": {
                     "mark": "unread"
                   }

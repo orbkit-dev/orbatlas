@@ -18,8 +18,11 @@ use support::{harness_sized, has};
 
 /// The review project's recording over tiny's views, the window showing Review.
 fn over() -> Harness<'static, AtlasUi> {
+    over_recording(Fake::review().recording().clone())
+}
+
+fn over_recording(v: atlas_fake::Recording) -> Harness<'static, AtlasUi> {
     let mut r = Fake::tiny().recording().clone();
-    let v = Fake::review().recording().clone();
     r.project = v.project;
     r.jobs = v.jobs;
     r.pull_requests = v.pull_requests;
@@ -489,6 +492,62 @@ fn names_show_each_choice_and_its_source_and_a_returned_comment_survives_reopeni
     assert!(any_contains(&h, "sceTinyTakesPath · ok"));
     button(&mut h, words::REVIEW_UNREAD);
     assert!(any_contains(&h, "sceTinyTakesPath · unread"));
+}
+
+/// Recorded by `cargo xtask record --review-model-snapshot` on a machine with a GPU.
+#[test]
+fn committed_model_and_escalation_are_shown_with_model_only_control_and_snapshots() {
+    const WRITE: &str = "ORBATLAS_SCREENSHOTS";
+    let mut shots = vec![];
+    for escalated in [true, false] {
+        let mut recording = Fake::review().recording().clone();
+        if !escalated {
+            // Same model and choices; remove only the recorded path, as in a legacy commit.
+            for (_, result) in &mut recording.jobs {
+                if let Some(review) = result.as_mut().ok().and_then(|j| j.review.as_mut()) {
+                    for function in review.functions.iter_mut().flatten() {
+                        if let Some(run) = &mut function.model_run {
+                            run.escalations.clear();
+                        }
+                    }
+                }
+            }
+        }
+        let mut h = over_recording(recording);
+        review(&mut h, "pr/model-reading");
+        assert!(has(&h, "Chosen by example/model"));
+        for line in [
+            "Escalated from example/first: confidence 0.4 below 0.7",
+            "Escalated from example/second: 2 refusals; last refused items: description, argument 1",
+        ] {
+            assert_eq!(has(&h, line), escalated, "{line}");
+        }
+        assert!(any_contains(
+            &h,
+            &support::model_reading_label("sceTinyTakesPath")
+        ));
+        let name = if escalated { "escalated" } else { "model-only" };
+        shots.push((
+            name.into(),
+            support::images::png(&h.render().expect("GPU renders review")),
+        ));
+    }
+    let directory =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/review-model-snapshots");
+    if std::env::var(WRITE).as_deref() == Ok("write") {
+        support::images::write(&directory, &shots);
+    }
+    let shots: Vec<_> = shots
+        .into_iter()
+        .map(|(name, png)| (name, support::images::rgb_of(&png)))
+        .collect();
+    let differences = support::images::differences(&shots, &directory, "review-model-snapshots");
+    assert!(
+        differences.is_empty(),
+        "{}\nRecord with cargo xtask record --review-model-snapshot",
+        differences.join("\n")
+    );
+    support::images::controls(&shots, &directory, "review-model-snapshots");
 }
 
 #[test]

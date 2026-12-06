@@ -179,6 +179,7 @@ mod tests {
             changes: vec![0],
             mark: ReviewMark::Unread,
             history: vec![],
+            model_run: None,
         }]
     }
 

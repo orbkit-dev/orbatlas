@@ -192,15 +192,30 @@ fn correction(entry: Entry) {
     run(&["add", "."]);
     run(&["commit", "--quiet", "-m", "initial synthetic data"]);
     run(&["checkout", "--quiet", "-b", "batch"]);
+    let provenance = atlas_api::ModelRun {
+        model: "synthetic/model".into(),
+        escalations: vec![atlas_api::ModelEscalation {
+            model: "synthetic/first".into(),
+            reason: atlas_api::ModelEscalationReason::LowConfidence {
+                confidence: "0.4".into(),
+                threshold: "0.7".into(),
+            },
+        }],
+    };
     let submit = |name| {
+        let trailer = if name == "alpha" {
+            crate::model_batch::model_run_trailer(&provenance).unwrap()
+        } else {
+            String::new()
+        };
         run(&["add", "."]);
         run(&[
             "commit",
             "--quiet",
             "-m",
             &format!(
-                "data: libSynthetic {}\n\nModel: synthetic/model\nPlatform: ps4\nFirmware: 11.00",
-                atlas_shared::nid(name)
+                "data: libSynthetic {}\n\nModel: synthetic/model\nPlatform: ps4\nFirmware: 11.00\n{trailer}",
+                atlas_shared::nid(name),
             ),
         ]);
         run(&["rev-parse", "HEAD"])
@@ -224,6 +239,15 @@ fn correction(entry: Entry) {
             .clone()
     };
     let alpha = find(&before, "alpha");
+    assert_eq!(alpha.model_run.as_ref(), Some(&provenance));
+    assert!(
+        find(&before, "beta")
+            .model_run
+            .unwrap()
+            .escalations
+            .is_empty(),
+        "the other function's commit has no block and cannot inherit alpha's path"
+    );
     assert_eq!(alpha.head, first);
     assert_eq!(find(&before, "beta").head, second);
     let identity = |changes: &entries::Changes, f: &ReviewFunction| {
@@ -279,6 +303,11 @@ fn correction(entry: Entry) {
         "a callee must not become a separate submission"
     );
     let alpha = find(&after, "alpha");
+    assert_eq!(
+        alpha.model_run.as_ref(),
+        Some(&provenance),
+        "an ordinary correction keeps the latest model submission's provenance"
+    );
     assert_eq!(alpha.head, corrected);
     assert_eq!(identity(&changes, &alpha), original_key);
     assert_eq!(alpha.mark, ReviewMark::Unread);

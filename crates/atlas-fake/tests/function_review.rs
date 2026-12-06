@@ -5,6 +5,53 @@ use atlas_api::{Atlas, ReviewMark};
 use atlas_fake::Fake;
 
 #[test]
+fn committed_model_path_is_replayed_with_model_only_control() {
+    let mut recording = Fake::review().recording().clone();
+    let review = recording
+        .jobs
+        .iter()
+        .find_map(|(job, answer)| {
+            matches!(job, atlas_api::Job::Review { pr } if pr == "pr/model-reading")
+                .then(|| answer.as_ref().unwrap().review.clone().unwrap())
+        })
+        .unwrap();
+    recording.review = Some(review);
+    for escalated in [true, false] {
+        if !escalated {
+            for function in recording
+                .review
+                .as_mut()
+                .unwrap()
+                .functions
+                .iter_mut()
+                .flatten()
+            {
+                function.model_run.as_mut().unwrap().escalations.clear();
+            }
+        }
+        let fake = Fake::new(recording.clone());
+        let functions = fake.review_functions(fake.revision()).unwrap();
+        assert_eq!(functions.len(), 1);
+        let run = functions[0].model_run.as_ref().unwrap();
+        assert_eq!(run.model, "example/model");
+        let lines = atlas_api::words::model_run(run);
+        assert_eq!(lines[0], "Chosen by example/model");
+        if escalated {
+            assert_eq!(lines[1..], [
+                "Escalated from example/first: confidence 0.4 below 0.7",
+                "Escalated from example/second: 2 refusals; last refused items: description, argument 1",
+            ]);
+        } else {
+            assert_eq!(
+                lines.len(),
+                1,
+                "removing the recorded path leaves only the model"
+            );
+        }
+    }
+}
+
+#[test]
 fn function_decisions_require_a_recorded_answer_and_keep_their_history() {
     let mut recording = Fake::review().recording().clone();
     let review = recording

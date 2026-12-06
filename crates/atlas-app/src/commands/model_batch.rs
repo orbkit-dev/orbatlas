@@ -18,8 +18,11 @@ use serde::{Deserialize, Serialize};
 use crate::api::App;
 
 mod annotations;
+mod model_run;
 pub(crate) mod transaction;
 
+pub(crate) use model_run::read as read_model_run;
+pub use model_run::trailer as model_run_trailer;
 pub use transaction::{prepare as prepare_worktree, WorktreeRefusal};
 
 /// The describe loop's configuration. A missing limit is 50; zero is refused on deserialisation.
@@ -307,6 +310,24 @@ impl Batch {
         publisher: &mut dyn Publisher,
         prs: &mut dyn PullRequests,
     ) -> Result<Committed, String> {
+        self.accepted_with_run(app, function, library_end, None, publisher, prs)
+    }
+
+    /// The coordinator supplies compact ladder provenance, never the model's response.
+    pub fn accepted_with_run(
+        &mut self,
+        app: &mut App,
+        function: &FunctionId,
+        library_end: bool,
+        run: Option<&atlas_api::ModelRun>,
+        publisher: &mut dyn Publisher,
+        prs: &mut dyn PullRequests,
+    ) -> Result<Committed, String> {
+        let trailer = match run {
+            Some(run) if run.model == self.config.model => model_run_trailer(run)?,
+            Some(_) => return Err("the run's choosing model differs from the batch model".into()),
+            None => String::new(),
+        };
         self.verify()?;
         if app.root_path().canonicalize().map_err(|e| e.to_string())? != self.worktree {
             return Err("the app is not open in the model's worktree".into());
@@ -319,7 +340,7 @@ impl Batch {
             return Err("the batch ended: open its PR before correcting returned functions".into());
         }
         let root = self.worktree.clone();
-        let commit = transaction::run(&root, || self.save_commit(app, function))?;
+        let commit = transaction::run(&root, || self.save_commit(app, function, &trailer))?;
         self.head.clone_from(&commit.commit);
         if !correction {
             self.functions.push(function.clone());
@@ -333,7 +354,12 @@ impl Batch {
         Ok(commit)
     }
 
-    fn save_commit(&self, app: &mut App, function: &FunctionId) -> Result<Committed, String> {
+    fn save_commit(
+        &self,
+        app: &mut App,
+        function: &FunctionId,
+        trailer: &str,
+    ) -> Result<Committed, String> {
         let saved = app
             .command(EditCommand {
                 against: app.revision(),
@@ -380,12 +406,13 @@ impl Batch {
             edited: vec![(
                 0,
                 format!(
-                    "data: {} {}\n\nModel: {}\nPlatform: {}\nFirmware: {}\n",
+                    "data: {} {}\n\nModel: {}\nPlatform: {}\nFirmware: {}\n{}",
                     function.library,
                     function.function,
                     self.config.model,
                     submitted.platform,
-                    submitted.firmware
+                    submitted.firmware,
+                    trailer
                 ),
             )],
         };

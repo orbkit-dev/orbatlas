@@ -105,6 +105,58 @@ struct Rung {
     tool_outcome: Option<Value>,
 }
 
+impl FunctionRun {
+    fn committed_run(&self, model: &str) -> atlas_api::ModelRun {
+        use atlas_api::{ModelEscalation, ModelEscalationReason, SubmitRefusal};
+        atlas_api::ModelRun {
+            model: model.into(),
+            escalations: self
+                .rungs
+                .iter()
+                .filter_map(|rung| {
+                    let reason = match rung.escalation.as_ref()? {
+                        Reason::LowConfidence {
+                            confidence,
+                            threshold,
+                        } => ModelEscalationReason::LowConfidence {
+                            confidence: confidence.to_string(),
+                            threshold: threshold.to_string(),
+                        },
+                        Reason::Refusals {
+                            count,
+                            last_refusal,
+                        } => {
+                            // Only the gate's short GUI item labels, never its free-text
+                            // explanation, model-provided keys or quoted Source.
+                            let items = match last_refusal {
+                                SubmitRefusal::Request { .. } => vec!["submission request".into()],
+                                SubmitRefusal::Items { items } => items
+                                    .iter()
+                                    .map(|issue| {
+                                        atlas_api::words::plain(&issue.label)
+                                            .chars()
+                                            .filter(|c| !c.is_control())
+                                            .take(120)
+                                            .collect()
+                                    })
+                                    .collect(),
+                            };
+                            ModelEscalationReason::Refusals {
+                                count: *count,
+                                items,
+                            }
+                        }
+                    };
+                    Some(ModelEscalation {
+                        model: rung.model.clone(),
+                        reason,
+                    })
+                })
+                .collect(),
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 enum Reason {
@@ -401,10 +453,12 @@ fn drive(
                         .functions
                         .is_empty();
                 let before = session.batch.function_count();
-                let committed = session.batch.accepted(
+                let run = report.functions[run_index].committed_run(model);
+                let committed = session.batch.accepted_with_run(
                     &mut session.app,
                     &id.function,
                     library_end,
+                    Some(&run),
                     services.publisher,
                     services.prs,
                 );

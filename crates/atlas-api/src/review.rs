@@ -101,6 +101,41 @@ pub struct ReviewFunction {
     pub changes: Vec<usize>,
     pub mark: ReviewMark,
     pub history: Vec<ReviewMarkAt>,
+    /// The latest model submission's committed provenance; ordinary corrections retain it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_run: Option<ModelRun>,
+}
+
+/// A compact record of a successful function's ladder, independent of the run report.
+/// It contains no provider responses, credentials, usage or source quotations.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelRun {
+    pub model: String,
+    /// Earlier rungs, in order. Empty when the first model chose.
+    pub escalations: Vec<ModelEscalation>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelEscalation {
+    pub model: String,
+    pub reason: ModelEscalationReason,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "reason", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ModelEscalationReason {
+    LowConfidence {
+        /// Decimal strings preserve the run's numbers without rounding to percentages.
+        confidence: String,
+        threshold: String,
+    },
+    Refusals {
+        count: usize,
+        /// Short GUI labels of the last refusal's items, never the submitted text or sources.
+        items: Vec<String>,
+    },
 }
 
 /// An open pull request of this project's origin, as the service names its current head.

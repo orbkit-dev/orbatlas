@@ -40,7 +40,7 @@ fn main() -> ExitCode {
         _ => Err(
             "usage: cargo xtask check-deps | setup | deny | test [<nextest's arguments>] \
              | bootstrap [--verify] \
-             | record-spike | record [--check] [--review] \
+             | record-spike | record [--check] [--review] [--review-model-snapshot] \
              | store-tests | screenshots | icon [--check]"
                 .into(),
         ),

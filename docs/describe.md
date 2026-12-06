@@ -114,7 +114,7 @@ are saved or committed for it; the run advances. Provider failures, malformed to
 turns and text answers without a submission also end that escalation. Both tool-loop
 limits require `--escalate-with` or a configured `tool_model` and are unavailable in dry runs.
 
-Accepted choices are saved and committed through `model_batch::Batch::accepted`:
+Accepted choices are saved and committed through `model_batch::Batch::accepted_with_run`:
 one function per commit, with the model's author identity and the ordinary
 review/commit gate and hooks. Models never set ready. `--functions-per-batch N`
 defaults to 50. A full batch or the end of the run publishes its branch to the
@@ -125,6 +125,16 @@ function's written files and index entries to HEAD, including generated FreeBSD 
 new files are removed. The function is reported as a persistence failure and the run
 stops because its App may still hold the failed edits. Publication failures also stop,
 retaining any completed commit and earlier results.
+
+Each function commit preserves its choosing model in `Model` and in a single
+`Atlas-Model-Run-v1` trailer containing compact JSON: `model` and ordered `escalations`.
+Each earlier rung names its model and either its confidence and threshold (decimal strings),
+or its refusal count and short labels of the last refusal's items. The trailer carries no
+API key, raw response, usage or quoted source. The per-function review reads this from git
+after the run report is gone, shows the choosing model, and shows each escalation and reason.
+Without an escalation it shows only the model. Older commits without the trailer keep that
+model-only display; malformed v1 trailers refuse review. Ordinary corrections retain the
+latest model submission's provenance, and another model submission replaces it.
 
 Before opening a new batch, startup enumerates every existing worktree under `--worktree`
 and recovers its journal, including later batches from an interrupted run. It refuses

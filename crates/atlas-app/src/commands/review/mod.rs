@@ -841,6 +841,10 @@ fn functions(
             affected.extend(entry_owners.iter().cloned());
         }
         advance_heads(&mut functions, affected, &commit);
+        if let Some(id) = model {
+            functions.get_mut(&id).unwrap().model_run =
+                crate::model_batch::read_model_run(&message)?;
+        }
     }
     for change in &changes.changes {
         let ids = owners
@@ -883,6 +887,7 @@ fn advance_heads(
                 changes: vec![],
                 mark: atlas_api::ReviewMark::Unread,
                 history: vec![],
+                model_run: None,
             });
     }
 }

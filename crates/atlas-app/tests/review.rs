@@ -1073,8 +1073,37 @@ fn a_model_commits_each_function_as_its_author_and_the_limit_opens_one_pr() {
     assert!(remote_git(&publisher.remote, &["for-each-ref"]).is_empty());
     assert!(batch.open_pull_request(&mut publisher, &mut prs).is_err());
     let f = model_doc(&mut app, tiny::TINY_PAGE, "First accepted description.");
+    let mut provenance = atlas_api::ModelRun {
+        model: "Wrong model".into(),
+        escalations: vec![],
+    };
+    assert!(batch
+        .accepted_with_run(
+            &mut app,
+            &f,
+            false,
+            Some(&provenance),
+            &mut publisher,
+            &mut prs
+        )
+        .unwrap_err()
+        .contains("differs"));
+    assert_eq!(batch_git(&batch, &["rev-parse", "HEAD"]), initial);
+    assert!(
+        batch_git(&batch, &["status", "--porcelain"]).is_empty(),
+        "a mismatched choosing model refuses before saving"
+    );
+    // Control: matching the batch's model allows this exact pending edit to commit.
+    provenance.model = "Synthetic Model".into();
     let first = batch
-        .accepted(&mut app, &f, false, &mut publisher, &mut prs)
+        .accepted_with_run(
+            &mut app,
+            &f,
+            false,
+            Some(&provenance),
+            &mut publisher,
+            &mut prs,
+        )
         .expect("first commit");
     assert_eq!(batch_git(&batch, &["rev-parse", "HEAD^"]), initial);
     assert_eq!(

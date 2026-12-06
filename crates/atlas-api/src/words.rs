@@ -2,7 +2,9 @@
 //! These functions word API answers; they make no progress or completeness decisions.
 use crate::{Held, Reading, ReadingItem, Step, StepState, Steps};
 
+mod model_run;
 mod plain;
+pub use model_run::model_run;
 pub use plain::{layout_key, layout_keys, layout_row, plain, precise};
 
 /// A list group, by its id: `ready`, `exhausted`, `in_progress`, `untouched`, `contradicts`,
