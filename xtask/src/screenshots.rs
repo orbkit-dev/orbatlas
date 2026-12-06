@@ -19,7 +19,7 @@ const REVIEW_MODEL: (&str, &str) = (
 
 /// The function-review snapshots have a separate recorder so API recording needs no GPU.
 pub fn review_model_run() -> Result<(), String> {
-    let status = Command::new(crate::tools::cargo())
+    let status = crate::tools::command(crate::tools::cargo())
         .current_dir(crate::tools::root())
         .args([
             "test",

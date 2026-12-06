@@ -2,6 +2,11 @@
 members = ["crates/*", "xtask"]
 resolver = "2"
 
+[workspace.metadata]
+# Rust entry points compiled directly with rustc, outside Cargo's target discovery.
+# The fixture source check walks these roots and their modules just like Cargo targets.
+standalone-rust-roots = ["xtask/restore-mtimes.rs"]
+
 [workspace.package]
 version = "0.1.0"
 edition = "2021"

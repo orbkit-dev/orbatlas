@@ -948,13 +948,11 @@ mod tests {
         assert!(parse_nextest_results(b"{}").is_err());
     }
 
-    struct Fixture(std::path::PathBuf);
+    struct Fixture(atlas_testkit::temp::TempDir);
 
     impl Fixture {
-        fn new(name: &str) -> Self {
-            let path = std::env::temp_dir().join(format!("atlas-ci-{name}-{}", std::process::id()));
-            std::fs::create_dir(&path).unwrap();
-            Self(path)
+        fn new() -> Self {
+            Self(atlas_testkit::temp::TempDir::new().unwrap())
         }
 
         fn put(&self, name: &str, text: &str) {
@@ -962,15 +960,9 @@ mod tests {
         }
     }
 
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            std::fs::remove_dir_all(&self.0).unwrap();
-        }
-    }
-
     #[test]
     fn linux_archive_reuses_the_full_inventory_feature_graph_without_compiling() {
-        let fixture = Fixture::new("archive-features");
+        let fixture = Fixture::new();
         let packages: Vec<_> = GHIDRA_PACKAGES
             .iter()
             .copied()
@@ -1072,7 +1064,7 @@ mod tests {
             String::from_utf8_lossy(&out.stderr)
         );
         assert!(String::from_utf8_lossy(&out.stdout).contains("1 passed"));
-        let fixture = Fixture::new("ci-profile-control");
+        let fixture = Fixture::new();
         fixture.put("Cargo.toml", "[package]\nname = \"profile-control\"\nversion = \"0.0.0\"\n[workspace]\n[lib]\npath = \"lib.rs\"\n");
         fixture.put("lib.rs", "#[test] fn runnable() {}\n");
         // Control: reintroducing the removed CI variable into the child's environment reproduces
@@ -1094,7 +1086,7 @@ mod tests {
 
     #[test]
     fn three_lanes_cover_real_runner_results_and_docs_exactly_once() {
-        let fixture = Fixture::new("lanes");
+        let fixture = Fixture::new();
         let packages: Vec<_> = GHIDRA_PACKAGES
             .iter()
             .copied()
@@ -1205,7 +1197,7 @@ mod tests {
 
     #[test]
     fn real_rustdoc_reports_ignored_compile_only_and_executed_examples() {
-        let fixture = Fixture::new("rustdoc");
+        let fixture = Fixture::new();
         fixture.put("docs.rs", "//! ```\n//! assert_eq!(2 + 2, 4);\n//! ```\n//! ```ignore\n//! assert_eq!(2 + 2, 4);\n//! ```\n//! ```no_run\n//! panic!(\"must only compile\");\n//! ```\n//! ```compile_fail\n//! let x: u32 = \"wrong\";\n//! ```\n");
         let invoke = |args: &[&str]| {
             let bytes = output(
@@ -1253,7 +1245,7 @@ mod tests {
 
     #[test]
     fn real_nextest_receipts_follow_execution_including_ignored_controls() {
-        let fixture = Fixture::new("nextest");
+        let fixture = Fixture::new();
         fixture.put("Cargo.toml", "[package]\nname = \"atlas-ci-fixture\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[workspace]\n[lib]\npath = \"lib.rs\"\n[[bin]]\nname = \"fixture-runner\"\npath = \"main.rs\"\n");
         fixture.put(
             "lib.rs",

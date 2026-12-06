@@ -377,6 +377,7 @@ pub fn unpack(path: &Path, destination: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use atlas_testkit::temp::TempDir;
 
     #[test]
     fn ceilings_include_overlap_and_refuse_over_budget_or_undeclared_caches() {
@@ -415,7 +416,8 @@ mod tests {
         assert!(fits(734_000_000, 734));
         // Control: an entry one byte over its declaration is not saved.
         assert!(!fits(734_000_001, 734));
-        let path = std::env::temp_dir().join(format!("atlas-cache-ceiling-{}", std::process::id()));
+        let root = TempDir::new().unwrap();
+        let path = root.join("payload");
         let payload = File::create(&path).unwrap();
         // Regression: the exact round-7 Linux payload is admitted, unlike the old ceiling.
         payload.set_len(587_197_312).unwrap();
@@ -426,13 +428,11 @@ mod tests {
         // A real oversized packed payload is a successful decision to omit the save.
         payload.set_len(734_000_001).unwrap();
         assert!(!decision("build-Linux", &path).unwrap().2);
-        fs::remove_file(path).unwrap();
     }
 
     #[test]
     fn oversized_payload_reports_omission_and_reason_in_run_summary() {
-        let root = std::env::temp_dir().join(format!("atlas-cache-summary-{}", std::process::id()));
-        fs::create_dir_all(&root).unwrap();
+        let root = TempDir::new().unwrap();
         let path = root.join("payload");
         let output = root.join("output");
         let summary = root.join("summary");
@@ -457,7 +457,6 @@ mod tests {
         payload.set_len(734_000_001).unwrap();
         report("build-Linux", &path, None, None).unwrap();
         assert!(!summary.exists());
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -524,8 +523,7 @@ mod tests {
 
     #[test]
     fn library_handoff_keeps_build_inputs_and_drops_linked_tests() {
-        let root =
-            std::env::temp_dir().join(format!("atlas-library-handoff-{}", std::process::id()));
+        let root = TempDir::new().unwrap();
         fs::create_dir_all(root.join("target/debug/deps")).unwrap();
         fs::create_dir_all(root.join("target/debug/.fingerprint")).unwrap();
         for name in [
@@ -546,12 +544,11 @@ mod tests {
         assert!(!paths
             .iter()
             .any(|p| p.ends_with("suite") || p.ends_with("old.rcgu.o")));
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn offline_doctests_reuse_handed_off_libraries_even_without_any_cache() {
-        let root = std::env::temp_dir().join(format!("atlas-doc-handoff-{}", std::process::id()));
+        let root = TempDir::new().unwrap();
         fs::create_dir_all(root.join("dep")).unwrap();
         fs::write(root.join("Cargo.toml"), "[workspace]\n[package]\nname='handoff'\nversion='0.0.0'\nedition='2024'\n[lib]\npath='lib.rs'\n[dependencies]\ndep={path='dep'}\n").unwrap();
         fs::write(root.join("lib.rs"), "/// ```\n/// assert_eq!(handoff::answer(), 42);\n/// ```\npub fn answer() -> u8 { dep::answer() }\n").unwrap();
@@ -669,6 +666,5 @@ mod tests {
                 0o755
             );
         }
-        fs::remove_dir_all(root).unwrap();
     }
 }

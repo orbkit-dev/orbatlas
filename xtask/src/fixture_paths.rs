@@ -339,6 +339,17 @@ fn scan(root: &Path) -> Vec<Finding> {
             tree.file(path, path.parent().unwrap(), test);
         }
     }
+    // rustc entry points are roots too, declared once in workspace metadata. They remain
+    // production roots whose cfg(test) regions and test-only modules must still be checked.
+    if let Some(roots) = metadata["metadata"].get("standalone-rust-roots") {
+        for entry in roots.as_array().expect("standalone-rust-roots array") {
+            let path = root.join(entry.as_str().expect("standalone Rust root path"));
+            source_files(path.parent().unwrap(), &mut files);
+            tree.file(&path, path.parent().unwrap(), false);
+        }
+    }
+    // A standalone root can also import modules outside every Cargo package directory.
+    files.extend(tree.files.keys().cloned());
     let mut found = Vec::new();
     for path in files {
         let relative = path.strip_prefix(&root).expect("source in workspace");
@@ -501,6 +512,57 @@ fn unreachable_source_is_reported_with_a_reachable_control() {
     );
     plant(&root, "src/lib.rs", "mod orphan;");
     assert!(scan(&root).is_empty());
+}
+
+#[test]
+fn standalone_roots_are_walked_with_undeclared_and_orphan_controls() {
+    let root = planted_crate();
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    plant(
+        &root,
+        "Cargo.toml",
+        &format!("{manifest}\n[workspace.metadata]\nstandalone-rust-roots = ['tools/worker.rs']\n"),
+    );
+    let worker = "tools/worker.rs";
+    let helper = "tools/helper.rs";
+    plant(
+        &root,
+        worker,
+        &format!("#[cfg(test)] mod helper;\n#[test]\n{BROKEN}"),
+    );
+    plant(&root, helper, BROKEN);
+    assert_eq!(
+        scan(&root),
+        vec![pid_finding(helper, 1), pid_finding(worker, 3)]
+    );
+    // Repairing both the root's fixture and its test module clears the PID findings.
+    plant(
+        &root,
+        worker,
+        &format!("#[cfg(test)] mod helper;\n#[test]\n{REPAIRED}"),
+    );
+    plant(&root, helper, REPAIRED);
+    assert!(scan(&root).is_empty());
+
+    let unreachable = |path: &str| Finding {
+        path: PathBuf::from(path),
+        line: 1,
+        problem: "Rust source is unreachable from any crate root".into(),
+    };
+    // Declaring a root does not exempt other files in its directory from reachability.
+    let orphan = "tools/orphan.rs";
+    plant(&root, orphan, "fn harmless() {}");
+    assert_eq!(scan(&root), vec![unreachable(orphan)]);
+    // Removing only the declaration makes the standalone root and its helper unreachable.
+    plant(&root, "Cargo.toml", &manifest);
+    assert_eq!(
+        scan(&root),
+        vec![
+            unreachable(helper),
+            unreachable(orphan),
+            unreachable(worker)
+        ]
+    );
 }
 
 #[test]

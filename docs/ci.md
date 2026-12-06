@@ -145,6 +145,10 @@ The entry point shares `xtask/src/ci/mtimes.rs` with `cargo xtask ci restore-mti
 there is no Python in the tool chain. Both entry points reuse atlas-shared's Git environment
 isolation. Checkouts fetch complete history.
 
+Standalone Rust entry points are declared in `Cargo.toml`'s
+`workspace.metadata.standalone-rust-roots`. The fixture source check walks each entry point's
+module tree, including test modules, and still reports undeclared or orphaned Rust files.
+
 Immediately before each successful builder saves, `cargo xtask ci cache-state <cache-key>`
 records HEAD and that exact primary key in `target/debug/ci-source-state`. Restore never
 rewrites this provenance. A missing/unknown commit, a commit outside HEAD's history, malformed
