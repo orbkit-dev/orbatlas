@@ -272,15 +272,30 @@ impl Code {
     }
 
     /// The listing of the function the image `measured` names exports as `nid`, found by the
-    /// image's own export table: the code of a library nothing measures (ps4-abi ABI-136.22).
+    /// image's own export table, with this image's measurements where present.
     pub fn export_lines(
         &self,
         session: &Session,
         measured: &serde_json::Value,
         nid: &str,
     ) -> Result<Vec<Line>, String> {
-        self.with_image_of(session, measured, Vec::new(), |image, naming| {
-            listing::list_export(image, nid, naming)
+        let args = if measured["functions"][nid].is_object() {
+            Self::arg_names(session, nid)
+        } else {
+            Vec::new()
+        };
+        self.with_image_of(session, measured, args, |image, naming| {
+            let address = image
+                .export_address(nid)
+                .ok_or_else(|| format!("the image exports no function {nid}"))?;
+            // A shared export can have no measurement in this view. Only then make an
+            // address-only record; never replace the image's measured uses or SDK gates.
+            let mut view = measured.clone();
+            if !view["functions"][nid].is_object() {
+                view["functions"][nid] = serde_json::json!({});
+            }
+            view["functions"][nid]["address"] = serde_json::json!(format!("{address:#x}"));
+            listing::list(image, nid, &view, naming)
         })
     }
 
@@ -1935,77 +1950,92 @@ pub(crate) fn record_image<'a>(
     })
 }
 
-/// Build the complete read view of one image. Alternate metadata contains comparisons,
-/// not a second measurement: retain only records explicitly measured there. In particular,
-/// absent globals, objects, kernel facts and caller runs must never inherit the base's facts.
+/// The image owning unqualified measurements. ABI-154 records that the library was
+/// ingested wholly from another image; its base identity is only a header identity.
+fn measurement_image(measured: &serde_json::Value) -> &str {
+    measured["other_images"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .find(|(_, provenance)| provenance["task"] == "ABI-154")
+        .map(|(name, _)| name.as_str())
+        .unwrap_or_else(|| record_image(measured, &serde_json::Value::Null))
+}
+
+/// A record's explicit owner (including kernel's image provenance), otherwise the
+/// image the document was measured from. Comparison metadata is not a measurement.
+fn measurement_owner<'a>(record: &'a serde_json::Value, default: &'a str) -> &'a str {
+    record["only_in"]
+        .as_str()
+        .or_else(|| record["image"].as_str())
+        .unwrap_or(default)
+}
+
+/// Build the complete read view of one image. Every measurement follows its recorded
+/// owner or the document's measurement provenance, regardless of the kind of fact.
 /// Platform and firmware describe the selection; addresses and facts describe this image only.
 pub(crate) fn measured_image<'a>(
     measured: &'a serde_json::Value,
     name: &str,
 ) -> Result<std::borrow::Cow<'a, serde_json::Value>, String> {
-    if name == record_image(measured, &serde_json::Value::Null) {
-        let foreign = ["functions", "structures"].iter().any(|section| {
-            measured[section]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .any(|(_, record)| record_image(measured, record) != name)
+    let base = record_image(measured, &serde_json::Value::Null);
+    let owner = measurement_image(measured);
+    if name == base
+        && measured.as_object().is_some_and(|sections| {
+            sections.iter().all(|(field, value)| match field.as_str() {
+                "image" | "module" | "library" | "schema" | "other_images" => true,
+                "functions" | "structures" | "objects" => value.as_object().is_none_or(|records| {
+                    records
+                        .values()
+                        .all(|record| measurement_owner(record, owner) == name)
+                }),
+                _ => measurement_owner(value, owner) == name,
+            })
+        })
+    {
+        return Ok(std::borrow::Cow::Borrowed(measured));
+    }
+    let mut source = measured.clone();
+    if name != base {
+        let other = measured["other_images"][name]
+            .as_object()
+            .ok_or_else(|| format!("no measured image for {name}"))?;
+        let mut image = serde_json::Map::new();
+        for field in ["platform", "firmware"] {
+            if let Some(value) = measured["image"].get(field) {
+                image.insert(field.into(), value.clone());
+            }
+        }
+        for field in ["name", "source_path", "sha256", "firmware"] {
+            if let Some(value) = other.get(field).filter(|v| !v.is_null()) {
+                image.insert(field.into(), value.clone());
+            }
+        }
+        source["image"] = serde_json::Value::Object(image);
+        source["module"] = other.get("module").cloned().unwrap_or_default();
+    }
+    source
+        .as_object_mut()
+        .expect("measured document")
+        .retain(|field, value| {
+            match field.as_str() {
+                "image" | "module" | "library" | "schema" => true,
+                "other_images" => name == base,
+                // These sections hold independently owned records, rather than one scan.
+                "functions" | "structures" | "objects" => {
+                    if let Some(records) = value.as_object_mut() {
+                        records.retain(|_, record| measurement_owner(record, owner) == name);
+                    }
+                    field != "objects" || value.as_object().is_some_and(|r| !r.is_empty())
+                }
+                _ => measurement_owner(value, owner) == name,
+            }
         });
-        if !foreign {
-            return Ok(std::borrow::Cow::Borrowed(measured));
-        }
-        let mut source = measured.clone();
-        for section in ["functions", "structures"] {
-            if let Some(records) = source[section].as_object_mut() {
-                records.retain(|_, record| record_image(measured, record) == name);
-            }
-        }
-        // `images::elsewhere` measures a library wholly in another binary while retaining
-        // a base image identity. Its unqualified top-level measurements belong there too.
-        if measured["functions"]
-            .as_object()
-            .is_some_and(|f| !f.is_empty())
-            && source["functions"]
-                .as_object()
-                .is_some_and(|f| f.is_empty())
-        {
-            for field in ["globals", "objects", "kernel", "caller_relocations"] {
-                source
-                    .as_object_mut()
-                    .expect("measured document")
-                    .remove(field);
-            }
-        }
-        return Ok(std::borrow::Cow::Owned(source));
+    if source == *measured {
+        Ok(std::borrow::Cow::Borrowed(measured))
+    } else {
+        Ok(std::borrow::Cow::Owned(source))
     }
-    let other = measured["other_images"][name]
-        .as_object()
-        .ok_or_else(|| format!("no measured image for {name}"))?;
-    let mut image = serde_json::Map::new();
-    for field in ["platform", "firmware"] {
-        if let Some(value) = measured["image"].get(field) {
-            image.insert(field.into(), value.clone());
-        }
-    }
-    for field in ["name", "source_path", "sha256", "firmware"] {
-        if let Some(value) = other.get(field).filter(|v| !v.is_null()) {
-            image.insert(field.into(), value.clone());
-        }
-    }
-    let mut source = serde_json::json!({
-        "library": measured["library"], "image": image, "module": other.get("module"),
-    });
-    for section in ["functions", "structures"] {
-        let records: serde_json::Map<_, _> = measured[section]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .filter(|(_, record)| record_image(measured, record) == name)
-            .map(|(key, record)| (key.clone(), record.clone()))
-            .collect();
-        source[section] = serde_json::Value::Object(records);
-    }
-    Ok(std::borrow::Cow::Owned(source))
 }
 
 #[cfg(test)]
@@ -2052,9 +2082,48 @@ mod image_view_tests {
             .as_object_mut()
             .unwrap()
             .remove("base");
+        elsewhere["other_images"]["other.sprx"]["task"] = json!("ABI-154");
         let empty_base = measured_image(&elsewhere, "base.sprx").unwrap();
         assert!(empty_base.get("globals").is_none());
         assert!(base.get("globals").is_some());
+        let elsewhere_view = measured_image(&elsewhere, "other.sprx").unwrap();
+        for field in ["globals", "objects", "kernel", "caller_relocations"] {
+            assert_eq!(elsewhere_view.get(field), elsewhere.get(field), "{field}");
+            assert!(empty_base.get(field).is_none(), "{field}");
+        }
+        // All exports happening to belong to an alternate is not provenance for the scans.
+        elsewhere["other_images"]["other.sprx"]
+            .as_object_mut()
+            .unwrap()
+            .remove("task");
+        assert!(measured_image(&elsewhere, "base.sprx")
+            .unwrap()
+            .get("globals")
+            .is_some());
+        assert!(measured_image(&elsewhere, "other.sprx")
+            .unwrap()
+            .get("globals")
+            .is_none());
+        // A section's explicit image wins over the document provenance, in either direction.
+        elsewhere["kernel"]["image"] = json!("other.sprx");
+        assert!(measured_image(&elsewhere, "other.sprx")
+            .unwrap()
+            .get("kernel")
+            .is_some());
+        assert!(measured_image(&elsewhere, "base.sprx")
+            .unwrap()
+            .get("kernel")
+            .is_none());
+        elsewhere["other_images"]["other.sprx"]["task"] = json!("ABI-154");
+        elsewhere["kernel"]["image"] = json!("base.sprx");
+        assert!(measured_image(&elsewhere, "base.sprx")
+            .unwrap()
+            .get("kernel")
+            .is_some());
+        assert!(measured_image(&elsewhere, "other.sprx")
+            .unwrap()
+            .get("kernel")
+            .is_none());
         assert_eq!(other["image"]["sha256"], "other");
         assert_eq!(other["module"], "other");
         assert_eq!(other["image"]["firmware"], "1.00");

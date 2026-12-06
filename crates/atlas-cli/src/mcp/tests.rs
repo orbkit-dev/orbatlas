@@ -25,7 +25,12 @@ fn alternate_image_read_tools_use_the_full_identity_with_dropped_image_controls(
             "-Wl,--eh-frame-hdr",
             "-DTINY_SDK_REACH",
         ],
-        &["fnBumps", "fnNoArgs"],
+        &[
+            "fnBumps",
+            "fnNoArgs",
+            "sceTinySdkGate",
+            "sceKernelGetCompiledSdkVersion",
+        ],
         tiny::TINY,
     )
     .unwrap();
@@ -34,6 +39,13 @@ fn alternate_image_read_tools_use_the_full_identity_with_dropped_image_controls(
     let mut server = initialized(&fixture.app);
     let at = fixture.app.revision();
     let unsaved = fixture.app.unsaved(at).unwrap();
+    let base_args = json!({"library":fixture.base.library,"function":fixture.base.function});
+    let base_asm = collect(&mut server, "function_asm", base_args.clone());
+    let gate_args = json!({"library":tiny::TINY,"function":fixture.app.nid_of(at, "sceTinySdkGate").unwrap(),"image":"libSceTiny_sys.sprx"});
+    let gate_asm = collect(&mut server, "function_asm", gate_args);
+    assert!(gate_asm.contains("SDK gate: branch taken"), "{gate_asm}");
+    assert!(gate_asm.contains("rsi = arg1"), "{gate_asm}");
+    assert_eq!(collect(&mut server, "function_asm", base_args), base_asm);
     for id in [&fixture.export, &fixture.internal] {
         let c = fixture.app.function_c(at, id).unwrap();
         let expected = c
