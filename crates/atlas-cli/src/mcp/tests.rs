@@ -4,8 +4,7 @@ use atlas_fake::Fake;
 #[test]
 fn alternate_image_read_tools_use_the_full_identity_with_dropped_image_controls() {
     use atlas_app::{settings::Settings, tiny};
-    let root = std::env::temp_dir().join(format!("atlas-mcp-image-reads-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let base = atlas_testkit::sce::build_copy_as(
         &root.join("base"),
         &[
@@ -163,7 +162,6 @@ fn alternate_image_read_tools_use_the_full_identity_with_dropped_image_controls(
     assert!(!collect(&mut server, "function_c", base_args).is_empty());
     assert_eq!(fixture.app.revision(), at);
     assert_eq!(fixture.app.unsaved(at).unwrap(), unsaved);
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 fn initialized(atlas: &dyn Atlas) -> Server<'_> {

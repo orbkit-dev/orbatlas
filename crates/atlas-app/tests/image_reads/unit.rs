@@ -6,14 +6,14 @@ use serde_json::json;
 
 #[test]
 fn read_key_invalidates_changed_identity_digest_and_revision_with_unchanged_control() {
+    let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let measured = json!({
         "library":"synthetic", "functions":{},
         "image":{"source_path":"base.sprx","sha256":"same bytes", "platform":"ps4","firmware":"1.00"}
     });
     let session = || {
         Session::from_parts(
-            crate::NamesPath::new(std::env::temp_dir().join("atlas-read-key/names/synthetic.yaml"))
-                .unwrap(),
+            crate::NamesPath::new(root.join("names/synthetic.yaml")).unwrap(),
             measured.clone(),
             None,
         )
@@ -38,8 +38,7 @@ fn read_key_invalidates_changed_identity_digest_and_revision_with_unchanged_cont
 
 #[test]
 fn identical_bytes_keep_each_images_facts_with_same_image_hit_control() {
-    let root = std::env::temp_dir().join(format!("atlas-image-facts-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let built = atlas_testkit::sce::build_cells(&root.join("build")).unwrap();
     let modules = root.join("store/ps4/firmware/1.00/system/common/lib");
     std::fs::create_dir_all(&modules).unwrap();
@@ -85,7 +84,6 @@ fn identical_bytes_keep_each_images_facts_with_same_image_hit_control() {
             &code.facts_of(&session, views[1]).unwrap()
         ));
     }
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

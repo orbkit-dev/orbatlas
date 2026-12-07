@@ -11,8 +11,7 @@ fn missing<T: std::fmt::Debug>(answer: Result<T, Refusal>) {
 
 #[test]
 fn alternate_export_and_internal_read_their_image_with_dropped_image_controls() {
-    let root = std::env::temp_dir().join(format!("atlas-image-reads-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let base = atlas_testkit::sce::build_copy_as(
         &root.join("base"),
         &[
@@ -302,7 +301,6 @@ fn alternate_export_and_internal_read_their_image_with_dropped_image_controls() 
         reading.items.iter().find(|i| i.key == key).unwrap().label,
         fixture.internal.function
     );
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -318,11 +316,7 @@ fn identical_bytes_alternate_first_keeps_image_reads_separate_with_cache_hit_con
 fn identical_bytes_keep_image_reads_separate(alternate_first: bool) {
     use atlas_app::{api::App, launch::Inputs};
     use serde_json::json;
-    let root = std::env::temp_dir().join(format!(
-        "atlas-image-globals-{alternate_first}-{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let built = atlas_testkit::sce::build_cells(&root.join("build")).unwrap();
     let modules = root.join("store/ps4/firmware/1.00/system/common/lib");
     std::fs::create_dir_all(&modules).unwrap();
@@ -423,14 +417,12 @@ fn identical_bytes_keep_image_reads_separate(alternate_first: bool) {
         assert_eq!(app.function_c(at, &next_id).unwrap(), warm);
         assert_eq!(app.built().1, count + 1);
     }
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn wholly_alternate_library_keeps_measured_globals_in_summary_and_c_with_missing_scan_control() {
     use atlas_app::{api::App, launch::Inputs};
-    let root = std::env::temp_dir().join(format!("atlas-elsewhere-globals-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let base = atlas_testkit::sce::build(&root.join("base-build"), &[]).unwrap();
     let alternate = atlas_testkit::sce::build_cells(&root.join("other-build")).unwrap();
     let modules = root.join("store/ps4/firmware/1.00/system/common/lib");
@@ -507,5 +499,4 @@ fn wholly_alternate_library_keeps_measured_globals_in_summary_and_c_with_missing
     assert!(globals(&without_scan, &id, atlas_api::SummaryKind::Reads).is_empty());
     assert!(globals(&without_scan, &setter, atlas_api::SummaryKind::Writes).is_empty());
     assert!(!text(&without_scan).contains("/* →"));
-    std::fs::remove_dir_all(root).unwrap();
 }
