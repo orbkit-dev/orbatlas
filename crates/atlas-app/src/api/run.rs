@@ -80,7 +80,7 @@ impl App {
                 text,
                 source,
                 ..
-            } => self.layout_commit(lib, key, *target, text, source.as_ref()),
+            } => self.layout_commit(lib, key, image, *target, text, source.as_ref()),
             Req::Sourced {
                 lib,
                 nid,
@@ -274,17 +274,17 @@ impl App {
                     .map_err(field_refused)
             }),
             Req::Split { lib, key, at } => {
-                self.on_layout(lib, key, |wb| wb.split(key, *at).map_err(refused))
+                self.on_layout_image(lib, key, image, |wb| wb.split(key, *at).map_err(refused))
             }
             Req::Merge { lib, key, index } => {
-                self.on_layout(lib, key, |wb| wb.merge(key, *index).map_err(refused))
+                self.on_layout_image(lib, key, image, |wb| wb.merge(key, *index).map_err(refused))
             }
             Req::TakeName {
                 lib,
                 key,
                 field,
                 rank,
-            } => self.on_layout(lib, key, |wb| {
+            } => self.on_layout_image(lib, key, image, |wb| {
                 let what = field.map_or(crate::layouts::Named::Structure, |i| {
                     crate::layouts::Named::Field(i)
                 });
@@ -295,7 +295,7 @@ impl App {
                 key,
                 index,
                 rank,
-            } => self.on_layout(lib, key, |wb| {
+            } => self.on_layout_image(lib, key, image, |wb| {
                 wb.take_type(key, *index, *rank).map_err(refused)
             }),
             Req::Carry {
@@ -393,11 +393,11 @@ impl App {
                 let structure = s.bind_structure(nid, *position, *rank)?;
                 Ok(format!("arg {position} bound to {structure}"))
             }),
-            Req::AddField { lib, key } => self.on_structure(lib, key, |s| {
+            Req::AddField { lib, key } => self.on_structure(lib, key, image, |s| {
                 s.add_field(key)?;
                 Ok("a field added after the last, named by its offset".into())
             }),
-            Req::Opaque { lib, key, opaque } => self.on_structure(lib, key, |s| {
+            Req::Opaque { lib, key, opaque } => self.on_structure(lib, key, image, |s| {
                 if s.structure_mut(key)?
                     .get("opaque")
                     .and_then(Value::as_bool)
@@ -408,7 +408,7 @@ impl App {
                 }
                 Ok("opaque toggled: a judgement in names/, saved with a save".into())
             }),
-            Req::StructureReady { lib, key, ready } => self.on_structure(lib, key, |s| {
+            Req::StructureReady { lib, key, ready } => self.on_structure(lib, key, image, |s| {
                 if s.structure_mut(key)?
                     .get("ready")
                     .and_then(Value::as_bool)
@@ -419,7 +419,7 @@ impl App {
                 }
                 Ok("ready toggled: a judgement in names/, saved with a save".into())
             }),
-            Req::StructureUnsure { lib, key, unsure } => self.on_structure(lib, key, |s| {
+            Req::StructureUnsure { lib, key, unsure } => self.on_structure(lib, key, image, |s| {
                 if s.structure_mut(key)?
                     .get("unsure")
                     .and_then(Value::as_bool)
@@ -430,12 +430,12 @@ impl App {
                 }
                 Ok("unsure toggled: a doubt in names/, saved with a save".into())
             }),
-            Req::RemoveField { lib, key, index } => self.on_structure(lib, key, |s| {
+            Req::RemoveField { lib, key, index } => self.on_structure(lib, key, image, |s| {
                 s.remove_field(key, *index)?;
                 Ok(format!("field {index} removed"))
             }),
             Req::TakeFreebsd { lib, key } => {
-                self.on_layout(lib, key, |wb| wb.take_freebsd(key).map_err(refused))
+                self.on_layout_image(lib, key, image, |wb| wb.take_freebsd(key).map_err(refused))
             }
             Req::Constant { lib, set, ask, .. } => self.on_image(lib, image, |wb| {
                 let edit = constant_edit(wb, set, ask)?;
@@ -462,11 +462,12 @@ impl App {
         &self,
         lib: &str,
         key: &str,
+        image: Option<&str>,
         target: Target,
         text: &str,
         source: Option<&Source>,
     ) -> Result<String, Refusal> {
-        self.on_layout(lib, key, |wb| {
+        self.on_layout_image(lib, key, image, |wb| {
             if let Some(refusal) = source.and_then(|source| {
                 wb.source_refusal(
                     &Value::Object(pick_map(source)),
@@ -554,9 +555,10 @@ impl App {
         &self,
         lib: &str,
         key: &str,
+        image: Option<&str>,
         edit: impl FnOnce(&mut crate::Session) -> Result<String, crate::Refusal>,
     ) -> Result<String, Refusal> {
-        self.on_layout(lib, key, |wb| {
+        self.on_layout_image(lib, key, image, |wb| {
             edit(&mut wb.session).map_err(|r| refused(r.0))
         })
     }
@@ -595,7 +597,7 @@ impl App {
 }
 
 /// Preserve the request's full function identity until it is resolved.
-fn function_id(lib: &str, nid: &str, image: Option<&str>) -> FunctionId {
+pub(super) fn function_id(lib: &str, nid: &str, image: Option<&str>) -> FunctionId {
     FunctionId {
         library: lib.into(),
         function: nid.into(),

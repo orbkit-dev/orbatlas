@@ -147,8 +147,16 @@ caches on success and refusal.
 Older measurements are projected into that same image; base caller corpora and console runs
 are not supplied to an alternate image's check. The domain's
 ordinary names and annotation editors, source forms and evidence checks all see that view;
-requests retain the explicit image through execution, including nested batches. An omitted
-image still selects the base, and an alternate-only function is absent there.
+requests retain the explicit image through execution, including nested batches. Public layout
+keys (`<library>:<nid>:arg<n>` or `:ret`) identify a library choice, not a function image.
+Submission carries its image beside those keys through ownership checks, request lowering,
+proposal lookup, layout operations and source verification. Key parsing returns only the
+library/NID pair; it never manufactures a base function identity for a submission. Layout
+and proposal caches are kept within the editing image scope because their keys omit the image.
+Standalone layout commands and source forms, whose API has no image parameter, obtain the
+owner image from the layout measurement. An explicit submission always supplies its own image;
+an omitted image selects the base, and an alternate-only function is absent there.
+The constructor inventory and write-path audit are in [the image identity audit](function-image-write-audit.md).
 
 An alternate export's public choices stay in the library's existing `names/` file: its entry is
 keyed by its chosen name's NID, with the existing version scopes, without a new image key.
@@ -781,7 +789,8 @@ have only reading items, since they have no public names/ steps. Unknown functio
 `Atlas::submit_function` takes a revision, one `FunctionId` in its identified image, the model's id and one
 nonempty `Edit::Batch`. atlas-app trials the ordinary edit requests, checks the resulting form
 steps and `Atlas::reading`, then restores the trial, including its decompiler and progress caches.
-Acceptance uses `Atlas::command` with the original batch: one revision and one Undo. The gate
+Acceptance adopts that exact validated trial snapshot: one revision and one Undo, without
+resolving layout keys or function identities a second time. The gate
 saves and commits nothing. MCP permissions, interactive saving and tool registration are a later
 slice; the describe coordinator owns commits.
 

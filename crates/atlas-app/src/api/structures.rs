@@ -146,7 +146,10 @@ pub fn view(function: &FunctionId, v: StructureView) -> ImageStructure {
         users: v
             .users
             .into_iter()
-            .map(|nid| FunctionId::base(function.library.clone(), nid))
+            .map(|nid| FunctionId {
+                function: nid,
+                ..function.clone()
+            })
             .collect(),
         at,
     }
@@ -204,5 +207,46 @@ pub fn change(c: &StructureChange) -> Change {
             pick: pick(&source),
         },
         StructureChange::Delete { instances } => Change::Delete { instances },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn structure_users_keep_the_selected_image_with_base_control() {
+        let parent = FunctionId::in_image("libSynthetic", "parent-nid", "synthetic_sys.sprx");
+        let view = || StructureView {
+            name: "SyntheticType".into(),
+            union: false,
+            size: 8,
+            path: "annotations/ps4/1.00/synthetic_sys.sprx.yaml".into(),
+            image: "synthetic_sys.sprx".into(),
+            reading_at: None,
+            rows: vec![],
+            instances: vec![],
+            faults: vec![],
+            users: vec!["fn_100".into()],
+            sized: true,
+            pointed_by: vec![],
+        };
+        let explicit = super::view(&parent, view());
+        assert_eq!(
+            explicit.users,
+            vec![FunctionId::in_image(
+                "libSynthetic",
+                "fn_100",
+                "synthetic_sys.sprx"
+            )]
+        );
+        let mut base = parent;
+        base.image = None;
+        let control = super::view(&base, view());
+        assert_eq!(
+            control.users,
+            vec![FunctionId::base("libSynthetic", "fn_100")]
+        );
+        assert_ne!(explicit.users, control.users);
     }
 }

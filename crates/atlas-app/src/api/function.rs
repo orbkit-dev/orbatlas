@@ -1851,10 +1851,10 @@ pub fn annotation_target(of: &FormFor) -> Option<Target> {
     })
 }
 
-/// The function an API structure's layout key names (`<library>:<nid>:arg<n>`).
-pub fn layout_function(layout: &str) -> Option<FunctionId> {
+/// The library and NID an API structure's layout key names (no image identity) (`<library>:<nid>:arg<n>`).
+pub fn layout_subject(layout: &str) -> Option<(&str, &str)> {
     let mut it = layout.split(':');
-    Some(FunctionId::base(it.next()?, it.next()?))
+    Some((it.next()?, it.next()?))
 }
 
 /// The session's source form as atlas-api's, for `of`. A form asked for another subject (an API

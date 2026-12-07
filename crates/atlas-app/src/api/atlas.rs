@@ -219,15 +219,15 @@ impl Atlas for App {
     fn layout_steps(&self, at: Revision, key: &str) -> Result<StepList, Refusal> {
         self.at(at)?;
         let (_, findings) = self.layout_findings(key)?;
-        let lib = layout_library(key)?.library;
-        let steps = self.on_layout(&lib, key, |wb| {
+        let lib = layout_subject(key)?.0;
+        let steps = self.on_layout(lib, key, |wb| {
             wb.layout_steps(key)
                 .ok_or_else(|| missing(format!("{key}: no measured layout")))
         })?;
         let sources = self.offered_for(FormFor::Structure { layout: key.into() });
         let mut list = layouts::step_list(&steps, &findings, sources).map_err(unread)?;
         // ATL-55.9: what each step proposes, taken from the step card in one click.
-        self.on_layout(&lib, key, |wb| {
+        self.on_layout(lib, key, |wb| {
             if let Some(m) = wb.layout_model(key) {
                 layouts::propose(&wb.session, &m, key, &mut list);
             }
@@ -243,22 +243,8 @@ impl Atlas for App {
         field: Option<usize>,
     ) -> Result<Proposals, Refusal> {
         self.at(at)?;
-        let lib = layout_library(key)?.library;
-        let (names, types) = self.on_layout(&lib, key, |wb| {
-            let m = wb
-                .layout_model(key)
-                .ok_or_else(|| missing(format!("{key}: no measured layout")))?;
-            let what = field.map_or(crate::layouts::Named::Structure, |i| {
-                crate::layouts::Named::Field(i)
-            });
-            let names = crate::layouts::name_proposals(&wb.session, &m, what);
-            let types = match field {
-                Some(i) => crate::layouts::all_type_suggestions(&wb.session, &m, i),
-                None => Vec::new(),
-            };
-            Ok((names, types))
-        })?;
-        layouts::proposals(&names, &types).map_err(unread)
+        let owner = self.layout_identity(key)?;
+        self.layout_proposals_image(key, field, owner.image.as_deref())
     }
 
     fn try_edits(
@@ -415,7 +401,7 @@ impl Atlas for App {
                 Ok(wb.check_annotation_source(shown, &t, &pick))
             })?
         } else if matches!(of, FormFor::Structure { .. } | FormFor::Field { .. }) {
-            let (f, part) = Self::part_of(of)?;
+            let (f, part) = self.part_of(of)?;
             self.on_edit_function(&f, |wb| {
                 let shown = Shown::Export(f.function.clone());
                 Ok(wb.check_pick(&part, &ask.also, &pick, &wb.quote_address(&shown)))
@@ -430,7 +416,7 @@ impl Atlas for App {
                 Ok(wb.check_pick(part, &[], &pick, &|_| None))
             })?
         } else {
-            let (f, part) = Self::part_of(of)?;
+            let (f, part) = self.part_of(of)?;
             self.on_edit_function(&f, |wb| {
                 wb.check_source(&f.function, &part, &ask.also, &pick)
                     .map_err(refused)

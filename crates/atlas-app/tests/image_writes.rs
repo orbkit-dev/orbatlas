@@ -11,6 +11,10 @@ use serde_json::json;
 const MODEL: &str = "synthetic/image-reader";
 
 fn fixture() -> (TempDir, tiny::ImageReads) {
+    fixture_with_layouts(false)
+}
+
+fn fixture_with_layouts(layouts: bool) -> (TempDir, tiny::ImageReads) {
     let root = TempDir::new().unwrap();
     let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
     let base = atlas_testkit::sce::build_copy_as(
@@ -25,18 +29,18 @@ fn fixture() -> (TempDir, tiny::ImageReads) {
         tiny::TINY,
     )
     .unwrap();
-    let alternate = atlas_testkit::sce::build_copy_as(
-        &root.join("alternate"),
-        &flags,
-        &[
-            "fnBumps",
-            "fnNoArgs",
-            "sceTinyStoresPair",
-            "sceTinySdkViaCallee",
-        ],
-        tiny::TINY,
-    )
-    .unwrap();
+    let mut exports = vec![
+        "fnBumps",
+        "fnNoArgs",
+        "sceTinyStoresPair",
+        "sceTinySdkViaCallee",
+    ];
+    if layouts {
+        exports.extend(["sceTinyPassesField", "sceTinyPassesFieldComputed"]);
+    }
+    let alternate =
+        atlas_testkit::sce::build_copy_as(&root.join("alternate"), &flags, &exports, tiny::TINY)
+            .unwrap();
     let mut fixture = tiny::image_reads(&root, &base, &alternate, &support::settings()).unwrap();
     fixture.export.function = atlas_shared::nid("sceTinySdkViaCallee");
     (root, fixture)
@@ -2286,3 +2290,6 @@ fn partial_save_rebases_shared_document_history_across_libraries_with_refusal_co
         assert_eq!(std::fs::read(&path).unwrap(), written);
     }
 }
+
+#[path = "image_writes/layouts.rs"]
+mod public_layouts;

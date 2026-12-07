@@ -982,6 +982,10 @@ impl Workbench {
             self.session.lib.measured.clone(),
         );
         let kept = self.kept();
+        // Layout keys and proposal keys omit the image. Keep these caches inside the
+        // same measurement scope instead of reusing another image's answers.
+        let layouts = self.layouts.borrow_mut().take();
+        let proposals = std::mem::take(&mut *self.proposals.borrow_mut());
         self.marks.borrow_mut().clear();
         self.lefts.borrow_mut().clear();
         self.faults.borrow_mut().take();
@@ -1003,6 +1007,8 @@ impl Workbench {
             self.session.lib.console = console;
         }
         self.put_back(kept);
+        *self.layouts.borrow_mut() = layouts;
+        *self.proposals.borrow_mut() = proposals;
         answer
     }
 
@@ -1208,6 +1214,61 @@ pub struct FreeBsdPage {
 #[cfg(test)]
 mod tests {
     use super::declaration_type;
+
+    #[test]
+    fn editing_image_isolates_layout_caches_and_restores_them_on_refusal() {
+        use super::*;
+        use serde_json::json;
+        let library = "libSynthetic";
+        let key = "libSynthetic:synthetic:arg0";
+        let extra = "libSynthetic:synthetic:arg1";
+        let measured = json!({"library":library, "image":{"name":"base.sprx", "source_path":"base.sprx", "firmware":"1.00"},
+        "functions":{}, "structures":{
+            (key):{"from":{"function_nid":"synthetic", "arg":0}},
+            (extra):{"from":{"function_nid":"synthetic", "arg":1}}
+        }});
+        let mut alternate = measured.clone();
+        alternate["image"]["name"] = json!("alternate.sprx");
+        alternate["image"]["source_path"] = json!("alternate.sprx");
+        alternate["structures"]
+            .as_object_mut()
+            .unwrap()
+            .remove(extra);
+        alternate["structures"][key]
+            .as_object_mut()
+            .unwrap()
+            .remove("from");
+        let session = Session::from_parts(
+            crate::NamesPath::new("names/libSynthetic.yaml").unwrap(),
+            measured,
+            None,
+        )
+        .unwrap();
+        let mut wb = Workbench::new(session);
+        let base_layouts = wb.layouts();
+        let base_proposal = wb.proposal(key);
+        assert!(matches!(
+            base_proposal.as_ref(),
+            Err(crate::LayoutRefusal::NoPrototype)
+        ));
+        let answer = wb.editing_image(alternate, None, |wb| {
+            let layouts = wb.layouts();
+            assert!(!Arc::ptr_eq(&layouts, &base_layouts));
+            assert!(!layouts.rows.iter().any(|r| r.key == extra));
+            let proposal = wb.proposal(key);
+            assert!(matches!(
+                proposal.as_ref(),
+                Err(crate::LayoutRefusal::NotAnArgument(_))
+            ));
+            assert!(!Arc::ptr_eq(&proposal, &base_proposal));
+            Err::<(), _>("synthetic refusal")
+        });
+        assert_eq!(answer, Err("synthetic refusal"));
+        // Control: outside the image scope, the exact base answers are still cached.
+        assert!(Arc::ptr_eq(&wb.layouts(), &base_layouts));
+        assert!(wb.layouts().rows.iter().any(|r| r.key == extra));
+        assert!(Arc::ptr_eq(&wb.proposal(key), &base_proposal));
+    }
 
     /// A local declared through a pointer to an array (decomp's `T (*name) [n]`, as a caller's
     /// C in a corpus has it) has its declared type, and so its Customize form; as have a scalar

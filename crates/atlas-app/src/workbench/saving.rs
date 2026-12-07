@@ -148,9 +148,21 @@ impl Workbench {
         self.save_faults()
             .into_iter()
             .map(|f| atlas_api::SaveFault {
-                function: f
-                    .nid
-                    .map(|n| atlas_api::FunctionId::base(f.library.clone(), n)),
+                function: f.nid.map(|nid| {
+                    // A Save refusal belongs to the entry's measured image, not the
+                    // library's base merely because names/ stores only its NID.
+                    let measured = self.session.measured();
+                    let owner = crate::code::measurement_owner(
+                        &measured["functions"][&nid],
+                        crate::code::measurement_image(measured),
+                    );
+                    atlas_api::FunctionId {
+                        library: f.library.clone(),
+                        function: nid,
+                        image: (owner != crate::code::record_image(measured, &Value::Null))
+                            .then(|| owner.to_string()),
+                    }
+                }),
                 name: f.name,
                 step: f.step.and_then(|k| {
                     serde_json::to_value(k)

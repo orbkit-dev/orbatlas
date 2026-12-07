@@ -281,8 +281,8 @@ fn typed_words(source: &Source) -> String {
 }
 
 /// The library a layout key names, and the function it is an argument of.
-fn layout_library(key: &str) -> Result<FunctionId, Refusal> {
-    function::layout_function(key)
+fn layout_subject(key: &str) -> Result<(&str, &str), Refusal> {
+    function::layout_subject(key)
         .ok_or_else(|| missing(format!("{key} is no layout key <library>:<nid>:arg<n>")))
 }
 
@@ -987,7 +987,19 @@ impl App {
         key: &str,
         f: impl FnOnce(&mut Workbench) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
-        self.on(lib, |wb| {
+        let owner = self.layout_identity(key)?;
+        self.on_layout_image(lib, key, owner.image.as_deref(), f)
+    }
+
+    /// Layout keys carry no image. Write requests supply it beside the key.
+    fn on_layout_image<T>(
+        &self,
+        lib: &str,
+        key: &str,
+        image: Option<&str>,
+        f: impl FnOnce(&mut Workbench) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
+        self.on_image(lib, image, |wb| {
             layout_of(wb, lib, key)?;
             f(wb)
         })
@@ -1358,7 +1370,7 @@ impl App {
     /// The function and the part the function's source form is asked with for `of`, where it is:
     /// an API structure's name and a field's name are the structure's of the function it is an
     /// argument of, a field's type a type.
-    fn part_of(of: &FormFor) -> Result<(FunctionId, String), Refusal> {
+    fn part_of(&self, of: &FormFor) -> Result<(FunctionId, String), Refusal> {
         Ok(match of {
             FormFor::Part { function, part } => (function.clone(), part.clone()),
             FormFor::Structure { layout }
@@ -1366,8 +1378,8 @@ impl App {
                 layout,
                 part: Part::Name,
                 ..
-            } => (layout_library(layout)?, "structure".into()),
-            FormFor::Field { layout, .. } => (layout_library(layout)?, "type".into()),
+            } => (self.layout_identity(layout)?, "structure".into()),
+            FormFor::Field { layout, .. } => (self.layout_identity(layout)?, "type".into()),
             other => return Err(missing(format!("no source form of {}", other.words()))),
         })
     }
@@ -1411,7 +1423,7 @@ impl App {
                 wb.session.constant_source_form(set, part).map_err(refused)
             });
         }
-        let (f, part) = Self::part_of(of)?;
+        let (f, part) = self.part_of(of)?;
         self.on_edit_function(&f, |wb| {
             wb.source_form_with(&f.function, &part, None, sites)
                 .map_err(refused)
@@ -1435,10 +1447,59 @@ impl App {
         }
     }
 
+    /// Standalone layout requests have no image selector. Their measurement supplies it;
+    /// submissions supply their own complete identity instead of calling this fallback.
+    fn layout_identity(&self, key: &str) -> Result<FunctionId, Refusal> {
+        let (library, nid) = layout_subject(key)?;
+        self.on(library, |wb| {
+            let measured = wb.session.measured();
+            let owner = crate::code::measurement_owner(
+                &measured["structures"][key],
+                crate::code::measurement_image(measured),
+            );
+            let image =
+                (owner != crate::code::record_image(measured, &Value::Null)).then_some(owner);
+            Ok(run::function_id(library, nid, image))
+        })
+    }
+
+    fn layout_proposals_image(
+        &self,
+        key: &str,
+        field: Option<usize>,
+        image: Option<&str>,
+    ) -> Result<Proposals, Refusal> {
+        let (lib, _) = layout_subject(key)?;
+        let (names, types) = self.on_layout_image(lib, key, image, |wb| {
+            let m = wb
+                .layout_model(key)
+                .ok_or_else(|| missing(format!("{key}: no measured layout")))?;
+            let what = field.map_or(
+                crate::layouts::Named::Structure,
+                crate::layouts::Named::Field,
+            );
+            let names = crate::layouts::name_proposals(&wb.session, &m, what);
+            let types = match field {
+                Some(i) => crate::layouts::all_type_suggestions(&wb.session, &m, i),
+                None => Vec::new(),
+            };
+            Ok((names, types))
+        })?;
+        layouts::proposals(&names, &types).map_err(unread)
+    }
+
     fn layout_findings(&self, key: &str) -> Result<(Layout, Vec<String>), Refusal> {
-        let f = layout_library(key)?;
-        let lib = f.library.as_str();
-        self.on_layout(lib, key, |wb| {
+        let owner = self.layout_identity(key)?;
+        self.layout_findings_image(key, owner.image.as_deref())
+    }
+
+    fn layout_findings_image(
+        &self,
+        key: &str,
+        image: Option<&str>,
+    ) -> Result<(Layout, Vec<String>), Refusal> {
+        let (lib, _) = layout_subject(key)?;
+        self.on_layout_image(lib, key, image, |wb| {
             // Its name from the list the workbench keeps: `Atlas::layouts` would word what is left
             // of every row again (ATL-59: P1).
             let name = wb
@@ -1486,7 +1547,7 @@ impl App {
                 });
             layout.of = of.map(|(nid, argument)| atlas_api::LayoutOf {
                 name: crate::layouts::function_name(&wb.session, &nid),
-                function: FunctionId::base(lib.to_string(), nid),
+                function: run::function_id(lib, &nid, image),
                 argument,
             });
             Ok((layout, findings))

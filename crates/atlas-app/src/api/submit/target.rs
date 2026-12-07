@@ -42,7 +42,7 @@ impl App {
             | Edit::TakeFreebsd { layout, .. }
             | Edit::MoveToStructures { layout, .. } => {
                 // The parsed context alone is insufficient: this exact measured layout must exist.
-                return self.on(&function.library, |wb| {
+                return self.on_image(&function.library, function.image.as_deref(), |wb| {
                     layout_of(wb, &function.library, layout)
                 });
             }

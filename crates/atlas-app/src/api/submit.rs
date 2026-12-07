@@ -219,7 +219,7 @@ impl App {
             ));
             return Ok((messages, target_hints));
         }
-        if submission_function(edit).as_ref() != Some(function) {
+        if !submission_matches(edit, function) {
             issues.push(edit_issue(
                 path,
                 edit,
@@ -250,7 +250,7 @@ impl App {
         if issues.len() != start {
             return Ok((messages, target_hints));
         }
-        let requests = match self.requests(edit) {
+        let requests = match self.requests_in(edit, Some(function)) {
             Ok(requests) if !requests.is_empty() => requests,
             Ok(_) => {
                 issues.push(edit_issue(
@@ -321,7 +321,7 @@ fn edit_issue(
     }
 }
 
-fn submission_function(edit: &Edit) -> Option<FunctionId> {
+fn submission_matches(edit: &Edit, submitted: &FunctionId) -> bool {
     match edit {
         Edit::ReadingOpen { function, .. }
         | Edit::Label { function, .. }
@@ -336,8 +336,8 @@ fn submission_function(edit: &Edit) -> Option<FunctionId> {
         | Edit::Object { function, .. }
         | Edit::Restructure { function, .. }
         | Edit::MergeRanges { function, .. }
-        | Edit::ErrorName { function, .. } => Some(function.clone()),
-        Edit::Local(local) => Some(local.local.function.clone()),
+        | Edit::ErrorName { function, .. } => function == submitted,
+        Edit::Local(local) => &local.local.function == submitted,
         Edit::Structure { layout, .. }
         | Edit::Field { layout, .. }
         | Edit::Split { layout, .. }
@@ -348,8 +348,47 @@ fn submission_function(edit: &Edit) -> Option<FunctionId> {
         | Edit::StructureUnsure { layout, .. }
         | Edit::RemoveField { layout, .. }
         | Edit::TakeFreebsd { layout, .. }
-        | Edit::MoveToStructures { layout, .. } => function::layout_function(layout),
-        _ => edit.function().cloned(),
+        | Edit::MoveToStructures { layout, .. } => {
+            function::layout_subject(layout).is_some_and(|(library, nid)| {
+                library == submitted.library && nid == submitted.function
+            })
+        }
+        Edit::FunctionName { function, .. }
+        | Edit::Param { function, .. }
+        | Edit::Returns { function, .. }
+        | Edit::Doc { function, .. }
+        | Edit::ReturnsDoc { function, .. }
+        | Edit::Error { function, .. }
+        | Edit::FreebsdPage { function, .. }
+        | Edit::Arity { function, .. }
+        | Edit::NoArguments { function }
+        | Edit::Carry { function, .. }
+        | Edit::Paragraph { function, .. }
+        | Edit::SeeAlso { function, .. }
+        | Edit::Ready { function, .. }
+        | Edit::Note { function, .. }
+        | Edit::TakeSuggestion { function, .. }
+        | Edit::AcceptFlow { function, .. } => function == submitted,
+        Edit::ConstantValue { .. }
+        | Edit::ConstantNew { .. }
+        | Edit::ConstantKind { .. }
+        | Edit::ConstantBase { .. }
+        | Edit::ConstantFrom { .. }
+        | Edit::ConstantRemoveValue { .. }
+        | Edit::ConstantBind { .. }
+        | Edit::ConstantUnbind { .. }
+        | Edit::ConstantRemove { .. }
+        | Edit::ConstantRename { .. }
+        | Edit::ConstantMake { .. }
+        | Edit::ConstantOwn { .. }
+        | Edit::StructureReady { .. }
+        | Edit::Take { .. }
+        | Edit::TakeThere { .. }
+        | Edit::Save { .. }
+        | Edit::Undo
+        | Edit::Redo
+        | Edit::Discard
+        | Edit::Batch { .. } => false,
     }
 }
 

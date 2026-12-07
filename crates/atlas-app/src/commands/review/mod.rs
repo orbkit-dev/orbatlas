@@ -984,17 +984,20 @@ fn model_function(
     if !identifier(library) || !identifier(function) {
         return None;
     }
+    // Metadata carries the image independently of the platform/firmware. Inferring a
+    // legacy context must not turn a readable explicit image into a base identity.
+    let function = atlas_api::FunctionId {
+        library: library.into(),
+        function: function.into(),
+        image: crate::model_batch::model_commit_field(message, "Image:")
+            .ok()?
+            .map(str::to_string),
+    };
     if let Some((platform, firmware)) = model_image(message).ok().flatten() {
         return Some(atlas_api::ReviewFunctionId {
             platform: platform.into(),
             firmware: firmware.into(),
-            function: atlas_api::FunctionId {
-                library: library.into(),
-                function: function.into(),
-                image: crate::model_batch::model_commit_field(message, "Image:")
-                    .ok()?
-                    .map(str::to_string),
-            },
+            function,
         });
     }
     // Older batches did not record their image. An annotation path is exact; a names
@@ -1016,7 +1019,7 @@ fn model_function(
         changed
             .reading_functions
             .iter()
-            .filter(|(_, _, f)| f.library == library && f.function == function)
+            .filter(|(_, _, f)| f.library == library && f.function == function.function)
             .map(|(p, fw, _)| (p.clone(), fw.clone()))
             .collect()
     } else {
@@ -1029,7 +1032,7 @@ fn model_function(
         return Some(atlas_api::ReviewFunctionId {
             platform,
             firmware,
-            function: atlas_api::FunctionId::base(library, function),
+            function,
         });
     }
     // Legacy metadata supplies no requested firmware. Infer a declared context only when
@@ -1059,7 +1062,7 @@ fn model_function(
     Some(atlas_api::ReviewFunctionId {
         platform,
         firmware,
-        function: atlas_api::FunctionId::base(library, function),
+        function,
     })
 }
 
@@ -1101,6 +1104,38 @@ mod function_tests {
             (resolved.platform.as_str(), resolved.firmware.as_str()),
             ("ps4", "11.00")
         );
+        assert_eq!(resolved.function.image, None);
+        let explicit = format!("{message}\nImage: synthetic_sys.sprx");
+        assert_eq!(
+            model_function(&explicit, &changed, &root)
+                .unwrap()
+                .function
+                .image
+                .as_deref(),
+            Some("synthetic_sys.sprx")
+        );
+        // The annotation-derived legacy context also retains a readable explicit image.
+        changed.changes.clear();
+        changed
+            .changes
+            .push(entry("annotations/ps4/11.00/synthetic_sys.sprx.yaml"));
+        assert_eq!(
+            model_function(&explicit, &changed, &root)
+                .unwrap()
+                .function
+                .image
+                .as_deref(),
+            Some("synthetic_sys.sprx")
+        );
+        assert_eq!(
+            model_function(message, &changed, &root)
+                .unwrap()
+                .function
+                .image,
+            None
+        );
+        changed.changes.clear();
+        changed.changes.push(entry("names/libSynthetic.yaml"));
         changed.changes.push(entry("names/ps5/libSynthetic.yaml"));
         // Control: either document order is ambiguous, never whichever file came first.
         assert!(model_function(message, &changed, &root).is_none());

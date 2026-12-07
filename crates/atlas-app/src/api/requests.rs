@@ -367,6 +367,15 @@ pub(crate) fn field_of(
 impl App {
     /// The edits `edit` is, in order; refused where what it names is not there.
     pub(crate) fn requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
+        self.requests_in(edit, None)
+    }
+
+    /// Submission supplies the image for public layout keys, which deliberately have none.
+    pub(super) fn requests_in(
+        &self,
+        edit: &Edit,
+        submission: Option<&FunctionId>,
+    ) -> Result<Vec<Req>, Refusal> {
         let function = edit_context(edit);
         // Navigation/copy and nested constant bindings retain their slice-4 guards.
         if function.is_none() && !matches!(edit, Edit::Batch { .. }) {
@@ -375,12 +384,37 @@ impl App {
         if let Some(function) = function.filter(|f| f.image.is_some()) {
             self.on_edit_shown(function, |_, _| Ok(()))?;
         }
-        let requests = self.resolve_requests(edit)?;
-        Ok(match function.and_then(|f| f.image.as_ref()) {
+        // An omitted image in a submission is an explicit base selection. Only a
+        // standalone layout command may use the image its measurement records.
+        let layout = match edit {
+            Edit::Structure { layout, .. }
+            | Edit::Field { layout, .. }
+            | Edit::Split { layout, .. }
+            | Edit::Merge { layout, .. }
+            | Edit::BindStructure { layout, .. }
+            | Edit::AddField { layout, .. }
+            | Edit::Opaque { layout, .. }
+            | Edit::StructureReady { layout, .. }
+            | Edit::StructureUnsure { layout, .. }
+            | Edit::RemoveField { layout, .. }
+            | Edit::TakeFreebsd { layout, .. }
+            | Edit::MoveToStructures { layout }
+                if submission.is_none() =>
+            {
+                Some(self.layout_identity(layout)?)
+            }
+            _ => None,
+        };
+        let image = function
+            .or(submission)
+            .or(layout.as_ref())
+            .and_then(|f| f.image.as_deref());
+        let requests = self.resolve_requests(edit, image, submission)?;
+        Ok(match image {
             Some(image) => requests
                 .into_iter()
                 .map(|request| Req::InImage {
-                    image: image.clone(),
+                    image: image.to_string(),
                     request: Box::new(request),
                 })
                 .collect(),
@@ -388,7 +422,12 @@ impl App {
         })
     }
 
-    fn resolve_requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
+    fn resolve_requests(
+        &self,
+        edit: &Edit,
+        image: Option<&str>,
+        submission: Option<&FunctionId>,
+    ) -> Result<Vec<Req>, Refusal> {
         match edit {
             Edit::Batch { edits } => {
                 if edits.is_empty() {
@@ -396,7 +435,7 @@ impl App {
                 }
                 let mut requests = Vec::new();
                 for edit in edits {
-                    let next = self.requests(edit)?;
+                    let next = self.requests_in(edit, submission)?;
                     if next.is_empty() {
                         return Err(refused("a group cannot save, discard, undo or redo"));
                     }
@@ -438,8 +477,8 @@ impl App {
             | Edit::StructureReady { .. }
             | Edit::StructureUnsure { .. }
             | Edit::RemoveField { .. }
-            | Edit::TakeFreebsd { .. } => self.layout_requests(edit),
-            Edit::MoveToStructures { layout } => self.move_requests(layout),
+            | Edit::TakeFreebsd { .. } => self.layout_requests(edit, image),
+            Edit::MoveToStructures { layout } => self.move_requests(layout, image),
             Edit::Take { function, from } => self.take_requests(function, from),
             Edit::TakeThere { function, to } => self.take_there_requests(function, to),
             Edit::ReadingOpen {
@@ -853,32 +892,32 @@ impl App {
 
     /// A layout's edit: its structure, a field, a split or a merge, a structure bound, a field
     /// added, opaque.
-    fn layout_requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
+    fn layout_requests(&self, edit: &Edit, image: Option<&str>) -> Result<Vec<Req>, Refusal> {
         Ok(match edit {
             Edit::Structure {
                 layout,
                 name,
                 source,
-            } => vec![self.structure_request(layout, name, source)?],
+            } => vec![self.structure_request(layout, name, source, image)?],
             Edit::Field {
                 layout,
                 index,
                 part,
                 text,
                 source,
-            } => vec![self.field_request(layout, *index, *part, text, source)?],
+            } => vec![self.field_request(layout, *index, *part, text, source, image)?],
             Edit::Split { layout, at } => vec![Req::Split {
-                lib: layout_library(layout)?.library,
+                lib: layout_subject(layout)?.0.to_string(),
                 key: layout.clone(),
                 at: *at,
             }],
             Edit::Merge { layout, index } => vec![Req::Merge {
-                lib: layout_library(layout)?.library,
+                lib: layout_subject(layout)?.0.to_string(),
                 key: layout.clone(),
                 index: *index,
             }],
             Edit::BindStructure { layout, rank } => {
-                let lib = layout_library(layout)?.library;
+                let lib = layout_subject(layout)?.0.to_string();
                 let (nid, position) = argument_of(layout).ok_or_else(|| {
                     missing(format!(
                         "{layout} is no argument's layout: <library>:<nid>:arg<n>"
@@ -892,35 +931,35 @@ impl App {
                 }]
             }
             Edit::AddField { layout } => vec![Req::AddField {
-                lib: layout_library(layout)?.library,
+                lib: layout_subject(layout)?.0.to_string(),
                 key: layout.clone(),
             }],
             Edit::Opaque { layout, opaque } => {
-                self.layout(self.revision(), layout)?;
+                self.layout_findings_image(layout, image)?;
                 vec![Req::Opaque {
-                    lib: layout_library(layout)?.library,
+                    lib: layout_subject(layout)?.0.to_string(),
                     key: layout.clone(),
                     opaque: *opaque,
                 }]
             }
             Edit::StructureReady { layout, ready } => {
-                self.layout(self.revision(), layout)?;
+                self.layout_findings_image(layout, image)?;
                 vec![Req::StructureReady {
-                    lib: layout_library(layout)?.library,
+                    lib: layout_subject(layout)?.0.to_string(),
                     key: layout.clone(),
                     ready: *ready,
                 }]
             }
             Edit::StructureUnsure { layout, unsure } => {
-                self.layout(self.revision(), layout)?;
+                self.layout_findings_image(layout, image)?;
                 vec![Req::StructureUnsure {
-                    lib: layout_library(layout)?.library,
+                    lib: layout_subject(layout)?.0.to_string(),
                     key: layout.clone(),
                     unsure: *unsure,
                 }]
             }
             Edit::RemoveField { layout, index } => {
-                let l = self.layout(self.revision(), layout)?;
+                let l = self.layout_findings_image(layout, image)?.0;
                 if l.name.is_some() && !l.fields.iter().any(|f| f.index == *index) {
                     return Err(Refusal::Refused {
                         field: Some("index".into()),
@@ -928,13 +967,13 @@ impl App {
                     });
                 }
                 vec![Req::RemoveField {
-                    lib: layout_library(layout)?.library,
+                    lib: layout_subject(layout)?.0.to_string(),
                     key: layout.clone(),
                     index: *index,
                 }]
             }
             Edit::TakeFreebsd { layout } => vec![Req::TakeFreebsd {
-                lib: layout_library(layout)?.library,
+                lib: layout_subject(layout)?.0.to_string(),
                 key: layout.clone(),
             }],
             _ => return Err(refused("not a layout's edit")),
@@ -944,11 +983,13 @@ impl App {
     /// decision-18: an image structure a function hands out moved to Structures, as two edits of
     /// their own: the structure named over the return layout `layout`, with the source it was laid
     /// with, and the function's return type a pointer to it, sourced by the measurement.
-    fn move_requests(&self, layout: &str) -> Result<Vec<Req>, Refusal> {
-        let lib = layout_library(layout)?.library;
-        let m = self.on(&lib, |wb| wb.session.moving(layout).map_err(refused))?;
+    fn move_requests(&self, layout: &str, image: Option<&str>) -> Result<Vec<Req>, Refusal> {
+        let lib = layout_subject(layout)?.0.to_string();
+        let m = self.on_layout_image(&lib, layout, image, |wb| {
+            wb.session.moving(layout).map_err(refused)
+        })?;
         let source = layouts::source(&m.source).map_err(refused)?;
-        let function = FunctionId::base(lib.clone(), m.nid.clone());
+        let function = run::function_id(&lib, &m.nid, image);
         let mut out = Vec::new();
         if let Some(name) = &m.function_name {
             out.extend(self.function_requests(&Edit::FunctionName {
@@ -956,11 +997,14 @@ impl App {
                 name: name.clone(),
             })?);
         }
-        out.extend(self.layout_requests(&Edit::Structure {
-            layout: layout.to_string(),
-            name: m.name.clone(),
-            source,
-        })?);
+        out.extend(self.layout_requests(
+            &Edit::Structure {
+                layout: layout.to_string(),
+                name: m.name.clone(),
+                source,
+            },
+            image,
+        )?);
         out.extend(self.function_requests(&Edit::Returns {
             function,
             ty: format!("{} *", m.name),
@@ -977,10 +1021,16 @@ impl App {
     }
 
     /// A structure's name: a proposal taken where it is one, else the line committed.
-    fn structure_request(&self, layout: &str, name: &str, source: &Source) -> Result<Req, Refusal> {
-        let lib = layout_library(layout)?.library;
+    fn structure_request(
+        &self,
+        layout: &str,
+        name: &str,
+        source: &Source,
+        image: Option<&str>,
+    ) -> Result<Req, Refusal> {
+        let lib = layout_subject(layout)?.0.to_string();
         let proposed = self
-            .layout_proposals(self.revision(), layout, None)
+            .layout_proposals_image(layout, None, image)
             .ok()
             .and_then(|p| {
                 p.names
@@ -1013,11 +1063,10 @@ impl App {
         part: Part,
         text: &str,
         source: &Source,
+        image: Option<&str>,
     ) -> Result<Req, Refusal> {
-        let lib = layout_library(layout)?.library;
-        let proposals = self
-            .layout_proposals(self.revision(), layout, Some(index))
-            .ok();
+        let lib = layout_subject(layout)?.0.to_string();
+        let proposals = self.layout_proposals_image(layout, Some(index), image).ok();
         let taken = proposals.and_then(|p| match part {
             Part::Name => p
                 .names
