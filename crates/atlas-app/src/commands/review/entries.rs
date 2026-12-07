@@ -76,17 +76,6 @@ fn of(path: &str) -> Option<Of> {
             firmware: fw.to_string(),
             library: stem(f, ".yaml")?,
         }),
-        ["annotations", p, fw, lib, digest]
-            if digest
-                .strip_suffix(".yaml")
-                .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())) =>
-        {
-            Some(Of::Annotations {
-                platform: p.to_string(),
-                firmware: fw.to_string(),
-                library: lib.to_string(),
-            })
-        }
         ["sets", f] => Some(Of::Set {
             name: stem(f, ".list")?,
         }),
@@ -198,7 +187,13 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
                     atlas_choices::annotations::read(t).map_err(|e| e.to_string())
                 });
                 unreadable(e);
-                out.libraries.insert(library.clone());
+                let library = a
+                    .as_ref()
+                    .or(b.as_ref())
+                    .and_then(|d| d.get("library"))
+                    .and_then(Value::as_str)
+                    .unwrap_or(library);
+                out.libraries.insert(library.to_string());
                 // The C is the reference firmware's, so only its annotations are shown in it.
                 let at_reference = platform == atlas_format::conventions::DEFAULT_PLATFORM
                     && firmware == atlas_format::conventions::REFERENCE;

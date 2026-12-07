@@ -917,10 +917,24 @@ impl App {
         id: &FunctionId,
         f: impl FnOnce(&mut Workbench) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
-        self.on_image(&id.library, id.image.as_deref(), |wb| {
-            function_of(wb, &id.library, &id.function)?;
-            f(wb)
-        })
+        if id.image.is_some() {
+            self.on_edit_shown(id, |wb, _| {
+                // Public forms require this image's measurement, even when its binary exports
+                // a shared NID. Annotation editors need only the already resolved function.
+                if wb.session.shown_measured().map_err(unread)?["functions"]
+                    .get(&id.function)
+                    .is_none()
+                {
+                    return Err(missing(format!(
+                        "{} measures no function {} in its image",
+                        id.library, id.function
+                    )));
+                }
+                f(wb)
+            })
+        } else {
+            self.on_function(&id.library, &id.function, f)
+        }
     }
 
     fn on_edit_shown<T>(
@@ -928,16 +942,20 @@ impl App {
         id: &FunctionId,
         f: impl FnOnce(&mut Workbench, &Shown) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
-        let edit = |wb: &mut Workbench| {
-            let shown = show(wb, &id.library, &id.function)?;
-            f(wb, &shown)
-        };
-        if id.image.is_none() {
-            // Legacy menus also inspect store-only, read-only functions.
-            self.on_code(&id.library, edit)
-        } else {
-            self.on_image(&id.library, id.image.as_deref(), edit)
-        }
+        self.on_code(&id.library, |wb| {
+            if id.image.is_none() {
+                // Legacy menus also inspect store-only, read-only functions.
+                let shown = show(wb, &id.library, &id.function)?;
+                return f(wb, &shown);
+            }
+            // Resolve once against the full measurement, before projecting it for editors.
+            let shown = wb.shown_function(id).map_err(missing)?;
+            let measured = shown.measured(&wb.session).map_err(unread)?.clone();
+            wb.session
+                .open_edit_annotations(&measured)
+                .map_err(unread)?;
+            wb.editing_image(measured, |wb| f(wb, &shown))
+        })
     }
 
     /// `f` over function `nid` of `lib`.

@@ -13,25 +13,11 @@ use super::git;
 
 pub(super) fn belongs_to(root: &Path, file: &str, function: &FunctionId) -> Result<bool, String> {
     let parts: Vec<_> = file.split('/').collect();
-    let (platform, firmware, library) = match parts.as_slice() {
-        ["annotations", p, fw, filename] => {
-            let Some(library) = filename.strip_suffix(".yaml") else {
-                return Ok(false);
-            };
-            (*p, *fw, library)
-        }
-        ["annotations", p, fw, lib, digest]
-            if digest
-                .strip_suffix(".yaml")
-                .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())) =>
-        {
-            (*p, *fw, *lib)
-        }
+    let (platform, firmware) = match parts.as_slice() {
+        ["annotations", p, fw, filename] if filename.ends_with(".yaml") => (*p, *fw),
         _ => return Ok(false),
     };
-    if library != function.library {
-        return Ok(false);
-    }
+    let library = function.library.as_str();
     let before = if git(root, &["ls-tree", "HEAD", "--", file])?.is_empty() {
         Map::new()
     } else {
@@ -42,6 +28,13 @@ pub(super) fn belongs_to(root: &Path, file: &str, function: &FunctionId) -> Resu
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Map::new(),
         Err(e) => return Err(e.to_string()),
     };
+    if [&before, &after]
+        .into_iter()
+        .filter(|d| !d.is_empty())
+        .any(|d| d.get("library").and_then(Value::as_str) != Some(library))
+    {
+        return Ok(false);
+    }
     let measured_root = layout::root(&root.join("measured"), platform);
     // The top root can describe a different firmware on each platform (e.g. PS5's 7.00).
     let measured = [
@@ -51,6 +44,12 @@ pub(super) fn belongs_to(root: &Path, file: &str, function: &FunctionId) -> Resu
     .into_iter()
     .filter_map(|dir| layout::read(&dir, library).ok())
     .find(|doc| doc["image"]["firmware"].as_str() == Some(firmware));
+    let alternate = measured.as_ref().is_some_and(|doc| {
+        function
+            .image
+            .as_deref()
+            .is_some_and(|image| image != crate::code::record_image(doc, &Value::Null))
+    });
     let measured = measured
         .map(|doc| {
             let name = function
@@ -60,13 +59,25 @@ pub(super) fn belongs_to(root: &Path, file: &str, function: &FunctionId) -> Resu
             crate::code::measured_image(&doc, name).map(|view| view.into_owned())
         })
         .transpose()?;
+    if let Some(measured) = &measured {
+        let expected = crate::annotations::path_for(
+            &root.join("annotations"),
+            platform,
+            firmware,
+            measured,
+            alternate,
+        )?;
+        if expected != root.join(file) {
+            return Ok(false);
+        }
+    }
     if function.image.is_some() {
         for doc in [&before, &after].into_iter().filter(|d| !d.is_empty()) {
-            if doc.get("image").and_then(|i| i["sha256"].as_str())
-                != measured
-                    .as_ref()
-                    .and_then(|m| m["image"]["sha256"].as_str())
-            {
+            if measured.as_ref().is_none_or(|m| {
+                doc.get("image").and_then(|i| i["sha256"].as_str()) != m["image"]["sha256"].as_str()
+                    || doc.get("image").and_then(|i| i["path"].as_str())
+                        != m["image"]["source_path"].as_str()
+            }) {
                 return Ok(false);
             }
         }
@@ -158,7 +169,10 @@ mod tests {
         let first = json!({"function": "0x10", "stack": "-0x8", "name": "first"});
         let second = json!({"function": "0x20", "stack": "-0x8", "name": "second"});
         let write = |entries: Vec<Value>| {
-            let doc = Map::from_iter([("locals".into(), entries.into())]);
+            let doc = Map::from_iter([
+                ("library".into(), json!(f.library)),
+                ("locals".into(), entries.into()),
+            ]);
             std::fs::write(&path, atlas_choices::annotations::write(&doc, ""))
                 .expect("annotations");
         };
@@ -195,6 +209,7 @@ mod tests {
         // A reason is owned by its function too, including outside the reference firmware.
         for (address, allowed) in [("0x10", true), ("0x20", false)] {
             let doc = Map::from_iter([
+                ("library".into(), json!(f.library)),
                 (
                     "locals".into(),
                     json!([first.clone(), {"function": "0x20", "stack": "-0x8", "name": "second"}]),

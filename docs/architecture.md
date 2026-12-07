@@ -133,8 +133,11 @@ metadata records differences, not measurements of another image. Missing measure
 missing. No view borrows another image's facts, even when both binaries export the same NID.
 
 Reads retain this view in `Shown::InImage`, including reads with an omitted image. Editing
-uses the same complete view in `Workbench::editing_image`, scoped to one workbench operation.
-It restores the original measurement, version-check and progress caches on success and refusal.
+resolves the function once in its named image before entering `Workbench::editing_image`.
+Forms, editors, reasons and submission reuse that resolved function and its complete image view,
+scoped to one workbench operation. Annotation-only submissions need no public names measurement
+from another image. The scope restores the original measurement, version-check and progress
+caches on success and refusal.
 Older measurements are projected into that same image; base caller corpora and console runs
 are not supplied to an alternate image's check. The domain's
 ordinary names and annotation editors, source forms and evidence checks all see that view;
@@ -143,15 +146,16 @@ image still selects the base, and an alternate-only function is absent there.
 
 An alternate export's public choices stay in the library's existing `names/` file: its entry is
 keyed by its chosen name's NID, with the existing version scopes, without a new image key.
-Annotations remain bound to an exact image digest. The base keeps
+Annotations remain bound to an exact image path and digest. The base keeps
 `annotations/<platform>/<firmware>/<library>.yaml`; a new alternate file uses
-`annotations/<platform>/<firmware>/<library>/<sha256>.yaml`. A legacy library file already
-bound to an alternate digest keeps its path. Plain code/reading queries load these read-only;
-editing forms register the selected document in the session, and only an edit marks it dirty.
-Save, check and review resolve the file's digest to the same complete measured image view.
+`annotations/<platform>/<firmware>/<image file name>.yaml`, including the image's extension
+(e.g. `libkernel_sys.sprx.yaml`). The header retains the exact image path and SHA-256;
+identical bytes at different image paths keep separate files. Plain code/reading queries load these
+read-only; editing forms register the selected document in the session, and only an edit marks it dirty.
+Save, check and review resolve the file's path and digest to the same complete measured image view.
 
 Binary reads and read-only annotation loading
-use the selected image's SHA-256; reading annotations adds no session write target. Cache keys
+use the selected image's path and SHA-256; reading annotations adds no session write target. Cache keys
 retain the full function identity and image digest. `code::ReadKey`, constructed by `Code::key`,
 holds the selected image identity, digest and session revision, plus the revisions of imported
 libraries whose choices decomp reads. The C (`Open::c`), standalone facts and open decompiler

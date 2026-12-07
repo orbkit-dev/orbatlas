@@ -349,17 +349,10 @@ fn check_annotations(path: &str, measured: Option<&str>, c: &Check, io: &mut Io<
 /// (ps4-abi decision-29 §1).
 pub(crate) fn measured_of_annotations(path: &Path) -> Result<PathBuf, String> {
     let parts = || -> Option<(PathBuf, String, String, String)> {
-        let stem = path.file_stem()?.to_str()?;
-        let digest = stem.len() == 64 && stem.bytes().all(|b| b.is_ascii_hexdigit());
-        let (library, fw_dir) = if digest {
-            let lib_dir = path.parent()?;
-            (
-                lib_dir.file_name()?.to_str()?.to_string(),
-                lib_dir.parent()?,
-            )
-        } else {
-            (stem.to_string(), path.parent()?)
-        };
+        let text = std::fs::read_to_string(path).ok()?;
+        let doc = atlas_choices::annotations::read(&text).ok()?;
+        let library = doc.get("library")?.as_str()?.to_string();
+        let fw_dir = path.parent()?;
         let firmware = fw_dir.file_name()?.to_str()?.to_string();
         let platform_dir = fw_dir.parent()?;
         let platform = platform_dir.file_name()?.to_str()?.to_string();
@@ -367,7 +360,7 @@ pub(crate) fn measured_of_annotations(path: &Path) -> Result<PathBuf, String> {
         Some((root, platform, firmware, library))
     };
     let (root, platform, firmware, library) = parts().ok_or_else(|| {
-        "not annotations/<platform>/<firmware>/<library>.yaml: name its measurement's directory"
+        "not annotations/<platform>/<firmware>/<library or image filename>.yaml: name its measurement's directory"
             .to_string()
     })?;
     let base = atlas_format::layout::root(&root.join("measured"), &platform);
@@ -507,27 +500,22 @@ pub(crate) fn annotation_measured(
     let sha = doc.get("image").and_then(|i| i["sha256"].as_str());
     let path = doc.get("image").and_then(|i| i["path"].as_str());
     let base = crate::code::record_image(measured, &Value::Null);
-    let matches =
-        |image: &Value| image["sha256"].as_str().is_some() && image["sha256"].as_str() == sha;
-    let others = measured["other_images"].as_object();
-    let exact = others.into_iter().flatten().find(|(_, image)| {
-        matches(image)
+    let matches = |image: &Value| {
+        image["sha256"].as_str().is_some()
+            && image["sha256"].as_str() == sha
             && image["source_path"].as_str().is_some()
             && image["source_path"].as_str() == path
-    });
-    let name = exact
-        .map(|(name, _)| name.as_str())
-        .or_else(|| {
-            if matches(&measured["image"]) {
-                Some(base)
-            } else {
-                others
-                    .into_iter()
-                    .flatten()
-                    .find(|(_, image)| matches(image))
-                    .map(|(name, _)| name.as_str())
-            }
-        })
-        .unwrap_or(base);
+    };
+    let name = if matches(&measured["image"]) {
+        base
+    } else {
+        measured["other_images"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .find(|(_, image)| matches(image))
+            .map(|(name, _)| name.as_str())
+            .ok_or("annotations name no measured image with that path and sha256")?
+    };
     crate::code::measured_image(measured, name).map(|view| view.into_owned())
 }

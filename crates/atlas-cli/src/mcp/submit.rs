@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 pub(super) fn definition() -> Value {
     json!({
         "name":"submit_function",
-        "description":"Submit one base-image function's whole sourced names/ and annotations/ batch, including ReadingOpen reasons for items left open. Calls the same Atlas gate as the GUI, then saves accepted edits to the current working tree. Never commits or sets ready. model is the model id, not MCP clientInfo. Every ModelReading source must name that model. Returns structured gate refusals unchanged, or applied choices, open items and the ordinary save report.",
+        "description":"Submit one function's whole sourced names/ and annotations/ batch, including ReadingOpen reasons for items left open. Calls the same Atlas gate as the GUI, then saves accepted edits to the current working tree. Never commits or sets ready. model is the model id, not MCP clientInfo. Every ModelReading source must name that model. Returns structured gate refusals unchanged, or applied choices, open items and the ordinary save report.",
         "inputSchema":{"type":"object","properties":{
             "library":{"type":"string","minLength":1},
             "function":{"type":"string","minLength":1,"description":"NID or fn_<address>, as returned by next_function/function_steps; optional image selects the measured binary."},
@@ -74,9 +74,14 @@ impl Server<'_> {
             let names: Vec<_> = if function.function.starts_with("fn_") {
                 Vec::new()
             } else {
-                atlas
-                    .steps(at, &function)?
-                    .steps
+                let steps = match atlas.steps(at, &function) {
+                    Ok(steps) => steps.steps,
+                    // A shared export can have code and annotations in this image without
+                    // public names measurements. Reading above already resolved the function.
+                    Err(Refusal::NotFound { .. }) if function.image.is_some() => Vec::new(),
+                    Err(why) => return Err(why),
+                };
+                steps
                     .iter()
                     .filter(|s| s.kind != "ready" && s.state != StepState::Done)
                     .map(|s| {

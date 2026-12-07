@@ -30,7 +30,7 @@ pub struct SplitPart {
     pub ty: Option<String>,
 }
 
-/// A legacy library file or a digest-qualified alternate under annotations/, with no
+/// A base library file or an alternate image filename under annotations/, with no
 /// `measured` or `names` anywhere in its path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnnotationsPath(PathBuf);
@@ -41,15 +41,7 @@ impl AnnotationsPath {
         let root = path.parent().and_then(Path::parent).and_then(Path::parent);
         let in_annotations = root
             .and_then(Path::file_name)
-            .is_some_and(|d| d == core::DIR)
-            || (path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-                && root
-                    .and_then(Path::parent)
-                    .and_then(Path::file_name)
-                    .is_some_and(|d| d == core::DIR));
+            .is_some_and(|d| d == core::DIR);
         let yaml = path.extension().is_some_and(|e| e == "yaml");
         let other = path
             .components()
@@ -57,7 +49,7 @@ impl AnnotationsPath {
         if !in_annotations || !yaml || other {
             return Err(format!(
                 "{} is not an annotations file: this tool writes \
-                 annotations/<platform>/<firmware>/<library>.yaml (decision-38)",
+                 annotations/<platform>/<firmware>/<library or image filename>.yaml (decision-38)",
                 path.display()
             ));
         }
@@ -209,6 +201,27 @@ pub(crate) struct File {
     pub dirty: bool,
 }
 
+/// The one annotations layout: library stem for the base, full image filename for alternates.
+pub(crate) fn path_for(
+    root: &Path,
+    platform: &str,
+    firmware: &str,
+    measured: &Value,
+    alternate: bool,
+) -> Result<std::path::PathBuf, String> {
+    let key = if alternate {
+        Path::new(crate::code::record_image(measured, &Value::Null))
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or("annotations need an image filename")?
+    } else {
+        measured["library"]
+            .as_str()
+            .ok_or("annotations need a library")?
+    };
+    Ok(core::path_for(root, platform, firmware, key))
+}
+
 impl File {
     /// The file of the image `measured` was measured from, at `firmware` of `platform`, under
     /// `root`; a file that does not exist yet starts as an empty one for that image.
@@ -218,36 +231,18 @@ impl File {
         firmware: &str,
         measured: &Value,
     ) -> Result<File, String> {
-        let library = measured["library"].as_str().unwrap_or("");
-        let path = AnnotationsPath::new(core::path_for(root, platform, firmware, library))?;
+        let path = AnnotationsPath::new(path_for(root, platform, firmware, measured, false)?)?;
         Self::open_at(path, measured)
     }
 
-    /// Alternate images coexist with the base's legacy library/firmware file. A matching
-    /// legacy alternate file retains its path; new files are keyed by image digest.
+    /// The alternate's own file, even when its bytes are identical to the base's.
     pub(crate) fn open_alternate(
         root: &Path,
         platform: &str,
         firmware: &str,
         measured: &Value,
     ) -> Result<File, String> {
-        if let Ok(legacy) = Self::open(root, platform, firmware, measured) {
-            if legacy.doc.get("image").and_then(|i| i["sha256"].as_str())
-                == measured["image"]["sha256"].as_str()
-                && legacy.exists()
-            {
-                return Ok(legacy);
-            }
-        }
-        let library = measured["library"].as_str().unwrap_or("");
-        let sha = measured["image"]["sha256"].as_str().unwrap_or("");
-        // The digest is measured input, never a path supplied by the caller.
-        if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err("annotations need a measured SHA-256".into());
-        }
-        let path = core::path_for(root, platform, firmware, library)
-            .with_extension("")
-            .join(format!("{sha}.yaml"));
+        let path = path_for(root, platform, firmware, measured, true)?;
         Self::open_at(AnnotationsPath::new(path)?, measured)
     }
 
@@ -279,6 +274,12 @@ impl File {
         })
     }
 
+    /// Document identity includes both the measured path and its digest.
+    pub(crate) fn is_for(&self, measured: &Value) -> bool {
+        self.sha256() == measured["image"]["sha256"].as_str().unwrap_or("")
+            && self.image["image"]["source_path"] == measured["image"]["source_path"]
+    }
+
     pub fn sha256(&self) -> &str {
         self.image["image"]["sha256"].as_str().unwrap_or("")
     }
@@ -289,6 +290,14 @@ impl File {
 
     /// What it says, where it is this image's; else why nothing of it is applied (ps4-abi decision-38).
     pub fn annotations(&self) -> Result<Annotations, String> {
+        if self.doc.get("image").and_then(|i| i["path"].as_str())
+            != self.image["image"]["source_path"].as_str()
+        {
+            return Err(format!(
+                "{}: annotations name another image path",
+                self.shown()
+            ));
+        }
         core::for_image(&self.doc, self.sha256()).map_err(|why| format!("{}: {why}", self.shown()))
     }
 
@@ -2038,5 +2047,32 @@ mod union_tests {
         assert!(file
             .reshape("Scratch", &member(None, "count", "size_t"))
             .is_err());
+    }
+}
+
+#[cfg(test)]
+mod image_path_tests {
+    use super::*;
+
+    #[test]
+    fn alternate_filename_keeps_its_extension_with_unchanged_base_path_control() {
+        let measured = json!({"library": "libSynthetic", "image": {
+            "source_path": "/system/common/lib/libSynthetic_sys.sprx", "sha256": "a".repeat(64)
+        }});
+        let root = Path::new("/synthetic/annotations");
+        assert_eq!(
+            path_for(root, "ps4", "11.00", &measured, true).unwrap(),
+            root.join("ps4/11.00/libSynthetic_sys.sprx.yaml")
+        );
+        assert_eq!(
+            path_for(root, "ps4", "11.00", &measured, false).unwrap(),
+            root.join("ps4/11.00/libSynthetic.yaml")
+        );
+        assert!(AnnotationsPath::new(root.join("ps4/11.00/libSynthetic_sys.sprx.yaml")).is_ok());
+        assert!(AnnotationsPath::new(
+            root.join("ps4/11.00/libSynthetic")
+                .join(format!("{}.yaml", "a".repeat(64)))
+        )
+        .is_err());
     }
 }

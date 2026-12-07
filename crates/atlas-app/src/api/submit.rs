@@ -40,7 +40,12 @@ impl App {
                 self.submit_edits(&function, &model, &batch, &mut Vec::new(), &mut issues)?;
             // A newly created type may first be assigned to a local later in the batch.
             self.submit_created_types(&function, &batch, &mut Vec::new(), &mut target_hints)?;
-            if !function.function.starts_with("fn_") {
+            let has_public_measurement = self.on_edit_shown(&function, |wb, _| {
+                Ok(wb.session.shown_measured().map_err(unread)?["functions"]
+                    .get(&function.function)
+                    .is_some())
+            })?;
+            if !function.function.starts_with("fn_") && has_public_measurement {
                 let steps = self.steps(against, &function)?;
                 let reasons = self.step_open_reasons(&function)?;
                 for step in steps.steps {
@@ -88,23 +93,26 @@ impl App {
             }
             let targets_after = self.references_of(&function)?;
             self.on_edit_shown(&function, |wb, _| {
-                if let Some(index) = wb.session.function_entry(&function.function) {
+                // Public provenance applies only where this image measures the public
+                // function. An annotation-only shared export never borrows the base's entry.
+                let selected = has_public_measurement
+                    .then(|| {
+                        wb.session
+                            .function_entry(&function.function)
+                            .map(|index| &wb.session.list("functions")[index])
+                    })
+                    .flatten();
+                if let Some(entry) = selected {
                     held_sources(
                         wb,
                         "functions",
-                        &wb.session.list("functions")[index],
+                        entry,
                         "names",
                         &function.function,
                         &mut issues,
                     )?;
                 }
-                // Provenance is independent of form/reading state and open reasons. Check the
-                // submitted function even when its unsourced choices predate the batch. The
-                // difference checker below covers every other added or changed entry.
-                let selected = wb
-                    .session
-                    .function_entry(&function.function)
-                    .map(|index| &wb.session.list("functions")[index]);
+                // The difference checker below still validates every changed names entry.
                 let mut names = wb.session.names().clone();
                 for (section, entries) in &mut names {
                     if let Some(entries) = entries.as_array_mut() {

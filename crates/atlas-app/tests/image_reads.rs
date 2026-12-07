@@ -261,10 +261,14 @@ fn alternate_export_and_internal_read_their_image_with_dropped_image_controls() 
     // session write target; the control swaps only its image digest to the base's.
     let address =
         u64::from_str_radix(fixture.internal.function.trim_start_matches("fn_"), 16).unwrap();
-    let annotations = root.join("annotations/ps4/11.00/libSceTiny.yaml");
+    let annotations = root.join("annotations/ps4/11.00/libSceTiny_sys.sprx.yaml");
     std::fs::create_dir_all(annotations.parent().unwrap()).unwrap();
     let other_sha = atlas_shared::sha256(&std::fs::read(&alternate).unwrap());
-    let mut doc = atlas_choices::annotations::empty(tiny::TINY, "libSceTiny_sys.sprx", &other_sha);
+    let measured = atlas_format::layout::read(&root.join("measured/ps4"), tiny::TINY).unwrap();
+    let other_path = measured["other_images"]["libSceTiny_sys.sprx"]["source_path"]
+        .as_str()
+        .unwrap();
+    let mut doc = atlas_choices::annotations::empty(tiny::TINY, other_path, &other_sha);
     doc.insert("functions".into(), serde_json::json!([{
         "address": format!("{address:#x}"), "name": "alternateInternal",
         "sources": [{"for":["name"],"kind":"reading","image":"libSceTiny_sys.sprx","at":format!("{address:#x}")}]

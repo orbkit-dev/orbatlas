@@ -258,9 +258,8 @@ impl App {
                 nid,
                 structure,
                 change,
-            } => self.on_image(lib, image, |wb| {
-                let shown = show(wb, lib, nid)?;
-                wb.restructure(&shown, structure, super::structures::change(change))
+            } => self.on_edit_shown(&function_id(lib, nid, image), |wb, shown| {
+                wb.restructure(shown, structure, super::structures::change(change))
                     .map_err(field_refused)
             }),
             Req::MergeRanges {
@@ -522,9 +521,8 @@ impl App {
         edit: impl FnOnce(&mut Workbench, &Shown, &SourceWith) -> Result<String, Refusal>,
     ) -> Result<String, Refusal> {
         let with = SourceWith::Pick(pick_map(source));
-        self.on_image(lib, image, |wb| {
-            let shown = show(wb, lib, nid)?;
-            edit(wb, &shown, &with)
+        self.on_edit_shown(&function_id(lib, nid, image), |wb, shown| {
+            edit(wb, shown, &with)
         })
     }
 
@@ -535,10 +533,7 @@ impl App {
         image: Option<&str>,
         edit: impl FnOnce(&mut Workbench) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
-        self.on_image(lib, image, |wb| {
-            function_of(wb, lib, nid)?;
-            edit(wb)
-        })
+        self.on_edit_function(&function_id(lib, nid, image), edit)
     }
 
     /// `edit` on the session of function `nid`, its refusal as the session says it.
@@ -596,5 +591,14 @@ impl App {
                 },
             })
         })
+    }
+}
+
+/// Preserve the request's full function identity until it is resolved.
+fn function_id(lib: &str, nid: &str, image: Option<&str>) -> FunctionId {
+    FunctionId {
+        library: lib.into(),
+        function: nid.into(),
+        image: image.map(str::to_string),
     }
 }

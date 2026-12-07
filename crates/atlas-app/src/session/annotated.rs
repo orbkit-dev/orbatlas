@@ -39,9 +39,10 @@ impl Session {
                 .get("other_images")
                 .and_then(Value::as_object)
                 .is_some_and(|images| {
-                    images
-                        .values()
-                        .any(|i| i["sha256"] == measured["image"]["sha256"])
+                    images.values().any(|i| {
+                        i["sha256"] == measured["image"]["sha256"]
+                            && i["source_path"] == measured["image"]["source_path"]
+                    })
                 });
         if !known_alternate {
             return Ok(None);
@@ -54,10 +55,11 @@ impl Session {
             .unwrap_or(&self.selection.firmware);
         let file =
             annotations::File::open_alternate(root, &self.selection.platform, firmware, measured)?;
-        // A legacy library file applies only when its header matches the selected digest,
-        // including at an address present in both binaries.
-        let matches = file.doc.get("image").and_then(|i| i["sha256"].as_str())
-            == measured["image"]["sha256"].as_str();
+        // A foreign document applies nowhere, including when another image has identical bytes.
+        let matches = file.doc.get("image").is_some_and(|image| {
+            image["sha256"] == measured["image"]["sha256"]
+                && image["path"] == measured["image"]["source_path"]
+        });
         Ok((file.exists() && matches).then_some(std::borrow::Cow::Owned(file)))
     }
 
@@ -113,22 +115,18 @@ impl Session {
 
     /// The annotations file of the image shown (ps4-abi decision-29 §7: the selected firmware's), to edit.
     pub(crate) fn shown_annotations(&mut self) -> Result<&mut annotations::File, Refusal> {
-        let sha = self
-            .shown_measured()
-            .map_err(Refusal)?
-            .get("image")
-            .and_then(|i| i["sha256"].as_str())
-            .unwrap_or("")
-            .to_string();
         if self.annotations_root.is_none() {
             return refuse(NO_ANNOTATIONS);
         }
-        self.lib.revision = next_revision();
-        self.lib
+        let measured = self.shown_measured().map_err(Refusal)?;
+        let index = self
+            .lib
             .annotations
-            .iter_mut()
-            .find(|f| f.sha256() == sha)
-            .ok_or_else(|| Refusal(format!("no annotations file is open for the image {sha}")))
+            .iter()
+            .position(|f| f.is_for(measured))
+            .ok_or_else(|| Refusal("no annotations file is open for the selected image".into()))?;
+        self.lib.revision = next_revision();
+        Ok(&mut self.lib.annotations[index])
     }
 
     pub(crate) fn shown_file(&self) -> Option<&annotations::File> {

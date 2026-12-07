@@ -656,7 +656,12 @@ impl Workbench {
 
     pub(crate) fn labelable(&self, shown: &Shown, called: Option<u64>) -> Result<u64, String> {
         let listed = match shown {
-            Shown::Unexported { start, .. } => Some(*start),
+            Shown::Unexported { start, .. }
+            | Shown::InImage {
+                start,
+                end: Some(_),
+                ..
+            } => Some(*start),
             _ => None,
         };
         let address = called

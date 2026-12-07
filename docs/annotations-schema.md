@@ -8,10 +8,10 @@ has changed since.
 ## Alternate images (ATL-107.14)
 
 The legacy path remains the base image's file. New alternate-image annotations live at
-`annotations/<platform>/<firmware>/<library>/<sha256>.yaml`, using the measured digest.
-Their schema and `library` are unchanged; the header's image digest determines which image's
-addresses, globals and sources apply. A legacy library file whose header already names an
-alternate image keeps its existing path. Read, edit, save, check and review use that same image;
+`annotations/<platform>/<firmware>/<image file name>.yaml`, including its extension
+(e.g. `libkernel_sys.sprx.yaml`). Their schema and `library` are unchanged; the header's exact
+image path and SHA-256 determine which image's addresses, globals and sources apply.
+Identical bytes in the base and an alternate keep separate files in either edit order. Read, edit, save, check and review use that same image;
 a base image's annotations never supply an alternate's choices.
 
 ## An internal function's description (ATL-81)

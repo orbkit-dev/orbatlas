@@ -21,14 +21,19 @@ fn fixture() -> (TempDir, tiny::ImageReads) {
             "-DTINY_VERSIONS",
             "-DTINY_VERSIONS_NEWER",
         ],
-        &["fnNoArgs"],
+        &["fnNoArgs", "sceTinyStoresPair", "sceTinyAddedLater"],
         tiny::TINY,
     )
     .unwrap();
     let alternate = atlas_testkit::sce::build_copy_as(
         &root.join("alternate"),
         &flags,
-        &["fnBumps", "fnNoArgs", "sceTinySdkViaCallee"],
+        &[
+            "fnBumps",
+            "fnNoArgs",
+            "sceTinyStoresPair",
+            "sceTinySdkViaCallee",
+        ],
         tiny::TINY,
     )
     .unwrap();
@@ -559,4 +564,391 @@ fn global_commands_require_the_alternates_own_scan_with_base_scan_and_dropped_im
     assert!(json!(app.reading(app.revision(), &id).unwrap())
         .to_string()
         .contains("synthetic_image_counter"));
+}
+
+fn shared_export() -> (TempDir, App, FunctionId) {
+    let (root, f) = fixture();
+    let id = FunctionId::in_image(
+        tiny::TINY,
+        atlas_shared::nid("sceTinyStoresPair"),
+        "libSceTiny_sys.sprx",
+    );
+    assert_eq!(
+        f.app.function_c(f.app.revision(), &id).unwrap().image,
+        id.image
+    );
+    // The shared export has no public measurement in this image. Its C still owns locals.
+    assert!(!f
+        .app
+        .reading(f.app.revision(), &id)
+        .unwrap()
+        .items
+        .is_empty());
+    (root, f.app, id)
+}
+
+fn local_id(app: &App, id: &FunctionId) -> LocalId {
+    let c = app.function_c(app.revision(), id).unwrap();
+    let storage = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .find_map(|t| match &t.subject {
+            Some(Subject::Local { storage }) => Some(storage.clone()),
+            _ => None,
+        })
+        .expect("shared synthetic export has a local");
+    LocalId {
+        function: id.clone(),
+        storage,
+    }
+}
+
+fn local_edit(app: &App, id: &FunctionId) -> Edit {
+    let local = local_id(app, id);
+    let form = app.customize_form(app.revision(), &local).unwrap();
+    Edit::Local(CustomizeLocal {
+        local,
+        name: "shared_image_value".into(),
+        ty: form.ty,
+        array: form.array,
+        source: source(app, id),
+    })
+}
+
+fn reading_reasons(app: &App, id: &FunctionId) -> Vec<Edit> {
+    app.reading(app.revision(), id)
+        .unwrap()
+        .items
+        .into_iter()
+        .filter(|i| !i.settled())
+        .map(|i| Edit::ReadingOpen {
+            function: id.clone(),
+            item: i.key,
+            reason: Some("Needs a synthetic caller".into()),
+            source: source(app, id),
+        })
+        .collect()
+}
+
+#[test]
+fn shared_export_source_form_reuses_the_resolved_image() {
+    let (_root, app, id) = shared_export();
+    for part in [Part::Name, Part::Type] {
+        let of = FormFor::Local {
+            local: local_id(&app, &id),
+            part,
+        };
+        let form = app.source_form(app.revision(), &of).unwrap();
+        assert!(json!(form.kinds)
+            .to_string()
+            .contains(id.image.as_ref().unwrap()));
+        let own = source(&app, &id);
+        let base = source(&app, &FunctionId::base(&id.library, &id.function));
+        for (source, accepted) in [(own, true), (base, false)] {
+            let check = app
+                .check_source(
+                    app.revision(),
+                    &CheckAsk {
+                        of: of.clone(),
+                        pick: source.pick(),
+                        also: vec![],
+                    },
+                )
+                .unwrap();
+            assert_eq!(check.refused.is_none(), accepted, "{check:?}");
+        }
+    }
+}
+
+#[test]
+fn shared_export_local_edit_reuses_the_resolved_image() {
+    let (_root, mut app, id) = shared_export();
+    let edit = local_edit(&app, &id);
+    app.command(Command {
+        against: app.revision(),
+        edit,
+    })
+    .unwrap();
+    assert!(json!(app.reading(app.revision(), &id).unwrap())
+        .to_string()
+        .contains("shared_image_value"));
+}
+
+#[test]
+fn shared_export_reading_reason_reuses_the_resolved_image() {
+    let (_root, mut app, id) = shared_export();
+    let edits = reading_reasons(&app, &id);
+    assert!(!edits.is_empty());
+    app.command(Command {
+        against: app.revision(),
+        edit: Edit::Batch { edits },
+    })
+    .unwrap();
+    assert!(app.reading(app.revision(), &id).unwrap().may_submit());
+}
+
+#[test]
+fn shared_export_annotation_only_submit_needs_no_base_names_measurement() {
+    let (root, mut app, id) = shared_export();
+    let edits = reading_reasons(&app, &id);
+    assert!(!edits.is_empty());
+    let submission = SubmitFunction {
+        against: app.revision(),
+        function: id.clone(),
+        model: MODEL.into(),
+        batch: Edit::Batch { edits },
+    };
+    let accepted = mcp::submit_tests::submitted(&mut app, &submission);
+    assert_eq!(accepted["isError"], false, "{accepted}");
+    assert!(
+        accepted["structuredContent"]["save"]["refused"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "{accepted}"
+    );
+    assert!(app.reading(app.revision(), &id).unwrap().may_submit());
+    // No names/ choices or borrowed public measurement was needed for annotation acceptance.
+    assert!(!root.join("names/libSceTiny.yaml").exists());
+    assert!(app.unsaved(app.revision()).unwrap().is_empty());
+}
+
+#[test]
+fn identical_bytes_keep_base_and_alternate_annotations_separate_in_both_edit_orders() {
+    for alternate_first in [false, true] {
+        let (root, f) = fixture();
+        drop(f);
+        let modules = root.join("store/ps4/firmware/11.00/system/common/lib");
+        let base_path = modules.join("libSceTiny.sprx");
+        let other_path = modules.join("libSceTiny_sys.sprx");
+        std::fs::copy(&base_path, &other_path).unwrap();
+        let measured = atlas_measure::ingest::ingest(
+            &base_path,
+            &atlas_measure::ingest::Options {
+                library: tiny::TINY.into(),
+                system_images: vec![other_path],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            measured["image"]["sha256"],
+            measured["other_images"]["libSceTiny_sys.sprx"]["sha256"]
+        );
+        atlas_format::layout::write(
+            &root.join("measured/ps4/libSceTiny"),
+            &measured,
+            atlas_format::layout::Family::Library,
+            &|_| "0".repeat(64),
+            None,
+        )
+        .unwrap();
+        let open = || {
+            let mut inputs =
+                atlas_app::launch::Inputs::new(&root, root.join("store"), support::settings());
+            inputs.pinned_pages = false;
+            App::opened(inputs, None, None, "identical synthetic images").unwrap()
+        };
+        let mut app = open();
+        let base = FunctionId::base(tiny::TINY, atlas_shared::nid("sceTinyStoresPair"));
+        let alternate = FunctionId::in_image(&base.library, &base.function, "libSceTiny_sys.sprx");
+        let base_file = root.join("annotations/ps4/11.00/libSceTiny.yaml");
+        let alternate_file = root.join("annotations/ps4/11.00/libSceTiny_sys.sprx.yaml");
+        let order = if alternate_first {
+            [&alternate, &base]
+        } else {
+            [&base, &alternate]
+        };
+        for (index, id) in order.into_iter().enumerate() {
+            let before_base = std::fs::read(&base_file).ok();
+            let before_alternate = std::fs::read(&alternate_file).ok();
+            let reasons = reading_reasons(&app, id);
+            let mut edits = reasons;
+            for edit in &mut edits {
+                if let Edit::ReadingOpen { reason, .. } = edit {
+                    *reason = Some(
+                        if id == &base {
+                            "Base only"
+                        } else {
+                            "Alternate only"
+                        }
+                        .into(),
+                    );
+                }
+            }
+            assert!(!edits.is_empty());
+            app.command(Command {
+                against: app.revision(),
+                edit: Edit::Batch { edits },
+            })
+            .unwrap();
+            app.command(Command {
+                against: app.revision(),
+                edit: Edit::Save { confirmed: vec![] },
+            })
+            .unwrap();
+            assert!(app
+                .history(app.revision())
+                .unwrap()
+                .last_save
+                .unwrap_or_default()
+                .refused
+                .is_empty());
+            // Controls: each edit leaves the other image's file byte-for-byte unchanged.
+            if id == &alternate {
+                assert_eq!(std::fs::read(&base_file).ok(), before_base);
+            } else {
+                assert_eq!(std::fs::read(&alternate_file).ok(), before_alternate);
+            }
+            let reopened = open();
+            let reading = reopened.reading(reopened.revision(), id).unwrap();
+            assert!(reading.items.iter().any(|i| i.left_open.as_deref()
+                == Some(if id == &base {
+                    "Base only"
+                } else {
+                    "Alternate only"
+                })));
+            if index == 0 {
+                let other = if id == &base { &alternate } else { &base };
+                assert!(reopened
+                    .reading(reopened.revision(), other)
+                    .unwrap()
+                    .items
+                    .iter()
+                    .all(|i| i.left_open.is_none()));
+            }
+        }
+        assert!(base_file.is_file());
+        assert!(alternate_file.is_file());
+        for path in [&base_file, &alternate_file] {
+            let check = atlas_app::commands::check::Check {
+                positional: vec![path.display().to_string()],
+                store: Some(root.join("store")),
+                no_corpora: true,
+                no_hardware: true,
+                ..Default::default()
+            };
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let run = |out: &mut Vec<u8>, err: &mut Vec<u8>| {
+                atlas_app::commands::check::check(
+                    &check,
+                    &support::settings(),
+                    &mut atlas_app::commands::Io { out, err },
+                )
+            };
+            assert_eq!(
+                run(&mut out, &mut err),
+                0,
+                "{}",
+                String::from_utf8_lossy(&err)
+            );
+            // Control: a foreign path cannot borrow the identical digest's measurement.
+            let original = std::fs::read_to_string(path).unwrap();
+            let mut doc = atlas_choices::annotations::read(&original).unwrap();
+            doc["image"]["path"] = json!("/synthetic/foreign.sprx");
+            std::fs::write(path, atlas_choices::annotations::write(&doc, "")).unwrap();
+            assert_ne!(run(&mut Vec::new(), &mut Vec::new()), 0);
+            std::fs::write(path, original).unwrap();
+        }
+    }
+}
+
+#[test]
+fn base_only_export_keeps_its_forms_and_edit_with_absent_alternate_control() {
+    let (_root, mut f) = fixture();
+    let id = FunctionId::base(tiny::TINY, atlas_shared::nid("sceTinyAddedLater"));
+    let of = FormFor::Part {
+        function: id.clone(),
+        part: "name".into(),
+    };
+    f.app.source_form(f.app.revision(), &of).unwrap();
+    f.app
+        .command(Command {
+            against: f.app.revision(),
+            edit: Edit::FunctionName {
+                function: id.clone(),
+                name: "sceTinyAddedLater".into(),
+            },
+        })
+        .unwrap();
+    let alternate = FunctionId::in_image(&id.library, &id.function, "libSceTiny_sys.sprx");
+    assert!(matches!(
+        f.app.function_c(f.app.revision(), &alternate),
+        Err(Refusal::NotFound { .. })
+    ));
+    assert!(matches!(
+        f.app.source_form(
+            f.app.revision(),
+            &FormFor::Part {
+                function: alternate.clone(),
+                part: "name".into()
+            }
+        ),
+        Err(Refusal::NotFound { .. })
+    ));
+    assert!(matches!(
+        f.app.command(Command {
+            against: f.app.revision(),
+            edit: Edit::FunctionName {
+                function: alternate,
+                name: "sceTinyAddedLater".into()
+            }
+        }),
+        Err(Refusal::NotFound { .. })
+    ));
+}
+
+#[test]
+fn shared_export_annotation_submit_does_not_validate_unchanged_base_names_in_the_alternate() {
+    let (root, mut app, id) = shared_export();
+    let base = FunctionId::base(&id.library, &id.function);
+    app.command(Command {
+        against: app.revision(),
+        edit: Edit::Batch {
+            edits: vec![
+                Edit::FunctionName {
+                    function: base.clone(),
+                    name: "sceTinyStoresPair".into(),
+                },
+                Edit::Returns {
+                    function: base.clone(),
+                    ty: "int32_t".into(),
+                    source: source(&app, &base),
+                    also: vec![],
+                },
+                Edit::Doc {
+                    function: base.clone(),
+                    param: None,
+                    text: "Documented in the base image.".into(),
+                    source: source(&app, &base),
+                    also: vec!["name".into()],
+                },
+            ],
+        },
+    })
+    .unwrap();
+    app.command(Command {
+        against: app.revision(),
+        edit: Edit::Save { confirmed: vec![] },
+    })
+    .unwrap();
+    assert!(
+        app.unsaved(app.revision()).unwrap().is_empty(),
+        "{:?}",
+        app.history(app.revision()).unwrap()
+    );
+    let path = root.join("names/libSceTiny.yaml");
+    let before = std::fs::read(&path).unwrap();
+    let submission = SubmitFunction {
+        against: app.revision(),
+        function: id.clone(),
+        model: MODEL.into(),
+        batch: Edit::Batch {
+            edits: reading_reasons(&app, &id),
+        },
+    };
+    let accepted = mcp::submit_tests::submitted(&mut app, &submission);
+    assert_eq!(accepted["isError"], false, "{accepted}");
+    assert_eq!(std::fs::read(path).unwrap(), before);
 }

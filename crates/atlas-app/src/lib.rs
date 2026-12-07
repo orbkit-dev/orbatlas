@@ -586,8 +586,7 @@ impl Library {
 
     /// The annotations file of the image `measured` was measured from.
     fn annotations_of(&self, measured: &Value) -> Option<&annotations::File> {
-        let sha = measured["image"]["sha256"].as_str()?;
-        self.annotations.iter().find(|f| f.sha256() == sha)
+        self.annotations.iter().find(|f| f.is_for(measured))
     }
 
     /// `library`'s measurement in the newest root of the platform whose reference root is

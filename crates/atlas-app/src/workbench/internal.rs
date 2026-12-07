@@ -150,7 +150,13 @@ impl Workbench {
 
     /// The unexported function `shown` is, as its Name dialog shows it (see the module).
     pub fn internal(&self, shown: &Shown) -> Result<InternalFunction, String> {
-        let Shown::Unexported { start, .. } = shown else {
+        let (Shown::Unexported { start, .. }
+        | Shown::InImage {
+            start,
+            end: Some(_),
+            ..
+        }) = shown
+        else {
             return Err("an export is named in names/, by the name that hashes to its NID".into());
         };
         let start = *start;
