@@ -467,26 +467,21 @@ impl Code {
             Ok(m) => m,
             Err(e) => return Verdict::Unverified(e),
         };
-        if crate::reading::source_image(source) != measured["image"]["name"].as_str() {
-            return Verdict::Unverified(format!(
-                "the image {:?} is not the measured image {:?}",
-                source["image"].as_str().unwrap_or("?"),
-                measured["image"]["name"].as_str().unwrap_or("?")
-            ));
-        }
-        self.with_opened_of(session, measured, Vec::new(), |o, naming| {
-            let mut quoted;
-            let naming = if let Some(labels) = labels {
-                quoted = naming.clone();
-                quoted.image.labels = labels.clone();
-                &quoted
-            } else {
-                naming
-            };
-            Ok(o.evidence
-                .verify(&o.image, naming, source, described, about))
+        crate::reading::persisted_source(source, measured["image"]["name"].as_str(), || {
+            self.with_opened_of(session, measured, Vec::new(), |o, naming| {
+                let mut quoted;
+                let naming = if let Some(labels) = labels {
+                    quoted = naming.clone();
+                    quoted.image.labels = labels.clone();
+                    &quoted
+                } else {
+                    naming
+                };
+                Ok(o.evidence
+                    .verify(&o.image, naming, source, described, about))
+            })
+            .unwrap_or_else(Verdict::Unverified)
         })
-        .unwrap_or_else(Verdict::Unverified)
     }
 
     /// Whether `address` is a function start of the current library's image that it does not
@@ -1985,7 +1980,7 @@ pub(crate) fn record_image<'a>(
 
 /// The image owning unqualified measurements. ABI-154 records that the library was
 /// ingested wholly from another image; its base identity is only a header identity.
-fn measurement_image(measured: &serde_json::Value) -> &str {
+pub(crate) fn measurement_image(measured: &serde_json::Value) -> &str {
     measured["other_images"]
         .as_object()
         .into_iter()
@@ -1997,7 +1992,7 @@ fn measurement_image(measured: &serde_json::Value) -> &str {
 
 /// A record's explicit owner (including kernel's image provenance), otherwise the
 /// image the document was measured from. Comparison metadata is not a measurement.
-fn measurement_owner<'a>(record: &'a serde_json::Value, default: &'a str) -> &'a str {
+pub(crate) fn measurement_owner<'a>(record: &'a serde_json::Value, default: &'a str) -> &'a str {
     record["only_in"]
         .as_str()
         .or_else(|| record["image"].as_str())

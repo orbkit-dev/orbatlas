@@ -1123,3 +1123,283 @@ fn shared_export_ordinary_correction_review_opens_the_export_in_its_image() {
         .review_function_detail(app.revision(), &internal)
         .is_err());
 }
+
+fn open_review(app: &mut App, branch: &str) -> Review {
+    let job = app
+        .start_job(StartJob {
+            against: app.revision(),
+            job: Job::Review { pr: branch.into() },
+        })
+        .unwrap();
+    while !job.watch.progress().state.ended() {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    app.finish_job(job.id).unwrap();
+    app.review(app.revision()).unwrap()
+}
+
+#[test]
+fn ordinary_names_only_correction_review_opens_the_exports_recorded_image() {
+    let (root, mut f) = fixture();
+    let id = f.export.clone();
+    let Source::ModelReading { image, at, .. } = source(&f.app, &id) else {
+        unreachable!()
+    };
+    let human = Source::Reading {
+        corpus: None,
+        image,
+        at,
+    };
+    f.app
+        .command(Command {
+            against: f.app.revision(),
+            edit: Edit::Batch {
+                edits: vec![
+                    Edit::FunctionName {
+                        function: id.clone(),
+                        name: "sceTinySdkViaCallee".into(),
+                    },
+                    Edit::Returns {
+                        function: id.clone(),
+                        ty: "uint32_t".into(),
+                        source: human.clone(),
+                        also: vec![],
+                    },
+                    Edit::Doc {
+                        function: id.clone(),
+                        param: None,
+                        text: "Initial synthetic description.".into(),
+                        source: human.clone(),
+                        also: vec!["name".into()],
+                    },
+                ],
+            },
+        })
+        .unwrap();
+    f.app
+        .command(Command {
+            against: f.app.revision(),
+            edit: Edit::Save { confirmed: vec![] },
+        })
+        .unwrap();
+    assert!(
+        f.app.unsaved(f.app.revision()).unwrap().is_empty(),
+        "{:?}",
+        f.app.history(f.app.revision()).unwrap()
+    );
+    let names = std::fs::read_to_string(root.join("names/libSceTiny.yaml")).unwrap();
+    let mut names = atlas_choices::names::read(&names).unwrap();
+    let measured = atlas_format::layout::read(&root.join("measured/ps4"), tiny::TINY).unwrap();
+    assert!(atlas_app::reading::faults(&names, &[&measured], None)
+        .0
+        .is_empty());
+    // The same binding rule holds public entry sources to their recorded image too.
+    for source in names["functions"][0]["sources"].as_array_mut().unwrap() {
+        source["image"] = json!("libSceTiny.sprx");
+    }
+    assert!(atlas_app::reading::faults(&names, &[&measured], None)
+        .0
+        .iter()
+        .any(|f| f.code == "reading-image-mismatch"));
+    initialize_image_repository(&root);
+    git(&root, &["add", "names"]);
+    git(
+        &root,
+        &["commit", "--quiet", "-m", "Initial public choices"],
+    );
+    git(
+        &root,
+        &["switch", "--quiet", "-c", "synthetic-names-correction"],
+    );
+    f.app
+        .command(Command {
+            against: f.app.revision(),
+            edit: Edit::Doc {
+                function: id.clone(),
+                param: None,
+                text: "Corrected synthetic description.".into(),
+                source: human,
+                also: vec!["name".into()],
+            },
+        })
+        .unwrap();
+    f.app
+        .command(Command {
+            against: f.app.revision(),
+            edit: Edit::Save { confirmed: vec![] },
+        })
+        .unwrap();
+    assert!(
+        f.app.unsaved(f.app.revision()).unwrap().is_empty(),
+        "{:?}",
+        f.app.history(f.app.revision()).unwrap()
+    );
+    assert!(!root.join("annotations").exists());
+    git(&root, &["add", "names"]);
+    git(
+        &root,
+        &["commit", "--quiet", "-m", "Correct public description"],
+    );
+    git(&root, &["switch", "--quiet", "synthetic-base"]);
+    let review = open_review(&mut f.app, "synthetic-names-correction");
+    assert!(review
+        .files
+        .iter()
+        .all(|file| file.path == "names/libSceTiny.yaml"));
+    let functions = f.app.review_functions(f.app.revision()).unwrap();
+    let [reviewed] = functions.as_slice() else {
+        panic!("{functions:?}")
+    };
+    assert_eq!(reviewed.id.function, id);
+    assert!(reviewed
+        .changes
+        .iter()
+        .all(|change| review.changes[*change].function.as_ref() == Some(&id)));
+    let detail = f
+        .app
+        .review_function_detail(f.app.revision(), &reviewed.id)
+        .unwrap();
+    assert!(detail.c_rows.iter().any(|row| row.there.is_some()));
+    // Control: the former base identity cannot open this alternate-only export.
+    let mut dropped = reviewed.id.clone();
+    dropped.function.image = None;
+    assert!(matches!(
+        f.app.review_function_detail(f.app.revision(), &dropped),
+        Err(Refusal::NotFound { .. })
+    ));
+}
+
+#[test]
+fn annotation_source_image_binding_agrees_in_gate_check_and_review() {
+    let (root, mut app, id) = shared_export();
+    let own = reading_reasons(&app, &id);
+    assert!(!own.is_empty());
+    let base = FunctionId::base(&id.library, &id.function);
+    let base_source = source(&app, &base);
+    let mut bad = own.clone();
+    for edit in &mut bad {
+        let Edit::ReadingOpen { source, .. } = edit else {
+            unreachable!()
+        };
+        *source = base_source.clone();
+    }
+    let revision = app.revision();
+    let refused = app.submit_function(SubmitFunction {
+        against: revision,
+        function: id.clone(),
+        model: MODEL.into(),
+        batch: Edit::Batch { edits: bad },
+    });
+    assert!(
+        matches!(&refused, Err(SubmitRefusal::Items { items }) if items.iter().any(|item| item.source.as_ref() == Some(&base_source) && item.why.contains("entry's image"))),
+        "{refused:?}"
+    );
+    assert_eq!(app.revision(), revision);
+    // Control: the alternate's own source passes the same gate.
+    app.submit_function(SubmitFunction {
+        against: revision,
+        function: id,
+        model: MODEL.into(),
+        batch: Edit::Batch { edits: own },
+    })
+    .unwrap();
+    app.command(Command {
+        against: app.revision(),
+        edit: Edit::Save { confirmed: vec![] },
+    })
+    .unwrap();
+    assert!(app.unsaved(app.revision()).unwrap().is_empty());
+    let file = "annotations/ps4/11.00/libSceTiny_sys.sprx.yaml";
+    let path = root.join(file);
+    let original = std::fs::read_to_string(&path).unwrap();
+    let manuals = root.join(atlas_external::freebsd_doc::DIR);
+    std::fs::create_dir_all(&manuals).unwrap();
+    std::fs::copy(
+        support::freebsd_man().join(atlas_external::freebsd_doc::FILE),
+        manuals.join(atlas_external::freebsd_doc::FILE),
+    )
+    .unwrap();
+    initialize_image_repository(&root);
+    git(&root, &["add", "external"]);
+    git(
+        &root,
+        &["commit", "--quiet", "-m", "Synthetic manual inputs"],
+    );
+    for (branch, valid) in [
+        ("synthetic-own-source", true),
+        ("synthetic-foreign-source", false),
+    ] {
+        git(
+            &root,
+            &["switch", "--quiet", "-c", branch, "synthetic-base"],
+        );
+        let mut doc = atlas_choices::annotations::read(&original).unwrap();
+        if !valid {
+            for entry in doc["reading_open"].as_array_mut().unwrap() {
+                for source in entry["sources"].as_array_mut().unwrap() {
+                    let parts = source["for"].clone();
+                    *source = json!(base_source);
+                    source["for"] = parts;
+                }
+            }
+        }
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, atlas_choices::annotations::write(&doc, "")).unwrap();
+        // A contradictory binding is a fault even without a store, never pending.
+        let measured = atlas_format::layout::read(&root.join("measured/ps4"), tiny::TINY).unwrap();
+        let (faults, _) = atlas_app::reading::faults(&doc, &[&measured], None);
+        assert_eq!(
+            faults.iter().any(|f| f.code == "reading-image-mismatch"),
+            !valid
+        );
+        let check = atlas_app::commands::check::Check {
+            positional: vec![path.display().to_string()],
+            store: Some(root.join("store")),
+            no_corpora: true,
+            no_hardware: true,
+            ..Default::default()
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = atlas_app::commands::check::check(
+            &check,
+            &support::settings(),
+            &mut atlas_app::commands::Io {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        assert_eq!(
+            exit,
+            if valid { 0 } else { 1 },
+            "{}",
+            String::from_utf8_lossy(&err)
+        );
+        if !valid {
+            assert!(String::from_utf8_lossy(&err).contains("reading-image-mismatch"));
+        }
+        git(&root, &["add", "annotations"]);
+        git(
+            &root,
+            &["commit", "--quiet", "-m", "Synthetic annotation source"],
+        );
+        git(&root, &["switch", "--quiet", "synthetic-base"]);
+        let review = open_review(&mut app, branch);
+        assert_eq!(
+            matches!(review.verdict, Verdict::Accept),
+            valid,
+            "{review:?}"
+        );
+        let checked = review.checks.iter().find(|c| c.check == "check").unwrap();
+        assert_eq!(
+            checked.outcome,
+            if valid { Outcome::Pass } else { Outcome::Fail },
+            "{checked:?}"
+        );
+        if !valid {
+            assert!(checked
+                .lines
+                .iter()
+                .any(|l| l.contains("reading-image-mismatch")));
+        }
+    }
+}

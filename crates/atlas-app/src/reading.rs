@@ -24,6 +24,29 @@ pub(crate) fn source_image(source: &Value) -> Option<&str> {
         .map(|_| source["image"].as_str().unwrap_or(""))
 }
 
+/// Validate persisted evidence in its entry's image before attempting any binary lookup.
+/// Missing binaries may leave evidence unverified; a contradictory image binding never does.
+/// Editors and the gate use this same validator through Code's reading verdict.
+pub(crate) fn persisted_source(
+    source: &Value,
+    image: Option<&str>,
+    verify: impl FnOnce() -> Verdict,
+) -> Verdict {
+    if let Some(image) = image {
+        if source_image(source) != Some(image) {
+            return Verdict::Refused {
+                code: "reading-image-mismatch",
+                field: "image",
+                why: format!(
+                    "the image {:?} is not the entry's image {image:?}",
+                    source["image"].as_str().unwrap_or("?")
+                ),
+            };
+        }
+    }
+    verify()
+}
+
 /// No function for a set or global; an error when a described function cannot be located.
 pub(crate) type Subject = Result<Option<u64>, String>;
 
@@ -411,6 +434,40 @@ pub(crate) fn faults_in(
         matches!(c.source["kind"].as_str(), Some("reading" | "model-reading"))
             && c.source.get("corpus").is_none()
     }) {
+        let image = annotations
+            .then(|| doc.get("image")?["path"].as_str())
+            .flatten()
+            .and_then(|path| std::path::Path::new(path).file_name())
+            .and_then(|name| name.to_str())
+            .map(str::to_string)
+            .or_else(|| {
+                let function = c.function.as_deref()?;
+                let nid = atlas_shared::nid(function);
+                measurements.iter().find_map(|measured| {
+                    let record = measured["functions"].get(&nid)?;
+                    let owner = crate::code::measurement_owner(
+                        record,
+                        crate::code::measurement_image(measured),
+                    );
+                    let image = if owner == crate::code::record_image(measured, &Value::Null) {
+                        &measured["image"]
+                    } else {
+                        &measured["other_images"][owner]
+                    };
+                    image["name"].as_str().map(str::to_string)
+                })
+            });
+        if let Verdict::Refused { code, why, .. } =
+            persisted_source(c.source, image.as_deref(), || Verdict::Holds)
+        {
+            faults.push(Fault {
+                arguments: None,
+                at: c.place,
+                code,
+                message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
+            });
+            continue;
+        }
         let mut verdict = Verdict::Unverified(format!(
             "no measurement in this check identifies image {:?}",
             c.source["image"].as_str().unwrap_or("?")

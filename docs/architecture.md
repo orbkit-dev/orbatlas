@@ -152,6 +152,8 @@ image still selects the base, and an alternate-only function is absent there.
 
 An alternate export's public choices stay in the library's existing `names/` file: its entry is
 keyed by its chosen name's NID, with the existing version scopes, without a new image key.
+Review resolves names entries in the image recorded by their function measurement, through the
+same identity resolver as annotations, including ordinary corrections without model metadata.
 Annotations remain bound to an exact image path and digest. The base keeps
 `annotations/<platform>/<firmware>/<library>.yaml`; a new alternate file uses
 `annotations/<platform>/<firmware>/<image file name>.yaml`, including the image's extension
@@ -159,6 +161,9 @@ Annotations remain bound to an exact image path and digest. The base keeps
 identical bytes at different image paths keep separate files. Plain code/reading queries load these
 read-only; editing forms register the selected document in the session, and only an edit marks it dirty.
 Save, check and review resolve the file's path and digest to the same complete measured image view.
+The shared persisted-source validator binds a library reading to its entry's image before reading
+the binary. Gate, check and review treat a different source image as a contradiction even without
+a store; only unavailable evidence in the correct image may remain unverified.
 
 Binary reads and read-only annotation loading
 use the selected image's path and SHA-256; reading annotations adds no session write target. Cache keys

@@ -680,27 +680,7 @@
           "title": "contradiction",
           "head": "7722457f6fdcd27cc8c71a31513f4af15521315f"
         },
-        "functions": [
-          {
-            "id": {
-              "platform": "ps4",
-              "firmware": "11.00",
-              "function": {
-                "library": "libSceTiny",
-                "function": "RJ49XndouCY"
-              }
-            },
-            "name": "sceTinyNoSuchFunction",
-            "head": "7722457f6fdcd27cc8c71a31513f4af15521315f",
-            "changes": [
-              0
-            ],
-            "mark": {
-              "mark": "unread"
-            },
-            "history": []
-          }
-        ]
+        "functions": []
       },
       {
         "pull_request": {
@@ -3941,18 +3921,7 @@
                   "kind": "function",
                   "subject": "sceTinyNoSuchFunction",
                   "state": "added",
-                  "function": {
-                    "library": "libSceTiny",
-                    "function": "RJ49XndouCY"
-                  },
-                  "owner": {
-                    "platform": "ps4",
-                    "firmware": "11.00",
-                    "function": {
-                      "library": "libSceTiny",
-                      "function": "RJ49XndouCY"
-                    }
-                  },
+                  "function": null,
                   "fields": [
                     {
                       "field": "function",
@@ -3989,227 +3958,45 @@
                     "c": [],
                     "notes": [
                       "the pull request's headers: names/libSceTiny.yaml contradicts measured/ps4/libSceTiny/:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`",
-                      "no manual page is generated for it on either side",
-                      "the base's C: not found: libSceTiny measures no function RJ49XndouCY",
-                      "the pull request's C: not found: libSceTiny measures no function RJ49XndouCY"
+                      "a function is of no one function: its header is shown"
                     ]
                   }
                 }
               ]
             ],
-            "functions": [
-              {
-                "id": {
-                  "platform": "ps4",
-                  "firmware": "11.00",
-                  "function": {
-                    "library": "libSceTiny",
-                    "function": "RJ49XndouCY"
-                  }
-                },
-                "name": "sceTinyNoSuchFunction",
-                "head": "7722457f6fdcd27cc8c71a31513f4af15521315f",
-                "changes": [
-                  0
-                ],
-                "mark": {
-                  "mark": "unread"
-                },
-                "history": []
-              }
-            ],
-            "function_details": [
-              [
-                {
-                  "platform": "ps4",
-                  "firmware": "11.00",
-                  "function": {
-                    "library": "libSceTiny",
-                    "function": "RJ49XndouCY"
-                  }
-                },
-                {
-                  "Ok": {
-                    "change": 0,
-                    "header": [],
-                    "manual": [],
-                    "c": [],
-                    "notes": [
-                      "the pull request's headers: names/libSceTiny.yaml contradicts measured/ps4/libSceTiny/:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`",
-                      "no manual page is generated for it on either side",
-                      "the base's C: not found: libSceTiny measures no function RJ49XndouCY",
-                      "the pull request's C: not found: libSceTiny measures no function RJ49XndouCY"
-                    ]
-                  }
-                }
-              ]
-            ],
-            "marks": [
-              [
-                {
-                  "against": 0,
-                  "pr": "pr/contradiction",
-                  "function": {
-                    "platform": "ps4",
-                    "firmware": "11.00",
-                    "function": {
-                      "library": "libSceTiny",
-                      "function": "RJ49XndouCY"
-                    }
-                  },
-                  "head": "7722457f6fdcd27cc8c71a31513f4af15521315f",
-                  "mark": {
-                    "mark": "ok"
-                  }
-                },
-                {
-                  "Ok": "function review kept"
-                }
-              ],
-              [
-                {
-                  "against": 0,
-                  "pr": "pr/contradiction",
-                  "function": {
-                    "platform": "ps4",
-                    "firmware": "11.00",
-                    "function": {
-                      "library": "libSceTiny",
-                      "function": "RJ49XndouCY"
-                    }
-                  },
-                  "head": "7722457f6fdcd27cc8c71a31513f4af15521315f",
-                  "mark": {
-                    "mark": "returned",
-                    "comment": "Please clarify this choice."
-                  }
-                },
-                {
-                  "Ok": "function review kept"
-                }
-              ],
-              [
-                {
-                  "against": 0,
-                  "pr": "pr/contradiction",
-                  "function": {
-                    "platform": "ps4",
-                    "firmware": "11.00",
-                    "function": {
-                      "library": "libSceTiny",
-                      "function": "RJ49XndouCY"
-                    }
-                  },
-                  "head": "7722457f6fdcd27cc8c71a31513f4af15521315f",
-                  "mark": {
-                    "mark": "returned",
-                    "comment": " "
-                  }
-                },
-                {
-                  "Err": {
-                    "refused": {
-                      "field": "comment",
-                      "why": "returning a function needs a comment"
-                    }
-                  }
-                }
-              ],
-              [
-                {
-                  "against": 0,
-                  "pr": "pr/contradiction",
-                  "function": {
-                    "platform": "ps4",
-                    "firmware": "11.00",
-                    "function": {
-                      "library": "libSceTiny",
-                      "function": "RJ49XndouCY"
-                    }
-                  },
-                  "head": "7722457f6fdcd27cc8c71a31513f4af15521315f",
-                  "mark": {
-                    "mark": "unread"
-                  }
-                },
-                {
-                  "Ok": "function review kept"
-                }
-              ]
-            ],
+            "functions": [],
+            "function_details": [],
+            "marks": [],
             "merges": [
               {
-                "marks": [
-                  [
-                    {
-                      "platform": "ps4",
-                      "firmware": "11.00",
-                      "function": {
-                        "library": "libSceTiny",
-                        "function": "RJ49XndouCY"
-                      }
-                    },
-                    {
-                      "mark": "unread"
-                    }
-                  ]
-                ],
+                "marks": [],
                 "answer": {
                   "Err": {
                     "refused": {
                       "field": null,
-                      "why": "functions not ok: libSceTiny sceTinyNoSuchFunction (ps4): unread"
+                      "why": "the pull request has no changed functions to approve"
                     }
                   }
                 }
               },
               {
-                "marks": [
-                  [
-                    {
-                      "platform": "ps4",
-                      "firmware": "11.00",
-                      "function": {
-                        "library": "libSceTiny",
-                        "function": "RJ49XndouCY"
-                      }
-                    },
-                    {
-                      "mark": "returned",
-                      "comment": "Please clarify this choice."
-                    }
-                  ]
-                ],
+                "marks": [],
                 "answer": {
                   "Err": {
                     "refused": {
                       "field": null,
-                      "why": "functions not ok: libSceTiny sceTinyNoSuchFunction (ps4): returned"
+                      "why": "the pull request has no changed functions to approve"
                     }
                   }
                 }
               },
               {
-                "marks": [
-                  [
-                    {
-                      "platform": "ps4",
-                      "firmware": "11.00",
-                      "function": {
-                        "library": "libSceTiny",
-                        "function": "RJ49XndouCY"
-                      }
-                    },
-                    {
-                      "mark": "ok"
-                    }
-                  ]
-                ],
+                "marks": [],
                 "answer": {
                   "Err": {
                     "refused": {
                       "field": null,
-                      "why": "a review check fails: fix it and review again before merging"
+                      "why": "the pull request has no changed functions to approve"
                     }
                   }
                 }

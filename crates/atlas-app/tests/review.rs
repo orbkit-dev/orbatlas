@@ -2692,8 +2692,49 @@ fn merge_requires_every_current_function_ok_and_accepts_only_the_reviewed_head()
 #[test]
 fn merge_refuses_failing_checks_and_reviews_with_no_functions() {
     let _l = lock();
+    // Keep a measured changed function beside the contradiction: an unknown export alone
+    // has no resolvable review identity and exercises the no-functions guard instead.
+    let dir = atlas_testkit::temp::TempDir::new().unwrap();
+    let worktree = dir.join("failing-merge");
+    let failing = "synthetic-failing-merge";
+    repo_git(
+        &repo(),
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            failing,
+            worktree.to_str().unwrap(),
+            tiny::PR_NAME,
+        ],
+    );
+    let path = worktree.join(format!("names/{}.yaml", tiny::TINY));
+    let mut names = atlas_choices::names::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    names["functions"].as_array_mut().unwrap().push(serde_json::json!({
+        "function": tiny::REVIEW_NO_SUCH,
+        "returns": "int32_t",
+        "sources": [{"for": ["returns"], "kind": "measurement", "fact": "synthetic contradiction"}]
+    }));
+    std::fs::write(&path, atlas_choices::names::write(&names, "")).unwrap();
+    repo_git(&worktree, &["add", "names"]);
+    repo_git(
+        &worktree,
+        &[
+            "-c",
+            "user.name=Synthetic Reviewer",
+            "-c",
+            "user.email=reviewer@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "-m",
+            "Add synthetic contradiction",
+        ],
+    );
     for (pr, expected) in [
-        (tiny::PR_CONTRADICTION, "check fails"),
+        (failing, "check fails"),
         (tiny::PR_NEW_FILES, "no changed functions"),
     ] {
         let (review, app) = reviewed(pr);

@@ -168,6 +168,7 @@ pub(crate) fn changes(
                         .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM),
                     None,
                     library,
+                    store,
                 );
                 let files = (f.path.as_str(), b.as_ref(), a.as_ref());
                 out.reading_functions.extend(names(
@@ -263,8 +264,14 @@ fn address(s: &str) -> Option<u64> {
 }
 
 impl Addresses {
-    fn on(side: &Path, platform: &str, firmware: Option<&str>, library: &str) -> Addresses {
-        Self::read(side, platform, firmware, library, None, None)
+    fn on(
+        side: &Path,
+        platform: &str,
+        firmware: Option<&str>,
+        library: &str,
+        store: Option<&Path>,
+    ) -> Addresses {
+        Self::read(side, platform, firmware, library, None, store)
     }
 
     fn on_annotation(
@@ -331,6 +338,27 @@ impl Addresses {
         id.library.clone_from(&self.library);
         Some(id)
     }
+
+    /// Public names have no image key: their measurement records the owning image.
+    fn export(&self, name: &str) -> Option<FunctionId> {
+        let nid = atlas_shared::nid(name);
+        let record = self.complete["functions"].get(&nid)?;
+        let image =
+            crate::code::measurement_owner(record, crate::code::measurement_image(&self.complete));
+        let measured = crate::code::measured_image(&self.complete, image).ok()?;
+        crate::code::identity_in_store(
+            &self.complete,
+            &measured,
+            crate::code::IdentityTarget::Function(&nid),
+            self.store.as_deref(),
+        )
+        .ok()
+        .map(|identity| {
+            let mut id = identity.id;
+            id.library.clone_from(&self.library);
+            id
+        })
+    }
 }
 
 /// A reading's platform, measured firmware, and function; unrelated to jump-to-C support.
@@ -348,11 +376,9 @@ fn reading_identity(
         return None;
     }
     let (platform, function) = match of(file)? {
-        Of::Names { platform, library } => {
+        Of::Names { platform, .. } => {
             let function = match kind {
-                ChangeKind::Function => {
-                    FunctionId::base(library, atlas_shared::nid(str_of(entry, "function")?))
-                }
+                ChangeKind::Function => addresses.export(str_of(entry, "function")?)?,
                 ChangeKind::InternalFunction => addresses.function(str_of(entry, "address")?)?,
                 _ => return None,
             };
@@ -639,10 +665,8 @@ fn names(
         Some((subject.clone(), subject))
     };
     let export = |e: &Value| {
-        Some(FunctionId::base(
-            ids?.to_string(),
-            atlas_shared::nid(str_of(e, "function")?),
-        ))
+        ids?;
+        addresses.export(str_of(e, "function")?)
     };
     let by =
         |k: &'static str| move |e: &Value| str_of(e, k).map(|s| (s.to_string(), s.to_string()));
@@ -928,17 +952,17 @@ mod tests {
             )
             .unwrap();
         }
-        let addresses = Addresses::on(&root, "ps5", Some("6.00"), library);
+        let addresses = Addresses::on(&root, "ps5", Some("6.00"), library, None);
         assert_eq!(
             addresses.function("0x10").unwrap().function,
             "synthetic-nid"
         );
         assert_eq!(addresses.function("0x20").unwrap().function, "fn_20");
         // Controls: neither another firmware nor another library supplies an identity.
-        assert!(Addresses::on(&root, "ps5", Some("5.00"), library)
+        assert!(Addresses::on(&root, "ps5", Some("5.00"), library, None)
             .function("0x10")
             .is_none());
-        assert!(Addresses::on(&root, "ps5", Some("6.00"), "libOther")
+        assert!(Addresses::on(&root, "ps5", Some("6.00"), "libOther", None)
             .function("0x10")
             .is_none());
         std::fs::remove_dir_all(&root).unwrap();
@@ -1156,10 +1180,20 @@ mod tests {
         };
         let mut out = Vec::new();
         let (a, b) = (doc("a"), doc("b"));
+        let measured = serde_json::json!({
+            "library": "libX", "image": {"name": "libX.sprx", "source_path": "libX.sprx"},
+            "functions": {(atlas_shared::nid("sceFoo")): {"address": "0x10"}}
+        });
+        let addresses = Addresses {
+            library: "libX".into(),
+            complete: measured.clone(),
+            measured,
+            ..Default::default()
+        };
         names(
             "libX",
             Some("libX"),
-            &Addresses::default(),
+            &addresses,
             ("names/libX.yaml", Some(&a), Some(&b)),
             &mut out,
             &mut BTreeMap::new(),
@@ -1193,6 +1227,17 @@ mod tests {
             &mut BTreeMap::new(),
         );
         assert!(same.is_empty(), "{same:?}");
+        // Control: absent measurements never invent a base identity for a changed entry.
+        let mut unmeasured = Vec::new();
+        names(
+            "libX",
+            Some("libX"),
+            &Addresses::default(),
+            ("names/libX.yaml", Some(&a), Some(&b)),
+            &mut unmeasured,
+            &mut BTreeMap::new(),
+        );
+        assert!(unmeasured[0].function.is_none());
     }
 
     /// A new file is one change of the file, its own keys (`schema`, `library`, `image`) the
