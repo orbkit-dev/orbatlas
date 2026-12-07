@@ -405,6 +405,67 @@ pub(crate) struct SourceFault<'a> {
     pub cited: Cited<'a>,
 }
 
+/// A source's possible owners come from the entry, never from its image claim. A public
+/// structure (including its fields) can bind several measured layouts. Field bindings
+/// inherit those same owners; entries without a more specific owner belong to the library.
+fn entry_images<'a>(
+    cited: &Cited<'_>,
+    doc: &'a serde_json::Map<String, Value>,
+    complete: &'a Value,
+    annotations: bool,
+) -> Vec<&'a str> {
+    if annotations {
+        return doc
+            .get("image")
+            .and_then(|image| image["path"].as_str())
+            .and_then(|path| std::path::Path::new(path).file_name())
+            .and_then(|name| name.to_str())
+            .into_iter()
+            .collect();
+    }
+    let default = crate::code::measurement_image(complete);
+    let image_of = |record| {
+        let owner = crate::code::measurement_owner(record, default);
+        if owner == crate::code::record_image(complete, &Value::Null) {
+            complete["image"]["name"].as_str().unwrap_or(owner)
+        } else {
+            complete["other_images"][owner]["name"]
+                .as_str()
+                .unwrap_or(owner)
+        }
+    };
+    if let Some(function) = &cited.function {
+        return vec![image_of(
+            &complete["functions"][atlas_shared::nid(function)],
+        )];
+    }
+    let structure = match cited.entry.0 {
+        "structures" => Some(cited.entry.1),
+        "bindings" => doc
+            .get("structures")
+            .and_then(Value::as_array)
+            .and_then(|entries| {
+                entries.iter().find(|entry| {
+                    entry["structure"] == cited.entry.1["structure"]
+                        && entry["structure"].is_string()
+                        && crate::versions::entry_at_firmware(doc, "structures", entry, complete)
+                })
+            }),
+        _ => None,
+    };
+    let images: BTreeSet<_> = structure
+        .into_iter()
+        .flat_map(atlas_choices::names::bound_keys)
+        .filter_map(|key| complete["structures"].get(key))
+        .map(image_of)
+        .collect();
+    if images.is_empty() {
+        vec![image_of(&Value::Null)]
+    } else {
+        images.into_iter().collect()
+    }
+}
+
 fn plain_faults(
     (faults, pending): (Vec<SourceFault<'_>>, Vec<SourceFault<'_>>),
 ) -> (
@@ -508,28 +569,17 @@ pub(crate) fn source_faults_in<'a>(
             if !scopes[i].contains(c.entry.0, c.entry.1) {
                 continue;
             }
-            let image = annotations
-                .then(|| doc.get("image")?["path"].as_str())
-                .flatten()
-                .and_then(|path| std::path::Path::new(path).file_name())
-                .and_then(|name| name.to_str())
-                .or_else(|| {
-                    let function = c.function.as_deref()?;
-                    let nid = atlas_shared::nid(function);
-                    let record = complete["functions"].get(&nid)?;
-                    let owner = crate::code::measurement_owner(
-                        record,
-                        crate::code::measurement_image(complete),
-                    );
-                    let image = if owner == crate::code::record_image(complete, &Value::Null) {
-                        &complete["image"]
-                    } else {
-                        &complete["other_images"][owner]
-                    };
-                    image["name"].as_str()
-                });
-            let binding = persisted_source(c.source, image, || Verdict::Holds);
-            let image = c.source["image"].as_str().unwrap_or("");
+            let owners = entry_images(&c, doc, complete, annotations);
+            let image = owners
+                .iter()
+                .copied()
+                .find(|owner| {
+                    source_image(c.source).map(crate::code::canonical_image)
+                        == Some(crate::code::canonical_image(owner))
+                })
+                .or_else(|| owners.first().copied())
+                .unwrap_or("");
+            let binding = persisted_source(c.source, Some(image), || Verdict::Holds);
             let measured = crate::code::measured_image(complete, image);
             let verdict = if let Verdict::Refused { .. } = binding {
                 binding
@@ -601,7 +651,7 @@ pub(crate) fn source_faults_in<'a>(
                     }
                 }
                 // Keep the full measurement for annotation ownership, while verification and
-                // naming use exactly the image selected by the source.
+                // naming use exactly the resolved entry owner's image.
                 session.editing_annotations = session.open_edit_annotations(measured)?;
                 session.original_measurement = Some((*complete).clone());
                 session.lib.measured = measured.clone();

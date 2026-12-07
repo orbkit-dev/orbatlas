@@ -154,9 +154,9 @@ proposal lookup, layout operations and source verification. Key parsing returns 
 library/NID pair; it never manufactures a base function identity for a submission. Layout
 and proposal caches are kept within the editing image scope because their keys omit the image.
 Standalone layout commands and source forms, whose API has no image parameter, obtain the
-owner image from the layout measurement. An explicit submission always supplies its own image;
-an omitted image selects the base, and an alternate-only function is absent there.
-The constructor inventory and write-path audit are in [the image identity audit](function-image-write-audit.md).
+owner image from the selected firmware's layout measurement. An explicit submission always
+supplies its own image; an omitted image selects the base, and an alternate-only function is
+absent there.
 
 An alternate export's public choices stay in the library's existing `names/` file: its entry is
 keyed by its chosen name's NID, with the existing version scopes, without a new image key.
@@ -188,8 +188,8 @@ read-only; editing forms register the selected document in the session, and only
 Save, check and review resolve the file's path and digest to the same complete measured image view.
 The shared persisted-source validator binds a library reading to its entry's image before reading
 the binary. `code::canonical_image` compares the historical SDK stem and `.sprx` filename as one
-identity, preserving alternate suffixes; `code::measured_image` projects the source's image for
-instruction verification, including images under `other_images`. Verification sessions retain the
+identity, preserving alternate suffixes; `code::measured_image` projects the resolved owner's image
+for instruction verification, including images under `other_images`. Verification sessions retain the
 complete measurement and use the same path-keyed annotation resolver as reads, edits and Save,
 so quoted alternate callee labels come from the alternate document. Gate, check and review treat a different source image as a contradiction even without
 a store; only unavailable evidence in the correct image may remain unverified.
@@ -226,6 +226,16 @@ Editing forms (`customize_form`, `split_panel`, `internal`, image structures, na
 declarations and sources) resolve their full function identity, as do `source_form`,
 `check_source`, `submit_function` and review function detail. Submission validates the resulting
 choices and references in that image and restores a refused trial completely.
+Write paths receive the image with the request and retain it beside public layout keys through
+forms, proposals, submission and execution; those keys identify choices, not binaries. Standalone
+structure and field requests resolve their owner from the selected firmware's measured layouts.
+Persisted structure and field sources inherit the images of their bound layout keys, and field
+bindings inherit their structure's owners; validation uses an entry owner's image, never an
+arbitrary image claimed by its source. Save, check and review share that rule. Cross-platform
+copies remain base-only because their format and comparison context have no alternate-image
+selector, and model submissions refuse copies. Fake command replay remains base-only because
+its recordings cover base edits. Navigation, lists and the describe queue retain their base-only
+scope pending slice 4; they do not supply identities for alternate-image writes.
 Navigation, copies and the remaining previews retain `require_base_image` refusals before
 lowering explicit identities, including nested ones. The guarded query groups are:
 

@@ -2,6 +2,170 @@
 use super::*;
 
 #[test]
+fn persisted_layout_sources_use_entry_owners_in_save_check_and_review_with_foreign_image_controls()
+{
+    let (root, mut fixture) = fixture_with_layouts(true);
+    let function = FunctionId::in_image(
+        tiny::TINY,
+        atlas_shared::nid("sceTinyPassesField"),
+        "libSceTiny_sys.sprx",
+    );
+    let key = format!("{}:{}:arg0", function.library, function.function);
+    let own = source(&fixture.app, &function);
+    let foreign = source(&fixture.app, &fixture.base);
+    let measured = atlas_format::layout::read(&root.join("measured/ps4"), tiny::TINY).unwrap();
+    assert_eq!(
+        measured["structures"][&key]["only_in"],
+        "libSceTiny_sys.sprx"
+    );
+    let manuals = root.join(atlas_external::freebsd_doc::DIR);
+    std::fs::create_dir_all(&manuals).unwrap();
+    std::fs::copy(
+        support::freebsd_man().join(atlas_external::freebsd_doc::FILE),
+        manuals.join(atlas_external::freebsd_doc::FILE),
+    )
+    .unwrap();
+    initialize_image_repository(&root);
+    git(&root, &["add", "external"]);
+    git(
+        &root,
+        &["commit", "--quiet", "-m", "Synthetic manual inputs"],
+    );
+    for (part, field) in [("structure", false), ("field", true)] {
+        for valid in [true, false] {
+            let branch = format!("synthetic-{part}-{valid}");
+            git(
+                &root,
+                &["switch", "--quiet", "-c", &branch, "synthetic-base"],
+            );
+            let mut cited = json!(if valid { &own } else { &foreign });
+            cited["for"] = json!(if field {
+                vec!["name", "type"]
+            } else {
+                vec!["structure"]
+            });
+            let mut entry = json!({"structure":"SyntheticOwnedLayout", "measured": key});
+            if field {
+                entry["fields"] = atlas_choices::names::read(&tiny::tiny_names()).unwrap()
+                    ["structures"][0]["fields"]
+                    .clone();
+                entry["fields"][1]["sources"] = json!([cited]);
+                let mut structure_source = json!(own);
+                structure_source["for"] = json!(["structure"]);
+                entry["sources"] = json!([structure_source]);
+            } else {
+                entry["opaque"] = json!(true);
+                entry["sources"] = json!([cited]);
+            }
+            let doc = json!({"schema":atlas_choices::names::SCHEMA, "library":tiny::TINY, "structures":[entry]});
+            // Binding a list of measured keys obeys the same ownership rule as a single key.
+            for keys in [json!(key), json!([key])] {
+                let mut doc = doc.clone();
+                doc["structures"][0]["measured"] = keys;
+                let (faults, _) =
+                    atlas_app::reading::faults(doc.as_object().unwrap(), &[&measured], None);
+                assert_eq!(
+                    faults.iter().any(|f| f.code == "reading-image-mismatch"),
+                    !valid,
+                    "{faults:?}"
+                );
+                // A constant binding to a field inherits the layout's owner too.
+                let mut binding_source = json!(if valid { &own } else { &foreign });
+                binding_source["for"] = json!(["binding"]);
+                doc["structures"][0]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("sources");
+                doc["structures"][0]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("fields");
+                doc["bindings"] = json!([{"set":"SyntheticValues", "structure":"SyntheticOwnedLayout", "field":0, "sources":[binding_source]}]);
+                let (faults, _) =
+                    atlas_app::reading::faults(doc.as_object().unwrap(), &[&measured], None);
+                assert_eq!(
+                    faults.iter().any(|f| f.code == "reading-image-mismatch"),
+                    !valid,
+                    "{faults:?}"
+                );
+            }
+            let path = root.join("names/libSceTiny.yaml");
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let original = atlas_choices::names::write(doc.as_object().unwrap(), "");
+            std::fs::write(&path, &original).unwrap();
+            let mut session = atlas_app::Session::open(
+                atlas_app::NamesPath::new(path.clone()).unwrap(),
+                &root.join("measured/ps4/libSceTiny"),
+            )
+            .unwrap()
+            .with_images(root.join("store"), None);
+            let saved = session.resave();
+            assert_eq!(
+                saved.iter().all(|(_, result)| result.is_ok()),
+                valid,
+                "{saved:?}"
+            );
+            if !valid {
+                assert!(
+                    format!("{saved:?}").contains("reading-image-mismatch"),
+                    "{saved:?}"
+                );
+            }
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let exit = atlas_app::commands::check::check(
+                &atlas_app::commands::check::Check {
+                    positional: vec![
+                        path.display().to_string(),
+                        root.join("measured/ps4/libSceTiny").display().to_string(),
+                    ],
+                    store: Some(root.join("store")),
+                    no_corpora: true,
+                    no_hardware: true,
+                    ..Default::default()
+                },
+                &support::settings(),
+                &mut atlas_app::commands::Io {
+                    out: &mut out,
+                    err: &mut err,
+                },
+            );
+            let text = format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&out),
+                String::from_utf8_lossy(&err)
+            );
+            assert_eq!(exit, if valid { 0 } else { 1 }, "{text}");
+            assert!(!text.contains("reading-not-verified"), "{text}");
+            if !valid {
+                assert!(text.contains("reading-image-mismatch"), "{text}");
+            }
+            git(&root, &["add", "names"]);
+            git(
+                &root,
+                &["commit", "--quiet", "-m", "Synthetic layout evidence"],
+            );
+            git(&root, &["switch", "--quiet", "synthetic-base"]);
+            let review = open_review(&mut fixture.app, &branch);
+            let checked = review.checks.iter().find(|c| c.check == "check").unwrap();
+            assert_eq!(
+                checked.outcome,
+                if valid { Outcome::Pass } else { Outcome::Fail },
+                "{checked:?}"
+            );
+            if !valid {
+                assert!(
+                    checked
+                        .lines
+                        .iter()
+                        .any(|l| l.contains("reading-image-mismatch")),
+                    "{checked:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn alternate_public_layout_edits_submit_through_api_and_mcp_with_dropped_image_controls() {
     for wire in [false, true] {
         let (_root, mut fixture) = fixture_with_layouts(true);

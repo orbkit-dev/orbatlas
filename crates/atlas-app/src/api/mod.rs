@@ -906,16 +906,19 @@ impl App {
         image: Option<&str>,
         f: impl FnOnce(&mut Workbench) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
-        self.on(lib, |wb| match image {
-            None => f(wb),
-            Some(image) => {
-                let id = FunctionId::in_image(lib, "", image);
+        self.on(lib, |wb| {
+            // Even the base image belongs to the selected firmware, not the declared one.
+            // Resolve before entering the editor, whose legacy helpers read measured().
+            if image.is_some() || wb.session.selection().firmware != wb.session.declared() {
+                let id = run::function_id(lib, "", image);
                 let measured = wb.function_measured(&id).map_err(missing)?.into_owned();
                 let annotations = wb
                     .session
                     .open_edit_annotations(&measured)
                     .map_err(unread)?;
                 wb.editing_image(measured, annotations, f)
+            } else {
+                f(wb)
             }
         })
     }
@@ -941,7 +944,10 @@ impl App {
                 f(wb)
             })
         } else {
-            self.on_function(&id.library, &id.function, f)
+            self.on_image(&id.library, None, |wb| {
+                function_of(wb, &id.library, &id.function)?;
+                f(wb)
+            })
         }
     }
 
@@ -1452,7 +1458,7 @@ impl App {
     fn layout_identity(&self, key: &str) -> Result<FunctionId, Refusal> {
         let (library, nid) = layout_subject(key)?;
         self.on(library, |wb| {
-            let measured = wb.session.measured();
+            let measured = wb.session.shown_measured().map_err(missing)?;
             let owner = crate::code::measurement_owner(
                 &measured["structures"][key],
                 crate::code::measurement_image(measured),

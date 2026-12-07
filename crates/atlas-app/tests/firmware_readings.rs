@@ -322,6 +322,152 @@ fn scoped_readings_save_and_check_in_each_firmwares_image_with_foreign_image_con
 }
 
 #[test]
+fn scoped_layout_readings_use_bound_keys_at_each_firmware_with_foreign_image_controls() {
+    let f = Fixture::for_function("sceTinyPassesField");
+    let key = format!("{LIBRARY}:{}:arg0", atlas_shared::nid(f.function));
+    for (firmware, image, other_firmware, other_image) in [
+        ("10.00", ALTERNATE, "11.00", BASE),
+        ("11.00", BASE, "10.00", ALTERNATE),
+    ] {
+        for valid in [true, false] {
+            let mut source = if valid {
+                f.source(firmware, image)
+            } else {
+                f.source(other_firmware, other_image)
+            };
+            source["for"] = json!(["structure"]);
+            let names = json!({"schema":atlas_choices::names::SCHEMA, "library":LIBRARY, "structures":[{
+                "structure":"SyntheticScopedLayout", "measured":[key], "opaque":true,
+                "when":{"firmware":[firmware]}, "sources":[source]
+            }]});
+            // Exercise source ownership independently of the schema's refusal of redundant
+            // layout variants: these binaries measure equal layouts in different images.
+            for measurements in [[&f.older, &f.newer], [&f.newer, &f.older]] {
+                let (faults, pending) = reading::faults(
+                    names.as_object().unwrap(),
+                    &measurements,
+                    Some(&f.root.join("store")),
+                );
+                assert!(pending.is_empty(), "{pending:?}");
+                assert_eq!(
+                    faults
+                        .iter()
+                        .any(|fault| fault.code == "reading-image-mismatch"),
+                    !valid,
+                    "{faults:?}"
+                );
+                if valid {
+                    assert!(faults.is_empty(), "{faults:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn standalone_layout_writes_and_forms_use_selected_firmware_with_declared_firmware_control() {
+    use atlas_api::{CheckAsk, FormFor, Part};
+    let f = Fixture::for_function("sceTinyPassesField");
+    let key = format!("{LIBRARY}:{}:arg0", atlas_shared::nid(f.function));
+    assert_eq!(f.older["structures"][&key]["only_in"], ALTERNATE);
+    assert!(f.newer["structures"][&key].is_object());
+    assert!(f.newer["structures"][&key].get("only_in").is_none());
+    for (firmware, image, other_firmware, other_image) in [
+        ("10.00", ALTERNATE, "11.00", BASE),
+        ("11.00", BASE, "10.00", ALTERNATE),
+    ] {
+        let mut inputs =
+            atlas_app::launch::Inputs::new(&f.root, f.root.join("store"), support::settings());
+        inputs.pinned_pages = false;
+        inputs.firmware = Some(firmware.into());
+        let mut app = App::open(inputs, None, LIBRARY, "selected firmware layout").unwrap();
+        let own: Source = serde_json::from_value(f.source(firmware, image)).unwrap();
+        let foreign: Source =
+            serde_json::from_value(f.source(other_firmware, other_image)).unwrap();
+        let layout = app.layout(app.revision(), &key).unwrap();
+        assert_eq!(
+            layout.image.trim_end_matches(".sprx"),
+            image.trim_end_matches(".sprx")
+        );
+        assert_eq!(
+            layout.of.unwrap().function.image.as_deref(),
+            (firmware == "10.00").then_some(ALTERNATE)
+        );
+        // Warm both caches before making a command; all later operations retain this view.
+        app.layout_proposals(app.revision(), &key, Some(0)).unwrap();
+        app.layout_steps(app.revision(), &key).unwrap();
+        for of in [
+            FormFor::Structure {
+                layout: key.clone(),
+            },
+            FormFor::Field {
+                layout: key.clone(),
+                index: 0,
+                part: Part::Name,
+            },
+            FormFor::Field {
+                layout: key.clone(),
+                index: 0,
+                part: Part::Type,
+            },
+        ] {
+            app.source_form(app.revision(), &of).unwrap();
+            for (source, valid) in [(&own, true), (&foreign, false)] {
+                let checked = app
+                    .check_source(
+                        app.revision(),
+                        &CheckAsk {
+                            of: of.clone(),
+                            pick: source.pick(),
+                            also: vec![],
+                        },
+                    )
+                    .unwrap();
+                assert_eq!(checked.refused.is_none(), valid, "{firmware}: {checked:?}");
+            }
+        }
+        for field in [None, Some(Part::Name), Some(Part::Type)] {
+            let edit = |source| match field {
+                None => Edit::Structure {
+                    layout: key.clone(),
+                    name: "SyntheticSelectedLayout".into(),
+                    source,
+                },
+                Some(part) => Edit::Field {
+                    layout: key.clone(),
+                    index: 0,
+                    part,
+                    text: if part == Part::Name {
+                        "selected_field"
+                    } else {
+                        "uint32_t"
+                    }
+                    .into(),
+                    source,
+                },
+            };
+            let at = app.revision();
+            assert!(app
+                .command(Command {
+                    against: at,
+                    edit: edit(foreign.clone())
+                })
+                .is_err());
+            assert_eq!(app.revision(), at);
+            app.command(Command {
+                against: at,
+                edit: edit(own.clone()),
+            })
+            .unwrap();
+        }
+        let layout = app.layout(app.revision(), &key).unwrap();
+        assert_eq!(layout.name.as_deref(), Some("SyntheticSelectedLayout"));
+        assert_eq!(layout.fields[0].name, "selected_field");
+        assert_eq!(layout.fields[0].ty, "uint32_t");
+    }
+}
+
+#[test]
 fn a_multi_firmware_reading_verifies_every_binary_with_missing_firmware_control() {
     let f = Fixture::new();
     // The alternate is unchanged at both firmwares. Retain its own measured record at 11.00
