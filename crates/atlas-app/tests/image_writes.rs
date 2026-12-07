@@ -1780,3 +1780,509 @@ fn shared_image_review_resolves_each_entry_in_its_own_library() {
         "{detail:?}"
     );
 }
+
+#[test]
+fn alternate_callee_label_quotation_agrees_in_gate_save_check_and_review() {
+    let root = TempDir::new().unwrap();
+    let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+    let base =
+        atlas_testkit::sce::build_copy_as(&root.join("base"), &flags, &["fnNoArgs"], tiny::TINY)
+            .unwrap();
+    let alternate = atlas_testkit::sce::build_copy_as(
+        &root.join("alternate"),
+        &flags,
+        &["fnBumps", "sceTinyStoresPair"],
+        tiny::TINY,
+    )
+    .unwrap();
+    let mut f = tiny::image_reads(&root, &base, &alternate, &support::settings()).unwrap();
+    f.export.function = atlas_shared::nid("sceTinyStoresPair");
+    let id = f.export.clone();
+    let bytes =
+        std::fs::read(root.join("store/ps4/firmware/11.00/system/common/lib/libSceTiny_sys.sprx"))
+            .unwrap();
+    let image =
+        atlas_image::image::Image::read(atlas_image::sce::unwrap_self(bytes).unwrap()).unwrap();
+    let lines =
+        atlas_decomp::listing::list_export(&image, &id.function, &Default::default()).unwrap();
+    let (at, address) = lines
+        .iter()
+        .find_map(|line| match line.jump {
+            Some(atlas_decomp::listing::Jump::Function { address, .. }) => {
+                Some((line.address.unwrap(), address))
+            }
+            _ => None,
+        })
+        .expect("synthetic export calls an internal function");
+    let callee = FunctionId::in_image(
+        &id.library,
+        format!("fn_{address:x}"),
+        id.image.as_ref().unwrap(),
+    );
+    f.app
+        .command(Command {
+            against: f.app.revision(),
+            edit: Edit::Label {
+                function: callee.clone(),
+                address,
+                name: "worker".into(),
+                source: source(&f.app, &callee),
+                prototype: None,
+                description: None,
+            },
+        })
+        .unwrap();
+    let listing = f.app.listing(f.app.revision(), &id).unwrap();
+    let line = listing
+        .lines
+        .iter()
+        .find(|line| line.address == Some(at))
+        .unwrap();
+    let quoted = atlas_app::reading::instruction_text(
+        line.address,
+        line.note_at,
+        line.line.tokens.iter().map(|t| t.text.as_str()),
+    );
+    assert!(quoted.contains("worker"), "{quoted}");
+    let mut request = submission(&f.app, &id);
+    let Edit::Batch { edits } = &mut request.batch else {
+        unreachable!()
+    };
+    for edit in edits {
+        if let Edit::FunctionName { name, .. } = edit {
+            *name = "sceTinyStoresPair".into();
+        }
+    }
+    let mut submitted = json!(request);
+    fn quote(value: &mut serde_json::Value, at: u64, insn: &str) {
+        match value {
+            serde_json::Value::Object(o) => {
+                if o.get("kind").and_then(|v| v.as_str()) == Some("model-reading") {
+                    o.insert("at".into(), json!(format!("{at:#x}")));
+                    o.insert("insn".into(), json!(insn));
+                }
+                for value in o.values_mut() {
+                    quote(value, at, insn);
+                }
+            }
+            serde_json::Value::Array(a) => {
+                for value in a {
+                    quote(value, at, insn);
+                }
+            }
+            _ => {}
+        }
+    }
+    quote(&mut submitted, at, &quoted);
+    f.app
+        .submit_function(serde_json::from_value(submitted.clone()).unwrap())
+        .unwrap();
+    f.app
+        .command(Command {
+            against: f.app.revision(),
+            edit: Edit::Save { confirmed: vec![] },
+        })
+        .unwrap();
+    assert!(f.app.unsaved(f.app.revision()).unwrap().is_empty());
+    let names = root.join("names/libSceTiny.yaml");
+    let annotations = root.join("annotations/ps4/11.00/libSceTiny_sys.sprx.yaml");
+    let names_text = std::fs::read_to_string(&names).unwrap();
+    let label_doc =
+        atlas_choices::annotations::read(&std::fs::read_to_string(&annotations).unwrap()).unwrap();
+    let manuals = root.join(atlas_external::freebsd_doc::DIR);
+    std::fs::create_dir_all(&manuals).unwrap();
+    std::fs::copy(
+        support::freebsd_man().join(atlas_external::freebsd_doc::FILE),
+        manuals.join(atlas_external::freebsd_doc::FILE),
+    )
+    .unwrap();
+    initialize_image_repository(&root);
+    git(&root, &["add", "external"]);
+    git(&root, &["commit", "--quiet", "-m", "Synthetic manuals"]);
+    for (branch, valid) in [
+        ("synthetic-with-callee-label", true),
+        ("synthetic-without-callee-label", false),
+    ] {
+        git(
+            &root,
+            &["switch", "--quiet", "-c", branch, "synthetic-base"],
+        );
+        let mut doc = label_doc.clone();
+        if !valid {
+            doc.remove("functions");
+        }
+        std::fs::create_dir_all(names.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(annotations.parent().unwrap()).unwrap();
+        std::fs::write(&names, &names_text).unwrap();
+        std::fs::write(&annotations, atlas_choices::annotations::write(&doc, "")).unwrap();
+        let mut inputs =
+            atlas_app::launch::Inputs::new(&root, root.join("store"), support::settings());
+        inputs.pinned_pages = false;
+        let mut gate = App::opened(inputs, None, None, "quotation label control").unwrap();
+        let mut request: SubmitFunction = serde_json::from_value(submitted.clone()).unwrap();
+        request.against = gate.revision();
+        let answer = gate.submit_function(request);
+        assert_eq!(answer.is_ok(), valid, "{answer:?}");
+        if !valid {
+            assert!(
+                matches!(answer, Err(SubmitRefusal::Items { items }) if items.iter().any(|i| i.why.contains("listing prints")))
+            );
+        }
+        // CLI check's symbol context is its project working directory. Nextest isolates tests.
+        let previous = std::env::current_dir().unwrap();
+        std::env::set_current_dir(&root).unwrap();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = atlas_app::commands::check::check(
+            &atlas_app::commands::check::Check {
+                positional: vec![
+                    names.display().to_string(),
+                    root.join("measured/ps4/libSceTiny").display().to_string(),
+                ],
+                store: Some(root.join("store")),
+                no_corpora: true,
+                no_hardware: true,
+                ..Default::default()
+            },
+            &support::settings(),
+            &mut atlas_app::commands::Io {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        std::env::set_current_dir(previous).unwrap();
+        assert_eq!(
+            exit,
+            if valid { 0 } else { 1 },
+            "{}\n{}",
+            String::from_utf8_lossy(&out),
+            String::from_utf8_lossy(&err)
+        );
+        if !valid {
+            assert!(String::from_utf8_lossy(&err).contains("reading-instruction-mismatch"));
+        }
+        git(&root, &["add", "names", "annotations"]);
+        git(
+            &root,
+            &["commit", "--quiet", "-m", "Synthetic callee quotation"],
+        );
+        git(&root, &["switch", "--quiet", "synthetic-base"]);
+        let review = open_review(&mut f.app, branch);
+        let checked = review.checks.iter().find(|c| c.check == "check").unwrap();
+        assert_eq!(
+            checked.outcome,
+            if valid { Outcome::Pass } else { Outcome::Fail },
+            "{checked:?}"
+        );
+        if !valid {
+            assert!(
+                checked
+                    .lines
+                    .iter()
+                    .any(|l| l.contains("reading-instruction-mismatch")),
+                "{checked:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn shared_annotation_undo_redo_saves_exactly_the_redone_document_with_base_controls() {
+    const SECOND: &str = "libSyntheticSecond";
+    for alternate in [true, false] {
+        let (root, f) = fixture();
+        drop(f);
+        let measured_root = root.join("measured/ps4");
+        let mut second = atlas_format::layout::read(&measured_root, tiny::TINY).unwrap();
+        second["library"] = json!(SECOND);
+        atlas_format::layout::write(
+            &measured_root.join(SECOND),
+            &second,
+            atlas_format::layout::Family::Library,
+            &|_| "0".repeat(64),
+            None,
+        )
+        .unwrap();
+        let mut inputs =
+            atlas_app::launch::Inputs::new(&root, root.join("store"), support::settings());
+        inputs.pinned_pages = false;
+        let mut app = App::opened(inputs, None, None, "path-keyed annotation history").unwrap();
+        let id = |library| {
+            if alternate {
+                FunctionId::in_image(
+                    library,
+                    atlas_shared::nid("sceTinyStoresPair"),
+                    "libSceTiny_sys.sprx",
+                )
+            } else {
+                FunctionId::base(library, atlas_shared::nid("sceTinyStoresPair"))
+            }
+        };
+        let first = id(tiny::TINY);
+        let second = id(SECOND);
+        // Both readers have caches before editing the document through either library.
+        for function in [&first, &second] {
+            app.function_c(app.revision(), function).unwrap();
+        }
+        let edits = |app: &App, function: &FunctionId, name: &str| {
+            let mut edits = reading_reasons(app, function);
+            edits.push(local_edit_named(app, function, name));
+            edits
+        };
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Batch {
+                edits: edits(&app, &first, "first_value"),
+            },
+        })
+        .unwrap();
+        let first_state = app.unsaved(app.revision()).unwrap();
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Batch {
+                edits: edits(&app, &second, "second_value"),
+            },
+        })
+        .unwrap();
+        for _ in 0..2 {
+            app.command(Command {
+                against: app.revision(),
+                edit: Edit::Undo,
+            })
+            .unwrap();
+        }
+        assert!(
+            app.unsaved(app.revision()).unwrap().is_empty(),
+            "{:?}",
+            app.unsaved(app.revision())
+        );
+        for function in [&first, &second] {
+            let c = app.function_c(app.revision(), function).unwrap();
+            assert!(!c.lines.iter().flat_map(|l| &l.tokens).any(|t| [
+                "first_value",
+                "second_value"
+            ]
+            .contains(&t.text.as_str())));
+        }
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Redo,
+        })
+        .unwrap();
+        assert_eq!(
+            json!(app.unsaved(app.revision()).unwrap()),
+            json!(first_state)
+        );
+        for (function, has_first) in [(&first, true), (&second, alternate)] {
+            let c = app.function_c(app.revision(), function).unwrap();
+            assert_eq!(
+                c.lines
+                    .iter()
+                    .flat_map(|l| &l.tokens)
+                    .any(|t| t.text == "first_value"),
+                has_first,
+                "{c:?}"
+            );
+            assert!(!c
+                .lines
+                .iter()
+                .flat_map(|l| &l.tokens)
+                .any(|t| t.text == "second_value"));
+        }
+        // Build the exact persisted state independently by applying only the first edit.
+        let expected = TempDir::new().unwrap();
+        let measured = atlas_format::layout::read(&measured_root, tiny::TINY).unwrap();
+        atlas_format::layout::write(
+            &expected.join("measured/ps4").join(tiny::TINY),
+            &measured,
+            atlas_format::layout::Family::Library,
+            &|_| "0".repeat(64),
+            None,
+        )
+        .unwrap();
+        let mut inputs =
+            atlas_app::launch::Inputs::new(&expected, root.join("store"), support::settings());
+        inputs.pinned_pages = false;
+        let mut only_first = App::opened(inputs, None, None, "first edit only").unwrap();
+        only_first
+            .command(Command {
+                against: only_first.revision(),
+                edit: Edit::Batch {
+                    edits: edits(&only_first, &first, "first_value"),
+                },
+            })
+            .unwrap();
+        only_first
+            .command(Command {
+                against: only_first.revision(),
+                edit: Edit::Save { confirmed: vec![] },
+            })
+            .unwrap();
+        assert!(only_first
+            .unsaved(only_first.revision())
+            .unwrap()
+            .is_empty());
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Save { confirmed: vec![] },
+        })
+        .unwrap();
+        assert!(app.unsaved(app.revision()).unwrap().is_empty());
+        let path = root.join(format!(
+            "annotations/ps4/11.00/{}.yaml",
+            if alternate {
+                "libSceTiny_sys.sprx"
+            } else {
+                tiny::TINY
+            }
+        ));
+        let doc =
+            atlas_choices::annotations::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(doc["locals"].as_array().unwrap().len(), 1);
+        assert_eq!(doc["locals"][0]["name"], "first_value");
+        assert!(!json!(doc).to_string().contains("second_value"));
+        assert!(!root
+            .join(format!("annotations/ps4/11.00/{SECOND}.yaml"))
+            .exists());
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            std::fs::read(expected.join(path.strip_prefix(&root).unwrap())).unwrap()
+        );
+    }
+}
+
+fn local_edit_named(app: &App, function: &FunctionId, name: &str) -> Edit {
+    let mut edit = local_edit(app, function);
+    let Edit::Local(local) = &mut edit else {
+        unreachable!()
+    };
+    local.name = name.into();
+    edit
+}
+
+#[test]
+fn partial_save_rebases_shared_document_history_across_libraries_with_refusal_control() {
+    const SECOND: &str = "libSyntheticSecond";
+    for refuse_annotations in [false, true] {
+        let (root, f) = fixture();
+        drop(f);
+        let measured_root = root.join("measured/ps4");
+        let mut measured = atlas_format::layout::read(&measured_root, tiny::TINY).unwrap();
+        measured["library"] = json!(SECOND);
+        atlas_format::layout::write(
+            &measured_root.join(SECOND),
+            &measured,
+            atlas_format::layout::Family::Library,
+            &|_| "0".repeat(64),
+            None,
+        )
+        .unwrap();
+        let mut inputs =
+            atlas_app::launch::Inputs::new(&root, root.join("store"), support::settings());
+        inputs.pinned_pages = false;
+        let mut app = App::opened(inputs, None, None, "shared partial save").unwrap();
+        let id = |library| {
+            FunctionId::in_image(
+                library,
+                atlas_shared::nid("sceTinyStoresPair"),
+                "libSceTiny_sys.sprx",
+            )
+        };
+        let first = id(tiny::TINY);
+        let second = id(SECOND);
+        let mut edits = reading_reasons(&app, &first);
+        edits.push(local_edit_named(&app, &first, "first_value"));
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Batch { edits },
+        })
+        .unwrap();
+        let unnamed = FunctionId::in_image(
+            SECOND,
+            atlas_shared::nid("sceTinySdkViaCallee"),
+            "libSceTiny_sys.sprx",
+        );
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Batch {
+                edits: vec![
+                    local_edit_named(&app, &second, "second_value"),
+                    // Deliberately unsourced: only the names file must fail Save in the success case.
+                    Edit::FunctionName {
+                        function: unnamed,
+                        name: "sceTinySdkViaCallee".into(),
+                    },
+                ],
+            },
+        })
+        .unwrap();
+        // Save while A is selected; the last edit and refused names belong to B.
+        app.function_c(app.revision(), &first).unwrap();
+        let path = root.join("annotations/ps4/11.00/libSceTiny_sys.sprx.yaml");
+        let concurrent = "# synthetic concurrent change\n";
+        if refuse_annotations {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, concurrent).unwrap();
+        }
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Save { confirmed: vec![] },
+        })
+        .unwrap();
+        let history = app.history(app.revision()).unwrap();
+        let report = history.last_save.unwrap();
+        assert!(report
+            .refused
+            .iter()
+            .any(|r| r.library == SECOND && r.file == "names"));
+        assert_eq!(
+            report.refused.iter().any(|r| r.file == "annotations"),
+            refuse_annotations
+        );
+        assert_eq!(history.undo.len(), if refuse_annotations { 2 } else { 1 });
+        if refuse_annotations {
+            let annotation = report
+                .refused
+                .iter()
+                .find(|r| r.file == "annotations")
+                .unwrap();
+            assert_eq!(
+                annotation.edit,
+                Some(0),
+                "the latest shared edit is through B: {annotation:?}"
+            );
+        }
+        let written = std::fs::read(&path).unwrap();
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Undo,
+        })
+        .unwrap();
+        let c = app.function_c(app.revision(), &first).unwrap();
+        let expected = if refuse_annotations {
+            "first_value"
+        } else {
+            "second_value"
+        };
+        assert!(
+            c.lines
+                .iter()
+                .flat_map(|l| &l.tokens)
+                .any(|t| t.text == expected),
+            "{c:?}"
+        );
+        if refuse_annotations {
+            app.command(Command {
+                against: app.revision(),
+                edit: Edit::Undo,
+            })
+            .unwrap();
+        }
+        assert!(app.unsaved(app.revision()).unwrap().is_empty());
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Save { confirmed: vec![] },
+        })
+        .unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), written);
+    }
+}

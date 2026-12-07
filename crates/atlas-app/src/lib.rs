@@ -339,20 +339,20 @@ struct Library {
     /// The platform, and the firmware of its reference root, which a launch selects.
     platform: String,
     reference: String,
-    /// Each image's annotations file (ps4-abi decision-38), where the session was given the directory.
-    annotations: Vec<annotations::File>,
+    /// Keys of the annotation documents this library reads (ps4-abi decision-38).
+    annotations: std::cell::RefCell<std::collections::BTreeSet<PathBuf>>,
     /// What check reads of `image`, `hardware`, `corpora` and `older` whatever the names say, read
     /// on the first check and kept (ATL-38): an edit is checked over it.
     read: std::cell::OnceCell<atlas_choices::scopes::Versions>,
 }
 
-/// One library's edits whole ([`Session::edits`]): its names document, its annotations, whether
-/// they are unsaved.
+/// One library's names edits and the session's path-keyed annotation documents
+/// ([`Session::edits`]), including whether each file is unsaved.
 #[derive(Clone)]
 pub struct Edits {
     library: String,
     names: Map<String, Value>,
-    annotations: Vec<annotations::File>,
+    annotations: std::collections::BTreeMap<PathBuf, annotations::File>,
     dirty: bool,
     /// ATL-73: the other platforms' names of this library the session holds, by platform, each
     /// with whether it is unsaved: a take sent there is undone as any edit.
@@ -390,12 +390,7 @@ impl Edits {
                 }
             }
             FileOf::Annotations(path) => {
-                let doc = |e: &Edits| {
-                    e.annotations
-                        .iter()
-                        .find(|a| a.path.as_path() == path.as_path())
-                        .map(|a| a.doc.clone())
-                };
+                let doc = |e: &Edits| e.annotations.get(path).map(|a| a.doc.clone());
                 doc(self) != doc(after)
             }
         }
@@ -416,24 +411,14 @@ impl Edits {
                         self.across.push(a.clone());
                     }
                 }
-                FileOf::Annotations(path) => {
-                    let current = now
-                        .annotations
-                        .iter()
-                        .find(|a| a.path.as_path() == path.as_path());
-                    let at = self
-                        .annotations
-                        .iter()
-                        .position(|a| a.path.as_path() == path.as_path());
-                    match (at, current) {
-                        (Some(i), Some(c)) => self.annotations[i] = c.clone(),
-                        (Some(i), None) => {
-                            self.annotations.remove(i);
-                        }
-                        (None, Some(c)) => self.annotations.push(c.clone()),
-                        (None, None) => {}
+                FileOf::Annotations(path) => match now.annotations.get(path) {
+                    Some(file) => {
+                        self.annotations.insert(path.clone(), file.clone());
                     }
-                }
+                    None => {
+                        self.annotations.remove(path);
+                    }
+                },
             }
         }
     }
@@ -550,14 +535,14 @@ impl Library {
             older: Vec::new(),
             platform: atlas_format::conventions::DEFAULT_PLATFORM.into(),
             reference: atlas_format::conventions::REFERENCE.into(),
-            annotations: Vec::new(),
+            annotations: Default::default(),
             read: Default::default(),
         })
     }
 
     /// Every image's annotations file under `root` (ps4-abi decision-38): the declared version's and each
     /// older root's, each opened for its own image, an absent file as an empty one.
-    fn attach_annotations(&mut self, root: &Path) -> Result<(), String> {
+    fn attach_annotations(&mut self, root: &Path) -> Result<Vec<annotations::File>, String> {
         // The image's own firmware, as its measurement records it: the root's where it has one.
         let firmware = |m: &Value, root_fw: &str| {
             m["image"]["firmware"]
@@ -580,13 +565,11 @@ impl Library {
                 measured,
             )?);
         }
-        self.annotations = files;
-        Ok(())
-    }
-
-    /// The annotations file of the image `measured` was measured from.
-    fn annotations_of(&self, measured: &Value) -> Option<&annotations::File> {
-        self.annotations.iter().find(|f| f.is_for(measured))
+        *self.annotations.get_mut() = files
+            .iter()
+            .map(|f| f.path.as_path().to_path_buf())
+            .collect();
+        Ok(files)
     }
 
     /// `library`'s measurement in the newest root of the platform whose reference root is
@@ -1027,6 +1010,9 @@ pub struct Session {
     selection: atlas_generate::versions::Selection,
     /// annotations/ (ps4-abi decision-38): every library opened reads its images' files from there.
     annotations_root: Option<PathBuf>,
+    /// One editing document per on-disk path. Libraries retain keys, never document copies.
+    annotation_documents:
+        std::cell::RefCell<std::collections::BTreeMap<PathBuf, annotations::File>>,
     /// The pinned tools: the headers and constant families check holds the names to.
     tools: Tools,
     /// ATL-73 (decision-20, a take sent from this side): another platform's names file of a
@@ -1234,6 +1220,7 @@ impl Session {
             runs: Default::default(),
             selection,
             annotations_root: None,
+            annotation_documents: Default::default(),
             tools: Tools::none(),
         })
     }
@@ -1267,6 +1254,7 @@ impl Session {
             runs: Default::default(),
             selection: atlas_generate::versions::Selection::reference(),
             annotations_root: None,
+            annotation_documents: Default::default(),
             tools: Tools::none(),
         })
     }
@@ -1274,9 +1262,16 @@ impl Session {
     /// annotations/ (ps4-abi decision-38): the current library's images' files read from `root` now, and
     /// every library opened later's from there too.
     pub fn with_annotations(mut self, root: &Path) -> Result<Session, String> {
-        self.lib.attach_annotations(root)?;
+        let files = self.lib.attach_annotations(root)?;
+        self.register_annotations(files);
         for lib in self.others.get_mut().values_mut().flatten() {
-            lib.attach_annotations(root)?;
+            let files = lib.attach_annotations(root)?;
+            let documents = self.annotation_documents.get_mut();
+            for file in files {
+                documents
+                    .entry(file.path.as_path().to_path_buf())
+                    .or_insert(file);
+            }
         }
         self.annotations_root = Some(root.to_path_buf());
         Ok(self)

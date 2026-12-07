@@ -35,7 +35,7 @@ impl Session {
 
     /// Whether any library opened has a change not saved.
     pub fn any_dirty(&self) -> bool {
-        let dirty = |l: &Library| l.dirty || l.annotations.iter().any(|a| a.dirty);
+        let dirty = |l: &Library| l.dirty;
         dirty(&self.lib)
             || self
                 .others
@@ -43,6 +43,7 @@ impl Session {
                 .values()
                 .any(|l| l.as_ref().is_ok_and(dirty))
             || self.across.values().any(|l| l.dirty)
+            || self.annotation_documents.borrow().values().any(|f| f.dirty)
     }
 
     /// `library` read from the catalog, with its export names and hints.
@@ -68,7 +69,7 @@ impl Session {
             }
         }
         if let Some(root) = &self.annotations_root {
-            lib.attach_annotations(root)?;
+            self.register_annotations(lib.attach_annotations(root)?);
         }
         Ok(lib)
     }
@@ -133,9 +134,15 @@ impl Session {
     pub fn annotation_paths(&self) -> Vec<PathBuf> {
         self.lib
             .annotations
+            .borrow()
             .iter()
-            .filter(|f| f.exists())
-            .map(|f| f.path.as_path().to_path_buf())
+            .filter(|p| {
+                self.annotation_documents
+                    .borrow()
+                    .get(*p)
+                    .is_some_and(|f| f.exists())
+            })
+            .cloned()
             .collect()
     }
 
@@ -155,7 +162,11 @@ impl Session {
             current(&mut self.lib.names);
             self.lib.touch();
         }
-        for file in self.lib.annotations.iter_mut() {
+        for path in self.lib.annotations.get_mut().iter() {
+            let documents = self.annotation_documents.get_mut();
+            let Some(file) = documents.get_mut(path) else {
+                continue;
+            };
             if file.exists() {
                 current(&mut file.doc);
                 file.dirty = true;
@@ -172,8 +183,9 @@ impl Session {
                 return Some((lib.name().to_string(), FileOf::Names));
             }
             lib.annotations
+                .borrow()
                 .iter()
-                .find(|a| a.path.as_path() == path)
+                .find(|p| p.as_path() == path)
                 .map(|_| {
                     (
                         lib.name().to_string(),
@@ -183,6 +195,14 @@ impl Session {
         };
         of(&self.lib)
             .or_else(|| self.others.borrow().values().flatten().find_map(of))
+            .or_else(|| {
+                self.annotation_documents.borrow().get(path).map(|file| {
+                    (
+                        file.library().to_string(),
+                        FileOf::Annotations(path.to_path_buf()),
+                    )
+                })
+            })
             .or_else(|| {
                 self.across
                     .iter()
@@ -210,13 +230,7 @@ impl Session {
         // Recheck every remaining candidate in that state until refusals stop cascading.
         let mut refused = std::collections::BTreeMap::new();
         loop {
-            let mut faults = std::collections::BTreeMap::new();
-            for lib in std::iter::once(&self.lib)
-                .chain(self.others.borrow().values().flatten())
-                .chain(self.across.values())
-            {
-                faults.extend(self.save_faults_of(lib, &refused));
-            }
+            let mut faults = self.save_faults(&refused);
             let before = refused.len();
             for lib in std::iter::once(&mut self.lib)
                 .chain(self.others.get_mut().values_mut().flatten())
@@ -228,18 +242,15 @@ impl Session {
                         refused.insert(path, why);
                     }
                 }
-                for file in &mut lib.annotations {
-                    let path = file.path.as_path().to_path_buf();
-                    if let Some(faults) = faults.remove(&path) {
-                        let checked =
-                            faults
-                                .map_err(|why| Refusal(why).into())
-                                .and_then(|evidence| {
-                                    file.check_save(confirmed.contains(&path), evidence)
-                                });
-                        if let Err(why) = checked {
-                            refused.insert(path, why);
-                        }
+            }
+            for file in self.annotation_documents.get_mut().values_mut() {
+                let path = file.path.as_path().to_path_buf();
+                if let Some(faults) = faults.remove(&path) {
+                    let checked = faults
+                        .map_err(|why| Refusal(why).into())
+                        .and_then(|evidence| file.check_save(confirmed.contains(&path), evidence));
+                    if let Err(why) = checked {
+                        refused.insert(path, why);
                     }
                 }
             }
@@ -262,18 +273,18 @@ impl Session {
             };
             out.push((path, result));
         }
-        for lib in std::iter::once(&mut self.lib)
-            .chain(self.others.get_mut().values_mut().flatten())
-            .chain(self.across.values_mut())
+        for file in self
+            .annotation_documents
+            .get_mut()
+            .values_mut()
+            .filter(|a| a.dirty)
         {
-            for file in lib.annotations.iter_mut().filter(|a| a.dirty) {
-                let path = file.path.as_path().to_path_buf();
-                let result = match refused.remove(&path) {
-                    Some(why) => Err(why),
-                    None => file.save_checked(confirmed.contains(&path), Vec::new()),
-                };
-                out.push((path, result));
-            }
+            let path = file.path.as_path().to_path_buf();
+            let result = match refused.remove(&path) {
+                Some(why) => Err(why),
+                None => file.save_checked(confirmed.contains(&path), Vec::new()),
+            };
+            out.push((path, result));
         }
         out
     }
@@ -281,48 +292,63 @@ impl Session {
     /// Check pending files against the contents this save still proposes to persist.
     /// Only write candidates supply pending contents; every clean or refused dependency is
     /// read from disk on a copy, keeping the session's views and unsaved edits intact.
-    fn save_faults_of(
+    fn save_faults(
         &self,
-        lib: &Library,
         refused: &std::collections::BTreeMap<PathBuf, SaveRefusal>,
     ) -> std::collections::BTreeMap<PathBuf, Result<Vec<Fault>, String>> {
-        if !lib.dirty && !lib.annotations.iter().any(|file| file.dirty) {
-            return Default::default();
-        }
-        let context = (|| {
-            let mut context = lib.clone();
-            if !lib.dirty || refused.contains_key(lib.path.as_path()) {
-                context.discard()?;
-            }
-            for file in &mut context.annotations {
-                if !file.dirty || refused.contains_key(file.path.as_path()) {
-                    file.discard()?;
+        let mut documents = self.annotation_documents.borrow().clone();
+        let mut document_error = None;
+        for (path, file) in &mut documents {
+            if !file.dirty || refused.contains_key(path) {
+                if let Err(why) = file.discard() {
+                    document_error = Some(why);
                 }
             }
-            Ok::<_, String>(context)
-        })();
-        let mut faults = std::collections::BTreeMap::new();
-        if lib.dirty && !refused.contains_key(lib.path.as_path()) {
-            faults.insert(
-                lib.path.as_path().to_path_buf(),
-                context
-                    .as_ref()
-                    .map_err(Clone::clone)
-                    .and_then(|lib| self.faults_of(lib)),
-            );
         }
-        for file in lib.annotations.iter().filter(|a| a.dirty) {
-            if !refused.contains_key(file.path.as_path()) {
+        let files: Vec<_> = documents.values().cloned().collect();
+        let others = self.others.borrow();
+        let mut faults = std::collections::BTreeMap::new();
+        for lib in std::iter::once(&self.lib)
+            .chain(others.values().flatten())
+            .chain(self.across.values())
+        {
+            let context = (|| {
+                let mut context = lib.clone();
+                if !lib.dirty || refused.contains_key(lib.path.as_path()) {
+                    context.discard()?;
+                }
+                if let Some(why) = &document_error {
+                    return Err(why.clone());
+                }
+                Ok::<_, String>(context)
+            })();
+            if lib.dirty && !refused.contains_key(lib.path.as_path()) {
                 faults.insert(
-                    file.path.as_path().to_path_buf(),
-                    context.as_ref().map_err(Clone::clone).map(|lib| {
-                        file.reading_faults(
-                            self.images.as_ref().map(|(store, _)| store.as_path()),
-                            self.annotations_root.as_deref().and_then(Path::parent),
-                            lib,
-                        )
-                    }),
+                    lib.path.as_path().to_path_buf(),
+                    context
+                        .as_ref()
+                        .map_err(Clone::clone)
+                        .and_then(|lib| self.faults_with_annotations(lib, &files)),
                 );
+            }
+            for (path, file) in documents.iter().filter(|(path, file)| {
+                file.dirty
+                    && file.library() == lib.name()
+                    && lib.annotations.borrow().contains(*path)
+            }) {
+                if !refused.contains_key(path) {
+                    faults.insert(
+                        path.clone(),
+                        context.as_ref().map_err(Clone::clone).map(|lib| {
+                            file.reading_faults(
+                                self.images.as_ref().map(|(store, _)| store.as_path()),
+                                self.annotations_root.as_deref().and_then(Path::parent),
+                                lib,
+                                &files,
+                            )
+                        }),
+                    );
+                }
             }
         }
         faults
@@ -345,17 +371,13 @@ impl Session {
             file.platform = Some(platform.clone());
             files.push(file);
         }
-        for a in self.lib.annotations.iter().filter(|a| a.dirty) {
-            files.push(a.unsaved());
-        }
-        for lib in self.others.borrow().values().flatten() {
-            files.extend(
-                lib.annotations
-                    .iter()
-                    .filter(|a| a.dirty)
-                    .map(|a| a.unsaved()),
-            );
-        }
+        files.extend(
+            self.annotation_documents
+                .borrow()
+                .values()
+                .filter(|a| a.dirty)
+                .map(|a| a.unsaved()),
+        );
         files.retain(|f| !f.entries.is_empty() || !f.other.is_empty());
         unsaved::Unsaved::of(files)
     }
@@ -379,19 +401,18 @@ impl Session {
             lib.discard()?;
             out.push(lib.path.as_path().to_path_buf());
         }
-        let libs =
-            std::iter::once(&mut self.lib).chain(self.others.get_mut().values_mut().flatten());
-        for lib in libs {
-            let mut any = false;
-            for file in lib.annotations.iter_mut().filter(|a| a.dirty) {
-                file.discard()?;
-                out.push(file.path.as_path().to_path_buf());
-                any = true;
-            }
-            if any {
-                lib.revision = next_revision();
-            }
+        let mut keys = std::collections::BTreeSet::new();
+        for (path, file) in self
+            .annotation_documents
+            .get_mut()
+            .iter_mut()
+            .filter(|(_, a)| a.dirty)
+        {
+            file.discard()?;
+            out.push(path.clone());
+            keys.insert(path.clone());
         }
+        self.invalidate_annotations(&keys);
         Ok(out)
     }
 
@@ -404,8 +425,22 @@ impl Session {
     }
 
     pub(crate) fn faults_of(&self, lib: &Library) -> Result<Vec<Fault>, String> {
+        let files: Vec<_> = self
+            .annotation_documents
+            .borrow()
+            .values()
+            .cloned()
+            .collect();
+        self.faults_with_annotations(lib, &files)
+    }
+
+    fn faults_with_annotations(
+        &self,
+        lib: &Library,
+        files: &[annotations::File],
+    ) -> Result<Vec<Fault>, String> {
         let mut faults = lib.faults(&self.tools);
-        faults.extend(self.reading_faults_of(lib, &lib.annotations));
+        faults.extend(self.reading_faults_of(lib, files));
         let firmwares: Vec<_> = std::iter::once(&lib.image)
             .chain(lib.older.iter().map(|(_, m)| m))
             .filter_map(|m| m["image"]["firmware"].as_str())
@@ -538,6 +573,9 @@ impl Session {
             lib.names = names;
         }
         lib.known = known;
+        if let Some(root) = &self.annotations_root {
+            self.register_annotations(lib.attach_annotations(root)?);
+        }
         self.others.get_mut().insert(library, Ok(lib));
         self.lib.revision = next_revision();
         Ok(self)
@@ -864,7 +902,7 @@ impl Session {
         if !self.across.contains_key(&key) {
             let mut lib = Library::open(NamesPath::new(names)?, measured_dir, self.library())?;
             if let Some(root) = &self.annotations_root {
-                lib.attach_annotations(root)?;
+                self.register_annotations(lib.attach_annotations(root)?);
             }
             self.across.insert(key, lib);
         }

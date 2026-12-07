@@ -9,6 +9,7 @@ pub(crate) struct TrialPoint {
     edits: Edits,
     revision: u64,
     across: Vec<((String, String), u64)>,
+    others: Vec<(String, u64)>,
 }
 
 impl Session {
@@ -112,7 +113,7 @@ impl Session {
         Edits {
             library: self.library().to_string(),
             names: self.lib.names.clone(),
-            annotations: self.lib.annotations.clone(),
+            annotations: self.annotation_documents.borrow().clone(),
             dirty: self.lib.dirty,
             across: self
                 .across
@@ -134,7 +135,19 @@ impl Session {
             ));
         }
         self.lib.names = edits.names;
-        self.lib.annotations = edits.annotations;
+        let documents = self.annotation_documents.borrow();
+        let keys = documents
+            .keys()
+            .chain(edits.annotations.keys())
+            .filter(|path| {
+                documents.get(*path).map(|file| &file.doc)
+                    != edits.annotations.get(*path).map(|file| &file.doc)
+            })
+            .cloned()
+            .collect();
+        drop(documents);
+        *self.annotation_documents.get_mut() = edits.annotations;
+        self.invalidate_annotations(&keys);
         self.lib.dirty = edits.dirty;
         self.lib.revision = next_revision();
         // ATL-73: the other platforms' files of this library as they were; one opened since is
@@ -162,6 +175,12 @@ impl Session {
         TrialPoint {
             edits: self.edits(),
             revision: self.lib.revision,
+            others: self
+                .others
+                .borrow()
+                .iter()
+                .filter_map(|(name, lib)| lib.as_ref().ok().map(|lib| (name.clone(), lib.revision)))
+                .collect(),
             across: self
                 .across
                 .iter()
@@ -176,6 +195,11 @@ impl Session {
     pub(crate) fn back_to(&mut self, point: TrialPoint) -> Result<(), String> {
         self.restore_edits(point.edits)?;
         self.lib.revision = point.revision;
+        for (name, revision) in point.others {
+            if let Some(Ok(lib)) = self.others.get_mut().get_mut(&name) {
+                lib.revision = revision;
+            }
+        }
         for (key, revision) in point.across {
             if let Some(lib) = self.across.get_mut(&key) {
                 lib.revision = revision;
@@ -1252,6 +1276,70 @@ mod trials {
     use super::*;
     use crate::workbench::Workbench;
     use std::sync::Arc;
+
+    #[test]
+    fn annotation_restore_invalidates_changed_keys_with_unchanged_document_control() {
+        let root = atlas_testkit::temp::TempDir::new().unwrap();
+        let measurement = |library: &str| {
+            json!({
+                "library": library, "functions": {},
+                "image": {"name": format!("{library}.sprx"), "source_path": format!("/synthetic/{library}.sprx"),
+                    "sha256": "a".repeat(64), "firmware": "11.00", "platform": "ps4"}
+            })
+        };
+        let mut session = Session::from_parts(
+            NamesPath::new(root.join("names/libA.yaml")).unwrap(),
+            measurement("libA"),
+            None,
+        )
+        .unwrap()
+        .with_other(Map::new(), measurement("libB"))
+        .unwrap()
+        .with_other(Map::new(), measurement("libC"))
+        .unwrap()
+        .with_annotations(&root.join("annotations"))
+        .unwrap();
+        let revisions = |session: &Session| {
+            session
+                .others
+                .borrow()
+                .iter()
+                .map(|(name, lib)| (name.clone(), lib.as_ref().unwrap().revision))
+                .collect::<std::collections::BTreeMap<_, _>>()
+        };
+        let before = session.edits();
+        let original = revisions(&session);
+        session.restore_edits(before.clone()).unwrap();
+        assert_eq!(
+            revisions(&session),
+            original,
+            "unchanged documents keep their cached answers"
+        );
+        let path = root.join("annotations/ps4/11.00/libB.yaml");
+        let file = session
+            .annotation_documents
+            .get_mut()
+            .get_mut(&path)
+            .unwrap();
+        file.doc.insert(
+            "functions".into(),
+            json!([{"address":"0x100", "name":"worker"}]),
+        );
+        file.dirty = true;
+        session.restore_edits(before).unwrap();
+        let restored = revisions(&session);
+        assert_ne!(
+            restored["libB"], original["libB"],
+            "the changed document invalidates its reader"
+        );
+        assert_eq!(
+            restored["libC"], original["libC"],
+            "another document stays cached"
+        );
+        assert!(!session.annotation_documents.borrow()[&path]
+            .doc
+            .contains_key("functions"));
+    }
 
     /// A warmed other-platform answer survives successful and refused trials. Control: an
     /// ordinary restore assigns a fresh revision and invalidates that same cached answer.

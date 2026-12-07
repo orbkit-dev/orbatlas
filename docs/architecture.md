@@ -159,8 +159,11 @@ Annotations remain bound to an exact image path and digest. The base keeps
 `annotations/<platform>/<firmware>/<image file name>.yaml`, including the image's extension
 (e.g. `libkernel_sys.sprx.yaml`). An alternate document belongs to the image, so its header
 names the exact image path and SHA-256 and omits `library`. Every library measured in that image
-loads, validates and saves that same document; the session holds only one editing copy. Base
-files retain their library header and separate paths. Review resolves each shared document's
+loads, validates and saves that same document. The session owns documents once in a map keyed
+by their on-disk path; libraries retain keys. Undo/Redo and submission trials snapshot and restore
+that map, and an edit or restore invalidates every library cache using the changed document keys.
+Partial saves rebase written document keys in every library's history. Base files retain their
+library header and separate paths. Review resolves each shared document's
 entries across all libraries measured in that image, preserving each export's own library.
 Identical bytes at different image paths keep separate files. Plain code/reading queries load these
 read-only; editing forms register the selected document in the session, and only an edit marks it dirty.
@@ -168,7 +171,9 @@ Save, check and review resolve the file's path and digest to the same complete m
 The shared persisted-source validator binds a library reading to its entry's image before reading
 the binary. `code::canonical_image` compares the historical SDK stem and `.sprx` filename as one
 identity, preserving alternate suffixes; `code::measured_image` projects the source's image for
-instruction verification, including images under `other_images`. Gate, check and review treat a different source image as a contradiction even without
+instruction verification, including images under `other_images`. Verification sessions retain the
+complete measurement and use the same path-keyed annotation resolver as reads, edits and Save,
+so quoted alternate callee labels come from the alternate document. Gate, check and review treat a different source image as a contradiction even without
 a store; only unavailable evidence in the correct image may remain unverified.
 
 Binary reads and read-only annotation loading

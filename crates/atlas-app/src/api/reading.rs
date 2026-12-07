@@ -34,7 +34,7 @@ impl App {
                 .session
                 .shown_file()
                 .into_iter()
-                .flat_map(|f| f.list("reading_open"))
+                .flat_map(|f| f.list("reading_open").to_vec())
                 .filter(|e| {
                     e["function"]
                         .as_str()

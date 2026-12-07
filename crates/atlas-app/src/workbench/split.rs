@@ -97,7 +97,7 @@ impl Workbench {
         let (named, taken) = self
             .session
             .shown_annotations()
-            .and_then(|f| f.set_splits(function, parts, source))
+            .and_then(|mut f| f.set_splits(function, parts, source))
             .map_err(|r| FieldRefusal::whole(r.0))?;
         let names: BTreeSet<&str> = parts
             .iter()

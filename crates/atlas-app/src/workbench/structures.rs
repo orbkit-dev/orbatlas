@@ -728,7 +728,7 @@ impl Workbench {
             Change::Delete { instances } => Reshape::Delete { instances },
         };
         drop(quote);
-        let file = self
+        let mut file = self
             .session
             .shown_annotations()
             .map_err(|r| FieldRefusal::whole(r.0))?;

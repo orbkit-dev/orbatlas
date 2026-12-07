@@ -23,58 +23,109 @@ impl Session {
         }
     }
 
-    /// Read another measured image's file without adding an annotation write target to the session.
-    pub(crate) fn read_annotations_file<'a>(
-        &'a self,
-        measured: &Value,
-    ) -> Result<Option<std::borrow::Cow<'a, annotations::File>>, String> {
-        if let Some(file) = self.lib.annotations_of(measured) {
-            return Ok(file.exists().then_some(std::borrow::Cow::Borrowed(file)));
+    pub(crate) fn register_annotations(&self, files: Vec<annotations::File>) {
+        let mut documents = self.annotation_documents.borrow_mut();
+        for file in files {
+            documents
+                .entry(file.path.as_path().to_path_buf())
+                .or_insert(file);
         }
-        // Store-only libraries and caller corpora have no annotations in this session.
-        let known_alternate = measured["library"].as_str() == Some(self.library())
-            && self
-                .measured_at(&self.selection.firmware)
-                .ok_or("no selected measurement")?
-                .get("other_images")
-                .and_then(Value::as_object)
-                .is_some_and(|images| {
-                    images.values().any(|i| {
-                        i["sha256"] == measured["image"]["sha256"]
-                            && i["source_path"] == measured["image"]["source_path"]
-                    })
-                });
-        if !known_alternate {
-            return Ok(None);
-        }
+    }
+
+    /// The sole document resolver: retain the complete library measurement to distinguish its
+    /// per-library base file from an alternate's per-image file, even in a verification session.
+    fn annotation_key(&self, measured: &Value) -> Result<Option<PathBuf>, String> {
         let Some(root) = &self.annotations_root else {
             return Ok(None);
         };
-        let firmware = measured["image"]["firmware"]
-            .as_str()
-            .unwrap_or(&self.selection.firmware);
-        let path = annotations::path_for(root, &self.selection.platform, firmware, measured, true)?;
-        // A shared image has one editing document, even while another library owns the editor.
-        if let Some(file) = self
-            .others
-            .borrow()
-            .values()
-            .filter_map(|l| l.as_ref().ok())
-            .flat_map(|l| &l.annotations)
-            .find(|f| f.path.as_path() == path)
-        {
-            return Ok(Some(std::borrow::Cow::Owned(
-                file.clone().for_measurement(measured),
-            )));
+        let library = measured["library"].as_str().unwrap_or("");
+        // Editing also projects older measurements. Reuse the image binding registered
+        // before entering that scope, rather than mistaking a projected alternate for a base.
+        if self.original_measurement.is_some() && library == self.library() {
+            let files = self.annotation_documents.borrow();
+            if let Some(path) = self
+                .lib
+                .annotations
+                .borrow()
+                .iter()
+                .find(|path| files.get(*path).is_some_and(|file| file.is_for(measured)))
+            {
+                return Ok(Some(path.clone()));
+            }
         }
-        let file =
-            annotations::File::open_alternate(root, &self.selection.platform, firmware, measured)?;
-        // A foreign document applies nowhere, including when another image has identical bytes.
-        let matches = file.doc.get("image").is_some_and(|image| {
-            image["sha256"] == measured["image"]["sha256"]
-                && image["path"] == measured["image"]["source_path"]
+        let Some((platform, firmware, alternate)) = self.with_library(library, |lib| {
+            let complete = if library == self.library() {
+                self.original_measurement.as_ref().unwrap_or(&lib.image)
+            } else {
+                &lib.image
+            };
+            let base = std::iter::once(complete).chain(lib.older.iter().map(|(_, m)| m));
+            let known_base = base.clone().any(|m| {
+                m["image"]["source_path"] == measured["image"]["source_path"]
+                    && m["image"]["sha256"] == measured["image"]["sha256"]
+            });
+            let known_alternate = base
+                .flat_map(|m| {
+                    m["other_images"]
+                        .as_object()
+                        .into_iter()
+                        .flat_map(|o| o.values())
+                })
+                .any(|i| {
+                    i["source_path"] == measured["image"]["source_path"]
+                        && i["sha256"] == measured["image"]["sha256"]
+                });
+            (
+                lib.platform.clone(),
+                measured["image"]["firmware"]
+                    .as_str()
+                    .unwrap_or(lib.declared())
+                    .to_string(),
+                if known_alternate {
+                    Some(true)
+                } else if known_base {
+                    Some(false)
+                } else {
+                    None
+                },
+            )
+        }) else {
+            return Ok(None);
+        };
+        let Some(alternate) = alternate else {
+            return Ok(None);
+        };
+        let path = annotations::path_for(root, &platform, &firmware, measured, alternate)?;
+        self.with_library(library, |lib| {
+            lib.annotations.borrow_mut().insert(path.clone());
         });
-        Ok((file.exists() && matches).then_some(std::borrow::Cow::Owned(file)))
+        if !self.annotation_documents.borrow().contains_key(&path) {
+            let file = if alternate {
+                annotations::File::open_alternate(root, &platform, &firmware, measured)?
+            } else {
+                annotations::File::open(root, &platform, &firmware, measured)?
+            };
+            self.register_annotations(vec![file]);
+        }
+        Ok(Some(path))
+    }
+
+    /// Read context always comes from the same path-keyed document as editing and saving.
+    pub(crate) fn read_annotations_file<'a>(
+        &'a self,
+        measured: &Value,
+    ) -> Result<Option<std::cell::Ref<'a, annotations::File>>, String> {
+        let Some(path) = self.annotation_key(measured)? else {
+            return Ok(None);
+        };
+        let files = self.annotation_documents.borrow();
+        let file = std::cell::Ref::map(files, |files| &files[&path]);
+        let foreign_alternate = !file.doc.contains_key("library")
+            && file.doc.get("image").is_none_or(|image| {
+                image["sha256"] != measured["image"]["sha256"]
+                    || image["path"] != measured["image"]["source_path"]
+            });
+        Ok((file.exists() && file.is_for(measured) && !foreign_alternate).then_some(file))
     }
 
     /// The names of the unexported functions of the image `measured` was measured from, as its
@@ -88,9 +139,7 @@ impl Session {
 
     /// The path of the annotations file of the image `measured` was measured from.
     pub fn annotations_path(&self, measured: &Value) -> Option<PathBuf> {
-        self.lib
-            .annotations_of(measured)
-            .map(|f| f.path.as_path().to_path_buf())
+        self.annotation_key(measured).ok().flatten()
     }
 
     /// `edit` tried on the current library's names and annotations, `read` over the session as it then is,
@@ -111,67 +160,60 @@ impl Session {
     /// Open an edit context's annotation document without changing or saving it. Plain code
     /// reads use read_annotations_file and never register an editing target.
     pub(crate) fn open_edit_annotations(&mut self, measured: &Value) -> Result<(), String> {
-        if self.lib.annotations_of(measured).is_none() {
-            if let Some(root) = &self.annotations_root {
-                let firmware = measured["image"]["firmware"]
-                    .as_str()
-                    .unwrap_or(&self.selection.firmware);
-                let path = annotations::path_for(
-                    root,
-                    &self.selection.platform,
-                    firmware,
-                    measured,
-                    true,
-                )?;
-                let shared = self
-                    .others
-                    .get_mut()
-                    .values_mut()
-                    .filter_map(|l| l.as_mut().ok())
-                    .find_map(|l| {
-                        let index = l
-                            .annotations
-                            .iter()
-                            .position(|f| f.path.as_path() == path)?;
-                        Some(l.annotations.remove(index).for_measurement(measured))
-                    });
-                let file = match shared {
-                    Some(file) => file,
-                    None => annotations::File::open_alternate(
-                        root,
-                        &self.selection.platform,
-                        firmware,
-                        measured,
-                    )?,
-                };
-                self.lib.annotations.push(file);
-            }
-        }
+        self.annotation_key(measured)?;
         Ok(())
     }
 
-    /// The annotations file of the image shown (ps4-abi decision-29 §7: the selected firmware's), to edit.
-    pub(crate) fn shown_annotations(&mut self) -> Result<&mut annotations::File, Refusal> {
+    /// Invalidate every library cache built from one of these document keys.
+    pub(super) fn invalidate_annotations(&mut self, keys: &std::collections::BTreeSet<PathBuf>) {
+        for lib in std::iter::once(&mut self.lib)
+            .chain(self.others.get_mut().values_mut().flatten())
+            .chain(self.across.values_mut())
+        {
+            if lib
+                .annotations
+                .borrow()
+                .iter()
+                .any(|path| keys.contains(path))
+            {
+                lib.revision = next_revision();
+            }
+        }
+    }
+
+    /// The selected image's single editing document.
+    pub(crate) fn shown_annotations(
+        &mut self,
+    ) -> Result<std::cell::RefMut<'_, annotations::File>, Refusal> {
         if self.annotations_root.is_none() {
             return refuse(NO_ANNOTATIONS);
         }
         let measured = self.shown_measured().map_err(Refusal)?;
-        let index = self
-            .lib
-            .annotations
-            .iter()
-            .position(|f| f.is_for(measured))
+        let path = self
+            .annotation_key(measured)
+            .map_err(Refusal)?
             .ok_or_else(|| Refusal("no annotations file is open for the selected image".into()))?;
         self.lib.revision = next_revision();
-        Ok(&mut self.lib.annotations[index])
+        self.invalidate_annotations(&std::collections::BTreeSet::from([path.clone()]));
+        Ok(std::cell::RefMut::map(
+            self.annotation_documents.borrow_mut(),
+            |files| files.get_mut(&path).unwrap(),
+        ))
     }
 
-    pub(crate) fn shown_file(&self) -> Option<&annotations::File> {
+    pub(crate) fn shown_file(&self) -> Option<std::cell::Ref<'_, annotations::File>> {
         self.annotations_file(self.shown_measured().ok()?)
     }
 
-    pub(crate) fn annotations_file(&self, measured: &Value) -> Option<&annotations::File> {
-        self.lib.annotations_of(measured)
+    pub(crate) fn annotations_file(
+        &self,
+        measured: &Value,
+    ) -> Option<std::cell::Ref<'_, annotations::File>> {
+        let path = self.annotation_key(measured).ok()??;
+        Some(std::cell::Ref::map(
+            self.annotation_documents.borrow(),
+            |files| &files[&path],
+        ))
     }
 
     /// The name a person gave the unexported function start at `address` of the image shown.

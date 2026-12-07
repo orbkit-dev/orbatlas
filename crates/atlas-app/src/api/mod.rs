@@ -1790,11 +1790,21 @@ impl App {
                 now.insert(library.clone(), self.edits_of(library)?);
             }
         }
+        let documents_now = self.edits_of(current)?;
+        let written_documents: Vec<_> = written
+            .values()
+            .flatten()
+            .filter(|f| matches!(f, crate::FileOf::Annotations(_)))
+            .cloned()
+            .collect();
         self.on(current, |_| Ok(()))?;
+        let belongs = |library: &str, file: &crate::FileOf, edits: &Edits| {
+            matches!(file, crate::FileOf::Annotations(_)) || library == edits.library()
+        };
         let keep = |b: &Edits, a: &Edits| {
             of_refused
                 .iter()
-                .any(|(l, f)| l == b.library() && b.changed(a, f, None))
+                .any(|(l, f)| belongs(l, f, b) && b.changed(a, f, None))
         };
         let edits: Vec<atlas_api::SavedEdit> = self
             .history
@@ -1820,7 +1830,7 @@ impl App {
                 .find_map(|f| f.function.as_ref().map(|g| g.function.clone()));
             let changed = |nid: Option<&str>| {
                 kept.iter()
-                    .position(|(b, a)| b.library() == library && b.changed(a, file, nid))
+                    .position(|(b, a)| belongs(library, file, b) && b.changed(a, file, nid))
             };
             r.edit = nid
                 .as_deref()
@@ -1834,6 +1844,7 @@ impl App {
         self.history.saved_but(
             keep,
             |e| {
+                e.rebase(&documents_now, &written_documents);
                 if let (Some(n), Some(w)) = (now.get(e.library()), written.get(e.library())) {
                     e.rebase(n, w);
                 }

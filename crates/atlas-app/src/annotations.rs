@@ -281,10 +281,8 @@ impl File {
         })
     }
 
-    /// One shared document can be viewed through any of its image's libraries.
-    pub(crate) fn for_measurement(mut self, measured: &Value) -> Self {
-        self.image = image_of(measured);
-        self
+    pub(crate) fn library(&self) -> &str {
+        self.image["library"].as_str().unwrap_or("")
     }
 
     /// Document identity includes both the measured path and its digest.
@@ -1733,13 +1731,16 @@ impl File {
         store: Option<&Path>,
         root: Option<&Path>,
         context: &crate::Library,
+        files: &[File],
     ) -> Vec<Fault> {
         crate::reading::faults_in(
             &self.doc,
-            &[&self.image],
+            &std::iter::once(&context.image)
+                .chain(context.older.iter().map(|(_, m)| m))
+                .collect::<Vec<_>>(),
             store,
             root,
-            Some((context, &context.annotations)),
+            Some((context, files)),
         )
         .0
     }

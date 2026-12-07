@@ -518,7 +518,7 @@ pub(crate) fn faults_in(
                     std::path::Path::new("names").join(format!("{library}.yaml")),
                 )?;
                 let mut session =
-                    crate::Session::from_parts(path, (*measured).clone(), Some(&text))?
+                    crate::Session::from_parts(path, (*complete).clone(), Some(&text))?
                         .with_images(store.to_path_buf(), None);
                 session.lib.platform = measured["image"]["platform"]
                     .as_str()
@@ -526,13 +526,11 @@ pub(crate) fn faults_in(
                     .to_string();
                 let mut code = crate::code::Code::open(store, measured);
                 if let Some((_, files)) = context {
-                    session.lib.annotations = files.to_vec();
+                    session.register_annotations(files.to_vec());
                 }
                 if let Some(root) = root {
-                    if context.is_none() {
-                        session = session
-                            .with_annotations(&root.join(atlas_choices::annotations::DIR))?;
-                    }
+                    session =
+                        session.with_annotations(&root.join(atlas_choices::annotations::DIR))?;
                     let external = root.join("external/ps4libdoc");
                     if external.is_dir() {
                         session = session.with_external(&external)?;
@@ -541,6 +539,10 @@ pub(crate) fn faults_in(
                             .with_names(known.into_iter().map(|(nid, k)| (nid, k.name)).collect());
                     }
                 }
+                // Keep the full measurement for annotation ownership, while verification and
+                // naming use exactly the image selected by the source.
+                session.original_measurement = Some((*complete).clone());
+                session.lib.measured = measured.clone();
                 Ok::<_, String>((code, session))
             });
             verdict = match read {

@@ -138,6 +138,7 @@ impl Workbench {
                 .unexported_starts()
                 .map(|address| InternalRow {
                     description: annotated
+                        .as_ref()
                         .and_then(|f| f.description(address))
                         .map(|(text, _)| text),
                     address,

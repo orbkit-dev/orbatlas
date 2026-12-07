@@ -20,16 +20,15 @@ impl App {
         )];
         let paths: BTreeSet<_> = before
             .annotations
-            .iter()
-            .chain(&after.annotations)
-            .map(|f| f.path.as_path())
+            .keys()
+            .chain(after.annotations.keys())
             .collect();
         let shown = self.on_edit_shown(function, |wb, _| {
             Ok(wb.session.shown_file().map(|f| f.path.clone()))
         })?;
         for path in paths {
-            let old = before.annotations.iter().find(|f| f.path.as_path() == path);
-            let new = after.annotations.iter().find(|f| f.path.as_path() == path);
+            let old = before.annotations.get(path);
+            let new = after.annotations.get(path);
             documents.push((
                 path.display().to_string(),
                 true,

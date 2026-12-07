@@ -473,7 +473,7 @@ impl Workbench {
         }
         self.session
             .shown_annotations()
-            .and_then(|f| f.source_global(at, source))
+            .and_then(|mut f| f.source_global(at, source))
             .map_err(|r| FieldRefusal::whole(r.0))?;
         let array = if count > 1 {
             format!(", an array of {count}")
@@ -542,7 +542,7 @@ impl Workbench {
             .map_err(|r| FieldRefusal::whole(r.0))?;
         self.session
             .shown_annotations()
-            .and_then(|f| f.source_global(at, source))
+            .and_then(|mut f| f.source_global(at, source))
             .map_err(|r| FieldRefusal::whole(r.0))?;
         let mut said = match ty {
             Some(t) => format!("{name} at {at:#x}: one value, {t}, in annotations/"),
@@ -618,7 +618,7 @@ impl Workbench {
         };
         if let Some(s) = structure {
             let made = s.name.trim();
-            let file = self
+            let mut file = self
                 .session
                 .shown_annotations()
                 .map_err(|r| FieldRefusal::whole(r.0))?;
