@@ -63,7 +63,6 @@ impl Atlas for App {
 
     fn customize_form(&self, at: Revision, local: &LocalId) -> Result<CustomizeForm, Refusal> {
         self.at(at)?;
-        local.function.require_base_image()?;
         let (_, _, m) = self.local_menu(local)?;
         let f = &local.function;
         let (_, form) = code::menu(f, &m, |t| self.reading_pick(f, t)).map_err(unread)?;
@@ -105,7 +104,6 @@ impl Atlas for App {
 
     fn steps(&self, at: Revision, function: &FunctionId) -> Result<Steps, Refusal> {
         self.at(at)?;
-        function.require_base_image()?;
         let reads = self.reads(function);
         let steps = reads.steps.as_ref().map_err(Clone::clone)?;
         let mut steps = function::steps(function, steps, &reads);
@@ -357,13 +355,11 @@ impl Atlas for App {
 
     fn declaration(&self, at: Revision, function: &FunctionId) -> Result<Declaration, Refusal> {
         self.at(at)?;
-        function.require_base_image()?;
         function::declaration(function, &self.reads(function))
     }
 
     fn step_evidence(&self, at: Revision, step: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal> {
         self.at(at)?;
-        step.function.require_base_image()?;
         let reads = self.reads(&step.function);
         let steps = reads.steps.as_ref().map_err(Clone::clone)?;
         let s = steps.steps.get(step.step).ok_or_else(|| {
@@ -377,7 +373,6 @@ impl Atlas for App {
 
     fn fill_in(&self, at: Revision, step: &StepAt) -> Result<FillIn, Refusal> {
         self.at(at)?;
-        step.function.require_base_image()?;
         let reads = self.reads(&step.function);
         let steps = reads.steps.as_ref().map_err(Clone::clone)?;
         let s = steps.steps.get(step.step).ok_or_else(|| {
@@ -396,23 +391,19 @@ impl Atlas for App {
 
     fn carry(&self, at: Revision, function: &FunctionId) -> Result<CarryView, Refusal> {
         self.at(at)?;
-        function.require_base_image()?;
-        let c = self.on_function(&function.library, &function.function, |wb| {
-            Ok(wb.carry(&function.function, MAN_WIDTH))
-        })?;
+        let c =
+            self.on_edit_function(function, |wb| Ok(wb.carry(&function.function, MAN_WIDTH)))?;
         Ok(function::carry_view(function, &c))
     }
 
     fn source_form(&self, at: Revision, of: &FormFor) -> Result<SourceForm, Refusal> {
         self.at(at)?;
-        of.require_base_image()?;
         let f = self.form(of)?;
         Ok(function::form_of(of, &f))
     }
 
     fn check_source(&self, at: Revision, ask: &CheckAsk) -> Result<Checked, Refusal> {
         self.at(at)?;
-        ask.of.require_base_image()?;
         let pick: Map<String, Value> = ask
             .pick
             .iter()
@@ -420,12 +411,12 @@ impl Atlas for App {
             .collect();
         let of = &ask.of;
         let c = if let Some((f, t)) = self.annotation_of(of)? {
-            self.on_shown(&f.library, &f.function, |wb, shown| {
+            self.on_edit_shown(&f, |wb, shown| {
                 Ok(wb.check_annotation_source(shown, &t, &pick))
             })?
         } else if matches!(of, FormFor::Structure { .. } | FormFor::Field { .. }) {
             let (f, part) = Self::part_of(of)?;
-            self.on_function(&f.library, &f.function, |wb| {
+            self.on_edit_function(&f, |wb| {
                 let shown = Shown::Export(f.function.clone());
                 Ok(wb.check_pick(&part, &ask.also, &pick, &wb.quote_address(&shown)))
             })?
@@ -440,7 +431,7 @@ impl Atlas for App {
             })?
         } else {
             let (f, part) = Self::part_of(of)?;
-            self.on_function(&f.library, &f.function, |wb| {
+            self.on_edit_function(&f, |wb| {
                 wb.check_source(&f.function, &part, &ask.also, &pick)
                     .map_err(refused)
             })?
@@ -934,7 +925,7 @@ impl Atlas for App {
         self.at(at)?;
         call.function.require_base_image()?;
         let f = &call.function;
-        let place = self.on_shown(&f.library, &f.function, |wb, shown| {
+        let place = self.on_edit_shown(f, |wb, shown| {
             match view {
                 View::C => wb.follow_c(shown, call.line, call.call),
                 View::Listing => wb.follow(shown, call.line),
@@ -997,7 +988,7 @@ impl Atlas for App {
             (crate::Part::Name, name.clone()),
             (crate::Part::Type, ty.clone()),
         ];
-        let p = self.on_shown(&f.library, &f.function, |wb, shown| {
+        let p = self.on_edit_shown(f, |wb, shown| {
             wb.trial_local(shown, (i, j), &parts)
                 .map_err(|r| Refusal::Refused {
                     field: r.part.map(|p| {
@@ -1280,11 +1271,10 @@ impl Atlas for App {
 
     fn split_panel(&self, at: Revision, local: &LocalId) -> Result<atlas_api::SplitPanel, Refusal> {
         self.at(at)?;
-        local.function.require_base_image()?;
         let f = &local.function;
         let storage = code::storage_of(&local.storage).map_err(refused)?;
         let form = self.customize_form(at, local).ok();
-        self.on_shown(&f.library, &f.function, |wb, shown| {
+        self.on_edit_shown(f, |wb, shown| {
             wb.split_panel(shown, storage)
                 .map(|(p, saved)| code::split_panel(local, &p, &saved, form.as_ref()))
                 .map_err(refused)
@@ -1297,9 +1287,8 @@ impl Atlas for App {
         function: &FunctionId,
     ) -> Result<atlas_api::Internal, Refusal> {
         self.at(at)?;
-        function.require_base_image()?;
         let f = function;
-        self.on_shown(&f.library, &f.function, |wb, shown| {
+        self.on_edit_shown(f, |wb, shown| {
             wb.internal(shown)
                 .map(|i| code::internal(f, &i))
                 .map_err(refused)
@@ -1312,9 +1301,8 @@ impl Atlas for App {
         function: &FunctionId,
     ) -> Result<atlas_api::ImageStructures, Refusal> {
         self.at(at)?;
-        function.require_base_image()?;
         let f = function;
-        self.on_shown(&f.library, &f.function, |wb, _| {
+        self.on_edit_shown(f, |wb, _| {
             let mut list = wb
                 .image_structures()
                 .map(|l| structures::list(f, l))
@@ -1331,9 +1319,8 @@ impl Atlas for App {
         of: &atlas_api::StructureAt,
     ) -> Result<atlas_api::ImageStructure, Refusal> {
         self.at(at)?;
-        of.function.require_base_image()?;
         let f = &of.function;
-        self.on_shown(&f.library, &f.function, |wb, shown| {
+        self.on_edit_shown(f, |wb, shown| {
             wb.image_structure(shown, &of.name)
                 .map(|v| structures::view(f, v))
                 .map_err(missing)
@@ -1346,11 +1333,8 @@ impl Atlas for App {
         of: &atlas_api::TypeSizeAt,
     ) -> Result<Option<u64>, Refusal> {
         self.at(at)?;
-        of.function.require_base_image()?;
         let f = &of.function;
-        self.on_shown(&f.library, &f.function, |wb, _| {
-            wb.field_type_size(&of.spelling).map_err(refused)
-        })
+        self.on_edit_shown(f, |wb, _| wb.field_type_size(&of.spelling).map_err(refused))
     }
 
     fn header(&self, at: Revision, library: &str) -> Result<HeaderPreview, Refusal> {
@@ -1530,7 +1514,6 @@ impl Atlas for App {
         function: &atlas_api::ReviewFunctionId,
     ) -> Result<atlas_api::ReviewDetail, Refusal> {
         self.at(at)?;
-        function.function.require_base_image()?;
         self.reviewing()?.function_detail(function).map_err(missing)
     }
 

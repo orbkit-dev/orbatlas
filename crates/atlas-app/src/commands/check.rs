@@ -307,7 +307,7 @@ fn check_annotations(path: &str, measured: Option<&str>, c: &Check, io: &mut Io<
             }
         },
     };
-    let measured = match read_json(&measured_path) {
+    let measured = match read_json(&measured_path).and_then(|m| annotation_measured(&doc, &m)) {
         Ok(m) => m,
         Err(e) => {
             io.err(&e);
@@ -349,8 +349,17 @@ fn check_annotations(path: &str, measured: Option<&str>, c: &Check, io: &mut Io<
 /// (ps4-abi decision-29 §1).
 pub(crate) fn measured_of_annotations(path: &Path) -> Result<PathBuf, String> {
     let parts = || -> Option<(PathBuf, String, String, String)> {
-        let library = path.file_stem()?.to_str()?.to_string();
-        let fw_dir = path.parent()?;
+        let stem = path.file_stem()?.to_str()?;
+        let digest = stem.len() == 64 && stem.bytes().all(|b| b.is_ascii_hexdigit());
+        let (library, fw_dir) = if digest {
+            let lib_dir = path.parent()?;
+            (
+                lib_dir.file_name()?.to_str()?.to_string(),
+                lib_dir.parent()?,
+            )
+        } else {
+            (stem.to_string(), path.parent()?)
+        };
         let firmware = fw_dir.file_name()?.to_str()?.to_string();
         let platform_dir = fw_dir.parent()?;
         let platform = platform_dir.file_name()?.to_str()?.to_string();
@@ -487,4 +496,38 @@ fn unverified_said(path: &str, unverified: &[Fault], io: &mut Io<'_>) {
             u.at, u.code, u.message
         ));
     }
+}
+
+/// Select the annotation header's image through the same complete measurement view as edits.
+/// A foreign digest remains a contradiction against the base; never guess an image.
+pub(crate) fn annotation_measured(
+    doc: &serde_json::Map<String, Value>,
+    measured: &Value,
+) -> Result<Value, String> {
+    let sha = doc.get("image").and_then(|i| i["sha256"].as_str());
+    let path = doc.get("image").and_then(|i| i["path"].as_str());
+    let base = crate::code::record_image(measured, &Value::Null);
+    let matches =
+        |image: &Value| image["sha256"].as_str().is_some() && image["sha256"].as_str() == sha;
+    let others = measured["other_images"].as_object();
+    let exact = others.into_iter().flatten().find(|(_, image)| {
+        matches(image)
+            && image["source_path"].as_str().is_some()
+            && image["source_path"].as_str() == path
+    });
+    let name = exact
+        .map(|(name, _)| name.as_str())
+        .or_else(|| {
+            if matches(&measured["image"]) {
+                Some(base)
+            } else {
+                others
+                    .into_iter()
+                    .flatten()
+                    .find(|(_, image)| matches(image))
+                    .map(|(name, _)| name.as_str())
+            }
+        })
+        .unwrap_or(base);
+    crate::code::measured_image(measured, name).map(|view| view.into_owned())
 }

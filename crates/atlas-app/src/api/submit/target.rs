@@ -62,7 +62,7 @@ impl App {
             _ => return Ok(()),
         }
         let targets = self.references_of(function)?;
-        self.on_shown(&function.library, &function.function, |wb, shown| {
+        self.on_edit_shown(function, |wb, shown| {
             let global = |at: u64| targets.globals.contains(&at);
             let local = |storage: &Storage, split: bool| {
                 if split {

@@ -28,7 +28,7 @@ impl App {
         &self,
         function: &FunctionId,
     ) -> Result<BTreeMap<String, String>, Refusal> {
-        self.on_shown(&function.library, &function.function, |wb, shown| {
+        self.on_edit_shown(function, |wb, shown| {
             let address = wb.shown_address(shown).map_err(unread)?;
             Ok(wb
                 .session
@@ -223,18 +223,7 @@ fn reading(wb: &Workbench, shown: &Shown, function: &FunctionId) -> Result<Readi
         }
     }
     // Reading needs the internal starts even while navigation from explicit images is refused.
-    let addresses = if function.image.is_some() {
-        std::iter::once(c.address)
-            .chain(p.lines.iter().flat_map(|l| &l.calls).filter_map(|call| {
-                match call.jump.as_ref()? {
-                    atlas_decomp::listing::Jump::Function { address, .. } => Some(*address),
-                    _ => None,
-                }
-            }))
-            .collect()
-    } else {
-        references::function_addresses(&c, &function.library)
-    };
+    let addresses = references::function_addresses(&p);
     for address in addresses {
         if address != c.address
             || matches!(

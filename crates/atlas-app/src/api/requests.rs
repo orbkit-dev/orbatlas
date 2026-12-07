@@ -9,6 +9,10 @@ use super::*;
 /// One edit of the workbench's: what it changes, and the field of the command a refusal with no
 /// field of its own is about.
 pub(crate) enum Req {
+    InImage {
+        image: String,
+        request: Box<Req>,
+    },
     ReadingOpen {
         lib: String,
         nid: String,
@@ -289,6 +293,7 @@ pub(crate) enum ConstantAsk {
 impl Req {
     pub(crate) fn field(&self) -> Option<&'static str> {
         match self {
+            Req::InImage { request, .. } => request.field(),
             Req::Commit { field, .. }
             | Req::LayoutCommit { field, .. }
             | Req::Annotate { field, .. }
@@ -305,6 +310,7 @@ impl Req {
 
     pub(crate) fn library(&self) -> &str {
         match self {
+            Req::InImage { request, .. } => request.library(),
             Req::ReadingOpen { lib, .. }
             | Req::Commit { lib, .. }
             | Req::LayoutCommit { lib, .. }
@@ -361,7 +367,28 @@ pub(crate) fn field_of(
 impl App {
     /// The edits `edit` is, in order; refused where what it names is not there.
     pub(crate) fn requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
-        edit.require_base_image()?;
+        let function = edit_context(edit);
+        // Navigation/copy and nested constant bindings retain their slice-4 guards.
+        if function.is_none() && !matches!(edit, Edit::Batch { .. }) {
+            edit.require_base_image()?;
+        }
+        if let Some(function) = function.filter(|f| f.image.is_some()) {
+            self.on_edit_shown(function, |_, _| Ok(()))?;
+        }
+        let requests = self.resolve_requests(edit)?;
+        Ok(match function.and_then(|f| f.image.as_ref()) {
+            Some(image) => requests
+                .into_iter()
+                .map(|request| Req::InImage {
+                    image: image.clone(),
+                    request: Box::new(request),
+                })
+                .collect(),
+            None => requests,
+        })
+    }
+
+    fn resolve_requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
         match edit {
             Edit::Batch { edits } => {
                 if edits.is_empty() {
@@ -578,7 +605,7 @@ impl App {
             }
             Edit::Ready { function, ready } => {
                 let (lib, nid) = f_of(function);
-                self.on_function(&lib, &nid, |wb| Ok(wb.parameters(&nid).0.ready))?;
+                self.on_edit_function(function, |wb| Ok(wb.parameters(&nid).0.ready))?;
                 vec![Req::Ready {
                     lib,
                     nid,
@@ -1307,11 +1334,19 @@ impl App {
     ) -> Result<Req, Refusal> {
         let c = self.c_of(function)?;
         let callee = format!("fn_{address:x}");
-        let line = c.lines.iter().position(|l| {
-            l.calls
+        let line = self.on_edit_shown(function, |wb, shown| {
+            Ok(wb
+                .decompile(shown)
+                .map_err(unread)?
+                .lines
                 .iter()
-                .any(|k| k.target.as_ref().is_some_and(|t| t.function == callee))
-        });
+                .position(|l| {
+                    l.calls.iter().any(|k| {
+                        matches!(k.jump,
+                    Some(atlas_decomp::listing::Jump::Function { address: target, .. }) if target == address)
+                    })
+                }))
+        })?;
         let from = match line {
             Some(i) => LabelFrom::C(i, address),
             None if address == c.address => LabelFrom::Shown,
@@ -1736,9 +1771,7 @@ impl App {
     }
 
     pub(crate) fn see_also_listed(&self, f: &FunctionId) -> Result<Vec<String>, Refusal> {
-        self.on_function(&f.library, &f.function, |wb| {
-            Ok(wb.parameters(&f.function).0.see_also)
-        })
+        self.on_edit_function(f, |wb| Ok(wb.parameters(&f.function).0.see_also))
     }
 }
 
@@ -1833,5 +1866,28 @@ fn annotate(
         text: text.to_string(),
         source: source.clone(),
         field: Some(field),
+    }
+}
+
+/// The identity retained by an ordinary function edit. Copy/navigation edits still refuse images.
+fn edit_context(edit: &Edit) -> Option<&FunctionId> {
+    match edit {
+        Edit::Take { .. } | Edit::TakeThere { .. } | Edit::Batch { .. } => None,
+        Edit::Local(c) => Some(&c.local.function),
+        Edit::ReadingOpen { function, .. }
+        | Edit::ErrorName { function, .. }
+        | Edit::Value { function, .. }
+        | Edit::SplitLocal { function, .. }
+        | Edit::ImageStructure { function, .. }
+        | Edit::Label { function, .. }
+        | Edit::Global { function, .. }
+        | Edit::GlobalScalar { function, .. }
+        | Edit::GlobalVariable { function, .. }
+        | Edit::GlobalInstance { function, .. }
+        | Edit::GlobalField { function, .. }
+        | Edit::Object { function, .. }
+        | Edit::Restructure { function, .. }
+        | Edit::MergeRanges { function, .. } => Some(function),
+        _ => edit.function(),
     }
 }

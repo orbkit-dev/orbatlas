@@ -13,11 +13,21 @@ use super::git;
 
 pub(super) fn belongs_to(root: &Path, file: &str, function: &FunctionId) -> Result<bool, String> {
     let parts: Vec<_> = file.split('/').collect();
-    let ["annotations", platform, firmware, filename] = parts.as_slice() else {
-        return Ok(false);
-    };
-    let Some(library) = filename.strip_suffix(".yaml") else {
-        return Ok(false);
+    let (platform, firmware, library) = match parts.as_slice() {
+        ["annotations", p, fw, filename] => {
+            let Some(library) = filename.strip_suffix(".yaml") else {
+                return Ok(false);
+            };
+            (*p, *fw, library)
+        }
+        ["annotations", p, fw, lib, digest]
+            if digest
+                .strip_suffix(".yaml")
+                .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())) =>
+        {
+            (*p, *fw, *lib)
+        }
+        _ => return Ok(false),
     };
     if library != function.library {
         return Ok(false);
@@ -40,7 +50,27 @@ pub(super) fn belongs_to(root: &Path, file: &str, function: &FunctionId) -> Resu
     ]
     .into_iter()
     .filter_map(|dir| layout::read(&dir, library).ok())
-    .find(|doc| doc["image"]["firmware"].as_str() == Some(*firmware));
+    .find(|doc| doc["image"]["firmware"].as_str() == Some(firmware));
+    let measured = measured
+        .map(|doc| {
+            let name = function
+                .image
+                .as_deref()
+                .unwrap_or_else(|| crate::code::record_image(&doc, &Value::Null));
+            crate::code::measured_image(&doc, name).map(|view| view.into_owned())
+        })
+        .transpose()?;
+    if function.image.is_some() {
+        for doc in [&before, &after].into_iter().filter(|d| !d.is_empty()) {
+            if doc.get("image").and_then(|i| i["sha256"].as_str())
+                != measured
+                    .as_ref()
+                    .and_then(|m| m["image"]["sha256"].as_str())
+            {
+                return Ok(false);
+            }
+        }
+    }
     for (section, key) in [
         ("functions", "address"),
         ("locals", "function"),

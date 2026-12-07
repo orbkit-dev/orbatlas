@@ -338,7 +338,6 @@ impl Batch {
         publisher: &mut dyn Publisher,
         prs: &mut dyn PullRequests,
     ) -> Result<Committed, String> {
-        function.require_base_image().map_err(|e| e.to_string())?;
         let trailer = match run {
             Some(run) if run.model == self.config.model => model_run_trailer(run)?,
             Some(_) => return Err("the run's choosing model differs from the batch model".into()),
@@ -354,6 +353,10 @@ impl Batch {
         let correction = self.functions.contains(function);
         if self.ended && (!correction || self.pull_request.is_none()) {
             return Err("the batch ended: open its PR before correcting returned functions".into());
+        }
+        if function.image.is_some() {
+            app.submitted_function(function)
+                .map_err(|e| e.to_string())?;
         }
         let root = self.worktree.clone();
         let commit = transaction::run(&root, || self.save_commit(app, function, &trailer))?;
@@ -421,15 +424,7 @@ impl Batch {
             per_library: false,
             edited: vec![(
                 0,
-                format!(
-                    "data: {} {}\n\nModel: {}\nPlatform: {}\nFirmware: {}\n{}",
-                    function.library,
-                    function.function,
-                    self.config.model,
-                    submitted.platform,
-                    submitted.firmware,
-                    trailer
-                ),
+                submission_message(&self.config.model, &submitted, trailer),
             )],
         };
         let started = app
@@ -506,6 +501,28 @@ impl Batch {
     }
 }
 
+fn submission_message(
+    model: &str,
+    submitted: &atlas_api::ReviewFunctionId,
+    trailer: &str,
+) -> String {
+    let function = &submitted.function;
+    format!(
+        "data: {} {}\n\nModel: {}\nPlatform: {}\nFirmware: {}\n{}{}",
+        function.library,
+        function.function,
+        model,
+        submitted.platform,
+        submitted.firmware,
+        function
+            .image
+            .as_ref()
+            .map(|image| format!("Image: {image}\n"))
+            .unwrap_or_default(),
+        trailer,
+    )
+}
+
 fn belongs_to(root: &Path, change: &atlas_api::ReviewChange, function: &FunctionId) -> bool {
     let scoped = matches!(
         change.kind,
@@ -521,7 +538,7 @@ fn belongs_to(root: &Path, change: &atlas_api::ReviewChange, function: &Function
         _ if scoped && change.file.starts_with("annotations/") => {
             annotations::belongs_to(root, &change.file, function).unwrap_or(false)
         }
-        Some(id) => id == function,
+        Some(id) => id.library == function.library && id.function == function.function,
         None if change.kind == atlas_api::ChangeKind::Function => {
             let name = change.subject.split(" (").next().unwrap_or_default();
             atlas_shared::nid(name) == function.function
@@ -575,6 +592,24 @@ fn output(out: std::process::Output, command: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn submitted_image_is_retained_in_commit_metadata_with_legacy_control() {
+        let mut submitted = atlas_api::ReviewFunctionId {
+            platform: "ps4".into(),
+            firmware: "11.00".into(),
+            function: FunctionId::base("libSynthetic", "synthetic-nid"),
+        };
+        let base = submission_message("synthetic/model", &submitted, "");
+        assert_eq!(model_commit_field(&base, "Image:"), Ok(None));
+        submitted.function.image = Some("synthetic_sys.sprx".into());
+        let alternate = submission_message("synthetic/model", &submitted, "");
+        assert_eq!(
+            model_commit_field(&alternate, "Image:"),
+            Ok(Some("synthetic_sys.sprx"))
+        );
+        assert_eq!(alternate.replace("Image: synthetic_sys.sprx\n", ""), base);
+    }
 
     #[test]
     fn batch_creation_clears_git_environment_in_a_temporary_repository() {

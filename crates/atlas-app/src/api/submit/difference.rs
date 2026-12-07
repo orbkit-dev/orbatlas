@@ -24,7 +24,7 @@ impl App {
             .chain(&after.annotations)
             .map(|f| f.path.as_path())
             .collect();
-        let shown = self.on(&function.library, |wb| {
+        let shown = self.on_edit_shown(function, |wb, _| {
             Ok(wb.session.shown_file().map(|f| f.path.clone()))
         })?;
         for path in paths {
@@ -61,7 +61,7 @@ impl App {
                 false,
             ));
         }
-        self.on_shown(&function.library, &function.function, |wb, _| {
+        self.on_edit_shown(function, |wb, _| {
             for (file, annotations, old, new, same_image) in documents {
                 for change in difference(annotations, old, new) {
                     let entry = change

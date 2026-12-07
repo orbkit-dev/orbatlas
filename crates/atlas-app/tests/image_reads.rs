@@ -223,8 +223,9 @@ fn alternate_export_and_internal_read_their_image_with_dropped_image_controls() 
         let explicit_base = FunctionId::in_image(&id.library, &id.function, "libSceTiny.sprx");
         missing(app.preview_url(at, &explicit_base));
         assert_eq!(app.function_c(at, id).unwrap(), c);
-        // Edits, source validation and jumps belong to later slices.
-        assert!(app.steps(at, id).is_err());
+        // Public form measurements now resolve in the function image too. Internals have no
+        // names/ steps, and navigation remains guarded until slice 4.
+        assert_eq!(app.steps(at, id).is_ok(), id == &fixture.export);
     }
     assert_eq!(app.function_c(at, &fixture.base).unwrap(), base_c);
     assert_eq!(app.reading(at, &fixture.base).unwrap(), base_reading);

@@ -9,8 +9,6 @@ use atlas_api::{StepState, SubmitFunction, SubmitIssue, SubmitItem, SubmitRefusa
 impl App {
     pub(crate) fn submit(&mut self, submission: SubmitFunction) -> SubmitResult {
         self.at(submission.against)?;
-        submission.function.require_base_image()?;
-        submission.batch.require_base_image()?;
         let SubmitFunction {
             against,
             function,
@@ -23,17 +21,7 @@ impl App {
         if !matches!(&batch, Edit::Batch { edits } if !edits.is_empty()) {
             return Err(refused("a submission needs one nonempty Edit::Batch").into());
         }
-        self.on(&function.library, |wb| {
-            let measured = wb.session.shown_measured().map_err(unread)?;
-            if measured["functions"].get(&function.function).is_some_and(|record| {
-                crate::code::record_image(measured, record)
-                    != crate::code::record_image(measured, &Value::Null)
-            }) {
-                return Err(refused("image identity: this function is measured in an alternate image, but reads, writes, source validation and opening resolve in the library's base image"));
-            }
-            show(wb, &function.library, &function.function)?;
-            Ok(())
-        })?;
+        self.on_edit_shown(&function, |_, _| Ok(()))?;
         let library = &function.library;
         let before = self.edits_of(library)?;
         let targets_before = self.references_of(&function)?;
@@ -99,7 +87,7 @@ impl App {
                 }
             }
             let targets_after = self.references_of(&function)?;
-            self.on_shown(&function.library, &function.function, |wb, _| {
+            self.on_edit_shown(&function, |wb, _| {
                 if let Some(index) = wb.session.function_entry(&function.function) {
                     held_sources(
                         wb,

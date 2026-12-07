@@ -32,9 +32,13 @@ fn wire(atlas: &mut dyn Atlas, rw: bool, calls: Vec<Value>) -> Vec<Value> {
 }
 
 fn call(submission: &SubmitFunction) -> Value {
+    let mut args = json!({"library":submission.function.library,
+        "function":submission.function.function,"model":submission.model,"batch":submission.batch});
+    if let Some(image) = &submission.function.image {
+        args["image"] = json!(image);
+    }
     json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{
-        "name":"submit_function","arguments":{"library":submission.function.library,
-            "function":submission.function.function,"model":submission.model,"batch":submission.batch}}})
+        "name":"submit_function","arguments":args}})
 }
 
 pub(crate) fn submitted(atlas: &mut dyn Atlas, submission: &SubmitFunction) -> Value {

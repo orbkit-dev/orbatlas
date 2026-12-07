@@ -97,7 +97,7 @@ and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
 | `xrefs` | `address` | `function_at`, then `call_sites`: incoming call sites of the containing function |
 | `types` | none | `layouts`: API structure layouts and evidence |
 | `globals` | none | `module_state`: measured candidate ranges of global data |
-| `submit_function` (only `--rw`) | `function`, `model`, `batch` | `submit_function`, then ordinary Save: applied choices, open items and save report |
+| `submit_function` (only `--rw`) | `function`, `model`, `batch`, optional `image` | `submit_function`, then ordinary Save: applied choices, open items and save report |
 
 `function` is the identity returned by the API: an export's NID or `fn_<address>`, rather than its
 display name. `address` is a string, either decimal or `0x` hexadecimal, preserving all 64 bits.
@@ -141,8 +141,8 @@ For example, `function_c` arguments:
 `submit_function` takes four required arguments:
 
 - `library` and `function`: the same identity as `next_function` and `function_steps`, an export's
-  NID or an internal `fn_<address>`. Only the base image is supported; alternate-image functions
-  receive the gate's image-identity refusal.
+  NID or an internal `fn_<address>`. The optional `image` selects a measured binary; omitting it
+  selects the base image. Each nested edit must retain that same full function identity.
 - `model`: the model's nonempty id. Every `Source::ModelReading` in the batch must name this id;
   a different model is refused with the offending source intact.
 - `batch`: the whole submission as Atlas `Edit::Batch` JSON, `{"edit":"batch","edits":[...]}`.

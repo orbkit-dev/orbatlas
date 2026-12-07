@@ -984,6 +984,8 @@ impl Suggestion {
 pub struct Session {
     /// The current library.
     lib: Library,
+    /// The original measurement retained while one API edit uses its complete image view.
+    original_measurement: Option<Value>,
     /// Every other library opened, by name, or why it could not be: loaded lazily, by a jump
     /// ([`Self::switch_to`]) or by a flow proposal that reaches it (ps4-abi ABI-53).
     others: std::cell::RefCell<std::collections::BTreeMap<String, Result<Library, String>>>,
@@ -1207,6 +1209,7 @@ impl Session {
             arm: None,
         };
         Ok(Session {
+            original_measurement: None,
             lib,
             others: Default::default(),
             across: Default::default(),
@@ -1244,6 +1247,7 @@ impl Session {
         names_text: Option<&str>,
     ) -> Result<Session, String> {
         Ok(Session {
+            original_measurement: None,
             lib: Library::new(path, measured, names_text)?,
             others: Default::default(),
             across: Default::default(),

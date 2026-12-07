@@ -93,8 +93,8 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   run is applied to it. The function image read views below describe the query boundaries.
   An unknown image or a function absent from that image is not found. Explicit-image previews
   show that function's C and reading. MCP's function read tools accept an optional `image`;
-  their names/ form steps remain base-only. Edits, source checks, lists, navigation and describe
-  scheduling still refuse explicit images; code read from an explicit image offers no jump targets
+  their names/ form steps and submissions retain it too. Edits and source checks use the
+  identified image; lists, navigation and describe scheduling still refuse explicit images; code read from an explicit image offers no jump targets
   until navigation is image-aware. Reading another image's annotations never adds a write target.
 - **Jobs** (ATL-12) are what takes minutes: a store add, a library measured, measured/
   regenerated, a pull request reviewed (ATL-51: `review` and `review_detail` answer it once the
@@ -132,8 +132,25 @@ objects, kernel facts and caller relocations as well as functions and structures
 metadata records differences, not measurements of another image. Missing measurements stay
 missing. No view borrows another image's facts, even when both binaries export the same NID.
 
-Reads retain this view in `Shown::InImage`, including reads with an omitted image. The editing
-resolver retains its base-only `Shown` variants. Binary reads and read-only annotation loading
+Reads retain this view in `Shown::InImage`, including reads with an omitted image. Editing
+uses the same complete view in `Workbench::editing_image`, scoped to one workbench operation.
+It restores the original measurement, version-check and progress caches on success and refusal.
+Older measurements are projected into that same image; base caller corpora and console runs
+are not supplied to an alternate image's check. The domain's
+ordinary names and annotation editors, source forms and evidence checks all see that view;
+requests retain the explicit image through execution, including nested batches. An omitted
+image still selects the base, and an alternate-only function is absent there.
+
+An alternate export's public choices stay in the library's existing `names/` file: its entry is
+keyed by its chosen name's NID, with the existing version scopes, without a new image key.
+Annotations remain bound to an exact image digest. The base keeps
+`annotations/<platform>/<firmware>/<library>.yaml`; a new alternate file uses
+`annotations/<platform>/<firmware>/<library>/<sha256>.yaml`. A legacy library file already
+bound to an alternate digest keeps its path. Plain code/reading queries load these read-only;
+editing forms register the selected document in the session, and only an edit marks it dirty.
+Save, check and review resolve the file's digest to the same complete measured image view.
+
+Binary reads and read-only annotation loading
 use the selected image's SHA-256; reading annotations adds no session write target. Cache keys
 retain the full function identity and image digest. `code::ReadKey`, constructed by `Code::key`,
 holds the selected image identity, digest and session revision, plus the revisions of imported
@@ -161,18 +178,19 @@ an export without a measurement in that view gets an address-only record.
 | `kept_c`, `kept_current` | Explicit images are validated through the same resolver. Persistent kept C belongs only to corpus images; a system-library function returns not found. |
 | `preview_url`, `preview_page` | Explicit identities are validated through `reading` and encoded in the URL. The encoded route reads `function_c` and `reading`; legacy base URLs keep the generated site route. |
 
-Editing, submission, source validation and navigation retain `require_base_image` refusals
-before lowering explicit identities, including nested ones. The guarded query groups are:
+Editing forms (`customize_form`, `split_panel`, `internal`, image structures, names/ steps,
+declarations and sources) resolve their full function identity, as do `source_form`,
+`check_source`, `submit_function` and review function detail. Submission validates the resulting
+choices and references in that image and restores a refused trial completely.
+Navigation, copies and the remaining previews retain `require_base_image` refusals before
+lowering explicit identities, including nested ones. The guarded query groups are:
 
 | Atlas queries | Scope |
 | --- | --- |
-| `token_menu`, `listing_menu`, `customize_form`, `split_panel`, `internal` | Editing, source and jump menus; local and internal annotation forms. |
-| `image_structures`, `image_structure`, `field_type_size` | Annotation structure forms. |
-| `steps`, `declaration`, `step_evidence`, `fill_in`, `carry` | Public names/ forms and proposals. |
-| `source_form`, `check_source` | Source forms and validation. |
+| `token_menu`, `listing_menu` | Menus containing jump actions. |
 | `constant_family` with a nested bind, `constant_argument`, `constant_headers`, `arg_values` | Constant editing and binding forms. |
 | `trial`, `global_proposal`, `preview_edit`, `result`, `pages_of` | Editing previews, proposals and generated names/ declaration or manual material. |
-| `follow`, `pointer_targets`, `other_sides`, `code_comparison`, `platform_code`, `review_function_detail` | Navigation, comparison and review entry resolution. |
+| `follow`, `pointer_targets`, `other_sides`, `code_comparison`, `platform_code` | Navigation and comparison. |
 
 Queries without a function image context retain their own scopes. `functions`, `function_list`,
 `function_at`, `touches`, `pointer_accesses`, `module_state`, `range_steps`, `range_detail` and
@@ -185,7 +203,8 @@ hashing queries have no function-image measurement.
 | MCP tools | API resolution |
 | --- | --- |
 | `function_c`, `function_asm` | Optional `image` stays in `FunctionId` through `function_c` or `listing`; the text cache retains the full identity. |
-| `function_steps` | Explicit images read `reading` only. Base exports also use names/ `steps`; internals have reading rows only. |
+| `function_steps` | Measured exports use names/ `steps` and `reading` in the identified image; internals and exports without measurements there have reading rows only. |
+| `submit_function` | Optional `image` stays in the submitted `FunctionId`; every edit retains its own full identity. The same API gate and Save apply. |
 | `xrefs` | Optional `image` and address go to `call_sites_at`; containment and caller scanning share that image. |
 | `list_functions`, `types`, `globals`, `next_function` | Base function list, public layouts, base module state and the existing queue, respectively; no image selection is accepted. |
 
@@ -618,8 +637,8 @@ keeps one decision. A function is identified by its platform, firmware and `Func
 mark by the pull request and the last commit that changed that function. The existing entry
 reader reads each commit as well as the batch diff, so another function's commit in the same file
 does not reset an OK. Model batch commit subjects identify the submitted function, including its
-changes to globals and internal callees; their `Platform` and `Firmware` fields record the
-submitted image. Review consumes that image instead of the reference identity of a names entry.
+changes to globals and internal callees; their `Platform`, `Firmware` and optional `Image` fields
+record the submitted identity. An absent `Image` retains the legacy base-image rule. Review consumes that image instead of the reference identity of a names entry.
 That entry ownership carries into ordinary correction commits too. Ownership is a set: a commit
 that changes or removes an owned entry advances every previous owner's head, whoever the commit
 submits; the submitted function advances too. Model commits and ordinary corrections use the same
@@ -696,9 +715,9 @@ image and every image its measured functions live in, resolving `only_in` throug
 record-image rule as header evidence. An export present in several binaries is queued only from
 its recorded image. Foreign exports remain graph vertices for ordering but never become functions
 of the requested library; requested libraries of one image share address vertices.
-Alternate-image exports and internal starts remain graph-only vertices in the queue: writing
-and source validation accept only base identities, while explicit-image opening and reading
-resolve in the identified image. They retain edges and recursion membership but are never
+Alternate-image exports and internal starts remain graph-only vertices in the queue until
+its slice-4 eligibility change, although explicit-image opening, reading, editing and source
+validation now resolve in the identified image. They retain edges and recursion membership but are never
 answered or checked for completeness by the queue, and cannot block exhaustion. Only base-image
 exports and internals have identities the queue answers. Returned
 graph-only functions appear in `NextFunction::not_answerable` with their full recorded identity,
@@ -720,14 +739,14 @@ have only reading items, since they have no public names/ steps. Unknown functio
 
 ## Function submission gate (ATL-107.4, slice 1)
 
-`Atlas::submit_function` takes a revision, one base-image `FunctionId`, the model's id and one
+`Atlas::submit_function` takes a revision, one `FunctionId` in its identified image, the model's id and one
 nonempty `Edit::Batch`. atlas-app trials the ordinary edit requests, checks the resulting form
 steps and `Atlas::reading`, then restores the trial, including its decompiler and progress caches.
 Acceptance uses `Atlas::command` with the original batch: one revision and one Undo. The gate
 saves and commits nothing. MCP permissions, interactive saving and tool registration are a later
 slice; the describe coordinator owns commits.
 
-Refusals distinguish request failures (including stale revisions and alternate-image identity)
+Refusals distinguish request failures (including stale revisions and missing function/image identities)
 from a list of items. Each item retains a step kind and position, reading key, choice key or
 nested edit path, the GUI's shared words, and its reason. Refused sources retain their source too.
 Every explicit model source must name the submitted model; the existing workbench evidence check

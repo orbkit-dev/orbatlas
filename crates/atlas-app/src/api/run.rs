@@ -12,11 +12,11 @@ impl App {
     /// ([`crate::take::settle`]).
     pub(crate) fn run(&self, req: &Req) -> Result<String, Refusal> {
         if matches!(req, Req::Take { .. } | Req::TakeThere { .. }) {
-            return self.run_one(req);
+            return self.run_one(req, None);
         }
         let lib = req.library().to_string();
         let before = self.on(&lib, |wb| Ok(wb.session.names().clone())).ok();
-        let answer = self.run_one(req)?;
+        let answer = self.run_one(req, None)?;
         if let Some(before) = before {
             self.on(&lib, |wb| {
                 wb.session.settle_takes(&before);
@@ -26,15 +26,16 @@ impl App {
         Ok(answer)
     }
 
-    fn run_one(&self, req: &Req) -> Result<String, Refusal> {
+    fn run_one(&self, req: &Req, image: Option<&str>) -> Result<String, Refusal> {
         let answer = match req {
+            Req::InImage { image, request } => return self.run_one(request, Some(image)),
             Req::ReadingOpen {
                 lib,
                 nid,
                 item,
                 reason,
                 source,
-            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+            } => self.on_shown_with(lib, nid, image, source, |wb, shown, with| {
                 let SourceWith::Pick(pick) = with else {
                     return Err(refused("a reading reason needs its source"));
                 };
@@ -67,7 +68,7 @@ impl App {
                 target,
                 text,
                 ..
-            } => self.on_function(lib, nid, |wb| {
+            } => self.on_function_image(lib, nid, image, |wb| {
                 wb.commit(On::Function(nid), *target, text)
                     .map(|c| c.message)
                     .map_err(refused)
@@ -88,7 +89,7 @@ impl App {
                 source,
                 also,
                 ..
-            } => self.on_function(lib, nid, |wb| {
+            } => self.on_function_image(lib, nid, image, |wb| {
                 wb.sourced(nid, *target, text, &pick_map(source), also)
                     .map(|c| c.message)
                     .map_err(field_refused)
@@ -100,14 +101,14 @@ impl App {
                 text,
                 source,
                 ..
-            } => self.annotate(lib, nid, *target, text, source),
+            } => self.annotate(lib, nid, image, *target, text, source),
             Req::Value {
                 lib,
                 nid,
                 at,
                 text,
                 source,
-            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+            } => self.on_shown_with(lib, nid, image, source, |wb, shown, with| {
                 let (function, storage) = wb.value_target(shown, at.0, at.1).map_err(refused)?;
                 let target = Target::Local {
                     function,
@@ -123,7 +124,7 @@ impl App {
                 nid,
                 parts,
                 source,
-            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+            } => self.on_shown_with(lib, nid, image, source, |wb, shown, with| {
                 let SourceWith::Pick(pick) = with else {
                     return Err(refused("a split is written with its source"));
                 };
@@ -137,7 +138,7 @@ impl App {
                 source,
                 prototype,
                 description,
-            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+            } => self.on_shown_with(lib, nid, image, source, |wb, shown, with| {
                 let address = match from {
                     LabelFrom::C(line, address) => wb.label_target_on(shown, *line, *address),
                     LabelFrom::Shown => wb.label_target(shown, usize::MAX),
@@ -205,7 +206,7 @@ impl App {
                 ty,
                 structure,
                 source,
-            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+            } => self.on_shown_with(lib, nid, image, source, |wb, shown, with| {
                 let SourceWith::Pick(pick) = with else {
                     return Err(refused("an object's name is written with its source"));
                 };
@@ -221,7 +222,7 @@ impl App {
                 name,
                 count,
                 source,
-            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+            } => self.on_shown_with(lib, nid, image, source, |wb, shown, with| {
                 let SourceWith::Pick(pick) = with else {
                     return Err(refused("an instance is placed with its source"));
                 };
@@ -237,7 +238,7 @@ impl App {
                 ty,
                 source,
                 structure,
-            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+            } => self.on_shown_with(lib, nid, image, source, |wb, shown, with| {
                 let SourceWith::Pick(pick) = with else {
                     return Err(refused("a variable is named with its source"));
                 };
@@ -257,7 +258,7 @@ impl App {
                 nid,
                 structure,
                 change,
-            } => self.on(lib, |wb| {
+            } => self.on_image(lib, image, |wb| {
                 let shown = show(wb, lib, nid)?;
                 wb.restructure(&shown, structure, super::structures::change(change))
                     .map_err(field_refused)
@@ -268,7 +269,7 @@ impl App {
                 range,
                 text,
                 source,
-            } => self.on_shown_with(lib, nid, source, |wb, shown, with| {
+            } => self.on_shown_with(lib, nid, image, source, |wb, shown, with| {
                 wb.merge_ranges(shown, *range, text, with)
                     .map(|c| c.committed.message)
                     .map_err(field_refused)
@@ -303,7 +304,7 @@ impl App {
                 nid,
                 slug,
                 chosen: Some(ids),
-            } => self.on_function(lib, nid, |wb| {
+            } => self.on_function_image(lib, nid, image, |wb| {
                 let s = crate::carry::section_of(slug)
                     .ok_or_else(|| missing(format!("no section {slug:?}")))?;
                 wb.session
@@ -311,8 +312,8 @@ impl App {
                     .map_err(|r| refused(r.0))?;
                 Ok(format!("{s} carried from FreeBSD's page, as ticked"))
             }),
-            Req::Carry { lib, nid, slug, .. } => self.carry(lib, nid, slug, None),
-            Req::Paragraph { lib, nid, slug, id } => self.carry(lib, nid, slug, Some(id)),
+            Req::Carry { lib, nid, slug, .. } => self.carry(lib, nid, image, slug, None),
+            Req::Paragraph { lib, nid, slug, id } => self.carry(lib, nid, image, slug, Some(id)),
             Req::Take {
                 lib,
                 nid,
@@ -325,7 +326,7 @@ impl App {
                 to,
                 offer,
             } => self.take_there(lib, nid, to, offer),
-            Req::Ready { lib, nid, ready } => self.on_function(lib, nid, |wb| {
+            Req::Ready { lib, nid, ready } => self.on_function_image(lib, nid, image, |wb| {
                 if wb.parameters(nid).0.ready != *ready {
                     wb.toggle_ready(nid).map_err(refused)
                 } else {
@@ -339,7 +340,7 @@ impl App {
                 name,
                 source,
                 returned,
-            } => self.on_function(lib, nid, |wb| {
+            } => self.on_function_image(lib, nid, image, |wb| {
                 let shown = Shown::Export(nid.clone());
                 for source in std::iter::once(source).chain(returned.iter()) {
                     if let Some(refusal) =
@@ -356,14 +357,14 @@ impl App {
                     atlas_choices::names::error_code(*value)
                 ))
             }),
-            Req::Note { lib, nid, text } => self.on_session(lib, nid, |s| {
+            Req::Note { lib, nid, text } => self.on_session(lib, nid, image, |s| {
                 Ok(if s.set_note(nid, text)? {
                     "the note written: yours alone, carried by no header, page or site".into()
                 } else {
                     "the note taken away".into()
                 })
             }),
-            Req::NoArguments { lib, nid } => self.on_session(lib, nid, |s| {
+            Req::NoArguments { lib, nid } => self.on_session(lib, nid, image, |s| {
                 s.declare_no_arguments(nid)?;
                 Ok("declared (void): it takes no argument".into())
             }),
@@ -372,13 +373,13 @@ impl App {
                 nid,
                 index,
                 rank,
-            } => self.on_session(lib, nid, |s| {
+            } => self.on_session(lib, nid, image, |s| {
                 let name = s.take_suggestion(nid, *index, *rank)?;
                 Ok(format!(
                     "arg {index} named {name}, with its origins' sources"
                 ))
             }),
-            Req::AcceptFlow { lib, nid, index } => self.on_session(lib, nid, |s| {
+            Req::AcceptFlow { lib, nid, index } => self.on_session(lib, nid, image, |s| {
                 s.accept_flow(nid, *index)?;
                 Ok(format!(
                     "arg {index} named from its flow, the chain its source"
@@ -389,7 +390,7 @@ impl App {
                 nid,
                 position,
                 rank,
-            } => self.on_session(lib, nid, |s| {
+            } => self.on_session(lib, nid, image, |s| {
                 let structure = s.bind_structure(nid, *position, *rank)?;
                 Ok(format!("arg {position} bound to {structure}"))
             }),
@@ -437,7 +438,7 @@ impl App {
             Req::TakeFreebsd { lib, key } => {
                 self.on_layout(lib, key, |wb| wb.take_freebsd(key).map_err(refused))
             }
-            Req::Constant { lib, set, ask, .. } => self.on(lib, |wb| {
+            Req::Constant { lib, set, ask, .. } => self.on_image(lib, image, |wb| {
                 let edit = constant_edit(wb, set, ask)?;
                 wb.session
                     .edit_constants(&edit)
@@ -493,6 +494,7 @@ impl App {
         &self,
         lib: &str,
         nid: &str,
+        image: Option<&str>,
         target: Target,
         text: &str,
         source: &Source,
@@ -503,7 +505,7 @@ impl App {
                  local, a global structure or its field, or its source",
             ));
         }
-        self.on_shown_with(lib, nid, source, |wb, shown, with| {
+        self.on_shown_with(lib, nid, image, source, |wb, shown, with| {
             wb.commit_annotation(shown, target, text, with)
                 .map(|c| c.committed.message)
                 .map_err(field_refused)
@@ -515,13 +517,27 @@ impl App {
         &self,
         lib: &str,
         nid: &str,
+        image: Option<&str>,
         source: &Source,
         edit: impl FnOnce(&mut Workbench, &Shown, &SourceWith) -> Result<String, Refusal>,
     ) -> Result<String, Refusal> {
         let with = SourceWith::Pick(pick_map(source));
-        self.on(lib, |wb| {
+        self.on_image(lib, image, |wb| {
             let shown = show(wb, lib, nid)?;
             edit(wb, &shown, &with)
+        })
+    }
+
+    fn on_function_image<T>(
+        &self,
+        lib: &str,
+        nid: &str,
+        image: Option<&str>,
+        edit: impl FnOnce(&mut Workbench) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
+        self.on_image(lib, image, |wb| {
+            function_of(wb, lib, nid)?;
+            edit(wb)
         })
     }
 
@@ -530,9 +546,10 @@ impl App {
         &self,
         lib: &str,
         nid: &str,
+        image: Option<&str>,
         edit: impl FnOnce(&mut crate::Session) -> Result<String, crate::Refusal>,
     ) -> Result<String, Refusal> {
-        self.on_function(lib, nid, |wb| {
+        self.on_function_image(lib, nid, image, |wb| {
             edit(&mut wb.session).map_err(|r| refused(r.0))
         })
     }
@@ -550,8 +567,15 @@ impl App {
     }
 
     /// A section of FreeBSD's page carried or not, or one paragraph `id` of it ticked or not.
-    fn carry(&self, lib: &str, nid: &str, slug: &str, id: Option<&str>) -> Result<String, Refusal> {
-        self.on_function(lib, nid, |wb| {
+    fn carry(
+        &self,
+        lib: &str,
+        nid: &str,
+        image: Option<&str>,
+        slug: &str,
+        id: Option<&str>,
+    ) -> Result<String, Refusal> {
+        self.on_function_image(lib, nid, image, |wb| {
             let s = crate::carry::section_of(slug).ok_or_else(|| {
                 missing(format!(
                     "no section {slug:?}: description, return-values, errors"

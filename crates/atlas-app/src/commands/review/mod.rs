@@ -972,7 +972,13 @@ fn model_function(
         return Some(atlas_api::ReviewFunctionId {
             platform: platform.into(),
             firmware: firmware.into(),
-            function: atlas_api::FunctionId::base(library, function),
+            function: atlas_api::FunctionId {
+                library: library.into(),
+                function: function.into(),
+                image: crate::model_batch::model_commit_field(message, "Image:")
+                    .ok()?
+                    .map(str::to_string),
+            },
         });
     }
     // Older batches did not record their image. An annotation path is exact; a names

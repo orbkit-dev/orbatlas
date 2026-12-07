@@ -76,6 +76,17 @@ fn of(path: &str) -> Option<Of> {
             firmware: fw.to_string(),
             library: stem(f, ".yaml")?,
         }),
+        ["annotations", p, fw, lib, digest]
+            if digest
+                .strip_suffix(".yaml")
+                .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())) =>
+        {
+            Some(Of::Annotations {
+                platform: p.to_string(),
+                firmware: fw.to_string(),
+                library: lib.to_string(),
+            })
+        }
         ["sets", f] => Some(Of::Set {
             name: stem(f, ".list")?,
         }),
@@ -191,7 +202,13 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
                 // The C is the reference firmware's, so only its annotations are shown in it.
                 let at_reference = platform == atlas_format::conventions::DEFAULT_PLATFORM
                     && firmware == atlas_format::conventions::REFERENCE;
-                let addresses = Addresses::on(head, platform, Some(firmware), library);
+                let addresses = Addresses::on_annotation(
+                    head,
+                    platform,
+                    firmware,
+                    library,
+                    a.as_ref().or(b.as_ref()),
+                );
                 let files = (f.path.as_str(), b.as_ref(), a.as_ref());
                 let start = out.changes.len();
                 out.reading_functions.extend(annotations(
@@ -236,6 +253,7 @@ struct Addresses {
     library: String,
     firmware: String,
     nids: BTreeMap<u64, String>,
+    image: Option<String>,
 }
 
 fn address(s: &str) -> Option<u64> {
@@ -244,6 +262,26 @@ fn address(s: &str) -> Option<u64> {
 
 impl Addresses {
     fn on(side: &Path, platform: &str, firmware: Option<&str>, library: &str) -> Addresses {
+        Self::read(side, platform, firmware, library, None)
+    }
+
+    fn on_annotation(
+        side: &Path,
+        platform: &str,
+        firmware: &str,
+        library: &str,
+        doc: Option<&Map<String, Value>>,
+    ) -> Addresses {
+        Self::read(side, platform, Some(firmware), library, doc)
+    }
+
+    fn read(
+        side: &Path,
+        platform: &str,
+        firmware: Option<&str>,
+        library: &str,
+        annotation: Option<&Map<String, Value>>,
+    ) -> Addresses {
         let root = atlas_format::layout::root(&side.join("measured"), platform);
         let roots =
             std::iter::once(root.clone()).chain(firmware.map(|fw| root.join("firmware").join(fw)));
@@ -253,6 +291,17 @@ impl Addresses {
         else {
             return Addresses::default();
         };
+        let base = crate::code::record_image(&doc, &Value::Null).to_string();
+        let doc = match annotation {
+            Some(annotation) => match crate::commands::check::annotation_measured(annotation, &doc)
+            {
+                Ok(view) => view,
+                Err(_) => return Addresses::default(),
+            },
+            None => doc,
+        };
+        let name = crate::code::record_image(&doc, &Value::Null);
+        let image = (name != base).then(|| name.to_string());
         let nids = doc["functions"]
             .as_object()
             .into_iter()
@@ -263,6 +312,7 @@ impl Addresses {
             library: library.to_string(),
             firmware: doc["image"]["firmware"].as_str().unwrap_or_default().into(),
             nids,
+            image,
         }
     }
 
@@ -272,13 +322,15 @@ impl Addresses {
             return None;
         }
         let a = address(at)?;
-        Some(FunctionId::base(
-            self.library.clone(),
-            self.nids
+        Some(FunctionId {
+            library: self.library.clone(),
+            image: self.image.clone(),
+            function: self
+                .nids
                 .get(&a)
                 .cloned()
                 .unwrap_or_else(|| format!("fn_{a:x}")),
-        ))
+        })
     }
 }
 
@@ -898,6 +950,7 @@ mod tests {
         let library = "libSynthetic";
         let function = FunctionId::base(library, atlas_shared::nid("syntheticExport"));
         let addresses = Addresses {
+            image: None,
             library: library.into(),
             firmware: "6.00".into(),
             nids: BTreeMap::from([(0x10, function.function.clone())]),
@@ -1036,6 +1089,7 @@ mod tests {
         let before = Map::new();
         let after = serde_json::json!({"reading_open": [{"function": "0x10", "item": "variable:param_2", "reason": "Needs a caller", "sources": [{"for": ["reason"], "kind": "model-reading", "model": "synthetic/model", "image": "synthetic.sprx", "at": "0x10", "insn": "ret"}]}]}).as_object().unwrap().clone();
         let addresses = Addresses {
+            image: None,
             library: "libX".into(),
             ..Default::default()
         };

@@ -267,26 +267,25 @@ impl<'a> Server<'a> {
             }
             "function_steps" => {
                 let f = function()?;
-                (if f.image.is_some() {
-                    // Image-specific reading is available before the names/ form resolver.
-                    Ok(None)
-                } else {
-                    self.atlas.steps(at, &f).map(Some)
-                })
-                .or_else(|e| match e {
-                    // The GUI shows only Reading for internal functions: they have no
-                    // names/ export steps. The reading below validates the identity.
-                    atlas_api::Refusal::NotFound { .. } if f.function.starts_with("fn_") => {
-                        Ok(None)
-                    }
-                    e => Err(e),
-                })
-                .and_then(|steps| {
-                    self.atlas
-                        .reading(at, &f)
-                        .map(|reading| function_steps_text(steps.as_ref(), &reading))
-                })
-                .map_err(|e| e.to_string())
+                self.atlas
+                    .steps(at, &f)
+                    .map(Some)
+                    .or_else(|e| match e {
+                        // Internals and exports present in an alternate binary without their
+                        // own measurements have reading rows only. Reading validates the full id.
+                        atlas_api::Refusal::NotFound { .. }
+                            if f.function.starts_with("fn_") || f.image.is_some() =>
+                        {
+                            Ok(None)
+                        }
+                        e => Err(e),
+                    })
+                    .and_then(|steps| {
+                        self.atlas
+                            .reading(at, &f)
+                            .map(|reading| function_steps_text(steps.as_ref(), &reading))
+                    })
+                    .map_err(|e| e.to_string())
             }
             "function_asm" => self
                 .atlas

@@ -945,6 +945,63 @@ pub(crate) struct Kept {
 }
 
 impl Workbench {
+    /// Run one edit/form operation against a complete image view. Never leave the selected
+    /// measurement or image-dependent progress caches behind, including on refusal.
+    pub(crate) fn editing_image<T, E>(
+        &mut self,
+        measured: Value,
+        f: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let same_image =
+            crate::code::image_key(&measured) == crate::code::image_key(&self.session.lib.image);
+        let name = crate::code::record_image(&measured, &Value::Null).to_string();
+        let older = std::mem::take(&mut self.session.lib.older);
+        self.session.lib.older = older
+            .iter()
+            .filter_map(|(fw, doc)| {
+                crate::code::measured_image(doc, &name)
+                    .ok()
+                    .map(|view| (fw.clone(), view.into_owned()))
+            })
+            .collect();
+        let runs = (!same_image).then(|| {
+            (
+                self.session.lib.hardware.take(),
+                std::mem::take(&mut self.session.lib.corpora),
+                std::mem::take(&mut self.session.lib.console),
+            )
+        });
+        let read = std::mem::take(&mut self.session.lib.read);
+        let previous = std::mem::replace(&mut self.session.lib.measured, measured);
+        let outer = self.session.original_measurement.replace(previous);
+        let image = std::mem::replace(
+            &mut self.session.lib.image,
+            self.session.lib.measured.clone(),
+        );
+        let kept = self.kept();
+        self.marks.borrow_mut().clear();
+        self.lefts.borrow_mut().clear();
+        self.faults.borrow_mut().take();
+        self.entry.borrow_mut().take();
+        let answer = f(self);
+        self.session.lib.measured = self
+            .session
+            .original_measurement
+            .take()
+            .expect("scoped measurement");
+        self.session.original_measurement = outer;
+        self.session.lib.image = image;
+        self.session.lib.older = older;
+        self.session.lib.read = read;
+        if let Some((hardware, corpora, console)) = runs {
+            self.session.lib.hardware = hardware;
+            self.session.lib.corpora = corpora;
+            self.session.lib.console = console;
+        }
+        self.put_back(kept);
+        answer
+    }
+
     /// What the caches hold now, to [`Workbench::put_back`] after a trial.
     pub(crate) fn kept(&self) -> Kept {
         Kept {

@@ -5,6 +5,15 @@
 `annotations::read`, `annotations::write`, `annotations::check`). This page holds only what orbatlas
 has changed since.
 
+## Alternate images (ATL-107.14)
+
+The legacy path remains the base image's file. New alternate-image annotations live at
+`annotations/<platform>/<firmware>/<library>/<sha256>.yaml`, using the measured digest.
+Their schema and `library` are unchanged; the header's image digest determines which image's
+addresses, globals and sources apply. A legacy library file whose header already names an
+alternate image keeps its existing path. Read, edit, save, check and review use that same image;
+a base image's annotations never supply an alternate's choices.
+
 ## An internal function's description (ATL-81)
 
 A `functions` entry may carry `doc`, a person's description of what the function does,

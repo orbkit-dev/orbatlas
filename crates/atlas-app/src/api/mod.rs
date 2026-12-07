@@ -332,8 +332,12 @@ fn library(wb: &mut Workbench, lib: &str) -> Result<(), Refusal> {
 /// marks (ATL-38), which an edit makes again.
 fn function_of(wb: &mut Workbench, lib: &str, nid: &str) -> Result<(), Refusal> {
     library(wb, lib)?;
-    let measured = wb.session.measured()["functions"].as_object();
-    if measured.is_some_and(|m| m.contains_key(nid)) {
+    // Public choices retain the declared-version availability rule. An alternate edit has
+    // already scoped this document to its complete image view.
+    let doc = wb.session.measured();
+    let measured = crate::code::measured_image(doc, crate::code::record_image(doc, &Value::Null))
+        .map_err(missing)?;
+    if measured["functions"].get(nid).is_some() {
         Ok(())
     } else {
         Err(missing(format!("{lib} measures no function {nid}")))
@@ -888,6 +892,54 @@ impl App {
         held.code_workbench(lib).and_then(f)
     }
 
+    /// Scope an editing operation to the selected image, using the read resolver's exact view.
+    fn on_image<T>(
+        &self,
+        lib: &str,
+        image: Option<&str>,
+        f: impl FnOnce(&mut Workbench) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
+        self.on(lib, |wb| match image {
+            None => f(wb),
+            Some(image) => {
+                let id = FunctionId::in_image(lib, "", image);
+                let measured = wb.function_measured(&id).map_err(missing)?.into_owned();
+                wb.session
+                    .open_edit_annotations(&measured)
+                    .map_err(unread)?;
+                wb.editing_image(measured, f)
+            }
+        })
+    }
+
+    fn on_edit_function<T>(
+        &self,
+        id: &FunctionId,
+        f: impl FnOnce(&mut Workbench) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
+        self.on_image(&id.library, id.image.as_deref(), |wb| {
+            function_of(wb, &id.library, &id.function)?;
+            f(wb)
+        })
+    }
+
+    fn on_edit_shown<T>(
+        &self,
+        id: &FunctionId,
+        f: impl FnOnce(&mut Workbench, &Shown) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
+        let edit = |wb: &mut Workbench| {
+            let shown = show(wb, &id.library, &id.function)?;
+            f(wb, &shown)
+        };
+        if id.image.is_none() {
+            // Legacy menus also inspect store-only, read-only functions.
+            self.on_code(&id.library, edit)
+        } else {
+            self.on_image(&id.library, id.image.as_deref(), edit)
+        }
+    }
+
     /// `f` over function `nid` of `lib`.
     fn on_function<T>(
         &self,
@@ -911,19 +963,6 @@ impl App {
         self.on(lib, |wb| {
             layout_of(wb, lib, key)?;
             f(wb)
-        })
-    }
-
-    /// `f` over the code of `function` of `lib`, as the code views show it.
-    fn on_shown<T>(
-        &self,
-        lib: &str,
-        function: &str,
-        f: impl FnOnce(&mut Workbench, &Shown) -> Result<T, Refusal>,
-    ) -> Result<T, Refusal> {
-        self.on_code(lib, |wb| {
-            let shown = show(wb, lib, function)?;
-            f(wb, &shown)
         })
     }
 
@@ -977,15 +1016,27 @@ impl App {
         &self,
         function: &FunctionId,
     ) -> Result<atlas_api::ReviewFunctionId, Refusal> {
-        function.require_base_image()?;
-        self.on(&function.library, |wb| {
+        let identity = |wb: &mut Workbench| {
             let selection = wb.session.selection();
+            let firmware = if function.image.is_some() {
+                wb.session.shown_measured().map_err(unread)?["image"]["firmware"]
+                    .as_str()
+                    .unwrap_or(&selection.firmware)
+                    .to_string()
+            } else {
+                selection.firmware.clone()
+            };
             Ok(atlas_api::ReviewFunctionId {
                 platform: selection.platform.clone(),
-                firmware: selection.firmware.clone(),
+                firmware,
                 function: function.clone(),
             })
-        })
+        };
+        if function.image.is_some() {
+            self.on_edit_shown(function, |wb, _| identity(wb))
+        } else {
+            self.on(&function.library, identity)
+        }
     }
 
     /// Every function of `lib`, by its NID, and its name where names/ gives one: the list's rows,
@@ -1011,7 +1062,7 @@ impl App {
     /// shown at the line's address.
     fn reading_pick(&self, f: &FunctionId, target: &Target) -> Result<Source, String> {
         let form = self
-            .on_shown(&f.library, &f.function, |wb, shown| {
+            .on_edit_shown(f, |wb, shown| {
                 wb.annotation_source_form(shown, *target).map_err(refused)
             })
             .map_err(|r| r.to_string())?;
@@ -1097,7 +1148,7 @@ impl App {
         view: CodeView,
         t: &TokenAt,
     ) -> Result<crate::workbench::TokenMenu, Refusal> {
-        self.on_shown(&t.function.library, &t.function.function, |wb, shown| {
+        self.on_edit_shown(&t.function, |wb, shown| {
             wb.token_menu(shown, view, t.line, t.token).map_err(refused)
         })
     }
@@ -1147,7 +1198,7 @@ impl App {
             .with_preview(|p, g| p.header_block(g, lib, nid))
             .unwrap_or_else(|r| Err(r.to_string()));
         function::Reads {
-            steps: self.on_function(lib, nid, |wb| {
+            steps: self.on_edit_function(f, |wb| {
                 let progress = wb.function_progress(nid);
                 let findings = wb.findings(nid);
                 Ok(crate::steps::of(
@@ -1157,8 +1208,8 @@ impl App {
                     &findings,
                 ))
             }),
-            parameters: self.on_function(lib, nid, |wb| Ok(wb.parameters(nid))),
-            declaration: self.on_function(lib, nid, |wb| {
+            parameters: self.on_edit_function(f, |wb| Ok(wb.parameters(nid))),
+            declaration: self.on_edit_function(f, |wb| {
                 Ok(function::Said {
                     header: wb.header_block_of(nid, block),
                     carried: wb.session.carried(nid).ok(),
@@ -1166,29 +1217,27 @@ impl App {
                     libc: wb.session.libc_declaration(nid),
                 })
             }),
-            findings: self.on_function(lib, nid, |wb| Ok(wb.findings(nid))),
-            callers: self.on_function(lib, nid, |wb| wb.sites(nid).map_err(refused)),
-            result_use: self
-                .on_function(lib, nid, |wb| Ok(crate::result_use::of(&wb.session, nid))),
-            result_values: self.on_function(lib, nid, |wb| {
-                Ok(crate::result_values::of(&wb.session, nid))
-            }),
-            progress: self.on_function(lib, nid, |wb| {
+            findings: self.on_edit_function(f, |wb| Ok(wb.findings(nid))),
+            callers: self.on_edit_function(f, |wb| wb.sites(nid).map_err(refused)),
+            result_use: self.on_edit_function(f, |wb| Ok(crate::result_use::of(&wb.session, nid))),
+            result_values: self
+                .on_edit_function(f, |wb| Ok(crate::result_values::of(&wb.session, nid))),
+            progress: self.on_edit_function(f, |wb| {
                 Ok(wb
                     .function_progress(nid)
                     .as_ref()
                     .map(atlas_generate::reader::entry_view))
             }),
-            see_also: self.on_function(lib, nid, |wb| Ok(wb.see_also_why(nid))),
-            freebsd: self.on_function(lib, nid, |wb| Ok(wb.freebsd_pages(nid, MAN_WIDTH))),
-            arity: self.on_function(lib, nid, |wb| {
+            see_also: self.on_edit_function(f, |wb| Ok(wb.see_also_why(nid))),
+            freebsd: self.on_edit_function(f, |wb| Ok(wb.freebsd_pages(nid, MAN_WIDTH))),
+            arity: self.on_edit_function(f, |wb| {
                 wb.session
                     .arity_choice(nid)
                     .ok_or_else(|| refused("nothing measured this function: no arity to choose"))
             }),
-            carry: self.on_function(lib, nid, |wb| Ok(wb.carry(nid, MAN_WIDTH))),
+            carry: self.on_edit_function(f, |wb| Ok(wb.carry(nid, MAN_WIDTH))),
             flows: self
-                .on_function(lib, nid, |wb| {
+                .on_edit_function(f, |wb| {
                     let n = wb.parameters(nid).1.len();
                     Ok((0..n)
                         .map(|i| {
@@ -1202,17 +1251,17 @@ impl App {
                 })
                 .unwrap_or_default(),
             prototypes: self
-                .on_function(lib, nid, |wb| Ok(wb.session.freebsd_proposals(nid)))
+                .on_edit_function(f, |wb| Ok(wb.session.freebsd_proposals(nid)))
                 .unwrap_or_default(),
             trees: self
-                .on_function(lib, nid, |wb| Ok(wb.session.freebsd_trees().to_vec()))
+                .on_edit_function(f, |wb| Ok(wb.session.freebsd_trees().to_vec()))
                 .unwrap_or_default(),
             library: lib.to_string(),
             libraries: self
-                .on_function(lib, nid, |wb| Ok(wb.session.libraries()))
+                .on_edit_function(f, |wb| Ok(wb.session.libraries()))
                 .unwrap_or_default(),
             return_bits: self
-                .on_function(lib, nid, |wb| {
+                .on_edit_function(f, |wb| {
                     let record = &wb.session.measured()["functions"][nid];
                     Ok(match atlas_choices::measured::measured_return(record) {
                         Some((atlas_choices::names::MeasuredReturn::Bits(b), rests)) => {
@@ -1223,7 +1272,7 @@ impl App {
                 })
                 .unwrap_or_default(),
             set_types: self
-                .on_function(lib, nid, |wb| {
+                .on_edit_function(f, |wb| {
                     Ok(crate::constants::set_types(&wb.session)
                         .into_iter()
                         .map(|(name, kind, base)| atlas_api::SetType {
@@ -1245,7 +1294,7 @@ impl App {
                         .into_iter()
                         .filter_map(|(p, fw)| Some((p, fw?)))
                         .collect();
-                self.on_function(lib, nid, |wb| {
+                self.on_edit_function(f, |wb| {
                     Ok(crate::error_names::proposals(&wb.session, f, &others))
                 })
                 .unwrap_or_default()
@@ -1313,12 +1362,12 @@ impl App {
     /// [`Self::form`], a function's call sites read only with `sites` (ATL-56.2).
     fn form_with(&self, of: &FormFor, sites: bool) -> Result<crate::source_form::Form, Refusal> {
         if let Some((f, t)) = self.annotation_of(of)? {
-            return self.on_shown(&f.library, &f.function, |wb, shown| {
+            return self.on_edit_shown(&f, |wb, shown| {
                 wb.annotation_source_form(shown, t).map_err(refused)
             });
         }
         if let FormFor::OwnValue { function } = of {
-            return self.on_function(&function.library, &function.function, |wb| {
+            return self.on_edit_function(function, |wb| {
                 let callers = if sites {
                     wb.sites(&function.function)
                         .map(|s| s.rows.iter().map(crate::xrefs::Row::offer).collect())
@@ -1336,7 +1385,7 @@ impl App {
             });
         }
         let (f, part) = Self::part_of(of)?;
-        self.on_function(&f.library, &f.function, |wb| {
+        self.on_edit_function(&f, |wb| {
             wb.source_form_with(&f.function, &part, None, sites)
                 .map_err(refused)
         })

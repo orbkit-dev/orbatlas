@@ -495,7 +495,7 @@ fn model_edit_of_base_function_completes_reading_and_advances_queue_with_other_i
 }
 
 #[test]
-fn submission_refuses_alternate_image_identity_before_editing_with_base_control() {
+fn submission_without_image_refuses_alternate_owned_measurement_with_base_control() {
     use atlas_api::{Edit, SubmitFunction, SubmitRefusal};
     let mut fixture = Fixture::build("submit-image", true, true);
     let function = function("fnNoArgs");
@@ -518,7 +518,7 @@ fn submission_refuses_alternate_image_identity_before_editing_with_base_control(
     let Err(SubmitRefusal::Request { why }) = app.submit_function(ask(&app)) else {
         panic!("alternate image must refuse its identity");
     };
-    assert!(why.to_string().contains("image identity"));
+    assert!(matches!(why, atlas_api::Refusal::NotFound { .. }));
     assert_eq!(app.revision(), at);
     // Control: the same export in the base image reaches the completeness gate.
     fixture.write(&base);

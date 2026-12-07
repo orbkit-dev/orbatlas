@@ -149,7 +149,7 @@ fn reasons(app: &App, function: &FunctionId, include_steps: bool) -> Vec<Edit> {
 }
 
 #[test]
-fn explicit_images_refuse_submission_and_nested_edits_with_base_controls() {
+fn unknown_images_refuse_submission_and_nested_edits_with_base_controls() {
     let dir = project();
     let mut app = tiny::open(&dir, &support::settings()).unwrap();
     for function in [internal(), f(tiny::TINY_PAGE)] {
@@ -163,7 +163,7 @@ fn explicit_images_refuse_submission_and_nested_edits_with_base_controls() {
         let revision = app.revision();
         let refused = submit(&mut app, &alternate, edits.clone());
         assert!(matches!(refused, Err(SubmitRefusal::Request { why })
-            if why.to_string().contains("alternate image not yet supported")));
+            if why.to_string().contains("no measured image for alternate-synthetic.sprx")));
         let mut nested = edits.clone();
         let Edit::ReadingOpen {
             function: changed, ..
@@ -173,8 +173,8 @@ fn explicit_images_refuse_submission_and_nested_edits_with_base_controls() {
         };
         *changed = alternate;
         let refused = submit(&mut app, &function, vec![Edit::Batch { edits: nested }]);
-        assert!(matches!(refused, Err(SubmitRefusal::Request { why })
-            if why.to_string().contains("alternate image not yet supported")));
+        assert!(matches!(refused, Err(SubmitRefusal::Items { items })
+            if items.iter().any(|i| i.why.contains("one submission changes only its function"))));
         assert_eq!(app.revision(), revision);
         // Control: removing the image from the same function and edits passes the gate.
         submit(&mut app, &function, edits).unwrap();

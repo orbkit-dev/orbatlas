@@ -178,7 +178,8 @@ fn faults(
                 }
             };
             let measured = crate::commands::check::measured_of_annotations(&path)
-                .and_then(|m| atlas_format::layout::read_library(&m));
+                .and_then(|m| atlas_format::layout::read_library(&m))
+                .and_then(|m| crate::commands::check::annotation_measured(&doc, &m));
             match measured {
                 Ok(m) => {
                     for x in atlas_choices::annotations::check(&doc, Some(&m))

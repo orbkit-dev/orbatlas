@@ -26,6 +26,7 @@ pub(crate) fn of_file(path: &str) -> Option<(String, String)> {
         ["names", f] => Some((DEFAULT_PLATFORM.to_string(), stem(f, ".yaml")?)),
         ["names", p, f] => Some((p.to_string(), stem(f, ".yaml")?)),
         ["annotations", p, _, f] => Some((p.to_string(), stem(f, ".yaml")?)),
+        ["annotations", p, _, lib, _] => Some((p.to_string(), lib.to_string())),
         ["measured", ..] => {
             let rel = path.strip_prefix("measured/")?;
             // An image's kernel record (ATL-88 stage 2) is of no library, nor a platform's

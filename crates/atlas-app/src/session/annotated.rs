@@ -34,7 +34,8 @@ impl Session {
         // Store-only libraries and caller corpora have no annotations in this session.
         let known_alternate = measured["library"].as_str() == Some(self.library())
             && self
-                .shown_measured()?
+                .measured_at(&self.selection.firmware)
+                .ok_or("no selected measurement")?
                 .get("other_images")
                 .and_then(Value::as_object)
                 .is_some_and(|images| {
@@ -51,9 +52,10 @@ impl Session {
         let firmware = measured["image"]["firmware"]
             .as_str()
             .unwrap_or(&self.selection.firmware);
-        let file = annotations::File::open(root, &self.selection.platform, firmware, measured)?;
-        // The current layout has one file per library/firmware. A base image's file is not
-        // evidence for an alternate image, even at an address present in both binaries.
+        let file =
+            annotations::File::open_alternate(root, &self.selection.platform, firmware, measured)?;
+        // A legacy library file applies only when its header matches the selected digest,
+        // including at an address present in both binaries.
         let matches = file.doc.get("image").and_then(|i| i["sha256"].as_str())
             == measured["image"]["sha256"].as_str();
         Ok((file.exists() && matches).then_some(std::borrow::Cow::Owned(file)))
@@ -88,6 +90,25 @@ impl Session {
         let out = edit(state).and_then(|()| read(state));
         restore(state)?;
         out
+    }
+
+    /// Open an edit context's annotation document without changing or saving it. Plain code
+    /// reads use read_annotations_file and never register an editing target.
+    pub(crate) fn open_edit_annotations(&mut self, measured: &Value) -> Result<(), String> {
+        if self.lib.annotations_of(measured).is_none() {
+            if let Some(root) = &self.annotations_root {
+                let firmware = measured["image"]["firmware"]
+                    .as_str()
+                    .unwrap_or(&self.selection.firmware);
+                self.lib.annotations.push(annotations::File::open_alternate(
+                    root,
+                    &self.selection.platform,
+                    firmware,
+                    measured,
+                )?);
+            }
+        }
+        Ok(())
     }
 
     /// The annotations file of the image shown (ps4-abi decision-29 §7: the selected firmware's), to edit.

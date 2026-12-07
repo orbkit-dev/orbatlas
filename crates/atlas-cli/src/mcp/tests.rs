@@ -45,6 +45,30 @@ fn alternate_image_read_tools_use_the_full_identity_with_dropped_image_controls(
     assert!(gate_asm.contains("SDK gate: branch taken"), "{gate_asm}");
     assert!(gate_asm.contains("rsi = arg1"), "{gate_asm}");
     assert_eq!(collect(&mut server, "function_asm", base_args), base_asm);
+    // A shared export can be present in the other binary without measurements there.
+    // Keep its slice-2 reading available; no base names/ form facts may be borrowed.
+    let mut shared = fixture.base.clone();
+    shared.image = Some("libSceTiny_sys.sprx".into());
+    let shared_steps: Value = serde_json::from_str(&collect(
+        &mut server,
+        "function_steps",
+        json!({"library":shared.library,"function":shared.function,"image":shared.image}),
+    ))
+    .unwrap();
+    assert!(shared_steps["names"].is_null());
+    assert_eq!(shared_steps["reading"]["image"], json!(shared.image));
+    // Control: dropping the image selects the base's measured public form and reading.
+    let base_steps: Value = serde_json::from_str(&collect(
+        &mut server,
+        "function_steps",
+        json!({"library":shared.library,"function":shared.function}),
+    ))
+    .unwrap();
+    assert!(!base_steps["names"].is_null());
+    assert_ne!(
+        base_steps["reading"]["image"],
+        shared_steps["reading"]["image"]
+    );
     for id in [&fixture.export, &fixture.internal] {
         let c = fixture.app.function_c(at, id).unwrap();
         let expected = c

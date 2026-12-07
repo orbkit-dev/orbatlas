@@ -1441,7 +1441,7 @@ fn model_batch_refuses_an_alternate_identity_before_saving_with_base_control() {
         batch
             .accepted(&mut app, &alternate, false, &mut publisher, &mut prs)
             .unwrap_err(),
-        alternate.require_base_image().unwrap_err().to_string()
+        "not found: no measured image for alternate.sprx"
     );
     assert_eq!(app.history(app.revision()).unwrap(), history);
     assert_eq!(batch_git(&batch, &["rev-parse", "HEAD"]), initial);
@@ -2370,9 +2370,7 @@ fn a_functions_annotations_open_as_its_c_before_and_after_through_the_entry_path
     let why = app
         .review_function_detail(app.revision(), &alternate)
         .unwrap_err();
-    assert!(why
-        .to_string()
-        .contains("alternate image not yet supported"));
+    assert!(why.to_string().contains("this review has no such function"));
     // Control: dropping only the image resolved the same review detail above.
     assert!(detail.c_rows.iter().any(|l| l
         .there

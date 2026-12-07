@@ -51,7 +51,7 @@ fn queries(app: &dyn Atlas, q: &Questions, image_reads: bool) {
                     controls += 1;
                     let $key = &alternate;
                     let answer = app.$method(at, $($args),+);
-                    if image_reads && matches!(stringify!($method), "function_c" | "reading" | "listing" | "preview_url" | "call_card" | "listing_card" | "summary" | "type_card" | "call_sites") {
+                    if image_reads && matches!(stringify!($method), "function_c" | "reading" | "listing" | "preview_url" | "call_card" | "listing_card" | "summary" | "type_card" | "call_sites" | "customize_form" | "steps" | "declaration" | "step_evidence" | "fill_in" | "carry" | "source_form" | "check_source" | "internal" | "split_panel" | "image_structures" | "image_structure" | "field_type_size") {
                         assert!(matches!(answer, Err(Refusal::NotFound { .. })), "{answer:?}");
                     } else {
                         refuses(answer, stringify!($method));
@@ -113,7 +113,7 @@ fn resolving_queries_reject_unknown_images_with_base_image_controls() {
 }
 
 #[test]
-fn commands_refuse_alternate_ids_before_lowering_or_mutating() {
+fn commands_refuse_unknown_images_before_lowering_or_mutating() {
     let recorded = Fake::tiny().recording().clone();
     let mut controls = std::collections::BTreeSet::new();
     for (edit, answer) in &recorded.commands {
@@ -124,10 +124,13 @@ fn commands_refuse_alternate_ids_before_lowering_or_mutating() {
             continue;
         };
         // Each command has its own app, as in the recording contract, with its prerequisites.
-        for mut app in [
+        for (index, mut app) in [
             Box::new(open()) as Box<dyn Atlas>,
             Box::new(Fake::new(recorded.clone())),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             if let Some((_, setup)) = recorded.setups.iter().find(|(e, _)| e == edit) {
                 for first in setup {
                     app.command(Command {
@@ -139,13 +142,17 @@ fn commands_refuse_alternate_ids_before_lowering_or_mutating() {
             }
             let revision = app.revision();
             let before = app.unsaved(revision).unwrap();
-            refuses(
-                app.command(Command {
-                    against: revision,
-                    edit: alternate.clone(),
-                }),
-                edit.family(),
-            );
+            let answer = app.command(Command {
+                against: revision,
+                edit: alternate.clone(),
+            });
+            if index == 0 && matches!(&answer, Err(Refusal::NotFound { .. })) {
+                assert!(answer.unwrap_err().to_string().contains(IMAGE));
+            } else {
+                // Recorded answers and the still-guarded copy/binding commands retain the
+                // compatibility refusal; image-aware editors resolve and reject the unknown image.
+                refuses(answer, edit.family());
+            }
             assert_eq!(app.revision(), revision);
             assert_eq!(app.unsaved(revision).unwrap(), before);
             app.command(Command {
@@ -227,10 +234,10 @@ fn submitted_identity_and_recorded_cache_and_review_refuse_alternate_images() {
     let app = open();
     let base = atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_PAGE));
     assert!(app.submitted_function(&base).is_ok());
-    refuses(
+    assert!(matches!(
         app.submitted_function(&in_alternate(&base).unwrap()),
-        "submitted_function",
-    );
+        Err(Refusal::NotFound { .. })
+    ));
 
     let fake = Fake::tiny();
     let c = fake.recording().c[0].clone();

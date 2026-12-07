@@ -30,8 +30,8 @@ pub struct SplitPart {
     pub ty: Option<String>,
 }
 
-/// A path this crate may write annotations to: `annotations/<platform>/<firmware>/<library>.yaml`,
-/// with no `measured` or `names` anywhere in it.
+/// A legacy library file or a digest-qualified alternate under annotations/, with no
+/// `measured` or `names` anywhere in its path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnnotationsPath(PathBuf);
 
@@ -41,7 +41,15 @@ impl AnnotationsPath {
         let root = path.parent().and_then(Path::parent).and_then(Path::parent);
         let in_annotations = root
             .and_then(Path::file_name)
-            .is_some_and(|d| d == core::DIR);
+            .is_some_and(|d| d == core::DIR)
+            || (path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                && root
+                    .and_then(Path::parent)
+                    .and_then(Path::file_name)
+                    .is_some_and(|d| d == core::DIR));
         let yaml = path.extension().is_some_and(|e| e == "yaml");
         let other = path
             .components()
@@ -212,6 +220,39 @@ impl File {
     ) -> Result<File, String> {
         let library = measured["library"].as_str().unwrap_or("");
         let path = AnnotationsPath::new(core::path_for(root, platform, firmware, library))?;
+        Self::open_at(path, measured)
+    }
+
+    /// Alternate images coexist with the base's legacy library/firmware file. A matching
+    /// legacy alternate file retains its path; new files are keyed by image digest.
+    pub(crate) fn open_alternate(
+        root: &Path,
+        platform: &str,
+        firmware: &str,
+        measured: &Value,
+    ) -> Result<File, String> {
+        if let Ok(legacy) = Self::open(root, platform, firmware, measured) {
+            if legacy.doc.get("image").and_then(|i| i["sha256"].as_str())
+                == measured["image"]["sha256"].as_str()
+                && legacy.exists()
+            {
+                return Ok(legacy);
+            }
+        }
+        let library = measured["library"].as_str().unwrap_or("");
+        let sha = measured["image"]["sha256"].as_str().unwrap_or("");
+        // The digest is measured input, never a path supplied by the caller.
+        if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("annotations need a measured SHA-256".into());
+        }
+        let path = core::path_for(root, platform, firmware, library)
+            .with_extension("")
+            .join(format!("{sha}.yaml"));
+        Self::open_at(AnnotationsPath::new(path)?, measured)
+    }
+
+    fn open_at(path: AnnotationsPath, measured: &Value) -> Result<File, String> {
+        let library = measured["library"].as_str().unwrap_or("");
         let on_disk = crate::on_disk_at(path.as_path())?;
         let (doc, preamble) = match &on_disk {
             Some(text) => (

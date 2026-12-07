@@ -9,7 +9,8 @@ pub(super) fn definition() -> Value {
         "description":"Submit one base-image function's whole sourced names/ and annotations/ batch, including ReadingOpen reasons for items left open. Calls the same Atlas gate as the GUI, then saves accepted edits to the current working tree. Never commits or sets ready. model is the model id, not MCP clientInfo. Every ModelReading source must name that model. Returns structured gate refusals unchanged, or applied choices, open items and the ordinary save report.",
         "inputSchema":{"type":"object","properties":{
             "library":{"type":"string","minLength":1},
-            "function":{"type":"string","minLength":1,"description":"NID or fn_<address>, as returned by next_function/function_steps; base image only."},
+            "function":{"type":"string","minLength":1,"description":"NID or fn_<address>, as returned by next_function/function_steps; optional image selects the measured binary."},
+            "image":{"type":"string","minLength":1},
             "model":{"type":"string","minLength":1},
             "batch":{"type":"object","description":"Atlas Edit::Batch JSON. Each choice uses the ordinary API edit and its source; reading_open uses function, item, reason and source. Model evidence: {kind: model-reading, model, image, at, insn}. See docs/mcp.md for examples.",
                 "properties":{"edit":{"const":"batch"},"edits":{"type":"array","minItems":1,
@@ -28,11 +29,18 @@ fn result(value: Value, is_error: bool) -> Value {
 impl Server<'_> {
     pub(super) fn submit(&mut self, args: &Value) -> RpcResult {
         for key in args.as_object().expect("validated object").keys() {
-            if !["library", "function", "model", "batch"].contains(&key.as_str()) {
+            if !["library", "function", "image", "model", "batch"].contains(&key.as_str()) {
                 return Err(invalid(format!("Unknown argument: {key}")));
             }
         }
-        let function = FunctionId::base(string(args, "library")?, string(args, "function")?);
+        let function = FunctionId {
+            library: string(args, "library")?.into(),
+            function: string(args, "function")?.into(),
+            image: args
+                .get("image")
+                .map(|_| string(args, "image").map(str::to_string))
+                .transpose()?,
+        };
         let model = string(args, "model")?.into();
         let batch: Edit = serde_json::from_value(args["batch"].clone())
             .map_err(|e| invalid(format!("batch needs Atlas Edit JSON: {e}")))?;

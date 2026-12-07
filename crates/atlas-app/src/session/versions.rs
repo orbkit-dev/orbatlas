@@ -93,6 +93,9 @@ impl Session {
     /// The selected firmware's measurement of the current library, as the generator reads it, or
     /// why there is none.
     pub fn shown_measured(&self) -> Result<&Value, String> {
+        if self.original_measurement.is_some() {
+            return Ok(&self.lib.measured);
+        }
         let fw = &self.selection.firmware;
         if *fw == self.lib.declared() {
             return Ok(&self.lib.measured);

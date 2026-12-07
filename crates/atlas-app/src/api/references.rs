@@ -5,7 +5,7 @@ use atlas_api::{Storage, Subject};
 impl App {
     pub(super) fn references_of(&self, function: &FunctionId) -> Result<References, Refusal> {
         let c = self.c_of(function)?;
-        self.on_shown(&function.library, &function.function, |wb, shown| {
+        self.on_edit_shown(function, |wb, shown| {
             let tokens = || c.lines.iter().flat_map(|l| &l.tokens);
             let globals = tokens()
                 .filter_map(|t| match t.subject {
@@ -15,10 +15,16 @@ impl App {
                 .collect::<BTreeSet<_>>();
             // A token can address a field inside an existing global. The global editor resolves
             // it to its instance/range start; use that resolution rather than trusting edit.at.
-            let proposals = globals
-                .iter()
-                .map(|at| wb.global_at(shown, *at).map_err(unread))
-                .collect::<Result<Vec<_>, _>>()?;
+            let proposals = if shown.measured(&wb.session).map_err(unread)?["globals"].is_null() {
+                // Missing measurements cannot supply an editable global proposal, but do not
+                // prevent naming the function or its locals. Global edits still use the domain gate.
+                Vec::new()
+            } else {
+                globals
+                    .iter()
+                    .map(|at| wb.global_at(shown, *at).map_err(unread))
+                    .collect::<Result<Vec<_>, _>>()?
+            };
             let mut locals = std::collections::HashSet::new();
             let mut values = std::collections::HashSet::new();
             for (line, row) in c.lines.iter().enumerate() {
@@ -91,7 +97,7 @@ impl App {
                 addresses.extend(p.instance.as_ref().map(|i| i.at));
                 addresses.extend(p.candidate.map(|(at, _)| at));
             }
-            let functions = function_addresses(&c, &function.library);
+            let functions = function_addresses(wb.decompile(shown).map_err(unread)?.as_ref());
             let objects = proposals
                 .iter()
                 .filter_map(|p| p.object.as_ref())
@@ -111,13 +117,18 @@ impl App {
 }
 
 /// The function itself and its same-library internal callees, shared by reading and editing.
-pub(super) fn function_addresses(c: &FunctionC, library: &str) -> BTreeSet<u64> {
+pub(super) fn function_addresses(c: &crate::code::Pseudo) -> BTreeSet<u64> {
+    // Use measured C references, independent of the front end's slice-4 jump targets.
     std::iter::once(c.address)
-        .chain(c.lines.iter().flat_map(|l| &l.calls).filter_map(|call| {
-            let f = call.target.as_ref()?;
-            (f.library == library).then_some(())?;
-            u64::from_str_radix(f.function.strip_prefix("fn_")?, 16).ok()
-        }))
+        .chain(
+            c.lines
+                .iter()
+                .flat_map(|l| &l.calls)
+                .filter_map(|call| match call.jump {
+                    Some(atlas_decomp::listing::Jump::Function { address, .. }) => Some(address),
+                    _ => None,
+                }),
+        )
         .collect()
 }
 
