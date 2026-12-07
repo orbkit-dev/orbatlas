@@ -251,7 +251,10 @@ pub fn report_over(
         );
         return f.report();
     }
-    for key in names.keys().filter(|k| !TOP_KEYS.contains(&k.as_str())) {
+    for key in names.keys().filter(|k| {
+        !TOP_KEYS.contains(&k.as_str())
+            && crate::entries::SourceEntryKind::section(k, false).is_none()
+    }) {
         f.add(
             key.as_str(),
             "unknown-key",

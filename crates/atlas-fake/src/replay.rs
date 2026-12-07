@@ -277,20 +277,14 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
             })
             .map_err(|r| format!("reading after {edit:?}: {r}"))?;
         }
-        let before = affected
-            .iter()
-            .filter_map(|f| b.reading(b.revision(), f).ok())
-            .collect();
+        let before = reading_snapshot(b.as_ref(), &affected, edit, "before")?;
         r.readings_before.push((edit.clone(), before));
         b.command(Command {
             against: b.revision(),
             edit: edit.clone(),
         })
         .map_err(|r| format!("reading after {edit:?}: {r}"))?;
-        let readings = affected
-            .iter()
-            .filter_map(|f| b.reading(b.revision(), f).ok())
-            .collect();
+        let readings = reading_snapshot(b.as_ref(), &affected, edit, "after")?;
         r.readings_after.push((edit.clone(), readings));
     }
     r.setups = q.setups.clone();
@@ -325,6 +319,28 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
     Ok(r)
 }
 
+/// Every affected reading is part of the transition. A backend failure must retain its
+/// reason, never become a missing row that looks like different application semantics.
+fn reading_snapshot(
+    atlas: &dyn Atlas,
+    affected: &[FunctionId],
+    edit: &Edit,
+    phase: &str,
+) -> Result<Vec<atlas_api::Reading>, String> {
+    affected
+        .iter()
+        .filter_map(|function| match atlas.reading(atlas.revision(), function) {
+            Ok(reading) => Some(Ok(reading)),
+            // Fake replay deliberately drops an unavailable conditional answer; the
+            // contract test replays it from its recorded precondition separately.
+            Err(atlas_api::Refusal::NotFound { .. }) if phase == "after" => None,
+            Err(why) => Some(Err(format!(
+                "reading {phase} {edit:?}, {function:?}: {why}"
+            ))),
+        })
+        .collect()
+}
+
 /// Ask a fake's conditional reading answers from their recorded preconditions. Contract
 /// tests use this beside [`ask`]: a fresh decompiler's C can differ from the initial query
 /// session through callee type flow. Runtime replay must refuse such an incompatible
@@ -351,19 +367,19 @@ pub fn ask_recorded_readings(recording: &Recording, asked: &mut Recording) -> Re
             .readings
             .retain(|r| !affected.contains(&r.function));
         fake.recording.readings.extend(before.iter().cloned());
-        let read = |fake: &crate::Fake| {
-            affected
-                .iter()
-                .filter_map(|f| fake.reading(fake.revision(), f).ok())
-                .collect::<Vec<_>>()
-        };
-        asked.readings_before.push((edit.clone(), read(&fake)));
+        asked.readings_before.push((
+            edit.clone(),
+            reading_snapshot(&fake, &affected, edit, "before")?,
+        ));
         fake.command(Command {
             against: fake.revision(),
             edit: edit.clone(),
         })
         .map_err(|r| format!("reading transition: {r}"))?;
-        asked.readings_after.push((edit.clone(), read(&fake)));
+        asked.readings_after.push((
+            edit.clone(),
+            reading_snapshot(&fake, &affected, edit, "after")?,
+        ));
     }
     Ok(())
 }
@@ -1136,5 +1152,46 @@ mod tests {
                 edit.family()
             )));
         }
+    }
+}
+
+#[cfg(test)]
+mod reading_snapshot_tests {
+    use super::*;
+
+    #[test]
+    fn transition_reading_failures_keep_the_function_phase_and_reason_with_missing_answer_control()
+    {
+        let fake = crate::Fake::tiny();
+        let reading = fake.recording().readings.first().unwrap().clone();
+        let functions = vec![reading.function.clone()];
+        let edit = Edit::ReadingOpen {
+            function: reading.function.clone(),
+            item: "synthetic:item".into(),
+            reason: Some("Synthetic follow-up".into()),
+            source: atlas_api::Source::Reading {
+                corpus: None,
+                image: reading.image.clone(),
+                at: "0x0".into(),
+            },
+        };
+        assert_eq!(
+            reading_snapshot(&fake, &functions, &edit, "before").unwrap(),
+            vec![reading]
+        );
+        let mut missing = fake.recording().clone();
+        missing.readings.clear();
+        let missing = crate::Fake::new(missing);
+        let refusal = missing
+            .reading(missing.revision(), &functions[0])
+            .unwrap_err()
+            .to_string();
+        assert!(reading_snapshot(&missing, &functions, &edit, "after")
+            .unwrap()
+            .is_empty());
+        let why = reading_snapshot(&missing, &functions, &edit, "before").unwrap_err();
+        assert!(why.contains("reading before"), "{why}");
+        assert!(why.contains(&functions[0].function), "{why}");
+        assert!(why.contains(&refusal), "{why}");
     }
 }

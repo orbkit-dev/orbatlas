@@ -58,7 +58,8 @@ struct Slow {
 /// `fake` behind the probe, asked on the worker, `tabs` shown (the first last), `first` selected.
 fn slow(fake: Fake, tabs: Vec<Tab>, first: FunctionId, record_first: bool) -> Slow {
     let (probe, driver) = Driver::new(fake, atlas_ui::cache::CHEAP * 2);
-    driver.hold();
+    // The WGPU harness may take longer than the query watchdog to initialize. Initial
+    // answers are settled below; only selection changes need held replies.
     let mut app = driver.ui(probe);
     for t in tabs.iter().rev() {
         app.show_tab(*t);

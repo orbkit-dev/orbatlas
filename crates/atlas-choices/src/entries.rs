@@ -13,6 +13,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+mod kinds;
+pub use kinds::SourceEntryKind;
+pub(crate) use kinds::ANNOTATION_SECTION_KEYS;
+
 /// A names file: `names/<lib>.yaml`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Names {

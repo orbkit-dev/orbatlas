@@ -21,17 +21,7 @@ use crate::entries::ChosenArity;
 
 pub const SCHEMA: &str = "orbatlas-names/1";
 
-const TOP_KEYS: &[&str] = &[
-    "schema",
-    "library",
-    "note",
-    "functions",
-    "structures",
-    "labels",
-    "constants",
-    "bindings",
-    "objects",
-];
+const TOP_KEYS: &[&str] = &["schema", "library", "note"];
 const FUNCTION_KEYS: &[&str] = &[
     "function",
     "when",

@@ -1679,6 +1679,9 @@ fn data_readings_accept_bytes_or_instruction_starts_and_refuse_interiors_or_unma
     let lines = f.lines("sceTinyTakesPath");
     let starts: Vec<_> = lines.iter().filter_map(|line| line.address).collect();
     let pair = starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap();
+    let mut measured = f.measured.clone();
+    measured["structures"] = json!({"synthetic-layout":{"only_in":"libSceTiny.sprx"}});
+    measured["objects"] = json!({(nid("syntheticData")):{"only_in":"libSceTiny.sprx"}});
     for model in [false, true] {
         let mut source = f.source("sceTinyTakesPath", model);
         if model {
@@ -1742,9 +1745,20 @@ fn data_readings_accept_bytes_or_instruction_starts_and_refuse_interiors_or_unma
                     if nested {
                         entry = json!({"fields": [entry]});
                     }
-                    let doc = json!({section: [entry]});
+                    // Even a decoder-only document identifies the entry's owner explicitly.
+                    if section == "structures" {
+                        entry["structure"] = json!("Shape");
+                        entry["measured"] = json!("synthetic-layout");
+                    } else if section == "objects" {
+                        entry["nid"] = json!(nid("syntheticData"));
+                    }
+                    let mut doc = json!({"schema":atlas_choices::names::SCHEMA, "library":"libSceTiny", section: [entry]});
+                    if section == "globals" {
+                        doc["schema"] = json!(atlas_choices::annotations::SCHEMA);
+                        doc["image"] = json!({"path":"/libSceTiny.sprx", "sha256":f.measured["image"]["sha256"]});
+                    }
                     let (faults, pending) =
-                        reading::faults(doc.as_object().unwrap(), &[&f.measured], Some(&f.root));
+                        reading::faults(doc.as_object().unwrap(), &[&measured], Some(&f.root));
                     assert!(pending.is_empty(), "{pending:?}");
                     assert_eq!(
                         faults.is_empty(),
@@ -1818,7 +1832,9 @@ fn corpus_data_readings_use_the_same_subject_and_address_rule() {
         ("functions", pair[0], true),
     ] {
         let source = json!({"kind": "reading", "corpus": "invented-corpus", "image": "eboot.bin", "at": format!("{address:#x}")});
-        let doc = json!({section: [{"sources": [source]}]});
+        let doc = json!({"schema":atlas_choices::annotations::SCHEMA,
+            "image":{"path":"/eboot.bin", "sha256":f.measured["image"]["sha256"]},
+            section: [{"sources": [source]}]});
         let (faults, pending) = atlas_app::commands::check::corpus_faults(
             doc.as_object().unwrap(),
             Some(&f.root),
@@ -2090,6 +2106,8 @@ fn field_bindings_preview_edit_and_file_check_accept_data_and_refuse_interiors()
         .filter_map(|line| line.address)
         .collect();
     let pair = starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap();
+    let mut measured = f.measured.clone();
+    measured["structures"] = json!({"synthetic-layout":{"only_in":"libSceTiny.sprx"}});
     for model in [false, true] {
         let good = f.source("sceTinySdkViaCallee", model);
         for (address, accepted) in [
@@ -2100,10 +2118,11 @@ fn field_bindings_preview_edit_and_file_check_accept_data_and_refuse_interiors()
         ] {
             let mut source = good.clone();
             source["at"] = json!(format!("{address:#x}"));
-            let doc =
-                json!({"bindings": [{"structure": "Shape", "field": 0, "sources": [source]}]});
+            let doc = json!({"schema":atlas_choices::names::SCHEMA, "library":"libSceTiny",
+                    "structures":[{"structure":"Shape", "measured":"synthetic-layout"}],
+                    "bindings": [{"structure": "Shape", "field": 0, "sources": [source]}]});
             let (faults, pending) =
-                reading::faults(doc.as_object().unwrap(), &[&f.measured], Some(&f.root));
+                reading::faults(doc.as_object().unwrap(), &[&measured], Some(&f.root));
             assert!(pending.is_empty(), "{pending:?}");
             assert_eq!(faults.is_empty(), accepted, "{faults:?}");
             check_binding(

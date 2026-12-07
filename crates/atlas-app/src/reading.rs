@@ -299,6 +299,8 @@ pub fn instruction_text<'a>(
         .collect()
 }
 
+use atlas_choices::entries::SourceEntryKind as EntryKind;
+
 /// One source in names/ or annotations/, with its enclosing function where there is one.
 #[derive(Clone)]
 pub(crate) struct Cited<'a> {
@@ -307,6 +309,7 @@ pub(crate) struct Cited<'a> {
     pub source: &'a Value,
     pub about: ReadingAbout,
     pub entry: (&'a str, &'a Value),
+    kind: EntryKind,
 }
 
 /// A binding backs its target: a field is data; a parameter or return describes its function.
@@ -330,6 +333,7 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
         function: Option<&str>,
         about: ReadingAbout,
         entry: (&'a str, &'a Value),
+        kind: EntryKind,
         out: &mut Vec<Cited<'a>>,
     ) {
         match value {
@@ -344,6 +348,7 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
                                 source,
                                 about,
                                 entry,
+                                kind,
                             });
                         }
                     } else {
@@ -353,6 +358,7 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
                             function,
                             about,
                             entry,
+                            kind.child(key),
                             out,
                         );
                     }
@@ -385,16 +391,23 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
                     } else {
                         entry
                     };
-                    walk(value, &here, function, about, entry, out);
+                    walk(value, &here, function, about, entry, kind, out);
                 }
             }
             _ => {}
         }
     }
     let mut out = Vec::new();
+    let annotations = doc
+        .get("schema")
+        .and_then(Value::as_str)
+        .is_some_and(|s| atlas_format::schema::accepts(s, atlas_choices::annotations::SCHEMA));
     for (key, value) in doc {
+        let Some(kind) = EntryKind::section(key, annotations) else {
+            continue;
+        };
         let (_, about) = entry_subject(key, &Value::Null);
-        walk(value, key, None, about, (key, value), &mut out);
+        walk(value, key, None, about, (key, value), kind, &mut out);
     }
     out
 }
@@ -405,24 +418,30 @@ pub(crate) struct SourceFault<'a> {
     pub cited: Cited<'a>,
 }
 
-/// A source's possible owners come from the entry, never from its image claim. A public
-/// structure (including its fields) can bind several measured layouts. Field bindings
-/// inherit those same owners; entries without a more specific owner belong to the library.
+enum EntryImages<'a> {
+    Bound(Vec<&'a str>),
+    Observed,
+}
+
+/// The measured images available for an API fact; this list does not confer ownership.
+fn measured_images(complete: &Value) -> impl Iterator<Item = &str> {
+    std::iter::once(crate::code::record_image(complete, &Value::Null)).chain(
+        complete["other_images"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(name, _)| name.as_str()),
+    )
+}
+
+/// Resolve owners from each entry kind. Only API facts observed at call sites may use
+/// arbitrary measured images; no missing function, object or layout acquires the base image.
 fn entry_images<'a>(
     cited: &Cited<'_>,
     doc: &'a serde_json::Map<String, Value>,
     complete: &'a Value,
-    annotations: bool,
-) -> Vec<&'a str> {
-    if annotations {
-        return doc
-            .get("image")
-            .and_then(|image| image["path"].as_str())
-            .and_then(|path| std::path::Path::new(path).file_name())
-            .and_then(|name| name.to_str())
-            .into_iter()
-            .collect();
-    }
+    store: Option<&std::path::Path>,
+) -> EntryImages<'a> {
     let default = crate::code::measurement_image(complete);
     let image_of = |record| {
         let owner = crate::code::measurement_owner(record, default);
@@ -434,36 +453,169 @@ fn entry_images<'a>(
                 .unwrap_or(owner)
         }
     };
-    if let Some(function) = &cited.function {
-        return vec![image_of(
-            &complete["functions"][atlas_shared::nid(function)],
-        )];
-    }
-    let structure = match cited.entry.0 {
-        "structures" => Some(cited.entry.1),
-        "bindings" => doc
-            .get("structures")
-            .and_then(Value::as_array)
-            .and_then(|entries| {
-                entries.iter().find(|entry| {
-                    entry["structure"] == cited.entry.1["structure"]
-                        && entry["structure"].is_string()
-                        && crate::versions::entry_at_firmware(doc, "structures", entry, complete)
-                })
-            }),
-        _ => None,
+    let function = || {
+        cited
+            .function
+            .as_ref()
+            .and_then(|f| complete["functions"].get(atlas_shared::nid(f)))
+            .map(image_of)
+            .into_iter()
+            .collect()
     };
-    let images: BTreeSet<_> = structure
-        .into_iter()
-        .flat_map(atlas_choices::names::bound_keys)
-        .filter_map(|key| complete["structures"].get(key))
-        .map(image_of)
-        .collect();
-    if images.is_empty() {
-        vec![image_of(&Value::Null)]
-    } else {
-        images.into_iter().collect()
+    let layout = |entry| {
+        atlas_choices::names::bound_keys(entry)
+            .into_iter()
+            .filter_map(|key| complete["structures"].get(key))
+            .map(image_of)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    };
+    let annotation = || {
+        doc.get("image")
+            .and_then(|image| image["path"].as_str())
+            .and_then(|path| std::path::Path::new(path).file_name())
+            .and_then(|name| name.to_str())
+            .into_iter()
+            .collect()
+    };
+    EntryImages::Bound(match cited.kind {
+        EntryKind::Function => function(),
+        EntryKind::Parameter => function(),
+        EntryKind::Arity => function(),
+        EntryKind::Error => function(),
+        EntryKind::Object => {
+            let nid = cited.entry.1["nid"].as_str().unwrap_or("");
+            let library = cited.entry.1["library"].as_str();
+            let mut owners = BTreeSet::new();
+            if library.is_none() {
+                if let Some(record) = complete["objects"].get(nid) {
+                    owners.insert(image_of(record));
+                }
+            }
+            // Older measurements have no alternate object records or import records. The
+            // entry's NID/library still identifies it in the measured binaries' SCE tables.
+            if let Some(store) = store {
+                for name in measured_images(complete) {
+                    let Ok(measured) = crate::code::measured_image(complete, name) else {
+                        continue;
+                    };
+                    let Ok(raw) = atlas_measure::module_cache::find(store, None, &measured) else {
+                        continue;
+                    };
+                    let Ok(elf) = atlas_image::sce::unwrap_self(raw) else {
+                        continue;
+                    };
+                    let Ok(image) = Image::read(elf.clone()) else {
+                        continue;
+                    };
+                    let found = match library {
+                        None => atlas_decomp::objects::exported(&elf, &image)
+                            .iter()
+                            .any(|o| o.nids.iter().any(|n| n == nid)),
+                        Some(library) => image.imports().iter().any(|i| {
+                            i.nid == nid
+                                && i.library.as_deref() == Some(library)
+                                && !i.data.is_empty()
+                                && i.slots.is_empty()
+                        }),
+                    };
+                    if found {
+                        owners.insert(name);
+                    }
+                }
+            }
+            owners.into_iter().collect()
+        }
+        EntryKind::Structure => layout(cited.entry.1),
+        EntryKind::Field => layout(cited.entry.1),
+        EntryKind::ConstantSet => return EntryImages::Observed,
+        EntryKind::ConstantValue => return EntryImages::Observed,
+        EntryKind::Binding => {
+            use atlas_choices::constant_sets::Target;
+            match cited
+                .entry
+                .1
+                .as_object()
+                .and_then(|e| atlas_choices::constant_sets::target_of(e).ok())
+            {
+                Some(Target::Param { .. }) => function(),
+                Some(Target::Returns { function: target }) => {
+                    if doc
+                        .get("functions")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .any(|entry| entry["function"].as_str() == Some(&target))
+                    {
+                        function()
+                    } else {
+                        // The checker permits returns of a pinned libc function without a
+                        // public names entry. Its use is observed in callers, like libc params.
+                        return EntryImages::Observed;
+                    }
+                }
+                Some(Target::Field { structure, .. }) => doc
+                    .get("structures")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter(|entry| {
+                        entry["structure"].as_str() == Some(&structure)
+                            && crate::versions::entry_at_firmware(
+                                doc,
+                                "structures",
+                                entry,
+                                complete,
+                            )
+                    })
+                    .flat_map(layout)
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect(),
+                Some(Target::Type(_) | Target::LibcParam { .. }) => return EntryImages::Observed,
+                None => Vec::new(),
+            }
+        }
+        // Legacy names labels are rejected by the schema (label-in-names); they have no
+        // image identity. Their replacement is an image-bound annotations function.
+        EntryKind::LegacyLabel => Vec::new(),
+        EntryKind::InternalFunction => annotation(),
+        EntryKind::Local => annotation(),
+        EntryKind::Global => annotation(),
+        EntryKind::ImageStructure => annotation(),
+        EntryKind::ImageField => annotation(),
+        EntryKind::ReadingOpen => annotation(),
+    })
+}
+
+/// Call-site facts may be read in another library of this platform and firmware. A source
+/// names the image to verify, never a path to load unchecked bytes or another firmware.
+fn source_measurement<'a>(
+    complete: &'a Value,
+    image: &str,
+    root: Option<&std::path::Path>,
+) -> Result<std::borrow::Cow<'a, Value>, String> {
+    if let Ok(view) = crate::code::measured_image(complete, image) {
+        return Ok(view);
     }
+    if let Some(root) = root {
+        let platform = complete["image"]["platform"].as_str().unwrap_or("ps4");
+        let firmware = complete["image"]["firmware"].as_str().unwrap_or("");
+        let base = atlas_format::layout::root(&root.join("measured"), platform);
+        for dir in [base.clone(), base.join("firmware").join(firmware)] {
+            for library in atlas_format::layout::libraries(&dir) {
+                if let Ok(measured) = atlas_format::layout::read(&dir, &library) {
+                    if measured["image"]["firmware"].as_str() == Some(firmware) {
+                        if let Ok(view) = crate::code::measured_image(&measured, image) {
+                            return Ok(std::borrow::Cow::Owned(view.into_owned()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Err(format!("no measurement identifies image {image:?}"))
 }
 
 fn plain_faults(
@@ -569,19 +721,30 @@ pub(crate) fn source_faults_in<'a>(
             if !scopes[i].contains(c.entry.0, c.entry.1) {
                 continue;
             }
-            let owners = entry_images(&c, doc, complete, annotations);
-            let image = owners
-                .iter()
-                .copied()
-                .find(|owner| {
-                    source_image(c.source).map(crate::code::canonical_image)
-                        == Some(crate::code::canonical_image(owner))
-                })
-                .or_else(|| owners.first().copied())
-                .unwrap_or("");
-            let binding = persisted_source(c.source, Some(image), || Verdict::Holds);
-            let measured = crate::code::measured_image(complete, image);
-            let verdict = if let Verdict::Refused { .. } = binding {
+            let ownership = entry_images(&c, doc, complete, store);
+            let observed = matches!(ownership, EntryImages::Observed);
+            let (image, binding) = match ownership {
+                EntryImages::Observed => (source_image(c.source).unwrap_or(""), Verdict::Holds),
+                EntryImages::Bound(owners) => {
+                    let image = owners
+                        .iter()
+                        .copied()
+                        .find(|owner| {
+                            source_image(c.source).map(crate::code::canonical_image)
+                                == Some(crate::code::canonical_image(owner))
+                        })
+                        .or_else(|| owners.first().copied())
+                        .unwrap_or("");
+                    let binding = if owners.is_empty() {
+                        Verdict::Unverified("no measured image identifies the entry owner".into())
+                    } else {
+                        persisted_source(c.source, Some(image), || Verdict::Holds)
+                    };
+                    (image, binding)
+                }
+            };
+            let measured = source_measurement(complete, image, root);
+            let verdict = if !matches!(binding, Verdict::Holds) {
                 binding
             } else if let Ok(measured) = &measured {
                 let measured = measured.as_ref();
@@ -593,9 +756,9 @@ pub(crate) fn source_faults_in<'a>(
                 let library = measured["library"].as_str().unwrap_or("unknown");
                 let mut names =
                     serde_json::json!({"schema": atlas_choices::names::SCHEMA, "library": library});
-                if let Some((lib, _)) = context {
+                if let Some((lib, _)) = context.filter(|(lib, _)| lib.name() == library) {
                     names = Value::Object(lib.names.clone());
-                } else if annotations {
+                } else if annotations || complete["library"] != measured["library"] {
                     if let Some(root) = root {
                         let platform = measured["image"]["platform"].as_str().unwrap_or("ps4");
                         let file = atlas_format::layout::root(&root.join("names"), platform)
@@ -622,8 +785,11 @@ pub(crate) fn source_faults_in<'a>(
                 let path = crate::NamesPath::new(
                     std::path::Path::new("names").join(format!("{library}.yaml")),
                 )?;
+                let verification_complete = if complete["library"] == measured["library"] {
+                    *complete
+                } else { measured };
                 let mut session =
-                    crate::Session::from_parts(path, (*complete).clone(), Some(&text))?
+                    crate::Session::from_parts(path, verification_complete.clone(), Some(&text))?
                         .with_images(store.to_path_buf(), None);
                 session.selection.platform = measured["image"]["platform"]
                     .as_str()
@@ -653,13 +819,20 @@ pub(crate) fn source_faults_in<'a>(
                 // Keep the full measurement for annotation ownership, while verification and
                 // naming use exactly the resolved entry owner's image.
                 session.editing_annotations = session.open_edit_annotations(measured)?;
-                session.original_measurement = Some((*complete).clone());
+                session.original_measurement = Some(verification_complete.clone());
                 session.lib.measured = measured.clone();
                 Ok::<_, String>((code, session))
             });
                 match read {
                     Ok((code, session)) => {
-                        let described = subject(c.function.as_deref(), measured);
+                        let described = subject(
+                            if observed {
+                                None
+                            } else {
+                                c.function.as_deref()
+                            },
+                            measured,
+                        );
                         let labels = annotations.then(|| {
                             atlas_choices::annotations::for_image(
                                 doc,
@@ -784,3 +957,7 @@ fn corpus_source_faults<'a>(
     }
     (faults, unverified)
 }
+
+#[cfg(test)]
+#[path = "../tests/reading/owners.rs"]
+mod source_owner_tests;

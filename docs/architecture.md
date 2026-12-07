@@ -186,13 +186,25 @@ entries across all libraries measured in that image, preserving each export's ow
 Identical bytes at different image paths keep separate files. Plain code/reading queries load these
 read-only; editing forms register the selected document in the session, and only an edit marks it dirty.
 Save, check and review resolve the file's path and digest to the same complete measured image view.
-The shared persisted-source validator binds a library reading to its entry's image before reading
-the binary. `code::canonical_image` compares the historical SDK stem and `.sprx` filename as one
+The shared persisted-source validator resolves ownership with an exhaustive match over
+`atlas_choices::entries::SourceEntryKind`, the vocabulary used by the names and annotations schemas.
+Public functions and their parameters, arity and errors use their function measurement; structures
+and fields use their bound layouts, and function/field constant bindings use their targets. Objects
+use their NID and optional exporting library, resolved in measured object records and the measured
+binaries' SCE export/import tables. Annotation functions, locals, globals, image structures and fields,
+and open-reading reasons use their document's exact image. Legacy names labels are refused by the
+schema. An unresolved owner stays unverified and never acquires the base image.
+Constant sets and values, type bindings, and bindings to libc parameters or returns are API facts
+observed at call sites. Their reading may name any measured image on the covered platform and
+firmware; verification opens that image, including a different library's measurement in the project,
+and holds the address and quotation to its binary. These facts have no described-function scope.
+For image-bound entries the validator binds the reading to its owner before reading the binary. `code::canonical_image` compares the historical SDK stem and `.sprx` filename as one
 identity, preserving alternate suffixes; `code::measured_image` projects the resolved owner's image
 for instruction verification, including images under `other_images`. Verification sessions retain the
 complete measurement and use the same path-keyed annotation resolver as reads, edits and Save,
-so quoted alternate callee labels come from the alternate document. Gate, check and review treat a different source image as a contradiction even without
-a store; only unavailable evidence in the correct image may remain unverified.
+so quoted alternate callee labels come from the alternate document. Gate, check and review treat a
+source image outside an image-bound entry's owners as a contradiction even without a store when
+the measurement identifies those owners; unavailable evidence remains explicitly unverified.
 
 Binary reads and read-only annotation loading
 use the selected image's path and SHA-256; reading annotations adds no session write target. Cache keys

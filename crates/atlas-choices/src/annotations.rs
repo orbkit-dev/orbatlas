@@ -20,24 +20,9 @@ pub const SCHEMA: &str = "orbatlas-annotations/1";
 /// The data directory, at the repository's root.
 pub const DIR: &str = "annotations";
 
-const TOP_KEYS: &[&str] = &[
-    "schema",
-    "library",
-    "image",
-    "functions",
-    "locals",
-    "globals",
-    "structures",
-    "reading_open",
-];
+const TOP_KEYS: &[&str] = &["schema", "library", "image"];
 const IMAGE_KEYS: &[&str] = &["path", "sha256"];
-const SECTIONS: &[&str] = &[
-    "functions",
-    "locals",
-    "globals",
-    "structures",
-    "reading_open",
-];
+const SECTIONS: &[&str] = crate::entries::ANNOTATION_SECTION_KEYS;
 /// An image structure (ps4-abi ABI-166): a type of this image, laid out, at no address.
 const STRUCTURE_KEYS: &[&str] = &["kind", "name", "size", "fields", "sources", "note"];
 const FUNCTION_KEYS: &[&str] = &[
@@ -875,7 +860,9 @@ pub fn write(doc: &Map<String, Value>, preamble: &str) -> String {
         }
     }
     for (key, v) in doc {
-        if !TOP_KEYS.contains(&key.as_str()) {
+        if !TOP_KEYS.contains(&key.as_str())
+            && crate::entries::SourceEntryKind::section(key, true).is_none()
+        {
             out.push_str(&format!("{key}: {}\n", one(v)));
         }
     }
@@ -982,7 +969,10 @@ pub fn check(doc: &Map<String, Value>, measured: Option<&Value>) -> Report {
         }
     }
     let mut f = Faults::default();
-    for key in doc.keys().filter(|k| !TOP_KEYS.contains(&k.as_str())) {
+    for key in doc.keys().filter(|k| {
+        !TOP_KEYS.contains(&k.as_str())
+            && crate::entries::SourceEntryKind::section(k, true).is_none()
+    }) {
         f.add(
             key.as_str(),
             "unknown-key",
