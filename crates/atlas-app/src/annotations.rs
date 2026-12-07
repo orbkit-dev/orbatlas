@@ -289,6 +289,8 @@ impl File {
     pub(crate) fn is_for(&self, measured: &Value) -> bool {
         self.sha256() == measured["image"]["sha256"].as_str().unwrap_or("")
             && self.image["image"]["source_path"] == measured["image"]["source_path"]
+            && self.image["image"]["firmware"] == measured["image"]["firmware"]
+            && self.image["image"]["platform"] == measured["image"]["platform"]
     }
 
     pub fn sha256(&self) -> &str {
@@ -1754,10 +1756,27 @@ impl File {
         context: &crate::Library,
         files: &[File],
     ) -> Vec<Fault> {
+        // The document's file supplies the firmware, even when two versions have identical
+        // image bytes. Its sources must never be verified using another version's context.
+        let firmware = self.path.as_path().parent().and_then(Path::file_name);
+        let platform = self
+            .path
+            .as_path()
+            .parent()
+            .and_then(Path::parent)
+            .and_then(Path::file_name);
         crate::reading::faults_in(
             &self.doc,
             &std::iter::once(&context.image)
                 .chain(context.older.iter().map(|(_, m)| m))
+                .filter(|m| m["image"]["firmware"].as_str().map(std::ffi::OsStr::new) == firmware)
+                .filter(|m| {
+                    Some(std::ffi::OsStr::new(
+                        m["image"]["platform"]
+                            .as_str()
+                            .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM),
+                    )) == platform
+                })
                 .collect::<Vec<_>>(),
             store,
             root,

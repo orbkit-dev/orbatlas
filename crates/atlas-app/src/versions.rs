@@ -106,3 +106,47 @@ pub fn effective_arm(session: &Session, nid: &str) -> Option<Arm> {
         .selected_arm(nid)
         .or_else(|| versions::declared_arm(session.record(nid)))
 }
+
+/// Whether an entry's firmware scope includes this measurement. SDK arms do not change
+/// the binary's identity. Malformed scopes are diagnosed by the ordinary names check.
+pub(crate) fn covers_firmware(
+    when: Option<&serde_json::Value>,
+    firmware: &serde_json::Value,
+) -> bool {
+    when.and_then(|w| atlas_choices::scopes::parse_when(w).ok())
+        .and_then(|scope| scope.firmware)
+        .is_none_or(|firmwares| firmware.as_str().is_some_and(|fw| firmwares.contains(fw)))
+}
+
+/// A whole-firmware variant replaces the unscoped default there. SDK-only variants still
+/// leave other arms of that firmware to the default; both readings must hold in that binary.
+pub(crate) fn entry_at_firmware(
+    doc: &serde_json::Map<String, serde_json::Value>,
+    section: &str,
+    entry: &serde_json::Value,
+    firmware: &serde_json::Value,
+) -> bool {
+    if !covers_firmware(entry.get("when"), firmware) {
+        return false;
+    }
+    let key = match section {
+        "functions" => "function",
+        "structures" => "structure",
+        _ => return true,
+    };
+    entry.get("when").is_some()
+        || !doc
+            .get(section)
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .any(|other| {
+                other.get(key).is_some()
+                    && other[key] == entry[key]
+                    && other.get("when").is_some_and(|when| {
+                        atlas_choices::scopes::parse_when(when).is_ok_and(|scope| {
+                            scope.sdk.is_none() && covers_firmware(Some(when), firmware)
+                        })
+                    })
+            })
+}

@@ -305,6 +305,7 @@ pub(crate) struct Cited<'a> {
     pub function: Option<String>,
     pub source: &'a Value,
     pub about: ReadingAbout,
+    pub entry: (&'a str, &'a Value),
 }
 
 /// A binding backs its target: a field is data; a parameter or return describes its function.
@@ -327,6 +328,7 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
         place: &str,
         function: Option<&str>,
         about: ReadingAbout,
+        entry: (&'a str, &'a Value),
         out: &mut Vec<Cited<'a>>,
     ) {
         match value {
@@ -340,10 +342,18 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
                                 function: function.map(str::to_string),
                                 source,
                                 about,
+                                entry,
                             });
                         }
                     } else {
-                        walk(value, &format!("{place}.{key}"), function, about, out);
+                        walk(
+                            value,
+                            &format!("{place}.{key}"),
+                            function,
+                            about,
+                            entry,
+                            out,
+                        );
                     }
                 }
             }
@@ -369,7 +379,12 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
                             .then(|| value["address"].as_str())
                             .flatten()
                     });
-                    walk(value, &here, function, about, out);
+                    let entry = if place == entry.0 {
+                        (entry.0, value)
+                    } else {
+                        entry
+                    };
+                    walk(value, &here, function, about, entry, out);
                 }
             }
             _ => {}
@@ -378,7 +393,7 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
     let mut out = Vec::new();
     for (key, value) in doc {
         let (_, about) = entry_subject(key, &Value::Null);
-        walk(value, key, None, about, &mut out);
+        walk(value, key, None, about, (key, value), &mut out);
     }
     out
 }
@@ -436,52 +451,59 @@ pub(crate) fn faults_in(
         matches!(c.source["kind"].as_str(), Some("reading" | "model-reading"))
             && c.source.get("corpus").is_none()
     }) {
-        let image = annotations
-            .then(|| doc.get("image")?["path"].as_str())
-            .flatten()
-            .and_then(|path| std::path::Path::new(path).file_name())
-            .and_then(|name| name.to_str())
-            .map(str::to_string)
-            .or_else(|| {
-                let function = c.function.as_deref()?;
-                let nid = atlas_shared::nid(function);
-                measurements.iter().find_map(|measured| {
-                    let record = measured["functions"].get(&nid)?;
-                    let owner = crate::code::measurement_owner(
-                        record,
-                        crate::code::measurement_image(measured),
-                    );
-                    let image = if owner == crate::code::record_image(measured, &Value::Null) {
-                        &measured["image"]
-                    } else {
-                        &measured["other_images"][owner]
-                    };
-                    image["name"].as_str().map(str::to_string)
-                })
-            });
-        if let Verdict::Refused { code, why, .. } =
-            persisted_source(c.source, image.as_deref(), || Verdict::Holds)
-        {
-            faults.push(Fault {
+        if measurements.is_empty() {
+            pending.push(Fault {
                 arguments: None,
-                at: c.place,
-                code,
-                message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
+                at: c.place.clone(),
+                code: "reading-not-verified",
+                message: format!(
+                    "{} {}: no measurement in this check identifies image {:?}",
+                    c.source["image"],
+                    c.source["at"],
+                    c.source["image"].as_str().unwrap_or("?")
+                ),
             });
             continue;
         }
-        let mut verdict = Verdict::Unverified(format!(
-            "no measurement in this check identifies image {:?}",
-            c.source["image"].as_str().unwrap_or("?")
-        ));
-        for (i, complete) in measurements.iter().enumerate() {
+        // Each covered firmware supplies its own owner and binary. A successful quotation
+        // at one version cannot make a contradictory quotation at another version valid.
+        for (i, complete) in measurements.iter().enumerate().filter(|(_, measured)| {
+            crate::versions::entry_at_firmware(
+                doc,
+                c.entry.0,
+                c.entry.1,
+                &measured["image"]["firmware"],
+            )
+        }) {
+            let image = annotations
+                .then(|| doc.get("image")?["path"].as_str())
+                .flatten()
+                .and_then(|path| std::path::Path::new(path).file_name())
+                .and_then(|name| name.to_str())
+                .or_else(|| {
+                    let function = c.function.as_deref()?;
+                    let nid = atlas_shared::nid(function);
+                    let record = complete["functions"].get(&nid)?;
+                    let owner = crate::code::measurement_owner(
+                        record,
+                        crate::code::measurement_image(complete),
+                    );
+                    let image = if owner == crate::code::record_image(complete, &Value::Null) {
+                        &complete["image"]
+                    } else {
+                        &complete["other_images"][owner]
+                    };
+                    image["name"].as_str()
+                });
+            let binding = persisted_source(c.source, image, || Verdict::Holds);
             let image = c.source["image"].as_str().unwrap_or("");
-            let Ok(measured) = crate::code::measured_image(complete, image) else {
-                continue;
-            };
-            let measured = measured.as_ref();
-            let key = (i, crate::code::canonical_image(image).to_string());
-            let read = images.entry(key).or_insert_with(|| {
+            let measured = crate::code::measured_image(complete, image);
+            let verdict = if let Verdict::Refused { .. } = binding {
+                binding
+            } else if let Ok(measured) = &measured {
+                let measured = measured.as_ref();
+                let key = (i, crate::code::canonical_image(image).to_string());
+                let read = images.entry(key).or_insert_with(|| {
                 let store = store.ok_or(
                     "no store is read (--store, ORBATLAS_STORE or the configuration's store)",
                 )?;
@@ -520,6 +542,12 @@ pub(crate) fn faults_in(
                 let mut session =
                     crate::Session::from_parts(path, (*complete).clone(), Some(&text))?
                         .with_images(store.to_path_buf(), None);
+                session.selection.platform = measured["image"]["platform"]
+                    .as_str()
+                    .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
+                    .to_string();
+                session.selection.firmware = measured["image"]["firmware"]
+                    .as_str().unwrap_or(session.lib.declared()).to_string();
                 session.lib.platform = measured["image"]["platform"]
                     .as_str()
                     .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
@@ -546,45 +574,48 @@ pub(crate) fn faults_in(
                 session.lib.measured = measured.clone();
                 Ok::<_, String>((code, session))
             });
-            verdict = match read {
-                Ok((code, session)) => {
-                    let described = subject(c.function.as_deref(), measured);
-                    let labels = annotations.then(|| {
-                        atlas_choices::annotations::for_image(
-                            doc,
-                            measured["image"]["sha256"].as_str().unwrap_or(""),
+                match read {
+                    Ok((code, session)) => {
+                        let described = subject(c.function.as_deref(), measured);
+                        let labels = annotations.then(|| {
+                            atlas_choices::annotations::for_image(
+                                doc,
+                                measured["image"]["sha256"].as_str().unwrap_or(""),
+                            )
+                            .map(|a| a.labels)
+                            .unwrap_or_default()
+                        });
+                        code.reading_verdict_with_labels(
+                            session,
+                            c.source,
+                            described,
+                            c.about,
+                            labels.as_ref(),
                         )
-                        .map(|a| a.labels)
-                        .unwrap_or_default()
-                    });
-                    code.reading_verdict_with_labels(
-                        session,
-                        c.source,
-                        described,
-                        c.about,
-                        labels.as_ref(),
-                    )
+                    }
+                    Err(why) => Verdict::Unverified(why.clone()),
                 }
-                Err(why) => Verdict::Unverified(why.clone()),
+            } else {
+                Verdict::Unverified(format!(
+                    "no measurement at {} identifies image {image:?}",
+                    complete["image"]["firmware"]
+                ))
             };
-            if verdict == Verdict::Holds {
-                break;
+            match verdict {
+                Verdict::Holds => {}
+                Verdict::Refused { code, why, .. } => faults.push(Fault {
+                    arguments: None,
+                    at: c.place.clone(),
+                    code,
+                    message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
+                }),
+                Verdict::Unverified(why) => pending.push(Fault {
+                    arguments: None,
+                    at: c.place.clone(),
+                    code: "reading-not-verified",
+                    message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
+                }),
             }
-        }
-        match verdict {
-            Verdict::Holds => {}
-            Verdict::Refused { code, why, .. } => faults.push(Fault {
-                arguments: None,
-                at: c.place,
-                code,
-                message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
-            }),
-            Verdict::Unverified(why) => pending.push(Fault {
-                arguments: None,
-                at: c.place,
-                code: "reading-not-verified",
-                message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
-            }),
         }
     }
     (faults, pending)

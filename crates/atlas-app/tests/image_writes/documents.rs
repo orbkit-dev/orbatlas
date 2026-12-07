@@ -132,3 +132,92 @@ fn alternate_edit_saves_only_the_selected_firmware_with_unchanged_older_control(
     let doc = atlas_choices::annotations::read(std::str::from_utf8(&saved).unwrap()).unwrap();
     assert_eq!(doc["functions"][0]["name"], "selected_firmware_worker");
 }
+
+#[test]
+fn annotation_base_or_alternate_role_comes_only_from_the_requested_firmware() {
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let image = |firmware: &str, name: &str| {
+        json!({
+            "name": name, "source_path": format!("/synthetic/{name}"),
+            "platform": "ps4", "firmware": firmware, "sha256": "1".repeat(64)
+        })
+    };
+    let newer =
+        json!({"library": "libSynthetic", "image": image("11.00", "shared.sprx"), "functions": {}});
+    let older = json!({"library": "libSynthetic", "image": image("10.00", "older.sprx"),
+        "functions": {}, "other_images": {"shared.sprx": image("10.00", "shared.sprx")}});
+    let mut session = crate::Session::from_parts(
+        crate::NamesPath::new(root.join("names/libSynthetic.yaml")).unwrap(),
+        newer.clone(),
+        None,
+    )
+    .unwrap();
+    session.lib.older.push(("10.00".into(), older.clone()));
+    let session = session.with_annotations(&root.join("annotations")).unwrap();
+    // Identical path and bytes belonged to an alternate at 10.00, but the base at 11.00
+    // must keep its per-library file. The other firmware cannot supply its ownership.
+    assert_eq!(
+        session.annotations_path(&newer),
+        Some(root.join("annotations/ps4/11.00/libSynthetic.yaml"))
+    );
+    let alternate = crate::code::measured_image(&older, "shared.sprx").unwrap();
+    assert_eq!(
+        session.annotations_path(&alternate),
+        Some(root.join("annotations/ps4/10.00/shared.sprx.yaml"))
+    );
+    // Control: asking for 10.00's own base still uses its separate library document.
+    assert_eq!(
+        session.annotations_path(&older),
+        Some(root.join("annotations/ps4/10.00/libSynthetic.yaml"))
+    );
+}
+
+#[test]
+fn imported_context_uses_the_requested_firmware_with_unmeasured_version_control() {
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let mut newer = json!({"schema": atlas_format::schema::MEASURED,
+        "library": "libSynthetic", "image": {"firmware": "11.00"},
+        "functions": {"synthetic-nid": {"address": "0x20"}}});
+    let mut older = json!({"schema": atlas_format::schema::MEASURED,
+        "library": "libSynthetic", "image": {"firmware": "10.00"},
+        "functions": {"synthetic-nid": {"address": "0x10"}}});
+    for library in ["libSynthetic", "libNeighbor"] {
+        newer["library"] = json!(library);
+        older["library"] = json!(library);
+        for (dir, doc) in [
+            ("measured/ps4", &newer),
+            ("measured/ps4/firmware/10.00", &older),
+        ] {
+            atlas_format::layout::write(
+                &root.join(dir).join(library),
+                doc,
+                atlas_format::layout::Family::Library,
+                &atlas_format::layout::unmeasured,
+                None,
+            )
+            .unwrap();
+        }
+    }
+    let mut session = crate::Session::open(
+        crate::NamesPath::new(root.join("names/libSynthetic.yaml")).unwrap(),
+        &root.join("measured/ps4/libSynthetic"),
+    )
+    .unwrap();
+    session.selection.firmware = "10.00".into();
+    let opened = session.libraries();
+    assert_eq!(session.library_parts("libNeighbor").unwrap().0, older);
+    // Reading imports preserves the original read behavior: it does not open a new library.
+    assert_eq!(session.libraries(), opened);
+    // Comparison asks for a firmware different from the selected one, explicitly.
+    assert_eq!(
+        session.library_parts_at("libNeighbor", "11.00").unwrap().0,
+        newer
+    );
+    assert_eq!(session.libraries(), opened);
+    // Controls: an unavailable version never borrows the declared measurement, and an
+    // explicitly opened library uses exactly the same requested-firmware lookup.
+    assert!(session.library_parts_at("libNeighbor", "9.00").is_none());
+    session.switch_to("libNeighbor").unwrap();
+    assert_ne!(session.libraries(), opened);
+    assert_eq!(session.library_parts("libNeighbor").unwrap().0, older);
+}

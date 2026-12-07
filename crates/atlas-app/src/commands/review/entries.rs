@@ -19,6 +19,8 @@ pub(crate) struct Changes {
     pub changes: Vec<ReviewChange>,
     /// The format identity used to compare each entry, indexed by its change id.
     entry_keys: BTreeMap<usize, String>,
+    /// A names variant can belong to distinct function images at several firmwares.
+    entry_owners: BTreeMap<usize, BTreeSet<atlas_api::ReviewFunctionId>>,
     /// Reading identities, independent of the reference-image jump-to-C identities: each
     /// function with its annotation's platform and firmware (or its names' measured image).
     pub reading_functions: BTreeSet<ReadingIdentity>,
@@ -29,6 +31,13 @@ pub(crate) struct Changes {
 }
 
 impl Changes {
+    pub(super) fn owners(&self, change: &ReviewChange) -> BTreeSet<atlas_api::ReviewFunctionId> {
+        self.entry_owners
+            .get(&change.id)
+            .cloned()
+            .unwrap_or_else(|| super::owner(change).into_iter().collect())
+    }
+
     /// Keep ownership on the same identity used to compare entries, never their displayed
     /// subjects. File and set changes are identified by their path.
     pub(super) fn key(&self, change: &ReviewChange) -> (String, String, String) {
@@ -161,12 +170,11 @@ pub(crate) fn changes(
                     None => library.clone(),
                 };
                 let ids = platform.is_none().then_some(library.as_str());
-                let addresses = Addresses::on(
+                let addresses = Addresses::on_names(
                     head,
                     platform
                         .as_deref()
                         .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM),
-                    None,
                     library,
                     store,
                 );
@@ -178,6 +186,7 @@ pub(crate) fn changes(
                     files,
                     &mut out.changes,
                     &mut out.entry_keys,
+                    &mut out.entry_owners,
                 ));
             }
             Of::Annotations {
@@ -225,6 +234,7 @@ pub(crate) fn changes(
                     files,
                     &mut out.changes,
                     &mut out.entry_keys,
+                    &mut out.entry_owners,
                 ));
                 for (id, change) in out.changes.iter_mut().enumerate().skip(start) {
                     change.id = id;
@@ -245,9 +255,13 @@ pub(crate) fn changes(
     // Library by library, each file's entries in its order.
     out.changes.sort_by(|a, b| a.library.cmp(&b.library));
     let entry_keys = std::mem::take(&mut out.entry_keys);
+    let entry_owners = std::mem::take(&mut out.entry_owners);
     for (id, c) in out.changes.iter_mut().enumerate() {
         if let Some(key) = entry_keys.get(&c.id) {
             out.entry_keys.insert(id, key.clone());
+        }
+        if let Some(owners) = entry_owners.get(&c.id) {
+            out.entry_owners.insert(id, owners.clone());
         }
         c.id = id;
     }
@@ -264,6 +278,7 @@ struct Addresses {
     measured: Value,
     store: Option<std::path::PathBuf>,
     peers: Vec<Addresses>,
+    versions: Vec<Addresses>,
 }
 
 fn address(s: &str) -> Option<u64> {
@@ -271,10 +286,51 @@ fn address(s: &str) -> Option<u64> {
 }
 
 impl Addresses {
+    fn on_names(side: &Path, platform: &str, library: &str, store: Option<&Path>) -> Self {
+        let root = atlas_format::layout::root(&side.join("measured"), platform);
+        let roots = atlas_generate::roots::of_platform_dir(&root, library)
+            .map(|(_, roots)| roots)
+            .unwrap_or_default();
+        // The declared (newest) firmware is the unscoped navigation context. Every scoped
+        // identity below is resolved separately, never borrowed from this default.
+        let mut versions: Vec<_> = roots
+            .iter()
+            .rev()
+            .map(|root| Self::on(side, platform, &root.firmware, library, store))
+            .collect();
+        if versions.is_empty() {
+            return Addresses {
+                library: library.into(),
+                ..Default::default()
+            };
+        }
+        let mut declared = versions.remove(0);
+        declared.versions = versions;
+        declared
+    }
+
+    fn scoped<'a>(
+        &'a self,
+        section: &'a str,
+        entry: &'a Value,
+        doc: &'a Map<String, Value>,
+    ) -> impl Iterator<Item = &'a Addresses> {
+        std::iter::once(self)
+            .chain(&self.versions)
+            .filter(|addresses| {
+                crate::versions::entry_at_firmware(
+                    doc,
+                    section,
+                    entry,
+                    &Value::from(addresses.firmware.clone()),
+                )
+            })
+    }
+
     fn on(
         side: &Path,
         platform: &str,
-        firmware: Option<&str>,
+        firmware: &str,
         library: &str,
         store: Option<&Path>,
     ) -> Addresses {
@@ -289,7 +345,7 @@ impl Addresses {
         doc: Option<&Map<String, Value>>,
         store: Option<&Path>,
     ) -> Addresses {
-        let mut addresses = Self::read(side, platform, Some(firmware), library, doc, store);
+        let mut addresses = Self::read(side, platform, firmware, library, doc, store);
         if let Some(doc) = doc {
             for peer in crate::commands::check::annotation_libraries(side, platform, firmware, doc)
                 .unwrap_or_default()
@@ -298,7 +354,7 @@ impl Addresses {
                     addresses.peers.push(Self::read(
                         side,
                         platform,
-                        Some(firmware),
+                        firmware,
                         &peer,
                         Some(doc),
                         store,
@@ -312,21 +368,21 @@ impl Addresses {
     fn read(
         side: &Path,
         platform: &str,
-        firmware: Option<&str>,
+        firmware: &str,
         library: &str,
         annotation: Option<&Map<String, Value>>,
         store: Option<&Path>,
     ) -> Addresses {
         let root = atlas_format::layout::root(&side.join("measured"), platform);
-        let roots =
-            std::iter::once(root.clone()).chain(firmware.map(|fw| root.join("firmware").join(fw)));
+        let roots = [root.clone(), root.join("firmware").join(firmware)];
         let Some(doc) = roots
+            .into_iter()
             .filter_map(|root| atlas_format::layout::read(&root, library).ok())
-            .find(|doc| firmware.is_none_or(|fw| doc["image"]["firmware"].as_str() == Some(fw)))
+            .find(|doc| doc["image"]["firmware"].as_str() == Some(firmware))
         else {
             return Addresses {
                 library: library.into(),
-                firmware: firmware.unwrap_or_default().into(),
+                firmware: firmware.into(),
                 ..Default::default()
             };
         };
@@ -346,6 +402,7 @@ impl Addresses {
             measured: doc,
             store: store.map(Path::to_path_buf),
             peers: Vec::new(),
+            versions: Vec::new(),
         }
     }
 
@@ -570,6 +627,7 @@ fn compare(
     sides: Sides<'_>,
     out: &mut Vec<ReviewChange>,
     entry_keys: &mut BTreeMap<usize, String>,
+    entry_owners: &mut BTreeMap<usize, BTreeSet<atlas_api::ReviewFunctionId>>,
 ) -> BTreeSet<ReadingIdentity> {
     let mut readings = BTreeSet::new();
     let (file, before, after) = sides;
@@ -614,21 +672,32 @@ fn compare(
             let was = b.iter().find(|(x, _)| x == k).map(|(_, e)| e);
             let now = a.iter().find(|(x, _)| x == k).map(|(_, e)| e);
             if let Some(mut change) = entry_change(library, file, l, was, now) {
-                if let Some(identity) = now
-                    .or(was)
-                    .and_then(|e| reading_identity(file, addresses, l.kind, e.entry))
-                {
-                    if matches!(of(file), Some(Of::Annotations { .. })) {
-                        change.library.clone_from(&identity.2.library);
-                    }
-                    change.owner = Some(atlas_api::ReviewFunctionId {
-                        platform: identity.0.clone(),
-                        firmware: identity.1.clone(),
-                        function: identity.2.clone(),
-                    });
-                    readings.insert(identity);
-                }
                 change.id = out.len();
+                let mut owners = BTreeSet::new();
+                if let Some(entry) = now.or(was) {
+                    let doc =
+                        if now.is_some() { after } else { before }.expect("an entry's document");
+                    for scoped in addresses.scoped(l.key, entry.entry, doc) {
+                        if let Some(identity) = reading_identity(file, scoped, l.kind, entry.entry)
+                        {
+                            if matches!(of(file), Some(Of::Annotations { .. })) {
+                                change.library.clone_from(&identity.2.library);
+                            }
+                            owners.insert(atlas_api::ReviewFunctionId {
+                                platform: identity.0.clone(),
+                                firmware: identity.1.clone(),
+                                function: identity.2.clone(),
+                            });
+                            readings.insert(identity);
+                        }
+                    }
+                }
+                if owners.len() == 1 {
+                    change.owner = owners.iter().next().cloned();
+                }
+                if !owners.is_empty() {
+                    entry_owners.insert(change.id, owners);
+                }
                 entry_keys.insert(change.id, k.clone());
                 out.push(change);
             }
@@ -715,6 +784,7 @@ fn names(
     sides: Sides<'_>,
     out: &mut Vec<ReviewChange>,
     entry_keys: &mut BTreeMap<usize, String>,
+    entry_owners: &mut BTreeMap<usize, BTreeSet<atlas_api::ReviewFunctionId>>,
 ) -> BTreeSet<ReadingIdentity> {
     let function_key = |e: &Value| {
         let name = str_of(e, "function")?;
@@ -732,6 +802,14 @@ fn names(
     let export = |e: &Value| {
         let library = ids?;
         let name = str_of(e, "function")?;
+        if !crate::versions::entry_at_firmware(
+            sides.2.or(sides.1)?,
+            "functions",
+            e,
+            &Value::from(addresses.firmware.clone()),
+        ) {
+            return None;
+        }
         let mut function = addresses.export(name);
         function.library = library.to_string();
         Some(function)
@@ -745,6 +823,14 @@ fn names(
     };
     let label_function = |e: &Value| {
         ids?;
+        if !crate::versions::entry_at_firmware(
+            sides.2.or(sides.1)?,
+            "labels",
+            e,
+            &Value::from(addresses.firmware.clone()),
+        ) {
+            return None;
+        }
         addresses.function(str_of(e, "address")?)
     };
     let binding_key = |e: &Value| {
@@ -803,7 +889,15 @@ fn names(
             function: &none,
         },
     ];
-    compare(library, &lists, addresses, sides, out, entry_keys)
+    compare(
+        library,
+        &lists,
+        addresses,
+        sides,
+        out,
+        entry_keys,
+        entry_owners,
+    )
 }
 
 /// annotations/<platform>/<firmware>/<library>.yaml compared: its structures, globals, functions
@@ -814,6 +908,7 @@ fn annotations(
     sides: Sides<'_>,
     out: &mut Vec<ReviewChange>,
     entry_keys: &mut BTreeMap<usize, String>,
+    entry_owners: &mut BTreeMap<usize, BTreeSet<atlas_api::ReviewFunctionId>>,
 ) -> BTreeSet<ReadingIdentity> {
     let name_key = |e: &Value| str_of(e, "name").map(|s| (s.to_string(), s.to_string()));
     let function_key = |e: &Value| {
@@ -880,7 +975,15 @@ fn annotations(
             function: &local_function,
         },
     ];
-    compare(library, &lists, addresses, sides, out, entry_keys)
+    compare(
+        library,
+        &lists,
+        addresses,
+        sides,
+        out,
+        entry_keys,
+        entry_owners,
+    )
 }
 
 /// sets/<name>.list compared: each entry added or removed, with its source.
@@ -997,6 +1100,89 @@ mod tests {
     }
 
     #[test]
+    fn names_owners_resolve_each_scoped_firmware_with_scope_change_control() {
+        let root = atlas_testkit::temp::TempDir::new().unwrap();
+        let library = "libSyntheticFirmware";
+        let name = "sceSyntheticMoved";
+        let nid = atlas_shared::nid(name);
+        let base = "libSyntheticFirmware.sprx";
+        let alternate = "libSyntheticFirmware_sys.sprx";
+        for (dir, firmware, owner) in [
+            ("ps4", "11.00", base),
+            ("ps4/firmware/10.00", "10.00", alternate),
+        ] {
+            let measured = serde_json::json!({
+                "schema": atlas_format::schema::MEASURED, "library": library,
+                "image": {"name": base, "source_path": base, "platform": "ps4", "firmware": firmware},
+                "other_images": {(alternate): {"name": alternate, "source_path": alternate,
+                    "platform": "ps4", "firmware": firmware}},
+                "functions": {(&nid): {"address": "0x10", "only_in": owner}}
+            });
+            atlas_format::layout::write(
+                &root.join("measured").join(dir).join(library),
+                &measured,
+                atlas_format::layout::Family::Library,
+                &atlas_format::layout::unmeasured,
+                None,
+            )
+            .unwrap();
+        }
+        let path = format!("names/{library}.yaml");
+        let file = ChangedFile {
+            path: path.clone(),
+            status: "A".into(),
+        };
+        std::fs::create_dir_all(root.join("names")).unwrap();
+        for firmwares in [vec!["10.00"], vec!["11.00"], vec!["10.00", "11.00"]] {
+            let names = serde_json::json!({"library": library, "functions": [{
+                "function": name, "when": {"firmware": firmwares}, "doc": "Synthetic reading."
+            }]});
+            std::fs::write(
+                root.join(&path),
+                atlas_choices::names::write(names.as_object().unwrap(), ""),
+            )
+            .unwrap();
+            let changed = changes(
+                &root.join("absent"),
+                &root,
+                std::slice::from_ref(&file),
+                None,
+            );
+            let entry = changed
+                .changes
+                .iter()
+                .find(|c| c.kind == ChangeKind::Function)
+                .unwrap();
+            let owners = changed.owners(entry);
+            assert_eq!(owners.len(), firmwares.len(), "{owners:?}");
+            for firmware in &firmwares {
+                let expected = atlas_api::ReviewFunctionId {
+                    platform: "ps4".into(),
+                    firmware: (*firmware).into(),
+                    function: FunctionId {
+                        library: library.into(),
+                        function: nid.clone(),
+                        image: (*firmware == "10.00").then(|| alternate.into()),
+                    },
+                };
+                assert!(owners.contains(&expected), "{owners:?}");
+                assert!(changed.reading_functions.contains(&(
+                    expected.platform,
+                    expected.firmware,
+                    expected.function
+                )));
+            }
+            // Control: narrowing to 10.00 cannot retain the 11.00 base owner or navigation id.
+            if firmwares == ["10.00"] {
+                assert!(entry.function.is_none());
+                assert!(owners
+                    .iter()
+                    .all(|owner| owner.function.image.as_deref() == Some(alternate)));
+            }
+        }
+    }
+
+    #[test]
     fn annotation_reading_identities_use_the_exact_platform_firmware_library_and_address() {
         let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
         let library = "libSynthetic";
@@ -1020,7 +1206,7 @@ mod tests {
             )
             .unwrap();
         }
-        let addresses = Addresses::on(&root, "ps5", Some("6.00"), library, None);
+        let addresses = Addresses::on(&root, "ps5", "6.00", library, None);
         assert_eq!(
             addresses.function("0x10").unwrap().function,
             "synthetic-nid"
@@ -1028,14 +1214,14 @@ mod tests {
         assert_eq!(addresses.function("0x20").unwrap().function, "fn_20");
         // Controls: unavailable selections keep display handles without borrowing
         // another firmware's or library's measured export identity.
-        let unavailable = Addresses::on(&root, "ps5", Some("5.00"), library, None);
+        let unavailable = Addresses::on(&root, "ps5", "5.00", library, None);
         assert_eq!(
             unavailable.function("0x10"),
             Some(FunctionId::base(library, "fn_10"))
         );
         assert_eq!(unavailable.firmware, "5.00");
         assert!(unavailable.measured.is_null());
-        let other = Addresses::on(&root, "ps5", Some("6.00"), "libOther", None);
+        let other = Addresses::on(&root, "ps5", "6.00", "libOther", None);
         assert_eq!(
             other.function("0x10"),
             Some(FunctionId::base("libOther", "fn_10"))
@@ -1075,6 +1261,7 @@ mod tests {
             (file, Some(&before), Some(&after)),
             &mut changes,
             &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
         );
         assert_eq!(
             readings,
@@ -1109,6 +1296,7 @@ mod tests {
             &addresses,
             (file, Some(&after), Some(&after)),
             &mut Vec::new(),
+            &mut BTreeMap::new(),
             &mut BTreeMap::new()
         )
         .is_empty());
@@ -1118,6 +1306,7 @@ mod tests {
             &Addresses::default(),
             (file, Some(&before), Some(&after)),
             &mut Vec::new(),
+            &mut BTreeMap::new(),
             &mut BTreeMap::new()
         )
         .is_empty());
@@ -1206,6 +1395,7 @@ mod tests {
             ),
             &mut out,
             &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
         );
         assert_eq!(out.len(), 1);
         let change = &out[0];
@@ -1227,6 +1417,7 @@ mod tests {
             ),
             &mut removed,
             &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
         );
         assert_eq!(removed[0].state, ChangeState::Removed);
         let mut control = Vec::new();
@@ -1239,6 +1430,7 @@ mod tests {
                 Some(&before),
             ),
             &mut control,
+            &mut BTreeMap::new(),
             &mut BTreeMap::new(),
         );
         assert!(control.is_empty());
@@ -1274,6 +1466,7 @@ mod tests {
             ("names/libX.yaml", Some(&a), Some(&b)),
             &mut out,
             &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
         );
         assert_eq!(out.len(), 1, "{out:?}");
         let c = &out[0];
@@ -1302,6 +1495,7 @@ mod tests {
             ("names/libX.yaml", Some(&a), Some(&a)),
             &mut same,
             &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
         );
         assert!(same.is_empty(), "{same:?}");
         // Control: an unavailable measurement keeps the entry's display identity;
@@ -1313,6 +1507,7 @@ mod tests {
             &Addresses::default(),
             ("names/libX.yaml", Some(&a), Some(&b)),
             &mut unmeasured,
+            &mut BTreeMap::new(),
             &mut BTreeMap::new(),
         );
         assert_eq!(
@@ -1347,6 +1542,7 @@ mod tests {
             (file, None, Some(&a)),
             &mut out,
             &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
         );
         let said: Vec<(ChangeKind, ChangeState, &str)> = out
             .iter()
@@ -1374,6 +1570,7 @@ mod tests {
             (file, Some(&a), Some(&renamed)),
             &mut out,
             &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
         );
         assert!(out.iter().all(|c| c.kind == ChangeKind::Global), "{out:?}");
         // Control: the image's key changed is said, as one change of the file.
@@ -1383,6 +1580,7 @@ mod tests {
             &Addresses::default(),
             (file, Some(&a), Some(&b)),
             &mut out,
+            &mut BTreeMap::new(),
             &mut BTreeMap::new(),
         );
         assert_eq!(out.len(), 1, "{out:?}");

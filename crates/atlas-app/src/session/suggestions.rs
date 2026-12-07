@@ -786,15 +786,37 @@ impl Session {
     }
 
     /// `library`'s measurement and names document, as open in this session or else read from its
-    /// catalog without opening it (ps4-abi ABI-82: the facts decomp is told); `None` when neither can.
+    /// catalog without opening it (ps4-abi ABI-82: the facts decomp is told), at the selection's firmware;
+    /// `None` when the library is not measured there.
     pub fn library_parts(&self, library: &str) -> Option<(Value, Map<String, Value>)> {
+        self.library_parts_at(library, &self.selection.firmware)
+    }
+
+    /// Imported context belongs to the firmware of the code being read, which can differ
+    /// from the viewer's selection during comparison or persisted-source verification.
+    pub(crate) fn library_parts_at(
+        &self,
+        library: &str,
+        firmware: &str,
+    ) -> Option<(Value, Map<String, Value>)> {
+        let parts = |lib: &Library| {
+            let declared = lib.measured["image"]["firmware"]
+                .as_str()
+                .unwrap_or(lib.declared());
+            let measured = if firmware == declared {
+                &lib.measured
+            } else {
+                &lib.older.iter().find(|(fw, _)| fw == firmware)?.1
+            };
+            Some((measured.clone(), lib.names.clone()))
+        };
         if library == self.library() {
-            return Some((self.lib.measured.clone(), self.lib.names.clone()));
+            return parts(&self.lib);
         }
-        if let Some(Ok(l)) = self.others.borrow().get(library) {
-            return Some((l.measured.clone(), l.names.clone()));
+        if let Some(Ok(lib)) = self.others.borrow().get(library) {
+            return parts(lib);
         }
-        self.load(library).ok().map(|l| (l.measured, l.names))
+        self.load(library).ok().and_then(|lib| parts(&lib))
     }
 
     pub fn measured(&self) -> &Value {

@@ -50,7 +50,12 @@ impl Session {
             } else {
                 &lib.image
             };
-            let base = std::iter::once(complete).chain(lib.older.iter().map(|(_, m)| m));
+            let base = std::iter::once(complete)
+                .chain(lib.older.iter().map(|(_, m)| m))
+                .filter(|m| {
+                    m["image"]["firmware"] == measured["image"]["firmware"]
+                        && m["image"]["platform"] == measured["image"]["platform"]
+                });
             let known_base = base.clone().any(|m| {
                 m["image"]["source_path"] == measured["image"]["source_path"]
                     && m["image"]["sha256"] == measured["image"]["sha256"]

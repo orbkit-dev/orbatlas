@@ -857,7 +857,7 @@ fn functions(
             // internal callees may belong to the submitted caller rather than themselves.
             let entry_owners = owners.entry(changed.key(change)).or_default();
             if entry_owners.is_empty() && model.is_none() {
-                entry_owners.extend(owner(change));
+                entry_owners.extend(changed.owners(change));
             }
             // A new submission shares ownership; it cannot replace previous owners, even
             // when removing their entry. Keep removed keys for the batch's removal diff too.
@@ -882,7 +882,7 @@ fn functions(
         let ids = owners
             .get(&changes.key(change))
             .cloned()
-            .unwrap_or_else(|| owner(change).into_iter().collect());
+            .unwrap_or_else(|| changes.owners(change));
         for id in ids {
             if !functions.contains_key(&id) {
                 advance_heads(&mut functions, [id.clone()], &sides.head);
@@ -893,7 +893,7 @@ fn functions(
     functions.retain(|id, f| !f.changes.is_empty() || model_ids.contains(id));
     for function in functions.values_mut() {
         if let Some(change) = changes.changes.iter().find(|c| {
-            owner(c).as_ref() == Some(&function.id) && c.kind == atlas_api::ChangeKind::Function
+            changes.owners(c).contains(&function.id) && c.kind == atlas_api::ChangeKind::Function
         }) {
             function.name.clone_from(&change.subject);
         }
@@ -1032,25 +1032,30 @@ fn model_function(
             function: atlas_api::FunctionId::base(library, function),
         });
     }
-    let file = &changed.changes.first()?.file;
-    let parts: Vec<_> = file.split('/').collect();
-    let (platform, firmware) = match parts.as_slice() {
-        ["annotations", platform, firmware, _] => {
-            ((*platform).to_string(), (*firmware).to_string())
-        }
-        _ => {
-            let platform = match parts.as_slice() {
-                ["names", p, _] => *p,
-                _ => "ps4",
-            };
-            let measured =
-                atlas_format::layout::read(&head.join("measured").join(platform), library).ok()?;
-            (
-                platform.to_string(),
-                measured["image"]["firmware"].as_str()?.to_string(),
-            )
-        }
-    };
+    // Legacy metadata supplies no requested firmware. Infer a declared context only when
+    // every changed names document agrees on the platform, never from the first file.
+    let platforms: BTreeSet<_> = changed
+        .changes
+        .iter()
+        .filter_map(|change| {
+            let parts: Vec<_> = change.file.split('/').collect();
+            match parts.as_slice() {
+                ["names", p, _] => Some((*p).to_string()),
+                ["names", _] => Some("ps4".to_string()),
+                _ => None,
+            }
+        })
+        .collect();
+    if platforms.len() != 1 {
+        return None;
+    }
+    let platform = platforms.into_iter().next()?;
+    let measured = atlas_format::layout::read(
+        &atlas_format::layout::root(&head.join("measured"), &platform),
+        library,
+    )
+    .ok()?;
+    let firmware = measured["image"]["firmware"].as_str()?.to_string();
     Some(atlas_api::ReviewFunctionId {
         platform,
         firmware,
@@ -1061,6 +1066,47 @@ fn model_function(
 #[cfg(test)]
 mod function_tests {
     use super::*;
+
+    #[test]
+    fn legacy_model_context_requires_one_platform_with_mixed_documents_control() {
+        let root = atlas_testkit::temp::TempDir::new().unwrap();
+        let library = "libSynthetic";
+        let measured = serde_json::json!({"schema": atlas_format::schema::MEASURED,
+            "library": library, "image": {"firmware": "11.00"}, "functions": {}});
+        atlas_format::layout::write(
+            &root.join("measured/ps4").join(library),
+            &measured,
+            atlas_format::layout::Family::Library,
+            &atlas_format::layout::unmeasured,
+            None,
+        )
+        .unwrap();
+        let mut changed = entries::Changes::default();
+        let entry = |file: &str| ReviewChange {
+            id: 0,
+            library: library.into(),
+            file: file.into(),
+            kind: atlas_api::ChangeKind::Function,
+            subject: "synthetic-nid".into(),
+            state: atlas_api::ChangeState::Changed,
+            function: None,
+            owner: None,
+            fields: vec![],
+            sources: vec![],
+        };
+        let message = "data: libSynthetic synthetic-nid\n\nModel: synthetic/model";
+        changed.changes.push(entry("names/libSynthetic.yaml"));
+        let resolved = model_function(message, &changed, &root).unwrap();
+        assert_eq!(
+            (resolved.platform.as_str(), resolved.firmware.as_str()),
+            ("ps4", "11.00")
+        );
+        changed.changes.push(entry("names/ps5/libSynthetic.yaml"));
+        // Control: either document order is ambiguous, never whichever file came first.
+        assert!(model_function(message, &changed, &root).is_none());
+        changed.changes.reverse();
+        assert!(model_function(message, &changed, &root).is_none());
+    }
 
     #[test]
     fn model_function_uses_the_commits_image_instead_of_the_first_library_identity() {

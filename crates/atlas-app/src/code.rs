@@ -1210,7 +1210,14 @@ impl Code {
                 session.names().clone()
             };
             let mut parts = vec![(measured.clone(), names)];
-            parts.extend(imports.iter().filter_map(|l| session.library_parts(l)));
+            let firmware = measured["image"]["firmware"]
+                .as_str()
+                .unwrap_or(&session.selection().firmware);
+            parts.extend(
+                imports
+                    .iter()
+                    .filter_map(|l| session.library_parts_at(l, firmware)),
+            );
             let libraries: Vec<Library> = parts
                 .iter()
                 .map(|(measured, names)| Library { measured, names })

@@ -1492,6 +1492,12 @@ fn save_refusals_cascade_from_annotations_through_names_to_another_annotation() 
             arm: None,
         })
         .unwrap();
+    // The unscoped names quotation applies to both binaries. Its older listing needs its
+    // own worker label too; 11.00's pending annotation cannot supply 9.00's context.
+    wb.session.set_label(target, "worker").unwrap();
+    wb.session
+        .type_label_source(target, &format!("reading libSceTiny.sprx {target:#x}"))
+        .unwrap();
     let address = f.image.export_address(&nid(caller)).unwrap();
     let storage = atlas_choices::annotations::Storage::Stack { offset: -8 };
     wb.session
