@@ -107,46 +107,136 @@ pub fn effective_arm(session: &Session, nid: &str) -> Option<Arm> {
         .or_else(|| versions::declared_arm(session.record(nid)))
 }
 
-/// Whether an entry's firmware scope includes this measurement. SDK arms do not change
-/// the binary's identity. Malformed scopes are diagnosed by the ordinary names check.
-pub(crate) fn covers_firmware(
-    when: Option<&serde_json::Value>,
-    firmware: &serde_json::Value,
-) -> bool {
-    when.and_then(|w| atlas_choices::scopes::parse_when(w).ok())
-        .and_then(|scope| scope.firmware)
-        .is_none_or(|firmwares| firmware.as_str().is_some_and(|fw| firmwares.contains(fw)))
+/// Entry identities selected by the existing resolver over measured SDK arms. A temporary
+/// tag preserves array identity when a default and a variant have identical values after
+/// `resolve` removes `when`. These tagged copies never enter editing or persistence.
+pub(crate) struct EntryScopes<'a> {
+    doc: &'a serde_json::Map<String, serde_json::Value>,
+    measured: &'a serde_json::Value,
+    tagged: serde_json::Map<String, serde_json::Value>,
+    resolved: std::collections::BTreeMap<Arm, std::collections::BTreeSet<(String, usize)>>,
 }
 
-/// A whole-firmware variant replaces the unscoped default there. SDK-only variants still
-/// leave other arms of that firmware to the default; both readings must hold in that binary.
+impl<'a> EntryScopes<'a> {
+    const TAG: &'static str = "_atlas_scope_entry";
+
+    pub(crate) fn new(
+        doc: &'a serde_json::Map<String, serde_json::Value>,
+        measured: &'a serde_json::Value,
+    ) -> Self {
+        let mut tagged = doc.clone();
+        for entries in tagged
+            .values_mut()
+            .filter_map(serde_json::Value::as_array_mut)
+        {
+            for (index, entry) in entries.iter_mut().enumerate() {
+                if let Some(entry) = entry.as_object_mut() {
+                    entry.insert(Self::TAG.into(), index.into());
+                }
+            }
+        }
+        Self {
+            doc,
+            measured,
+            tagged,
+            resolved: Default::default(),
+        }
+    }
+
+    pub(crate) fn contains(&mut self, section: &str, entry: &serde_json::Value) -> bool {
+        use atlas_choices::{names, scopes};
+        use serde_json::Value;
+
+        let Some(entries) = self.doc.get(section).and_then(Value::as_array) else {
+            return false;
+        };
+        let Some(index) = entries
+            .iter()
+            .position(|e| std::ptr::eq(e, entry))
+            .or_else(|| entries.iter().position(|e| e == entry))
+        else {
+            return false;
+        };
+        let nid = match section {
+            "functions" => entry["function"].as_str().map(atlas_shared::nid),
+            "structures" => names::bound_keys(entry)
+                .first()
+                .and_then(|key| key.split(':').nth(1))
+                .map(str::to_string),
+            _ => None,
+        };
+        let mut arms = nid
+            .as_deref()
+            .map(|nid| versions::arms(&self.measured["functions"][nid]))
+            .unwrap_or_default();
+        if arms.is_empty() {
+            arms.push(scopes::EVERY_SDK);
+        }
+        let firmware = self.measured["image"]["firmware"]
+            .as_str()
+            .unwrap_or_default();
+        let identity = (section.to_string(), index);
+        arms.into_iter().any(|arm| {
+            self.resolved
+                .entry(arm)
+                .or_insert_with(|| {
+                    let (resolved, _) = scopes::resolve(&self.tagged, firmware, &|_, _| arm);
+                    resolved
+                        .iter()
+                        .flat_map(|(section, entries)| {
+                            entries
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .filter_map(|entry| {
+                                    Some((section.clone(), entry[Self::TAG].as_u64()? as usize))
+                                })
+                        })
+                        .collect()
+                })
+                .contains(&identity)
+        })
+    }
+}
+
+/// Whether the scope resolver selects this entry in any measured SDK arm of this firmware.
 pub(crate) fn entry_at_firmware(
     doc: &serde_json::Map<String, serde_json::Value>,
     section: &str,
     entry: &serde_json::Value,
-    firmware: &serde_json::Value,
+    measured: &serde_json::Value,
 ) -> bool {
-    if !covers_firmware(entry.get("when"), firmware) {
-        return false;
+    EntryScopes::new(doc, measured).contains(section, entry)
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn identical_default_and_variant_values_keep_distinct_scope_identities() {
+        let default = json!({"function": "sceSyntheticScope", "doc": "The same choice."});
+        let mut variant = default.clone();
+        variant["when"] = json!({"firmware": ["10.00"]});
+        let doc = json!({"functions": [default, variant]});
+        let doc = doc.as_object().unwrap();
+        for (firmware, expected) in [("10.00", [false, true]), ("11.00", [true, false])] {
+            let measured = json!({"image": {"firmware": firmware}});
+            let mut scopes = EntryScopes::new(doc, &measured);
+            for (index, expected) in expected.into_iter().enumerate() {
+                assert_eq!(
+                    scopes.contains("functions", &doc["functions"][index]),
+                    expected
+                );
+                // Control: cached resolution must preserve the same original entry identity.
+                assert_eq!(
+                    scopes.contains("functions", &doc["functions"][index]),
+                    expected
+                );
+            }
+        }
+        assert_eq!(doc["functions"][0], default);
+        assert_eq!(doc["functions"][1], variant);
     }
-    let key = match section {
-        "functions" => "function",
-        "structures" => "structure",
-        _ => return true,
-    };
-    entry.get("when").is_some()
-        || !doc
-            .get(section)
-            .and_then(serde_json::Value::as_array)
-            .into_iter()
-            .flatten()
-            .any(|other| {
-                other.get(key).is_some()
-                    && other[key] == entry[key]
-                    && other.get("when").is_some_and(|when| {
-                        atlas_choices::scopes::parse_when(when).is_ok_and(|scope| {
-                            scope.sdk.is_none() && covers_firmware(Some(when), firmware)
-                        })
-                    })
-            })
 }

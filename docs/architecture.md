@@ -157,7 +157,9 @@ same identity resolver as annotations, including ordinary corrections without mo
 Image ownership is resolved within one platform and firmware. Persisted readings retain their
 entry's `when` scope: Save, check and review verify each firmware it covers separately, and a
 successful quotation in one firmware cannot hide a mismatch or unavailable binary in another.
-A whole-firmware variant replaces the unscoped default there. Review retains an owner for each
+The existing scope resolver selects entries over every measured SDK arm; a set of variants can
+replace the unscoped default throughout a firmware. Gate, Save, check and review use the same
+persisted-source validation over the complete document and those firmware measurements. Review retains an owner for each
 covered firmware when a names entry spans several images. Imported code context uses the
 firmware being read, including comparisons, rather than borrowing a library's declared version.
 Annotations remain bound to an exact image path and digest. The base keeps

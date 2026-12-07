@@ -43,7 +43,7 @@ impl App {
         })?;
         for path in paths {
             let old = before.annotations.get(path);
-            let new = after.annotations.get(path);
+            let new = after.annotations.get(path.as_path());
             documents.push((
                 path.display().to_string(),
                 true,
@@ -124,8 +124,59 @@ impl App {
                                 source: None,
                             });
                         }
-                        held_sources(wb, &change.section, entry, &key, &label, issues)?;
                     }
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Use Save's persisted-source validation outside an editing image scope, retaining the
+    /// complete measurements, sibling variants and pending symbol/annotation context.
+    pub(super) fn submit_sources(
+        &self,
+        function: &FunctionId,
+        after: &Edits,
+        issues: &mut Vec<SubmitIssue>,
+    ) -> Result<(), Refusal> {
+        let shown = self.on_edit_shown(function, |wb, _| {
+            Ok(wb.session.shown_file().map(|f| f.path.clone()))
+        })?;
+        self.on(&function.library, |wb| {
+            let files: Vec<_> = after.annotations.values().cloned().collect();
+            let mut documents = vec![(
+                "names".to_string(),
+                false,
+                wb.session.source_faults_of(&wb.session.lib, &files),
+            )];
+            if let Some(file) = shown
+                .as_ref()
+                .and_then(|path| after.annotations.get(path.as_path()))
+            {
+                documents.push((
+                    file.path.as_path().display().to_string(),
+                    true,
+                    file.source_faults(
+                        wb.session.images.as_ref().map(|(store, _)| store.as_path()),
+                        wb.session
+                            .annotations_root
+                            .as_deref()
+                            .and_then(std::path::Path::parent),
+                        &wb.session.lib,
+                        &files,
+                    ),
+                ));
+            }
+            for (file, annotations, faults) in documents {
+                for crate::reading::SourceFault { fault, cited } in faults {
+                    issues.push(SubmitIssue {
+                        item: SubmitItem::Choice {
+                            key: format!("{file}:{}", fault.at),
+                        },
+                        label: entry_label(annotations, cited.entry.0, cited.entry.1),
+                        why: atlas_api::words::plain(&fault.message),
+                        source: serde_json::from_value(cited.source.clone()).ok(),
+                    });
                 }
             }
             Ok(())

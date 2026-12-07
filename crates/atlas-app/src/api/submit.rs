@@ -102,16 +102,6 @@ impl App {
                             .map(|index| &wb.session.list("functions")[index])
                     })
                     .flatten();
-                if let Some(entry) = selected {
-                    held_sources(
-                        wb,
-                        "functions",
-                        entry,
-                        "names",
-                        &function.function,
-                        &mut issues,
-                    )?;
-                }
                 // The difference checker below still validates every changed names entry.
                 let mut names = wb.session.names().clone();
                 for (section, entries) in &mut names {
@@ -134,20 +124,6 @@ impl App {
                         entries.retain(|entry| {
                             targets_after.contains(&function, true, section, entry)
                         });
-                    }
-                    for (section, entries) in &doc {
-                        for entry in entries.as_array().into_iter().flatten() {
-                            let key = format!(
-                                "annotations:{section}:{}",
-                                entry
-                                    .get("address")
-                                    .or_else(|| entry.get("at"))
-                                    .or_else(|| entry.get("function"))
-                                    .unwrap_or(&Value::Null)
-                            );
-                            let label = entry["name"].as_str().unwrap_or(section);
-                            held_sources(wb, section, entry, &key, label, &mut issues)?;
-                        }
                     }
                     for fault in atlas_choices::annotations::check(&doc, None).faults {
                         let label = fault.at.split_once('[').and_then(|(section, rest)| {
@@ -174,6 +150,7 @@ impl App {
                 [&targets_before, &targets_after],
                 &mut issues,
             )?;
+            self.submit_sources(&function, &after, &mut issues)?;
             // Legacy nested paths help clients repair a refused request. They never decide
             // acceptance: only request/source failures, completeness and the actual difference do.
             if !issues.is_empty() {
@@ -405,32 +382,6 @@ fn raw_sources(value: &Value) -> Vec<Source> {
         _ => {}
     }
     out
-}
-
-fn held_sources(
-    wb: &Workbench,
-    section: &str,
-    entry: &Value,
-    key: &str,
-    label: &str,
-    issues: &mut Vec<SubmitIssue>,
-) -> Result<(), Refusal> {
-    let doc = Map::from_iter([(section.to_string(), Value::Array(vec![entry.clone()]))]);
-    for cited in crate::reading::cited(&doc) {
-        let subject = crate::reading::subject(
-            cited.function.as_deref(),
-            wb.session.shown_measured().map_err(unread)?,
-        );
-        if let Some(refusal) = wb.source_refusal_at(cited.source, subject, cited.about) {
-            issues.push(SubmitIssue {
-                item: SubmitItem::Choice { key: key.into() },
-                label: atlas_api::words::plain(label),
-                why: atlas_api::words::plain(&refusal.message),
-                source: serde_json::from_value(cited.source.clone()).ok(),
-            });
-        }
-    }
-    Ok(())
 }
 
 fn missing_source_issue(

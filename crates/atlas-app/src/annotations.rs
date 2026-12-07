@@ -1756,6 +1756,19 @@ impl File {
         context: &crate::Library,
         files: &[File],
     ) -> Vec<Fault> {
+        self.source_faults(store, root, context, files)
+            .into_iter()
+            .map(|f| f.fault)
+            .collect()
+    }
+
+    pub(crate) fn source_faults(
+        &self,
+        store: Option<&Path>,
+        root: Option<&Path>,
+        context: &crate::Library,
+        files: &[File],
+    ) -> Vec<crate::reading::SourceFault<'_>> {
         // The document's file supplies the firmware, even when two versions have identical
         // image bytes. Its sources must never be verified using another version's context.
         let firmware = self.path.as_path().parent().and_then(Path::file_name);
@@ -1765,7 +1778,7 @@ impl File {
             .parent()
             .and_then(Path::parent)
             .and_then(Path::file_name);
-        crate::reading::faults_in(
+        crate::reading::source_faults_in(
             &self.doc,
             &std::iter::once(&context.image)
                 .chain(context.older.iter().map(|(_, m)| m))

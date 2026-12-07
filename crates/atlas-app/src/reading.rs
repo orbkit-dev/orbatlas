@@ -26,7 +26,7 @@ pub(crate) fn source_image(source: &Value) -> Option<&str> {
 
 /// Validate persisted evidence in its entry's image before attempting any binary lookup.
 /// Missing binaries may leave evidence unverified; a contradictory image binding never does.
-/// Editors and the gate use this same validator through Code's reading verdict.
+/// Editors use this binding through Code; persisted documents resolve their version scopes first.
 pub(crate) fn persisted_source(
     source: &Value,
     image: Option<&str>,
@@ -300,6 +300,7 @@ pub fn instruction_text<'a>(
 }
 
 /// One source in names/ or annotations/, with its enclosing function where there is one.
+#[derive(Clone)]
 pub(crate) struct Cited<'a> {
     pub place: String,
     pub function: Option<String>,
@@ -398,6 +399,24 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
     out
 }
 
+/// A diagnostic retains the exact entry and source, even when variants share a display path.
+pub(crate) struct SourceFault<'a> {
+    pub fault: atlas_choices::names::Fault,
+    pub cited: Cited<'a>,
+}
+
+fn plain_faults(
+    (faults, pending): (Vec<SourceFault<'_>>, Vec<SourceFault<'_>>),
+) -> (
+    Vec<atlas_choices::names::Fault>,
+    Vec<atlas_choices::names::Fault>,
+) {
+    (
+        faults.into_iter().map(|f| f.fault).collect(),
+        pending.into_iter().map(|f| f.fault).collect(),
+    )
+}
+
 /// The library image readings of a file held to the images its measurements identify. Missing
 /// images are reported separately, as ATL-84 reports corpus sources without a store.
 pub fn faults(
@@ -436,12 +455,27 @@ pub(crate) fn faults_in(
     Vec<atlas_choices::names::Fault>,
     Vec<atlas_choices::names::Fault>,
 ) {
+    plain_faults(source_faults_in(doc, measurements, store, root, context))
+}
+
+/// The same persisted-source validation, retaining attribution for submission refusals.
+pub(crate) fn source_faults_in<'a>(
+    doc: &'a serde_json::Map<String, Value>,
+    measurements: &[&Value],
+    store: Option<&std::path::Path>,
+    root: Option<&std::path::Path>,
+    context: Option<(&crate::Library, &[crate::annotations::File])>,
+) -> (Vec<SourceFault<'a>>, Vec<SourceFault<'a>>) {
     use atlas_choices::names::Fault;
     let platform = measurements
         .first()
         .and_then(|m| m["image"]["platform"].as_str())
         .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
-    let (mut faults, mut pending) = corpus_faults(doc, store, platform);
+    let (mut faults, mut pending) = corpus_source_faults(doc, store, platform);
+    let mut scopes: Vec<_> = measurements
+        .iter()
+        .map(|measured| crate::versions::EntryScopes::new(doc, measured))
+        .collect();
     let mut images = std::collections::BTreeMap::new();
     let annotations = doc
         .get("schema")
@@ -452,29 +486,28 @@ pub(crate) fn faults_in(
             && c.source.get("corpus").is_none()
     }) {
         if measurements.is_empty() {
-            pending.push(Fault {
-                arguments: None,
-                at: c.place.clone(),
-                code: "reading-not-verified",
-                message: format!(
-                    "{} {}: no measurement in this check identifies image {:?}",
-                    c.source["image"],
-                    c.source["at"],
-                    c.source["image"].as_str().unwrap_or("?")
-                ),
+            pending.push(SourceFault {
+                cited: c.clone(),
+                fault: Fault {
+                    arguments: None,
+                    at: c.place.clone(),
+                    code: "reading-not-verified",
+                    message: format!(
+                        "{} {}: no measurement in this check identifies image {:?}",
+                        c.source["image"],
+                        c.source["at"],
+                        c.source["image"].as_str().unwrap_or("?")
+                    ),
+                },
             });
             continue;
         }
         // Each covered firmware supplies its own owner and binary. A successful quotation
         // at one version cannot make a contradictory quotation at another version valid.
-        for (i, complete) in measurements.iter().enumerate().filter(|(_, measured)| {
-            crate::versions::entry_at_firmware(
-                doc,
-                c.entry.0,
-                c.entry.1,
-                &measured["image"]["firmware"],
-            )
-        }) {
+        for (i, complete) in measurements.iter().enumerate() {
+            if !scopes[i].contains(c.entry.0, c.entry.1) {
+                continue;
+            }
             let image = annotations
                 .then(|| doc.get("image")?["path"].as_str())
                 .flatten()
@@ -603,17 +636,23 @@ pub(crate) fn faults_in(
             };
             match verdict {
                 Verdict::Holds => {}
-                Verdict::Refused { code, why, .. } => faults.push(Fault {
-                    arguments: None,
-                    at: c.place.clone(),
-                    code,
-                    message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
+                Verdict::Refused { code, why, .. } => faults.push(SourceFault {
+                    cited: c.clone(),
+                    fault: Fault {
+                        arguments: None,
+                        at: c.place.clone(),
+                        code,
+                        message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
+                    },
                 }),
-                Verdict::Unverified(why) => pending.push(Fault {
-                    arguments: None,
-                    at: c.place.clone(),
-                    code: "reading-not-verified",
-                    message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
+                Verdict::Unverified(why) => pending.push(SourceFault {
+                    cited: c.clone(),
+                    fault: Fault {
+                        arguments: None,
+                        at: c.place.clone(),
+                        code: "reading-not-verified",
+                        message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
+                    },
                 }),
             }
         }
@@ -633,6 +672,14 @@ pub fn corpus_faults(
     Vec<atlas_choices::names::Fault>,
     Vec<atlas_choices::names::Fault>,
 ) {
+    plain_faults(corpus_source_faults(doc, store, platform))
+}
+
+fn corpus_source_faults<'a>(
+    doc: &'a serde_json::Map<String, Value>,
+    store: Option<&std::path::Path>,
+    platform: &str,
+) -> (Vec<SourceFault<'a>>, Vec<SourceFault<'a>>) {
     use crate::corpus_source::{Corpora, Verdict};
     use atlas_choices::names::{self, Fault};
     let cited = crate::reading::cited(doc);
@@ -665,17 +712,23 @@ pub fn corpus_faults(
         };
         match verdict {
             Verdict::Holds => {}
-            Verdict::Refused { code, why, .. } => faults.push(Fault {
-                arguments: None,
-                at: c.place,
-                code,
-                message: why,
+            Verdict::Refused { code, why, .. } => faults.push(SourceFault {
+                cited: c.clone(),
+                fault: Fault {
+                    arguments: None,
+                    at: c.place.clone(),
+                    code,
+                    message: why,
+                },
             }),
-            Verdict::Unverified(why) => unverified.push(Fault {
-                arguments: None,
-                at: c.place,
-                code: names::CORPUS_NOT_VERIFIED,
-                message: format!("{place}: not verified: {why}"),
+            Verdict::Unverified(why) => unverified.push(SourceFault {
+                cited: c.clone(),
+                fault: Fault {
+                    arguments: None,
+                    at: c.place.clone(),
+                    code: names::CORPUS_NOT_VERIFIED,
+                    message: format!("{place}: not verified: {why}"),
+                },
             }),
         }
     }

@@ -318,12 +318,7 @@ impl Addresses {
         std::iter::once(self)
             .chain(&self.versions)
             .filter(|addresses| {
-                crate::versions::entry_at_firmware(
-                    doc,
-                    section,
-                    entry,
-                    &Value::from(addresses.firmware.clone()),
-                )
+                crate::versions::entry_at_firmware(doc, section, entry, &addresses.complete)
             })
     }
 
@@ -803,10 +798,17 @@ fn names(
         let library = ids?;
         let name = str_of(e, "function")?;
         if !crate::versions::entry_at_firmware(
-            sides.2.or(sides.1)?,
+            sides
+                .2
+                .filter(|doc| {
+                    doc.get("functions")
+                        .and_then(Value::as_array)
+                        .is_some_and(|entries| entries.contains(e))
+                })
+                .or(sides.1)?,
             "functions",
             e,
-            &Value::from(addresses.firmware.clone()),
+            &addresses.complete,
         ) {
             return None;
         }
@@ -824,10 +826,17 @@ fn names(
     let label_function = |e: &Value| {
         ids?;
         if !crate::versions::entry_at_firmware(
-            sides.2.or(sides.1)?,
+            sides
+                .2
+                .filter(|doc| {
+                    doc.get("labels")
+                        .and_then(Value::as_array)
+                        .is_some_and(|entries| entries.contains(e))
+                })
+                .or(sides.1)?,
             "labels",
             e,
-            &Value::from(addresses.firmware.clone()),
+            &addresses.complete,
         ) {
             return None;
         }
@@ -1116,7 +1125,11 @@ mod tests {
                 "image": {"name": base, "source_path": base, "platform": "ps4", "firmware": firmware},
                 "other_images": {(alternate): {"name": alternate, "source_path": alternate,
                     "platform": "ps4", "firmware": firmware}},
-                "functions": {(&nid): {"address": "0x10", "only_in": owner}}
+                "functions": {(&nid): {"address": "0x10", "only_in": owner,
+                    "sdk_gates": {"arms": [
+                        {"sdk": {"below": "0x05000000"}},
+                        {"sdk": {"from": "0x05000000"}}
+                    ]}}}
             });
             atlas_format::layout::write(
                 &root.join("measured").join(dir).join(library),
@@ -1179,6 +1192,49 @@ mod tests {
                     .iter()
                     .all(|owner| owner.function.image.as_deref() == Some(alternate)));
             }
+        }
+        let default = serde_json::json!({"function": name, "doc": "The base default."});
+        let mut names = serde_json::json!({"library": library, "functions": [default]});
+        for sdk in [
+            serde_json::json!({"below": "0x05000000"}),
+            serde_json::json!({"from": "0x05000000"}),
+        ] {
+            names["functions"]
+                .as_array_mut()
+                .unwrap()
+                .push(serde_json::json!({
+                    "function": name, "when": {"firmware": ["10.00"], "sdk": sdk},
+                    "doc": "An alternate SDK variant."
+                }));
+        }
+        for missing in [None, Some(1), Some(2)] {
+            let mut names = names.clone();
+            if let Some(index) = missing {
+                names["functions"].as_array_mut().unwrap().remove(index);
+            }
+            std::fs::write(
+                root.join(&path),
+                atlas_choices::names::write(names.as_object().unwrap(), ""),
+            )
+            .unwrap();
+            let changed = changes(
+                &root.join("absent"),
+                &root,
+                std::slice::from_ref(&file),
+                None,
+            );
+            let default = changed.changes.iter().find(|c| c.subject == name).unwrap();
+            let owners = changed.owners(default);
+            let firmwares: BTreeSet<_> = owners.iter().map(|o| o.firmware.as_str()).collect();
+            assert_eq!(
+                firmwares,
+                if missing.is_none() {
+                    BTreeSet::from(["11.00"])
+                } else {
+                    // Control: an uncovered SDK arm gives the default an alternate owner too.
+                    BTreeSet::from(["10.00", "11.00"])
+                }
+            );
         }
     }
 

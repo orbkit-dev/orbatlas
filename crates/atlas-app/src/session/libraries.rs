@@ -475,6 +475,17 @@ impl Session {
     }
 
     fn reading_faults_of(&self, lib: &Library, annotations: &[annotations::File]) -> Vec<Fault> {
+        self.source_faults_of(lib, annotations)
+            .into_iter()
+            .map(|f| f.fault)
+            .collect()
+    }
+
+    pub(crate) fn source_faults_of<'a>(
+        &self,
+        lib: &'a Library,
+        annotations: &[annotations::File],
+    ) -> Vec<crate::reading::SourceFault<'a>> {
         let measurements: Vec<_> = std::iter::once(&lib.image)
             .chain(lib.older.iter().map(|(_, m)| m))
             .collect();
@@ -484,7 +495,7 @@ impl Session {
             .ancestors()
             .find(|p| p.file_name().is_some_and(|n| n == "names"))
             .and_then(Path::parent);
-        crate::reading::faults_in(
+        crate::reading::source_faults_in(
             &lib.names,
             &measurements,
             self.images.as_ref().map(|(store, _)| store.as_path()),
