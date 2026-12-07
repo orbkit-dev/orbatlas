@@ -12,18 +12,20 @@ use crate::model_batch::PullRequests;
 pub(crate) fn list(
     root: &Path,
     cache: &Path,
+    store: Option<&Path>,
     service: &mut dyn PullRequests,
 ) -> Result<Vec<PullRequestReview>, String> {
     let pulls = service.list(root)?;
     pulls
         .into_iter()
-        .map(|pull| read(root, cache, pull))
+        .map(|pull| read(root, cache, store, pull))
         .collect()
 }
 
 fn read(
     root: &Path,
     cache: &Path,
+    store: Option<&Path>,
     pull_request: atlas_api::PullRequestHead,
 ) -> Result<PullRequestReview, String> {
     std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
@@ -35,8 +37,8 @@ fn read(
             pull_request.pr
         ));
     }
-    let changes = super::entries::changes(&sides.base_dir, &sides.head_dir, &sides.files);
-    let functions = super::functions(root, &cache, &sides, &changes)?;
+    let changes = super::entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, store);
+    let functions = super::functions(root, &cache, &sides, &changes, store)?;
     let functions = super::marks::get(
         &super::marks::path(&cache, root),
         &pull_request.pr,
@@ -51,6 +53,7 @@ fn read(
 pub(crate) fn merge(
     root: &Path,
     cache: &Path,
+    store: Option<&Path>,
     review: &atlas_api::Review,
     request: &atlas_api::MergeReview,
     service: &mut dyn PullRequests,
@@ -67,7 +70,7 @@ pub(crate) fn merge(
         .into_iter()
         .find(|p| p.pr == request.pr)
         .ok_or("the pull request is no longer open")?;
-    let pull = read(root, cache, pull)?;
+    let pull = read(root, cache, store, pull)?;
     let blocked: Vec<_> = pull
         .functions
         .iter()

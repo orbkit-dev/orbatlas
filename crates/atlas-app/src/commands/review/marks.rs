@@ -133,8 +133,19 @@ pub fn returned(project: &crate::api::App) -> Result<Vec<Returned>, String> {
             Err(_) if super::git::retired(&ask.place.root, pr)? => continue,
             Err(why) => return Err(why),
         };
-        let changes = super::entries::changes(&sides.base_dir, &sides.head_dir, &sides.files);
-        let mut functions = super::functions(&ask.place.root, &ask.cache, &sides, &changes)?;
+        let changes = super::entries::changes(
+            &sides.base_dir,
+            &sides.head_dir,
+            &sides.files,
+            Some(&ask.inputs.modules),
+        );
+        let mut functions = super::functions(
+            &ask.place.root,
+            &ask.cache,
+            &sides,
+            &changes,
+            Some(&ask.inputs.modules),
+        )?;
         apply(&store, pr, &mut functions);
         for function in functions {
             if let ReviewMark::Returned { comment } = function.mark {

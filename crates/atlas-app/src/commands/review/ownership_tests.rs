@@ -223,8 +223,11 @@ fn correction(entry: Entry) {
     run(&["checkout", "--quiet", "base"]);
     let read = || {
         let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
-        let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files);
-        (functions(&root, &cache, &sides, &changes).unwrap(), changes)
+        let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
+        (
+            functions(&root, &cache, &sides, &changes, None).unwrap(),
+            changes,
+        )
     };
     let (before, original) = read();
     let find = |functions: &[ReviewFunction], name| {
@@ -451,8 +454,11 @@ fn shared_correction(correction: Correction, model: bool) {
     run(&["checkout", "--quiet", "base"]);
     let read = || {
         let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
-        let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files);
-        (functions(&root, &cache, &sides, &changes).unwrap(), changes)
+        let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
+        (
+            functions(&root, &cache, &sides, &changes, None).unwrap(),
+            changes,
+        )
     };
     let find = |functions: &[ReviewFunction], name| {
         functions

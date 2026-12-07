@@ -85,6 +85,12 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   the id, refusing explicit images with `alternate image not yet supported`. Commands, source
   forms check nested identities too. Open, C, listing and reading queries resolve the full id
   through `Workbench::function_measured`, retaining that measurement with the displayed function.
+  `code::resolve_identity` is the address/NID identity resolver for opening, edits, MCP xrefs,
+  commit ownership, review entries and the check's named source subjects. It receives the complete
+  library measurement and the selected image view separately: shared exports retain their NID
+  without borrowing base facts or addresses. Explicit-image addresses come from that binary's
+  export table. Review and batch ownership use the configured store read only for that lookup;
+  a missing binary cannot silently turn a shared export into an internal function.
   `code::measured_image` builds the complete view: alternate facts are retained only when recorded
   for that image; unmeasured globals, objects, kernel facts and caller runs never inherit the base's.
   Summary, call cards, type cards and call-site reads use the retained image too. MCP xrefs accepts

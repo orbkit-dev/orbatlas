@@ -127,7 +127,12 @@ type Sides<'m> = (
 );
 
 /// Everything `files` changes between the side at `base` and the side at `head`, entry by entry.
-pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Changes {
+pub(crate) fn changes(
+    base: &Path,
+    head: &Path,
+    files: &[ChangedFile],
+    store: Option<&Path>,
+) -> Changes {
     let mut out = Changes::default();
     for f in files {
         if let Some(lib) = measured_library(&f.path) {
@@ -203,6 +208,7 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
                     firmware,
                     library,
                     a.as_ref().or(b.as_ref()),
+                    store,
                 );
                 let files = (f.path.as_str(), b.as_ref(), a.as_ref());
                 let start = out.changes.len();
@@ -247,8 +253,9 @@ pub(crate) fn changes(base: &Path, head: &Path, files: &[ChangedFile]) -> Change
 struct Addresses {
     library: String,
     firmware: String,
-    nids: BTreeMap<u64, String>,
-    image: Option<String>,
+    complete: Value,
+    measured: Value,
+    store: Option<std::path::PathBuf>,
 }
 
 fn address(s: &str) -> Option<u64> {
@@ -257,7 +264,7 @@ fn address(s: &str) -> Option<u64> {
 
 impl Addresses {
     fn on(side: &Path, platform: &str, firmware: Option<&str>, library: &str) -> Addresses {
-        Self::read(side, platform, firmware, library, None)
+        Self::read(side, platform, firmware, library, None, None)
     }
 
     fn on_annotation(
@@ -266,8 +273,9 @@ impl Addresses {
         firmware: &str,
         library: &str,
         doc: Option<&Map<String, Value>>,
+        store: Option<&Path>,
     ) -> Addresses {
-        Self::read(side, platform, Some(firmware), library, doc)
+        Self::read(side, platform, Some(firmware), library, doc, store)
     }
 
     fn read(
@@ -276,6 +284,7 @@ impl Addresses {
         firmware: Option<&str>,
         library: &str,
         annotation: Option<&Map<String, Value>>,
+        store: Option<&Path>,
     ) -> Addresses {
         let root = atlas_format::layout::root(&side.join("measured"), platform);
         let roots =
@@ -286,7 +295,7 @@ impl Addresses {
         else {
             return Addresses::default();
         };
-        let base = crate::code::record_image(&doc, &Value::Null).to_string();
+        let complete = doc.clone();
         let doc = match annotation {
             Some(annotation) => match crate::commands::check::annotation_measured(annotation, &doc)
             {
@@ -295,19 +304,12 @@ impl Addresses {
             },
             None => doc,
         };
-        let name = crate::code::record_image(&doc, &Value::Null);
-        let image = (name != base).then(|| name.to_string());
-        let nids = doc["functions"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .filter_map(|(nid, r)| Some((address(r["address"].as_str()?)?, nid.clone())))
-            .collect();
         Addresses {
             library: library.to_string(),
             firmware: doc["image"]["firmware"].as_str().unwrap_or_default().into(),
-            nids,
-            image,
+            complete,
+            measured: doc,
+            store: store.map(Path::to_path_buf),
         }
     }
 
@@ -317,15 +319,17 @@ impl Addresses {
             return None;
         }
         let a = address(at)?;
-        Some(FunctionId {
-            library: self.library.clone(),
-            image: self.image.clone(),
-            function: self
-                .nids
-                .get(&a)
-                .cloned()
-                .unwrap_or_else(|| format!("fn_{a:x}")),
-        })
+        let mut id = crate::code::identity_in_store(
+            &self.complete,
+            &self.measured,
+            crate::code::IdentityTarget::Address(a),
+            self.store.as_deref(),
+        )
+        .ok()?
+        .id;
+        // Readers already established the file's library, including legacy measurements.
+        id.library.clone_from(&self.library);
+        Some(id)
     }
 }
 
@@ -876,7 +880,7 @@ mod tests {
             path: file.into(),
             status: "M".into(),
         }];
-        let renamed = changes(&root.join("before"), &root.join("renamed"), &files);
+        let renamed = changes(&root.join("before"), &root.join("renamed"), &files, None);
         assert_eq!(renamed.changes.len(), 1);
         let change = &renamed.changes[0];
         assert_eq!(change.state, ChangeState::Changed);
@@ -889,7 +893,7 @@ mod tests {
             && f.before.as_deref() == Some("old_global")
             && f.after.as_deref() == Some("new_global")));
         // Control: a different address with the same name is a removed and an added global.
-        let moved = changes(&root.join("renamed"), &root.join("moved"), &files);
+        let moved = changes(&root.join("renamed"), &root.join("moved"), &files, None);
         assert_eq!(moved.changes.len(), 2);
         let keys: BTreeSet<_> = moved.changes.iter().map(|c| moved.key(c)).collect();
         assert_eq!(keys.len(), 2);
@@ -945,10 +949,11 @@ mod tests {
         let library = "libSynthetic";
         let function = FunctionId::base(library, atlas_shared::nid("syntheticExport"));
         let addresses = Addresses {
-            image: None,
             library: library.into(),
             firmware: "6.00".into(),
-            nids: BTreeMap::from([(0x10, function.function.clone())]),
+            complete: serde_json::json!({"functions": {(&function.function): {"address":"0x10"}}}),
+            measured: serde_json::json!({"functions": {(&function.function): {"address":"0x10"}}}),
+            store: None,
         };
         let before =
             serde_json::json!({"functions": [{"function": "syntheticExport", "doc": "before"}]})
@@ -1084,8 +1089,9 @@ mod tests {
         let before = Map::new();
         let after = serde_json::json!({"reading_open": [{"function": "0x10", "item": "variable:param_2", "reason": "Needs a caller", "sources": [{"for": ["reason"], "kind": "model-reading", "model": "synthetic/model", "image": "synthetic.sprx", "at": "0x10", "insn": "ret"}]}]}).as_object().unwrap().clone();
         let addresses = Addresses {
-            image: None,
             library: "libX".into(),
+            complete: serde_json::json!({"library":"libX", "functions":{}}),
+            measured: serde_json::json!({"library":"libX", "functions":{}}),
             ..Default::default()
         };
         let mut out = Vec::new();

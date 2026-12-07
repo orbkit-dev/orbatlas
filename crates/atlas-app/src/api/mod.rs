@@ -710,6 +710,10 @@ fn set_kind(k: SetKind) -> &'static str {
 }
 
 impl App {
+    pub(crate) fn modules_path(&self) -> std::path::PathBuf {
+        self.held.borrow().inputs.modules.clone()
+    }
+
     /// The project at `inputs.root`, with `library` open; `store` where the store is, `root` the
     /// project as the launcher names it.
     pub fn open(

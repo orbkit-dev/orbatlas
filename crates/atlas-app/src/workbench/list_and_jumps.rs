@@ -267,56 +267,45 @@ impl Workbench {
             self.open_library(library)?;
         }
         let measured = self.function_measured(id)?;
-        let (start, end) = if let Some(hex) = function.strip_prefix("fn_") {
-            let start = u64::from_str_radix(hex, 16)
-                .map_err(|_| format!("{function} is no function start: fn_<hex address>"))?;
-            let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
-            let (end, _) = code
-                .unexported_of(&self.session, &measured, start)?
-                .ok_or_else(|| {
-                    format!("{library} has no unexported function starting at {start:#x}")
-                })?;
-            (start, Some(end))
+        let (start, end) = if id.image.is_some() || function.starts_with("fn_") {
+            let resolved = self.code.as_ref().ok_or(Self::NO_CODE)?.identity(
+                &self.session,
+                self.session.shown_measured()?,
+                &measured,
+                id.image.is_some(),
+                crate::code::IdentityTarget::Function(function),
+            )?;
+            (
+                resolved.start.ok_or_else(|| {
+                    format!(
+                        "measured/ records no address for {function} at {}",
+                        self.session.selection().tag()
+                    )
+                })?,
+                resolved.end,
+            )
         } else {
-            let record = &measured["functions"][function];
-            let image = crate::code::record_image(&measured, &Value::Null);
-            let known = &self.session.shown_measured()?["functions"][function];
-            let missing = if id.image.is_some() {
-                known.is_null()
-            } else {
-                record.is_null() || crate::code::record_image(&measured, record) != image
-            };
-            if missing {
-                return Err(if id.image.is_some() {
-                    format!("{library} measures no function {function} in image {image}")
-                } else {
-                    format!("{library} measures no function {function}")
-                });
-            }
-            // Look up the start in the actual binary, rather than borrowing a base address.
-            let start = if id.image.is_some() {
-                self.code
-                    .as_ref()
-                    .ok_or(Self::NO_CODE)?
-                    .export_address(&self.session, &measured, function)?
-                    .ok_or_else(|| format!("{library} image {image} has no export {function}"))?
-            } else if read {
-                // Legacy identities use the measurement's address, including aliases whose
-                // public NID differs from the synthetic binary's export table.
-                record["address"]
-                    .as_str()
-                    .and_then(|a| u64::from_str_radix(a.trim_start_matches("0x"), 16).ok())
-                    .ok_or_else(|| {
+            // Legacy editing forms need no binary, but use the same identity rules.
+            let resolved = crate::code::resolve_identity(
+                self.session.shown_measured()?,
+                &measured,
+                false,
+                crate::code::IdentityTarget::Function(function),
+                None,
+            )?;
+            (
+                if read {
+                    resolved.start.ok_or_else(|| {
                         format!(
                             "measured/ records no address for {function} at {}",
                             self.session.selection().tag()
                         )
                     })?
-            } else {
-                // Editing forms need no code lookup.
-                0
-            };
-            (start, None)
+                } else {
+                    0
+                },
+                None,
+            )
         };
         if read || id.image.is_some() {
             return Ok(Shown::InImage {

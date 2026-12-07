@@ -267,7 +267,12 @@ pub(crate) fn run(
         "{} file(s) changed; reading names/, annotations/ and sets/ on each side",
         sides.files.len()
     ));
-    let changed = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files);
+    let changed = entries::changes(
+        &sides.base_dir,
+        &sides.head_dir,
+        &sides.files,
+        Some(&ask.inputs.modules),
+    );
     step(2);
     stop()?;
     line("opening each side as a project, read only".into());
@@ -442,7 +447,13 @@ pub(crate) fn run(
         }
     }
     let functions = if working.is_none() {
-        functions(&ask.place.root, &cache, &sides, &changed)?
+        functions(
+            &ask.place.root,
+            &cache,
+            &sides,
+            &changed,
+            Some(&ask.inputs.modules),
+        )?
     } else {
         Vec::new()
     };
@@ -817,12 +828,13 @@ fn functions(
     cache: &Path,
     sides: &git::Sides,
     changes: &entries::Changes,
+    store: Option<&Path>,
 ) -> Result<Vec<atlas_api::ReviewFunction>, String> {
     use atlas_api::{ReviewFunction, ReviewFunctionId};
     let mut functions: BTreeMap<ReviewFunctionId, ReviewFunction> = BTreeMap::new();
     let mut owners: BTreeMap<_, BTreeSet<ReviewFunctionId>> = BTreeMap::new();
     let mut model_ids = BTreeSet::new();
-    for (commit, message, changed) in git::history(root, cache, sides)? {
+    for (commit, message, changed) in git::history(root, cache, sides, store)? {
         let model = model_function(&message, &changed, &sides.head_dir);
         let (mut model_run, mut unreadable) = crate::model_batch::read_model_run(&message);
         unreadable |= has_model_metadata(&message)
@@ -1227,8 +1239,8 @@ mod function_tests {
         }
         run(&["checkout", "--quiet", "base"]);
         let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
-        let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files);
-        let before = functions(&root, &cache, &sides, &changes).unwrap();
+        let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
+        let before = functions(&root, &cache, &sides, &changes, None).unwrap();
         assert_eq!(before.len(), 2);
         let alpha = before
             .iter()
@@ -1268,11 +1280,11 @@ mod function_tests {
         let correction = run(&["rev-parse", "HEAD"]);
         run(&["checkout", "--quiet", "base"]);
         let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
-        let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files);
+        let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
         let after = marks::get(
             &path,
             "batch",
-            functions(&root, &cache, &sides, &changes).unwrap(),
+            functions(&root, &cache, &sides, &changes, None).unwrap(),
         )
         .unwrap();
         let alpha = after

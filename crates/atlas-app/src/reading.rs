@@ -32,9 +32,15 @@ pub(crate) type Subject = Result<Option<u64>, String>;
 pub(crate) fn subject(function: Option<&str>, measured: &Value) -> Subject {
     let address = function.and_then(|f| {
         at(f).or_else(|| {
-            measured["functions"][atlas_shared::nid(f)]["address"]
-                .as_str()
-                .and_then(at)
+            crate::code::resolve_identity(
+                measured,
+                measured,
+                false,
+                crate::code::IdentityTarget::Function(&atlas_shared::nid(f)),
+                None,
+            )
+            .ok()
+            .and_then(|identity| identity.start)
         })
     });
     match (function, address) {

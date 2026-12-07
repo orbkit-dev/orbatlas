@@ -1215,19 +1215,28 @@ impl Atlas for App {
                 .ok_or_else(|| {
                     missing(format!("{address:#x} lies in no function of image {image}"))
                 })?;
-            let function = match jump {
-                atlas_decomp::listing::Jump::Export { nids, .. } => nids
-                    .into_iter()
-                    .next()
-                    .ok_or_else(|| missing("export has no NID"))?,
-                atlas_decomp::listing::Jump::Function { address, .. } => format!("fn_{address:x}"),
+            let start = match jump {
+                atlas_decomp::listing::Jump::Export { address, .. }
+                | atlas_decomp::listing::Jump::Function { address, .. } => address,
                 _ => {
                     return Err(missing(format!(
                         "{address:#x} is no function of image {image}"
                     )))
                 }
             };
-            let id = FunctionId::in_image(library, function, image);
+            let resolved = wb
+                .code
+                .as_ref()
+                .ok_or_else(|| missing(Workbench::NO_CODE))?
+                .identity(
+                    &wb.session,
+                    wb.session.shown_measured().map_err(missing)?,
+                    &measured,
+                    true,
+                    crate::code::IdentityTarget::Address(start),
+                )
+                .map_err(missing)?;
+            let id = resolved.id;
             wb.shown_function(&id).map_err(missing)?;
             wb.call_sites(&id.function, &id).map_err(refused)
         })
@@ -1503,6 +1512,7 @@ impl Atlas for App {
         crate::review::pulls::list(
             &ask.place.root,
             &ask.cache,
+            Some(&ask.inputs.modules),
             self.pull_requests.borrow_mut().as_mut(),
         )
         .map_err(refused)
@@ -1524,6 +1534,7 @@ impl Atlas for App {
         let message = crate::review::pulls::merge(
             &ask.place.root,
             &ask.cache,
+            Some(&ask.inputs.modules),
             review,
             &merge,
             self.pull_requests.borrow_mut().as_mut(),

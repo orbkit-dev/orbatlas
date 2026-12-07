@@ -11,7 +11,12 @@ use serde_json::{Map, Value};
 
 use super::git;
 
-pub(super) fn belongs_to(root: &Path, file: &str, function: &FunctionId) -> Result<bool, String> {
+pub(super) fn belongs_to(
+    root: &Path,
+    file: &str,
+    function: &FunctionId,
+    store: Option<&Path>,
+) -> Result<bool, String> {
     let parts: Vec<_> = file.split('/').collect();
     let (platform, firmware) = match parts.as_slice() {
         ["annotations", p, fw, filename] if filename.ends_with(".yaml") => (*p, *fw),
@@ -50,13 +55,15 @@ pub(super) fn belongs_to(root: &Path, file: &str, function: &FunctionId) -> Resu
             .as_deref()
             .is_some_and(|image| image != crate::code::record_image(doc, &Value::Null))
     });
-    let measured = measured
+    let complete = measured;
+    let measured = complete
+        .as_ref()
         .map(|doc| {
             let name = function
                 .image
                 .as_deref()
-                .unwrap_or_else(|| crate::code::record_image(&doc, &Value::Null));
-            crate::code::measured_image(&doc, name).map(|view| view.into_owned())
+                .unwrap_or_else(|| crate::code::record_image(doc, &Value::Null));
+            crate::code::measured_image(doc, name).map(|view| view.into_owned())
         })
         .transpose()?;
     if let Some(measured) = &measured {
@@ -102,15 +109,13 @@ pub(super) fn belongs_to(root: &Path, file: &str, function: &FunctionId) -> Resu
                 let Some(measured) = &measured else {
                     return Ok(false);
                 };
-                let exports = measured["functions"].as_object().ok_or("no functions")?;
-                let mut owners = exports.iter().filter_map(|(nid, entry)| {
-                    (entry["address"].as_str().and_then(address) == Some(at)).then_some(nid)
-                });
-                let owner = owners
-                    .next()
-                    .cloned()
-                    .unwrap_or_else(|| format!("fn_{at:x}"));
-                if owners.next().is_some() || owner != function.function {
+                let owner = crate::code::identity_in_store(
+                    complete.as_ref().ok_or("no measurement")?,
+                    measured,
+                    crate::code::IdentityTarget::Address(at),
+                    store,
+                )?;
+                if owner.id.function != function.function {
                     return Ok(false);
                 }
             }
@@ -198,14 +203,14 @@ mod tests {
         .expect("commit");
         // Removing the other function's annotation is still that function's change.
         write(vec![first.clone()]);
-        assert!(!belongs_to(&root, file, &f).expect("removed foreign annotation"));
+        assert!(!belongs_to(&root, file, &f, None).expect("removed foreign annotation"));
         let mut changed = second.clone();
         changed["name"] = "renamed".into();
         write(vec![first.clone(), changed]);
-        assert!(!belongs_to(&root, file, &f).expect("changed foreign annotation"));
+        assert!(!belongs_to(&root, file, &f, None).expect("changed foreign annotation"));
         // Control: unchanged foreign entries are allowed; only this function's removal differs.
         write(vec![second]);
-        assert!(belongs_to(&root, file, &f).expect("removed owned annotation"));
+        assert!(belongs_to(&root, file, &f, None).expect("removed owned annotation"));
         // A reason is owned by its function too, including outside the reference firmware.
         for (address, allowed) in [("0x10", true), ("0x20", false)] {
             let doc = Map::from_iter([
@@ -220,7 +225,7 @@ mod tests {
                 ),
             ]);
             std::fs::write(&path, atlas_choices::annotations::write(&doc, "")).unwrap();
-            assert_eq!(belongs_to(&root, file, &f).unwrap(), allowed);
+            assert_eq!(belongs_to(&root, file, &f, None).unwrap(), allowed);
         }
         write(vec![
             json!({"function": "0x20", "stack": "-0x8", "name": "second"}),
@@ -228,14 +233,14 @@ mod tests {
         // The same address at PS4 or the declared PS5 firmware must not supply ownership.
         let older = root.join("measured/ps5/firmware/6.00");
         std::fs::rename(&older, root.join("held-aside")).expect("remove exact measurement");
-        assert!(!belongs_to(&root, file, &f).expect("unresolved image"));
+        assert!(!belongs_to(&root, file, &f, None).expect("unresolved image"));
         // Controls: malformed function addresses and absent identities are never library-wide.
         std::fs::rename(root.join("held-aside"), &older).expect("restore exact measurement");
         write(vec![
             first,
             json!({"function": "unresolved", "name": "bad"}),
         ]);
-        assert!(!belongs_to(&root, file, &f).expect("unresolved function"));
+        assert!(!belongs_to(&root, file, &f, None).expect("unresolved function"));
         std::fs::remove_dir_all(root).expect("remove temporary repository");
     }
 }

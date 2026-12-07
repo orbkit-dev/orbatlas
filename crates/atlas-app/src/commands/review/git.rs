@@ -728,6 +728,7 @@ pub(super) fn history(
     root: &Path,
     cache: &Path,
     sides: &Sides,
+    store: Option<&Path>,
 ) -> Result<Vec<CommitEntries>, String> {
     let repo = bare(cache, root)?;
     let trees = sides.head_dir.parent().ok_or("review tree has no parent")?;
@@ -751,7 +752,7 @@ pub(super) fn history(
         out.push((
             commit.to_string(),
             message,
-            super::entries::changes(&before, &after, &files),
+            super::entries::changes(&before, &after, &files, store),
         ));
     }
     Ok(out)

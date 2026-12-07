@@ -403,7 +403,7 @@ impl Batch {
         if review
             .changes
             .iter()
-            .any(|change| !belongs_to(&self.worktree, change, function))
+            .any(|change| !belongs_to(&self.worktree, change, function, Some(&app.modules_path())))
             || review.files.iter().any(|file| {
                 !file.path.starts_with("names/")
                     && !file.path.starts_with("annotations/")
@@ -523,7 +523,12 @@ fn submission_message(
     )
 }
 
-fn belongs_to(root: &Path, change: &atlas_api::ReviewChange, function: &FunctionId) -> bool {
+fn belongs_to(
+    root: &Path,
+    change: &atlas_api::ReviewChange,
+    function: &FunctionId,
+    store: Option<&Path>,
+) -> bool {
     let scoped = matches!(
         change.kind,
         atlas_api::ChangeKind::Local
@@ -536,7 +541,7 @@ fn belongs_to(root: &Path, change: &atlas_api::ReviewChange, function: &Function
         // Review's jump-to-C identity is absent outside the reference image. Resolve the
         // structured diff against this annotation file's own platform and firmware instead.
         _ if scoped && change.file.starts_with("annotations/") => {
-            annotations::belongs_to(root, &change.file, function).unwrap_or(false)
+            annotations::belongs_to(root, &change.file, function, store).unwrap_or(false)
         }
         Some(id) => id.library == function.library && id.function == function.function,
         None if change.kind == atlas_api::ChangeKind::Function => {
@@ -740,20 +745,20 @@ mod tests {
             fields: vec![],
             sources: vec![],
         };
-        assert!(belongs_to(Path::new("."), &change, &function));
+        assert!(belongs_to(Path::new("."), &change, &function, None));
         // Controls: a second function, a different library, or changing ready is outside it.
         change.subject = "sceOther".into();
-        assert!(!belongs_to(Path::new("."), &change, &function));
+        assert!(!belongs_to(Path::new("."), &change, &function, None));
         change.subject = "sceTiny".into();
         change.library = "libOther".into();
-        assert!(!belongs_to(Path::new("."), &change, &function));
+        assert!(!belongs_to(Path::new("."), &change, &function, None));
         change.library = "libSceTiny".into();
         change.fields.push(atlas_api::FieldChange {
             field: "ready".into(),
             before: None,
             after: Some("true".into()),
         });
-        assert!(!belongs_to(Path::new("."), &change, &function));
+        assert!(!belongs_to(Path::new("."), &change, &function, None));
     }
 
     #[test]

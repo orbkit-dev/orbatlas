@@ -314,6 +314,19 @@ impl Code {
         )
     }
 
+    pub(crate) fn identity(
+        &self,
+        session: &Session,
+        complete: &serde_json::Value,
+        measured: &serde_json::Value,
+        explicit: bool,
+        target: IdentityTarget<'_>,
+    ) -> Result<FunctionIdentity, String> {
+        self.with_image_of(session, measured, Vec::new(), |image, _| {
+            resolve_identity(complete, measured, explicit, target, Some(image))
+        })
+    }
+
     /// Where the image `measured` names exports the function `nid`, by its own export table; `None`
     /// where it exports none by that NID, or why the image cannot say.
     pub fn export_address(
@@ -1989,6 +2002,157 @@ fn measurement_owner<'a>(record: &'a serde_json::Value, default: &'a str) -> &'a
         .as_str()
         .or_else(|| record["image"].as_str())
         .unwrap_or(default)
+}
+
+/// A lookup uses either the public NID or an exact internal/export start.
+pub(crate) enum IdentityTarget<'a> {
+    Function(&'a str),
+    Address(u64),
+}
+
+pub(crate) struct FunctionIdentity {
+    pub id: atlas_api::FunctionId,
+    pub start: Option<u64>,
+    pub end: Option<u64>,
+}
+
+/// The one address/NID identity resolver. `complete` is the unfiltered library measurement;
+/// `image` is its selected image view. Alternate addresses come from that binary, never the
+/// base record's address. Measurement facts remain filtered separately from export identity.
+pub(crate) fn resolve_identity(
+    complete: &serde_json::Value,
+    image: &serde_json::Value,
+    explicit: bool,
+    target: IdentityTarget<'_>,
+    binary: Option<&Image>,
+) -> Result<FunctionIdentity, String> {
+    use atlas_format::conventions::address;
+    let name = record_image(image, &serde_json::Value::Null);
+    let library = complete["library"].as_str().unwrap_or_default();
+    let missing = |function: &str| {
+        if explicit {
+            format!("{library} measures no function {function} in image {name}")
+        } else {
+            format!("{library} measures no function {function}")
+        }
+    };
+    let resolved = |function: String, start, end| FunctionIdentity {
+        id: atlas_api::FunctionId {
+            library: complete["library"].as_str().unwrap_or_default().into(),
+            image: explicit.then(|| name.to_string()),
+            function,
+        },
+        start,
+        end,
+    };
+    let exports = complete["functions"].as_object().ok_or("no functions")?;
+    let measured_at = |nid: &str| {
+        let record = &image["functions"][nid];
+        (record_image(image, record) == name)
+            .then(|| record["address"].as_str().and_then(address))
+            .flatten()
+    };
+    let (function, start) = match target {
+        IdentityTarget::Function(function) if !function.starts_with("fn_") => {
+            if !exports.contains_key(function) {
+                return Err(missing(function));
+            }
+            let start = if explicit {
+                Some(
+                    binary
+                        .and_then(|b| b.export_address(function))
+                        .ok_or_else(|| {
+                            format!("{library} image {name} has no export {function}")
+                        })?,
+                )
+            } else {
+                let record = &image["functions"][function];
+                if !record.is_object() || record_image(image, record) != name {
+                    return Err(missing(function));
+                }
+                // Public forms can name a measured export before its address is established.
+                measured_at(function)
+            };
+            return Ok(resolved(function.into(), start, None));
+        }
+        IdentityTarget::Function(function) => {
+            let start =
+                u64::from_str_radix(function.strip_prefix("fn_").expect("internal identity"), 16)
+                    .map_err(|_| format!("{function} is no function start: fn_<hex address>"))?;
+            (Some(function), start)
+        }
+        IdentityTarget::Address(start) => (None, start),
+    };
+    let mut nids: Vec<_> = if let Some(binary) = binary.filter(|_| explicit) {
+        binary
+            .exports()
+            .get(&start)
+            .into_iter()
+            .flatten()
+            .filter(|nid| exports.contains_key(*nid))
+            .cloned()
+            .collect()
+    } else {
+        exports
+            .keys()
+            .filter(|nid| measured_at(nid) == Some(start))
+            .cloned()
+            .collect()
+    };
+    nids.sort();
+    nids.dedup();
+    if nids.len() > 1 {
+        return Err(format!(
+            "image {name} exports several functions at {start:#x}"
+        ));
+    }
+    if let Some(nid) = nids.pop() {
+        if function.is_some() {
+            return Err(format!(
+                "{library} has no unexported function starting at {start:#x}"
+            ));
+        }
+        return Ok(resolved(nid, Some(start), None));
+    }
+    let end = match binary {
+        Some(binary) => Some(
+            binary
+                .unexported(start)
+                .ok_or_else(|| {
+                    format!("{library} has no unexported function starting at {start:#x}")
+                })?
+                .0,
+        ),
+        None if explicit => {
+            return Err(format!(
+                "image {name} needs its binary to resolve {start:#x}"
+            ))
+        }
+        None => None,
+    };
+    Ok(resolved(format!("fn_{start:x}"), Some(start), end))
+}
+
+/// Review and commit ownership have no decompiler session. Read only the selected binary.
+pub(crate) fn identity_in_store(
+    complete: &serde_json::Value,
+    image: &serde_json::Value,
+    target: IdentityTarget<'_>,
+    store: Option<&Path>,
+) -> Result<FunctionIdentity, String> {
+    let explicit = record_image(complete, &serde_json::Value::Null)
+        != record_image(image, &serde_json::Value::Null);
+    let binary = if explicit {
+        store
+            .map(|store| {
+                let raw = atlas_measure::module_cache::find(store, None, image)?;
+                Image::read(atlas_image::sce::unwrap_self(raw)?)
+            })
+            .transpose()?
+    } else {
+        None
+    };
+    resolve_identity(complete, image, explicit, target, binary.as_ref())
 }
 
 /// Build the complete read view of one image. Every measurement follows its recorded

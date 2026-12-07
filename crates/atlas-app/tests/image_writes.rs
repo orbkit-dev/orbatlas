@@ -952,3 +952,174 @@ fn shared_export_annotation_submit_does_not_validate_unchanged_base_names_in_the
     assert_eq!(accepted["isError"], false, "{accepted}");
     assert_eq!(std::fs::read(path).unwrap(), before);
 }
+
+fn initialize_image_repository(root: &std::path::Path) {
+    git(root, &["init", "--quiet", "-b", "synthetic-base"]);
+    git(root, &["config", "user.name", "Synthetic image reviewer"]);
+    git(
+        root,
+        &["config", "user.email", "image-review@example.invalid"],
+    );
+    git(root, &["config", "commit.gpgsign", "false"]);
+    git(root, &["add", "measured"]);
+    git(root, &["commit", "--quiet", "-m", "Synthetic measurements"]);
+}
+
+struct NoPublication;
+impl atlas_app::model_batch::Publisher for NoPublication {
+    fn publish(&mut self, _: &std::path::Path, _: &str) -> Result<(), String> {
+        panic!("a partial synthetic batch must not publish")
+    }
+}
+impl atlas_app::model_batch::PullRequests for NoPublication {
+    fn create(&mut self, _: &atlas_app::model_batch::PullRequest) -> Result<String, String> {
+        panic!("a partial synthetic batch must not create a PR")
+    }
+}
+
+#[test]
+fn shared_export_batch_accepts_local_edit_and_reading_reasons() {
+    let (root, original, id) = shared_export();
+    drop(original);
+    initialize_image_repository(&root);
+    let mut batch = atlas_app::model_batch::Batch::create(
+        &root,
+        &root.join("model-worktree"),
+        atlas_app::model_batch::Config {
+            model: MODEL.into(),
+            author_email: "model@example.invalid".into(),
+            branch: "synthetic-model".into(),
+            base: "synthetic-base".into(),
+            library: tiny::TINY.into(),
+            functions_per_batch: std::num::NonZeroUsize::new(10).unwrap(),
+        },
+    )
+    .unwrap();
+    let mut inputs =
+        atlas_app::launch::Inputs::new(batch.worktree(), root.join("store"), support::settings());
+    inputs.pinned_pages = false;
+    inputs.review_cache = Some(root.join("batch-reviews"));
+    let mut app = App::opened(inputs, None, None, "synthetic shared export batch").unwrap();
+    let local = local_edit(&app, &id);
+    app.command(Command {
+        against: app.revision(),
+        edit: local.clone(),
+    })
+    .unwrap();
+    let reasons = reading_reasons(&app, &id);
+    app.command(Command {
+        against: app.revision(),
+        edit: Edit::Undo,
+    })
+    .unwrap();
+    let mut edits = vec![local];
+    edits.extend(reasons);
+    app.submit_function(SubmitFunction {
+        against: app.revision(),
+        function: id.clone(),
+        model: MODEL.into(),
+        batch: Edit::Batch { edits },
+    })
+    .unwrap();
+    let committed = batch
+        .accepted(&mut app, &id, false, &mut NoPublication, &mut NoPublication)
+        .expect("the shared export owns its locals and reasons in this image");
+    assert!(!committed.commit.is_empty());
+    let file = batch
+        .worktree()
+        .join("annotations/ps4/11.00/libSceTiny_sys.sprx.yaml");
+    let text = std::fs::read_to_string(file).unwrap();
+    let doc = atlas_choices::annotations::read(&text).unwrap();
+    assert!(!doc["locals"].as_array().unwrap().is_empty());
+    assert!(!doc["reading_open"].as_array().unwrap().is_empty());
+    assert!(app.reading(app.revision(), &id).unwrap().may_submit());
+    assert!(!batch
+        .worktree()
+        .join("annotations/ps4/11.00/libSceTiny.yaml")
+        .exists());
+}
+
+#[test]
+fn shared_export_ordinary_correction_review_opens_the_export_in_its_image() {
+    let (root, mut app, id) = shared_export();
+    initialize_image_repository(&root);
+    git(&root, &["switch", "--quiet", "-c", "synthetic-correction"]);
+    let local = local_edit(&app, &id);
+    app.command(Command {
+        against: app.revision(),
+        edit: local,
+    })
+    .unwrap();
+    for reason in ["Initial synthetic reading", "Corrected synthetic reading"] {
+        let mut edits = reading_reasons(&app, &id);
+        assert!(!edits.is_empty());
+        for edit in &mut edits {
+            if let Edit::ReadingOpen { reason: text, .. } = edit {
+                *text = Some(reason.into());
+            }
+        }
+        let applied = app
+            .command(Command {
+                against: app.revision(),
+                edit: Edit::Batch { edits },
+            })
+            .unwrap();
+        let saved = app
+            .command(Command {
+                against: app.revision(),
+                edit: Edit::Save { confirmed: vec![] },
+            })
+            .unwrap();
+        let history = app.history(app.revision()).unwrap();
+        assert!(
+            history.saved
+                && history
+                    .last_save
+                    .as_ref()
+                    .is_none_or(|s| s.refused.is_empty()),
+            "{reason}: {applied:?}; {saved:?}; {history:?}"
+        );
+        assert!(app.unsaved(app.revision()).unwrap().is_empty());
+        git(&root, &["add", "annotations"]);
+        git(&root, &["commit", "--quiet", "-m", reason]);
+    }
+    git(&root, &["switch", "--quiet", "synthetic-base"]);
+    let job = app
+        .start_job(StartJob {
+            against: app.revision(),
+            job: Job::Review {
+                pr: "synthetic-correction".into(),
+            },
+        })
+        .unwrap();
+    while !job.watch.progress().state.ended() {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    app.finish_job(job.id).unwrap();
+    let functions = app.review_functions(app.revision()).unwrap();
+    let [reviewed] = functions.as_slice() else {
+        panic!("{functions:?}")
+    };
+    assert_eq!(reviewed.id.function, id);
+    assert_eq!(reviewed.id.platform, "ps4");
+    assert_eq!(reviewed.id.firmware, "11.00");
+    let detail = app
+        .review_function_detail(app.revision(), &reviewed.id)
+        .unwrap();
+    assert!(
+        detail.c_rows.iter().any(|r| r
+            .there
+            .as_ref()
+            .is_some_and(|s| s.contains("shared_image_value"))),
+        "{detail:?}"
+    );
+    // Control: the former fallback creates an internal identity at an exported address.
+    let mut internal = reviewed.id.clone();
+    internal.function.function = format!(
+        "fn_{:x}",
+        app.function_c(app.revision(), &id).unwrap().address
+    );
+    assert!(app
+        .review_function_detail(app.revision(), &internal)
+        .is_err());
+}
