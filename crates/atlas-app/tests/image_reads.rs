@@ -112,7 +112,26 @@ fn alternate_export_and_internal_read_their_image_with_dropped_image_controls() 
         call,
     };
     let card = app.call_card(at, &call).unwrap();
-    assert!(!card.followable);
+    let token = c.lines[call.line]
+        .tokens
+        .iter()
+        .position(|t| matches!(t.subject, Some(atlas_api::Subject::Call { call: 0 })))
+        .unwrap();
+    let menu = app
+        .token_menu(
+            at,
+            &atlas_api::TokenAt {
+                function: panels.clone(),
+                line: call.line,
+                token,
+            },
+        )
+        .unwrap();
+    assert!(menu
+        .items
+        .iter()
+        .any(|i| i.action == atlas_api::Action::Follow && i.disabled.is_none()));
+    assert!(card.followable);
     assert_eq!(card.callee.image, panels.image);
     let listing = app.listing(at, &panels).unwrap();
     let line = listing
@@ -124,7 +143,27 @@ fn alternate_export_and_internal_read_their_image_with_dropped_image_controls() 
         line,
         ..call.clone()
     };
-    assert!(!app.listing_card(at, &listing_call).unwrap().followable);
+    assert!(app.listing_card(at, &listing_call).unwrap().followable);
+    let token = listing.lines[line]
+        .line
+        .tokens
+        .iter()
+        .position(|t| matches!(t.subject, Some(atlas_api::Subject::Call { call: 0 })))
+        .unwrap();
+    let menu = app
+        .listing_menu(
+            at,
+            &atlas_api::TokenAt {
+                function: panels.clone(),
+                line,
+                token,
+            },
+        )
+        .unwrap();
+    assert!(menu
+        .items
+        .iter()
+        .any(|i| i.action == atlas_api::Action::Follow && i.disabled.is_none()));
     assert_eq!(app.summary(at, &panels).unwrap().function, panels);
     let callee = FunctionId::in_image(
         tiny::TINY,
@@ -162,8 +201,24 @@ fn alternate_export_and_internal_read_their_image_with_dropped_image_controls() 
     ));
     missing(app.summary(at, &dropped));
     missing(app.call_sites(at, &dropped));
-    // Read panels do not grant edit or navigation authority.
-    assert!(app.follow(at, atlas_api::View::C, &call).is_err());
+    missing(app.token_menu(
+        at,
+        &atlas_api::TokenAt {
+            function: dropped.clone(),
+            line: call.line,
+            token: 0,
+        },
+    ));
+    missing(app.listing_menu(
+        at,
+        &atlas_api::TokenAt {
+            function: dropped.clone(),
+            line,
+            token: 0,
+        },
+    ));
+    // Navigation resolves the same retained caller image.
+    assert!(app.follow(at, atlas_api::View::C, &call).is_ok());
     let shared = FunctionId::in_image(
         &fixture.base.library,
         &fixture.base.function,
@@ -189,12 +244,16 @@ fn alternate_export_and_internal_read_their_image_with_dropped_image_controls() 
             .lines
             .iter()
             .flat_map(|l| &l.calls)
-            .all(|call| call.target.is_none()));
+            .filter_map(|c| c.target.as_ref())
+            .filter(|target| target.library == id.library)
+            .all(|target| target.image == id.image));
         assert!(listing
             .lines
             .iter()
             .flat_map(|l| &l.line.calls)
-            .all(|call| call.target.is_none()));
+            .filter_map(|c| c.target.as_ref())
+            .filter(|target| target.library == id.library)
+            .all(|target| target.image == id.image));
         if id == &fixture.export {
             assert!(listing.exports.contains(&id.function));
         } else {
@@ -224,7 +283,7 @@ fn alternate_export_and_internal_read_their_image_with_dropped_image_controls() 
         missing(app.preview_url(at, &explicit_base));
         assert_eq!(app.function_c(at, id).unwrap(), c);
         // Public form measurements now resolve in the function image too. Internals have no
-        // names/ steps, and navigation remains guarded until slice 4.
+        // names/ steps.
         assert_eq!(app.steps(at, id).is_ok(), id == &fixture.export);
     }
     assert_eq!(app.function_c(at, &fixture.base).unwrap(), base_c);
@@ -504,4 +563,148 @@ fn wholly_alternate_library_keeps_measured_globals_in_summary_and_c_with_missing
     assert!(globals(&without_scan, &id, atlas_api::SummaryKind::Reads).is_empty());
     assert!(globals(&without_scan, &setter, atlas_api::SummaryKind::Writes).is_empty());
     assert!(!text(&without_scan).contains("/* →"));
+}
+
+#[test]
+fn c_and_listing_import_jumps_open_the_recorded_image_with_base_and_dropped_image_controls() {
+    use atlas_api::{CallAt, Followed, View};
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let base = atlas_testkit::sce::build_copy_as(
+        &root.join("base"),
+        &[
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+            "-DTINY_VERSIONS",
+            "-DTINY_VERSIONS_NEWER",
+        ],
+        &["fnNoArgs", "sceTinyPassesSecond"],
+        tiny::TINY,
+    )
+    .unwrap();
+    let alternate = atlas_testkit::sce::build_copy_as(
+        &root.join("alternate"),
+        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+        &["fnNoArgs", "fnBumps", "sceTinyTakesPath"],
+        tiny::TINY,
+    )
+    .unwrap();
+    tiny::image_reads(&root, &base, &alternate, &Settings::located().unwrap()).unwrap();
+    let caller = atlas_testkit::sce::build_caller(&root.join("caller")).unwrap();
+    let path = root.join("store/ps4/firmware/11.00/system/common/lib/libSceTinyCaller.sprx");
+    std::fs::copy(caller, &path).unwrap();
+    let measured = atlas_measure::ingest::ingest(
+        &path,
+        &atlas_measure::ingest::Options {
+            library: tiny::TINY_CALLER.into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    atlas_format::layout::write(
+        &root.join("measured/ps4").join(tiny::TINY_CALLER),
+        &measured,
+        atlas_format::layout::Family::Library,
+        &|_| "0".repeat(64),
+        None,
+    )
+    .unwrap();
+    let mut inputs =
+        atlas_app::launch::Inputs::new(&root, root.join("store"), Settings::located().unwrap());
+    inputs.pinned_pages = false;
+    let app = atlas_app::api::App::opened(inputs, None, None, "synthetic navigation").unwrap();
+    let at = app.revision();
+    let caller = FunctionId::base(tiny::TINY_CALLER, atlas_shared::nid("sceTinyCallerTwo"));
+    let c = app.function_c(at, &caller).unwrap();
+    let listing = app.listing(at, &caller).unwrap();
+    for (name, image) in [
+        ("sceTinyTakesPath", Some("libSceTiny_sys.sprx")),
+        ("sceTinyPassesSecond", None),
+    ] {
+        let expected = FunctionId {
+            library: tiny::TINY.into(),
+            function: atlas_shared::nid(name),
+            image: image.map(str::to_string),
+        };
+        for (view, lines) in [
+            (View::C, c.lines.clone()),
+            (
+                View::Listing,
+                listing.lines.iter().map(|l| l.line.clone()).collect(),
+            ),
+        ] {
+            let (line, call) = lines
+                .iter()
+                .enumerate()
+                .find_map(|(line, l)| {
+                    l.calls
+                        .iter()
+                        .enumerate()
+                        .find(|(_, c)| c.target.as_ref() == Some(&expected))
+                        .map(|(call, _)| (line, call))
+                })
+                .expect("resolved call target");
+            let call = CallAt {
+                function: caller.clone(),
+                line,
+                call,
+            };
+            let Followed::Place { function, .. } = app.follow(at, view, &call).unwrap() else {
+                panic!("function jump")
+            };
+            assert_eq!(function, expected);
+            let opened = app.function_c(at, &function).unwrap();
+            assert_eq!(
+                opened.image.as_deref(),
+                Some(image.unwrap_or("libSceTiny.sprx"))
+            );
+            let card = if view == View::C {
+                app.call_card(at, &call)
+            } else {
+                app.listing_card(at, &call)
+            }
+            .unwrap();
+            assert!(card.followable);
+            assert_eq!(card.callee, expected);
+            if image.is_some() {
+                missing(
+                    app.function_c(at, &FunctionId::base(&function.library, &function.function)),
+                );
+            }
+        }
+    }
+    // Removing only alternate records leaves the public base rows unchanged.
+    let base_rows: Vec<_> = app
+        .function_list(at, &atlas_api::ListQuery::of(tiny::TINY))
+        .unwrap()
+        .groups
+        .into_iter()
+        .flat_map(|g| g.rows)
+        .filter(|r| r.function.image.is_none())
+        .collect();
+    assert!(!base_rows.is_empty());
+    let mut measured = atlas_format::layout::read(&root.join("measured/ps4"), tiny::TINY).unwrap();
+    measured["functions"]
+        .as_object_mut()
+        .unwrap()
+        .retain(|_, r| r["only_in"] != "libSceTiny_sys.sprx");
+    atlas_format::layout::write(
+        &root.join("measured/ps4").join(tiny::TINY),
+        &measured,
+        atlas_format::layout::Family::Library,
+        &|_| "0".repeat(64),
+        None,
+    )
+    .unwrap();
+    let mut inputs =
+        atlas_app::launch::Inputs::new(&root, root.join("store"), Settings::located().unwrap());
+    inputs.pinned_pages = false;
+    let base_only = atlas_app::api::App::opened(inputs, None, None, "base list control").unwrap();
+    let rows: Vec<_> = base_only
+        .function_list(base_only.revision(), &atlas_api::ListQuery::of(tiny::TINY))
+        .unwrap()
+        .groups
+        .into_iter()
+        .flat_map(|g| g.rows)
+        .collect();
+    assert_eq!(rows, base_rows);
 }

@@ -37,6 +37,28 @@ fn alternate_image_read_tools_use_the_full_identity_with_dropped_image_controls(
         tiny::image_reads(&root, &base, &alternate, &Settings::located().unwrap()).unwrap();
     let mut server = initialized(&fixture.app);
     let at = fixture.app.revision();
+    for (id, view) in [
+        (&fixture.export, None),
+        (&fixture.internal, Some("internal")),
+    ] {
+        let mut args = json!({"library":id.library});
+        if let Some(view) = view {
+            args["view"] = json!(view);
+        }
+        let listed: atlas_api::FunctionList =
+            serde_json::from_str(&collect(&mut server, "list_functions", args)).unwrap();
+        assert!(listed
+            .groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .any(|r| r.function == *id));
+        let dropped = FunctionId::base(&id.library, &id.function);
+        assert!(!listed
+            .groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .any(|r| r.function == dropped));
+    }
     let unsaved = fixture.app.unsaved(at).unwrap();
     let base_args = json!({"library":fixture.base.library,"function":fixture.base.function});
     let base_asm = collect(&mut server, "function_asm", base_args.clone());

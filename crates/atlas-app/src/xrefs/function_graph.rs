@@ -7,8 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FunctionGraph {
     pub image: String,
-    /// Reads, writes and opens cannot agree on this image. Keep its graph edges only.
-    pub graph_only: bool,
+    /// Identities resolved once against the complete library and this image's measurement.
+    pub identities: BTreeMap<u64, Vec<atlas_api::FunctionId>>,
+    pub unavailable: Vec<(atlas_api::FunctionId, String)>,
     pub nodes: BTreeMap<u64, String>,
     pub exports: BTreeSet<u64>,
     pub export_ids: BTreeMap<(String, String), u64>,

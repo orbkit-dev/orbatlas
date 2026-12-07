@@ -102,7 +102,7 @@ impl Fixture {
         );
         inputs.pinned_pages = false;
         inputs.review_cache = Some(self.root.join("reviews"));
-        App::opened(inputs, None, None, "synthetic queue images").unwrap()
+        App::open(inputs, None, LIBRARY, "synthetic queue images").unwrap()
     }
 
     fn graphs(&self, app: &App) -> Vec<LibraryGraph> {
@@ -116,262 +116,275 @@ impl Drop for Fixture {
     }
 }
 
-fn function(name: &str) -> FunctionId {
-    FunctionId::base(LIBRARY, atlas_shared::nid(name))
-}
-
 #[test]
-fn alternate_exports_are_graph_only_and_never_read_for_completeness_with_control() {
-    let fixture = Fixture::new("export-image");
+fn alternate_exports_and_internals_are_queued_and_listed_with_dropped_image_controls() {
+    use atlas_api::{ListQuery, ListView};
+    let fixture = Fixture::new("answerable");
     let app = fixture.open();
-    let next = app
-        .next_function(app.revision(), &[LIBRARY.into()])
+    let at = app.revision();
+    let graphs = fixture.graphs(&app);
+    let alternate = graphs
+        .iter()
+        .find(|g| {
+            g.3.identities
+                .values()
+                .flatten()
+                .any(|id| id.image.as_deref() == Some(ALTERNATE))
+        })
         .unwrap();
-    assert!(next.functions.is_empty());
-    // Even pending alternate exports cannot stall exhaustion. No completeness query is made.
-    let graphs = fixture.graphs(&app);
-    assert!(next_pending(queue_groups(graphs.clone()), |_| panic!(
-        "graph-only reading"
-    ))
-    .functions
-    .is_empty());
-    app.on(LIBRARY, |wb| {
-        for record in fixture.measured["functions"].as_object().unwrap().values() {
-            let at =
-                atlas_format::conventions::address(record["address"].as_str().unwrap()).unwrap();
-            assert!(wb
-                .code
-                .as_ref()
-                .unwrap()
-                .decompiled(&wb.session, at)
-                .is_none());
-        }
-        Ok(())
-    })
-    .unwrap();
-    // Control: restoring alternate eligibility asks the real API to read base-image C and
-    // leaves this work pending. This is the old queue stall.
-    let mut broken = graphs;
-    for (_, _, _, graph) in &mut broken {
-        graph.graph_only = false;
-    }
-    let broken = next_pending(queue_groups(broken), |f| {
-        app.reading(app.revision(), &f.function)
-    });
-    assert!(!broken.functions.is_empty());
-}
-
-#[test]
-fn returned_alternate_exports_and_internals_are_reported_with_comments_and_list_control() {
-    let fixture = Fixture::new("returned-unanswerable");
-    let app = fixture.open();
-    let graphs = fixture.graphs(&app);
-    let alternate = graphs.iter().find(|g| g.3.graph_only).unwrap();
+    let export = FunctionId::in_image(LIBRARY, atlas_shared::nid("fnBumps"), ALTERNATE);
     let internal = alternate
         .3
-        .nodes
-        .iter()
-        .find(|(at, _)| !alternate.3.exports.contains(at))
-        .unwrap()
-        .1;
-    for function in [
-        function("fnBumps"),
-        FunctionId::base(LIBRARY, internal.clone()),
-    ] {
-        let id = ReviewFunctionId {
+        .identities
+        .values()
+        .flatten()
+        .find(|id| {
+            id.function.starts_with("fn_")
+                && app
+                    .function_c(at, &FunctionId::base(&id.library, &id.function))
+                    .is_err()
+        })
+        .expect("an alternate-only internal")
+        .clone();
+    let public = app.function_list(at, &ListQuery::of(LIBRARY)).unwrap();
+    let internals = app
+        .function_list(
+            at,
+            &ListQuery {
+                view: ListView::Internal,
+                ..ListQuery::of(LIBRARY)
+            },
+        )
+        .unwrap();
+    for (id, list) in [(&export, &public), (&internal, &internals)] {
+        assert!(list
+            .groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .any(|r| r.function == *id));
+        let c = app.function_c(at, id).unwrap();
+        assert_eq!(c.image.as_deref(), Some(ALTERNATE));
+        let reading = app.reading(at, id).unwrap();
+        assert_eq!(reading.image, ALTERNATE);
+        assert!(app
+            .function_c(at, &FunctionId::base(&id.library, &id.function))
+            .is_err());
+        let next = next_pending(queue_groups(graphs.clone()), |f| {
+            if f.function == *id {
+                return Err(refused("pending"));
+            }
+            Ok(atlas_api::Reading {
+                function: f.function.clone(),
+                image: "synthetic".into(),
+                address: 0,
+                items: vec![],
+            })
+        });
+        assert!(next.functions.iter().any(|f| f.id.function == *id));
+        let returned_id = ReviewFunctionId {
             platform: "ps4".into(),
             firmware: "11.00".into(),
-            function,
+            function: id.clone(),
         };
         let next = app
             .next_function_returned(
                 &[LIBRARY.into()],
                 vec![(
                     "synthetic-pull".into(),
-                    id.clone(),
-                    "Explain this returned function".into(),
+                    returned_id.clone(),
+                    "Explain the image".into(),
                 )],
             )
             .unwrap();
-        assert!(next.functions.is_empty());
-        let preserved = |next: &NextFunction| {
-            next.not_answerable.iter().any(|f| {
-                f.id == id
-                    && f.returned
-                        == vec![FunctionReturn {
-                            pr: "synthetic-pull".into(),
-                            comment: "Explain this returned function".into(),
-                        }]
-                    && f.reason.contains("image identity")
-                    && f.reason.contains("base image")
-            })
-        };
-        assert!(preserved(&next));
-        // Control: dropping the list silently loses the owner's returned work.
-        let mut broken = next;
-        broken.not_answerable.clear();
-        assert!(!preserved(&broken));
+        assert!(next.not_answerable.is_empty());
+        assert!(next
+            .functions
+            .iter()
+            .any(|f| f.id == returned_id && f.returned[0].comment == "Explain the image"));
+        // Control: a list that drops image context cannot identify the measured function.
+        let mut broken = list.clone();
+        for row in broken.groups.iter_mut().flat_map(|g| &mut g.rows) {
+            row.function.image = None;
+        }
+        assert!(!broken
+            .groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .any(|r| r.function == *id));
     }
-}
-
-#[test]
-fn alternate_internal_collision_never_reads_base_c_with_eligibility_control() {
-    let fixture = Fixture::new("internal-collision");
-    let app = fixture.open();
-    let graphs = fixture.graphs(&app);
-    let base = graphs.iter().find(|g| !g.3.graph_only).unwrap();
-    let alternate = graphs.iter().find(|g| g.3.graph_only).unwrap();
-    let base_names =
-        atlas_testkit::sce::functions(&fixture.root.join("base-build/tiny.so")).unwrap();
-    let alternate_names =
-        atlas_testkit::sce::functions(&fixture.root.join("alternate-build/tiny.so")).unwrap();
-    let collision = alternate
-        .3
-        .nodes
-        .keys()
-        .find(|at| {
-            !alternate.3.exports.contains(at)
-                && base.3.nodes.contains_key(at)
-                && base_names.iter().any(|(name, address)| {
-                    address == *at
-                        && alternate_names
-                            .iter()
-                            .any(|(other, other_address)| other_address == *at && other != name)
-                })
-        })
-        .copied()
-        .unwrap_or_else(|| {
-            panic!(
-                "expected a collision: base {:?}, alternate {:?}",
-                base.3.nodes, alternate.3.nodes
-            )
-        });
-    assert_ne!(base.3.nodes[&collision], alternate.3.nodes[&collision]);
-    let id = FunctionId::base(LIBRARY, format!("fn_{collision:x}"));
-    // The real API cannot open this internal in the alternate image.
-    assert!(app.function_c(app.revision(), &id).is_err());
-    let next = app
-        .next_function(app.revision(), &[LIBRARY.into()])
-        .unwrap();
-    assert!(next.functions.iter().all(|f| f.id.function != id));
-    // The queue never decompiled the base collision for alternate work.
-    app.on(LIBRARY, |wb| {
-        let code = wb.code.as_ref().unwrap();
-        assert!(code.decompiled(&wb.session, collision).is_none());
-        Ok(())
-    })
-    .unwrap();
-
-    // Control: restore the old eligibility on the same scanned graph. Use the actual reading
-    // API: the unopenable fn_ identity is now pending and precedes the valid export.
-    let mut broken = graphs;
-    for (_, _, _, graph) in &mut broken {
-        graph.graph_only = false;
-    }
-    let broken = next_pending(queue_groups(broken), |f| {
-        app.reading(app.revision(), &f.function)
-    });
-    assert_ne!(broken, next);
-    assert!(broken
-        .functions
+    assert!(app.functions().iter().any(|(id, _)| *id == export));
+    // Control: removing the alternate measurement leaves every base row unchanged.
+    let base_rows: Vec<_> = internals
+        .groups
         .iter()
-        .all(|f| f.id.function.function.starts_with("fn_")));
-}
-
-#[test]
-fn graph_only_pending_internals_do_not_stall_exhaustion_with_eligibility_control() {
-    let mut fixture = Fixture::new("internal-exhaustion");
-    // Keep only the export with complete real C. The other exports remain graph vertices.
-    fixture.measured["functions"]
+        .flat_map(|g| &g.rows)
+        .filter(|r| r.function.image.is_none())
+        .cloned()
+        .collect();
+    let mut base_only = fixture.measured.clone();
+    base_only["functions"]
         .as_object_mut()
         .unwrap()
-        .retain(|nid, _| *nid == function("fnNoArgs").function);
-    fixture.write(&fixture.measured);
-    let app = fixture.open();
-    assert!(app
-        .next_function(app.revision(), &[LIBRARY.into()])
-        .unwrap()
-        .functions
-        .is_empty());
-    let mut broken = fixture.graphs(&app);
-    assert!(broken
-        .iter()
-        .any(|g| g.3.graph_only && g.3.nodes.keys().any(|a| !g.3.exports.contains(a))));
-    // Control: make the alternate internals answerable again. Their real reading refuses,
-    // so the old queue stalls despite the export being complete.
-    for (_, _, _, graph) in &mut broken {
-        graph.graph_only = false;
-    }
-    let broken = next_pending(queue_groups(broken), |f| {
-        app.reading(app.revision(), &f.function)
-    });
-    assert!(!broken.functions.is_empty());
-    assert!(broken
-        .functions
-        .iter()
-        .all(|f| f.id.function.function.starts_with("fn_")));
+        .retain(|_, r| r["only_in"] != ALTERNATE);
+    fixture.write(&base_only);
+    let base = fixture.open();
+    let base_list = base
+        .function_list(
+            base.revision(),
+            &ListQuery {
+                view: ListView::Internal,
+                ..ListQuery::of(LIBRARY)
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        base_list
+            .groups
+            .into_iter()
+            .flat_map(|g| g.rows)
+            .collect::<Vec<_>>(),
+        base_rows
+    );
 }
 
 #[test]
-fn base_internal_at_an_alternate_internal_address_keeps_its_identity_with_control() {
-    let fixture = Fixture::with_base_index("base-internal-collision", true);
+fn unavailable_alternate_reports_binary_reason_and_return_with_restored_binary_control() {
+    let fixture = Fixture::new("missing-binary");
+    let app = fixture.open();
+    let id = ReviewFunctionId {
+        platform: "ps4".into(),
+        firmware: "11.00".into(),
+        function: FunctionId::in_image(LIBRARY, atlas_shared::nid("fnBumps"), ALTERNATE),
+    };
+    let graphs = fixture.graphs(&app);
+    let internal = graphs
+        .iter()
+        .flat_map(|g| g.3.identities.values().flatten())
+        .find(|f| f.image.as_deref() == Some(ALTERNATE) && f.function.starts_with("fn_"))
+        .unwrap()
+        .clone();
+    let internal = ReviewFunctionId {
+        function: internal,
+        ..id.clone()
+    };
+    let returned = [id.clone(), internal.clone()]
+        .into_iter()
+        .map(|id| {
+            (
+                "synthetic-pull".into(),
+                id,
+                "Explain unavailable code".into(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let available = app
+        .next_function_returned(&[LIBRARY.into()], returned.clone())
+        .unwrap();
+    assert!(available
+        .functions
+        .iter()
+        .any(|f| f.id == id || f.id == internal));
+    let path = fixture
+        .root
+        .join("store/ps4/firmware/11.00/system/common/lib")
+        .join(ALTERNATE);
+    std::fs::remove_file(path).unwrap();
+    let unavailable = fixture
+        .open()
+        .next_function_returned(&[LIBRARY.into()], returned)
+        .unwrap();
+    assert!(!unavailable.functions.iter().any(|f| f.id == id));
+    for id in [&id, &internal] {
+        let why = unavailable
+            .not_answerable
+            .iter()
+            .find(|f| f.id == *id)
+            .unwrap();
+        assert_eq!(why.returned[0].comment, "Explain unavailable code");
+        assert!(why.reason.contains(ALTERNATE), "{}", why.reason);
+        assert!(!why.reason.contains("not yet supported"));
+    }
+    assert!(available.not_answerable.is_empty());
+}
+
+#[test]
+fn returned_explicit_base_identity_is_retained_with_implicit_base_control() {
+    let fixture = Fixture::build("explicit-base", true, true);
+    let app = fixture.open();
+    let function = FunctionId::in_image(LIBRARY, atlas_shared::nid("fnNoArgs"), "libSceTiny.sprx");
+    let id = ReviewFunctionId {
+        platform: "ps4".into(),
+        firmware: "11.00".into(),
+        function: function.clone(),
+    };
+    let next = app
+        .next_function_returned(
+            &[LIBRARY.into()],
+            vec![(
+                "synthetic-pull".into(),
+                id.clone(),
+                "Check explicit base".into(),
+            )],
+        )
+        .unwrap();
+    assert!(next.not_answerable.is_empty());
+    assert!(next
+        .functions
+        .iter()
+        .any(|f| f.id == id && f.returned[0].comment == "Check explicit base"));
+    let base = FunctionId::base(&function.library, &function.function);
+    assert_ne!(base, function);
+    assert_eq!(
+        app.function_c(app.revision(), &base).unwrap().image,
+        app.function_c(app.revision(), &function).unwrap().image
+    );
+    let ordinary = next_pending(queue_groups(fixture.graphs(&app)), |_| {
+        Err(refused("pending"))
+    });
+    assert!(!ordinary.functions.iter().any(|f| f.id == id));
+}
+
+#[test]
+fn colliding_internal_addresses_keep_separate_images_with_dropped_identity_control() {
+    let fixture = Fixture::with_base_index("collision", true);
     let app = fixture.open();
     let graphs = fixture.graphs(&app);
-    let base = graphs.iter().find(|g| !g.3.graph_only).unwrap();
-    let alternate = graphs.iter().find(|g| g.3.graph_only).unwrap();
-    let base_names =
-        atlas_testkit::sce::functions(&fixture.root.join("base-build/tiny.so")).unwrap();
-    let alternate_names =
-        atlas_testkit::sce::functions(&fixture.root.join("alternate-build/tiny.so")).unwrap();
-    let address = base
-        .3
-        .nodes
-        .keys()
-        .find(|at| {
-            !base.3.exports.contains(at)
-                && alternate.3.nodes.contains_key(at)
-                && !alternate.3.exports.contains(at)
-                && base_names.iter().any(|(name, address)| {
-                    address == *at
-                        && alternate_names
-                            .iter()
-                            .any(|(other, other_address)| other_address == *at && other != name)
-                })
+    let ids: Vec<_> = queue_groups(graphs.clone())
+        .into_iter()
+        .flatten()
+        .map(|f| f.id.function)
+        .collect();
+    let alternate = ids
+        .iter()
+        .find(|id| {
+            id.image.is_some()
+                && id.function.starts_with("fn_")
+                && ids.contains(&FunctionId::base(&id.library, &id.function))
         })
-        .copied()
-        .expect("different internals share an address in the two synthetic builds");
-    let id = FunctionId::base(LIBRARY, format!("fn_{address:x}"));
-    let count = |groups: Vec<Vec<NextFunctionItem>>| {
-        groups
-            .iter()
-            .flatten()
-            .filter(|f| f.id.function == id)
-            .count()
-    };
-    assert_eq!(count(queue_groups(graphs.clone())), 1);
-    let c = app.function_c(app.revision(), &id).unwrap();
-    assert_eq!(c.address, address);
-    assert_eq!(c.image.as_deref(), Some("libSceTiny.sprx"));
+        .expect("shared internal address");
+    let base = FunctionId::base(&alternate.library, &alternate.function);
+    assert_ne!(alternate, &base);
     assert_eq!(
-        app.reading(app.revision(), &id).unwrap().image,
-        "libSceTiny.sprx"
+        app.function_c(app.revision(), alternate)
+            .unwrap()
+            .image
+            .as_deref(),
+        Some(ALTERNATE)
     );
-    let next = app
-        .next_function(app.revision(), &[LIBRARY.into()])
-        .unwrap();
-    assert!(!next.functions.is_empty());
-    for f in next.functions {
-        let c = app.function_c(app.revision(), &f.id.function).unwrap();
-        assert_eq!(c.image.as_deref(), Some("libSceTiny.sprx"));
-        assert!(base.3.nodes.contains_key(&c.address));
-    }
-    // Control: restoring alternate internal identities schedules the same base fn_ identity
-    // twice. Its real reading above is base C, so it cannot stand for the alternate vertex.
+    assert_eq!(
+        app.function_c(app.revision(), &base)
+            .unwrap()
+            .image
+            .as_deref(),
+        Some("libSceTiny.sprx")
+    );
     let mut broken = graphs;
     for (_, _, _, graph) in &mut broken {
-        graph.graph_only = false;
+        for id in graph.identities.values_mut().flatten() {
+            id.image = None;
+        }
     }
-    assert_eq!(count(queue_groups(broken)), 2);
+    assert_ne!(queue_groups(broken), queue_groups(fixture.graphs(&app)));
 }
 
 #[test]
@@ -379,13 +392,19 @@ fn model_edit_of_base_function_completes_reading_and_advances_queue_with_other_i
     use atlas_api::{Command, Edit, Source};
     let fixture = Fixture::build("base-model-edit", false, true);
     let mut app = fixture.open();
-    let function = function("fnBumps");
+    let function = FunctionId::base(LIBRARY, atlas_shared::nid("fnBumps"));
     let libraries = [LIBRARY.into()];
+    let attempted: Vec<_> = queue_groups(fixture.graphs(&app))
+        .into_iter()
+        .flatten()
+        .map(|f| f.id)
+        .filter(|id| id.function != function)
+        .collect();
     let before = app.reading(app.revision(), &function).unwrap();
     assert!(!before.complete(), "{before:?}");
     assert_eq!(before.image, "libSceTiny.sprx");
     assert_eq!(
-        app.next_function(app.revision(), &libraries)
+        app.next_function_after(app.revision(), &libraries, &attempted)
             .unwrap()
             .functions[0]
             .id
@@ -442,7 +461,7 @@ fn model_edit_of_base_function_completes_reading_and_advances_queue_with_other_i
     .unwrap();
     assert!(app.reading(app.revision(), &function).unwrap().complete());
     assert!(app
-        .next_function(app.revision(), &libraries)
+        .next_function_after(app.revision(), &libraries, &attempted)
         .unwrap()
         .functions
         .is_empty());
@@ -457,7 +476,7 @@ fn model_edit_of_base_function_completes_reading_and_advances_queue_with_other_i
         .unwrap()
         .complete());
     assert!(saved
-        .next_function(saved.revision(), &libraries)
+        .next_function_after(saved.revision(), &libraries, &attempted)
         .unwrap()
         .functions
         .is_empty());
@@ -485,7 +504,7 @@ fn model_edit_of_base_function_completes_reading_and_advances_queue_with_other_i
         .complete());
     assert_eq!(
         broken
-            .next_function(broken.revision(), &libraries)
+            .next_function_after(broken.revision(), &libraries, &attempted)
             .unwrap()
             .functions[0]
             .id
@@ -498,7 +517,7 @@ fn model_edit_of_base_function_completes_reading_and_advances_queue_with_other_i
 fn submission_without_image_refuses_alternate_owned_measurement_with_base_control() {
     use atlas_api::{Edit, SubmitFunction, SubmitRefusal};
     let mut fixture = Fixture::build("submit-image", true, true);
-    let function = function("fnNoArgs");
+    let function = FunctionId::base(LIBRARY, atlas_shared::nid("fnNoArgs"));
     let base = fixture.measured.clone();
     fixture.measured["functions"][&function.function]["only_in"] = serde_json::json!(ALTERNATE);
     fixture.write(&fixture.measured);

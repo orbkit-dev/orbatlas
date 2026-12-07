@@ -100,8 +100,12 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   An unknown image or a function absent from that image is not found. Explicit-image previews
   show that function's C and reading. MCP's function read tools accept an optional `image`;
   their names/ form steps and submissions retain it too. Edits and source checks use the
-  identified image; lists, navigation and describe scheduling still refuse explicit images; code read from an explicit image offers no jump targets
-  until navigation is image-aware. Reading another image's annotations never adds a write target.
+  identified image. Function lists retain each export's recorded image and each internal start's
+  resolved image. C, listing, follow and call-card destinations share `Workbench::jump_identity`:
+  local addresses resolve against the complete caller firmware measurement and retained image;
+  imports resolve in the target export's recorded image at that same firmware. The describe queue
+  carries these full identities into context, conversion and submission. Reading another image's
+  annotations never adds a write target.
 - **Jobs** (ATL-12) are what takes minutes: a store add, a library measured, measured/
   regenerated, a pull request reviewed (ATL-51: `review` and `review_detail` answer it once the
   job finished; each side is opened as a project of its own, read only, so the check, the
@@ -227,14 +231,14 @@ an export without a measurement in that view gets an address-only record.
 | Atlas reads | Image resolution |
 | --- | --- |
 | `function_c`, `listing`, `reading` | `shown_function` resolves the full identity through `function_measured`. Decompilation, listing notes, export aliases, evidence, labels, locals, globals, internal prototypes and open reasons use the retained view and its annotations. |
-| `call_card`, `listing_card` | The caller and target facts come from the retained image. Same-code augmentation is base-only; explicit-image cards offer no navigation. |
+| `call_card`, `listing_card` | The caller and target facts come from the retained image. Destinations use the same jump resolver as C, listing and follow; same-code augmentation is base-only. |
 | `summary`, `type_card` | Global accesses, stack protector, instruction effects, syscall facts, caller counts, reach cache and described types use the retained view. Public constant-family notes remain library choices. Same-code augmentation is base-only. |
 | `call_sites` | Validates the full identity. Base NID xrefs retain the corpus index and tagged per-caller run records; alternate and internal xrefs scan the selected binary's calls, tail calls and address references, without base caller runs or navigation targets. Cross-image caller corpora are not inferred from a base NID match. |
 | `call_sites_at` | An omitted image uses base `function_at`, then `call_sites`. An explicit image resolves address containment and validates the containing function in that image before asking `call_sites`. |
 | `kept_c`, `kept_current` | Explicit images are validated through the same resolver. Persistent kept C belongs only to corpus images; a system-library function returns not found. |
 | `preview_url`, `preview_page` | Explicit identities are validated through `reading` and encoded in the URL. The encoded route reads `function_c` and `reading`; legacy base URLs keep the generated site route. |
 
-Editing forms (`customize_form`, `split_panel`, `internal`, image structures, names/ steps,
+Code menus (`token_menu`, `listing_menu`) and editing forms (`customize_form`, `split_panel`, `internal`, image structures, names/ steps,
 declarations and sources) resolve their full function identity, as do `source_form`,
 `check_source`, `submit_function` and review function detail. Submission validates the resulting
 choices and references in that image and restores a refused trial completely.
@@ -246,22 +250,23 @@ bindings inherit their structure's owners; validation uses an entry owner's imag
 arbitrary image claimed by its source. Save, check and review share that rule. Cross-platform
 copies remain base-only because their format and comparison context have no alternate-image
 selector, and model submissions refuse copies. Fake command replay remains base-only because
-its recordings cover base edits. Navigation, lists and the describe queue retain their base-only
-scope pending slice 4; they do not supply identities for alternate-image writes.
-Navigation, copies and the remaining previews retain `require_base_image` refusals before
+its recordings cover base edits. Function lists and the describe queue supply identities for
+alternate-image reads and writes. Copies and the remaining previews retain `require_base_image` refusals before
 lowering explicit identities, including nested ones. The guarded query groups are:
 
 | Atlas queries | Scope |
 | --- | --- |
-| `token_menu`, `listing_menu` | Menus containing jump actions. |
 | `constant_family` with a nested bind, `constant_argument`, `constant_headers`, `arg_values` | Constant editing and binding forms. |
 | `trial`, `global_proposal`, `preview_edit`, `result`, `pages_of` | Editing previews, proposals and generated names/ declaration or manual material. |
-| `follow`, `pointer_targets`, `other_sides`, `code_comparison`, `platform_code` | Navigation and comparison. |
+| `pointer_targets`, `other_sides`, `code_comparison`, `platform_code` | Pointer navigation and comparison. |
 
-Queries without a function image context retain their own scopes. `functions`, `function_list`,
+Queries without a function image context retain their own scopes. `functions` and public
+`function_list` rows use the selected firmware's complete measurement and each export's
+`record_image` owner; base rows retain omitted images. Internal lists scan the base and each
+image owning measured functions, resolving starts against that same complete measurement.
 `function_at`, `touches`, `pointer_accesses`, `module_state`, `range_steps`, `range_detail` and
 completed `library_find` jobs use the base library. `next_function` and `next_function_after`
-keep alternates as graph-only identities. Layout, constant, header and manual queries use public
+retain resolved image identities in their graph vertices and answers. Layout, constant, header and manual queries use public
 library keys. Version, firmware and platform comparisons open each labelled side's measurement;
 review and pull-request queries open their sides separately. Project metadata, inspection and
 hashing queries have no function-image measurement.
@@ -272,7 +277,8 @@ hashing queries have no function-image measurement.
 | `function_steps` | Measured exports use names/ `steps` and `reading` in the identified image; internals and exports without measurements there have reading rows only. |
 | `submit_function` | Optional `image` stays in the submitted `FunctionId`; every edit retains its own full identity. The same API gate and Save apply. |
 | `xrefs` | Optional `image` and address go to `call_sites_at`; containment and caller scanning share that image. |
-| `list_functions`, `types`, `globals`, `next_function` | Base function list, public layouts, base module state and the existing queue, respectively; no image selection is accepted. |
+| `list_functions`, `next_function` | Image-aware API function lists and queue; `list_functions` accepts `view=internal` for internal starts. Answers retain each function's image; no separate image filter is needed. |
+| `types`, `globals` | Public layouts and base module state, respectively. |
 
 ## The front end (atlas-ui, egui)
 
@@ -782,23 +788,29 @@ the requested images join the same graph. Unresolved calls add no guessed depend
 Every export retains its library and the image its measurement names. The queue scans the base
 image and every image its measured functions live in, resolving `only_in` through the same
 record-image rule as header evidence. An export present in several binaries is queued only from
-its recorded image. Foreign exports remain graph vertices for ordering but never become functions
+its recorded image; shared exports in other binaries remain graph vertices for ordering. Foreign exports remain graph vertices for ordering but never become functions
 of the requested library; requested libraries of one image share address vertices.
-Alternate-image exports and internal starts remain graph-only vertices in the queue until
-its slice-4 eligibility change, although explicit-image opening, reading, editing and source
-validation now resolve in the identified image. They retain edges and recursion membership but are never
-answered or checked for completeness by the queue, and cannot block exhaustion. Only base-image
-exports and internals have identities the queue answers. Returned
-graph-only functions appear in `NextFunction::not_answerable` with their full recorded identity,
-pull requests, owner comments and the image-identity reason, even when no answerable work remains.
-The optional image in `FunctionId` records that identity; the queue retains its base-image
-eligibility rule.
+Alternate-image exports and internal starts have answerable identities. `Code::function_graphs`
+resolves each owned export and internal start through `code::resolve_identity`, using one opened
+binary, the complete selected firmware measurement and its image view, and retains the returned
+`FunctionId` beside its vertex.
+The scheduler consumes those IDs without reconstructing them from NIDs or addresses. Vertex keys
+include the image name, path and digest, so identical bytes in different images remain distinct.
+Import edges use the recorded export owner within the same platform and firmware; ambiguous
+foreign targets add no guessed edge.
+
+An unavailable binary or unreadable C contributes its concrete reason to
+`NextFunction::not_answerable`, retaining the full function identity and any pull requests and
+owner comments. This applies to ordinary work as well as returns and cannot block exhaustion.
+The queue checks reading availability when it considers a component, once per member, before
+consulting completeness. Returned components use workbenches opened at their recorded platform
+and firmware, including unreturned members; the viewer's measurement is never substituted.
 
 Strongly connected components stay together. Internal components come first, sink levels before
 callers; components containing exports come last with the same ordering. Within a level, the lowest
 address wins, with the full image identity breaking ties. A mixed internal/export cycle remains one
 export component. `Atlas::reading` skips complete functions; missing C cannot prove completeness.
-An empty answer is ordinary exhaustion (MCP says `nothing left`), while an unknown library refuses.
+An empty answer without unavailable items is ordinary exhaustion (MCP says `nothing left`), while an unknown library refuses.
 The query changes no choices or ready flags. Fake queue answers are recorded by `cargo xtask record`
 and invalidated after edits, so a fake never implements its own scheduler or shows stale work.
 

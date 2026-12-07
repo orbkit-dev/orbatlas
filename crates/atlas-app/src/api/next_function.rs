@@ -48,6 +48,7 @@ impl App {
             }
         }
         let mut images = Vec::new();
+        let mut contexts = BTreeMap::new();
         // Open every returned image at its recorded platform and firmware. This neither switches
         // the viewer nor borrows the viewer's measurement to validate an identity.
         let exact: std::collections::BTreeSet<_> = returns
@@ -77,7 +78,46 @@ impl App {
                 wb.session.select(selection).map_err(refused)?;
                 // Include unreturned libraries at this version too: an import cycle must not
                 // lose a requested member merely because only its caller was returned.
-                images.extend(library_graphs(library, &wb)?);
+                let mut graphs = library_graphs(library, &wb)?;
+                for id in returns.keys().filter(|id| {
+                    id.function.library == **library
+                        && id.platform == platform
+                        && id.firmware == firmware
+                }) {
+                    // Validate the full recorded identity, including explicit base aliases and
+                    // internals whose unavailable binary prevents the graph scan listing them.
+                    let resolved = wb.shown_function(&id.function).and_then(|shown| {
+                        let key = crate::code::graph_image_key(shown.measured(&wb.session)?);
+                        let start = wb.shown_address(&shown)?;
+                        let graph = graphs
+                            .iter_mut()
+                            .find(|(_, _, _, g)| g.image == key && g.nodes.contains_key(&start))
+                            .ok_or("the function has no start in its image call graph")?;
+                        graph
+                            .3
+                            .identities
+                            .entry(start)
+                            .or_default()
+                            .push(id.function.clone());
+                        Ok(())
+                    });
+                    if let Err(why) = resolved {
+                        graphs.push((
+                            library.to_string(),
+                            platform.clone(),
+                            firmware.clone(),
+                            crate::xrefs::FunctionGraph {
+                                unavailable: vec![(id.function.clone(), why)],
+                                ..Default::default()
+                            },
+                        ));
+                    }
+                }
+                images.extend(graphs);
+                contexts.insert(
+                    (library.to_string(), platform.clone(), firmware.clone()),
+                    wb,
+                );
             }
         }
         // Validate every requested library, including misspellings beside valid returns. A
@@ -90,21 +130,37 @@ impl App {
             }
         }
         let mut groups = queue_groups(images.clone());
-        let not_answerable = take_not_answerable(&images, &groups, &mut returns);
+        let mut not_answerable = take_not_answerable(&images, &groups, &mut returns);
         attach_returns(&mut groups, returns)?;
         // Preserve the SCC's priority, then remove work already attempted in this run.
         for group in &mut groups {
             group.retain(|f| !attempted.contains(&f.id));
         }
         groups.retain(|group| !group.is_empty());
-        let mut next = next_pending(groups, |id| {
-            // Ordinary groups use the viewer's platform and firmware. Returned groups are
-            // selected whole before completeness is consulted, including complete members.
-            if self.submitted_function(&id.function)? != *id {
-                return Err(refused("the queue function is on another image"));
+        let mut next = next_answerable(groups, |id| {
+            let selected = self
+                .on(&id.function.library, |wb| {
+                    let selection = wb.session.selection();
+                    Ok(selection.platform == id.platform && selection.firmware == id.firmware)
+                })
+                .unwrap_or(false);
+            if selected {
+                return self.reading_of(&id.function);
             }
-            self.reading_of(&id.function)
+            // Return-priority components retain their exact firmware workbench, including
+            // unreturned members in that component. No viewer measurement is substituted.
+            let wb = contexts
+                .get_mut(&(
+                    id.function.library.clone(),
+                    id.platform.clone(),
+                    id.firmware.clone(),
+                ))
+                .ok_or_else(|| refused("the queue function is on another firmware"))?;
+            let shown = wb.shown_function(&id.function).map_err(missing)?;
+            super::reading::reading(wb, &shown, &id.function)
         });
+        not_answerable.append(&mut next.not_answerable);
+        not_answerable.sort_by(|a, b| a.id.cmp(&b.id));
         next.not_answerable = not_answerable;
         Ok(next)
     }
@@ -115,10 +171,9 @@ fn library_graphs(library: &str, wb: &Workbench) -> Result<Vec<LibraryGraph>, Re
         .code
         .as_ref()
         .ok_or_else(|| refused("no image was opened for code"))?;
+    let graphs = code.function_graphs(&wb.session).map_err(refused)?;
     let selection = wb.session.selection();
-    Ok(code
-        .function_graphs(&wb.session)
-        .map_err(refused)?
+    Ok(graphs
         .into_iter()
         .map(|graph| {
             (
@@ -141,13 +196,7 @@ fn queue_groups(images: Vec<LibraryGraph>) -> Vec<Vec<NextFunctionItem>> {
     // views of the same image share vertices, including an export shared by two libraries.
     let mut vertices = BTreeMap::<_, Vec<ReviewFunctionId>>::new();
     for (library, platform, firmware, graph) in &images {
-        let mut owned = BTreeMap::<_, Vec<_>>::new();
-        for ((owner, nid), address) in &graph.export_ids {
-            if owner == library {
-                owned.entry(*address).or_default().push(nid.clone());
-            }
-        }
-        for (&address, function) in &graph.nodes {
+        for &address in graph.nodes.keys() {
             let ids = vertices
                 .entry((
                     address,
@@ -156,22 +205,18 @@ fn queue_groups(images: Vec<LibraryGraph>) -> Vec<Vec<NextFunctionItem>> {
                     graph.image.clone(),
                 ))
                 .or_default();
-            let functions: Vec<_> = if graph.graph_only {
-                Vec::new()
-            } else if graph.exports.contains(&address) {
-                owned.remove(&address).unwrap_or_default()
-            } else {
-                vec![function.clone()]
-            };
-            for function in functions {
-                ids.push(ReviewFunctionId {
-                    platform: platform.clone(),
-                    firmware: firmware.clone(),
-                    function: FunctionId::base(library.clone(), function),
-                });
+            for function in graph.identities.get(&address).into_iter().flatten() {
+                if function.library == *library {
+                    ids.push(ReviewFunctionId {
+                        platform: platform.clone(),
+                        firmware: firmware.clone(),
+                        function: function.clone(),
+                    });
+                }
             }
         }
     }
+
     let mut vertices: Vec<_> = vertices.into_iter().collect();
     for (_, ids) in &mut vertices {
         ids.sort();
@@ -190,20 +235,34 @@ fn queue_groups(images: Vec<LibraryGraph>) -> Vec<Vec<NextFunctionItem>> {
     let mut exports = BTreeMap::new();
     for (_, platform, firmware, graph) in &images {
         for ((owner, nid), address) in &graph.export_ids {
-            exports.insert(
-                (
+            let requested = images
+                .iter()
+                .any(|(library, p, f, _)| library == owner && p == platform && f == firmware);
+            if requested
+                && !graph
+                    .identities
+                    .values()
+                    .flatten()
+                    .any(|id| id.library == *owner && id.function == *nid)
+            {
+                continue;
+            }
+            exports
+                .entry((
                     owner.clone(),
                     platform.clone(),
                     firmware.clone(),
                     nid.clone(),
-                ),
-                indices[&(
-                    *address,
-                    platform.clone(),
-                    firmware.clone(),
-                    graph.image.clone(),
-                )],
-            );
+                ))
+                .or_insert_with(std::collections::BTreeSet::new)
+                .insert(
+                    indices[&(
+                        *address,
+                        platform.clone(),
+                        firmware.clone(),
+                        graph.image.clone(),
+                    )],
+                );
         }
     }
     for (_, platform, firmware, graph) in &images {
@@ -222,13 +281,19 @@ fn queue_groups(images: Vec<LibraryGraph>) -> Vec<Vec<NextFunctionItem>> {
         }
         for (from, target_library, nid) in &graph.imports {
             // Resolve imports only within the recorded platform and firmware.
-            if let Some(&to) = exports.get(&(
+            if let Some(targets) = exports.get(&(
                 target_library.clone(),
                 platform.clone(),
                 firmware.clone(),
                 nid.clone(),
             )) {
-                combined.edges.entry(index(*from)).or_default().insert(to);
+                if targets.len() == 1 {
+                    combined
+                        .edges
+                        .entry(index(*from))
+                        .or_default()
+                        .insert(*targets.first().unwrap());
+                }
             }
         }
     }
@@ -249,7 +314,7 @@ fn queue_groups(images: Vec<LibraryGraph>) -> Vec<Vec<NextFunctionItem>> {
         .collect()
 }
 
-/// Keep unanswerable returns visible without scheduling identities that select base-image C.
+/// Preserve concrete image failures and owner comments without scheduling unreadable work.
 fn take_not_answerable(
     images: &[LibraryGraph],
     groups: &[Vec<NextFunctionItem>],
@@ -258,39 +323,25 @@ fn take_not_answerable(
     let answerable: std::collections::BTreeSet<_> =
         groups.iter().flatten().map(|f| &f.id).collect();
     let mut unavailable = BTreeMap::new();
-    for (library, platform, firmware, graph) in images {
-        if !graph.graph_only {
-            continue;
-        }
-        let functions = graph
-            .export_ids
-            .iter()
-            .filter(|((owner, _), _)| owner == library)
-            .map(|((_, nid), _)| nid.clone())
-            .chain(
-                graph
-                    .nodes
-                    .iter()
-                    .filter(|(at, _)| !graph.exports.contains(at))
-                    .map(|(_, function)| function.clone()),
-            );
-        for function in functions {
+    for (_, platform, firmware, graph) in images {
+        for (function, reason) in &graph.unavailable {
             let id = ReviewFunctionId {
                 platform: platform.clone(),
                 firmware: firmware.clone(),
-                function: FunctionId::base(library.clone(), function),
+                function: function.clone(),
             };
             if answerable.contains(&id) {
                 continue;
             }
-            if let Some(mut returned) = returns.remove(&id) {
-                returned.sort_by(|a, b| (&a.pr, &a.comment).cmp(&(&b.pr, &b.comment)));
-                unavailable.insert(id.clone(), atlas_api::NextFunctionUnavailable {
+            let mut returned = returns.remove(&id).unwrap_or_default();
+            returned.sort_by(|a, b| (&a.pr, &a.comment).cmp(&(&b.pr, &b.comment)));
+            unavailable
+                .entry(id.clone())
+                .or_insert(atlas_api::NextFunctionUnavailable {
                     id,
                     returned,
-                    reason: "image identity: this function is measured in an alternate image, but reads, writes, source validation and opening resolve in the library's base image".into(),
+                    reason: reason.clone(),
                 });
-            }
         }
     }
     unavailable.into_values().collect()
@@ -314,6 +365,44 @@ fn attach_returns(
     // Stable ordering retains the graph's deterministic bottom-up order within each priority.
     groups.sort_by_key(|group| !group.iter().any(|f| !f.returned.is_empty()));
     Ok(())
+}
+
+/// Check C only as a component is considered, preserving its ordering and reading each member
+/// once. Missing C is a concrete unavailable item rather than an endlessly pending function.
+fn next_answerable(
+    groups: Vec<Vec<NextFunctionItem>>,
+    mut reading: impl FnMut(&ReviewFunctionId) -> Result<atlas_api::Reading, Refusal>,
+) -> NextFunction {
+    let mut unavailable = Vec::new();
+    for group in groups {
+        let mut reads = BTreeMap::new();
+        let mut readable = Vec::new();
+        for item in group {
+            match reading(&item.id) {
+                Ok(read) => {
+                    reads.insert(item.id.clone(), read);
+                    readable.push(item);
+                }
+                Err(why) => unavailable.push(atlas_api::NextFunctionUnavailable {
+                    id: item.id,
+                    returned: item.returned,
+                    reason: why.to_string(),
+                }),
+            }
+        }
+        if readable.is_empty() {
+            continue;
+        }
+        let mut next = next_pending(vec![readable], |id| Ok(reads[id].clone()));
+        if !next.functions.is_empty() {
+            next.not_answerable = unavailable;
+            return next;
+        }
+    }
+    NextFunction {
+        not_answerable: unavailable,
+        ..Default::default()
+    }
 }
 
 fn next_pending(

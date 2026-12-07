@@ -10,6 +10,11 @@ fn image(library: &str, platform: &str, firmware: &str) -> LibraryGraph {
         firmware.into(),
         FunctionGraph {
             image: library.into(),
+            identities: [
+                (1, vec![FunctionId::base(library, "fn_1")]),
+                (2, vec![FunctionId::base(library, "nid")]),
+            ]
+            .into(),
             export_ids: [((library.into(), "nid".into()), 2)].into(),
             nodes: [(1, "fn_1".into()), (2, "nid".into())].into(),
             exports: [2].into(),
@@ -22,6 +27,18 @@ fn image(library: &str, platform: &str, firmware: &str) -> LibraryGraph {
 fn foreign_exports_are_hidden_but_shared_exports_keep_their_edges_with_controls() {
     let graph = FunctionGraph {
         image: "shared-module".into(),
+        identities: [
+            (1, vec![FunctionId::base("b", "foreign")]),
+            (2, vec![FunctionId::base("a", "own")]),
+            (
+                3,
+                vec![
+                    FunctionId::base("a", "shared"),
+                    FunctionId::base("b", "foreign_alias"),
+                ],
+            ),
+        ]
+        .into(),
         // The first spelling is deliberately foreign at a shared address too.
         nodes: [
             (1, "foreign".into()),
@@ -55,6 +72,12 @@ fn foreign_exports_are_hidden_but_shared_exports_keep_their_edges_with_controls(
     // Control: falsely assigning the foreign export to A changes the answer.
     let mut wrong = image.clone();
     wrong.3.export_ids.insert(("a".into(), "foreign".into()), 1);
+    wrong
+        .3
+        .identities
+        .entry(1)
+        .or_default()
+        .push(FunctionId::base("a", "foreign"));
     assert_ne!(queue_groups(vec![wrong]), groups);
     // Control: removing the shared function's edge breaks the cycle through B's export.
     let mut broken = image.clone();
@@ -78,6 +101,10 @@ fn foreign_exports_are_hidden_but_shared_exports_keep_their_edges_with_controls(
 fn returned_cycles_keep_each_members_comments_and_complete_members_with_controls() {
     let mut image = image("a", "ps4", "test");
     image.3.nodes.insert(3, "fn_3".into());
+    image
+        .3
+        .identities
+        .insert(3, vec![FunctionId::base("a", "fn_3")]);
     image.3.edges.insert(2, [3].into());
     image.3.edges.insert(3, [2].into());
     let groups = queue_groups(vec![image.clone()]);
@@ -236,7 +263,7 @@ fn returns_use_their_own_platform_and_firmware_and_unknown_libraries_refuse_with
     // Controls: taking away the returned identity, or substituting the viewer's platform,
     // another firmware or a non-exported NID, cannot borrow PS5's valid measurement.
     assert!(app.next_function_returned(&libraries, Vec::new()).is_err());
-    for wrong in ["platform", "firmware", "function"] {
+    for wrong in ["platform", "firmware"] {
         let mut changed = returned.clone();
         match wrong {
             "platform" => changed[0].1.platform = "ps4".into(),
@@ -245,6 +272,15 @@ fn returns_use_their_own_platform_and_firmware_and_unknown_libraries_refuse_with
         }
         assert!(app.next_function_returned(&libraries, changed).is_err());
     }
+    let mut missing = returned.clone();
+    missing[0].1.function.function = "missing-nid".into();
+    let next = app.next_function_returned(&libraries, missing).unwrap();
+    assert!(next
+        .not_answerable
+        .iter()
+        .any(|f| f.id.function.function == "missing-nid"
+            && f.reason.contains("missing-nid")
+            && f.returned[0].comment == "Explain the pointer"));
     assert!(app
         .next_function_returned(&[crate::tiny::TINY.into(), "unknown".into()], returned)
         .is_err());
@@ -297,7 +333,7 @@ fn library_sets_order_by_address_keep_images_and_join_import_cycles_with_control
     assert!(queue_groups(vec![a, b]).iter().all(|g| g.len() == 1));
 }
 #[test]
-fn complete_readings_are_skipped_missing_c_stays_and_nothing_left_is_plain_with_controls() {
+fn complete_readings_skip_and_unavailable_c_reports_its_reason_with_controls() {
     let groups = queue_groups(vec![image("a", "ps4", "test")]);
     let complete = |f: &ReviewFunctionId| {
         Ok(atlas_api::Reading {
@@ -322,10 +358,18 @@ fn complete_readings_are_skipped_missing_c_stays_and_nothing_left_is_plain_with_
     };
     let next = next_pending(groups.clone(), open);
     assert_eq!(next.functions[0].id.function.function, "nid");
-    // Taking completeness away restores the lower-address internal function.
-    let unread = next_pending(groups, |_| Err(refused("synthetic missing C")));
-    assert_eq!(unread.functions[0].id.function.function, "fn_1");
-    assert_ne!(next, unread);
+    let unread = next_answerable(groups.clone(), |_| Err(refused("synthetic missing C")));
+    assert!(unread.functions.is_empty());
+    assert_eq!(unread.not_answerable.len(), 2);
+    assert!(unread
+        .not_answerable
+        .iter()
+        .all(|f| f.reason.contains("synthetic missing C")));
+    // Restoring real reading availability removes the reason and schedules pending work.
+    let readable = next_answerable(groups, open);
+    assert!(readable.not_answerable.is_empty());
+    assert_eq!(readable.functions[0].id.function.function, "nid");
+    assert_ne!(unread, readable);
 }
 
 #[path = "alternate_images.rs"]
@@ -335,7 +379,7 @@ mod alternate_images;
 mod image_identity;
 
 #[test]
-fn graph_only_vertices_keep_cycles_and_base_internal_identities_with_controls() {
+fn alternate_vertices_keep_full_identities_and_cycles_with_controls() {
     let mut base = image("a", "ps4", "test");
     base.3.image = "base".into();
     let alternate = (
@@ -344,7 +388,12 @@ fn graph_only_vertices_keep_cycles_and_base_internal_identities_with_controls() 
         "test".into(),
         FunctionGraph {
             image: "alternate".into(),
-            graph_only: true,
+            identities: [
+                (1, vec![FunctionId::in_image("a", "fn_1", "alternate")]),
+                (3, vec![FunctionId::in_image("a", "alt_a", "alternate")]),
+                (4, vec![FunctionId::in_image("a", "alt_b", "alternate")]),
+            ]
+            .into(),
             nodes: [(1, "fn_1".into()), (3, "alt_a".into()), (4, "alt_b".into())].into(),
             exports: [3, 4].into(),
             export_ids: [
@@ -364,18 +413,23 @@ fn graph_only_vertices_keep_cycles_and_base_internal_identities_with_controls() 
             .filter(|f| f.id.function.function == "fn_1")
             .count()
     };
-    assert_eq!(count_base(&groups), 1);
+    assert_eq!(count_base(&groups), 2);
     assert!(groups
         .iter()
         .flatten()
-        .all(|f| !f.id.function.function.starts_with("alt_")));
-    // Control: answering the alternate internal creates a second fn_1 for a different image.
+        .filter(|f| f.id.function.function.starts_with("alt_"))
+        .all(|f| f.id.function.image.as_deref() == Some("alternate")));
+    // Dropping the image makes the alternate internal collide with the base identity.
     let mut wrong = alternate.clone();
-    wrong.3.graph_only = false;
-    assert_eq!(count_base(&queue_groups(vec![base.clone(), wrong])), 2);
-    // Alternate exports still join SCCs through imports, even though only base members
-    // can be answered. Removing their outgoing edge splits the answerable base cycle.
+    for id in wrong.3.identities.values_mut().flatten() {
+        id.image = None;
+    }
+    let broken = queue_groups(vec![base.clone(), wrong]);
+    assert_ne!(groups, broken);
     base.3.nodes.insert(5, "other".into());
+    base.3
+        .identities
+        .insert(5, vec![FunctionId::base("a", "other")]);
     base.3.exports.insert(5);
     base.3.export_ids.insert(("a".into(), "other".into()), 5);
     base.3.imports.push((2, "a".into(), "alt_a".into()));
@@ -384,9 +438,9 @@ fn graph_only_vertices_keep_cycles_and_base_internal_identities_with_controls() 
     alternate.3.imports.push((4, "a".into(), "other".into()));
     assert!(queue_groups(vec![base.clone(), alternate.clone()])
         .iter()
-        .any(|g| g.len() == 2));
+        .any(|g| g.len() == 5));
     alternate.3.imports.clear();
     assert!(queue_groups(vec![base, alternate])
         .iter()
-        .all(|g| g.len() == 1));
+        .all(|g| g.len() < 5));
 }

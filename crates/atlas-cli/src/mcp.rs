@@ -237,6 +237,11 @@ impl<'a> Server<'a> {
             "list_functions" => {
                 let mut q = ListQuery::of(library);
                 q.search = args["query"].as_str().unwrap_or_default().into();
+                match args.get("view").and_then(Value::as_str) {
+                    None | Some("all") => {}
+                    Some("internal") => q.view = atlas_api::ListView::Internal,
+                    Some(_) => return Err(invalid("view needs all or internal")),
+                }
                 self.atlas
                     .function_list(at, &q)
                     .map(|r| pretty(json!(r)))
@@ -424,7 +429,7 @@ fn number(args: &Value, name: &str, default: usize) -> Result<usize, (i32, Strin
 
 fn tools() -> Vec<Value> {
     let mut list: Vec<Value> = [
-        ("list_functions", "Atlas function list, filtered by library and optional query. Returns API JSON.", vec!["library"], vec!["query"]),
+        ("list_functions", "Atlas function list with image identities, filtered by library and optional query. view=internal lists internal functions. Returns API JSON.", vec!["library"], vec!["query", "view"]),
         ("function_c", "Decompiled C tokens, unchanged, cached for this session. function is a NID or fn_<address> from the API.", vec!["library", "function"], vec!["image"]),
         ("function_steps", "The GUI's names/ step rows and reading items, projected from Atlas steps and reading at one revision. function is a NID or fn_<address>; internal functions have reading items only.", vec!["library", "function"], vec!["image"]),
         ("function_asm", "Assembly tokens with their instruction addresses. function is a NID or fn_<address>.", vec!["library", "function"], vec!["image"]),

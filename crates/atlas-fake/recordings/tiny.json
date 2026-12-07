@@ -363711,7 +363711,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_540"
+                        "function": "MJ0kZzetO8g"
                       }
                     }
                   ]
@@ -364778,7 +364778,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_610"
+                        "function": "Zvyo9tPRsR8"
                       }
                     }
                   ]
@@ -364929,7 +364929,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_620"
+                        "function": "y8KQ-PJxzxI"
                       }
                     }
                   ]
@@ -365632,7 +365632,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_2ce"
+                        "function": "9BcDykPmo1I"
                       }
                     }
                   ]
@@ -367187,7 +367187,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_960"
+                        "function": "VGUlPSE6xJA"
                       }
                     }
                   ]
@@ -367833,7 +367833,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_890"
+                        "function": "lLMT9vJAck0"
                       }
                     }
                   ]
@@ -368236,7 +368236,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_0"
+                        "function": "Ou3iL1abvng"
                       }
                     }
                   ]
@@ -369228,7 +369228,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_b80"
+                        "function": "Z4QosVuAsA0"
                       }
                     }
                   ]
@@ -374529,10 +374529,7 @@
                     {
                       "name": "ACd+kovx3pI",
                       "said": null,
-                      "target": {
-                        "library": "libSceTiny",
-                        "function": "ACd+kovx3pI"
-                      }
+                      "target": null
                     }
                   ]
                 }
@@ -375674,7 +375671,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_b30"
+                        "function": "eLdDw6l0-bU"
                       }
                     }
                   ]
@@ -375807,7 +375804,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_b20"
+                        "function": "wuCroIGjt2g"
                       }
                     }
                   ]
@@ -376224,7 +376221,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_b30"
+                        "function": "eLdDw6l0-bU"
                       }
                     }
                   ]
@@ -376357,7 +376354,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_b20"
+                        "function": "wuCroIGjt2g"
                       }
                     }
                   ]
@@ -376774,7 +376771,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_b30"
+                        "function": "eLdDw6l0-bU"
                       }
                     }
                   ]
@@ -376907,7 +376904,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_b20"
+                        "function": "wuCroIGjt2g"
                       }
                     }
                   ]
@@ -377276,7 +377273,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_b50"
+                        "function": "PfccT7qURYE"
                       }
                     }
                   ]
@@ -377743,7 +377740,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_b60"
+                        "function": "uMei1W9uyNo"
                       }
                     }
                   ]
@@ -378122,7 +378119,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTiny",
-                        "function": "fn_b50"
+                        "function": "PfccT7qURYE"
                       }
                     }
                   ]
@@ -381291,10 +381288,7 @@
                     {
                       "name": "ACd+kovx3pI",
                       "said": null,
-                      "target": {
-                        "library": "libSceTiny",
-                        "function": "ACd+kovx3pI"
-                      }
+                      "target": null
                     }
                   ]
                 }
@@ -382914,7 +382908,7 @@
                       "said": null,
                       "target": {
                         "library": "libSceTinyUnmeasured",
-                        "function": "fn_530"
+                        "function": "MJ0kZzetO8g"
                       }
                     }
                   ]

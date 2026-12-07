@@ -1088,15 +1088,14 @@ impl App {
     /// read without its marks (ATL-38), which an edit makes again.
     fn rows(&self, lib: &str) -> Vec<(FunctionId, String)> {
         self.on(lib, |wb| {
+            let measured = wb.session.shown_measured().map_err(unread)?;
             Ok(wb
                 .session
                 .functions()
                 .into_iter()
-                .map(|r| {
-                    (
-                        FunctionId::base(lib, r.nid.clone()),
-                        r.name.unwrap_or(r.nid),
-                    )
+                .filter_map(|r| {
+                    let id = crate::code::recorded_function(measured, &r.nid)?;
+                    Some((id, r.name.unwrap_or(r.nid)))
                 })
                 .collect())
         })
@@ -1149,12 +1148,14 @@ impl App {
 
     /// The C of `f`, with the banner of a library nothing measures and the image it is read from.
     fn c_of(&self, f: &FunctionId) -> Result<FunctionC, Refusal> {
-        let (p, image) = self.on_shown_function(f, |wb, shown| {
-            Ok((wb.decompile(shown).map_err(refused)?, wb.image_read(shown)))
+        let mut c = self.on_shown_function(f, |wb, shown| {
+            let p = wb.decompile(shown).map_err(refused)?;
+            let mut c = code::function_c_with(f, &p, |jump| wb.jump_identity(shown, jump).ok())
+                .map_err(unread)?;
+            c.image = wb.image_read(shown);
+            Ok(c)
         })?;
-        let mut c = code::function_c(f, &p).map_err(unread)?;
         c.banner = self.banner(f);
-        c.image = image;
         Ok(c)
     }
 
@@ -1162,10 +1163,10 @@ impl App {
     /// decompiled.
     pub(crate) fn kept_c_of(&self, f: &FunctionId) -> Result<FunctionC, Refusal> {
         let none = || missing(format!("no C of {} is kept", f.function));
-        let p = self.on_code(&f.library, |wb| {
-            wb.kept_c(&f.library, &f.function).ok_or_else(none)
+        let mut c = self.on_shown_function(f, |wb, shown| {
+            let p = wb.kept_c(&f.library, &f.function).ok_or_else(none)?;
+            code::function_c_with(f, &p, |jump| wb.jump_identity(shown, jump).ok()).map_err(unread)
         })?;
-        let mut c = code::function_c(f, &p).map_err(unread)?;
         c.banner = Some(crate::workbench::unmeasured_banner(&f.library));
         Ok(c)
     }
@@ -1956,7 +1957,33 @@ impl App {
         let (rows, progress, tally) = self.on(&q.library, |wb| {
             let marks = wb.marks();
             Ok((
-                wb.internal_rows().map_err(refused)?,
+                {
+                    let complete = wb.session.shown_measured().map_err(unread)?;
+                    let base = crate::code::record_image(complete, &Value::Null);
+                    let code = wb
+                        .code
+                        .as_ref()
+                        .ok_or_else(|| refused("no image was opened for code"))?;
+                    let mut rows = Vec::new();
+                    for image in crate::code::function_images(complete) {
+                        let measured =
+                            crate::code::measured_image(complete, image).map_err(unread)?;
+                        for row in wb.internal_rows_of(&measured).map_err(refused)? {
+                            let id = code
+                                .identity(
+                                    &wb.session,
+                                    complete,
+                                    &measured,
+                                    image != base,
+                                    crate::code::IdentityTarget::Address(row.address),
+                                )
+                                .map_err(unread)?
+                                .id;
+                            rows.push((id, row));
+                        }
+                    }
+                    rows
+                },
                 marks.progress_line(),
                 function::tally(&marks.progress),
             ))
@@ -1964,8 +1991,8 @@ impl App {
         let search = q.search.to_lowercase();
         let mut named = Vec::new();
         let mut unnamed = Vec::new();
-        for r in rows {
-            let id = format!("fn_{:x}", r.address);
+        for (function, r) in rows {
+            let id = function.function.clone();
             let shown = r.name.clone().unwrap_or_else(|| id.clone());
             let found = search.is_empty()
                 || shown.to_lowercase().contains(&search)
@@ -1976,7 +2003,7 @@ impl App {
             }
             let row = ListRow {
                 description: r.description,
-                function: FunctionId::base(q.library.clone(), id),
+                function,
                 demangled: demangle::name(&shown),
                 name: shown,
                 named: r.name.is_some(),

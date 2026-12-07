@@ -127,12 +127,12 @@ fn global_named(a: &Annotations, address: u64) -> Option<String> {
 impl Workbench {
     /// The unexported function starts of the image shown, each with its name and its callers.
     pub fn internal_rows(&self) -> Result<Vec<InternalRow>, String> {
+        self.internal_rows_of(self.session.shown_measured()?)
+    }
+
+    pub(crate) fn internal_rows_of(&self, measured: &Value) -> Result<Vec<InternalRow>, String> {
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
-        let measured = self.session.shown_measured()?;
-        let annotated = self
-            .session
-            .shown_file()
-            .filter(|f| f.annotations().is_ok());
+        let annotated = self.session.read_annotations_file(measured)?;
         code.instructions(&self.session, measured, |image, naming| {
             Ok(image
                 .unexported_starts()

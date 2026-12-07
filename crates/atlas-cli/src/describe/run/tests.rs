@@ -721,7 +721,7 @@ fn not_answerable_is_reported_without_a_request_with_removal_control() {
 }
 
 #[test]
-fn alternate_identity_is_refused_before_the_session_key_with_base_open_control() {
+fn alternate_identity_reaches_the_session_with_base_open_control() {
     let fake = atlas_fake::Fake::tiny();
     let scope = Scope {
         libraries: vec![tiny::TINY.into()],
@@ -776,18 +776,10 @@ fn alternate_identity_is_refused_before_the_session_key_with_base_open_control()
             },
         )
         .unwrap_err();
-        if image.is_some() {
-            assert_eq!(
-                error,
-                function.require_base_image().unwrap_err().to_string()
-            );
-            assert!(opened.is_empty());
-            assert!(report.functions.is_empty());
-        } else {
-            assert_eq!(error, "base session opened");
-            assert_eq!(opened.len(), 1);
-            assert_eq!(opened[0].function, function);
-        }
+        assert_eq!(error, "base session opened");
+        assert_eq!(opened.len(), 1);
+        assert_eq!(opened[0].function, function);
+        assert_eq!(opened[0].function.image.as_deref(), image);
     }
     assert!(transport.requests.borrow().is_empty());
 }
@@ -1510,3 +1502,123 @@ mod ladder;
 mod documentation;
 
 mod doc_pass;
+
+#[test]
+fn alternate_export_and_internal_describe_through_fake_model_and_commit_with_dropped_image_controls(
+) {
+    let mut fixture = Fixture::new();
+    let base = sce::build_copy_as(
+        &fixture.dir.path().join("image-base"),
+        &["-DTINY_VERSIONS", "-DTINY_VERSIONS_NEWER"],
+        &["fnNoArgs"],
+        tiny::TINY,
+    )
+    .unwrap();
+    let other = sce::build_copy_as(
+        &fixture.dir.path().join("image-alternate"),
+        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+        &["fnNoArgs", "fnBumps", "sceTinyStateGet"],
+        tiny::TINY,
+    )
+    .unwrap();
+    let images = tiny::image_reads(fixture.dir.path(), &base, &other, &fixture.settings).unwrap();
+    let root = fixture.dir.path().join(tiny::REPO);
+    let measured = root.join("measured/ps4").join(tiny::TINY);
+    std::fs::remove_dir_all(&measured).unwrap();
+    std::fs::create_dir_all(&measured).unwrap();
+    for file in std::fs::read_dir(fixture.dir.path().join("measured/ps4").join(tiny::TINY)).unwrap()
+    {
+        let file = file.unwrap();
+        std::fs::copy(file.path(), measured.join(file.file_name())).unwrap();
+    }
+    for file in [
+        format!("names/{}.yaml", tiny::TINY),
+        format!("annotations/ps4/11.00/{}.yaml", tiny::TINY),
+    ] {
+        std::fs::remove_file(root.join(file)).unwrap();
+    }
+    // The replacement binary has a different digest; the original fixture's caller
+    // measurements describe its old binary and are not inputs to this isolated run.
+    std::fs::remove_dir_all(root.join("measured/ps4/callers")).unwrap();
+    git_at(&root, &["add", "."]);
+    git_at(
+        &root,
+        &["commit", "-m", "Synthetic alternate image measurements"],
+    );
+    let public = FunctionId::in_image(
+        tiny::TINY,
+        images
+            .app
+            .nid_of(images.app.revision(), "sceTinyStateGet")
+            .unwrap(),
+        "libSceTiny_sys.sprx",
+    );
+    let id = ReviewFunctionId {
+        platform: "ps4".into(),
+        firmware: "11.00".into(),
+        function: public.clone(),
+    };
+    fixture.source = fixture.app_at(&root, &id, 0).unwrap();
+    // This synthetic no-argument getter needs no changing parameter/local choices.
+    // The base has no unwind index, so dropping the image cannot open its address there.
+    let address = sce::functions(&fixture.dir.path().join("image-alternate/tiny.so")).unwrap()
+        ["sceTinyLoneA"];
+    let internal =
+        FunctionId::in_image(tiny::TINY, format!("fn_{address:x}"), "libSceTiny_sys.sprx");
+    let scope = Scope {
+        libraries: vec![tiny::TINY.into()],
+        members: Some([public.clone(), internal.clone()].into()),
+    };
+    let script = fixture.script(&scope);
+    assert_eq!(script.len(), 2);
+    for (id, _) in &script {
+        assert_eq!(id.function.image.as_deref(), Some("libSceTiny_sys.sprx"));
+        // Control: an omitted image opens the base, where neither function exists.
+        assert!(super::super::context(
+            &fixture.source,
+            &FunctionId::base(&id.function.library, &id.function.function)
+        )
+        .is_err());
+    }
+    let (report, requests, paths) = execute(&fixture, &scope, &script, None, false);
+    assert!(
+        report.refused.is_empty(),
+        "{:?}",
+        serde_json::to_value(&report).unwrap()
+    );
+    assert_eq!(
+        report.accepted.len(),
+        2,
+        "{:?}",
+        serde_json::to_value(&report).unwrap()
+    );
+    assert_eq!(requests.len(), 2);
+    for request in &requests {
+        let ctx: Value = serde_json::from_str(
+            request["messages"][1]["content"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("FUNCTION_CONTEXT\n")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(ctx["function"]["image"], "libSceTiny_sys.sprx");
+        assert_eq!(ctx["reading"]["image"], "libSceTiny_sys.sprx");
+    }
+    for accepted in &report.accepted {
+        let path = paths
+            .iter()
+            .find(|p| git_at(p, &["rev-list", "HEAD"]).contains(&accepted.commit))
+            .unwrap();
+        let message = git_at(path, &["show", "-s", "--format=%B", &accepted.commit]);
+        assert!(message.contains("Image: libSceTiny_sys.sprx"), "{message}");
+        let diff = git_at(path, &["show", "--format=", &accepted.commit]);
+        assert!(diff.contains("synthetic/model"));
+        assert!(diff.contains("libSceTiny_sys.sprx"));
+        assert!(!diff
+            .lines()
+            .any(|l| l.starts_with('+') && l.contains("ready: true")));
+    }
+    assert!(report.accepted.iter().any(|f| f.id.function == public));
+    assert!(report.accepted.iter().any(|f| f.id.function == internal));
+}

@@ -27,7 +27,7 @@ impl Atlas for App {
     fn call_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {
         self.at(at)?;
         let f = &call.function;
-        let card = self.on_shown_function(f, |wb, shown| {
+        let mut card = self.on_shown_function(f, |wb, shown| {
             wb.card(
                 shown,
                 CardFrom::C {
@@ -35,14 +35,10 @@ impl Atlas for App {
                     call: call.call,
                 },
             )
+            .map(|card| code::card(&card))
             .map_err(refused)
         })?;
-        let mut card = code::card(&card);
-        // ATL-100.7 (decision-31): the known functions with the same code as the callee.
-        if f.image.is_some() && card.callee.library == f.library {
-            card.callee.image.clone_from(&f.image);
-        }
-        if f.image.is_none() {
+        if card.callee.image.is_none() {
             card.same = self
                 .held
                 .borrow_mut()
@@ -53,7 +49,6 @@ impl Atlas for App {
 
     fn token_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal> {
         self.at(at)?;
-        token.function.require_base_image()?;
         let m = self.menu_value(CodeView::C, token)?;
         let f = &token.function;
         code::menu(f, &m, |t| self.reading_pick(f, t))
@@ -863,18 +858,20 @@ impl Atlas for App {
 
     fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal> {
         self.at(at)?;
-        let (lines, passed, image, exports) = self.on_shown_function(function, |wb, shown| {
+        let mut l = self.on_shown_function(function, |wb, shown| {
             let lines = wb.code_lines(shown).map_err(refused)?;
             let passed = wb.passed_along(shown).map_err(refused)?;
-            let exports = match lines.iter().find_map(|line| line.address) {
+            let mut l = code::listing_with(function, &lines, None, &passed, |jump| {
+                wb.jump_identity(shown, jump).ok()
+            });
+            l.exports = match lines.iter().find_map(|line| line.address) {
                 Some(address) => wb.exports_at(shown, address).map_err(refused)?,
                 None => Vec::new(),
             };
-            Ok((lines, passed, wb.image_read(shown), exports))
+            l.image = wb.image_read(shown);
+            Ok(l)
         })?;
-        let mut l = code::listing(function, &lines, self.banner(function), &passed);
-        l.image = image;
-        l.exports = exports;
+        l.banner = self.banner(function);
         Ok(l)
     }
 
@@ -883,18 +880,14 @@ impl Atlas for App {
         let f = &call.function;
         let card = self.on_shown_function(f, |wb, shown| {
             wb.card(shown, CardFrom::Listing(call.line))
+                .map(|card| code::card(&card))
                 .map_err(refused)
         })?;
-        let mut card = code::card(&card);
-        if f.image.is_some() && card.callee.library == f.library {
-            card.callee.image.clone_from(&f.image);
-        }
         Ok(card)
     }
 
     fn listing_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal> {
         self.at(at)?;
-        token.function.require_base_image()?;
         let m = self.menu_value(CodeView::Listing, token)?;
         let f = &token.function;
         code::menu(f, &m, |t| self.reading_pick(f, t))
@@ -909,16 +902,35 @@ impl Atlas for App {
         call: &CallAt,
     ) -> Result<atlas_api::Followed, Refusal> {
         self.at(at)?;
-        call.function.require_base_image()?;
         let f = &call.function;
-        let place = self.on_edit_shown(f, |wb, shown| {
-            match view {
-                View::C => wb.follow_c(shown, call.line, call.call),
-                View::Listing => wb.follow(shown, call.line),
+        self.on_shown_function(f, |wb, shown| {
+            let jump = match view {
+                View::C => wb.jump_c(shown, call.line, call.call),
+                View::Listing => wb.code_lines(shown).and_then(|lines| {
+                    lines
+                        .get(call.line)
+                        .and_then(|line| line.jump.clone())
+                        .ok_or_else(|| "nothing to follow on this line".into())
+                }),
             }
-            .map_err(refused)
-        })?;
-        Ok(code::followed(place))
+            .map_err(refused)?;
+            if matches!(jump, atlas_decomp::listing::Jump::Local(_)) {
+                return match wb.follow(shown, call.line).map_err(refused)? {
+                    crate::workbench::Followed::Line { line } => {
+                        Ok(atlas_api::Followed::Line { line })
+                    }
+                    crate::workbench::Followed::Place { .. } => {
+                        unreachable!("a local branch stays in the listing")
+                    }
+                };
+            }
+            let function = wb.jump_identity(shown, &jump).map_err(refused)?;
+            let message = match wb.place_of(shown, &jump) {
+                Ok(crate::workbench::Followed::Place { message, .. }) => message,
+                _ => format!("{}: {}", function.library, function.function),
+            };
+            Ok(atlas_api::Followed::Place { function, message })
+        })
     }
 
     fn function_at(
@@ -974,8 +986,9 @@ impl Atlas for App {
             (crate::Part::Name, name.clone()),
             (crate::Part::Type, ty.clone()),
         ];
-        let p = self.on_edit_shown(f, |wb, shown| {
-            wb.trial_local(shown, (i, j), &parts)
+        self.on_edit_shown(f, |wb, shown| {
+            let p = wb
+                .trial_local(shown, (i, j), &parts)
                 .map_err(|r| Refusal::Refused {
                     field: r.part.map(|p| {
                         match p {
@@ -985,9 +998,11 @@ impl Atlas for App {
                         .to_string()
                     }),
                     why: r.why,
-                })
-        })?;
-        code::function_c(f, &p).map(|c| c.lines).map_err(unread)
+                })?;
+            code::function_c_with(f, &p, |jump| wb.jump_identity(shown, jump).ok())
+                .map(|c| c.lines)
+                .map_err(unread)
+        })
     }
 
     fn global_proposal(&self, at: Revision, token: &TokenAt) -> Result<GlobalProposal, Refusal> {
@@ -1041,7 +1056,9 @@ impl Atlas for App {
         let mut s = self.on_shown_function(f, |wb, shown| {
             let summary = wb.summary(shown).map_err(refused)?;
             let symbol = wb.decompile(shown).map_err(refused)?.name.clone();
-            Ok(code::summary(f, &summary, &symbol))
+            Ok(code::summary_with(f, &summary, &symbol, |jump| {
+                wb.jump_identity(shown, jump).ok()
+            }))
         })?;
         // ATL-100.7 (decision-31): the known functions with the same code.
         if f.image.is_none() {
@@ -2534,7 +2551,7 @@ impl App {
         // ATL-66.5: where each NID is exported, among the platforms the project holds, where the
         // list is narrowed by it.
         let on = self.platforms_of(lib, q.on.is_some());
-        let (marks, shown) = self.on(lib, |wb| {
+        let (marks, shown, identities) = self.on(lib, |wb| {
             let marks = wb.marks();
             let lefts = wb.lefts();
             // ATL-55.6: what the check says each function conflicts with, its first fault.
@@ -2566,8 +2583,10 @@ impl App {
                         });
                 }
             }
+            let measured = wb.session.shown_measured().map_err(unread)?;
             let admitted = marks.rows.iter().enumerate().filter(|(_, r)| {
-                view.admits(r)
+                measured["functions"].get(&r.nid).is_some()
+                    && view.admits(r)
                     && (q.search.is_empty()
                             || r.matches(&q.search)
                             || super::demangle::matches(r.shown(), &q.search)
@@ -2591,7 +2610,15 @@ impl App {
                     (i, function::lefts(left), conflicts.get(&r.nid).cloned())
                 })
                 .collect();
-            Ok((marks.clone(), shown))
+            let measured = wb.session.shown_measured().map_err(unread)?;
+            let identities: BTreeMap<_, _> = marks
+                .rows
+                .iter()
+                .filter_map(|r| {
+                    crate::code::recorded_function(measured, &r.nid).map(|id| (r.nid.clone(), id))
+                })
+                .collect();
+            Ok((marks.clone(), shown, identities))
         })?;
         let groups = Group::ALL
             .into_iter()
@@ -2607,7 +2634,7 @@ impl App {
                             let r = &marks.rows[*i];
                             ListRow {
                                 description: None,
-                                function: FunctionId::base(q.library.clone(), r.nid.clone()),
+                                function: identities[&r.nid].clone(),
                                 demangled: super::demangle::name(r.shown()),
                                 name: r.shown().to_string(),
                                 named: r.name.is_some(),

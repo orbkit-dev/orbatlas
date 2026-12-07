@@ -3,9 +3,9 @@
 
 use atlas_api::type_link;
 use atlas_api::{
-    Access, Action, Call, CallCard, CodeLine, CustomizeForm, EnumValue, Followed, FunctionC,
-    FunctionId, GlobalProposal, Listing, ListingLine, LocalId, MenuItem, MenuKind, MergedValue,
-    Param, PassedAlong, Said, Signature, Source, SourceLine, Storage, Subject, Token, TokenKind,
+    Access, Action, Call, CallCard, CodeLine, CustomizeForm, EnumValue, FunctionC, FunctionId,
+    GlobalProposal, Listing, ListingLine, LocalId, MenuItem, MenuKind, MergedValue, Param,
+    PassedAlong, Said, Signature, Source, SourceLine, Storage, Subject, Token, TokenKind,
     TokenMenu, TypeCard, TypeField, TypeShape, TypeStep,
 };
 use atlas_decomp::ghidra_facts::{Described, Shape};
@@ -70,30 +70,18 @@ fn token_kind(k: atlas_decomp::decomp::TokenKind) -> Result<TokenKind, String> {
     })
 }
 
-/// The function a call of `function`'s C leads to: an import by its library and NID, an export of
-/// the same image by its first NID, an unexported start as `fn_<address>`; `None` for a target
-/// nothing names.
-pub(crate) fn callee(function: &FunctionId, j: &Jump) -> Option<FunctionId> {
-    // Image-aware jumps are a later slice. Do not offer a base-image destination from this C.
-    function.require_base_image().ok()?;
-    let here = |f: String| FunctionId::base(function.library.clone(), f);
-    match j {
-        Jump::Import { nid, library } => Some(FunctionId::base(library.clone()?, nid.clone())),
-        Jump::Export { nids, .. } => Some(here(nids.first()?.clone())),
-        Jump::Function { address, .. } => Some(here(format!("fn_{address:x}"))),
-        Jump::Local(_) | Jump::Address(_) => None,
-    }
-}
-
 /// A line of the C in atlas-api's types.
-fn c_line(function: &FunctionId, l: &crate::code::CLine) -> Result<CodeLine, String> {
+fn c_line(
+    l: &crate::code::CLine,
+    callee: &impl Fn(&Jump) -> Option<FunctionId>,
+) -> Result<CodeLine, String> {
     let calls: Vec<Call> = l
         .calls
         .iter()
         .map(|c| Call {
             name: c.name.clone(),
             said: Some(said(&c.said)),
-            target: c.jump.as_ref().and_then(|j| callee(function, j)),
+            target: c.jump.as_ref().and_then(callee),
             passed: c.passed.is_some(),
         })
         .collect();
@@ -142,12 +130,21 @@ fn c_line(function: &FunctionId, l: &crate::code::CLine) -> Result<CodeLine, Str
     })
 }
 
-/// `function`'s C as decomp read it, with what the compiler inserted folded (ATL-24).
+/// Pure C projection, without navigation authority. Live views supply the shared jump resolver
+/// through `function_c_with`; detached text searches and reading checks need no destinations.
 pub fn function_c(function: &FunctionId, p: &crate::code::Pseudo) -> Result<FunctionC, String> {
+    function_c_with(function, p, |_| None)
+}
+
+pub(crate) fn function_c_with(
+    function: &FunctionId,
+    p: &crate::code::Pseudo,
+    callee: impl Fn(&Jump) -> Option<FunctionId>,
+) -> Result<FunctionC, String> {
     let lines = p
         .lines
         .iter()
-        .map(|l| c_line(function, l))
+        .map(|l| c_line(l, &callee))
         .collect::<Result<Vec<_>, String>>()?;
     let folds = p
         .folds
@@ -155,7 +152,7 @@ pub fn function_c(function: &FunctionId, p: &crate::code::Pseudo) -> Result<Func
         .map(|f| {
             Ok(atlas_api::Fold {
                 what: f.what.clone(),
-                line: c_line(function, &f.line)?,
+                line: c_line(&f.line, &callee)?,
                 at: f.at,
                 hidden: f.hidden.clone(),
                 dedent: f.dedent.clone(),
@@ -199,13 +196,22 @@ fn span_kind(k: SpanKind) -> TokenKind {
     }
 }
 
-/// The listing's lines: a line that jumps anywhere calls, its callee an import by its library
-/// and NID or a place of the same image as `fn_<address>`.
+/// Pure listing projection. Live views supply destinations through the shared jump resolver.
 pub fn listing(
     f: &FunctionId,
     lines: &[atlas_decomp::listing::Line],
     banner: Option<String>,
     passed: &[atlas_decomp::listing::Passed],
+) -> Listing {
+    listing_with(f, lines, banner, passed, |_| None)
+}
+
+pub(crate) fn listing_with(
+    f: &FunctionId,
+    lines: &[atlas_decomp::listing::Line],
+    banner: Option<String>,
+    passed: &[atlas_decomp::listing::Passed],
+    callee: impl Fn(&Jump) -> Option<FunctionId>,
 ) -> Listing {
     let lines = lines
         .iter()
@@ -218,23 +224,10 @@ pub fn listing(
                         .find(|s| s.kind == SpanKind::Name)
                         .map(|s| s.text.clone())
                         .unwrap_or_default();
-                    let target = match jump {
-                        Jump::Import {
-                            nid,
-                            library: Some(library),
-                        } => Some(FunctionId::base(library.clone(), nid.clone())),
-                        Jump::Import { library: None, .. } | Jump::Local(_) => None,
-                        Jump::Export { address, .. }
-                        | Jump::Function { address, .. }
-                        | Jump::Address(address) => Some(FunctionId::base(
-                            f.library.clone(),
-                            format!("fn_{address:x}"),
-                        )),
-                    };
                     vec![Call {
                         name,
                         said: None,
-                        target: target.filter(|_| f.image.is_none()),
+                        target: callee(jump),
                         passed: false,
                     }]
                 }
@@ -286,26 +279,14 @@ pub fn listing(
     }
 }
 
-/// Where a call or a branch leads.
-pub fn followed(f: crate::workbench::Followed) -> Followed {
-    match f {
-        crate::workbench::Followed::Line { line } => Followed::Line { line },
-        crate::workbench::Followed::Place {
-            library,
-            function,
-            message,
-        } => Followed::Place {
-            function: FunctionId::base(library, function),
-            message,
-        },
-    }
-}
-
 /// A call's card.
 pub fn card(c: &crate::workbench::Card) -> CallCard {
     CallCard {
         demangled: super::demangle::name(&c.name),
-        callee: FunctionId::base(c.library.clone(), c.function.clone()),
+        callee: c
+            .destination
+            .clone()
+            .unwrap_or_else(|| FunctionId::base(c.library.clone(), c.function.clone())),
         name: c.name.clone(),
         state: c.state.clone(),
         said: Some(said(&c.said)),
@@ -834,6 +815,15 @@ pub fn summary(
     s: &crate::workbench::summary::Summary,
     symbol: &str,
 ) -> atlas_api::Summary {
+    summary_with(function, s, symbol, |_| None)
+}
+
+pub(crate) fn summary_with(
+    function: &FunctionId,
+    s: &crate::workbench::summary::Summary,
+    symbol: &str,
+    callee: impl Fn(&Jump) -> Option<FunctionId>,
+) -> atlas_api::Summary {
     use crate::workbench::summary::Kind;
     use atlas_api::SummaryKind;
     atlas_api::Summary {
@@ -860,7 +850,7 @@ pub fn summary(
                         text: e.text.clone(),
                         detail: e.detail.clone(),
                         line: e.line,
-                        function: e.leads.as_ref().and_then(|j| callee(function, j)),
+                        function: e.leads.as_ref().and_then(&callee),
                     })
                     .collect(),
             })

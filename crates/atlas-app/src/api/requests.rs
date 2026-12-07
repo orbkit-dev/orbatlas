@@ -377,7 +377,7 @@ impl App {
         submission: Option<&FunctionId>,
     ) -> Result<Vec<Req>, Refusal> {
         let function = edit_context(edit);
-        // Navigation/copy and nested constant bindings retain their slice-4 guards.
+        // Copies and nested constant bindings retain their image guards.
         if function.is_none() && !matches!(edit, Edit::Batch { .. }) {
             edit.require_base_image()?;
         }

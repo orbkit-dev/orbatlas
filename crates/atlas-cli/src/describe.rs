@@ -87,7 +87,6 @@ fn accepted_callee(function: &FunctionId, choices: Vec<CalleeChoice>) -> Option<
 }
 
 fn context(atlas: &dyn Atlas, function: &FunctionId) -> Result<Context, String> {
-    function.require_base_image().map_err(|e| e.to_string())?;
     let at = atlas.revision();
     let read = |e: atlas_api::Refusal| e.to_string();
     let c = atlas.function_c(at, function).map_err(read)?;

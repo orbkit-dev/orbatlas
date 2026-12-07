@@ -284,9 +284,6 @@ fn drive(
             {
                 continue;
             }
-            id.function
-                .require_base_image()
-                .map_err(|e| e.to_string())?;
             count += 1;
             let library = &id.function.library;
             report.functions.push(FunctionRun {

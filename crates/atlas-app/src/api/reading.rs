@@ -59,7 +59,11 @@ impl App {
 }
 
 /// The reading gate over the workbench's current state, also used during a take trial.
-fn reading(wb: &Workbench, shown: &Shown, function: &FunctionId) -> Result<Reading, Refusal> {
+pub(super) fn reading(
+    wb: &Workbench,
+    shown: &Shown,
+    function: &FunctionId,
+) -> Result<Reading, Refusal> {
     if matches!(shown, Shown::Unmeasured(_)) {
         return Err(refused("this image is read only"));
     }

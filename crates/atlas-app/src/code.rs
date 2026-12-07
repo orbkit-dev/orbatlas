@@ -571,32 +571,74 @@ impl Code {
     ) -> Result<Vec<crate::xrefs::FunctionGraph>, String> {
         let measured = session.shown_measured()?;
         let base = record_image(measured, &serde_json::Value::Null);
-        let mut images = BTreeSet::from([base]);
-        images.extend(
-            measured["functions"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(_, record)| record_image(measured, record)),
-        );
-        images
+        function_images(measured)
             .into_iter()
             .map(|name| {
                 let source = measured_image(measured, name)?;
-                let mut graph =
-                    self.with_opened_of(session, &source, Vec::new(), |o, _| o.graph.clone())?;
-                // Reads, edits and opening a function all use the base image. Alternate
-                // exports and internals retain graph edges but have no answerable identity.
-                graph.graph_only = name != base;
-                // An image may also export this library's base functions. Keep its address
-                // vertices for ordering, but each measured export belongs to its own image.
-                graph.export_ids.retain(|(library, nid), _| {
-                    library != session.library()
-                        || measured["functions"]
-                            .get(nid)
-                            .is_some_and(|record| record_image(measured, record) == name)
-                });
-                Ok(graph)
+                let graph_image = graph_image_key(&source);
+                let exports: Vec<_> = measured["functions"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .filter(|(_, record)| record_image(measured, record) == name)
+                    .filter_map(|(nid, _)| recorded_function(measured, nid))
+                    .collect();
+                match self.with_opened_of(session, &source, Vec::new(), |opened, _| {
+                    let mut graph = opened.graph.clone()?;
+                    graph.image = graph_image.clone();
+                    graph.export_ids.retain(|(library, nid), _| {
+                        library != session.library()
+                            || measured["functions"]
+                                .get(nid)
+                                .is_some_and(|record| record_image(measured, record) == name)
+                    });
+                    // Resolve all identities with the same already-opened binary and complete
+                    // firmware view. Rebuilding image naming for each node is unnecessary.
+                    for id in &exports {
+                        match resolve_identity(
+                            measured,
+                            &source,
+                            name != base,
+                            IdentityTarget::Function(&id.function),
+                            Some(&opened.image),
+                        ) {
+                            Ok(resolved) => {
+                                if let Some(at) =
+                                    resolved.start.filter(|at| graph.nodes.contains_key(at))
+                                {
+                                    graph.identities.entry(at).or_default().push(resolved.id);
+                                } else {
+                                    graph.unavailable.push((
+                                        resolved.id,
+                                        format!(
+                                            "image {name} has no measured function start for {}",
+                                            id.function
+                                        ),
+                                    ));
+                                }
+                            }
+                            Err(why) => graph.unavailable.push((id.clone(), why)),
+                        }
+                    }
+                    for &at in graph.nodes.keys().filter(|at| !graph.exports.contains(at)) {
+                        let resolved = resolve_identity(
+                            measured,
+                            &source,
+                            name != base,
+                            IdentityTarget::Address(at),
+                            Some(&opened.image),
+                        )?;
+                        graph.identities.entry(at).or_default().push(resolved.id);
+                    }
+                    Ok(graph)
+                }) {
+                    Ok(graph) => Ok(graph),
+                    Err(why) => Ok(crate::xrefs::FunctionGraph {
+                        image: graph_image,
+                        unavailable: exports.into_iter().map(|id| (id, why.clone())).collect(),
+                        ..Default::default()
+                    }),
+                }
             })
             .collect()
     }
@@ -1667,7 +1709,7 @@ impl Code {
                             Class::Ref => SiteKind::Reference,
                         },
                         record: SiteRecord::NotReached(NotReached::NotMeasured),
-                        // Navigation remains base-only until slice 4.
+                        // Caller-site navigation has no retained caller identity in this query.
                         opens: None,
                     }
                 })
@@ -1965,6 +2007,19 @@ pub fn image_key(measured: &serde_json::Value) -> String {
     )
 }
 
+/// A graph vertex belongs to a physical image within its platform and firmware. Libraries
+/// sharing that image share vertices; identical bytes at different paths do not.
+pub(crate) fn graph_image_key(measured: &serde_json::Value) -> String {
+    format!(
+        "{:?}",
+        (
+            record_image(measured, &serde_json::Value::Null),
+            &measured["image"]["source_path"],
+            &measured["image"]["sha256"]
+        )
+    )
+}
+
 /// Evidence accepts the historical SDK image stem and its .sprx filename as one identity.
 /// Keep alternate suffixes intact: libTiny and libTiny_sys remain distinct images.
 pub(crate) fn canonical_image(image: &str) -> &str {
@@ -1989,6 +2044,34 @@ pub(crate) fn record_image<'a>(
             .and_then(|p| p.to_str())
             .unwrap_or_default()
     })
+}
+
+/// The recorded identity of a public row in this complete firmware measurement.
+/// Listing a measurement needs no binary; opening resolves its address through `resolve_identity`.
+pub(crate) fn recorded_function(
+    measured: &serde_json::Value,
+    nid: &str,
+) -> Option<atlas_api::FunctionId> {
+    let record = measured["functions"].get(nid)?;
+    let name = record_image(measured, record);
+    Some(atlas_api::FunctionId {
+        library: measured["library"].as_str().unwrap_or_default().into(),
+        function: nid.into(),
+        image: (name != record_image(measured, &serde_json::Value::Null)).then(|| name.into()),
+    })
+}
+
+/// Every image owning functions of this library, including the compatibility base image.
+pub(crate) fn function_images(measured: &serde_json::Value) -> BTreeSet<&str> {
+    std::iter::once(record_image(measured, &serde_json::Value::Null))
+        .chain(
+            measured["functions"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(_, record)| record_image(measured, record)),
+        )
+        .collect()
 }
 
 /// The image owning unqualified measurements. ABI-154 records that the library was

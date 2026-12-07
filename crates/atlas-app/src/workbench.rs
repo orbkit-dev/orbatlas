@@ -474,6 +474,8 @@ pub enum CardFrom {
 /// A call's card (ps4-abi ABI-136.23): the callee's declaration as decomp is told it, and what it rests on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Card {
+    /// The resolved navigation identity, retained from the shared jump resolver.
+    pub destination: Option<atlas_api::FunctionId>,
     /// The callee's library, and its NID or `fn_<address>`.
     pub library: String,
     pub function: String,

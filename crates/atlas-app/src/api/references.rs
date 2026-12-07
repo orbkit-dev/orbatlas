@@ -118,7 +118,7 @@ impl App {
 
 /// The function itself and its same-library internal callees, shared by reading and editing.
 pub(super) fn function_addresses(c: &crate::code::Pseudo) -> BTreeSet<u64> {
-    // Use measured C references, independent of the front end's slice-4 jump targets.
+    // Use measured C references, independent of whether the front end can navigate a target.
     std::iter::once(c.address)
         .chain(
             c.lines

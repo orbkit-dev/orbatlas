@@ -134,6 +134,74 @@ impl Workbench {
         Ok(format!("{library} opened"))
     }
 
+    /// Resolve a jump once, using the caller's retained image and the complete measurement
+    /// at its firmware. Imports select their recorded image; addresses stay in this binary.
+    pub(crate) fn jump_identity(
+        &self,
+        shown: &Shown,
+        jump: &atlas_decomp::listing::Jump,
+    ) -> Result<atlas_api::FunctionId, String> {
+        use crate::code::{measured_image, record_image, IdentityTarget};
+        use atlas_decomp::listing::Jump;
+        let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+        let caller = shown.measured(&self.session)?;
+        let firmware = caller["image"]["firmware"]
+            .as_str()
+            .unwrap_or(&self.session.selection().firmware);
+        if let Jump::Import { nid, library } = jump {
+            let library = library
+                .as_deref()
+                .ok_or_else(|| format!("the import {nid} names no library"))?;
+            let Some((complete, _)) = self.session.library_parts_at(library, firmware) else {
+                let u = self.unmeasured_place(shown, library, nid)?;
+                return Ok(atlas_api::FunctionId::base(u.library, u.function));
+            };
+            let record = complete["functions"]
+                .get(nid)
+                .ok_or_else(|| format!("{library} measures no function {nid}"))?;
+            let name = record_image(&complete, record);
+            let image = measured_image(&complete, name)?;
+            let explicit = name != record_image(&complete, &Value::Null);
+            return code
+                .identity(
+                    &self.session,
+                    &complete,
+                    &image,
+                    explicit,
+                    IdentityTarget::Function(nid),
+                )
+                .map(|r| r.id);
+        }
+        if let Shown::Unmeasured(u) = shown {
+            let function = match jump {
+                Jump::Export { nids, .. } => {
+                    nids.first().cloned().ok_or("an export with no NID")?
+                }
+                Jump::Function { address, .. } => format!("fn_{address:x}"),
+                _ => return Err("no function destination".into()),
+            };
+            return Ok(atlas_api::FunctionId::base(&u.library, function));
+        }
+        let address = match jump {
+            Jump::Export { address, .. } | Jump::Function { address, .. } => *address,
+            _ => return Err("no function destination".into()),
+        };
+        let complete = self
+            .session
+            .library_parts_at(self.session.library(), firmware)
+            .ok_or("the caller firmware is not measured")?
+            .0;
+        let explicit = matches!(shown, Shown::InImage { explicit: true, .. });
+        code.identity(
+            &self.session,
+            &complete,
+            caller,
+            explicit,
+            IdentityTarget::Address(address),
+        )
+        .map(|r| r.id)
+    }
+
     /// Where a call leads, never gone to (ps4-abi ABI-136.15): an export of this library, an import by the
     /// library it names, which must measure it, or a function start the image does not export.
     pub fn place_of(
@@ -661,7 +729,10 @@ impl Workbench {
                 Some(Prototype::Guess { .. }) | None => "Ghidra's guess",
             }
         };
+        let destination = self.jump_identity(shown, &jump).ok();
         Ok(Card {
+            followable: destination.is_some(),
+            destination,
             library,
             function,
             name,
@@ -671,7 +742,6 @@ impl Workbench {
             doc,
             from: from_chip,
             follow,
-            followable: place.is_ok() && !matches!(shown, Shown::InImage { explicit: true, .. }),
             passed,
         })
     }

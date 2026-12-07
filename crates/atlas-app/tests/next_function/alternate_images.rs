@@ -4,7 +4,7 @@
 use super::*;
 
 #[test]
-fn alternate_image_exports_remain_measured_graph_vertices_with_eligibility_controls() {
+fn alternate_image_exports_are_queued_with_recorded_identity_and_base_scan_control() {
     use atlas_format::layout::{self, Family};
     const ALTERNATE: &str = "libSceTiny_sys.sprx";
     let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
@@ -73,7 +73,7 @@ fn alternate_image_exports_remain_measured_graph_vertices_with_eligibility_contr
                 1,
                 "{case}: each export has exactly its measured image"
             );
-            assert_eq!(&owners[0].3.image, expected);
+            assert!(owners[0].3.image.contains(expected));
             assert_eq!(
                 owners[0].3.export_ids[&(library.into(), nid.clone())],
                 atlas_format::conventions::address(record["address"].as_str().unwrap()).unwrap()
@@ -81,7 +81,7 @@ fn alternate_image_exports_remain_measured_graph_vertices_with_eligibility_contr
             let id = ReviewFunctionId {
                 platform: "ps4".into(),
                 firmware: "11.00".into(),
-                function: FunctionId::base(library, nid.clone()),
+                function: crate::code::recorded_function(&measured, nid).unwrap(),
             };
             // Let the ordinary scheduler pass all other work, so it must reach this export.
             let pending = |f: &ReviewFunctionId| {
@@ -98,11 +98,7 @@ fn alternate_image_exports_remain_measured_graph_vertices_with_eligibility_contr
             };
             let next = next_pending(queue_groups(graphs.clone()), pending);
             let is_alternate = expected == &alternate_digest;
-            assert_eq!(
-                next.functions.iter().any(|f| f.id == id),
-                !is_alternate,
-                "{case}: {nid}"
-            );
+            assert!(next.functions.iter().any(|f| f.id == id), "{case}: {nid}");
             let returned = vec![(
                 "synthetic-pull".into(),
                 id.clone(),
@@ -111,17 +107,11 @@ fn alternate_image_exports_remain_measured_graph_vertices_with_eligibility_contr
             let next = app
                 .next_function_returned(&[library.into()], returned)
                 .unwrap();
-            let reported: Vec<_> = if is_alternate {
-                next.not_answerable
-                    .iter()
-                    .map(|f| (&f.id, &f.returned))
-                    .collect()
-            } else {
-                next.functions
-                    .iter()
-                    .map(|f| (&f.id, &f.returned))
-                    .collect()
-            };
+            let reported: Vec<_> = next
+                .functions
+                .iter()
+                .map(|f| (&f.id, &f.returned))
+                .collect();
             assert!(reported.iter().any(|(function, returned)| {
                 **function == id
                     && **returned
@@ -130,12 +120,12 @@ fn alternate_image_exports_remain_measured_graph_vertices_with_eligibility_contr
                             comment: "Explain this export".into(),
                         }]
             }));
-            if expected == &alternate_digest {
+            if is_alternate {
                 // Control: reproduce the base-only scan. Ordinary work loses this export,
                 // and attaching its return refuses instead of finding its recursion group.
                 let base_only: Vec<_> = graphs
                     .iter()
-                    .filter(|(_, _, _, g)| g.image == base_digest)
+                    .filter(|(_, _, _, g)| g.image.contains(&base_digest))
                     .cloned()
                     .collect();
                 let mut broken = queue_groups(base_only);

@@ -3171,7 +3171,7 @@ fn renaming_a_submitted_callee_clears_the_returned_queue_and_keeps_its_comment_i
 }
 
 #[test]
-fn returned_alternate_export_keeps_comment_in_real_queue_with_list_removal_control() {
+fn returned_identity_without_image_keeps_base_refusal_and_comment_with_list_removal_control() {
     use atlas_api::{MarkReview, ReviewMark};
     use atlas_format::layout::{self, Family};
     let _l = lock();
@@ -3182,6 +3182,7 @@ fn returned_alternate_export_keeps_comment_in_real_queue_with_list_removal_contr
         .review_functions(reviewer.revision())
         .unwrap()
         .remove(0);
+    assert!(function.id.function.image.is_none());
     let comment = "Explain this alternate-image export";
     reviewer
         .mark_review(MarkReview {
@@ -3218,7 +3219,7 @@ fn returned_alternate_export_keeps_comment_in_real_queue_with_list_removal_contr
     let returned = |next: &atlas_api::NextFunction| {
         next.not_answerable.iter().any(|f| {
             f.id == function.id
-                && f.reason.contains("image identity")
+                && f.reason.contains("measures no function")
                 && f.returned
                     .iter()
                     .any(|r| r.pr == name && r.comment == comment)
