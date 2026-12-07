@@ -589,15 +589,24 @@ fn entry_images<'a>(
     })
 }
 
+struct SourceMeasurement<'a> {
+    complete: std::borrow::Cow<'a, Value>,
+    selected: std::borrow::Cow<'a, Value>,
+}
+
 /// Call-site facts may be read in another library of this platform and firmware. A source
 /// names the image to verify, never a path to load unchecked bytes or another firmware.
+/// Retain its complete measurement for the shared verification session's document resolver.
 fn source_measurement<'a>(
     complete: &'a Value,
     image: &str,
     root: Option<&std::path::Path>,
-) -> Result<std::borrow::Cow<'a, Value>, String> {
+) -> Result<SourceMeasurement<'a>, String> {
     if let Ok(view) = crate::code::measured_image(complete, image) {
-        return Ok(view);
+        return Ok(SourceMeasurement {
+            complete: std::borrow::Cow::Borrowed(complete),
+            selected: view,
+        });
     }
     if let Some(root) = root {
         let platform = complete["image"]["platform"].as_str().unwrap_or("ps4");
@@ -608,7 +617,11 @@ fn source_measurement<'a>(
                 if let Ok(measured) = atlas_format::layout::read(&dir, &library) {
                     if measured["image"]["firmware"].as_str() == Some(firmware) {
                         if let Ok(view) = crate::code::measured_image(&measured, image) {
-                            return Ok(std::borrow::Cow::Owned(view.into_owned()));
+                            let selected = std::borrow::Cow::Owned(view.into_owned());
+                            return Ok(SourceMeasurement {
+                                complete: std::borrow::Cow::Owned(measured),
+                                selected,
+                            });
                         }
                     }
                 }
@@ -747,7 +760,8 @@ pub(crate) fn source_faults_in<'a>(
             let verdict = if !matches!(binding, Verdict::Holds) {
                 binding
             } else if let Ok(measured) = &measured {
-                let measured = measured.as_ref();
+                let verification_complete = measured.complete.as_ref();
+                let measured = measured.selected.as_ref();
                 let key = (i, crate::code::canonical_image(image).to_string());
                 let read = images.entry(key).or_insert_with(|| {
                 let store = store.ok_or(
@@ -785,9 +799,6 @@ pub(crate) fn source_faults_in<'a>(
                 let path = crate::NamesPath::new(
                     std::path::Path::new("names").join(format!("{library}.yaml")),
                 )?;
-                let verification_complete = if complete["library"] == measured["library"] {
-                    *complete
-                } else { measured };
                 let mut session =
                     crate::Session::from_parts(path, verification_complete.clone(), Some(&text))?
                         .with_images(store.to_path_buf(), None);

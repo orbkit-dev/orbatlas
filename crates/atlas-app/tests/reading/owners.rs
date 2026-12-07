@@ -28,6 +28,148 @@ fn sourced(mut source: Value, parts: &[&str]) -> Value {
 }
 
 #[test]
+fn cross_library_alternate_callee_quote_saves_and_checks_with_removed_label_control() {
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+    let base = atlas_testkit::sce::build_copy_as(
+        &root.join("base"),
+        &flags,
+        &["fnNoArgs"],
+        crate::tiny::TINY,
+    )
+    .unwrap();
+    let alternate = atlas_testkit::sce::build_copy_as(
+        &root.join("alternate"),
+        &flags,
+        &["fnBumps", "sceTinyStoresPair"],
+        crate::tiny::TINY,
+    )
+    .unwrap();
+    let _fixture = crate::tiny::image_reads(&root, &base, &alternate, &settings()).unwrap();
+    let measured_root = root.join("measured/ps4");
+    let caller = atlas_format::layout::read(&measured_root, crate::tiny::TINY).unwrap();
+    let image = Image::read(std::fs::read(&alternate).unwrap()).unwrap();
+    let function = atlas_shared::nid("sceTinyStoresPair");
+    let lines = listing::list_export(&image, &function, &Default::default()).unwrap();
+    let (at, target) = lines
+        .iter()
+        .find_map(|line| match line.jump {
+            Some(listing::Jump::Function { address, .. }) => Some((line.address.unwrap(), address)),
+            _ => None,
+        })
+        .expect("the synthetic caller calls an internal function");
+    let naming = Naming {
+        image: atlas_image::image::Naming {
+            labels: [(target, "alternate_worker".into())].into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let lines = listing::list_export(&image, &function, &naming).unwrap();
+    let quote = instruction(lines.iter().find(|line| line.address == Some(at)).unwrap());
+    assert!(quote.contains("alternate_worker"), "{quote}");
+
+    // The described API library has no alternate; the source must resolve the caller's
+    // complete measurement, not reinterpret its projected alternate as a base image.
+    const LIBRARY: &str = "libSyntheticConstants";
+    let mut measured = crate::code::measured_image(&caller, "libSceTiny.sprx")
+        .unwrap()
+        .into_owned();
+    measured.as_object_mut().unwrap().remove("other_images");
+    measured["library"] = json!(LIBRARY);
+    atlas_format::layout::write(
+        &measured_root.join(LIBRARY),
+        &measured,
+        atlas_format::layout::Family::Library,
+        &|_| "0".repeat(64),
+        None,
+    )
+    .unwrap();
+    let names = root.join("names/libSyntheticConstants.yaml");
+    let doc = json!({"schema":atlas_choices::names::SCHEMA, "library":LIBRARY,
+        "constants":[{"set":"SyntheticValues", "kind":"enum", "base":"int32_t",
+        "values":[{"value":1, "name":"SYNTHETIC_ONE", "sources":sourced(
+            json!({"kind":"model-reading", "model":"synthetic/entry-reader",
+                "image":"libSceTiny_sys.sprx", "at":format!("{at:#x}"), "insn":quote}),
+            &["value", "name"])}]}]});
+    let annotations = root.join("annotations/ps4/11.00/libSceTiny_sys.sprx.yaml");
+    std::fs::create_dir_all(names.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(annotations.parent().unwrap()).unwrap();
+    for label_present in [true, false] {
+        let mut annotation = json!({"schema":atlas_choices::annotations::SCHEMA,
+            "image":{"path":caller["other_images"]["libSceTiny_sys.sprx"]["source_path"],
+                "sha256":caller["other_images"]["libSceTiny_sys.sprx"]["sha256"]}});
+        if label_present {
+            annotation["functions"] = json!([{"address":format!("{target:#x}"),
+                "name":"alternate_worker", "sources":[{"for":["name"], "kind":"reading",
+                    "image":"libSceTiny_sys.sprx", "at":format!("{target:#x}")}]}]);
+        }
+        std::fs::write(
+            &annotations,
+            atlas_choices::annotations::write(annotation.as_object().unwrap(), ""),
+        )
+        .unwrap();
+        std::fs::write(
+            &names,
+            atlas_choices::names::write(doc.as_object().unwrap(), ""),
+        )
+        .unwrap();
+        let mut session = crate::Session::open(
+            crate::NamesPath::new(&names).unwrap(),
+            &measured_root.join(LIBRARY),
+        )
+        .unwrap()
+        .with_images(root.join("store"), None)
+        .with_annotations(&root.join("annotations"))
+        .unwrap();
+        let saved = session.resave();
+        let result = &saved.iter().find(|(path, _)| path == &names).unwrap().1;
+        assert_eq!(result.is_ok(), label_present, "{saved:?}");
+        if !label_present {
+            assert!(
+                result
+                    .as_ref()
+                    .unwrap_err()
+                    .to_string()
+                    .contains("reading-instruction-mismatch"),
+                "{saved:?}"
+            );
+        }
+        // Check uses the project's working directory for its cross-library symbol context.
+        let previous = std::env::current_dir().unwrap();
+        std::env::set_current_dir(&root).unwrap();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = crate::commands::check::check(
+            &crate::commands::check::Check {
+                positional: vec![
+                    names.display().to_string(),
+                    measured_root.join(LIBRARY).display().to_string(),
+                ],
+                store: Some(root.join("store")),
+                no_corpora: true,
+                no_hardware: true,
+                ..Default::default()
+            },
+            &settings(),
+            &mut crate::commands::Io {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        std::env::set_current_dir(previous).unwrap();
+        let text = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&out),
+            String::from_utf8_lossy(&err)
+        );
+        assert_eq!(exit == 0, label_present, "{text}");
+        if !label_present {
+            assert!(text.contains("reading-instruction-mismatch"), "{text}");
+        }
+    }
+}
+
+#[test]
 fn every_entry_kind_saves_and_checks_in_its_owner_with_foreign_image_controls() {
     let root = atlas_testkit::temp::TempDir::new().unwrap();
     let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
