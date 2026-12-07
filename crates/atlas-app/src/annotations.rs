@@ -285,7 +285,7 @@ impl File {
         self.image["library"].as_str().unwrap_or("")
     }
 
-    /// Document identity includes both the measured path and its digest.
+    /// Validate the measured image binding of an already selected document.
     pub(crate) fn is_for(&self, measured: &Value) -> bool {
         self.sha256() == measured["image"]["sha256"].as_str().unwrap_or("")
             && self.image["image"]["source_path"] == measured["image"]["source_path"]
@@ -315,6 +315,27 @@ impl File {
     /// Whether the file on disk exists or an edit made one.
     pub fn exists(&self) -> bool {
         self.on_disk.is_some() || self.dirty
+    }
+
+    /// Contents before any edit, independent of when this document was registered. A new
+    /// file starts with its image header; loading that header is not a submission's choice.
+    pub(crate) fn saved_document(&self) -> Map<String, Value> {
+        let mut doc = self.on_disk.as_deref().map_or_else(
+            || {
+                core::empty(
+                    self.library(),
+                    self.image["image"]["source_path"].as_str().unwrap_or(""),
+                    self.sha256(),
+                )
+            },
+            |text| {
+                core::read(text).expect("an open annotations file has a readable saved document")
+            },
+        );
+        if !self.doc.contains_key("library") {
+            doc.remove("library");
+        }
+        doc
     }
 
     pub fn faults(&self) -> Vec<Fault> {

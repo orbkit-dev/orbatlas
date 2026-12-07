@@ -23,6 +23,21 @@ impl App {
             .keys()
             .chain(after.annotations.keys())
             .collect();
+        // Registration is read bookkeeping. For a document loaded during the trial, only
+        // differences from its saved contents count, including edits to a newly created file.
+        let baselines: BTreeMap<_, _> = paths
+            .iter()
+            .filter(|path| {
+                !before.annotations.contains_key(**path) || !after.annotations.contains_key(**path)
+            })
+            .map(|path| {
+                let file = before
+                    .annotations
+                    .get(*path)
+                    .or_else(|| after.annotations.get(*path));
+                (*path, file.expect("a registered document").saved_document())
+            })
+            .collect();
         let shown = self.on_edit_shown(function, |wb, _| {
             Ok(wb.session.shown_file().map(|f| f.path.clone()))
         })?;
@@ -32,8 +47,8 @@ impl App {
             documents.push((
                 path.display().to_string(),
                 true,
-                old.map_or(&empty, |f| &f.doc),
-                new.map_or(&empty, |f| &f.doc),
+                old.map_or_else(|| &baselines[path], |f| &f.doc),
+                new.map_or_else(|| &baselines[path], |f| &f.doc),
                 shown.as_ref().is_some_and(|p| p.as_path() == path),
             ));
         }
@@ -264,6 +279,10 @@ fn entry_label(annotations: bool, section: &str, entry: &Value) -> String {
         None => identity,
     })
 }
+
+#[cfg(test)]
+#[path = "../../../tests/submit/registration.rs"]
+mod registration_tests;
 
 #[cfg(test)]
 mod tests {

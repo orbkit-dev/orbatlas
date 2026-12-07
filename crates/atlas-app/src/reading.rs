@@ -541,6 +541,7 @@ pub(crate) fn faults_in(
                 }
                 // Keep the full measurement for annotation ownership, while verification and
                 // naming use exactly the image selected by the source.
+                session.editing_annotations = session.open_edit_annotations(measured)?;
                 session.original_measurement = Some((*complete).clone());
                 session.lib.measured = measured.clone();
                 Ok::<_, String>((code, session))

@@ -831,6 +831,60 @@ fn global_address(app: &App, function: &FunctionId) -> u64 {
 }
 
 #[test]
+fn first_submission_loads_clean_imported_annotations_with_outside_edit_control() {
+    let dir = project();
+    let function = FunctionId::base(tiny::TINY_CALLER, atlas_shared::nid("sceTinyCallerOne"));
+    let open = || {
+        App::open(
+            tiny::inputs(&support::settings()),
+            Some(tiny::STORE.into()),
+            tiny::TINY_CALLER,
+            "fresh caller submission",
+        )
+        .unwrap()
+    };
+    // Prepare the model's answer in a separate session. The receiving session has never read C.
+    let author = open();
+    let edits = reasons(&author, &function, true);
+    assert!(!edits.is_empty());
+    let other = FunctionId::base(tiny::TINY_CALLER, atlas_shared::nid("sceTinyCallerNone"));
+    let outside = Edit::GlobalVariable {
+        function: function.clone(),
+        at: global_address(&author, &other),
+        size: 4,
+        name: "unreferenced_caller_counter".into(),
+        ty: Some("int32_t".into()),
+        structure: None,
+        source: source(&author, &function),
+    };
+    let imported = dir
+        .join(tiny::REPO)
+        .join(format!("annotations/ps4/11.00/{}.yaml", tiny::TINY));
+    let imported_bytes = std::fs::read(&imported).unwrap();
+    let mut app = open();
+    submit(&mut app, &function, edits.clone()).expect("first try accepts dependency loading");
+    assert_eq!(app.history(app.revision()).unwrap().undo.len(), 1);
+    assert_eq!(std::fs::read(&imported).unwrap(), imported_bytes);
+
+    // Control: a real edit to an unreferenced entry is still a difference, even on a fresh try.
+    let mut app = open();
+    let before = app.revision();
+    let mut changed = edits;
+    changed.push(outside);
+    let found = issues(submit(&mut app, &function, changed));
+    assert!(
+        found
+            .iter()
+            .any(|issue| matches!(issue.item, SubmitItem::Choice { .. })
+                && issue.why.contains("not referenced")),
+        "{found:?}"
+    );
+    assert_eq!(app.revision(), before);
+    assert!(app.unsaved(before).unwrap().is_empty());
+    assert_eq!(std::fs::read(imported).unwrap(), imported_bytes);
+}
+
+#[test]
 fn unchanged_shared_global_keeps_its_subject_with_new_out_of_scope_source_control() {
     let dir = project();
     let mut app = tiny::open(&dir, &support::settings()).unwrap();

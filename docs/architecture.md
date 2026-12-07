@@ -162,6 +162,8 @@ names the exact image path and SHA-256 and omits `library`. Every library measur
 loads, validates and saves that same document. The session owns documents once in a map keyed
 by their on-disk path; libraries retain keys. Undo/Redo and submission trials snapshot and restore
 that map, and an edit or restore invalidates every library cache using the changed document keys.
+Image-editing scopes retain the exact document key resolved before projecting measurements,
+including its platform and firmware; matching image bytes never selects another file.
 Partial saves rebase written document keys in every library's history. Base files retain their
 library header and separate paths. Review resolves each shared document's
 entries across all libraries measured in that image, preserving each export's own library.
@@ -774,6 +776,11 @@ steps and `Atlas::reading`, then restores the trial, including its decompiler an
 Acceptance uses `Atlas::command` with the original batch: one revision and one Undo. The gate
 saves and commits nothing. MCP permissions, interactive saving and tool registration are a later
 slice; the describe coordinator owns commits.
+
+Submission reads its function's references and imported annotation context before taking its
+baseline. Differences compare document contents; a document registered later is compared with
+its saved contents (or its initial empty document), so loading alone grants no edit and creates
+no change. Actual edits outside the submitted function still refuse.
 
 Refusals distinguish request failures (including stale revisions and missing function/image identities)
 from a list of items. Each item retains a step kind and position, reading key, choice key or

@@ -39,19 +39,10 @@ impl Session {
             return Ok(None);
         };
         let library = measured["library"].as_str().unwrap_or("");
-        // Editing also projects older measurements. Reuse the image binding registered
-        // before entering that scope, rather than mistaking a projected alternate for a base.
+        // The scope carries its already resolved file, including platform and firmware.
+        // Neither projected measurements nor identical bytes can select a different document.
         if self.original_measurement.is_some() && library == self.library() {
-            let files = self.annotation_documents.borrow();
-            if let Some(path) = self
-                .lib
-                .annotations
-                .borrow()
-                .iter()
-                .find(|path| files.get(*path).is_some_and(|file| file.is_for(measured)))
-            {
-                return Ok(Some(path.clone()));
-            }
+            return Ok(self.editing_annotations.clone());
         }
         let Some((platform, firmware, alternate)) = self.with_library(library, |lib| {
             let complete = if library == self.library() {
@@ -159,9 +150,11 @@ impl Session {
 
     /// Open an edit context's annotation document without changing or saving it. Plain code
     /// reads use read_annotations_file and never register an editing target.
-    pub(crate) fn open_edit_annotations(&mut self, measured: &Value) -> Result<(), String> {
-        self.annotation_key(measured)?;
-        Ok(())
+    pub(crate) fn open_edit_annotations(
+        &self,
+        measured: &Value,
+    ) -> Result<Option<PathBuf>, String> {
+        self.annotation_key(measured)
     }
 
     /// Invalidate every library cache built from one of these document keys.

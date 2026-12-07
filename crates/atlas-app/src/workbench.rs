@@ -950,6 +950,7 @@ impl Workbench {
     pub(crate) fn editing_image<T, E>(
         &mut self,
         measured: Value,
+        annotations: Option<PathBuf>,
         f: impl FnOnce(&mut Self) -> Result<T, E>,
     ) -> Result<T, E> {
         let same_image =
@@ -974,6 +975,8 @@ impl Workbench {
         let read = std::mem::take(&mut self.session.lib.read);
         let previous = std::mem::replace(&mut self.session.lib.measured, measured);
         let outer = self.session.original_measurement.replace(previous);
+        let outer_annotations =
+            std::mem::replace(&mut self.session.editing_annotations, annotations);
         let image = std::mem::replace(
             &mut self.session.lib.image,
             self.session.lib.measured.clone(),
@@ -990,6 +993,7 @@ impl Workbench {
             .take()
             .expect("scoped measurement");
         self.session.original_measurement = outer;
+        self.session.editing_annotations = outer_annotations;
         self.session.lib.image = image;
         self.session.lib.older = older;
         self.session.lib.read = read;

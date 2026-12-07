@@ -968,6 +968,8 @@ pub struct Session {
     lib: Library,
     /// The original measurement retained while one API edit uses its complete image view.
     original_measurement: Option<Value>,
+    /// The exact annotation file resolved before entering an image-editing scope.
+    editing_annotations: Option<PathBuf>,
     /// Every other library opened, by name, or why it could not be: loaded lazily, by a jump
     /// ([`Self::switch_to`]) or by a flow proposal that reaches it (ps4-abi ABI-53).
     others: std::cell::RefCell<std::collections::BTreeMap<String, Result<Library, String>>>,
@@ -1195,6 +1197,7 @@ impl Session {
         };
         Ok(Session {
             original_measurement: None,
+            editing_annotations: None,
             lib,
             others: Default::default(),
             across: Default::default(),
@@ -1234,6 +1237,7 @@ impl Session {
     ) -> Result<Session, String> {
         Ok(Session {
             original_measurement: None,
+            editing_annotations: None,
             lib: Library::new(path, measured, names_text)?,
             others: Default::default(),
             across: Default::default(),

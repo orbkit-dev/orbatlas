@@ -10,6 +10,9 @@ pub mod constants;
 mod demangle;
 pub mod function;
 mod header;
+#[cfg(test)]
+#[path = "../../tests/image_writes/documents.rs"]
+mod image_document_tests;
 mod image_preview;
 mod next_function;
 use crate::commands::jobs;
@@ -908,10 +911,11 @@ impl App {
             Some(image) => {
                 let id = FunctionId::in_image(lib, "", image);
                 let measured = wb.function_measured(&id).map_err(missing)?.into_owned();
-                wb.session
+                let annotations = wb
+                    .session
                     .open_edit_annotations(&measured)
                     .map_err(unread)?;
-                wb.editing_image(measured, f)
+                wb.editing_image(measured, annotations, f)
             }
         })
     }
@@ -955,10 +959,11 @@ impl App {
             // Resolve once against the full measurement, before projecting it for editors.
             let shown = wb.shown_function(id).map_err(missing)?;
             let measured = shown.measured(&wb.session).map_err(unread)?.clone();
-            wb.session
+            let annotations = wb
+                .session
                 .open_edit_annotations(&measured)
                 .map_err(unread)?;
-            wb.editing_image(measured, |wb| f(wb, &shown))
+            wb.editing_image(measured, annotations, |wb| f(wb, &shown))
         })
     }
 

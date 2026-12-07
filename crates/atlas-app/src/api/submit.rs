@@ -23,8 +23,8 @@ impl App {
         }
         self.on_edit_shown(&function, |_, _| Ok(()))?;
         let library = &function.library;
-        let before = self.edits_of(library)?;
         let targets_before = self.references_of(&function)?;
+        let before = self.edits_of(library)?;
         let (point, kept, reader) = self.on(library, |wb| {
             Ok((
                 wb.session.trial_point(),
