@@ -216,7 +216,7 @@ fn a_name_is_reviewed_as_one_change_every_check_passing_and_the_working_tree_unt
 #[test]
 fn a_function_no_export_hashes_to_is_a_new_contradiction() {
     let _l = lock();
-    let (r, _) = reviewed(tiny::PR_CONTRADICTION);
+    let (r, app) = reviewed(tiny::PR_CONTRADICTION);
     assert_eq!(outcome(&r, "check"), Outcome::Fail, "{}", r.summary);
     let s = said(&r, "check");
     assert!(
@@ -231,8 +231,33 @@ fn a_function_no_export_hashes_to_is_a_new_contradiction() {
         "{:?}",
         r.changes
     );
+    let functions = app.review_functions(app.revision()).unwrap();
+    let missing = functions
+        .iter()
+        .find(|f| f.name == tiny::REVIEW_NO_SUCH)
+        .expect("an unmeasured changed entry stays reviewable");
+    let detail = app
+        .review_function_detail(app.revision(), &missing.id)
+        .unwrap();
+    assert!(detail.c_rows.is_empty());
+    assert!(
+        detail
+            .notes
+            .iter()
+            .any(|n| n.contains("not found in its base image")),
+        "{detail:?}"
+    );
     // Control: the name every check passes adds none.
-    let (ok, _) = reviewed(tiny::PR_NAME);
+    let (ok, measured) = reviewed(tiny::PR_NAME);
+    let functions = measured.review_functions(measured.revision()).unwrap();
+    assert!(!functions.is_empty());
+    let detail = measured
+        .review_function_detail(measured.revision(), &functions[0].id)
+        .unwrap();
+    assert!(
+        detail.c_rows.iter().any(|row| row.there.is_some()),
+        "{detail:?}"
+    );
     assert_eq!(
         outcome(&ok, "check"),
         Outcome::Pass,

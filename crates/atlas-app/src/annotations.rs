@@ -232,7 +232,7 @@ impl File {
         measured: &Value,
     ) -> Result<File, String> {
         let path = AnnotationsPath::new(path_for(root, platform, firmware, measured, false)?)?;
-        Self::open_at(path, measured)
+        Self::open_at(path, measured, false)
     }
 
     /// The alternate's own file, even when its bytes are identical to the base's.
@@ -243,13 +243,13 @@ impl File {
         measured: &Value,
     ) -> Result<File, String> {
         let path = path_for(root, platform, firmware, measured, true)?;
-        Self::open_at(AnnotationsPath::new(path)?, measured)
+        Self::open_at(AnnotationsPath::new(path)?, measured, true)
     }
 
-    fn open_at(path: AnnotationsPath, measured: &Value) -> Result<File, String> {
+    fn open_at(path: AnnotationsPath, measured: &Value, alternate: bool) -> Result<File, String> {
         let library = measured["library"].as_str().unwrap_or("");
         let on_disk = crate::on_disk_at(path.as_path())?;
-        let (doc, preamble) = match &on_disk {
+        let (mut doc, preamble) = match &on_disk {
             Some(text) => (
                 core::read(text).map_err(|e| format!("{}{e}", path.as_path().display()))?,
                 core::preamble(text),
@@ -260,9 +260,16 @@ impl File {
                     measured["image"]["source_path"].as_str().unwrap_or(""),
                     measured["image"]["sha256"].as_str().unwrap_or(""),
                 ),
-                core::default_preamble(library),
+                core::default_preamble(if alternate {
+                    crate::code::record_image(measured, &Value::Null)
+                } else {
+                    library
+                }),
             ),
         };
+        if alternate {
+            doc.remove("library");
+        }
         Ok(File {
             path,
             image: image_of(measured),
@@ -272,6 +279,12 @@ impl File {
             reported: None,
             dirty: false,
         })
+    }
+
+    /// One shared document can be viewed through any of its image's libraries.
+    pub(crate) fn for_measurement(mut self, measured: &Value) -> Self {
+        self.image = image_of(measured);
+        self
     }
 
     /// Document identity includes both the measured path and its digest.
@@ -1802,6 +1815,10 @@ impl File {
                 self.preamble.clone(),
             ),
         };
+        let mut doc = doc;
+        if !self.doc.contains_key("library") {
+            doc.remove("library");
+        }
         self.doc = doc;
         self.preamble = preamble;
         self.on_disk = now;

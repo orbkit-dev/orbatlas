@@ -193,12 +193,16 @@ pub(crate) fn changes(
                     atlas_choices::annotations::read(t).map_err(|e| e.to_string())
                 });
                 unreadable(e);
-                let library = a
-                    .as_ref()
-                    .or(b.as_ref())
-                    .and_then(|d| d.get("library"))
-                    .and_then(Value::as_str)
-                    .unwrap_or(library);
+                let resolved_library = a.as_ref().or(b.as_ref()).and_then(|doc| {
+                    crate::commands::check::annotation_library(head, platform, firmware, doc)
+                        .or_else(|_| {
+                            crate::commands::check::annotation_library(
+                                base, platform, firmware, doc,
+                            )
+                        })
+                        .ok()
+                });
+                let library = resolved_library.as_deref().unwrap_or(library);
                 out.libraries.insert(library.to_string());
                 // The C is the reference firmware's, so only its annotations are shown in it.
                 let at_reference = platform == atlas_format::conventions::DEFAULT_PLATFORM
@@ -211,6 +215,8 @@ pub(crate) fn changes(
                     a.as_ref().or(b.as_ref()),
                     store,
                 );
+                out.libraries
+                    .extend(addresses.peers.iter().map(|peer| peer.library.clone()));
                 let files = (f.path.as_str(), b.as_ref(), a.as_ref());
                 let start = out.changes.len();
                 out.reading_functions.extend(annotations(
@@ -257,6 +263,7 @@ struct Addresses {
     complete: Value,
     measured: Value,
     store: Option<std::path::PathBuf>,
+    peers: Vec<Addresses>,
 }
 
 fn address(s: &str) -> Option<u64> {
@@ -282,7 +289,24 @@ impl Addresses {
         doc: Option<&Map<String, Value>>,
         store: Option<&Path>,
     ) -> Addresses {
-        Self::read(side, platform, Some(firmware), library, doc, store)
+        let mut addresses = Self::read(side, platform, Some(firmware), library, doc, store);
+        if let Some(doc) = doc {
+            for peer in crate::commands::check::annotation_libraries(side, platform, firmware, doc)
+                .unwrap_or_default()
+            {
+                if peer != library {
+                    addresses.peers.push(Self::read(
+                        side,
+                        platform,
+                        Some(firmware),
+                        &peer,
+                        Some(doc),
+                        store,
+                    ));
+                }
+            }
+        }
+        addresses
     }
 
     fn read(
@@ -300,7 +324,11 @@ impl Addresses {
             .filter_map(|root| atlas_format::layout::read(&root, library).ok())
             .find(|doc| firmware.is_none_or(|fw| doc["image"]["firmware"].as_str() == Some(fw)))
         else {
-            return Addresses::default();
+            return Addresses {
+                library: library.into(),
+                firmware: firmware.unwrap_or_default().into(),
+                ..Default::default()
+            };
         };
         let complete = doc.clone();
         let doc = match annotation {
@@ -317,6 +345,7 @@ impl Addresses {
             complete,
             measured: doc,
             store: store.map(Path::to_path_buf),
+            peers: Vec::new(),
         }
     }
 
@@ -326,38 +355,68 @@ impl Addresses {
             return None;
         }
         let a = address(at)?;
-        let mut id = crate::code::identity_in_store(
-            &self.complete,
-            &self.measured,
-            crate::code::IdentityTarget::Address(a),
-            self.store.as_deref(),
-        )
-        .ok()?
-        .id;
-        // Readers already established the file's library, including legacy measurements.
-        id.library.clone_from(&self.library);
-        Some(id)
+        let mut internal = None;
+        for addresses in std::iter::once(self).chain(&self.peers) {
+            if let Ok(identity) = crate::code::identity_in_store(
+                &addresses.complete,
+                &addresses.measured,
+                crate::code::IdentityTarget::Address(a),
+                addresses.store.as_deref(),
+            ) {
+                let mut id = identity.id;
+                id.library.clone_from(&addresses.library);
+                if !id.function.starts_with("fn_") {
+                    return Some(id);
+                }
+                internal.get_or_insert(id);
+            }
+        }
+        if internal.is_some() {
+            return internal;
+        }
+        // A failed lookup is material for review, not a reason to discard the entry.
+        let image = crate::code::record_image(&self.measured, &Value::Null);
+        Some(FunctionId {
+            library: self.library.clone(),
+            function: format!("fn_{a:x}"),
+            image: (image != crate::code::record_image(&self.complete, &Value::Null))
+                .then(|| image.to_string()),
+        })
     }
 
-    /// Public names have no image key: their measurement records the owning image.
-    fn export(&self, name: &str) -> Option<FunctionId> {
+    /// Keep a changed public entry even when its function cannot be opened. Measurement
+    /// ownership still identifies its image; the detail reports the failed lookup there.
+    fn export(&self, name: &str) -> FunctionId {
         let nid = atlas_shared::nid(name);
-        let record = self.complete["functions"].get(&nid)?;
+        let record = &self.complete["functions"][&nid];
         let image =
             crate::code::measurement_owner(record, crate::code::measurement_image(&self.complete));
-        let measured = crate::code::measured_image(&self.complete, image).ok()?;
-        crate::code::identity_in_store(
-            &self.complete,
-            &measured,
-            crate::code::IdentityTarget::Function(&nid),
-            self.store.as_deref(),
-        )
-        .ok()
-        .map(|identity| {
-            let mut id = identity.id;
-            id.library.clone_from(&self.library);
-            id
-        })
+        let resolved = record
+            .is_object()
+            .then(|| {
+                crate::code::measured_image(&self.complete, image)
+                    .ok()
+                    .and_then(|measured| {
+                        crate::code::identity_in_store(
+                            &self.complete,
+                            &measured,
+                            crate::code::IdentityTarget::Function(&nid),
+                            self.store.as_deref(),
+                        )
+                        .ok()
+                    })
+            })
+            .flatten();
+        let mut id = resolved
+            .map(|identity| identity.id)
+            .unwrap_or_else(|| FunctionId {
+                library: self.library.clone(),
+                function: nid,
+                image: (image != crate::code::record_image(&self.complete, &Value::Null))
+                    .then(|| image.to_string()),
+            });
+        id.library.clone_from(&self.library);
+        id
     }
 }
 
@@ -372,13 +431,16 @@ fn reading_identity(
     kind: ChangeKind,
     entry: &Value,
 ) -> Option<ReadingIdentity> {
-    if addresses.library.is_empty() || addresses.firmware.is_empty() {
+    if addresses.library.is_empty() {
         return None;
     }
     let (platform, function) = match of(file)? {
         Of::Names { platform, .. } => {
             let function = match kind {
-                ChangeKind::Function => addresses.export(str_of(entry, "function")?)?,
+                ChangeKind::Function => {
+                    let name = str_of(entry, "function")?;
+                    addresses.export(name)
+                }
                 ChangeKind::InternalFunction => addresses.function(str_of(entry, "address")?)?,
                 _ => return None,
             };
@@ -556,6 +618,9 @@ fn compare(
                     .or(was)
                     .and_then(|e| reading_identity(file, addresses, l.kind, e.entry))
                 {
+                    if matches!(of(file), Some(Of::Annotations { .. })) {
+                        change.library.clone_from(&identity.2.library);
+                    }
                     change.owner = Some(atlas_api::ReviewFunctionId {
                         platform: identity.0.clone(),
                         firmware: identity.1.clone(),
@@ -665,8 +730,11 @@ fn names(
         Some((subject.clone(), subject))
     };
     let export = |e: &Value| {
-        ids?;
-        addresses.export(str_of(e, "function")?)
+        let library = ids?;
+        let name = str_of(e, "function")?;
+        let mut function = addresses.export(name);
+        function.library = library.to_string();
+        Some(function)
     };
     let by =
         |k: &'static str| move |e: &Value| str_of(e, k).map(|s| (s.to_string(), s.to_string()));
@@ -958,13 +1026,21 @@ mod tests {
             "synthetic-nid"
         );
         assert_eq!(addresses.function("0x20").unwrap().function, "fn_20");
-        // Controls: neither another firmware nor another library supplies an identity.
-        assert!(Addresses::on(&root, "ps5", Some("5.00"), library, None)
-            .function("0x10")
-            .is_none());
-        assert!(Addresses::on(&root, "ps5", Some("6.00"), "libOther", None)
-            .function("0x10")
-            .is_none());
+        // Controls: unavailable selections keep display handles without borrowing
+        // another firmware's or library's measured export identity.
+        let unavailable = Addresses::on(&root, "ps5", Some("5.00"), library, None);
+        assert_eq!(
+            unavailable.function("0x10"),
+            Some(FunctionId::base(library, "fn_10"))
+        );
+        assert_eq!(unavailable.firmware, "5.00");
+        assert!(unavailable.measured.is_null());
+        let other = Addresses::on(&root, "ps5", Some("6.00"), "libOther", None);
+        assert_eq!(
+            other.function("0x10"),
+            Some(FunctionId::base("libOther", "fn_10"))
+        );
+        assert!(other.measured.is_null());
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -978,6 +1054,7 @@ mod tests {
             complete: serde_json::json!({"functions": {(&function.function): {"address":"0x10"}}}),
             measured: serde_json::json!({"functions": {(&function.function): {"address":"0x10"}}}),
             store: None,
+            ..Default::default()
         };
         let before =
             serde_json::json!({"functions": [{"function": "syntheticExport", "doc": "before"}]})
@@ -1227,7 +1304,8 @@ mod tests {
             &mut BTreeMap::new(),
         );
         assert!(same.is_empty(), "{same:?}");
-        // Control: absent measurements never invent a base identity for a changed entry.
+        // Control: an unavailable measurement keeps the entry's display identity;
+        // it supplies no measured owner and cannot hide the changed choice.
         let mut unmeasured = Vec::new();
         names(
             "libX",
@@ -1237,7 +1315,11 @@ mod tests {
             &mut unmeasured,
             &mut BTreeMap::new(),
         );
-        assert!(unmeasured[0].function.is_none());
+        assert_eq!(
+            unmeasured[0].function,
+            Some(FunctionId::base("libX", atlas_shared::nid("sceFoo")))
+        );
+        assert!(unmeasured[0].owner.is_none());
     }
 
     /// A new file is one change of the file, its own keys (`schema`, `library`, `image`) the
@@ -1307,6 +1389,50 @@ mod tests {
         assert_eq!(
             (out[0].kind, out[0].state, out[0].fields.len()),
             (ChangeKind::File, ChangeState::Changed, 1)
+        );
+    }
+    #[test]
+    fn unresolved_names_keep_their_recorded_image_with_unmeasured_base_control() {
+        let nid = atlas_shared::nid("sceSyntheticAbsent");
+        let addresses = Addresses {
+            library: "libSynthetic".into(),
+            complete: serde_json::json!({
+                "library":"libSynthetic", "image":{"source_path":"/synthetic/base.sprx"},
+                "functions":{(nid.clone()):{"only_in":"other.sprx"}}
+            }),
+            ..Default::default()
+        };
+        let id = addresses.export("sceSyntheticAbsent");
+        assert_eq!(id, FunctionId::in_image("libSynthetic", nid, "other.sprx"));
+        // With no ownership measurement the changed names entry still exists in the base.
+        assert_eq!(
+            addresses.export("sceSyntheticUnmeasured"),
+            FunctionId::base("libSynthetic", atlas_shared::nid("sceSyntheticUnmeasured"))
+        );
+    }
+    #[test]
+    fn shared_image_addresses_prefer_the_exporting_library_with_internal_control() {
+        let nid = atlas_shared::nid("sceSyntheticPeer");
+        let mut addresses = Addresses {
+            library: "libSyntheticFirst".into(),
+            complete: serde_json::json!({"library":"libSyntheticFirst", "functions":{}}),
+            measured: serde_json::json!({"functions":{}}),
+            ..Default::default()
+        };
+        assert_eq!(
+            addresses.function("0x10"),
+            Some(FunctionId::base("libSyntheticFirst", "fn_10"))
+        );
+        let measured = serde_json::json!({"library":"libSyntheticPeer", "functions":{(&nid):{"address":"0x10"}}});
+        addresses.peers.push(Addresses {
+            library: "libSyntheticPeer".into(),
+            complete: measured.clone(),
+            measured,
+            ..Default::default()
+        });
+        assert_eq!(
+            addresses.function("0x10"),
+            Some(FunctionId::base("libSyntheticPeer", nid))
         );
     }
 }

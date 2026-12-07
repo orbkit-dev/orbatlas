@@ -1403,3 +1403,380 @@ fn annotation_source_image_binding_agrees_in_gate_check_and_review() {
         }
     }
 }
+
+#[test]
+fn alternate_quotations_agree_in_gate_check_and_review_with_base_control() {
+    let (root, mut f) = fixture();
+    let id = f.export.clone();
+    let good = submission(&f.app, &id);
+    let mut wrong = json!(good);
+    fn corrupt(value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::Object(o) => {
+                if o.get("kind").and_then(|v| v.as_str()) == Some("model-reading") {
+                    o.insert("insn".into(), json!("a wrong synthetic instruction"));
+                }
+                for value in o.values_mut() {
+                    corrupt(value);
+                }
+            }
+            serde_json::Value::Array(a) => {
+                for value in a {
+                    corrupt(value);
+                }
+            }
+            _ => {}
+        }
+    }
+    corrupt(&mut wrong);
+    let refusal = f
+        .app
+        .submit_function(serde_json::from_value(wrong).unwrap());
+    assert!(
+        matches!(&refusal, Err(SubmitRefusal::Items { items }) if items.iter().any(|i| i.why.contains("listing prints"))),
+        "{refusal:?}"
+    );
+    f.app.submit_function(good).unwrap();
+    f.app
+        .command(Command {
+            against: f.app.revision(),
+            edit: Edit::Save { confirmed: vec![] },
+        })
+        .unwrap();
+    assert!(f.app.unsaved(f.app.revision()).unwrap().is_empty());
+    let names = root.join("names/libSceTiny.yaml");
+    let original = atlas_choices::names::read(&std::fs::read_to_string(&names).unwrap()).unwrap();
+    let measured = atlas_format::layout::read(&root.join("measured/ps4"), tiny::TINY).unwrap();
+    let store = root.join("store");
+    // Control: a base quotation, including its legacy stem spelling, is still verified.
+    let base = source(&f.app, &f.base);
+    let mut base_doc = serde_json::Map::new();
+    base_doc.insert(
+        "functions".into(),
+        json!([{"function":"fnNoArgs", "sources":[base]}]),
+    );
+    for spelling in ["libSceTiny", "libSceTiny.sprx"] {
+        base_doc["functions"][0]["sources"][0]["image"] = json!(spelling);
+        let (faults, pending) = atlas_app::reading::faults(&base_doc, &[&measured], Some(&store));
+        assert!(
+            faults.is_empty() && pending.is_empty(),
+            "{faults:?} {pending:?}"
+        );
+    }
+    // A genuinely different filename is not an alias just because its stem matches.
+    base_doc["functions"][0]["sources"][0]["image"] = json!("libSceTiny.prx");
+    assert!(
+        atlas_app::reading::faults(&base_doc, &[&measured], Some(&store))
+            .0
+            .iter()
+            .any(|f| f.code == "reading-image-mismatch")
+    );
+    base_doc["functions"][0]["sources"][0]["image"] = json!("libSceTiny.sprx");
+    corrupt(&mut base_doc["functions"]);
+    assert!(
+        atlas_app::reading::faults(&base_doc, &[&measured], Some(&store))
+            .0
+            .iter()
+            .any(|f| f.code == "reading-instruction-mismatch")
+    );
+    let manuals = root.join(atlas_external::freebsd_doc::DIR);
+    std::fs::create_dir_all(&manuals).unwrap();
+    std::fs::copy(
+        support::freebsd_man().join(atlas_external::freebsd_doc::FILE),
+        manuals.join(atlas_external::freebsd_doc::FILE),
+    )
+    .unwrap();
+    initialize_image_repository(&root);
+    git(&root, &["add", "external"]);
+    git(&root, &["commit", "--quiet", "-m", "Synthetic manuals"]);
+    for (branch, valid) in [
+        ("synthetic-right-quotation", true),
+        ("synthetic-wrong-quotation", false),
+    ] {
+        git(
+            &root,
+            &["switch", "--quiet", "-c", branch, "synthetic-base"],
+        );
+        let mut doc = original.clone();
+        if !valid {
+            corrupt(&mut doc["functions"]);
+        }
+        std::fs::create_dir_all(names.parent().unwrap()).unwrap();
+        std::fs::write(&names, atlas_choices::names::write(&doc, "")).unwrap();
+        let (faults, pending) = atlas_app::reading::faults(&doc, &[&measured], Some(&store));
+        assert!(pending.is_empty(), "{pending:?}");
+        assert_eq!(
+            faults
+                .iter()
+                .any(|f| f.code == "reading-instruction-mismatch"),
+            !valid,
+            "{faults:?}"
+        );
+        let check = atlas_app::commands::check::Check {
+            positional: vec![
+                names.display().to_string(),
+                root.join("measured/ps4/libSceTiny").display().to_string(),
+            ],
+            store: Some(store.clone()),
+            no_corpora: true,
+            no_hardware: true,
+            ..Default::default()
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = atlas_app::commands::check::check(
+            &check,
+            &support::settings(),
+            &mut atlas_app::commands::Io {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        assert_eq!(
+            exit,
+            if valid { 0 } else { 1 },
+            "{}",
+            String::from_utf8_lossy(&err)
+        );
+        git(&root, &["add", "names"]);
+        git(
+            &root,
+            &["commit", "--quiet", "-m", "Synthetic public quotation"],
+        );
+        git(&root, &["switch", "--quiet", "synthetic-base"]);
+        let review = open_review(&mut f.app, branch);
+        let checked = review.checks.iter().find(|c| c.check == "check").unwrap();
+        assert_eq!(
+            checked.outcome,
+            if valid { Outcome::Pass } else { Outcome::Fail },
+            "{checked:?}"
+        );
+        assert_eq!(
+            matches!(review.verdict, Verdict::Accept),
+            valid,
+            "{review:?}"
+        );
+    }
+}
+
+#[test]
+fn libraries_share_one_alternate_document_with_separate_base_file_controls() {
+    let (root, f) = fixture();
+    let internal = f.internal.function.clone();
+    drop(f);
+    const SECOND: &str = "libSyntheticSecond";
+    let measured_root = root.join("measured/ps4");
+    let mut second = atlas_format::layout::read(&measured_root, tiny::TINY).unwrap();
+    second["library"] = json!(SECOND);
+    atlas_format::layout::write(
+        &measured_root.join(SECOND),
+        &second,
+        atlas_format::layout::Family::Library,
+        &|_| "0".repeat(64),
+        None,
+    )
+    .unwrap();
+    let mut inputs = atlas_app::launch::Inputs::new(&root, root.join("store"), support::settings());
+    inputs.pinned_pages = false;
+    let mut app = App::opened(inputs, None, None, "shared synthetic image").unwrap();
+    let shared = root.join("annotations/ps4/11.00/libSceTiny_sys.sprx.yaml");
+    let mut base_files = Vec::new();
+    for library in [tiny::TINY, SECOND] {
+        let id = FunctionId::base(library, atlas_shared::nid("sceTinyStoresPair"));
+        let edits = reading_reasons(&app, &id);
+        assert!(!edits.is_empty(), "{id:?}");
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Batch { edits },
+        })
+        .unwrap();
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Save { confirmed: vec![] },
+        })
+        .unwrap();
+        assert!(app.unsaved(app.revision()).unwrap().is_empty());
+        let path = root.join(format!("annotations/ps4/11.00/{library}.yaml"));
+        base_files.push((path.clone(), std::fs::read(path).unwrap()));
+    }
+    let shared_id = |library| {
+        FunctionId::in_image(
+            library,
+            atlas_shared::nid("sceTinyStoresPair"),
+            "libSceTiny_sys.sprx",
+        )
+    };
+    // Seed both libraries' C caches before a shared-document edit.
+    for library in [tiny::TINY, SECOND] {
+        app.function_c(app.revision(), &shared_id(library)).unwrap();
+    }
+    let mut expected = Vec::new();
+    // Return to the first library too: a previously opened editor cannot save stale contents.
+    for (library, function) in [
+        (tiny::TINY, atlas_shared::nid("sceTinyStoresPair")),
+        (SECOND, atlas_shared::nid("sceTinyStoresPair")),
+        (tiny::TINY, internal),
+    ] {
+        let id = FunctionId::in_image(library, function, "libSceTiny_sys.sprx");
+        let address = app.function_c(app.revision(), &id).unwrap().address;
+        let mut edits = reading_reasons(&app, &id);
+        assert!(!edits.is_empty(), "{id:?}");
+        let mut expected_name = None;
+        if !id.function.starts_with("fn_") {
+            let mut local = local_edit(&app, &id);
+            let Edit::Local(edit) = &mut local else {
+                unreachable!()
+            };
+            edit.name = format!("value_from_{library}");
+            expected_name = Some(edit.name.clone());
+            edits.push(local);
+        }
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Batch { edits },
+        })
+        .unwrap();
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Save { confirmed: vec![] },
+        })
+        .unwrap();
+        assert!(
+            app.unsaved(app.revision()).unwrap().is_empty(),
+            "{:?}",
+            app.history(app.revision()).unwrap()
+        );
+        if let Some(name) = expected_name {
+            for library in [tiny::TINY, SECOND] {
+                let c = app.function_c(app.revision(), &shared_id(library)).unwrap();
+                assert!(
+                    c.lines
+                        .iter()
+                        .flat_map(|l| &l.tokens)
+                        .any(|t| t.text == name),
+                    "{library}: {c:?}"
+                );
+            }
+        }
+        let doc =
+            atlas_choices::annotations::read(&std::fs::read_to_string(&shared).unwrap()).unwrap();
+        assert!(!doc.contains_key("library"));
+        expected.push(format!("{address:#x}"));
+        for address in &expected {
+            assert!(
+                doc["reading_open"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|e| e["function"] == *address),
+                "{doc:?}"
+            );
+        }
+        for (path, bytes) in &base_files {
+            assert_eq!(std::fs::read(path).unwrap(), *bytes);
+        }
+    }
+    let check = atlas_app::commands::check::Check {
+        positional: vec![shared.display().to_string()],
+        store: Some(root.join("store")),
+        no_corpora: true,
+        no_hardware: true,
+        ..Default::default()
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(
+        atlas_app::commands::check::check(
+            &check,
+            &support::settings(),
+            &mut atlas_app::commands::Io {
+                out: &mut out,
+                err: &mut err
+            }
+        ),
+        0,
+        "{}",
+        String::from_utf8_lossy(&err)
+    );
+}
+
+#[test]
+fn shared_image_review_resolves_each_entry_in_its_own_library() {
+    let (root, f) = fixture();
+    drop(f);
+    const SECOND: &str = "libSyntheticSecond";
+    let measured_root = root.join("measured/ps4");
+    let nid = atlas_shared::nid("sceTinyStoresPair");
+    let mut first = atlas_format::layout::read(&measured_root, tiny::TINY).unwrap();
+    let mut second = first.clone();
+    second["library"] = json!(SECOND);
+    second["functions"]
+        .as_object_mut()
+        .unwrap()
+        .retain(|n, _| n == &nid);
+    first["functions"].as_object_mut().unwrap().remove(&nid);
+    for (library, doc) in [(tiny::TINY, first), (SECOND, second)] {
+        atlas_format::layout::write(
+            &measured_root.join(library),
+            &doc,
+            atlas_format::layout::Family::Library,
+            &|_| "0".repeat(64),
+            None,
+        )
+        .unwrap();
+    }
+    let mut inputs = atlas_app::launch::Inputs::new(&root, root.join("store"), support::settings());
+    inputs.pinned_pages = false;
+    inputs.review_cache = Some(root.join("reviews"));
+    let mut app = App::opened(inputs, None, None, "two libraries in one image").unwrap();
+    let id = FunctionId::in_image(SECOND, nid, "libSceTiny_sys.sprx");
+    let mut wrong_library = id.clone();
+    wrong_library.library = tiny::TINY.into();
+    // Control: this export belongs only to the second library's complete measurement.
+    assert!(matches!(
+        app.function_c(app.revision(), &wrong_library),
+        Err(Refusal::NotFound { .. })
+    ));
+    initialize_image_repository(&root);
+    git(
+        &root,
+        &["switch", "--quiet", "-c", "synthetic-second-library"],
+    );
+    let mut edits = reading_reasons(&app, &id);
+    edits.push(local_edit(&app, &id));
+    app.command(Command {
+        against: app.revision(),
+        edit: Edit::Batch { edits },
+    })
+    .unwrap();
+    app.command(Command {
+        against: app.revision(),
+        edit: Edit::Save { confirmed: vec![] },
+    })
+    .unwrap();
+    assert!(app.unsaved(app.revision()).unwrap().is_empty());
+    git(&root, &["add", "annotations"]);
+    git(
+        &root,
+        &["commit", "--quiet", "-m", "Name a second-library local"],
+    );
+    git(&root, &["switch", "--quiet", "synthetic-base"]);
+    let review = open_review(&mut app, "synthetic-second-library");
+    let functions = app.review_functions(app.revision()).unwrap();
+    let [reviewed] = functions.as_slice() else {
+        panic!("{functions:?}")
+    };
+    assert_eq!(reviewed.id.function, id);
+    assert!(reviewed.changes.iter().all(|change| {
+        let change = &review.changes[*change];
+        change.function.as_ref() == Some(&id) && change.library == SECOND
+    }));
+    let detail = app
+        .review_function_detail(app.revision(), &reviewed.id)
+        .unwrap();
+    assert!(
+        detail.c_rows.iter().any(|r| r
+            .there
+            .as_ref()
+            .is_some_and(|s| s.contains("shared_image_value"))),
+        "{detail:?}"
+    );
+}

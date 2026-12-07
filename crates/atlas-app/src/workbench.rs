@@ -983,7 +983,27 @@ impl Workbench {
         self.lefts.borrow_mut().clear();
         self.faults.borrow_mut().take();
         self.entry.borrow_mut().take();
+        let revision = self.session.revision();
         let answer = f(self);
+        if self.session.revision() != revision
+            && self
+                .session
+                .annotations_file(&self.session.lib.measured)
+                .is_some_and(|file| !file.doc.contains_key("library"))
+        {
+            // Every library of this shared document must discard C and facts told with
+            // its previous contents, including libraries whose editor is no longer open.
+            let measured = &self.session.lib.measured;
+            for lib in self.session.others.get_mut().values_mut().flatten() {
+                if crate::code::measured_image(&lib.measured, &name).is_ok_and(|view| {
+                    view["image"]["source_path"] == measured["image"]["source_path"]
+                        && view["image"]["sha256"] == measured["image"]["sha256"]
+                }) {
+                    lib.revision = crate::next_revision();
+                    lib.read = Default::default();
+                }
+            }
+        }
         self.session.lib.measured = self
             .session
             .original_measurement

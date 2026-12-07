@@ -36,7 +36,11 @@ pub(super) fn belongs_to(
     if [&before, &after]
         .into_iter()
         .filter(|d| !d.is_empty())
-        .any(|d| d.get("library").and_then(Value::as_str) != Some(library))
+        .any(|d| {
+            d.get("library")
+                .and_then(Value::as_str)
+                .is_some_and(|named| named != library)
+        })
     {
         return Ok(false);
     }

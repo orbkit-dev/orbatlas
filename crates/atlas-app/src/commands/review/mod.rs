@@ -563,9 +563,13 @@ pub fn summary(r: &Review) -> String {
 
 /// The C of `f` on a side, as lines of text; why not, where it has none.
 fn c_of(side: &App, f: &atlas_api::FunctionId) -> Result<Vec<String>, String> {
-    let c = side
-        .function_c(side.revision(), f)
-        .map_err(|r| r.to_string())?;
+    let c = side.function_c(side.revision(), f).map_err(|r| match r {
+        atlas_api::Refusal::NotFound { why } => format!(
+            "not found in {}: {why}",
+            f.image.as_deref().unwrap_or("its base image")
+        ),
+        other => other.to_string(),
+    })?;
     Ok(c.lines
         .iter()
         .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect::<String>())

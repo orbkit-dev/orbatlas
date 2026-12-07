@@ -53,6 +53,20 @@ impl Session {
         let firmware = measured["image"]["firmware"]
             .as_str()
             .unwrap_or(&self.selection.firmware);
+        let path = annotations::path_for(root, &self.selection.platform, firmware, measured, true)?;
+        // A shared image has one editing document, even while another library owns the editor.
+        if let Some(file) = self
+            .others
+            .borrow()
+            .values()
+            .filter_map(|l| l.as_ref().ok())
+            .flat_map(|l| &l.annotations)
+            .find(|f| f.path.as_path() == path)
+        {
+            return Ok(Some(std::borrow::Cow::Owned(
+                file.clone().for_measurement(measured),
+            )));
+        }
         let file =
             annotations::File::open_alternate(root, &self.selection.platform, firmware, measured)?;
         // A foreign document applies nowhere, including when another image has identical bytes.
@@ -102,12 +116,35 @@ impl Session {
                 let firmware = measured["image"]["firmware"]
                     .as_str()
                     .unwrap_or(&self.selection.firmware);
-                self.lib.annotations.push(annotations::File::open_alternate(
+                let path = annotations::path_for(
                     root,
                     &self.selection.platform,
                     firmware,
                     measured,
-                )?);
+                    true,
+                )?;
+                let shared = self
+                    .others
+                    .get_mut()
+                    .values_mut()
+                    .filter_map(|l| l.as_mut().ok())
+                    .find_map(|l| {
+                        let index = l
+                            .annotations
+                            .iter()
+                            .position(|f| f.path.as_path() == path)?;
+                        Some(l.annotations.remove(index).for_measurement(measured))
+                    });
+                let file = match shared {
+                    Some(file) => file,
+                    None => annotations::File::open_alternate(
+                        root,
+                        &self.selection.platform,
+                        firmware,
+                        measured,
+                    )?,
+                };
+                self.lib.annotations.push(file);
             }
         }
         Ok(())

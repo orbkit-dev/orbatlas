@@ -1237,3 +1237,31 @@ fn reading_reasons_round_trip_and_require_an_identity_reason_and_source() {
         .iter()
         .any(|f| f.code == "duplicate"));
 }
+
+#[test]
+fn image_owned_documents_validate_for_every_library_with_base_and_foreign_image_controls() {
+    let mut doc = good();
+    doc.remove("library");
+    let mut other = measured();
+    other["library"] = json!("libSyntheticSecond");
+    for measured in [measured(), other.clone()] {
+        assert!(check(&doc, Some(&measured)).faults.is_empty());
+    }
+    let text = write(&doc, "");
+    let back = read(&text).unwrap();
+    assert_eq!(text, write(&back, ""));
+    assert!(check(&back, Some(&other)).faults.is_empty());
+    // Base files still name one library.
+    assert!(check(&good(), Some(&other))
+        .faults
+        .iter()
+        .any(|f| f.code == "wrong-library"));
+    // An image-owned file still cannot cross image boundaries.
+    other["image"]["source_path"] = json!("/synthetic/foreign.sprx");
+    assert!(check(&doc, Some(&other))
+        .faults
+        .iter()
+        .any(|f| f.code == "image-mismatch"));
+    doc.insert("library".into(), json!(""));
+    assert!(check(&doc, None).faults.iter().any(|f| f.at == "library"));
+}

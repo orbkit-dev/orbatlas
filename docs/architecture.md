@@ -157,12 +157,18 @@ same identity resolver as annotations, including ordinary corrections without mo
 Annotations remain bound to an exact image path and digest. The base keeps
 `annotations/<platform>/<firmware>/<library>.yaml`; a new alternate file uses
 `annotations/<platform>/<firmware>/<image file name>.yaml`, including the image's extension
-(e.g. `libkernel_sys.sprx.yaml`). The header retains the exact image path and SHA-256;
-identical bytes at different image paths keep separate files. Plain code/reading queries load these
+(e.g. `libkernel_sys.sprx.yaml`). An alternate document belongs to the image, so its header
+names the exact image path and SHA-256 and omits `library`. Every library measured in that image
+loads, validates and saves that same document; the session holds only one editing copy. Base
+files retain their library header and separate paths. Review resolves each shared document's
+entries across all libraries measured in that image, preserving each export's own library.
+Identical bytes at different image paths keep separate files. Plain code/reading queries load these
 read-only; editing forms register the selected document in the session, and only an edit marks it dirty.
 Save, check and review resolve the file's path and digest to the same complete measured image view.
 The shared persisted-source validator binds a library reading to its entry's image before reading
-the binary. Gate, check and review treat a different source image as a contradiction even without
+the binary. `code::canonical_image` compares the historical SDK stem and `.sprx` filename as one
+identity, preserving alternate suffixes; `code::measured_image` projects the source's image for
+instruction verification, including images under `other_images`. Gate, check and review treat a different source image as a contradiction even without
 a store; only unavailable evidence in the correct image may remain unverified.
 
 Binary reads and read-only annotation loading
@@ -684,6 +690,9 @@ listed request through the existing Review job.
 Opening Review and its Refresh pull requests action re-ask that API list, including at the same
 local revision: publication, correction and closure can happen outside the GUI.
 
+Every changed names function stays in the review list, including an entry absent from the
+measurements. Its detail reports that C was not found in its image; resolving no function must
+never discard a contradictory entry.
 `review_function_detail` opens one listed function through `Held::detail_of`, including a function
 whose image the original entry row could not navigate to. Names choices keep each field and its
 sources; annotations fold under the submitted function and open as its C before and after.

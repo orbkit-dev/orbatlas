@@ -1958,6 +1958,12 @@ pub fn image_key(measured: &serde_json::Value) -> String {
     )
 }
 
+/// Evidence accepts the historical SDK image stem and its .sprx filename as one identity.
+/// Keep alternate suffixes intact: libTiny and libTiny_sys remain distinct images.
+pub(crate) fn canonical_image(image: &str) -> &str {
+    image.strip_suffix(".sprx").unwrap_or(image)
+}
+
 /// The measurement of the image the code panel shows: the selected firmware's, else the declared
 /// one's.
 fn shown(session: &Session) -> &serde_json::Value {
@@ -2158,6 +2164,16 @@ pub(crate) fn measured_image<'a>(
     name: &str,
 ) -> Result<std::borrow::Cow<'a, serde_json::Value>, String> {
     let base = record_image(measured, &serde_json::Value::Null);
+    let name = std::iter::once(base)
+        .chain(
+            measured["other_images"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(name, _)| name.as_str()),
+        )
+        .find(|candidate| canonical_image(candidate) == canonical_image(name))
+        .ok_or_else(|| format!("no measured image for {name}"))?;
     let owner = measurement_image(measured);
     if name == base
         && measured.as_object().is_some_and(|sections| {

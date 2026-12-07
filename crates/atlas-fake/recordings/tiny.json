@@ -340596,7 +340596,7 @@
             "quote": null,
             "refused": {
               "field": "image",
-              "message": "the image \"libSceTiny.sprx\" is not the measured image \"libSceTinyCaller.sprx\""
+              "message": "the image \"libSceTiny.sprx\" is not the entry's image \"libSceTinyCaller.sprx\""
             }
           }
         }
@@ -340669,7 +340669,7 @@
             "quote": null,
             "refused": {
               "field": "image",
-              "message": "the image \"libSceTiny.sprx\" is not the measured image \"libSceTinyCaller.sprx\""
+              "message": "the image \"libSceTiny.sprx\" is not the entry's image \"libSceTinyCaller.sprx\""
             }
           }
         }
@@ -340920,7 +340920,7 @@
             "quote": null,
             "refused": {
               "field": "image",
-              "message": "the image \"libSceTiny.sprx\" is not the measured image \"libSceTinyCaller.sprx\""
+              "message": "the image \"libSceTiny.sprx\" is not the entry's image \"libSceTinyCaller.sprx\""
             }
           }
         }
@@ -340993,7 +340993,7 @@
             "quote": null,
             "refused": {
               "field": "image",
-              "message": "the image \"libSceTiny.sprx\" is not the measured image \"libSceTinyCaller.sprx\""
+              "message": "the image \"libSceTiny.sprx\" is not the entry's image \"libSceTinyCaller.sprx\""
             }
           }
         }

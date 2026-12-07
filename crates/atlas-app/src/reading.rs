@@ -33,7 +33,9 @@ pub(crate) fn persisted_source(
     verify: impl FnOnce() -> Verdict,
 ) -> Verdict {
     if let Some(image) = image {
-        if source_image(source) != Some(image) {
+        if source_image(source).map(crate::code::canonical_image)
+            != Some(crate::code::canonical_image(image))
+        {
             return Verdict::Refused {
                 code: "reading-image-mismatch",
                 field: "image",
@@ -472,12 +474,14 @@ pub(crate) fn faults_in(
             "no measurement in this check identifies image {:?}",
             c.source["image"].as_str().unwrap_or("?")
         ));
-        for (i, measured) in measurements
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| m["image"]["name"] == c.source["image"])
-        {
-            let read = images.entry(i).or_insert_with(|| {
+        for (i, complete) in measurements.iter().enumerate() {
+            let image = c.source["image"].as_str().unwrap_or("");
+            let Ok(measured) = crate::code::measured_image(complete, image) else {
+                continue;
+            };
+            let measured = measured.as_ref();
+            let key = (i, crate::code::canonical_image(image).to_string());
+            let read = images.entry(key).or_insert_with(|| {
                 let store = store.ok_or(
                     "no store is read (--store, ORBATLAS_STORE or the configuration's store)",
                 )?;

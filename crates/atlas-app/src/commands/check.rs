@@ -351,12 +351,12 @@ pub(crate) fn measured_of_annotations(path: &Path) -> Result<PathBuf, String> {
     let parts = || -> Option<(PathBuf, String, String, String)> {
         let text = std::fs::read_to_string(path).ok()?;
         let doc = atlas_choices::annotations::read(&text).ok()?;
-        let library = doc.get("library")?.as_str()?.to_string();
         let fw_dir = path.parent()?;
         let firmware = fw_dir.file_name()?.to_str()?.to_string();
         let platform_dir = fw_dir.parent()?;
         let platform = platform_dir.file_name()?.to_str()?.to_string();
         let root = platform_dir.parent()?.parent()?.to_path_buf();
+        let library = annotation_library(&root, &platform, &firmware, &doc).ok()?;
         Some((root, platform, firmware, library))
     };
     let (root, platform, firmware, library) = parts().ok_or_else(|| {
@@ -380,6 +380,52 @@ pub(crate) fn measured_of_annotations(path: &Path) -> Result<PathBuf, String> {
         "no measurement of {library} at {platform} {firmware} beside it: the image it names cannot \
          be held to anything"
     ))
+}
+
+/// Image-owned annotations find their libraries by their exact image header, not their filename.
+/// Legacy base documents continue to name their library explicitly.
+pub(crate) fn annotation_library(
+    root: &Path,
+    platform: &str,
+    firmware: &str,
+    doc: &Map<String, Value>,
+) -> Result<String, String> {
+    annotation_libraries(root, platform, firmware, doc)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "annotations have no measured library".into())
+}
+
+/// Every library measured in an image-owned document's exact path and digest.
+pub(crate) fn annotation_libraries(
+    root: &Path,
+    platform: &str,
+    firmware: &str,
+    doc: &Map<String, Value>,
+) -> Result<Vec<String>, String> {
+    if let Some(library) = doc.get("library").and_then(Value::as_str) {
+        return Ok(vec![library.into()]);
+    }
+    let base = atlas_format::layout::root(&root.join("measured"), platform);
+    let mut libraries = std::collections::BTreeSet::new();
+    for dir in [base.clone(), base.join("firmware").join(firmware)] {
+        for library in atlas_format::layout::libraries(&dir) {
+            if atlas_format::layout::read(&dir, &library)
+                .ok()
+                .is_some_and(|m| {
+                    m["image"]["firmware"].as_str() == Some(firmware)
+                        && annotation_measured(doc, &m).is_ok()
+                })
+            {
+                libraries.insert(library);
+            }
+        }
+    }
+    if libraries.is_empty() {
+        Err("annotations name no measured image with that path and sha256".into())
+    } else {
+        Ok(libraries.into_iter().collect())
+    }
 }
 
 /// Each `see_also` of `names` (read from `names_path`) that names neither a function the headers

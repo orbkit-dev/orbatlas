@@ -997,8 +997,14 @@ pub fn check(doc: &Map<String, Value>, measured: Option<&Value>) -> Report {
         f.add("schema", "bad-schema", format!("the schema is {SCHEMA:?}"));
     }
     let library = doc.get("library").and_then(Value::as_str);
-    if library.is_none_or(str::is_empty) {
-        f.add("library", "bad-entry", "the file names its library");
+    // Base files retain their library. Image-owned documents omit it and are shared
+    // by every library measured in the exact path and digest below.
+    if doc.contains_key("library") && library.is_none_or(str::is_empty) {
+        f.add(
+            "library",
+            "bad-entry",
+            "a library, when present, is nonempty text",
+        );
     }
     match doc.get("image").and_then(Value::as_object) {
         None => f.add(
