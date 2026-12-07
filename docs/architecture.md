@@ -103,7 +103,12 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   identified image. Function lists retain each export's recorded image and each internal start's
   resolved image. C, listing, follow and call-card destinations share `Workbench::jump_identity`:
   local addresses resolve against the complete caller firmware measurement and retained image;
-  imports resolve in the target export's recorded image at that same firmware. The describe queue
+  imports retain the target export's recorded identity at that same firmware before opening its
+  binary. Availability is separate: an unavailable callee keeps its identity in C and listing calls,
+  cards and follow, with its concrete reason in call evidence, listing notes and follow text.
+  Cards never reconstruct a base identity. Describe includes the same identity and reason in its
+  unavailable callee context, checking code availability even when public forms need no binary.
+  The describe queue
   carries these full identities into context, conversion and submission. Reading another image's
   annotations never adds a write target.
 - **Jobs** (ATL-12) are what takes minutes: a store add, a library measured, measured/
@@ -785,9 +790,11 @@ own pull requests and comments. Completeness skips whole components, never indiv
 Ordinary work uses the image call-site scanner already used by xrefs and the code view's direct
 caller counts. Direct calls and tail calls join internal starts and exports; resolved imports in
 the requested images join the same graph. Unresolved calls add no guessed dependency.
-Every export retains its library and the image its measurement names. The queue scans the base
-image and every image its measured functions live in, resolving `only_in` through the same
-record-image rule as header evidence. An export present in several binaries is queued only from
+Every export retains its library and the image its measurement names. `code::function_images`
+builds the single scan set for the queue and internal lists: the base, every `other_images` record,
+all measurement owners (`only_in` and scan `image`), and the images named by returned or unavailable
+queue entries. Images with only shared public exports still contribute internal starts. The queue
+resolves `only_in` through the same record-image rule as header evidence. An export present in several binaries is queued only from
 its recorded image; shared exports in other binaries remain graph vertices for ordering. Foreign exports remain graph vertices for ordering but never become functions
 of the requested library; requested libraries of one image share address vertices.
 Alternate-image exports and internal starts have answerable identities. `Code::function_graphs`

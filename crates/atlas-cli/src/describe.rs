@@ -158,6 +158,12 @@ fn context(atlas: &dyn Atlas, function: &FunctionId) -> Result<Context, String> 
     let mut accepted_callees = Vec::new();
     let mut unavailable_callees = Vec::new();
     for target in calls {
+        // Choices and identity survive unavailable code. Ask the same image read path for
+        // availability before projecting choices; public forms alone need no binary.
+        if let Err(e) = atlas.listing(at, &target) {
+            unavailable_callees.push(json!({"function":target,"why":e.to_string()}));
+            continue;
+        }
         // Internal choices live in annotations/, and are absent from the public function list.
         if target.function.starts_with("fn_") {
             match atlas.internal(at, &target) {

@@ -78,41 +78,17 @@ impl App {
                 wb.session.select(selection).map_err(refused)?;
                 // Include unreturned libraries at this version too: an import cycle must not
                 // lose a requested member merely because only its caller was returned.
-                let mut graphs = library_graphs(library, &wb)?;
-                for id in returns.keys().filter(|id| {
-                    id.function.library == **library
-                        && id.platform == platform
-                        && id.firmware == firmware
-                }) {
-                    // Validate the full recorded identity, including explicit base aliases and
-                    // internals whose unavailable binary prevents the graph scan listing them.
-                    let resolved = wb.shown_function(&id.function).and_then(|shown| {
-                        let key = crate::code::graph_image_key(shown.measured(&wb.session)?);
-                        let start = wb.shown_address(&shown)?;
-                        let graph = graphs
-                            .iter_mut()
-                            .find(|(_, _, _, g)| g.image == key && g.nodes.contains_key(&start))
-                            .ok_or("the function has no start in its image call graph")?;
-                        graph
-                            .3
-                            .identities
-                            .entry(start)
-                            .or_default()
-                            .push(id.function.clone());
-                        Ok(())
-                    });
-                    if let Err(why) = resolved {
-                        graphs.push((
-                            library.to_string(),
-                            platform.clone(),
-                            firmware.clone(),
-                            crate::xrefs::FunctionGraph {
-                                unavailable: vec![(id.function.clone(), why)],
-                                ..Default::default()
-                            },
-                        ));
-                    }
-                }
+                let additional: Vec<_> = returns
+                    .keys()
+                    .filter(|id| {
+                        id.function.library == **library
+                            && id.platform == platform
+                            && id.firmware == firmware
+                    })
+                    .map(|id| id.function.clone())
+                    .collect();
+                let mut graphs = library_graphs_for(library, &wb, &additional)?;
+                retain_returned_starts(&mut wb, &mut graphs, &additional);
                 images.extend(graphs);
                 contexts.insert(
                     (library.to_string(), platform.clone(), firmware.clone()),
@@ -138,23 +114,27 @@ impl App {
         }
         groups.retain(|group| !group.is_empty());
         let mut next = next_answerable(groups, |id| {
-            let selected = self
-                .on(&id.function.library, |wb| {
-                    let selection = wb.session.selection();
-                    Ok(selection.platform == id.platform && selection.firmware == id.firmware)
-                })
-                .unwrap_or(false);
-            if selected {
-                return self.reading_of(&id.function);
+            let key = (
+                id.function.library.clone(),
+                id.platform.clone(),
+                id.firmware.clone(),
+            );
+            match self.on(&id.function.library, |wb| {
+                let selection = wb.session.selection();
+                Ok(selection.platform == id.platform && selection.firmware == id.firmware)
+            }) {
+                Ok(true) => return self.reading_of(&id.function),
+                Ok(false) => {}
+                Err(why) => {
+                    // A returned library can be absent on the viewer's platform. Its exact
+                    // retained context is authoritative; otherwise keep the original failure.
+                    if !contexts.contains_key(&key) {
+                        return Err(why);
+                    }
+                }
             }
-            // Return-priority components retain their exact firmware workbench, including
-            // unreturned members in that component. No viewer measurement is substituted.
             let wb = contexts
-                .get_mut(&(
-                    id.function.library.clone(),
-                    id.platform.clone(),
-                    id.firmware.clone(),
-                ))
+                .get_mut(&key)
                 .ok_or_else(|| refused("the queue function is on another firmware"))?;
             let shown = wb.shown_function(&id.function).map_err(missing)?;
             super::reading::reading(wb, &shown, &id.function)
@@ -167,11 +147,21 @@ impl App {
 }
 
 fn library_graphs(library: &str, wb: &Workbench) -> Result<Vec<LibraryGraph>, Refusal> {
+    library_graphs_for(library, wb, &[])
+}
+
+fn library_graphs_for(
+    library: &str,
+    wb: &Workbench,
+    additional: &[FunctionId],
+) -> Result<Vec<LibraryGraph>, Refusal> {
     let code = wb
         .code
         .as_ref()
         .ok_or_else(|| refused("no image was opened for code"))?;
-    let graphs = code.function_graphs(&wb.session).map_err(refused)?;
+    let graphs = code
+        .function_graphs(&wb.session, additional)
+        .map_err(refused)?;
     let selection = wb.session.selection();
     Ok(graphs
         .into_iter()
@@ -186,9 +176,47 @@ fn library_graphs(library: &str, wb: &Workbench) -> Result<Vec<LibraryGraph>, Re
         .collect())
 }
 
+/// Retain exact return identities, including internals not enumerable without their binary.
+fn retain_returned_starts(
+    wb: &mut Workbench,
+    graphs: &mut Vec<LibraryGraph>,
+    functions: &[FunctionId],
+) {
+    for function in functions {
+        let resolved = wb.shown_function(function).and_then(|shown| {
+            let key = crate::code::graph_image_key(shown.measured(&wb.session)?);
+            let start = wb.shown_address(&shown)?;
+            let graph = graphs
+                .iter_mut()
+                .find(|(_, _, _, g)| g.image == key && g.nodes.contains_key(&start))
+                .ok_or("the function has no start in its image call graph")?;
+            graph
+                .3
+                .identities
+                .entry(start)
+                .or_default()
+                .push(function.clone());
+            Ok(())
+        });
+        if let Err(why) = resolved {
+            let selection = wb.session.selection();
+            graphs.push((
+                function.library.clone(),
+                selection.platform.clone(),
+                selection.firmware.clone(),
+                crate::xrefs::FunctionGraph {
+                    unavailable: vec![(function.clone(), why)],
+                    ..Default::default()
+                },
+            ));
+        }
+    }
+}
+
+type LibraryGraph = (String, String, String, crate::xrefs::FunctionGraph);
+
 /// Remap image addresses to queue-local vertices, sorted by address then full identity. This
 /// preserves ties across images and lets imports inside the requested scope join the same SCC.
-type LibraryGraph = (String, String, String, crate::xrefs::FunctionGraph);
 fn queue_groups(images: Vec<LibraryGraph>) -> Vec<Vec<NextFunctionItem>> {
     use crate::xrefs::FunctionGraph;
     // A module may export several libraries. All its addresses stay in the graph, while

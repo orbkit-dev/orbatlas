@@ -213,7 +213,8 @@ fn alternate_exports_and_internals_are_queued_and_listed_with_dropped_image_cont
             .any(|r| r.function == *id));
     }
     assert!(app.functions().iter().any(|(id, _)| *id == export));
-    // Control: removing the alternate measurement leaves every base row unchanged.
+    // Control: removing alternate-only export records leaves every base row unchanged.
+    // The alternate image remains recorded, so its internal starts must still be listed.
     let base_rows: Vec<_> = internals
         .groups
         .iter()
@@ -237,11 +238,17 @@ fn alternate_exports_and_internals_are_queued_and_listed_with_dropped_image_cont
             },
         )
         .unwrap();
+    assert!(base_list
+        .groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .any(|r| r.function.image.as_deref() == Some(ALTERNATE)));
     assert_eq!(
         base_list
             .groups
             .into_iter()
             .flat_map(|g| g.rows)
+            .filter(|r| r.function.image.is_none())
             .collect::<Vec<_>>(),
         base_rows
     );
@@ -546,4 +553,104 @@ fn submission_without_image_refuses_alternate_owned_measurement_with_base_contro
         app.submit_function(ask(&app)),
         Err(SubmitRefusal::Items { .. })
     ));
+}
+
+#[test]
+fn returned_internal_in_shared_export_image_is_queued_with_dropped_scan_control() {
+    let fixture = Fixture::build("shared-return", true, true);
+    assert!(fixture.measured["functions"]
+        .as_object()
+        .unwrap()
+        .values()
+        .all(|r| r["only_in"].is_null()));
+    let app = fixture.open();
+    let graphs = fixture.graphs(&app);
+    let function = graphs
+        .iter()
+        .flat_map(|g| g.3.identities.values().flatten())
+        .find(|f| f.image.as_deref() == Some(ALTERNATE) && f.function.starts_with("fn_"))
+        .expect("shared-export image internals must be scanned")
+        .clone();
+    let id = ReviewFunctionId {
+        platform: "ps4".into(),
+        firmware: "11.00".into(),
+        function: function.clone(),
+    };
+    assert!(app.function_c(app.revision(), &function).is_ok());
+    let next = app
+        .next_function_returned(
+            &[LIBRARY.into()],
+            vec![(
+                "synthetic-pull".into(),
+                id.clone(),
+                "Correct shared-image internal".into(),
+            )],
+        )
+        .unwrap();
+    assert!(next.not_answerable.is_empty(), "{next:?}");
+    assert!(next
+        .functions
+        .iter()
+        .any(|f| f.id == id && f.returned[0].comment == "Correct shared-image internal"));
+    // The identical function still opens, but removing its scanned image must report unavailable.
+    let mut broken = graphs;
+    let key = app
+        .on(LIBRARY, |wb| {
+            let shown = wb.shown_function(&function).unwrap();
+            Ok(crate::code::graph_image_key(
+                shown.measured(&wb.session).unwrap(),
+            ))
+        })
+        .unwrap();
+    broken.retain(|g| g.3.image != key);
+    app.on(LIBRARY, |wb| {
+        retain_returned_starts(wb, &mut broken, std::slice::from_ref(&function));
+        Ok(())
+    })
+    .unwrap();
+    let groups = queue_groups(broken.clone());
+    let mut returns = BTreeMap::new();
+    let unavailable = take_not_answerable(&broken, &groups, &mut returns);
+    assert!(unavailable
+        .iter()
+        .any(|f| f.id == id && f.reason.contains("no start in its image call graph")));
+}
+
+#[test]
+fn image_scan_set_includes_all_measurements_and_queue_entries_with_removal_controls() {
+    let mut measured = serde_json::json!({
+        "image": {"source_path": "system/common/lib/base.sprx"},
+        "other_images": {"shared.sprx": {"sha256": "synthetic"}},
+        "functions": {"synthetic-nid": {"only_in": "export.sprx"}},
+        "structures": {"synthetic-structure": {"only_in": "structure.sprx"}},
+        "globals": {"image": "scan.sprx"}
+    });
+    let set = crate::code::function_images(&measured, ["returned.sprx", "unavailable.sprx"]);
+    assert_eq!(
+        set,
+        [
+            "base.sprx",
+            "shared.sprx",
+            "export.sprx",
+            "structure.sprx",
+            "scan.sprx",
+            "returned.sprx",
+            "unavailable.sprx"
+        ]
+        .into()
+    );
+    assert!(!crate::code::function_images(&measured, []).contains("returned.sprx"));
+    for (field, name) in [
+        ("other_images", "shared.sprx"),
+        ("functions", "export.sprx"),
+        ("structures", "structure.sprx"),
+        ("globals", "scan.sprx"),
+    ] {
+        let value = measured.as_object_mut().unwrap().remove(field).unwrap();
+        assert!(
+            !crate::code::function_images(&measured, []).contains(name),
+            "removed {field}"
+        );
+        measured[field] = value;
+    }
 }

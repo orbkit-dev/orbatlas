@@ -862,7 +862,7 @@ impl Atlas for App {
             let lines = wb.code_lines(shown).map_err(refused)?;
             let passed = wb.passed_along(shown).map_err(refused)?;
             let mut l = code::listing_with(function, &lines, None, &passed, |jump| {
-                wb.jump_identity(shown, jump).ok()
+                wb.jump_destination(shown, jump)
             });
             l.exports = match lines.iter().find_map(|line| line.address) {
                 Some(address) => wb.exports_at(shown, address).map_err(refused)?,
@@ -924,11 +924,22 @@ impl Atlas for App {
                     }
                 };
             }
-            let function = wb.jump_identity(shown, &jump).map_err(refused)?;
-            let message = match wb.place_of(shown, &jump) {
+            let destination = wb.jump_destination(shown, &jump);
+            let function = destination.function.ok_or_else(|| {
+                refused(
+                    destination
+                        .unavailable
+                        .clone()
+                        .unwrap_or_else(|| "no function destination".into()),
+                )
+            })?;
+            let mut message = match wb.place_of(shown, &jump) {
                 Ok(crate::workbench::Followed::Place { message, .. }) => message,
                 _ => format!("{}: {}", function.library, function.function),
             };
+            if let Some(why) = destination.unavailable {
+                message.push_str(&format!("; code unavailable: {why}"));
+            }
             Ok(atlas_api::Followed::Place { function, message })
         })
     }
@@ -999,7 +1010,7 @@ impl Atlas for App {
                     }),
                     why: r.why,
                 })?;
-            code::function_c_with(f, &p, |jump| wb.jump_identity(shown, jump).ok())
+            code::function_c_with(f, &p, |jump| wb.jump_destination(shown, jump))
                 .map(|c| c.lines)
                 .map_err(unread)
         })
@@ -1057,7 +1068,7 @@ impl Atlas for App {
             let summary = wb.summary(shown).map_err(refused)?;
             let symbol = wb.decompile(shown).map_err(refused)?.name.clone();
             Ok(code::summary_with(f, &summary, &symbol, |jump| {
-                wb.jump_identity(shown, jump).ok()
+                wb.jump_destination(shown, jump)
             }))
         })?;
         // ATL-100.7 (decision-31): the known functions with the same code.

@@ -73,16 +73,25 @@ fn token_kind(k: atlas_decomp::decomp::TokenKind) -> Result<TokenKind, String> {
 /// A line of the C in atlas-api's types.
 fn c_line(
     l: &crate::code::CLine,
-    callee: &impl Fn(&Jump) -> Option<FunctionId>,
+    callee: &impl Fn(&Jump) -> crate::workbench::Destination,
 ) -> Result<CodeLine, String> {
     let calls: Vec<Call> = l
         .calls
         .iter()
-        .map(|c| Call {
-            name: c.name.clone(),
-            said: Some(said(&c.said)),
-            target: c.jump.as_ref().and_then(callee),
-            passed: c.passed.is_some(),
+        .map(|c| {
+            let destination = c.jump.as_ref().map(callee).unwrap_or_default();
+            let mut evidence = said(&c.said);
+            if let Some(why) = destination.unavailable {
+                evidence
+                    .words
+                    .push_str(&format!("; code unavailable: {why}"));
+            }
+            Call {
+                name: c.name.clone(),
+                said: Some(evidence),
+                target: destination.function,
+                passed: c.passed.is_some(),
+            }
         })
         .collect();
     let mut tokens = Vec::new();
@@ -133,13 +142,13 @@ fn c_line(
 /// Pure C projection, without navigation authority. Live views supply the shared jump resolver
 /// through `function_c_with`; detached text searches and reading checks need no destinations.
 pub fn function_c(function: &FunctionId, p: &crate::code::Pseudo) -> Result<FunctionC, String> {
-    function_c_with(function, p, |_| None)
+    function_c_with(function, p, |_| Default::default())
 }
 
 pub(crate) fn function_c_with(
     function: &FunctionId,
     p: &crate::code::Pseudo,
-    callee: impl Fn(&Jump) -> Option<FunctionId>,
+    callee: impl Fn(&Jump) -> crate::workbench::Destination,
 ) -> Result<FunctionC, String> {
     let lines = p
         .lines
@@ -203,7 +212,7 @@ pub fn listing(
     banner: Option<String>,
     passed: &[atlas_decomp::listing::Passed],
 ) -> Listing {
-    listing_with(f, lines, banner, passed, |_| None)
+    listing_with(f, lines, banner, passed, |_| Default::default())
 }
 
 pub(crate) fn listing_with(
@@ -211,13 +220,18 @@ pub(crate) fn listing_with(
     lines: &[atlas_decomp::listing::Line],
     banner: Option<String>,
     passed: &[atlas_decomp::listing::Passed],
-    callee: impl Fn(&Jump) -> Option<FunctionId>,
+    callee: impl Fn(&Jump) -> crate::workbench::Destination,
 ) -> Listing {
     let lines = lines
         .iter()
         .map(|l| {
+            let destination = l.jump.as_ref().map(&callee).unwrap_or_default();
+            let mut notes = l.notes.clone();
+            if let Some(why) = destination.unavailable {
+                notes.push(format!("code unavailable: {why}"));
+            }
             let calls: Vec<Call> = match &l.jump {
-                Some(jump) => {
+                Some(_) => {
                     let name = l
                         .spans
                         .iter()
@@ -227,7 +241,7 @@ pub(crate) fn listing_with(
                     vec![Call {
                         name,
                         said: None,
-                        target: callee(jump),
+                        target: destination.function,
                         passed: false,
                     }]
                 }
@@ -254,7 +268,7 @@ pub(crate) fn listing_with(
                     addresses: Vec::new(),
                 },
                 note_at: l.note_at,
-                notes: l.notes.clone(),
+                notes,
             }
         })
         .collect();
@@ -283,10 +297,7 @@ pub(crate) fn listing_with(
 pub fn card(c: &crate::workbench::Card) -> CallCard {
     CallCard {
         demangled: super::demangle::name(&c.name),
-        callee: c
-            .destination
-            .clone()
-            .unwrap_or_else(|| FunctionId::base(c.library.clone(), c.function.clone())),
+        callee: c.destination.clone(),
         name: c.name.clone(),
         state: c.state.clone(),
         said: Some(said(&c.said)),
@@ -815,14 +826,14 @@ pub fn summary(
     s: &crate::workbench::summary::Summary,
     symbol: &str,
 ) -> atlas_api::Summary {
-    summary_with(function, s, symbol, |_| None)
+    summary_with(function, s, symbol, |_| Default::default())
 }
 
 pub(crate) fn summary_with(
     function: &FunctionId,
     s: &crate::workbench::summary::Summary,
     symbol: &str,
-    callee: impl Fn(&Jump) -> Option<FunctionId>,
+    callee: impl Fn(&Jump) -> crate::workbench::Destination,
 ) -> atlas_api::Summary {
     use crate::workbench::summary::Kind;
     use atlas_api::SummaryKind;
@@ -846,11 +857,18 @@ pub(crate) fn summary_with(
                 entries: x
                     .entries
                     .iter()
-                    .map(|e| atlas_api::SummaryEntry {
-                        text: e.text.clone(),
-                        detail: e.detail.clone(),
-                        line: e.line,
-                        function: e.leads.as_ref().and_then(&callee),
+                    .map(|e| {
+                        let destination = e.leads.as_ref().map(&callee).unwrap_or_default();
+                        let mut detail = e.detail.clone();
+                        if let Some(why) = destination.unavailable {
+                            detail.push_str(&format!("; code unavailable: {why}"));
+                        }
+                        atlas_api::SummaryEntry {
+                            text: e.text.clone(),
+                            detail,
+                            line: e.line,
+                            function: destination.function,
+                        }
                     })
                     .collect(),
             })

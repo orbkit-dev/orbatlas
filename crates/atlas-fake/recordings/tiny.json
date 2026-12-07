@@ -1924,7 +1924,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement)"
+                "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLogf names no library"
               },
               "target": null
             }
@@ -12998,7 +12998,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement)"
+                "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLog names no library"
               },
               "target": null
             }
@@ -26157,23 +26157,11 @@
         "call": 0
       },
       {
-        "Ok": {
-          "callee": {
-            "library": "",
-            "function": "sceTinyLogf"
-          },
-          "name": "sceTinyLogf",
-          "state": "not measured",
-          "said": {
-            "kind": "guess",
-            "mark": "○",
-            "words": "Ghidra's guess (no names entry and no measurement)"
-          },
-          "signature": null,
-          "doc": null,
-          "from": "Ghidra's guess (ABI-131)",
-          "follow": "the import sceTinyLogf names no library",
-          "followable": false
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "the import sceTinyLogf names no library; code unavailable: the import sceTinyLogf names no library"
+          }
         }
       }
     ],
@@ -26986,23 +26974,11 @@
         "call": 0
       },
       {
-        "Ok": {
-          "callee": {
-            "library": "",
-            "function": "sceTinyLog"
-          },
-          "name": "sceTinyLog",
-          "state": "not measured",
-          "said": {
-            "kind": "guess",
-            "mark": "○",
-            "words": "Ghidra's guess (no names entry and no measurement)"
-          },
-          "signature": null,
-          "doc": null,
-          "from": "Ghidra's guess (ABI-131)",
-          "follow": "the import sceTinyLog names no library",
-          "followable": false
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "the import sceTinyLog names no library; code unavailable: the import sceTinyLog names no library"
+          }
         }
       }
     ],
@@ -364693,7 +364669,10 @@
                       "target": null
                     }
                   ]
-                }
+                },
+                "notes": [
+                  "code unavailable: the import sceTinyLogf names no library"
+                ]
               },
               {
                 "address": 1631,
@@ -366691,7 +366670,10 @@
                       "target": null
                     }
                   ]
-                }
+                },
+                "notes": [
+                  "code unavailable: the import gTinyExternal names no library"
+                ]
               },
               {
                 "address": 955,
@@ -372953,7 +372935,10 @@
                       "target": null
                     }
                   ]
-                }
+                },
+                "notes": [
+                  "code unavailable: the import sceTinyLog names no library"
+                ]
               },
               {
                 "address": 1444,
@@ -374532,7 +374517,10 @@
                       "target": null
                     }
                   ]
-                }
+                },
+                "notes": [
+                  "code unavailable: libSceTiny measures no function ACd+kovx3pI"
+                ]
               },
               {
                 "address": 16,
@@ -381291,7 +381279,10 @@
                       "target": null
                     }
                   ]
-                }
+                },
+                "notes": [
+                  "code unavailable: libSceTiny measures no function ACd+kovx3pI"
+                ]
               },
               {
                 "address": 16,
@@ -383143,23 +383134,11 @@
           "call": 0
         },
         {
-          "Ok": {
-            "callee": {
-              "library": "",
-              "function": "sceTinyLogf"
-            },
-            "name": "sceTinyLogf",
-            "state": "not measured",
-            "said": {
-              "kind": "guess",
-              "mark": "○",
-              "words": "Ghidra's guess (no names entry and no measurement)"
-            },
-            "signature": null,
-            "doc": null,
-            "from": "Ghidra's guess (ABI-131)",
-            "follow": "the import sceTinyLogf names no library",
-            "followable": false
+          "Err": {
+            "refused": {
+              "field": null,
+              "why": "the import sceTinyLogf names no library; code unavailable: the import sceTinyLogf names no library"
+            }
           }
         }
       ],
@@ -383333,23 +383312,11 @@
           "call": 0
         },
         {
-          "Ok": {
-            "callee": {
-              "library": "",
-              "function": "gTinyExternal"
-            },
-            "name": "gTinyExternal",
-            "state": "not measured",
-            "said": {
-              "kind": "guess",
-              "mark": "○",
-              "words": "Ghidra's guess (decomp knows no function there by a name)"
-            },
-            "signature": null,
-            "doc": null,
-            "from": "Ghidra's guess (ABI-131)",
-            "follow": "the import gTinyExternal names no library",
-            "followable": false
+          "Err": {
+            "refused": {
+              "field": null,
+              "why": "the import gTinyExternal names no library; code unavailable: the import gTinyExternal names no library"
+            }
           }
         }
       ],
@@ -383819,23 +383786,11 @@
           "call": 0
         },
         {
-          "Ok": {
-            "callee": {
-              "library": "",
-              "function": "sceTinyLog"
-            },
-            "name": "sceTinyLog",
-            "state": "not measured",
-            "said": {
-              "kind": "guess",
-              "mark": "○",
-              "words": "Ghidra's guess (no names entry and no measurement)"
-            },
-            "signature": null,
-            "doc": null,
-            "from": "Ghidra's guess (ABI-131)",
-            "follow": "the import sceTinyLog names no library",
-            "followable": false
+          "Err": {
+            "refused": {
+              "field": null,
+              "why": "the import sceTinyLog names no library; code unavailable: the import sceTinyLog names no library"
+            }
           }
         }
       ],
@@ -383924,23 +383879,11 @@
           "call": 0
         },
         {
-          "Ok": {
-            "callee": {
-              "library": "libSceTiny",
-              "function": "ACd+kovx3pI"
-            },
-            "name": "ACd+kovx3pI",
-            "state": "Ghidra's guess",
-            "said": {
-              "kind": "guess",
-              "mark": "○",
-              "words": "Ghidra's guess (decomp knows no function there by a name)"
-            },
-            "signature": null,
-            "doc": null,
-            "from": "Ghidra's guess (ABI-131)",
-            "follow": "libSceTiny measures no function ACd+kovx3pI",
-            "followable": false
+          "Err": {
+            "refused": {
+              "field": null,
+              "why": "libSceTiny measures no function ACd+kovx3pI; code unavailable: libSceTiny measures no function ACd+kovx3pI"
+            }
           }
         }
       ],
@@ -384689,23 +384632,11 @@
           "call": 0
         },
         {
-          "Ok": {
-            "callee": {
-              "library": "libSceTiny",
-              "function": "ACd+kovx3pI"
-            },
-            "name": "ACd+kovx3pI",
-            "state": "Ghidra's guess",
-            "said": {
-              "kind": "guess",
-              "mark": "○",
-              "words": "Ghidra's guess (decomp knows no function there by a name)"
-            },
-            "signature": null,
-            "doc": null,
-            "from": "Ghidra's guess (ABI-131)",
-            "follow": "libSceTiny measures no function ACd+kovx3pI",
-            "followable": false
+          "Err": {
+            "refused": {
+              "field": null,
+              "why": "libSceTiny measures no function ACd+kovx3pI; code unavailable: libSceTiny measures no function ACd+kovx3pI"
+            }
           }
         }
       ],
@@ -425678,7 +425609,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLogf names no library"
                   },
                   "target": null
                 }
@@ -426829,7 +426760,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLogf names no library"
                   },
                   "target": null
                 }
@@ -445107,7 +445038,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLog names no library"
                   },
                   "target": null
                 }

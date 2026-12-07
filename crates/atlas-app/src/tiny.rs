@@ -33,6 +33,30 @@ pub struct ImageReads {
     pub internal: FunctionId,
 }
 
+/// Add a caller-built import module to an image-read fixture without another domain path.
+pub fn image_import_caller(root: &Path, binary: &Path, settings: &Settings) -> Result<App, String> {
+    let path = root.join("store/ps4/firmware/11.00/system/common/lib/libSceTinyCaller.sprx");
+    std::fs::copy(binary, &path).map_err(|e| e.to_string())?;
+    let measured = atlas_measure::ingest::ingest(
+        &path,
+        &atlas_measure::ingest::Options {
+            library: TINY_CALLER.into(),
+            ..Default::default()
+        },
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    atlas_format::layout::write(
+        &root.join("measured/ps4").join(TINY_CALLER),
+        &measured,
+        atlas_format::layout::Family::Library,
+        &|_| "0".repeat(64),
+        None,
+    )?;
+    let mut inputs = Inputs::new(root, root.join("store"), settings.clone());
+    inputs.pinned_pages = false;
+    App::opened(inputs, None, None, "synthetic navigation")
+}
+
 /// Lay out two caller-built tiny.c modules, measuring their exports together. The alternate must
 /// export `fnBumps` and have an unwind index with an internal start absent from the base.
 pub fn image_reads(

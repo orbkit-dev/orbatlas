@@ -1506,11 +1506,24 @@ mod doc_pass;
 #[test]
 fn alternate_export_and_internal_describe_through_fake_model_and_commit_with_dropped_image_controls(
 ) {
+    describe_image_functions(false);
+}
+
+#[test]
+fn shared_export_image_internal_describes_through_fake_model_with_dropped_image_control() {
+    describe_image_functions(true);
+}
+
+fn describe_image_functions(shared: bool) {
     let mut fixture = Fixture::new();
     let base = sce::build_copy_as(
         &fixture.dir.path().join("image-base"),
         &["-DTINY_VERSIONS", "-DTINY_VERSIONS_NEWER"],
-        &["fnNoArgs"],
+        if shared {
+            &["fnNoArgs", "fnBumps", "sceTinyStateGet"]
+        } else {
+            &["fnNoArgs"]
+        },
         tiny::TINY,
     )
     .unwrap();
@@ -1567,10 +1580,14 @@ fn alternate_export_and_internal_describe_through_fake_model_and_commit_with_dro
         FunctionId::in_image(tiny::TINY, format!("fn_{address:x}"), "libSceTiny_sys.sprx");
     let scope = Scope {
         libraries: vec![tiny::TINY.into()],
-        members: Some([public.clone(), internal.clone()].into()),
+        members: Some(if shared {
+            [internal.clone()].into()
+        } else {
+            [public.clone(), internal.clone()].into()
+        }),
     };
     let script = fixture.script(&scope);
-    assert_eq!(script.len(), 2);
+    assert_eq!(script.len(), if shared { 1 } else { 2 });
     for (id, _) in &script {
         assert_eq!(id.function.image.as_deref(), Some("libSceTiny_sys.sprx"));
         // Control: an omitted image opens the base, where neither function exists.
@@ -1588,11 +1605,11 @@ fn alternate_export_and_internal_describe_through_fake_model_and_commit_with_dro
     );
     assert_eq!(
         report.accepted.len(),
-        2,
+        if shared { 1 } else { 2 },
         "{:?}",
         serde_json::to_value(&report).unwrap()
     );
-    assert_eq!(requests.len(), 2);
+    assert_eq!(requests.len(), if shared { 1 } else { 2 });
     for request in &requests {
         let ctx: Value = serde_json::from_str(
             request["messages"][1]["content"]
@@ -1619,6 +1636,88 @@ fn alternate_export_and_internal_describe_through_fake_model_and_commit_with_dro
             .lines()
             .any(|l| l.starts_with('+') && l.contains("ready: true")));
     }
-    assert!(report.accepted.iter().any(|f| f.id.function == public));
+    assert_eq!(
+        report.accepted.iter().any(|f| f.id.function == public),
+        !shared
+    );
     assert!(report.accepted.iter().any(|f| f.id.function == internal));
+}
+
+#[test]
+fn describe_keeps_unavailable_import_identities_with_present_binary_and_dropped_image_controls() {
+    let root = TempDir::new().unwrap();
+    let settings = atlas_app::settings::Settings::located().unwrap();
+    let base = sce::build_copy_as(
+        &root.join("base"),
+        &["-DTINY_VERSIONS", "-DTINY_VERSIONS_NEWER"],
+        &["fnNoArgs", "sceTinyPassesSecond"],
+        tiny::TINY,
+    )
+    .unwrap();
+    let other = sce::build_copy_as(
+        &root.join("other"),
+        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+        &["fnNoArgs", "fnBumps", "sceTinyTakesPath"],
+        tiny::TINY,
+    )
+    .unwrap();
+    tiny::image_reads(&root, &base, &other, &settings).unwrap();
+    let binary = sce::build_caller(&root.join("caller")).unwrap();
+    let modules = root.join("store/ps4/firmware/11.00/system/common/lib");
+    tiny::image_import_caller(&root, &binary, &settings).unwrap();
+    let open = || {
+        let mut inputs =
+            atlas_app::launch::Inputs::new(&root, root.join("store"), settings.clone());
+        inputs.pinned_pages = false;
+        App::opened(inputs, None, None, "synthetic unavailable context").unwrap()
+    };
+    let caller = FunctionId::base(
+        tiny::TINY_CALLER,
+        open()
+            .nid_of(open().revision(), "sceTinyCallerTwo")
+            .unwrap(),
+    );
+    let available = super::super::context(&open(), &caller).unwrap();
+    for binary in ["libSceTiny_sys.sprx", "libSceTiny.sprx"] {
+        std::fs::remove_file(modules.join(binary)).unwrap();
+    }
+    let unavailable = super::super::context(&open(), &caller).unwrap();
+    for (name, image) in [
+        ("sceTinyTakesPath", Some("libSceTiny_sys.sprx")),
+        ("sceTinyPassesSecond", None),
+    ] {
+        let function = FunctionId {
+            library: tiny::TINY.into(),
+            function: open().nid_of(open().revision(), name).unwrap(),
+            image: image.map(str::to_string),
+        };
+        let correct = |ctx: &super::super::Context| {
+            ctx.unavailable_callees.iter().any(|c| {
+                c["function"] == json!(function)
+                    && c["why"]
+                        .as_str()
+                        .is_some_and(|why| why.contains(image.unwrap_or("libSceTiny.sprx")))
+            })
+        };
+        assert!(
+            correct(&unavailable),
+            "{:?}",
+            unavailable.unavailable_callees
+        );
+        assert!(!correct(&available), "present binary answers normally");
+        if image.is_some() {
+            let mut dropped = serde_json::to_value(&unavailable).unwrap();
+            for callee in dropped["unavailable_callees"].as_array_mut().unwrap() {
+                callee["function"].as_object_mut().unwrap().remove("image");
+            }
+            assert!(
+                !dropped["unavailable_callees"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|c| c["function"] == json!(function)),
+                "dropped-image control"
+            );
+        }
+    }
 }

@@ -568,79 +568,100 @@ impl Code {
     pub(crate) fn function_graphs(
         &self,
         session: &Session,
+        additional: &[atlas_api::FunctionId],
     ) -> Result<Vec<crate::xrefs::FunctionGraph>, String> {
         let measured = session.shown_measured()?;
         let base = record_image(measured, &serde_json::Value::Null);
-        function_images(measured)
-            .into_iter()
-            .map(|name| {
-                let source = measured_image(measured, name)?;
-                let graph_image = graph_image_key(&source);
-                let exports: Vec<_> = measured["functions"]
-                    .as_object()
-                    .into_iter()
-                    .flatten()
-                    .filter(|(_, record)| record_image(measured, record) == name)
-                    .filter_map(|(nid, _)| recorded_function(measured, nid))
-                    .collect();
-                match self.with_opened_of(session, &source, Vec::new(), |opened, _| {
-                    let mut graph = opened.graph.clone()?;
-                    graph.image = graph_image.clone();
-                    graph.export_ids.retain(|(library, nid), _| {
-                        library != session.library()
-                            || measured["functions"]
-                                .get(nid)
-                                .is_some_and(|record| record_image(measured, record) == name)
-                    });
-                    // Resolve all identities with the same already-opened binary and complete
-                    // firmware view. Rebuilding image naming for each node is unnecessary.
-                    for id in &exports {
-                        match resolve_identity(
-                            measured,
-                            &source,
-                            name != base,
-                            IdentityTarget::Function(&id.function),
-                            Some(&opened.image),
-                        ) {
-                            Ok(resolved) => {
-                                if let Some(at) =
-                                    resolved.start.filter(|at| graph.nodes.contains_key(at))
-                                {
-                                    graph.identities.entry(at).or_default().push(resolved.id);
-                                } else {
-                                    graph.unavailable.push((
-                                        resolved.id,
-                                        format!(
-                                            "image {name} has no measured function start for {}",
-                                            id.function
-                                        ),
-                                    ));
-                                }
-                            }
-                            Err(why) => graph.unavailable.push((id.clone(), why)),
-                        }
-                    }
-                    for &at in graph.nodes.keys().filter(|at| !graph.exports.contains(at)) {
-                        let resolved = resolve_identity(
-                            measured,
-                            &source,
-                            name != base,
-                            IdentityTarget::Address(at),
-                            Some(&opened.image),
-                        )?;
-                        graph.identities.entry(at).or_default().push(resolved.id);
-                    }
-                    Ok(graph)
-                }) {
-                    Ok(graph) => Ok(graph),
-                    Err(why) => Ok(crate::xrefs::FunctionGraph {
-                        image: graph_image,
-                        unavailable: exports.into_iter().map(|id| (id, why.clone())).collect(),
+        function_images(
+            measured,
+            additional.iter().filter_map(|id| id.image.as_deref()),
+        )
+        .into_iter()
+        .map(|name| {
+            let exports: Vec<_> = measured["functions"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(_, record)| record_image(measured, record) == name)
+                .filter_map(|(nid, _)| recorded_function(measured, nid))
+                .collect();
+            let source = match measured_image(measured, name) {
+                Ok(source) => source,
+                Err(why) => {
+                    return Ok(crate::xrefs::FunctionGraph {
+                        unavailable: exports
+                            .into_iter()
+                            .chain(
+                                additional
+                                    .iter()
+                                    .filter(|id| id.image.as_deref() == Some(name))
+                                    .cloned(),
+                            )
+                            .map(|id| (id, why.clone()))
+                            .collect(),
                         ..Default::default()
-                    }),
+                    })
                 }
-            })
-            .collect()
+            };
+            let graph_image = graph_image_key(&source);
+            match self.with_opened_of(session, &source, Vec::new(), |opened, _| {
+                let mut graph = opened.graph.clone()?;
+                graph.image = graph_image.clone();
+                graph.export_ids.retain(|(library, nid), _| {
+                    library != session.library()
+                        || measured["functions"]
+                            .get(nid)
+                            .is_some_and(|record| record_image(measured, record) == name)
+                });
+                // Resolve all identities with the same already-opened binary and complete
+                // firmware view. Rebuilding image naming for each node is unnecessary.
+                for id in &exports {
+                    match resolve_identity(
+                        measured,
+                        &source,
+                        name != base,
+                        IdentityTarget::Function(&id.function),
+                        Some(&opened.image),
+                    ) {
+                        Ok(resolved) => {
+                            if let Some(at) =
+                                resolved.start.filter(|at| graph.nodes.contains_key(at))
+                            {
+                                graph.identities.entry(at).or_default().push(resolved.id);
+                            } else {
+                                graph.unavailable.push((
+                                    resolved.id,
+                                    format!(
+                                        "image {name} has no measured function start for {}",
+                                        id.function
+                                    ),
+                                ));
+                            }
+                        }
+                        Err(why) => graph.unavailable.push((id.clone(), why)),
+                    }
+                }
+                for &at in graph.nodes.keys().filter(|at| !graph.exports.contains(at)) {
+                    let resolved = resolve_identity(
+                        measured,
+                        &source,
+                        name != base,
+                        IdentityTarget::Address(at),
+                        Some(&opened.image),
+                    )?;
+                    graph.identities.entry(at).or_default().push(resolved.id);
+                }
+                Ok(graph)
+            }) {
+                Ok(graph) => Ok(graph),
+                Err(why) => Ok(crate::xrefs::FunctionGraph {
+                    image: graph_image,
+                    unavailable: exports.into_iter().map(|id| (id, why.clone())).collect(),
+                    ..Default::default()
+                }),
+            }
+        })
+        .collect()
     }
 
     /// `f` over the current library's image, opened when first shown, and the names the code calls.
@@ -2061,17 +2082,43 @@ pub(crate) fn recorded_function(
     })
 }
 
-/// Every image owning functions of this library, including the compatibility base image.
-pub(crate) fn function_images(measured: &serde_json::Value) -> BTreeSet<&str> {
-    std::iter::once(record_image(measured, &serde_json::Value::Null))
-        .chain(
-            measured["functions"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(_, record)| record_image(measured, record)),
-        )
-        .collect()
+/// Every image named by measurement provenance or queue entries, including the base.
+/// Comparisons do not supply facts, but every recorded image must still be scanned.
+pub(crate) fn function_images<'a>(
+    measured: &'a serde_json::Value,
+    additional: impl IntoIterator<Item = &'a str>,
+) -> BTreeSet<&'a str> {
+    fn owners<'a>(value: &'a serde_json::Value, images: &mut BTreeSet<&'a str>) {
+        match value {
+            serde_json::Value::Object(fields) => {
+                for (key, value) in fields {
+                    if matches!(key.as_str(), "only_in" | "image") {
+                        if let Some(name) = value.as_str() {
+                            images.insert(name);
+                        }
+                    }
+                    owners(value, images);
+                }
+            }
+            serde_json::Value::Array(values) => {
+                for value in values {
+                    owners(value, images);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut images = BTreeSet::from([record_image(measured, &serde_json::Value::Null)]);
+    images.extend(
+        measured["other_images"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(name, _)| name.as_str()),
+    );
+    owners(measured, &mut images);
+    images.extend(additional);
+    images
 }
 
 /// The image owning unqualified measurements. ABI-154 records that the library was

@@ -1150,7 +1150,7 @@ impl App {
     fn c_of(&self, f: &FunctionId) -> Result<FunctionC, Refusal> {
         let mut c = self.on_shown_function(f, |wb, shown| {
             let p = wb.decompile(shown).map_err(refused)?;
-            let mut c = code::function_c_with(f, &p, |jump| wb.jump_identity(shown, jump).ok())
+            let mut c = code::function_c_with(f, &p, |jump| wb.jump_destination(shown, jump))
                 .map_err(unread)?;
             c.image = wb.image_read(shown);
             Ok(c)
@@ -1165,7 +1165,7 @@ impl App {
         let none = || missing(format!("no C of {} is kept", f.function));
         let mut c = self.on_shown_function(f, |wb, shown| {
             let p = wb.kept_c(&f.library, &f.function).ok_or_else(none)?;
-            code::function_c_with(f, &p, |jump| wb.jump_identity(shown, jump).ok()).map_err(unread)
+            code::function_c_with(f, &p, |jump| wb.jump_destination(shown, jump)).map_err(unread)
         })?;
         c.banner = Some(crate::workbench::unmeasured_banner(&f.library));
         Ok(c)
@@ -1965,7 +1965,7 @@ impl App {
                         .as_ref()
                         .ok_or_else(|| refused("no image was opened for code"))?;
                     let mut rows = Vec::new();
-                    for image in crate::code::function_images(complete) {
+                    for image in crate::code::function_images(complete, []) {
                         let measured =
                             crate::code::measured_image(complete, image).map_err(unread)?;
                         for row in wb.internal_rows_of(&measured).map_err(refused)? {

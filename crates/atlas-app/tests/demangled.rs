@@ -90,7 +90,7 @@ fn cards_carry_readable_text_separately_from_the_symbol() {
         ("_Zbroken", None),
     ] {
         let card = atlas_app::workbench::Card {
-            destination: None,
+            destination: f.clone(),
             library: f.library.clone(),
             function: f.function.clone(),
             name: symbol.into(),

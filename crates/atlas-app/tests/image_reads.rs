@@ -565,10 +565,7 @@ fn wholly_alternate_library_keeps_measured_globals_in_summary_and_c_with_missing
     assert!(!text(&without_scan).contains("/* →"));
 }
 
-#[test]
-fn c_and_listing_import_jumps_open_the_recorded_image_with_base_and_dropped_image_controls() {
-    use atlas_api::{CallAt, Followed, View};
-    let root = atlas_testkit::temp::TempDir::new().unwrap();
+fn import_navigation(root: &std::path::Path) -> atlas_app::api::App {
     let base = atlas_testkit::sce::build_copy_as(
         &root.join("base"),
         &[
@@ -588,30 +585,16 @@ fn c_and_listing_import_jumps_open_the_recorded_image_with_base_and_dropped_imag
         tiny::TINY,
     )
     .unwrap();
-    tiny::image_reads(&root, &base, &alternate, &Settings::located().unwrap()).unwrap();
+    tiny::image_reads(root, &base, &alternate, &Settings::located().unwrap()).unwrap();
     let caller = atlas_testkit::sce::build_caller(&root.join("caller")).unwrap();
-    let path = root.join("store/ps4/firmware/11.00/system/common/lib/libSceTinyCaller.sprx");
-    std::fs::copy(caller, &path).unwrap();
-    let measured = atlas_measure::ingest::ingest(
-        &path,
-        &atlas_measure::ingest::Options {
-            library: tiny::TINY_CALLER.into(),
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    atlas_format::layout::write(
-        &root.join("measured/ps4").join(tiny::TINY_CALLER),
-        &measured,
-        atlas_format::layout::Family::Library,
-        &|_| "0".repeat(64),
-        None,
-    )
-    .unwrap();
-    let mut inputs =
-        atlas_app::launch::Inputs::new(&root, root.join("store"), Settings::located().unwrap());
-    inputs.pinned_pages = false;
-    let app = atlas_app::api::App::opened(inputs, None, None, "synthetic navigation").unwrap();
+    tiny::image_import_caller(root, &caller, &Settings::located().unwrap()).unwrap()
+}
+
+#[test]
+fn c_and_listing_import_jumps_open_the_recorded_image_with_base_and_dropped_image_controls() {
+    use atlas_api::{CallAt, Followed, View};
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let app = import_navigation(&root);
     let at = app.revision();
     let caller = FunctionId::base(tiny::TINY_CALLER, atlas_shared::nid("sceTinyCallerTwo"));
     let c = app.function_c(at, &caller).unwrap();
@@ -707,4 +690,133 @@ fn c_and_listing_import_jumps_open_the_recorded_image_with_base_and_dropped_imag
         .flat_map(|g| g.rows)
         .collect();
     assert_eq!(rows, base_rows);
+}
+
+#[test]
+fn unavailable_imports_keep_identity_and_reason_with_present_binary_and_dropped_image_controls() {
+    use atlas_api::{CallAt, Followed, View};
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let available = import_navigation(&root);
+    let caller = FunctionId::base(tiny::TINY_CALLER, atlas_shared::nid("sceTinyCallerTwo"));
+    let at = available.revision();
+    let c = available.function_c(at, &caller).unwrap();
+    let listing = available.listing(at, &caller).unwrap();
+    for target in [
+        FunctionId::in_image(
+            tiny::TINY,
+            atlas_shared::nid("sceTinyTakesPath"),
+            "libSceTiny_sys.sprx",
+        ),
+        FunctionId::base(tiny::TINY, atlas_shared::nid("sceTinyPassesSecond")),
+    ] {
+        assert!(
+            available.function_c(at, &target).is_ok(),
+            "present binary answers normally"
+        );
+    }
+    let modules = root.join("store/ps4/firmware/11.00/system/common/lib");
+    for name in ["libSceTiny_sys.sprx", "libSceTiny.sprx"] {
+        std::fs::remove_file(modules.join(name)).unwrap();
+    }
+    let mut inputs =
+        atlas_app::launch::Inputs::new(&root, root.join("store"), Settings::located().unwrap());
+    inputs.pinned_pages = false;
+    let app = atlas_app::api::App::opened(inputs, None, None, "missing import binaries").unwrap();
+    let missing_c = app.function_c(at, &caller).unwrap();
+    let missing_listing = app.listing(at, &caller).unwrap();
+    for (name, image) in [
+        ("sceTinyTakesPath", Some("libSceTiny_sys.sprx")),
+        ("sceTinyPassesSecond", None),
+    ] {
+        let target = FunctionId {
+            library: tiny::TINY.into(),
+            function: atlas_shared::nid(name),
+            image: image.map(str::to_string),
+        };
+        let binary = image.unwrap_or("libSceTiny.sprx");
+        for (view, before, after) in [
+            (View::C, c.lines.clone(), missing_c.lines.clone()),
+            (
+                View::Listing,
+                listing.lines.iter().map(|l| l.line.clone()).collect(),
+                missing_listing
+                    .lines
+                    .iter()
+                    .map(|l| l.line.clone())
+                    .collect(),
+            ),
+        ] {
+            let (line, call) = before
+                .iter()
+                .enumerate()
+                .find_map(|(line, l)| {
+                    l.calls
+                        .iter()
+                        .enumerate()
+                        .find(|(_, c)| c.target.as_ref() == Some(&target))
+                        .map(|(call, _)| (line, call))
+                })
+                .unwrap();
+            let observed = &after[line].calls[call];
+            assert_eq!(observed.target.as_ref(), Some(&target));
+            if view == View::C {
+                assert!(observed.said.as_ref().unwrap().words.contains(binary));
+                assert!(!before[line].calls[call]
+                    .said
+                    .as_ref()
+                    .unwrap()
+                    .words
+                    .contains("code unavailable:"));
+            } else {
+                assert!(missing_listing.lines[line]
+                    .notes
+                    .iter()
+                    .any(|n| n.contains("code unavailable:") && n.contains(binary)));
+                assert!(!listing.lines[line]
+                    .notes
+                    .iter()
+                    .any(|n| n.contains("code unavailable:")));
+            }
+            let call = CallAt {
+                function: caller.clone(),
+                line,
+                call,
+            };
+            let Followed::Place { function, message } = app.follow(at, view, &call).unwrap() else {
+                panic!("function destination")
+            };
+            assert_eq!(function, target);
+            assert!(
+                message.contains("code unavailable:") && message.contains(binary),
+                "{message}"
+            );
+            let card = if view == View::C {
+                app.call_card(at, &call)
+            } else {
+                app.listing_card(at, &call)
+            }
+            .unwrap();
+            assert_eq!(card.callee, target);
+            assert!(
+                card.follow.contains("code unavailable:") && card.follow.contains(binary),
+                "{}",
+                card.follow
+            );
+            assert!(card.followable);
+            assert!(app.function_c(at, &target).is_err());
+            assert!(
+                available.function_c(at, &target).is_ok(),
+                "present binary control"
+            );
+            if image.is_some() {
+                let mut dropped = observed.clone();
+                dropped.target.as_mut().unwrap().image = None;
+                assert_ne!(
+                    dropped.target,
+                    Some(target.clone()),
+                    "dropped-image control"
+                );
+            }
+        }
+    }
 }

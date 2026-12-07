@@ -4946,7 +4946,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement)"
+                "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLogf names no library"
               },
               "target": null
             }
@@ -7213,23 +7213,11 @@
         "call": 0
       },
       {
-        "Ok": {
-          "callee": {
-            "library": "",
-            "function": "sceTinyLogf"
-          },
-          "name": "sceTinyLogf",
-          "state": "not measured",
-          "said": {
-            "kind": "guess",
-            "mark": "○",
-            "words": "Ghidra's guess (no names entry and no measurement)"
-          },
-          "signature": null,
-          "doc": null,
-          "from": "Ghidra's guess (ABI-131)",
-          "follow": "the import sceTinyLogf names no library",
-          "followable": false
+        "Err": {
+          "refused": {
+            "field": null,
+            "why": "the import sceTinyLogf names no library; code unavailable: the import sceTinyLogf names no library"
+          }
         }
       }
     ],
@@ -111056,7 +111044,10 @@
                       "target": null
                     }
                   ]
-                }
+                },
+                "notes": [
+                  "code unavailable: the import sceTinyLogf names no library"
+                ]
               },
               {
                 "address": 1631,
@@ -112884,23 +112875,11 @@
           "call": 0
         },
         {
-          "Ok": {
-            "callee": {
-              "library": "",
-              "function": "sceTinyLogf"
-            },
-            "name": "sceTinyLogf",
-            "state": "not measured",
-            "said": {
-              "kind": "guess",
-              "mark": "○",
-              "words": "Ghidra's guess (no names entry and no measurement)"
-            },
-            "signature": null,
-            "doc": null,
-            "from": "Ghidra's guess (ABI-131)",
-            "follow": "the import sceTinyLogf names no library",
-            "followable": false
+          "Err": {
+            "refused": {
+              "field": null,
+              "why": "the import sceTinyLogf names no library; code unavailable: the import sceTinyLogf names no library"
+            }
           }
         }
       ],
@@ -125723,7 +125702,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLogf names no library"
                   },
                   "target": null
                 }
@@ -126874,7 +126853,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
+                    "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLogf names no library"
                   },
                   "target": null
                 }
@@ -144213,7 +144192,7 @@
                     "said": {
                       "kind": "guess",
                       "mark": "○",
-                      "words": "Ghidra's guess (no names entry and no measurement)"
+                      "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLogf names no library"
                     },
                     "target": null
                   }
@@ -146476,23 +146455,11 @@
               "call": 0
             },
             {
-              "Ok": {
-                "callee": {
-                  "library": "",
-                  "function": "sceTinyLogf"
-                },
-                "name": "sceTinyLogf",
-                "state": "not measured",
-                "said": {
-                  "kind": "guess",
-                  "mark": "○",
-                  "words": "Ghidra's guess (no names entry and no measurement)"
-                },
-                "signature": null,
-                "doc": null,
-                "from": "Ghidra's guess (ABI-131)",
-                "follow": "the import sceTinyLogf names no library",
-                "followable": false
+              "Err": {
+                "refused": {
+                  "field": null,
+                  "why": "the import sceTinyLogf names no library; code unavailable: the import sceTinyLogf names no library"
+                }
               }
             }
           ],
@@ -236284,7 +236251,10 @@
                             "target": null
                           }
                         ]
-                      }
+                      },
+                      "notes": [
+                        "code unavailable: the import sceTinyLogf names no library"
+                      ]
                     },
                     {
                       "address": 1631,
@@ -238085,23 +238055,11 @@
                 "call": 0
               },
               {
-                "Ok": {
-                  "callee": {
-                    "library": "",
-                    "function": "sceTinyLogf"
-                  },
-                  "name": "sceTinyLogf",
-                  "state": "not measured",
-                  "said": {
-                    "kind": "guess",
-                    "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement)"
-                  },
-                  "signature": null,
-                  "doc": null,
-                  "from": "Ghidra's guess (ABI-131)",
-                  "follow": "the import sceTinyLogf names no library",
-                  "followable": false
+                "Err": {
+                  "refused": {
+                    "field": null,
+                    "why": "the import sceTinyLogf names no library; code unavailable: the import sceTinyLogf names no library"
+                  }
                 }
               }
             ],
@@ -250930,7 +250888,7 @@
                         "said": {
                           "kind": "guess",
                           "mark": "○",
-                          "words": "Ghidra's guess (no names entry and no measurement)"
+                          "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLogf names no library"
                         },
                         "target": null
                       }
@@ -252069,7 +252027,7 @@
                         "said": {
                           "kind": "guess",
                           "mark": "○",
-                          "words": "Ghidra's guess (no names entry and no measurement)"
+                          "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLogf names no library"
                         },
                         "target": null
                       }
