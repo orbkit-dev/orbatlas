@@ -25,14 +25,29 @@ impl Session {
                 // Its comments follow it (ps4-abi ABI-98).
                 if let Some(old) = old {
                     self.lib.comments.rename("structures", &old, &json!(name));
+                    if let Some(old) = old.as_str() {
+                        let mut doc = Value::Object(std::mem::take(&mut self.lib.names));
+                        crate::annotations::rename_references(&mut doc, old, name);
+                        self.lib.names = doc.as_object().expect("a names document").clone();
+                        for binding in self.list_mut("bindings")? {
+                            if binding["structure"] == old {
+                                binding["structure"] = json!(name);
+                            }
+                        }
+                    }
                 }
             }
             return Ok(());
         }
-        let entry = match names::sizing_extent(&self.lib.measured["structures"][key]) {
+        let mut entry = match names::sizing_extent(&self.lib.measured["structures"][key]) {
             Some(extent) => json!({"structure": name, "measured": key, "fields": [filler(extent)]}),
             None => json!({"structure": name, "measured": key, "opaque": true}),
         };
+        atlas_choices::structure_id::assign(self.list("structures"), &mut entry);
+        let doc = Map::from_iter([("structures".into(), json!([entry.clone()]))]);
+        if let Some(fault) = atlas_choices::structure_id::check(&doc, true).first() {
+            return refuse(&fault.message);
+        }
         self.list_mut("structures")?.push(entry);
         Ok(())
     }
@@ -213,5 +228,67 @@ impl Session {
             }
             None => refuse("no such field"),
         }
+    }
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+
+    #[test]
+    fn names_structure_edit_allocates_id_and_rename_keeps_fields_references_and_comments() {
+        let temp = atlas_testkit::temp::TempDir::new().unwrap();
+        let path = NamesPath::new(temp.join("names/libSynthetic.yaml")).unwrap();
+        let mut session = Session::from_parts(
+            path,
+            json!({"library":"libSynthetic", "functions":{}, "structures":{}}),
+            None,
+        )
+        .unwrap();
+        session
+            .name_structure("synthetic-layout", "Before")
+            .unwrap();
+        let original_id = session.list("structures")[0]["id"].clone();
+        assert!(atlas_choices::structure_id::check(session.names(), true).is_empty());
+        let mut missing = session.names().clone();
+        missing["structures"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("id");
+        assert_eq!(
+            atlas_choices::structure_id::check(&missing, true)[0].code,
+            "missing-structure-id"
+        );
+        session.lib.names["structures"][0]["fields"] =
+            json!([{"offset":0,"name":"next","type":"struct Before *"}]);
+        session.lib.names.insert("functions".into(), json!([{"function":"synthetic", "returns":"Before *", "params":[{"name":"p","type":"Before *"}]}]));
+        session.lib.names.insert(
+            "bindings".into(),
+            json!([{"set":"Synthetic", "structure":"Before", "field":0}]),
+        );
+        let text = names::write(session.names(), "").replacen(
+            "  fields:",
+            "  # Keep the field comment\n  fields:",
+            1,
+        );
+        let (doc, comments) = names::read_commented(&text).unwrap();
+        session.lib.names = doc;
+        session.lib.comments = comments;
+        session.name_structure("synthetic-layout", "After").unwrap();
+        let entry = &session.list("structures")[0];
+        assert_eq!(entry["id"], original_id);
+        assert_eq!(entry["fields"][0]["name"], "next");
+        assert_eq!(entry["fields"][0]["type"], "struct After *");
+        assert_eq!(session.names()["functions"][0]["returns"], "After *");
+        assert_eq!(
+            session.names()["functions"][0]["params"][0]["type"],
+            "After *"
+        );
+        assert_eq!(session.names()["bindings"][0]["structure"], "After");
+        let written = names::write_commented(session.names(), "", &session.lib.comments);
+        assert!(written.contains("# Keep the field comment"));
+        assert!(!written.contains(names::MOVED));
+        session.name_structure("other-layout", "Distinct").unwrap();
+        assert_ne!(session.list("structures")[1]["id"], original_id);
     }
 }

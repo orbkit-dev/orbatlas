@@ -203,6 +203,41 @@ fn tinys_outputs_are_the_recorded_ones() {
     assert!(count("site/") > 0, "{theirs:?}");
     assert!(theirs.contains_key(&format!("include/orbis/{}.h", tiny::TINY)));
     assert_eq!(differing(&ours, &theirs), Vec::<String>::new());
+    let mut files = Vec::new();
+    let mut pending = vec![copy.0.join("names"), copy.0.join("annotations")];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "yaml") {
+                files.push(path);
+            }
+        }
+    }
+    let before: Vec<_> = files.iter().map(|p| std::fs::read(p).unwrap()).collect();
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    assert_eq!(
+        atlas_app::commands::structure_ids::migrate(
+            &files,
+            &mut atlas_app::commands::Io {
+                out: &mut out,
+                err: &mut err
+            }
+        ),
+        0,
+        "{}",
+        String::from_utf8_lossy(&err)
+    );
+    assert!(
+        files
+            .iter()
+            .zip(before)
+            .any(|(path, old)| std::fs::read(path).unwrap() != old),
+        "control: IDs were actually added"
+    );
+    assert_eq!(differing(&outputs(&copy.0), &theirs), Vec::<String>::new());
 }
 
 /// The writer called by xtask, over the same synthetic outputs as the comparison above.

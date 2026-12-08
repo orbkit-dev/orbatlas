@@ -24,7 +24,7 @@ const TOP_KEYS: &[&str] = &["schema", "library", "image"];
 const IMAGE_KEYS: &[&str] = &["path", "sha256"];
 const SECTIONS: &[&str] = crate::entries::ANNOTATION_SECTION_KEYS;
 /// An image structure (ps4-abi ABI-166): a type of this image, laid out, at no address.
-const STRUCTURE_KEYS: &[&str] = &["kind", "name", "size", "fields", "sources", "note"];
+const STRUCTURE_KEYS: &[&str] = &["id", "kind", "name", "size", "fields", "sources", "note"];
 const FUNCTION_KEYS: &[&str] = &[
     "address", "name", "returns", "params", "doc", "sources", "note",
 ];
@@ -318,6 +318,8 @@ impl Global {
 /// laid out as a global structure's are, at no address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageStructure {
+    /// Persistent identity within this annotations file; absent in legacy data.
+    pub id: Option<String>,
     pub union: bool,
     pub name: String,
     /// Its size in bytes: the one given, else as far as its fields reach (0 with none).
@@ -463,6 +465,7 @@ impl Annotations {
                 };
                 let reach = fields.iter().map(|f| f.offset + f.size).max().unwrap_or(0);
                 Some(ImageStructure {
+                    id: o.get("id").and_then(Value::as_str).map(str::to_string),
                     union: o.get("kind").and_then(Value::as_str) == Some("union"),
                     name: o.get("name")?.as_str()?.to_string(),
                     size: if o.get("kind").and_then(Value::as_str) == Some("union") {
@@ -1433,6 +1436,9 @@ pub fn field_type_size(doc: &Map<String, Value>, spelling: &str) -> Option<u64> 
 /// An image structure (ps4-abi ABI-166): a C identifier, a size above 0, and fields as a global
 /// structure's, ascending, not overlapping, inside its size.
 fn check_structures(f: &mut Faults, doc: &Map<String, Value>) {
+    for fault in crate::structure_id::check(doc, false) {
+        f.add(fault.at, fault.code, fault.message);
+    }
     let mut seen = BTreeSet::new();
     // ATL-42: a field's type is held to its size, a structure of the file sized by its own.
     let sizes = structure_sizes(doc);

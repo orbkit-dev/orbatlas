@@ -815,6 +815,46 @@ fn unreferenced_callee_local_and_type_are_each_named_with_repaired_controls() {
         },
     );
     submit(&mut app, &function, edits).unwrap();
+    let annotation = |saved: Vec<(String, Vec<u8>)>| {
+        let (_, bytes) = saved
+            .into_iter()
+            .find(|(path, _)| path.starts_with("annotations/"))
+            .unwrap();
+        atlas_choices::annotations::read(std::str::from_utf8(&bytes).unwrap()).unwrap()
+    };
+    let before = annotation(saved_choices(&mut app, &dir));
+    let entry = before["structures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["name"] == "SyntheticFresh")
+        .unwrap();
+    let id = entry["id"].clone();
+    assert!(atlas_choices::structure_id::valid(id.as_str().unwrap()));
+    let fields = entry.get("fields").cloned();
+    let rename = Edit::Restructure {
+        function: function.clone(),
+        structure: "SyntheticFresh".into(),
+        change: StructureChange::Rename {
+            name: "SyntheticRenamed".into(),
+            source: crate::source(&app, &function),
+        },
+    };
+    submit(&mut app, &function, vec![rename]).unwrap();
+    let after = annotation(saved_choices(&mut app, &dir));
+    let entry = after["structures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["name"] == "SyntheticRenamed")
+        .unwrap();
+    assert_eq!(entry["id"], id);
+    assert_eq!(entry.get("fields"), fields.as_ref());
+    assert!(after["locals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|entry| entry["type"] == "struct SyntheticRenamed *"));
 }
 
 fn global_address(app: &App, function: &FunctionId) -> u64 {

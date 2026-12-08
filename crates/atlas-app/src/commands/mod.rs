@@ -26,6 +26,7 @@ pub mod project;
 pub mod resave;
 pub mod review;
 pub mod store;
+pub mod structure_ids;
 
 use std::io::Write;
 

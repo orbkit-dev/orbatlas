@@ -739,9 +739,10 @@ used to compare each entry, separately from its displayed subject: annotations u
 and address, locals their function and storage (including stack ranges), reading-open reasons
 their function and item, names labels their address, and objects their NID and library.
 Renaming any of these preserves the submitting function's ownership. Structures are types at
-no address and the current format identifies them only by name; their field edits retain the
-type's ownership. Renaming a type counts as a removal plus an addition, so its removal advances
-the previous owners without transferring their ownership to the new name.
+no address. Their optional persistent `id` (ATL-107.15) supplies the comparison and ownership
+key in names/ and annotations/; a rename or layout change retains it. Legacy entries without
+an ID still compare by name until the owner's migration and slice 2. Renaming a legacy type
+counts as removal plus addition and does not transfer ownership to the new name.
 
 The configured review cache holds a `session.json` per project, beside the fetched reviews. It
 keeps the decisions and the current function heads of reviewed pull requests. A changed function

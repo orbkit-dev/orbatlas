@@ -16,6 +16,7 @@ pub use atlas_format::conventions::address as parse_address;
 /// abi-session holds an edit to at the moment it is made (ps4-abi decision-35).
 pub fn document_faults(names: &Map<String, Value>, _measured: &Value) -> Vec<Fault> {
     let mut f = Faults::default();
+    f.0.extend(crate::structure_id::check(names, false));
     check_labels(&mut f, names);
     check_objects(&mut f, names);
     check_wide_chars(&mut f, names);

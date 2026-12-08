@@ -725,6 +725,12 @@ pub fn report_versions_over(
         headers,
         readiness,
     );
+    // IDs are unique in the whole file, not just the selected firmware/SDK projection.
+    for fault in crate::structure_id::check(names, false) {
+        if !report.faults.contains(&fault) {
+            report.faults.push(fault);
+        }
+    }
     let Some(declared) = declared else {
         return report;
     };

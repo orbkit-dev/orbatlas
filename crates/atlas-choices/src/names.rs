@@ -59,6 +59,7 @@ pub const ARITY_KINDS: &[&str] = &["freebsd", "console-run", "reading", "model-r
 pub const MAX_INTEGER_ARITY: u64 = 6;
 const PARAM_KEYS: &[&str] = &["name", "type", "note", "unsure", "sources", "doc"];
 const STRUCTURE_KEYS: &[&str] = &[
+    "id",
     "structure",
     "when",
     "from",

@@ -192,7 +192,7 @@ fn strip_image_sources(entry: &mut Map<String, Value>) {
 fn own(entry: &Map<String, Value>) -> Map<String, Value> {
     entry
         .iter()
-        .filter(|(k, _)| !["ready", "note", "when"].contains(&k.as_str()))
+        .filter(|(k, _)| !["id", "ready", "note", "when"].contains(&k.as_str()))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect()
 }
@@ -217,7 +217,13 @@ pub fn settle(before: &Map<String, Value>, now: &mut Map<String, Value>) -> bool
             if !entry.contains_key("from") {
                 continue;
             }
-            let same = |e: &&Value| e[key] == entry[key] && e.get("when") == entry.get("when");
+            let same = |e: &&Value| {
+                if section == "structures" && entry.contains_key("id") {
+                    e.get("id") == entry.get("id")
+                } else {
+                    e[key] == entry[key] && e.get("when") == entry.get("when")
+                }
+            };
             let Some(old) = was.iter().find(same).and_then(Value::as_object) else {
                 continue;
             };
@@ -595,5 +601,24 @@ mod tests {
         let mut edited = plain.clone();
         edited["functions"][0]["returns"] = "int64_t".into();
         assert!(!settle(&plain, &mut edited));
+    }
+}
+
+#[cfg(test)]
+mod structure_identity_tests {
+    use super::*;
+
+    #[test]
+    fn renaming_a_taken_structure_settles_its_origin_by_id_with_changed_id_control() {
+        let id = format!("str_{}", "a".repeat(64));
+        let before = serde_json::json!({"structures":[{"id":id,"structure":"Before","from":"ps4","opaque":true}]}).as_object().unwrap().clone();
+        let mut after = before.clone();
+        after["structures"][0]["structure"] = serde_json::json!("After");
+        let mut control = after.clone();
+        control["structures"][0]["id"] = serde_json::json!(format!("str_{}", "b".repeat(64)));
+        assert!(!settle(&before, &mut control));
+        assert_eq!(control["structures"][0]["from"], "ps4");
+        assert!(settle(&before, &mut after));
+        assert!(after["structures"][0].get("from").is_none());
     }
 }

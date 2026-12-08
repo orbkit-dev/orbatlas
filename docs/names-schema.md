@@ -429,3 +429,24 @@ a described function, the instruction must belong to it or one of its direct
 callees, including tail calls. Transitive callees do not qualify. A source at
 data bytes still requires the model source's nonempty fields; it has no
 instruction to compare against the listing.
+
+## Persistent structure identity (ATL-107.15, slice 1)
+
+Every `structures` entry may carry `id: "str_<digest>"`, after `structure`.
+`<digest>` is exactly 64 lowercase hexadecimal SHA-256 digits. The ID is opaque
+and unique among all structure entries in **one names file**, including its version
+variants. A rename, layout change or repeated take retains the target entry's ID.
+New structures receive one in the ordinary editor, used by people and models alike.
+It is metadata: it carries no source and changes no generated header, manual or site.
+C spellings and constant bindings still use the chosen name; renaming rewrites them.
+Review, submission differences and captured structure references use the ID where present.
+
+IDs are optional until slice 2 so orbdata HEAD remains valid. `check` refuses a
+malformed ID (`bad-structure-id`) or a repeated ID (`duplicate-structure-id`).
+The owner can run `atlas-cli migrate-structure-ids <file>...` on explicit names and
+annotations files. Allocation is deterministic, uses the entry and a collision counter
+once, and keeps every existing ID. The command inserts only ID text, preserving
+comments, whitespace, line endings and all other bytes; a second run writes nothing.
+Migration does not resolve any store or reference clone and must be run only after
+reconciling the owner's pending data edits. Legacy inline annotation globals must
+be resaved separately before this strictly ID-only migration can process their types.

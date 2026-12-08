@@ -219,3 +219,21 @@ apply here: internal functions and locals require instruction starts. Globals,
 structures and their fields may cite instruction starts or mapped non-executable
 data bytes. Model instruction citations retain their exact quotation and scope
 checks. The source schema is unchanged.
+
+## Persistent structure identity (ATL-107.15, slice 1)
+
+An explicit `structures` JSON object may carry `"id":"str_<digest>"`.
+`<digest>` is exactly 64 lowercase hexadecimal SHA-256 digits. The opaque ID is
+unique among structures in **one annotations file**, independent of the name,
+layout, instances and library readers of that shared image file. It is not a
+console identifier. New editor-created structures receive it once; renames and
+field or size changes preserve it and rewrite C type references. Ownership,
+review history, return comments and captured references follow that ID through
+the ordinary submission, commit and review path. Fields remain in the same entry.
+
+The ID is optional until slice 2; legacy files remain valid. `check` refuses
+`bad-structure-id` and `duplicate-structure-id`. IDs carry no evidence and reach no
+generated output. The names schema's migration section specifies
+`atlas-cli migrate-structure-ids <file>...`; for this one-JSON-object-per-line
+format the migration inserts the ID member on the existing structure line,
+retaining every existing byte around it. It does not reserialize the object.

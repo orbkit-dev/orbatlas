@@ -355,6 +355,7 @@ mod tests {
     fn a_structure_is_told_once_and_each_instance_as_a_symbol_of_it() {
         let mut a = Annotations {
             structures: vec![ImageStructure {
+                id: None,
                 union: false,
                 name: "MibCache".into(),
                 size: 0x38,
@@ -518,6 +519,7 @@ mod tests {
     #[test]
     fn a_structure_with_no_size_is_told_as_far_as_its_fields_reach() {
         let s = |sized: bool, size: u64, fields: Vec<GlobalField>| ImageStructure {
+            id: None,
             union: false,
             name: "SceTinyContext".into(),
             size,

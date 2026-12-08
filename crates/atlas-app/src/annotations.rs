@@ -79,6 +79,32 @@ fn rename_type(ty: &str, from: &str, to: &str) -> String {
         .join(" ")
 }
 
+/// Rewrite type references while retaining their evidence and the structure's identity.
+pub(crate) fn rename_references(value: &mut Value, from: &str, to: &str) {
+    match value {
+        Value::Array(values) => {
+            for value in values {
+                rename_references(value, from, to);
+            }
+        }
+        Value::Object(object) => {
+            for (key, value) in object {
+                if ["sources", "image"].contains(&key.as_str()) {
+                    continue;
+                }
+                if ["type", "returns"].contains(&key.as_str()) {
+                    if let Some(ty) = value.as_str() {
+                        *value = json!(rename_type(ty, from, to));
+                    }
+                } else {
+                    rename_references(value, from, to);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// What `check` needs of an image's measurement: its library, its image, where its exports are,
 /// and its global state (ps4-abi ABI-152), which a global structure is held to. Kept instead of the
 /// measurement, which can be megabytes.
@@ -761,6 +787,16 @@ impl File {
             .position(|g| g["at"].as_str().and_then(parse_address) == Some(at))
     }
 
+    fn push_structure(&mut self, mut entry: Value) -> Result<(), Refusal> {
+        atlas_choices::structure_id::assign(self.list("structures"), &mut entry);
+        let doc = Map::from_iter([("structures".into(), json!([entry.clone()]))]);
+        if let Some(fault) = atlas_choices::structure_id::check(&doc, true).first() {
+            return Err(Refusal(fault.message.clone()));
+        }
+        self.list_mut("structures")?.push(entry);
+        Ok(())
+    }
+
     fn structure_index(&self, name: &str) -> Option<usize> {
         let name = core::type_name(name);
         self.list("structures")
@@ -866,25 +902,9 @@ impl File {
     /// Every global whose structure is `name`, and every local typed by it, given `to` instead:
     /// the structure renamed (ATL-40).
     fn rename_structure(&mut self, name: &str, to: &str) -> Result<(), Refusal> {
-        for g in self.list_mut("globals")?.iter_mut() {
-            let Some(o) = g.as_object_mut().filter(|o| core::is_instance(o)) else {
-                continue;
-            };
-            if o.get("type").and_then(Value::as_str).map(core::type_name) == Some(name) {
-                o.insert("type".into(), json!(to));
-                crate::unsource(o, &[json!("type")]);
-            }
-        }
-        for l in self.list_mut("locals")?.iter_mut() {
-            let Some(o) = l.as_object_mut() else { continue };
-            let Some(t) = o.get("type").and_then(Value::as_str) else {
-                continue;
-            };
-            let renamed = rename_type(t, name, to);
-            if renamed != t {
-                o.insert("type".into(), json!(renamed));
-            }
-        }
+        let mut doc = Value::Object(std::mem::take(&mut self.doc));
+        rename_references(&mut doc, name, to);
+        self.doc = doc.as_object().expect("a document").clone();
         if let Some(j) = self.structure_index(name) {
             if let Some(s) = self.list_mut("structures")?[j].as_object_mut() {
                 s.insert("name".into(), json!(to));
@@ -977,9 +997,7 @@ impl File {
                                 )));
                             }
                         }
-                        None => f
-                            .list_mut("structures")?
-                            .push(json!({"name": name, "size": size})),
+                        None => f.push_structure(json!({"name": name, "size": size}))?,
                     }
                     f.list_mut("globals")?.push(json!({
                         "name": name,
@@ -1169,10 +1187,10 @@ impl File {
                         s.insert("size".into(), json!(size));
                     }
                 }
-                None => list.push(match size {
+                None => f.push_structure(match size {
                     Some(size) => json!({"name": name, "size": size}),
                     None => json!({"name": name}),
-                }),
+                })?,
             }
             Ok(())
         })
@@ -1914,9 +1932,9 @@ impl File {
                     v["item"].as_str().unwrap_or("")
                 )
             }),
-            // ATL-20: the image's structures, by their name.
+            // Compare persistent identity; the display below still uses the chosen name.
             ("structures", &|v: &Value| {
-                v["name"].as_str().unwrap_or("").to_string()
+                atlas_choices::structure_id::key(v, true)
             }),
         ] {
             let empty = Vec::new();
@@ -1944,6 +1962,7 @@ impl File {
                             .flatten()
                             .map(|(k, _)| k.clone()),
                     )
+                    .filter(|k| k != "id")
                     .filter(|k| was.map(|w| &w[k.as_str()]) != Some(&entry[k.as_str()]))
                     .collect();
                 parts.sort();
@@ -1951,7 +1970,11 @@ impl File {
                 if !parts.is_empty() {
                     entries.push(unsaved::Entry {
                         list: format!("annotations.{list}"),
-                        id: who,
+                        id: if list == "structures" {
+                            entry["name"].as_str().unwrap_or_default().into()
+                        } else {
+                            who
+                        },
                         when: None,
                         parts,
                     });
@@ -1960,7 +1983,11 @@ impl File {
             for gone in unmatched {
                 entries.push(unsaved::Entry {
                     list: format!("annotations.{list}"),
-                    id: id(gone),
+                    id: if list == "structures" {
+                        gone["name"].as_str().unwrap_or_default().into()
+                    } else {
+                        id(gone)
+                    },
                     when: None,
                     parts: vec!["removed".into()],
                 });
@@ -2145,5 +2172,99 @@ mod image_path_tests {
                 .join(format!("{}.yaml", "a".repeat(64)))
         )
         .is_err());
+    }
+}
+
+#[cfg(test)]
+mod structure_identity_tests {
+    use super::*;
+
+    #[test]
+    fn annotation_structure_creation_and_rename_keep_id_fields_and_all_type_references() {
+        let temp = atlas_testkit::temp::TempDir::new().unwrap();
+        let measured = json!({"library":"libSynthetic", "image": {
+        "name":"libSynthetic.sprx", "source_path":"/synthetic/libSynthetic.sprx", "sha256":"a".repeat(64)},
+        "globals":{"addresses":[
+            {"address":"0x80", "accesses":[{"access":"read", "at":"0x10", "width":8}]},
+            {"address":"0x90", "accesses":[{"access":"read", "at":"0x18", "width":8}]},
+            {"address":"0x100", "accesses":[{"access":"read", "at":"0x20", "width":8}]}
+        ]}});
+        let mut file = File::open(&temp.join("annotations"), "ps4", "1.00", &measured).unwrap();
+        file.set_structure("Before", Some(8)).unwrap();
+        let original_id = file.doc["structures"][0]["id"].clone();
+        assert!(!file.unsaved().entries[0]
+            .parts
+            .iter()
+            .any(|part| part == "id"));
+        file.on_disk = Some(file.render());
+        file.doc["structures"][0]["name"] = json!("RenamedInMemory");
+        let unsaved = file.unsaved();
+        assert_eq!(unsaved.entries.len(), 1);
+        assert_eq!(unsaved.entries[0].id, "RenamedInMemory");
+        assert_eq!(unsaved.entries[0].parts, ["name"]);
+        file.doc["structures"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("id");
+        assert_eq!(file.unsaved().entries.len(), 2);
+        file.doc["structures"][0]["id"] = original_id.clone();
+        file.doc["structures"][0]["name"] = json!("Before");
+        assert!(atlas_choices::structure_id::valid(
+            original_id.as_str().unwrap()
+        ));
+        assert!(atlas_choices::structure_id::check(&file.doc, true).is_empty());
+        let mut missing = file.doc.clone();
+        missing["structures"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("id");
+        assert_eq!(
+            atlas_choices::structure_id::check(&missing, true)[0].code,
+            "missing-structure-id"
+        );
+        file.doc["structures"][0]["fields"] =
+            json!([{"offset":0,"name":"next","size":8,"type":"struct Before *"}]);
+        file.doc.insert("globals".into(), json!([
+            {"at":"0x80", "name":"instance", "type":"Before", "sources":[{"for":["type"],"kind":"reading","image":"libSynthetic.sprx","at":"0x10"}]},
+            {"at":"0x90", "name":"pointer", "type":"Before *", "size":8}]));
+        file.doc.insert(
+            "locals".into(),
+            json!([{"function":"0x10","stack":"-0x8","name":"local","type":"Before *"}]),
+        );
+        file.doc.insert("functions".into(), json!([{"address":"0x10","name":"helper","returns":"Before *","params":[{"name":"p","type":"struct Before *"}]}]));
+        let evidence = file.doc["globals"][0]["sources"].clone();
+        file.reshape(
+            "Before",
+            &Reshape::Rename {
+                name: "After".into(),
+                source: None,
+            },
+        )
+        .unwrap();
+        let s = &file.doc["structures"][0];
+        assert_eq!(s["id"], original_id);
+        assert_eq!(s["fields"][0]["name"], "next");
+        assert_eq!(s["fields"][0]["type"], "struct After *");
+        assert_eq!(file.doc["globals"][0]["type"], "After");
+        assert_eq!(file.doc["globals"][1]["type"], "After *");
+        assert_eq!(file.doc["globals"][0]["sources"], evidence);
+        assert_eq!(file.doc["locals"][0]["type"], "After *");
+        assert_eq!(file.doc["functions"][0]["returns"], "After *");
+        assert_eq!(
+            file.doc["functions"][0]["params"][0]["type"],
+            "struct After *"
+        );
+        file.set_structure("After", Some(16)).unwrap();
+        assert_eq!(file.doc["structures"][0]["id"], original_id);
+        assert_eq!(
+            core::read(&file.render()).unwrap()["structures"][0]["id"],
+            original_id
+        );
+        // Control: a distinct structure gets a distinct identity even with the same size.
+        file.set_structure("Distinct", Some(16)).unwrap();
+        assert_ne!(file.doc["structures"][1]["id"], original_id);
+        // The global editor's structure creation uses the same allocator.
+        file.set_global(0x100, 8, "GlobalType").unwrap();
+        assert!(atlas_choices::structure_id::check(&file.doc, true).is_empty());
     }
 }

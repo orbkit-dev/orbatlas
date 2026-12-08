@@ -47,6 +47,7 @@ pub(super) const ERROR_ORDER: &[&str] = &["code", "text"];
 pub(super) const CARRY_ORDER: &[&str] = &["section", "paragraphs", "errors"];
 pub(super) const STRUCTURE_ORDER: &[&str] = &[
     "structure",
+    "id",
     "when",
     "from",
     "ready",

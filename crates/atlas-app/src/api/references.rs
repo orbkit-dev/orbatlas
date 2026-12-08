@@ -103,6 +103,26 @@ impl App {
                 .filter_map(|p| p.object.as_ref())
                 .map(|o| (o.nid.clone(), o.imported_from.clone()))
                 .collect();
+            let mut structure_ids = BTreeSet::new();
+            for entry in wb.session.list("structures") {
+                if entry["structure"]
+                    .as_str()
+                    .is_some_and(|n| types.contains(n))
+                {
+                    if let Some(id) = entry["id"].as_str() {
+                        structure_ids.insert((false, id.to_string()));
+                    }
+                }
+            }
+            if let Some(file) = wb.session.shown_file() {
+                for entry in file.list("structures") {
+                    if entry["name"].as_str().is_some_and(|n| types.contains(n)) {
+                        if let Some(id) = entry["id"].as_str() {
+                            structure_ids.insert((true, id.to_string()));
+                        }
+                    }
+                }
+            }
             Ok(References {
                 address: c.address,
                 globals: addresses,
@@ -111,6 +131,7 @@ impl App {
                 types,
                 functions,
                 objects,
+                structure_ids,
             })
         })
     }
@@ -141,6 +162,7 @@ pub(super) struct References {
     pub(super) locals: std::collections::HashSet<Storage>,
     pub(super) values: std::collections::HashSet<Storage>,
     pub(super) types: BTreeSet<String>,
+    pub(super) structure_ids: BTreeSet<(bool, String)>,
     pub(super) functions: BTreeSet<u64>,
     pub(super) objects: BTreeSet<(String, Option<String>)>,
 }
@@ -158,6 +180,11 @@ impl References {
                 .as_str()
                 .and_then(atlas_format::conventions::address)
         };
+        if section == "structures" {
+            if let Some(id) = entry["id"].as_str() {
+                return self.structure_ids.contains(&(annotations, id.to_string()));
+            }
+        }
         if annotations {
             match section {
                 "globals" => address("at").is_some_and(|at| self.globals.contains(&at)),
@@ -202,6 +229,35 @@ impl References {
                 // No function editor writes a library-wide constant family or document metadata.
                 _ => false,
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn captured_structure_references_follow_id_with_dropped_id_control() {
+        let function = FunctionId::base("Synthetic", "invented");
+        for annotations in [false, true] {
+            let name_key = if annotations { "name" } else { "structure" };
+            let id = format!("str_{}", "a".repeat(64));
+            let mut reference = References::default();
+            reference.types.insert("Before".into());
+            reference.structure_ids.insert((annotations, id.clone()));
+            let mut entry = json!({(name_key): "After", "id": id});
+            assert!(reference.contains(&function, annotations, "structures", &entry));
+            entry.as_object_mut().unwrap().remove("id");
+            assert!(!reference.contains(&function, annotations, "structures", &entry));
+            entry[name_key] = json!("Before");
+            assert!(reference.contains(&function, annotations, "structures", &entry));
+            entry["id"] = json!(format!("str_{}", "b".repeat(64)));
+            assert!(
+                !reference.contains(&function, annotations, "structures", &entry),
+                "a name cannot steal another ID's scope"
+            );
         }
     }
 }

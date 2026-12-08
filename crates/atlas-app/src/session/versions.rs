@@ -302,6 +302,11 @@ impl Session {
         if let Some(o) = copy.as_object_mut() {
             o.insert("when".into(), when.clone());
         }
+        if section == "structures" {
+            // A new version entry has its own identity within this file.
+            copy.as_object_mut().expect("a structure").remove("id");
+            atlas_choices::structure_id::assign(self.list("structures"), &mut copy);
+        }
         let name_key = if section == "functions" {
             "function"
         } else {

@@ -227,6 +227,9 @@ impl Change<'_> {
 /// Identity is independent of array position and mutable choices. Unknown sections are still
 /// diffed (and refused by the scope check), so a future request kind cannot silently bypass it.
 fn identity(annotations: bool, section: &str, entry: &Value) -> String {
+    if section == "structures" && entry.get("id").is_some() {
+        return atlas_choices::structure_id::key(entry, annotations);
+    }
     let keys: &[&str] = match (annotations, section) {
         (true, "functions") | (false, "labels") => &["address"],
         (true, "globals") => &["at"],
@@ -455,6 +458,39 @@ mod tests {
             entry["structure"] = json!("TinyObject");
             entry["measured"] = json!(format!("{}:arg99", key.trim_end_matches(":arg0")));
             assert!(refusal(&entry).unwrap().contains("not referenced"));
+        }
+    }
+}
+
+#[cfg(test)]
+mod structure_identity_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn structure_diff_keeps_fields_on_rename_with_dropped_id_control() {
+        for annotations in [false, true] {
+            let name = if annotations { "name" } else { "structure" };
+            let before =
+                json!({"structures":[{(name):"Before", "id":format!("str_{}", "a".repeat(64)),
+                "fields":[{"offset":0,"name":"value","type":"int"}]}]})
+                .as_object()
+                .unwrap()
+                .clone();
+            let mut after = before.clone();
+            after["structures"][0][name] = json!("After");
+            let changes = difference(annotations, &before, &after);
+            assert_eq!(changes.len(), 1);
+            assert_eq!(changes[0].action(), "changed");
+            assert_eq!(
+                changes[0].before.unwrap()["fields"],
+                changes[0].after.unwrap()["fields"]
+            );
+            after["structures"][0].as_object_mut().unwrap().remove("id");
+            let changes = difference(annotations, &before, &after);
+            assert_eq!(changes.len(), 2);
+            assert!(changes.iter().any(|change| change.action() == "removed"));
+            assert!(changes.iter().any(|change| change.action() == "added"));
         }
     }
 }

@@ -84,6 +84,8 @@ const USAGE: &str = "usage:
                  every export of every image under it, counted by the list naming it: names/,
                  external/ps4libdoc (in --root, else the working directory), the pinned
                  sce_symbols, none; counts only, and a NID two lists name differently
+  atlas-cli migrate-structure-ids <names.yaml|annotations.yaml>...
+                 assign missing persistent structure IDs, preserving every other byte
   atlas-cli resave (in a project)
                  every names/, annotations/ and sets/ file and every run's record under hardware/
                  written again under orbatlas's schema names: names/ and annotations/ through the
@@ -257,6 +259,14 @@ const HINTS: Spec = Spec {
     exclusive: &[],
     positional: (0, 0),
 };
+const STRUCTURE_IDS: Spec = Spec {
+    name: "migrate-structure-ids",
+    switches: &[],
+    values: &[],
+    repeated: &[],
+    exclusive: &[],
+    positional: (1, usize::MAX),
+};
 const RESAVE: Spec = Spec {
     name: "resave",
     switches: &[],
@@ -357,6 +367,7 @@ const SPECS: &[&Spec] = &[
     &INGEST_KLOG,
     &HINTS,
     &RESAVE,
+    &STRUCTURE_IDS,
     &NOTES,
     &MCP,
     &IDENTITY,
@@ -490,6 +501,10 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
                 check: p.has("--check"),
             };
             atlas_app::commands::external::ps4libdoc(&x, io)
+        }
+        "migrate-structure-ids" => {
+            let files: Vec<_> = p.positional.iter().map(PathBuf::from).collect();
+            atlas_app::commands::structure_ids::migrate(&files, io)
         }
         "resave" => {
             let s = located!();

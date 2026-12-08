@@ -49,6 +49,9 @@ pub struct Entry {
 
 /// An entry's identity across the file and the session: its list, its NID or name, its `when`.
 fn identity(list: &str, entry: &Value) -> (String, Option<Value>) {
+    if list == "structures" && entry.get("id").is_some() {
+        return (atlas_choices::structure_id::key(entry, false), None);
+    }
     let id = match list {
         "functions" => entry["function"]
             .as_str()
@@ -79,7 +82,8 @@ fn parts(list: &str, before: Option<&Value>, now: Option<&Value>) -> Vec<String>
     let key_of_members = members(list);
     let mut out = Vec::new();
     for key in keys {
-        if b.get(key) == n.get(key) {
+        // IDs are automatic metadata, not a choice to show in the unsaved list.
+        if key == "id" || b.get(key) == n.get(key) {
             continue;
         }
         if key == key_of_members {
@@ -196,8 +200,12 @@ pub fn file(
             if !p.is_empty() {
                 entries.push(Entry {
                     list: list.into(),
-                    id: who.0,
-                    when: who.1,
+                    id: if list == "structures" {
+                        entry["structure"].as_str().unwrap_or_default().into()
+                    } else {
+                        who.0
+                    },
+                    when: entry.get("when").cloned(),
                     parts: p,
                 });
             }
@@ -209,8 +217,12 @@ pub fn file(
             let (id, when) = identity(list, gone);
             entries.push(Entry {
                 list: list.into(),
-                id,
-                when,
+                id: if list == "structures" {
+                    gone["structure"].as_str().unwrap_or_default().into()
+                } else {
+                    id
+                },
+                when: gone.get("when").cloned().or(when),
                 parts: vec!["removed".into()],
             });
         }
@@ -283,6 +295,27 @@ mod tests {
     fn count(before: &Value, now: &Value) -> usize {
         let (b, n) = (before.as_object().expect("b"), now.as_object().expect("n"));
         Unsaved::of(vec![file("libSceTiny", PathBuf::new(), b, n)]).edits
+    }
+
+    #[test]
+    fn structure_rename_is_one_unsaved_entry_with_dropped_id_control() {
+        let before = json!({"structures":[{"id":format!("str_{}", "a".repeat(64)), "structure":"Before", "fields":[{"offset":0,"name":"value","type":"int"}]}]});
+        let mut after = before.clone();
+        after["structures"][0]["structure"] = json!("After");
+        let changed = |after: &Value| {
+            file(
+                "Synthetic",
+                PathBuf::new(),
+                before.as_object().unwrap(),
+                after.as_object().unwrap(),
+            )
+        };
+        let result = changed(&after);
+        assert_eq!(result.entries.len(), 1);
+        assert_eq!(result.entries[0].id, "After");
+        assert_eq!(result.entries[0].parts, ["structure"]);
+        after["structures"][0].as_object_mut().unwrap().remove("id");
+        assert_eq!(changed(&after).entries.len(), 2);
     }
 
     /// ATL-70 (decision-20): one take counts as one unsaved edit, the structure taken with it,

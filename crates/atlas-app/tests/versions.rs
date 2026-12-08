@@ -641,6 +641,16 @@ fn a_structure_is_scoped_to_the_selection() {
     );
     assert_eq!(Some(1), wb.session.structure_entry(&key));
     let rendered = wb.session.render();
+    let mut scoped = atlas_choices::names::read(&rendered).unwrap();
+    assert!(atlas_choices::structure_id::check(&scoped, true).is_empty());
+    assert_ne!(scoped["structures"][0]["id"], scoped["structures"][1]["id"]);
+    // Control: copying the old ID into the new variant violates file-wide uniqueness.
+    scoped["structures"][1]["id"] = scoped["structures"][0]["id"].clone();
+    assert_eq!(
+        atlas_choices::structure_id::check(&scoped, true)[0].code,
+        "duplicate-structure-id"
+    );
+
     assert_eq!(
         2,
         rendered.matches("structure: \"TinyOut\"").count(),

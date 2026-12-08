@@ -858,7 +858,10 @@ fn names(
         Some((format!("{nid} {lib}"), name.to_string()))
     };
     let none = |_: &Value| None;
-    let structure_key = by("structure");
+    let structure_key = |e: &Value| {
+        let name = str_of(e, "structure")?;
+        Some((atlas_choices::structure_id::key(e, false), name.to_string()))
+    };
     let set_key = by("set");
     let lists = [
         List {
@@ -919,7 +922,10 @@ fn annotations(
     entry_keys: &mut BTreeMap<usize, String>,
     entry_owners: &mut BTreeMap<usize, BTreeSet<atlas_api::ReviewFunctionId>>,
 ) -> BTreeSet<ReadingIdentity> {
-    let name_key = |e: &Value| str_of(e, "name").map(|s| (s.to_string(), s.to_string()));
+    let name_key = |e: &Value| {
+        let name = str_of(e, "name")?;
+        Some((atlas_choices::structure_id::key(e, true), name.to_string()))
+    };
     let function_key = |e: &Value| {
         let at = address(str_of(e, "address")?)?;
         let name = str_of(e, "name").unwrap_or("");

@@ -17,6 +17,7 @@ enum Entry {
     Range,
     Reading,
     Structure,
+    ApiStructure,
     Label,
     Object,
 }
@@ -28,7 +29,7 @@ impl Entry {
             Self::Global => "globals",
             Self::Register | Self::Stack | Self::Range => "locals",
             Self::Reading => "reading_open",
-            Self::Structure => "structures",
+            Self::Structure | Self::ApiStructure => "structures",
             Self::Label => "labels",
             Self::Object => "objects",
         }
@@ -41,13 +42,14 @@ impl Entry {
             Self::Register | Self::Stack | Self::Range => ChangeKind::Local,
             Self::Reading => ChangeKind::ReadingOpen,
             Self::Structure => ChangeKind::ImageStructure,
+            Self::ApiStructure => ChangeKind::Structure,
             Self::Object => ChangeKind::Object,
         }
     }
 
     fn file(self) -> &'static str {
         match self {
-            Self::Label | Self::Object => "names/libSynthetic.yaml",
+            Self::ApiStructure | Self::Label | Self::Object => "names/libSynthetic.yaml",
             _ => "annotations/ps4/11.00/libSynthetic.yaml",
         }
     }
@@ -72,10 +74,13 @@ impl Entry {
             Self::Range => json!({"function": function, "stack": "-0x8", "from": at,
                 "to": format!("{:#x}", 0x38 + index * 0x10), "name": name}),
             Self::Reading => json!({"function": function, "item": "global:0x50", "reason": name}),
-            // Structures have no address or immutable ID in the format. A field rename
-            // preserves the enclosing type identity; a type rename is removal plus addition.
-            Self::Structure => json!({"name": format!("SyntheticType{index}"), "size": 4,
-                "fields": [{"offset": 0, "size": 4, "name": name, "type": "int32_t"}]}),
+            Self::Structure => json!({"id": format!("str_{}", atlas_shared::sha256(at.as_bytes())),
+                "name": if version == 2 { format!("RenamedType{index}") } else { format!("SyntheticType{index}") }, "size": 4,
+                "fields": [{"offset": 0, "size": 4, "name": "value", "type": "int32_t"}]}),
+            Self::ApiStructure => {
+                json!({"id": format!("str_{}", atlas_shared::sha256(at.as_bytes())),
+                "structure": if version == 2 { format!("RenamedType{index}") } else { format!("SyntheticType{index}") }, "opaque": true})
+            }
             Self::Object => json!({"nid": atlas_shared::nid(&format!("synthetic_object_{index}")),
                 "library": "libSynthetic", "name": name}),
         };
@@ -115,8 +120,9 @@ fn correcting_an_owned_reading_open_reason_invalidates_the_submitters_return() {
 }
 
 #[test]
-fn renaming_an_owned_structure_field_invalidates_the_submitters_return() {
+fn renaming_an_owned_structure_keeps_the_return_comment_in_history() {
     correction(Entry::Structure);
+    correction(Entry::ApiStructure);
 }
 
 #[test]
@@ -373,7 +379,19 @@ fn an_ordinary_shared_structure_correction_invalidates_every_owners_approval() {
     shared_correction(Correction::Structure, false);
 }
 
+#[test]
+fn structure_id_keeps_ownership_across_model_and_ordinary_renames_with_dropped_id_control() {
+    for model in [false, true] {
+        shared_structure_correction(Correction::Rename, model, true);
+        shared_structure_correction(Correction::Rename, model, false);
+    }
+}
+
 fn shared_correction(correction: Correction, model: bool) {
+    shared_structure_correction(correction, model, false);
+}
+
+fn shared_structure_correction(correction: Correction, model: bool, persistent: bool) {
     let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let root = dir.join("repo");
     let cache = dir.join("review");
@@ -427,6 +445,7 @@ fn shared_correction(correction: Correction, model: bool) {
     run(&["checkout", "--quiet", "-b", "batch"]);
     doc["structures"] = json!([{"name": "SyntheticS", "size": 4,
         "fields": [{"offset": 0, "size": 4, "type": "int32_t", "name": "value"}]}]);
+    doc["structures"][0]["id"] = json!(format!("str_{}", "a".repeat(64)));
     doc["globals"] = json!([{"at": "0x30", "name": "shared_state", "size": 4,
         "type": "SyntheticS", "note": "alpha"}]);
     write(&doc);
@@ -507,6 +526,9 @@ fn shared_correction(correction: Correction, model: bool) {
     run(&["checkout", "--quiet", "batch"]);
     match correction {
         Correction::Rename => {
+            if !persistent {
+                doc["structures"][0].as_object_mut().unwrap().remove("id");
+            }
             doc["structures"][0]["name"] = json!("SyntheticT");
             doc["globals"][0]["type"] = json!("SyntheticT");
         }
@@ -530,10 +552,17 @@ fn shared_correction(correction: Correction, model: bool) {
     assert_eq!(alpha.history[0].head, approved);
     assert_eq!(alpha.history[0].mark, ReviewMark::Ok);
     let beta = find(&after, "beta");
-    assert_eq!(beta.head, corrected);
-    assert_eq!(beta.mark, ReviewMark::Unread);
-    assert_eq!(beta.history[0].head, second);
-    assert_eq!(beta.history[0].mark, ReviewMark::Ok);
+    if !model && matches!(correction, Correction::Rename | Correction::Remove) {
+        assert_eq!(beta.head, second);
+        assert_eq!(beta.mark, ReviewMark::Ok);
+        assert_eq!(beta.history[0].head, second);
+        assert_eq!(beta.history[0].mark, ReviewMark::Ok);
+    } else {
+        assert_eq!(beta.head, corrected);
+        assert_eq!(beta.mark, ReviewMark::Unread);
+        assert_eq!(beta.history[0].head, second);
+        assert_eq!(beta.history[0].mark, ReviewMark::Ok);
+    }
     // Control: touching the same file leaves an unrelated function's approval current.
     let gamma = find(&after, "gamma");
     assert_eq!(gamma.head, unrelated);
@@ -589,8 +618,8 @@ fn shared_correction(correction: Correction, model: bool) {
     // Control: accepting alpha's new head restores the merge offer.
     assert!(pull(marks::get(&path, "batch", read().0).unwrap()).all_ok());
     if matches!(correction, Correction::Rename) {
-        // A rename is removal plus addition: alpha owned S, not the new T. An
-        // ordinary correction to T alone must now invalidate only beta.
+        // A further field correction retains alpha as an owner when the ID survived.
+        // Control: dropping the ID makes T a new entry, owned only by a submitting beta.
         run(&["checkout", "--quiet", "batch"]);
         doc["structures"][0]["fields"][0]["name"] = json!("renamed_type_field");
         write(&doc);
@@ -598,10 +627,34 @@ fn shared_correction(correction: Correction, model: bool) {
         run(&["checkout", "--quiet", "base"]);
         let after = marks::get(&path, "batch", read().0).unwrap();
         let alpha = find(&after, "alpha");
-        assert_eq!(alpha.head, corrected);
-        assert_eq!(alpha.mark, ReviewMark::Ok);
-        assert_eq!(find(&after, "beta").head, type_correction);
-        assert_eq!(find(&after, "beta").mark, ReviewMark::Unread);
+        assert_eq!(
+            alpha.head,
+            if persistent {
+                type_correction.clone()
+            } else {
+                corrected
+            }
+        );
+        assert_eq!(
+            alpha.mark,
+            if persistent {
+                ReviewMark::Unread
+            } else {
+                ReviewMark::Ok
+            }
+        );
+        assert_eq!(
+            find(&after, "beta").head,
+            if model { type_correction } else { second }
+        );
+        assert_eq!(
+            find(&after, "beta").mark,
+            if model {
+                ReviewMark::Unread
+            } else {
+                ReviewMark::Ok
+            }
+        );
         assert_eq!(find(&after, "gamma").mark, ReviewMark::Ok);
     }
     std::fs::remove_dir_all(dir).unwrap();
