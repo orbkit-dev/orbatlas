@@ -203,6 +203,9 @@ impl Session {
             atlas_choices::structure_id::adopt_changes(&structures, entries);
         }
 
+        names["structures"][index]["structure"] = json!(to);
+        crate::type_rename::validate(&self.lib.names, &names, None, None)?;
+
         // Enumerate the unprojected catalog, including firmware/images absent from this edit view.
         let opened: Result<BTreeMap<PathBuf, Value>, Refusal> = (|| {
             let mut contexts = BTreeMap::new();
@@ -268,6 +271,12 @@ impl Session {
                     }
                 }
             }
+            crate::type_rename::validate(
+                &self.lib.names,
+                &names,
+                Some((&before, &file.doc)),
+                Some(&measured),
+            )?;
             if file.doc != before {
                 if let Some(entries) = file.doc.get_mut("structures").and_then(Value::as_array_mut)
                 {

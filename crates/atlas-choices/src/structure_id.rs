@@ -62,12 +62,7 @@ pub fn related(a: &Value, b: &Value) -> bool {
             .any(|key| crate::names::bound_keys(b).contains(key))
 }
 
-/// Recognize adoption without equating a removal with a newly named, unrelated type.
-pub fn adoption(before: &Value, after: &Value, annotations: bool) -> bool {
-    adoption_in(before, after, annotations, &[])
-}
-
-/// The same adoption check with the original document's reserved IDs for salted allocation.
+/// Recognize adoption from the original ordered document, including its reserved IDs.
 pub fn adoption_in(before: &Value, after: &Value, annotations: bool, entries: &[Value]) -> bool {
     let name = if annotations { "name" } else { "structure" };
     if before.get("id").is_some()
@@ -77,18 +72,12 @@ pub fn adoption_in(before: &Value, after: &Value, annotations: bool, entries: &[
     {
         return false;
     }
-    // Reconstruct the very same pre-edit association used by every writer. Never seed
-    // an adoption from the edited spelling, fields, sources or layout.
-    let mut original = entries.to_vec();
-    let index = original
+    // Only the ordered pre-edit document defines adoption. A missing entry cannot be
+    // reconstructed from a comparison map or from the edited payload.
+    entries
         .iter()
         .position(|entry| entry == before)
-        .unwrap_or_else(|| {
-            original.push(before.clone());
-            original.len() - 1
-        });
-    adopt(&mut original, index);
-    original[index].get("id") == after.get("id")
+        .is_some_and(|index| adoption_ids(entries)[index].as_ref() == after.get("id"))
 }
 
 /// Match a pre-edit entry to its edited entry, including first-touch ID adoption.
@@ -206,23 +195,39 @@ pub fn assign(entries: &[Value], entry: &mut Value) {
     }
 }
 
+/// Calculate every legacy association from one ordered, committed pre-edit document.
+/// Consumers may retain this result, but must never rebuild the input from sorted keys or
+/// projected entries. Existing IDs reserve their bytes and remain authoritative.
+pub fn adoption_ids(entries: &[Value]) -> Vec<Option<Value>> {
+    let mut adopted = entries.to_vec();
+    for index in 0..entries.len() {
+        if adopted[index].get("id").is_some() {
+            continue;
+        }
+        let mut seed = entries[index].clone();
+        assign(&adopted, &mut seed);
+        let id = seed["id"].clone();
+        for entry in &mut adopted {
+            if entry.get("id").is_none() && related(entry, &entries[index]) {
+                entry["id"] = id.clone();
+            }
+        }
+    }
+    adopted
+        .into_iter()
+        .map(|entry| entry.get("id").cloned())
+        .collect()
+}
+
 /// Adopt identity for a legacy structure and all its legacy variants on its first edit.
 pub fn adopt(entries: &mut [Value], index: usize) {
-    // All legacy variants use the first committed family member as their seed, regardless
-    // of which variant is touched first. An existing ID is authoritative.
-    let mut entry = entries
-        .iter()
-        .find(|old| related(old, &entries[index]))
-        .unwrap_or(&entries[index])
-        .clone();
-    if let Some(id) = entries[index].get("id") {
-        entry["id"] = id.clone();
-    }
-    assign(entries, &mut entry);
-    let id = entry["id"].clone();
-    for old in entries {
-        if old.get("id").is_none() && related(old, &entry) {
-            old["id"] = id.clone();
+    let ids = adoption_ids(entries);
+    let family = entries[index].clone();
+    for (entry, id) in entries.iter_mut().zip(ids) {
+        if entry.get("id").is_none() && related(entry, &family) {
+            if let Some(id) = id {
+                entry["id"] = id;
+            }
         }
     }
 }
@@ -231,6 +236,7 @@ pub fn adopt(entries: &mut [Value], index: usize) {
 /// arbitrary field changes use this before publishing; explicit renames adopt before
 /// changing the name. Unchanged structures remain byte-identical.
 pub fn adopt_changes(before: &[Value], after: &mut [Value]) {
+    let ids = adoption_ids(before);
     let mut original = before.to_vec();
     for (index, old) in before.iter().enumerate() {
         if after.iter().any(|entry| {
@@ -239,7 +245,13 @@ pub fn adopt_changes(before: &[Value], after: &mut [Value]) {
                 && related(old, entry)
                 && same_applicability(old, entry)
         }) {
-            adopt(&mut original, index);
+            for (entry, id) in original.iter_mut().zip(&ids) {
+                if entry.get("id").is_none() && related(entry, &before[index]) {
+                    if let Some(id) = id {
+                        entry["id"] = id.clone();
+                    }
+                }
+            }
         }
     }
     for entry in after {
@@ -486,11 +498,21 @@ mod adoption_tests {
             let mut entries = vec![before.clone()];
             adopt(&mut entries, 0);
             entries[0][name] = json!("After");
-            assert!(adoption(&before, &entries[0], annotations));
+            assert!(adoption_in(
+                &before,
+                &entries[0],
+                annotations,
+                std::slice::from_ref(&before)
+            ));
             // Control: allocating after discarding legacy identity cannot establish adoption.
             entries[0].as_object_mut().unwrap().remove("id");
             assign(&[], &mut entries[0]);
-            assert!(!adoption(&before, &entries[0], annotations));
+            assert!(!adoption_in(
+                &before,
+                &entries[0],
+                annotations,
+                std::slice::from_ref(&before)
+            ));
         }
     }
 
@@ -577,5 +599,42 @@ mod partial_adoption_tests {
         let unrelated = resolve(&doc);
         assert_eq!(unrelated["structures"].as_array().unwrap().len(), 2);
         assert_eq!(unrelated["functions"][0]["returns"], "Before *");
+    }
+}
+
+#[cfg(test)]
+mod ordered_document_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn ordered_adoption_is_shared_by_edits_and_comparisons_with_sorted_document_control() {
+        let default = json!({"structure":"Legacy", "fields":[{"type":"int32_t"}], "ready":true});
+        let mut variant = default.clone();
+        variant["when"] = json!({"firmware":["1.00"]});
+        for original in [
+            vec![variant.clone(), default.clone()],
+            vec![default.clone(), variant.clone()],
+        ] {
+            let ids = adoption_ids(&original);
+            for index in 0..original.len() {
+                let mut edited = original.clone();
+                adopt(&mut edited, index);
+                edited[index]["fields"][0]["type"] = json!("uint32_t");
+                for (i, entry) in edited.iter().enumerate() {
+                    assert_eq!(entry.get("id"), ids[i].as_ref());
+                    assert!(adoption_in(&original[i], entry, false, &original));
+                }
+                assert!(!adoption_in(&original[index], &edited[index], false, &[]));
+                // Control: reconstructing the same document in another order changes its seed.
+                let reversed: Vec<_> = original.iter().rev().cloned().collect();
+                assert!(!adoption_in(
+                    &original[index],
+                    &edited[index],
+                    false,
+                    &reversed
+                ));
+            }
+        }
     }
 }

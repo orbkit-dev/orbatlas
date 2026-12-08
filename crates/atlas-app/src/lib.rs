@@ -44,6 +44,7 @@ pub mod result_use;
 pub mod result_values;
 pub mod same_code;
 mod session;
+mod type_rename;
 pub use session::{NameList, ProposedName};
 pub mod sets;
 pub mod settings;

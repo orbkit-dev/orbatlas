@@ -273,10 +273,10 @@ fn difference<'a>(
                     .map(|e| (identity(annotations, section, e), e))
                     .collect()
             };
+            let original = old.and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
             let mut old = entries(old);
             let new = entries(new);
             if section == "structures" {
-                let original: Vec<_> = old.values().map(|entry| (*entry).clone()).collect();
                 let adoptions: Vec<_> = old
                     .iter()
                     .filter_map(|(key, before)| {
@@ -286,7 +286,7 @@ fn difference<'a>(
                                     before,
                                     after,
                                     annotations,
-                                    &original,
+                                    original,
                                 )
                             })
                             .map(|(new_key, _)| (key.clone(), new_key.clone()))

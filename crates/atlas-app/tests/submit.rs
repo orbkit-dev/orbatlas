@@ -1411,3 +1411,69 @@ fn object_data_evidence_passes_with_unmapped_and_unrelated_evidence_controls() {
     run(&mut app, Edit::Undo);
     assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
 }
+
+#[test]
+fn legacy_variant_first_field_submission_preserves_ready_with_default_first_and_ready_change_controls(
+) {
+    use serde_json::json;
+    let dir = project();
+    let path = dir
+        .join(tiny::REPO)
+        .join(format!("names/{}.yaml", tiny::TINY));
+    let original = atlas_choices::names::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let function = f(tiny::TINY_LAYOUT_FUNCTION);
+    for variant_first in [true, false] {
+        let mut doc = original.clone();
+        let mut default = doc["structures"][0].clone();
+        default["ready"] = json!(true);
+        assert!(default.get("id").is_none());
+        let mut variant = default.clone();
+        variant["when"] = json!({"firmware":["1.00"]});
+        variant.as_object_mut().unwrap().remove("fields");
+        variant["opaque"] = json!(true);
+        let entries = if variant_first {
+            vec![variant, default]
+        } else {
+            vec![default, variant]
+        };
+        let ids = atlas_choices::structure_id::adoption_ids(&entries);
+        doc.insert("structures".into(), json!(entries));
+        std::fs::write(&path, atlas_choices::names::write(&doc, "")).unwrap();
+        let mut app = tiny::open(&dir, &support::settings()).unwrap();
+        let mut edits = reasons(&app, &function, true);
+        edits.push(Edit::Field {
+            layout: tiny::tiny_layout(),
+            index: 1,
+            part: Part::Name,
+            text: "synthetic_mode".into(),
+            source: source(&app, &function),
+        });
+        submit(&mut app, &function, edits).unwrap();
+        assert_eq!(
+            app.layout(app.revision(), &tiny::tiny_layout())
+                .unwrap()
+                .fields[1]
+                .name,
+            "synthetic_mode"
+        );
+        // A genuine change of ready still refuses and restores the accepted snapshot.
+        let revision = app.revision();
+        let ready = issues(submit(
+            &mut app,
+            &function,
+            vec![Edit::StructureReady {
+                ready: false,
+                layout: tiny::tiny_layout(),
+            }],
+        ));
+        assert!(
+            ready.iter().any(|issue| issue.why.contains("ready")),
+            "{ready:?}"
+        );
+        assert_eq!(app.revision(), revision);
+        // Adoption is also one undo; a second trial starts from the same legacy document.
+        run(&mut app, Edit::Undo);
+        assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
+        assert!(ids.iter().all(|id| id == &ids[0]));
+    }
+}

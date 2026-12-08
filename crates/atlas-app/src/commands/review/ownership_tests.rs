@@ -821,8 +821,11 @@ fn structure_lineage_run(
             let entry = &mut doc["structures"][0];
             entry.as_object_mut().unwrap().remove("id");
             atlas_choices::structure_id::assign(&[], entry);
-            assert!(!atlas_choices::structure_id::adoption(
-                &committed, entry, true
+            assert!(!atlas_choices::structure_id::adoption_in(
+                &committed,
+                entry,
+                true,
+                std::slice::from_ref(&committed)
             ));
         }
     } else if let Some(cascade) = cascade {
@@ -862,8 +865,11 @@ fn structure_lineage_run(
             let entry = &mut doc["structures"][0];
             entry.as_object_mut().unwrap().remove("id");
             atlas_choices::structure_id::assign(&[], entry);
-            assert!(!atlas_choices::structure_id::adoption(
-                &committed, entry, false
+            assert!(!atlas_choices::structure_id::adoption_in(
+                &committed,
+                entry,
+                false,
+                std::slice::from_ref(&committed)
             ));
         }
     } else if migrate {

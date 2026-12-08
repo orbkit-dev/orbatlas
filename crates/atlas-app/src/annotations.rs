@@ -876,23 +876,19 @@ impl File {
     /// Every global whose structure is `name`, and every local typed by it, given `to` instead:
     /// the structure renamed (ATL-40).
     fn rename_structure(&mut self, name: &str, to: &str) -> Result<(), Refusal> {
-        // There is no local declaration of `to` (the caller checked duplicates). Any
-        // existing reference to it would be captured from a public or unresolved type.
         let before = self.doc.clone();
-        let mut probe = Value::Object(before.clone());
-        rename_references(&mut probe, to, "\0");
-        if probe != Value::Object(before.clone()) {
-            return Err(Refusal(format!(
-                "renaming {name} to {to} would capture an existing type reference"
-            )));
+        let mut trial = self.clone();
+        if let Some(index) = trial.structure_index(name) {
+            atlas_choices::structure_id::adopt(trial.list_mut("structures")?, index);
         }
-        if let Some(index) = self.structure_index(name) {
-            atlas_choices::structure_id::adopt(self.list_mut("structures")?, index);
-        }
-        let mut doc = Value::Object(std::mem::take(&mut self.doc));
+        let mut doc = Value::Object(trial.doc);
         rename_references(&mut doc, name, to);
-        self.doc = doc.as_object().expect("a document").clone();
-        if let Some(structures) = self.doc.get_mut("structures").and_then(Value::as_array_mut) {
+        trial.doc = doc.as_object().expect("a document").clone();
+        if let Some(structures) = trial
+            .doc
+            .get_mut("structures")
+            .and_then(Value::as_array_mut)
+        {
             atlas_choices::structure_id::adopt_changes(
                 before
                     .get("structures")
@@ -901,12 +897,14 @@ impl File {
                 structures,
             );
         }
-        if let Some(j) = self.structure_index(name) {
-            if let Some(s) = self.list_mut("structures")?[j].as_object_mut() {
+        if let Some(j) = trial.structure_index(name) {
+            if let Some(s) = trial.list_mut("structures")?[j].as_object_mut() {
                 s.insert("name".into(), json!(to));
                 crate::unsource(s, &[json!("structure")]);
             }
         }
+        crate::type_rename::validate(&Map::new(), &Map::new(), Some((&before, &trial.doc)), None)?;
+        self.doc = trial.doc;
         Ok(())
     }
 
