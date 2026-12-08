@@ -476,6 +476,22 @@ pub enum CardFrom {
 pub(crate) struct Destination {
     pub function: Option<atlas_api::FunctionId>,
     pub unavailable: Option<String>,
+    pub message: String,
+}
+
+impl Destination {
+    fn place(&self) -> Result<Followed, String> {
+        let function = self.function.as_ref().ok_or_else(|| {
+            self.unavailable
+                .clone()
+                .unwrap_or_else(|| "no function destination".into())
+        })?;
+        Ok(Followed::Place {
+            library: function.library.clone(),
+            function: function.function.clone(),
+            message: self.message.clone(),
+        })
+    }
 }
 
 /// A call's card (ps4-abi ABI-136.23): the callee's declaration as decomp is told it, and what it rests on.

@@ -101,10 +101,12 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   show that function's C and reading. MCP's function read tools accept an optional `image`;
   their names/ form steps and submissions retain it too. Edits and source checks use the
   identified image. Function lists retain each export's recorded image and each internal start's
-  resolved image. C, listing, follow and call-card destinations share `Workbench::jump_identity`:
-  local addresses resolve against the complete caller firmware measurement and retained image;
+  resolved image. C, listing, follow and call-card destinations share `Workbench::jump_destination`:
+  local jumps keep the caller image and main's first measured export alias;
   imports retain the target export's recorded identity at that same firmware before opening its
-  binary. Availability is separate: an unavailable callee keeps its identity in C and listing calls,
+  binary. Unmeasured imports acquire an identity only after their binary confirms a function
+  export; data objects never acquire function destinations. Menus use this same decision.
+  Availability is separate: an unavailable callee keeps its identity in C and listing calls,
   cards and follow, with its concrete reason in call evidence, listing notes and follow text.
   Cards never reconstruct a base identity. Describe includes the same identity and reason in its
   unavailable callee context, checking code availability even when public forms need no binary.

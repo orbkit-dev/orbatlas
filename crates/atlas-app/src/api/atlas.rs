@@ -933,10 +933,7 @@ impl Atlas for App {
                         .unwrap_or_else(|| "no function destination".into()),
                 )
             })?;
-            let mut message = match wb.place_of(shown, &jump) {
-                Ok(crate::workbench::Followed::Place { message, .. }) => message,
-                _ => format!("{}: {}", function.library, function.function),
-            };
+            let mut message = destination.message;
             if let Some(why) = destination.unavailable {
                 message.push_str(&format!("; code unavailable: {why}"));
             }

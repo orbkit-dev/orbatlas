@@ -134,194 +134,128 @@ impl Workbench {
         Ok(format!("{library} opened"))
     }
 
-    /// Resolve a jump once, using the caller's retained image and the complete measurement
-    /// at its firmware. Imports select their recorded image; addresses stay in this binary.
-    pub(crate) fn jump_identity(
-        &self,
-        shown: &Shown,
-        jump: &atlas_decomp::listing::Jump,
-    ) -> Result<atlas_api::FunctionId, String> {
-        use crate::code::IdentityTarget;
-        use atlas_decomp::listing::Jump;
-        let caller = shown.measured(&self.session)?;
-        let firmware = caller["image"]["firmware"]
-            .as_str()
-            .unwrap_or(&self.session.selection().firmware);
-        if let Jump::Import { nid, library } = jump {
-            let library = library
-                .as_deref()
-                .ok_or_else(|| format!("the import {nid} names no library"))?;
-            let Some((complete, _)) = self.session.library_parts_at(library, firmware) else {
-                return Ok(atlas_api::FunctionId::base(library, nid));
-            };
-            return crate::code::recorded_function(&complete, nid)
-                .ok_or_else(|| format!("{library} measures no function {nid}"));
-        }
-        if let Shown::Unmeasured(u) = shown {
-            let function = match jump {
-                Jump::Export { nids, .. } => {
-                    nids.first().cloned().ok_or("an export with no NID")?
-                }
-                Jump::Function { address, .. } => format!("fn_{address:x}"),
-                _ => return Err("no function destination".into()),
-            };
-            return Ok(atlas_api::FunctionId::base(&u.library, function));
-        }
-        let address = match jump {
-            Jump::Export { address, .. } | Jump::Function { address, .. } => *address,
-            _ => return Err("no function destination".into()),
-        };
-        let complete = self
-            .session
-            .library_parts_at(self.session.library(), firmware)
-            .ok_or("the caller firmware is not measured")?
-            .0;
-        let explicit = matches!(shown, Shown::InImage { explicit: true, .. });
-        self.code
-            .as_ref()
-            .ok_or(Self::NO_CODE)?
-            .identity(
-                &self.session,
-                &complete,
-                caller,
-                explicit,
-                IdentityTarget::Address(address),
-            )
-            .map(|r| r.id)
-    }
-
-    /// Navigation retains a measured destination even when opening its binary fails.
-    /// A branch has no function destination; unresolved function jumps keep their reason.
+    /// One navigation decision for C, listing, cards, menus, follow and describe context.
+    /// Keep main's choice of export alias; only measured imports keep an identity before
+    /// opening their binary. An unmeasured import must first prove it exports a function.
     pub(crate) fn jump_destination(
         &self,
         shown: &Shown,
         jump: &atlas_decomp::listing::Jump,
     ) -> super::Destination {
+        use atlas_api::FunctionId;
         use atlas_decomp::listing::Jump;
-        if matches!(jump, Jump::Local(_) | Jump::Address(_)) {
-            return super::Destination::default();
-        }
-        let function = match self.jump_identity(shown, jump) {
-            Ok(function) => function,
-            Err(why) => {
-                return super::Destination {
-                    function: None,
-                    unavailable: Some(why),
+        let resolve = || -> Result<super::Destination, String> {
+            let caller = shown.measured(&self.session)?;
+            let firmware = self.firmware_shown(shown);
+            let here = match shown {
+                Shown::Unmeasured(u) => &u.library,
+                _ => self.session.library(),
+            };
+            let local_id = |function: String| FunctionId {
+                library: here.into(),
+                function,
+                image: matches!(shown, Shown::InImage { explicit: true, .. })
+                    .then(|| crate::code::record_image(caller, &Value::Null).into()),
+            };
+            let unmeasured = |library: &str, function: &str| {
+                let u = self.unmeasured_place(shown, library, function)?;
+                let id = FunctionId::base(&u.library, &u.function);
+                let Followed::Place { message, .. } = Self::unmeasured_followed(u) else {
+                    unreachable!("an unmeasured function has a place")
+                };
+                Ok::<_, String>((id, message))
+            };
+            let mut unavailable = None;
+            let (function, message) = match jump {
+                Jump::Local(to) => return Err(format!("{to:#x} is a branch, not a function")),
+                Jump::Address(to) => {
+                    return Err(format!(
+                        "{to:#x} is no export and no function start .eh_frame lists: nowhere to go"
+                    ))
                 }
-            }
+                Jump::Function {
+                    address, callers, ..
+                } => {
+                    let function = format!("fn_{address:x}");
+                    let label = self.session.labels_of(caller).get(address).cloned();
+                    let name = label
+                        .map_or_else(|| function.clone(), |label| format!("{label} ({function})"));
+                    (
+                        local_id(function),
+                        format!(
+                            "{here}: {name}, not exported, {callers} site(s) of the image call it"
+                        ),
+                    )
+                }
+                Jump::Export { nids, .. } if matches!(shown, Shown::Unmeasured(_)) => {
+                    unmeasured(here, nids.first().ok_or("an export with no NID")?)?
+                }
+                Jump::Export { nids, .. } => {
+                    // The jump already knows this binary's exports. Main chose the first
+                    // measured NID in their deterministic order, including aliased addresses.
+                    let nid = nids
+                        .iter()
+                        .find(|nid| {
+                            matches!(shown, Shown::InImage { explicit: true, .. })
+                                || caller["functions"].get(nid.as_str()).is_some()
+                        })
+                        .ok_or_else(|| format!("{here} measures none of {}", nids.join(", ")))?;
+                    (
+                        local_id(nid.clone()),
+                        format!("{here}: {}", self.export_name(nid)),
+                    )
+                }
+                Jump::Import { nid, library } => {
+                    let library = library
+                        .as_deref()
+                        .ok_or_else(|| format!("the import {nid} names no library"))?;
+                    if let Some((complete, names)) =
+                        self.session.library_parts_at(library, &firmware)
+                    {
+                        let id = crate::code::recorded_function(&complete, nid)
+                            .ok_or_else(|| format!("{library} measures no function {nid}"))?;
+                        let name = Names::functions_of(&names)
+                            .into_iter()
+                            .find(|e| e.nid() == *nid)
+                            .map_or_else(|| nid.clone(), |e| e.function);
+                        // Measurement proves identity even when code cannot be opened.
+                        unavailable = (|| {
+                            let name =
+                                crate::code::record_image(&complete, &complete["functions"][nid]);
+                            let image = crate::code::measured_image(&complete, name)?;
+                            self.code.as_ref().ok_or(Self::NO_CODE)?.instructions(
+                                &self.session,
+                                &image,
+                                |_, _| Ok(()),
+                            )
+                        })()
+                        .err();
+                        (id, format!("{library}: {name}"))
+                    } else {
+                        unmeasured(library, nid)?
+                    }
+                }
+            };
+            Ok(super::Destination {
+                function: Some(function),
+                unavailable,
+                message,
+            })
         };
-        let available = (|| {
-            if let Jump::Import {
-                nid,
-                library: Some(library),
-            } = jump
-            {
-                let firmware = self.firmware_shown(shown);
-                if let Some((complete, _)) = self.session.library_parts_at(library, &firmware) {
-                    let name = crate::code::record_image(&complete, &complete["functions"][nid]);
-                    let image = crate::code::measured_image(&complete, name)?;
-                    self.code.as_ref().ok_or(Self::NO_CODE)?.instructions(
-                        &self.session,
-                        &image,
-                        |_, _| Ok(()),
-                    )?;
-                } else {
-                    self.unmeasured_place(shown, library, nid)?;
-                }
-            }
-            Ok::<_, String>(())
-        })();
-        super::Destination {
-            function: Some(function),
-            unavailable: available.err(),
-        }
+        resolve().unwrap_or_else(|why| super::Destination {
+            function: None,
+            unavailable: Some(why),
+            message: String::new(),
+        })
     }
 
-    /// Where a call leads, never gone to (ps4-abi ABI-136.15): an export of this library, an import by the
-    /// library it names, which must measure it, or a function start the image does not export.
+    /// Legacy workbench navigation projects the same decision as the API's image-aware path.
     pub fn place_of(
         &self,
         shown: &Shown,
         jump: &atlas_decomp::listing::Jump,
     ) -> Result<Followed, String> {
-        use atlas_decomp::listing::Jump;
-        let shown_unmeasured = match shown {
-            Shown::Unmeasured(u) => Some(u),
-            _ => None,
-        };
-        let here = shown_unmeasured
-            .map_or_else(|| self.session.library().to_string(), |u| u.library.clone());
-        match jump {
-            Jump::Local(to) => Err(format!("{to:#x} is a branch, not a function")),
-            Jump::Address(to) => Err(format!(
-                "{to:#x} is no export and no function start .eh_frame lists: nowhere to go"
-            )),
-            Jump::Function {
-                address, callers, ..
-            } => {
-                // A label is a person's name for the current library's image, and no other's.
-                let label = self
-                    .session
-                    .labels_of(shown.measured(&self.session)?)
-                    .get(address)
-                    .cloned();
-                let shown = label.map_or_else(
-                    || format!("fn_{address:x}"),
-                    |l| format!("{l} (fn_{address:x})"),
-                );
-                Ok(Followed::Place {
-                    library: here.clone(),
-                    function: format!("fn_{address:x}"),
-                    message: format!(
-                        "{here}: {shown}, not exported, {callers} site(s) of the image call it"
-                    ),
-                })
-            }
-            Jump::Export { nids, .. } if shown_unmeasured.is_some() => {
-                let nid = nids.first().ok_or("an export with no NID")?;
-                self.unmeasured_place(shown, &here, nid)
-                    .map(Self::unmeasured_followed)
-            }
-            Jump::Export { nids, .. } => {
-                let measured = &shown.measured(&self.session)?["functions"];
-                let nid = nids
-                    .iter()
-                    .find(|n| {
-                        matches!(shown, Shown::InImage { explicit: true, .. })
-                            || measured.get(n.as_str()).is_some()
-                    })
-                    .ok_or_else(|| format!("{here} measures none of {}", nids.join(", ")))?;
-                let name = self.export_name(nid);
-                Ok(Followed::Place {
-                    library: here.clone(),
-                    function: nid.clone(),
-                    message: format!("{here}: {name}"),
-                })
-            }
-            Jump::Import { nid, library } => {
-                let library = library
-                    .clone()
-                    .ok_or_else(|| format!("the import {nid} names no library"))?;
-                let Some((measured, names)) = self.session.library_parts(&library) else {
-                    // ps4-abi ABI-136.22: its code is read from the store's image, read-only.
-                    return self
-                        .unmeasured_place(shown, &library, nid)
-                        .map(Self::unmeasured_followed);
-                };
-                if measured["functions"].get(nid.as_str()).is_none() {
-                    return Err(format!("{library} measures no function {nid}"));
-                }
-                let name = Names::functions_of(&names)
-                    .into_iter()
-                    .find(|e| e.nid() == *nid)
-                    .map_or_else(|| nid.clone(), |e| e.function);
-                Ok(Followed::Place {
-                    message: format!("{library}: {name}"),
-                    library,
-                    function: nid.clone(),
-                })
-            }
-        }
+        self.jump_destination(shown, jump).place()
     }
 
     /// What the code views show of `function` of `library` (ps4-abi ABI-136.15): an export by its NID of a
@@ -639,7 +573,8 @@ impl Workbench {
                     .is_some_and(|c| c.passed.is_some()),
             ),
         };
-        let place = self.place_of(shown, &jump);
+        let destination = self.jump_destination(shown, &jump);
+        let place = destination.place();
         let (library, function, mut follow) = match &place {
             Ok(Followed::Place {
                 library,
@@ -764,7 +699,6 @@ impl Workbench {
                 Some(Prototype::Guess { .. }) | None => "Ghidra's guess",
             }
         };
-        let destination = self.jump_destination(shown, &jump);
         if let Some(why) = &destination.unavailable {
             if destination.function.is_some() {
                 follow.push_str(&format!("; code unavailable: {why}"));
@@ -1261,3 +1195,7 @@ pub(crate) fn annotations_shown(path: &std::path::Path) -> String {
         None => path.display().to_string(),
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/support/jump_destinations.rs"]
+mod tests;
