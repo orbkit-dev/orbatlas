@@ -1141,17 +1141,6 @@ impl Session {
         nid: &str,
         offer: &crate::take::Offer,
     ) -> Result<(), Refusal> {
-        for source in &offer.structures {
-            let source = Value::Object(source.clone());
-            if self.list("structures").iter().any(|target| {
-                source.get("id").is_some()
-                    && target.get("id") == source.get("id")
-                    && target.get("from") != source.get("from")
-                    && !atlas_choices::structure_id::related(target, &source)
-            }) {
-                return refuse("the source structure id already names a different structure");
-            }
-        }
         let mut entry = offer.entry.clone();
         match self.function_entry(nid) {
             Some(i) => {
@@ -1171,6 +1160,7 @@ impl Session {
         let from = offer.entry.get("from").cloned();
         let of_last = |s: &Value| {
             s.get("from") == from.as_ref()
+                && s.get("when").is_none()
                 && names::bound_keys(s)
                     .iter()
                     .any(|k| k.split(':').nth(1) == Some(nid))
@@ -1185,7 +1175,8 @@ impl Session {
                 // Replacing an existing copy never allocates around its own ID.
                 if let Some(id) = entry.get("id") {
                     structures.retain(|old| {
-                        old.get("id") != Some(id) || old.get("when") != entry.get("when")
+                        old.get("id") != Some(id)
+                            || !atlas_choices::structure_id::same_applicability(old, &entry)
                     });
                 } else if let Some(old) = previous
                     .iter()
@@ -1481,6 +1472,35 @@ mod taken_structure_identity_tests {
         apply(&mut session, &source);
         assert_eq!(session.list("structures").len(), 1);
         assert_eq!(session.list("structures")[0]["id"], id);
+        // Taking a default again preserves a distinct applicability of the same logical ID.
+        let mut variant = session.list("structures")[0].clone();
+        variant["when"] = json!({"firmware":["1.00"]});
+        variant["structure"] = json!("FirmwareType");
+        variant["measured"] = json!(format!("libSynthetic:{nid}:arg3"));
+        session
+            .list_mut("structures")
+            .unwrap()
+            .push(variant.clone());
+        // The target default may have been renamed and relaid out too: the ID asserts identity.
+        session.lib.names["structures"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("from");
+        session.lib.names["structures"][0]["structure"] = json!("LocalSpelling");
+        session.lib.names["structures"][0]["measured"] = json!("local-layout");
+        apply(&mut session, &source);
+        assert_eq!(session.list("structures").len(), 2);
+        assert!(session.list("structures").contains(&variant));
+        let offer = crate::take::offer(
+            &nid,
+            "ps4",
+            &source,
+            &measured,
+            Some(&session.names()["functions"][0]),
+            session.list("structures"),
+        )
+        .unwrap();
+        assert_eq!(offer.there.here, atlas_api::HereHolds::Taken);
         // Control: without shared identity a separately allocated copy duplicates the target.
         session.lib.names.insert(
             "structures".into(),

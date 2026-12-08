@@ -50,10 +50,7 @@ pub struct Entry {
 /// An entry's identity across the file and the session: its list, its NID or name, its `when`.
 fn identity(list: &str, entry: &Value) -> (String, Option<Value>) {
     if list == "structures" && entry.get("id").is_some() {
-        return (
-            atlas_choices::structure_id::key(entry, false),
-            entry.get("when").cloned(),
-        );
+        return (atlas_choices::structure_id::entry_key(entry, false), None);
     }
     let id = match list {
         "functions" => entry["function"]
@@ -302,6 +299,32 @@ mod tests {
     fn count(before: &Value, now: &Value) -> usize {
         let (b, n) = (before.as_object().expect("b"), now.as_object().expect("n"));
         Unsaved::of(vec![file("libSceTiny", PathBuf::new(), b, n)]).edits
+    }
+
+    #[test]
+    fn structure_applicability_matches_firmware_sets_with_different_scope_control() {
+        let id = format!("str_{}", "a".repeat(64));
+        let before = json!({"structures":[
+            {"id":id,"structure":"Default","opaque":true},
+            {"id":id,"structure":"Variant","opaque":true,"when":{"firmware":["1.00","2.00"]}}
+        ]});
+        let mut after = before.clone();
+        after["structures"][1]["structure"] = json!("Renamed");
+        after["structures"][1]["when"]["firmware"] = json!(["2.00", "1.00"]);
+        let changed = |after: &Value| {
+            file(
+                "Synthetic",
+                PathBuf::new(),
+                before.as_object().unwrap(),
+                after.as_object().unwrap(),
+            )
+        };
+        let result = changed(&after);
+        assert_eq!(result.entries.len(), 1);
+        assert_eq!(result.entries[0].parts, ["structure", "when"]);
+        // Control: another applicability is a removal and addition, despite the shared ID.
+        after["structures"][1]["when"]["firmware"] = json!(["3.00"]);
+        assert_eq!(changed(&after).entries.len(), 2);
     }
 
     #[test]

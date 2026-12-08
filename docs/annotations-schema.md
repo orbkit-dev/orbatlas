@@ -233,11 +233,15 @@ the ordinary submission, commit and review path. Fields remain in the same entry
 
 The ID is optional until slice 2; legacy files remain valid. `check` refuses
 `bad-structure-id` and `duplicate-structure-id`. Adopting an ID on migration or first
-edit moves the legacy entry's owners, review head and returned comments to the ID
+edit allocates from the committed pre-edit entry and retains that ID throughout the
+transaction, including a resize followed by a rename before save. Adoption moves the legacy entry's owners, review head and returned comments to the ID
 key. C type references use the shared identifier-token rewrite, including nested
 function pointers, arrays and qualifiers separated by tabs. A public rename also
 updates references in this file in the same ordinary edit transaction, resolved at
-this exact firmware and image; a same-spelled image structure retains its own references.
+this exact firmware and image using the complete, unprojected measurement catalog and
+the document file key; a same-spelled image structure retains its own references. Owner
+SDK arms are split at every structure-variant boundary. A rename needing different
+spellings across those intersections is refused atomically.
 IDs carry no evidence and reach no
 generated output. The names schema's migration section specifies
 `atlas-cli migrate-structure-ids <file>...`; for this one-JSON-object-per-line

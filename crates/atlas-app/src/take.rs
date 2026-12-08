@@ -98,7 +98,7 @@ pub fn offer(
         .collect();
     let mut taken_here: Vec<Map<String, Value>> = here_structures
         .iter()
-        .filter(|s| of_take(s) && bound_to(s))
+        .filter(|s| of_take(s) && bound_to(s) && s.get("when").is_none())
         .filter_map(|s| s.as_object().map(own))
         .collect();
     let mut offered: Vec<Map<String, Value>> = structures.iter().map(own).collect();
@@ -223,9 +223,11 @@ pub fn settle(before: &Map<String, Value>, now: &mut Map<String, Value>) -> bool
             if !entry.contains_key("from") {
                 continue;
             }
+            let current = Value::Object(entry.clone());
             let same = |e: &&Value| {
                 if section == "structures" && entry.contains_key("id") {
                     e.get("id") == entry.get("id")
+                        && atlas_choices::structure_id::same_applicability(e, &current)
                 } else {
                     e[key] == entry[key] && e.get("when") == entry.get("when")
                 }
@@ -613,6 +615,28 @@ mod tests {
 #[cfg(test)]
 mod structure_identity_tests {
     use super::*;
+
+    #[test]
+    fn settling_matches_firmware_applicability_with_changed_variant_control() {
+        let id = format!("str_{}", "a".repeat(64));
+        let before = serde_json::json!({"structures":[
+            {"id":id,"structure":"Default","from":"ps4","opaque":true},
+            {"id":id,"structure":"Variant","from":"ps4","fields":[{"offset":0,"name":"word","type":"int32_t"}],
+                "when":{"firmware":["1.00","2.00"]}}
+        ]}).as_object().unwrap().clone();
+        let mut after = before.clone();
+        after.insert("note".into(), serde_json::json!("An unrelated edit"));
+        // Firmware-list order does not change applicability either.
+        after["structures"][1]["when"]["firmware"] = serde_json::json!(["2.00", "1.00"]);
+        assert!(!settle(&before, &mut after));
+        assert_eq!(after["structures"][0]["from"], "ps4");
+        assert_eq!(after["structures"][1]["from"], "ps4");
+        // Control: changing a taken part of this variant drops only its own origin.
+        after["structures"][1]["fields"][0]["name"] = serde_json::json!("corrected");
+        assert!(settle(&before, &mut after));
+        assert!(after["structures"][1].get("from").is_none());
+        assert_eq!(after["structures"][0]["from"], "ps4");
+    }
 
     #[test]
     fn renaming_a_taken_structure_settles_its_origin_by_id_with_changed_id_control() {

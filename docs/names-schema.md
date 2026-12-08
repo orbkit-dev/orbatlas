@@ -436,9 +436,11 @@ Every `structures` entry may carry `id: "str_<digest>"`, after `structure`.
 `<digest>` is exactly 64 lowercase hexadecimal SHA-256 digits. The ID is opaque
 and names one **logical structure in one names file**, rather than one array entry.
 Its default, firmware and SDK variants all carry the same ID. A version copy and a
-repeated take keep the source's ID; a rename or layout change retains it. Two different
-structures must never share an ID. Two entries with one ID and the same applicability
-are refused; different scopes alone do not make unrelated structures variants.
+repeated take keep the source's ID; a rename or layout change retains it. The shared ID
+is the assertion of identity; no shared spelling or layout binding is required.
+Two entries with one ID and the same or overlapping explicit applicability
+are refused. The unscoped default is the fallback outside its explicit variants, so
+it may share their ID. Renaming and relayouting a variant preserve that identity.
 New structures receive one in the ordinary editor, used by people and models alike.
 It is metadata: it carries no source and changes no generated header, manual or site.
 C spellings and constant bindings still use the chosen name. Renaming resolves references
@@ -448,18 +450,21 @@ a scoped choice follows the declaration selected under its firmware and SDK appl
 References to another variant or another structure stay with that declaration. When a
 version is resolved, unscoped type references and field bindings project from the logical
 default to the selected variant's spelling without changing their persisted defaults. Annotation
-references resolve in their exact firmware and image, with an image-local type taking
-precedence over a public spelling. Names and annotations change in the same ordinary
-edit transaction. A rename is refused atomically if a single annotation spelling spans incompatible SDK
-declarations and therefore cannot express the result.
+references resolve against the complete, unprojected catalog of all firmwares and images,
+through their exact document file key, with an image-local type taking precedence over
+a public spelling. Names and annotations change in the same ordinary edit transaction.
+A rename is refused atomically if a single annotation spelling spans incompatible SDK
+declarations and therefore cannot express the result. Owner function arms are split at
+every structure-variant boundary before resolving references.
 Review ownership and captured references use the logical ID. Comparison and submission
 differences distinguish the variants by ID and applicability. Adopting an ID for a legacy
 entry transfers its owners, review head and returned comments to the ID key; it is not
-removal followed by addition.
+removal followed by addition. First-edit adoption derives its ID from the committed
+pre-edit entry and retains it across every unsaved edit in the transaction.
 
 IDs are optional until slice 2 so orbdata HEAD remains valid. `check` refuses a
-malformed ID (`bad-structure-id`), reuse by unrelated structures or at the same
-applicability (`duplicate-structure-id`).
+malformed ID (`bad-structure-id`) or two entries with the same ID and the same or
+overlapping explicit applicability (`duplicate-structure-id`).
 The owner can run `atlas-cli migrate-structure-ids <file>...` on explicit names and
 annotations files. Allocation is deterministic, uses the entry and a collision counter
 once, and keeps every existing ID. Legacy variants adopt the same logical ID, including

@@ -378,9 +378,26 @@ impl File {
         let (before, dirty) = (self.doc.clone(), self.dirty);
         let out = edit(self).map_err(|r| (None, r))?;
         let original = before.get("structures").and_then(Value::as_array);
+        // Seed first-edit identity from the pre-edit entry. A resize must not change the
+        // adoption ID that review will derive from the committed legacy structure.
+        let mut adopted = original.cloned().unwrap_or_default();
+        for index in 0..adopted.len() {
+            atlas_choices::structure_id::adopt(&mut adopted, index);
+        }
         if let Some(structures) = self.doc.get_mut("structures").and_then(Value::as_array_mut) {
             for index in 0..structures.len() {
                 if !original.is_some_and(|entries| entries.contains(&structures[index])) {
+                    if structures[index].get("id").is_none() {
+                        if let Some(old) = adopted.iter().find(|old| {
+                            atlas_choices::structure_id::related(old, &structures[index])
+                                && atlas_choices::structure_id::same_applicability(
+                                    old,
+                                    &structures[index],
+                                )
+                        }) {
+                            structures[index]["id"] = old["id"].clone();
+                        }
+                    }
                     atlas_choices::structure_id::adopt(structures, index);
                 }
             }

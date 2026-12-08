@@ -745,9 +745,16 @@ keep the source ID. Ownership uses that logical ID; comparison distinguishes app
 within it. A rename or layout change retains the ID. Legacy entries without an ID compare
 by name until adoption: migration or first edit transfers their owners and review history
 to the ID key. A replacement with a different identity does not inherit the old owners.
+The shared ID asserts identity across disjoint applicability without requiring a shared name
+or layout. Check refuses malformed IDs and same-ID entries with identical or overlapping
+explicit applicability; the default remains the fallback outside its variants. First-edit
+adoption derives its ID from the committed pre-edit entry and retains it across unsaved edits.
 Public renames resolve references before editing and rewrite C identifier tokens in names
 and the applicable annotations documents as one transaction, respecting firmware, SDK and
-image-local declarations. Every type-respelling path uses the shared tokenizer.
+image-local declarations. Resolution uses the complete, unprojected catalog of all images
+and firmware, retained through image-edit scopes, and the shared annotation file-key resolver.
+Owner SDK arms are split at every structure-variant boundary; differing destinations refuse
+the rename atomically. Every type-respelling path uses the shared tokenizer.
 
 The configured review cache holds a `session.json` per project, beside the fetched reviews. It
 keeps the decisions and the current function heads of reviewed pull requests. A changed function

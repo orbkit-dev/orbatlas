@@ -674,8 +674,20 @@ fn migrating_an_owned_structure_in_an_open_batch_keeps_owners_with_remove_add_co
     }
 }
 
+#[test]
+fn resize_then_rename_before_save_keeps_owners_with_rename_alone_and_wrong_seed_controls() {
+    for resize in [false, true] {
+        structure_lineage_edit(true, true, true, Some(resize));
+        structure_lineage_edit(true, true, false, Some(resize));
+    }
+}
+
 /// Exercise real commit history, migration, review decisions and later ordinary corrections.
 fn structure_lineage(annotations: bool, migrate: bool, preserve: bool) {
+    structure_lineage_edit(annotations, migrate, preserve, None);
+}
+
+fn structure_lineage_edit(annotations: bool, migrate: bool, preserve: bool, rename: Option<bool>) {
     let dir = atlas_testkit::temp::TempDir::new().unwrap();
     let root = dir.join("repo");
     let cache = dir.join("review");
@@ -746,7 +758,48 @@ fn structure_lineage(annotations: bool, migrate: bool, preserve: bool) {
         "data: libSynthetic {}\n\nModel: synthetic/model\nPlatform: ps4\nFirmware: 11.00",
         atlas_shared::nid("alpha")
     ));
-    if migrate {
+    if let Some(resize) = rename {
+        let measured = json!({"library":"libSynthetic", "image":{
+            "name":"libSynthetic.sprx", "source_path":"/synthetic/libSynthetic.sprx", "sha256":"a".repeat(64)}});
+        let mut editing =
+            crate::annotations::File::open(&root.join("annotations"), "ps4", "11.00", &measured)
+                .unwrap();
+        let committed = doc["structures"][0].clone();
+        let expected = atlas_choices::structure_id::allocate(
+            doc["structures"].as_array().unwrap(),
+            &committed,
+        );
+        if resize {
+            editing.set_structure("SyntheticType", Some(8)).unwrap();
+            assert_eq!(editing.doc["structures"][0]["id"], expected);
+        }
+        editing
+            .reshape(
+                "SyntheticType",
+                &crate::annotations::Reshape::Rename {
+                    name: "RenamedType".into(),
+                    source: None,
+                },
+            )
+            .unwrap();
+        doc = json!(editing.doc);
+        assert_eq!(doc["structures"][0]["id"], expected);
+        assert!(atlas_choices::structure_id::adoption_in(
+            &committed,
+            &doc["structures"][0],
+            true,
+            std::slice::from_ref(&committed)
+        ));
+        if !preserve {
+            // Control: allocating from the resized/renamed entry cannot adopt its committed owner.
+            let entry = &mut doc["structures"][0];
+            entry.as_object_mut().unwrap().remove("id");
+            atlas_choices::structure_id::assign(&[], entry);
+            assert!(!atlas_choices::structure_id::adoption(
+                &committed, entry, true
+            ));
+        }
+    } else if migrate {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         assert_eq!(
             crate::commands::structure_ids::migrate(

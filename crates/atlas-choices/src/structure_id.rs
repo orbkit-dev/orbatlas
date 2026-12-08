@@ -21,14 +21,35 @@ pub fn key(entry: &Value, annotations: bool) -> String {
 pub fn entry_key(entry: &Value, annotations: bool) -> String {
     let key = key(entry, annotations);
     match entry.get("when") {
-        Some(when) if !annotations => format!("{key} when {when}"),
+        Some(when) if !annotations => {
+            let when = crate::scopes::parse_when(when).map_or_else(
+                |_| when.clone(),
+                |scope| {
+                    let mut when = Map::new();
+                    if let Some(firmware) = scope.firmware {
+                        when.insert("firmware".into(), serde_json::json!(firmware));
+                    }
+                    if let Some((from, below)) = scope.sdk {
+                        when.insert(
+                            "sdk".into(),
+                            serde_json::json!({
+                                "from":from.map(atlas_format::conventions::hex32),
+                                "below":below.map(atlas_format::conventions::hex32),
+                            }),
+                        );
+                    }
+                    Value::Object(when)
+                },
+            );
+            format!("{key} when {when}")
+        }
         _ => key,
     }
 }
 
 /// Legacy variants of one logical public structure share a spelling or a bound layout.
-/// The ID remains authoritative after a rename or relayout; this relation checks adoption
-/// and detects accidentally assigning an ID to unrelated entries.
+/// The ID remains authoritative after a rename or relayout; this relation is only for
+/// discovering a legacy family during adoption, never for validating explicit IDs.
 pub fn related(a: &Value, b: &Value) -> bool {
     let name = if a.get("structure").is_some() {
         "structure"
@@ -72,6 +93,18 @@ pub fn same_applicability(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// The default is the fallback outside explicit variants, not an overlapping variant.
+fn overlapping_applicability(a: &Value, b: &Value) -> bool {
+    match (a.get("when"), b.get("when")) {
+        (Some(a), Some(b)) => match (crate::scopes::parse_when(a), crate::scopes::parse_when(b)) {
+            (Ok(a), Ok(b)) => a.overlaps(&b),
+            _ => a == b,
+        },
+        (None, None) => true,
+        _ => false,
+    }
+}
+
 /// A structure ID has a versioned prefix and a SHA-256 digest in lowercase hex.
 pub fn valid(id: &str) -> bool {
     id.strip_prefix("str_").is_some_and(|s| {
@@ -96,11 +129,12 @@ pub fn check(doc: &Map<String, Value>, required: bool) -> Vec<Fault> {
                     .iter()
                     .filter(|old| old.get("id") == entry.get("id"))
                     .collect();
-                let duplicate = same.iter().any(|old| same_applicability(old, entry));
-                let unrelated = !same.is_empty() && !same.iter().any(|old| related(old, entry));
+                let duplicate = same.iter().any(|old| overlapping_applicability(old, entry));
                 seen.push(entry);
-                (duplicate || unrelated).then_some(("duplicate-structure-id",
-                    "an id cannot name unrelated structures or two entries with the same applicability"))
+                duplicate.then_some((
+                    "duplicate-structure-id",
+                    "an id cannot name two entries with the same or overlapping applicability",
+                ))
             }
             Some(_) => Some((
                 "bad-structure-id",
@@ -212,7 +246,7 @@ mod scope_tests {
     use serde_json::json;
 
     #[test]
-    fn logical_structure_variants_share_id_with_duplicate_applicability_and_unrelated_controls() {
+    fn logical_structure_id_allows_rename_and_relayout_with_overlapping_applicability_control() {
         let id = format!("str_{}", "a".repeat(64));
         let mut doc = json!({"schema":crate::names::SCHEMA, "library":"Synthetic", "structures":[
             {"structure":"S", "opaque":true, "id":id},
@@ -238,11 +272,28 @@ mod scope_tests {
             .iter()
             .any(|f| f.code == "duplicate-structure-id"));
         doc = valid;
-        doc["structures"][1]["structure"] = json!("Unrelated");
+        doc["structures"][0]["measured"] = json!("old-layout");
+        doc["structures"][1]["structure"] = json!("Renamed");
+        doc["structures"][1]["measured"] = json!("new-layout");
+        assert!(!check(&doc)
+            .iter()
+            .any(|f| f.code == "duplicate-structure-id"));
+        // Control: sharing the ID does not permit overlapping explicit firmware scopes.
+        doc["structures"][0]["when"] = json!({"firmware":["1.00", "2.00"]});
         assert!(check(&doc)
             .iter()
             .any(|f| f.code == "duplicate-structure-id"));
-        doc["structures"][1]["id"] = json!(format!("str_{}", "b".repeat(64)));
+        doc["structures"][1]["when"] = json!({"firmware":["3.00"]});
+        assert!(!check(&doc)
+            .iter()
+            .any(|f| f.code == "duplicate-structure-id"));
+        // SDK intervals intersect even when neither interval contains the other.
+        doc["structures"][0]["when"] = json!({"sdk":{"from":null,"below":"0x06000000"}});
+        doc["structures"][1]["when"] = json!({"sdk":{"from":"0x05000000","below":null}});
+        assert!(check(&doc)
+            .iter()
+            .any(|f| f.code == "duplicate-structure-id"));
+        doc["structures"][1]["when"]["sdk"]["from"] = json!("0x06000000");
         assert!(!check(&doc)
             .iter()
             .any(|f| f.code == "duplicate-structure-id"));
@@ -360,8 +411,32 @@ mod adoption_tests {
         .unwrap()
         .clone();
         assert_eq!(check(&doc, false)[0].code, "duplicate-structure-id");
+        assert_eq!(
+            entry_key(&doc["structures"][0], false),
+            entry_key(&doc["structures"][1], false)
+        );
         doc["structures"][1]["when"] = json!({"firmware":["3.00"]});
+        assert_ne!(
+            entry_key(&doc["structures"][0], false),
+            entry_key(&doc["structures"][1], false)
+        );
         assert!(check(&doc, false).is_empty());
+        // Equivalent SDK spellings and omitted open bounds also identify one applicability.
+        doc["structures"][0]["when"] = json!({"sdk":{"from":"0x0A000000"}});
+        doc["structures"][1]["when"] = json!({"sdk":{"from":"0x0a000000","below":null}});
+        assert!(same_applicability(
+            &doc["structures"][0],
+            &doc["structures"][1]
+        ));
+        assert_eq!(
+            entry_key(&doc["structures"][0], false),
+            entry_key(&doc["structures"][1], false)
+        );
+        doc["structures"][1]["when"]["sdk"]["from"] = json!("0x0b000000");
+        assert_ne!(
+            entry_key(&doc["structures"][0], false),
+            entry_key(&doc["structures"][1], false)
+        );
     }
 }
 

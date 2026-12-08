@@ -981,6 +981,13 @@ impl Workbench {
         let same_image =
             crate::code::image_key(&measured) == crate::code::image_key(&self.session.lib.image);
         let name = crate::code::record_image(&measured, &Value::Null).to_string();
+        let catalog = self
+            .session
+            .complete_measurements()
+            .into_iter()
+            .cloned()
+            .collect();
+        let outer_catalog = self.session.original_catalog.replace(catalog);
         let older = std::mem::take(&mut self.session.lib.older);
         self.session.lib.older = older
             .iter()
@@ -1022,6 +1029,7 @@ impl Workbench {
             .take()
             .expect("scoped measurement");
         self.session.original_measurement = outer;
+        self.session.original_catalog = outer_catalog;
         self.session.editing_annotations = outer_annotations;
         self.session.lib.image = image;
         self.session.lib.older = older;

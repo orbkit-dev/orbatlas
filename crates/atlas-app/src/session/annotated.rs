@@ -10,6 +10,17 @@ const NO_ANNOTATIONS: &str =
     "no annotations/ was given: a person's names for Sony's code live there (decision-38)";
 
 impl Session {
+    pub(crate) fn complete_measurements(&self) -> Vec<&Value> {
+        self.original_catalog.as_ref().map_or_else(
+            || {
+                std::iter::once(&self.lib.image)
+                    .chain(self.lib.older.iter().map(|(_, m)| m))
+                    .collect()
+            },
+            |catalog| catalog.iter().collect(),
+        )
+    }
+
     /// What the annotations file of the image `measured` was measured from says, where the session
     /// has annotations/ and the file exists; `Err` where it is refused (another image's sha256), and
     /// then nothing of it applies (ps4-abi decision-38).
@@ -35,27 +46,35 @@ impl Session {
     /// The sole document resolver: retain the complete library measurement to distinguish its
     /// per-library base file from an alternate's per-image file, even in a verification session.
     fn annotation_key(&self, measured: &Value) -> Result<Option<PathBuf>, String> {
+        if self.original_measurement.is_some()
+            && measured["library"].as_str() == Some(self.library())
+        {
+            return Ok(self.editing_annotations.clone());
+        }
+        self.catalog_annotation_key(measured)
+    }
+
+    /// Resolve any catalog image through the same file-key resolver, even inside another image's edit.
+    pub(crate) fn catalog_annotation_key(
+        &self,
+        measured: &Value,
+    ) -> Result<Option<PathBuf>, String> {
         let Some(root) = &self.annotations_root else {
             return Ok(None);
         };
         let library = measured["library"].as_str().unwrap_or("");
-        // The scope carries its already resolved file, including platform and firmware.
-        // Neither projected measurements nor identical bytes can select a different document.
-        if self.original_measurement.is_some() && library == self.library() {
-            return Ok(self.editing_annotations.clone());
-        }
         let Some((platform, firmware, alternate)) = self.with_library(library, |lib| {
             let complete = if library == self.library() {
-                self.original_measurement.as_ref().unwrap_or(&lib.image)
+                self.complete_measurements()
             } else {
-                &lib.image
+                std::iter::once(&lib.image)
+                    .chain(lib.older.iter().map(|(_, m)| m))
+                    .collect()
             };
-            let base = std::iter::once(complete)
-                .chain(lib.older.iter().map(|(_, m)| m))
-                .filter(|m| {
-                    m["image"]["firmware"] == measured["image"]["firmware"]
-                        && m["image"]["platform"] == measured["image"]["platform"]
-                });
+            let base = complete.into_iter().filter(|m| {
+                m["image"]["firmware"] == measured["image"]["firmware"]
+                    && m["image"]["platform"] == measured["image"]["platform"]
+            });
             let known_base = base.clone().any(|m| {
                 m["image"]["source_path"] == measured["image"]["source_path"]
                     && m["image"]["sha256"] == measured["image"]["sha256"]

@@ -968,6 +968,8 @@ pub struct Session {
     lib: Library,
     /// The original measurement retained while one API edit uses its complete image view.
     original_measurement: Option<Value>,
+    /// Unprojected measurements of every firmware retained throughout an image-edit scope.
+    original_catalog: Option<Vec<Value>>,
     /// The exact annotation file resolved before entering an image-editing scope.
     editing_annotations: Option<PathBuf>,
     /// Every other library opened, by name, or why it could not be: loaded lazily, by a jump
@@ -1197,6 +1199,7 @@ impl Session {
         };
         Ok(Session {
             original_measurement: None,
+            original_catalog: None,
             editing_annotations: None,
             lib,
             others: Default::default(),
@@ -1237,6 +1240,7 @@ impl Session {
     ) -> Result<Session, String> {
         Ok(Session {
             original_measurement: None,
+            original_catalog: None,
             editing_annotations: None,
             lib: Library::new(path, measured, names_text)?,
             others: Default::default(),

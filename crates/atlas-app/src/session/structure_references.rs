@@ -80,6 +80,25 @@ fn at_version(structures: &[Value], name: &str, firmware: &str, arm: Arm) -> Opt
         .map(|i| i as usize)
 }
 
+/// Intersect the owner's arm with every structure interval before selecting a declaration.
+fn structure_arms(structures: &[Value], arm: Arm) -> Vec<Arm> {
+    let bounds: BTreeSet<_> = structures
+        .iter()
+        .filter_map(|s| s.get("when"))
+        .filter_map(|when| scopes::parse_when(when).ok()?.sdk)
+        .flat_map(|(from, below)| [from, below].into_iter().flatten())
+        .filter(|bound| *bound > arm.0.unwrap_or(0) && arm.1.is_none_or(|below| *bound < below))
+        .collect();
+    let mut arms = Vec::new();
+    let mut from = arm.0;
+    for below in bounds {
+        arms.push((from, Some(below)));
+        from = Some(below);
+    }
+    arms.push((from, arm.1));
+    arms
+}
+
 fn refers(value: &Value, from: &str) -> bool {
     let mut rewritten = value.clone();
     crate::annotations::rename_references(&mut rewritten, from, "\0");
@@ -129,15 +148,10 @@ impl Session {
             }
         }
 
-        // Open every known image of this library, including documents not previously displayed.
-        // Temporarily leave the edit-image projection to resolve their exact paths.
-        let original = self.original_measurement.take();
-        let editing = self.editing_annotations.take();
+        // Enumerate the unprojected catalog, including firmware/images absent from this edit view.
         let opened: Result<BTreeMap<PathBuf, Value>, Refusal> = (|| {
             let mut contexts = BTreeMap::new();
-            for measured in
-                std::iter::once(&self.lib.image).chain(self.lib.older.iter().map(|(_, m)| m))
-            {
+            for measured in self.complete_measurements() {
                 let images = std::iter::once(crate::code::record_image(measured, &Value::Null))
                     .chain(
                         measured["other_images"]
@@ -149,15 +163,13 @@ impl Session {
                 for image in images {
                     let projected =
                         crate::code::measured_image(measured, image).map_err(Refusal)?;
-                    if let Some(path) = self.open_edit_annotations(&projected).map_err(Refusal)? {
+                    if let Some(path) = self.catalog_annotation_key(&projected).map_err(Refusal)? {
                         contexts.insert(path, projected.into_owned());
                     }
                 }
             }
             Ok(contexts)
         })();
-        self.original_measurement = original;
-        self.editing_annotations = editing;
         let contexts: BTreeMap<PathBuf, Value> = opened?;
         let mut documents = self.annotation_documents.borrow().clone();
         let mut changed = BTreeSet::new();
@@ -199,6 +211,7 @@ impl Session {
                         in_scope(&structures, from, Some(&json!({"firmware":[firmware]})))
                     } else {
                         arms.into_iter()
+                            .flat_map(|arm| structure_arms(&structures, arm))
                             .map(|arm| at_version(&structures, from, &firmware, arm))
                             .collect()
                     };
@@ -241,7 +254,7 @@ impl Session {
 mod tests {
     use super::*;
 
-    fn session(root: &Path) -> Session {
+    pub(super) fn session(root: &Path) -> Session {
         Session::from_parts(
             NamesPath::new(root.join("names/libSynthetic.yaml")).unwrap(),
             json!({"library":"libSynthetic", "image":{"firmware":"2.00", "platform":"ps4",
@@ -403,6 +416,69 @@ mod sdk_tests {
     use super::*;
 
     #[test]
+    fn structure_boundary_inside_owner_arm_refuses_with_aligned_boundaries_control() {
+        let root = atlas_testkit::temp::TempDir::new().unwrap();
+        let low = json!({"from":null,"below":"0x05000000"});
+        let high = json!({"from":"0x05000000","below":null});
+        let measured = json!({"library":"libSynthetic", "image":{"firmware":"2.00", "platform":"ps4",
+            "name":"base.sprx", "source_path":"/synthetic/base.sprx", "sha256":"a".repeat(64)},
+            "functions":{"synthetic":{"address":"0x10","sdk_gates":{"arms":[
+                {"sdk":{"from":null,"below":"0x06000000"}},
+                {"sdk":{"from":"0x06000000","below":null}}
+            ]}}}, "structures":{}});
+        let mut session = Session::from_parts(
+            NamesPath::new(root.join("names/libSynthetic.yaml")).unwrap(),
+            measured.clone(),
+            None,
+        )
+        .unwrap()
+        .with_annotations(&root.join("annotations"))
+        .unwrap();
+        let id = format!("str_{}", "a".repeat(64));
+        session.lib.names.insert(
+            "structures".into(),
+            json!([
+                {"structure":"Before", "id":id,"measured":"layout","opaque":true},
+                {"structure":"Before", "id":id,"measured":"layout","opaque":true,"when":{"sdk":low}}
+            ]),
+        );
+        let path = session.open_edit_annotations(&measured).unwrap().unwrap();
+        session
+            .annotation_documents
+            .borrow_mut()
+            .get_mut(&path)
+            .unwrap()
+            .doc
+            .insert(
+                "locals".into(),
+                json!([{"function":"0x10","stack":"-0x8","name":"p","type":"Before *"}]),
+            );
+        let before = session.edits();
+        let refusal = session.rename_public_structure(0, "After").unwrap_err();
+        assert!(
+            refusal.0.contains("different SDK structure variants"),
+            "{refusal}"
+        );
+        assert_eq!(session.names(), &before.names);
+        assert_eq!(
+            session.annotation_documents.borrow()[&path].doc,
+            before.annotations[&path].doc
+        );
+        assert_eq!(
+            session.annotation_documents.borrow()[&path].dirty,
+            before.annotations[&path].dirty
+        );
+        // Control: aligned boundaries with an owner confined to the renamed arm are representable.
+        session.lib.image["functions"]["synthetic"]["sdk_gates"]["arms"] = json!([{"sdk":high}]);
+        session.rename_public_structure(0, "After").unwrap();
+        assert_eq!(
+            session.annotation_documents.borrow()[&path].doc["locals"][0]["type"],
+            "After *"
+        );
+        assert_eq!(session.names()["structures"][1]["structure"], "Before");
+    }
+
+    #[test]
     fn mixed_sdk_annotation_refuses_atomically_with_unambiguous_arm_control() {
         let root = atlas_testkit::temp::TempDir::new().unwrap();
         let low = json!({"from":null,"below":"0x05000000"});
@@ -466,3 +542,7 @@ mod sdk_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/structures/rename_documents.rs"]
+mod document_tests;
