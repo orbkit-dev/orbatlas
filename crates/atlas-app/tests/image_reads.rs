@@ -863,9 +863,9 @@ fn caller_evidence_does_not_own_images_with_other_images_control() {
     // The identical name explicitly recorded as this library's image must be scanned.
     measured["other_images"][foreign] = serde_json::json!({"sha256": "0".repeat(64), "source_path": format!("system/common/lib/{foreign}")});
     let control = open(&measured);
-    let why = control
-        .function_list(control.revision(), &query)
-        .unwrap_err()
-        .to_string();
-    assert!(why.contains(foreign), "{why}");
+    let listed = control.function_list(control.revision(), &query).unwrap();
+    assert_eq!(listed.groups, baseline.groups);
+    assert_eq!(listed.unavailable_images.len(), 1);
+    assert_eq!(listed.unavailable_images[0].image, foreign);
+    assert!(listed.unavailable_images[0].reason.contains(foreign));
 }

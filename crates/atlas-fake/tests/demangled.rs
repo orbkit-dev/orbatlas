@@ -70,6 +70,7 @@ fn demangled_answers_are_replayed_and_absent_fields_stay_absent() {
                 }],
                 libraries: vec![],
                 unmeasured: vec![],
+                unavailable_images: vec![],
             }),
         ));
         let json = serde_json::to_string(&r).expect("record");

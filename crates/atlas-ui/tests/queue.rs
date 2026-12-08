@@ -591,3 +591,37 @@ fn conflicts_are_worded_from_counts_and_keep_the_exact_diagnostic_on_hover() {
         );
     }
 }
+
+#[test]
+fn unavailable_images_are_visible_beside_rows_with_omitted_diagnostic_control() {
+    use atlas_ui::views::functions::scope_note;
+    let recording = tiny();
+    let mut list = recording
+        .function_views
+        .lists
+        .iter()
+        .find(|(q, _)| *q == ListQuery::of("libSceTiny"))
+        .unwrap()
+        .1
+        .as_ref()
+        .unwrap()
+        .clone();
+    let original = scope_note(&list, None);
+    let rows = list.groups.clone();
+    list.unavailable_images.push(atlas_api::UnavailableImage {
+        library: "libSceTiny".into(),
+        platform: "ps4".into(),
+        firmware: "11.00".into(),
+        image: "libSceTiny_sys.sprx".into(),
+        reason: "synthetic binary not found".into(),
+    });
+    for set in [None, Some("tiny")] {
+        let note = scope_note(&list, set);
+        assert!(note.contains("libSceTiny_sys.sprx"));
+        assert!(note.contains("synthetic binary not found"));
+    }
+    assert_eq!(list.groups, rows);
+    list.unavailable_images.clear();
+    assert_eq!(scope_note(&list, None), original);
+    assert!(!original.contains("not found"));
+}

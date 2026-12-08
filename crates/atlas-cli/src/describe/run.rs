@@ -82,10 +82,20 @@ struct Report {
     refused: Vec<Refused>,
     escalated: Vec<Escalated>,
     skipped: Vec<NextFunctionUnavailable>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    unavailable_images: Vec<atlas_api::UnavailableImage>,
     functions: Vec<FunctionRun>,
     pull_requests: Vec<String>,
     error: Option<String>,
     worktree_refusal: Option<atlas_app::model_batch::WorktreeRefusal>,
+}
+
+impl Report {
+    fn retain_unavailable_images(&mut self, images: Vec<atlas_api::UnavailableImage>) {
+        self.unavailable_images.extend(images);
+        self.unavailable_images.sort();
+        self.unavailable_images.dedup();
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -255,6 +265,7 @@ fn drive(
                 .next_function_after(source.revision(), &scope.libraries, &attempted)
                 .map_err(|e| e.to_string())?
         };
+        report.retain_unavailable_images(next.unavailable_images);
         for unavailable in next.not_answerable {
             if scope
                 .members
@@ -558,6 +569,22 @@ fn documentation_queue(
     scope: &Scope,
     report: &mut Report,
 ) -> Result<Vec<atlas_api::NextFunctionItem>, String> {
+    documentation_queue_for(source, scope, report, |function| {
+        source
+            .steps(source.revision(), function)
+            .map_err(|e| e.to_string())
+            .and_then(|steps| super::doc::items(&steps.steps))
+            .map(|_| ())
+    })
+}
+
+/// Separate documentation eligibility from enumeration and binary availability. Both must hold.
+fn documentation_queue_for(
+    source: &dyn Atlas,
+    scope: &Scope,
+    report: &mut Report,
+    mut eligible: impl FnMut(&FunctionId) -> Result<(), String>,
+) -> Result<Vec<atlas_api::NextFunctionItem>, String> {
     let mut queue = Vec::new();
     let project = source
         .project(source.revision())
@@ -569,6 +596,7 @@ fn documentation_queue(
         let list = source
             .function_list(source.revision(), &atlas_api::ListQuery::of(library))
             .map_err(|e| e.to_string())?;
+        report.retain_unavailable_images(list.unavailable_images);
         for row in list.groups.into_iter().flat_map(|g| g.rows) {
             if scope
                 .members
@@ -582,11 +610,13 @@ fn documentation_queue(
                 firmware: firmware.clone(),
                 function: row.function.clone(),
             };
-            let eligible = source
-                .steps(source.revision(), &row.function)
-                .map_err(|e| e.to_string())
-                .and_then(|steps| super::doc::items(&steps.steps));
-            match eligible {
+            let availability = eligible(&row.function).and_then(|()| {
+                source
+                    .listing(source.revision(), &row.function)
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            });
+            match availability {
                 Ok(_) => queue.push(atlas_api::NextFunctionItem {
                     id,
                     returned: vec![],

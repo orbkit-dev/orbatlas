@@ -589,6 +589,7 @@ impl Code {
                 Ok(source) => source,
                 Err(why) => {
                     return Ok(crate::xrefs::FunctionGraph {
+                        unavailable_images: vec![unavailable_image(session, &name, why.clone())],
                         unavailable: exports
                             .into_iter()
                             .chain(
@@ -656,12 +657,30 @@ impl Code {
                 Ok(graph) => Ok(graph),
                 Err(why) => Ok(crate::xrefs::FunctionGraph {
                     image: graph_image,
+                    unavailable_images: vec![unavailable_image(session, &name, why.clone())],
                     unavailable: exports.into_iter().map(|id| (id, why.clone())).collect(),
                     ..Default::default()
                 }),
             }
         })
         .collect()
+    }
+
+    /// Measurement-only public rows survive missing binaries. Report availability separately.
+    pub(crate) fn unavailable_images(
+        &self,
+        session: &Session,
+    ) -> Result<Vec<atlas_api::UnavailableImage>, String> {
+        let complete = session.shown_measured()?;
+        let mut unavailable = Vec::new();
+        for name in function_images(complete, std::iter::empty::<&str>())? {
+            let read = measured_image(complete, &name)
+                .and_then(|image| self.with_opened_of(session, &image, Vec::new(), |_, _| Ok(())));
+            if let Err(reason) = read {
+                unavailable.push(unavailable_image(session, &name, reason));
+            }
+        }
+        Ok(unavailable)
     }
 
     /// `f` over the current library's image, opened when first shown, and the names the code calls.
@@ -2080,6 +2099,21 @@ pub(crate) fn recorded_function(
         function: nid.into(),
         image: (name != record_image(measured, &serde_json::Value::Null)).then(|| name.into()),
     })
+}
+
+pub(crate) fn unavailable_image(
+    session: &Session,
+    image: &str,
+    reason: String,
+) -> atlas_api::UnavailableImage {
+    let selection = session.selection();
+    atlas_api::UnavailableImage {
+        library: session.library().into(),
+        platform: selection.platform.clone(),
+        firmware: selection.firmware.clone(),
+        image: image.into(),
+        reason,
+    }
 }
 
 /// The library's own images, read from typed owners, plus explicit queue identities.

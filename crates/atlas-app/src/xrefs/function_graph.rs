@@ -10,6 +10,7 @@ pub(crate) struct FunctionGraph {
     /// Identities resolved once against the complete library and this image's measurement.
     pub identities: BTreeMap<u64, Vec<atlas_api::FunctionId>>,
     pub unavailable: Vec<(atlas_api::FunctionId, String)>,
+    pub unavailable_images: Vec<atlas_api::UnavailableImage>,
     pub nodes: BTreeMap<u64, String>,
     pub exports: BTreeSet<u64>,
     pub export_ids: BTreeMap<(String, String), u64>,

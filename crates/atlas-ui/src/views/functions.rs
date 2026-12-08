@@ -74,10 +74,17 @@ pub fn library_choice(library: &str) -> String {
 pub fn scope_note(list: &FunctionList, set: Option<&str>) -> String {
     let n: usize = list.groups.iter().map(|g| g.rows.len()).sum();
     let functions = if n == 1 { "function" } else { "functions" };
-    match set {
+    let mut note = match set {
         Some(s) => crate::words::set_note(n, s, &listing(list), list.unmeasured.len()),
         None => format!("{n} exported {functions} of {}.", list.library),
+    };
+    for unavailable in &list.unavailable_images {
+        note.push_str(&format!(
+            "\n{} / {}: {}",
+            unavailable.library, unavailable.image, unavailable.reason
+        ));
     }
+    note
 }
 
 /// The libraries of a set's list that list a function, in its order (ATL-74).

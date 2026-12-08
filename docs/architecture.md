@@ -279,6 +279,11 @@ Queries without a function image context retain their own scopes. `functions` an
 `function_list` rows use the selected firmware's complete measurement and each export's
 `record_image` owner; base rows retain omitted images. Internal lists scan the base and each
 image owning measured functions, resolving starts against that same complete measurement.
+Each image is read independently: an unavailable image never discards another image's rows.
+`FunctionList::unavailable_images` reports the library, platform, firmware, image and concrete
+reason separately. Public lists retain measurement-only rows even without their binaries;
+internal lists retain starts from every readable image. Set lists aggregate these diagnostics,
+MCP serializes them, and the GUI displays them beside the list.
 `function_at`, `touches`, `pointer_accesses`, `module_state`, `range_steps`, `range_detail` and
 completed `library_find` jobs use the base library. `next_function` and `next_function_after`
 retain resolved image identities in their graph vertices and answers. Layout, constant, header and manual queries use public
@@ -817,6 +822,13 @@ The scheduler consumes those IDs without reconstructing them from NIDs or addres
 include the image name, path and digest, so identical bytes in different images remain distinct.
 Import edges use the recorded export owner within the same platform and firmware; ambiguous
 foreign targets add no guessed edge.
+
+Graph scans retain each readable image and record image-level failures even when that image
+has no owned exports whose identities could carry the failure. The queue retains these in
+`NextFunction::unavailable_images`; MCP never calls such an answer ordinary exhaustion.
+Describe retains these diagnostics in its report independently of function limits or set filters.
+Its documentation queue also preserves all readable public rows and reports unavailable code
+per function, along with the list's image diagnostics.
 
 An unavailable binary or unreadable C contributes its concrete reason to
 `NextFunction::not_answerable`, retaining the full function identity and any pull requests and

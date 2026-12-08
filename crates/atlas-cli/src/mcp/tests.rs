@@ -846,3 +846,70 @@ fn function_steps_keeps_recorded_open_reasons_and_undo_removes_them() {
     .unwrap();
     assert_eq!(assert_gui_function_steps(&fake, &function), before);
 }
+
+#[test]
+fn image_loops_keep_mcp_rows_with_both_present_and_each_binary_removed_controls() {
+    use super::image_availability as images;
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut expected = BTreeMap::new();
+    images::table(|app, removed| {
+        let mut server = initialized(app);
+        for view in ["all", "internal"] {
+            let list: atlas_api::FunctionList = serde_json::from_str(&collect(
+                &mut server,
+                "list_functions",
+                json!({"library":"libSceTiny", "view":view}),
+            ))
+            .unwrap();
+            images::diagnostics(&list.unavailable_images, removed);
+            let rows: BTreeSet<_> = list
+                .groups
+                .into_iter()
+                .flat_map(|g| g.rows)
+                .map(|r| r.function)
+                .collect();
+            if removed.is_none() {
+                assert!(rows.iter().any(|id| id.image.is_none()));
+                assert!(rows
+                    .iter()
+                    .any(|id| id.image.as_deref() == Some(images::ALTERNATE)));
+                expected.insert(view, rows.clone());
+            }
+            let wanted = if view == "all" {
+                expected[view].clone()
+            } else {
+                images::readable(&expected[view], removed)
+            };
+            assert_eq!(rows, wanted, "{view}: {removed:?}");
+        }
+        let next: atlas_api::NextFunction = serde_json::from_str(&collect(
+            &mut server,
+            "next_function",
+            json!({"library":"libSceTiny"}),
+        ))
+        .unwrap();
+        images::diagnostics(&next.unavailable_images, removed);
+        let queued = images::queue(app, removed);
+        if removed.is_none() {
+            expected.insert("queue", queued.clone());
+        }
+        assert_eq!(queued, images::readable(&expected["queue"], removed));
+        assert!(!next.functions.is_empty());
+        assert!(next
+            .functions
+            .iter()
+            .all(|f| Some(f.id.function.image.as_deref().unwrap_or(images::BASE)) != removed));
+    });
+    // An image with no enumerable functions still prevents a false “nothing left”.
+    let mut next = atlas_api::NextFunction::default();
+    next.unavailable_images.push(atlas_api::UnavailableImage {
+        library: "libSynthetic".into(),
+        platform: "ps4".into(),
+        firmware: "11.00".into(),
+        image: "synthetic.sprx".into(),
+        reason: "synthetic binary not found".into(),
+    });
+    assert_ne!(next_text(next.clone()), "nothing left");
+    next.unavailable_images.clear();
+    assert_eq!(next_text(next), "nothing left");
+}

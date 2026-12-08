@@ -658,6 +658,7 @@ fn not_answerable_is_reported_without_a_request_with_removal_control() {
     *answer = Ok(atlas_api::NextFunction {
         functions: vec![],
         not_answerable: vec![skipped.clone()],
+        ..Default::default()
     });
     let transport = Scripted {
         answers: BTreeMap::new(),
@@ -1720,4 +1721,115 @@ fn describe_keeps_unavailable_import_identities_with_present_binary_and_dropped_
             );
         }
     }
+}
+
+#[test]
+fn image_loops_keep_describe_queue_and_report_with_each_binary_removed_controls() {
+    use crate::mcp::image_availability as images;
+    let mut expected = BTreeSet::new();
+    images::table(|app, removed| {
+        let rows = images::queue(app, removed);
+        if removed.is_none() {
+            assert!(rows.iter().any(|id| id.image.is_none()));
+            assert!(rows
+                .iter()
+                .any(|id| id.image.as_deref() == Some(images::ALTERNATE)));
+            expected = rows.clone();
+        }
+        assert_eq!(rows, images::readable(&expected, removed));
+        let scope = Scope {
+            libraries: vec![tiny::TINY.into()],
+            members: None,
+        };
+        let transport = Scripted {
+            answers: BTreeMap::new(),
+            requests: RefCell::new(vec![]),
+            reuse: false,
+        };
+        let publication = RefCell::new(Publication::default());
+        let mut report = Report::default();
+        // A zero limit still reads the source queue and reports unavailable images. No batch
+        // or model request is needed to exercise the coordinator's diagnostic projection.
+        drive(
+            app,
+            &scope,
+            Some(0),
+            1.try_into().unwrap(),
+            &mut Services {
+                pass: Pass::First,
+                escalation_models: vec![],
+                confidence_threshold: 0.0,
+                escalation: None,
+                transport: &transport,
+                open: &mut |_, _, _| panic!("a zero-limit run never opens a batch"),
+                publisher: &mut Publishing(&publication),
+                prs: &mut Prs(&publication),
+            },
+            &mut report,
+            &mut Io {
+                out: &mut Vec::new(),
+                err: &mut Vec::new(),
+            },
+        )
+        .unwrap();
+        images::diagnostics(&report.unavailable_images, removed);
+        assert!(transport.requests.borrow().is_empty());
+        let serialized = serde_json::to_value(&report).unwrap();
+        assert_eq!(
+            serialized.get("unavailable_images").is_some(),
+            removed.is_some()
+        );
+    });
+}
+
+#[test]
+fn documentation_image_loop_keeps_readable_rows_with_each_binary_removed_controls() {
+    use crate::mcp::image_availability as images;
+    let recording = atlas_fake::Fake::tiny().recording().clone();
+    let mut steps = recording
+        .steps
+        .iter()
+        .find(|s| s.function.library == tiny::TINY)
+        .unwrap()
+        .steps
+        .clone();
+    for step in &mut steps {
+        step.state = atlas_api::StepState::Done;
+        if atlas_api::words::documentation(&step.kind) {
+            step.state = atlas_api::StepState::Todo;
+            step.notes = vec![atlas_api::words::left_open("documentation pass")];
+        }
+    }
+    images::table(|app, removed| {
+        let base = FunctionId::base(tiny::TINY, app.nid_of(app.revision(), "fnNoArgs").unwrap());
+        let alternate = FunctionId::in_image(
+            tiny::TINY,
+            app.nid_of(app.revision(), "fnBumps").unwrap(),
+            images::ALTERNATE,
+        );
+        let scope = Scope {
+            libraries: vec![tiny::TINY.into()],
+            members: None,
+        };
+        let mut report = Report::default();
+        // Supply eligibility only. Lists, image identities, code reads and errors are the real
+        // App's in every case of the binary-removal table. Existing doc-pass tests hold the
+        // production eligibility reader to accepted steps and their documentation reasons.
+        let queue = documentation_queue_for(app, &scope, &mut report, |_| {
+            super::super::doc::items(&steps).map(|_| ())
+        })
+        .unwrap();
+        assert_eq!(
+            queue
+                .into_iter()
+                .map(|f| f.id.function)
+                .collect::<BTreeSet<_>>(),
+            images::readable(&[base, alternate].into(), removed)
+        );
+        images::diagnostics(&report.unavailable_images, removed);
+        assert_eq!(report.skipped.len(), usize::from(removed.is_some()));
+        if let Some(name) = removed {
+            assert!(report.skipped[0].reason.contains(name));
+        }
+    });
 }

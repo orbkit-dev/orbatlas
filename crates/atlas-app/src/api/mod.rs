@@ -1954,37 +1954,46 @@ impl App {
         let root = self.root_path();
         let sets_dir = crate::launch::under(&root, "sets");
         let sets = crate::launch::choices(&root, &sets_dir).sets;
-        let (rows, progress, tally) = self.on(&q.library, |wb| {
+        let ((rows, unavailable_images), progress, tally) = self.on(&q.library, |wb| {
             let marks = wb.marks();
             Ok((
                 {
                     let complete = wb.session.shown_measured().map_err(unread)?;
                     let base = crate::code::record_image(complete, &Value::Null);
-                    let code = wb
-                        .code
-                        .as_ref()
-                        .ok_or_else(|| refused("no image was opened for code"))?;
                     let mut rows = Vec::new();
+                    let mut unavailable = Vec::new();
                     for image in crate::code::function_images(complete, std::iter::empty::<&str>())
                         .map_err(unread)?
                     {
-                        let measured =
-                            crate::code::measured_image(complete, &image).map_err(unread)?;
-                        for row in wb.internal_rows_of(&measured).map_err(refused)? {
-                            let id = code
-                                .identity(
-                                    &wb.session,
-                                    complete,
-                                    &measured,
-                                    image != base,
-                                    crate::code::IdentityTarget::Address(row.address),
-                                )
-                                .map_err(unread)?
-                                .id;
-                            rows.push((id, row));
+                        let read_image = || -> Result<Vec<_>, String> {
+                            let code = wb.code.as_ref().ok_or("no image was opened for code")?;
+                            let measured = crate::code::measured_image(complete, &image)?;
+                            wb.internal_rows_of(&measured)?
+                                .into_iter()
+                                .map(|row| {
+                                    let id = code
+                                        .identity(
+                                            &wb.session,
+                                            complete,
+                                            &measured,
+                                            image != base,
+                                            crate::code::IdentityTarget::Address(row.address),
+                                        )?
+                                        .id;
+                                    Ok((id, row))
+                                })
+                                .collect()
+                        };
+                        match read_image() {
+                            Ok(read) => rows.extend(read),
+                            Err(reason) => unavailable.push(crate::code::unavailable_image(
+                                &wb.session,
+                                &image,
+                                reason,
+                            )),
                         }
                     }
-                    rows
+                    (rows, unavailable)
                 },
                 marks.progress_line(),
                 function::tally(&marks.progress),
@@ -2035,6 +2044,7 @@ impl App {
             groups: vec![group("named", named), group("unnamed", unnamed)],
             libraries: Vec::new(),
             unmeasured: Vec::new(),
+            unavailable_images,
         })
     }
 }

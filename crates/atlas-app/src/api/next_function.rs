@@ -105,6 +105,12 @@ impl App {
                 Err(why) => return Err(why),
             }
         }
+        let mut unavailable_images: Vec<_> = images
+            .iter()
+            .flat_map(|(_, _, _, graph)| graph.unavailable_images.clone())
+            .collect();
+        unavailable_images.sort();
+        unavailable_images.dedup();
         let mut groups = queue_groups(images.clone());
         let mut not_answerable = take_not_answerable(&images, &groups, &mut returns);
         attach_returns(&mut groups, returns)?;
@@ -142,6 +148,7 @@ impl App {
         not_answerable.append(&mut next.not_answerable);
         not_answerable.sort_by(|a, b| a.id.cmp(&b.id));
         next.not_answerable = not_answerable;
+        next.unavailable_images = unavailable_images;
         Ok(next)
     }
 }

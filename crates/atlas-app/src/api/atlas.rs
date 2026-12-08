@@ -2559,7 +2559,7 @@ impl App {
         // ATL-66.5: where each NID is exported, among the platforms the project holds, where the
         // list is narrowed by it.
         let on = self.platforms_of(lib, q.on.is_some());
-        let (marks, shown, identities) = self.on(lib, |wb| {
+        let (marks, shown, identities, unavailable_images) = self.on(lib, |wb| {
             let marks = wb.marks();
             let lefts = wb.lefts();
             // ATL-55.6: what the check says each function conflicts with, its first fault.
@@ -2626,7 +2626,14 @@ impl App {
                     crate::code::recorded_function(measured, &r.nid).map(|id| (r.nid.clone(), id))
                 })
                 .collect();
-            Ok((marks.clone(), shown, identities))
+            let unavailable = wb
+                .code
+                .as_ref()
+                .map(|code| code.unavailable_images(&wb.session))
+                .transpose()
+                .map_err(unread)?
+                .unwrap_or_default();
+            Ok((marks.clone(), shown, identities, unavailable))
         })?;
         let groups = Group::ALL
             .into_iter()
@@ -2666,6 +2673,7 @@ impl App {
             groups,
             libraries: Vec::new(),
             unmeasured: Vec::new(),
+            unavailable_images,
         })
     }
 
@@ -2719,6 +2727,7 @@ impl App {
                     .collect(),
                 libraries: Vec::new(),
                 unmeasured: on.unmeasured.clone(),
+                unavailable_images: Vec::new(),
             });
         }
         let mut groups: Vec<ListGroup> = Group::ALL
@@ -2733,6 +2742,7 @@ impl App {
             })
             .collect();
         let mut libraries = Vec::new();
+        let mut unavailable_images = Vec::new();
         for (library, nids) in &by_library {
             let one = ListQuery {
                 library: library.clone(),
@@ -2740,6 +2750,7 @@ impl App {
                 ..q.clone()
             };
             let listed = self.library_list(&one, Some(nids), Vec::new())?;
+            unavailable_images.extend(listed.unavailable_images);
             libraries.push((library.clone(), function::tally_of(&listed.groups)));
             for g in listed.groups {
                 if let Some(h) = groups.iter_mut().find(|h| h.group == g.group) {
@@ -2761,6 +2772,7 @@ impl App {
             groups,
             libraries,
             unmeasured: on.unmeasured.clone(),
+            unavailable_images,
         })
     }
 }

@@ -212,6 +212,19 @@ pub struct FunctionList {
     /// search: listed nowhere, counted in the note. Empty for a library's list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unmeasured: Vec<String>,
+    /// Binary-dependent reads failed for these images; measured public rows remain listed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unavailable_images: Vec<UnavailableImage>,
+}
+
+/// An image-level failure, including images whose internal starts cannot be enumerated.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct UnavailableImage {
+    pub library: String,
+    pub platform: String,
+    pub firmware: String,
+    pub image: String,
+    pub reason: String,
 }
 
 /// How far a library is named, by its groups' ids (ATL-55.3): the numbers of its progress line,

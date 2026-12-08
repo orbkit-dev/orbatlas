@@ -6,6 +6,10 @@
 #[path = "mcp/submit.rs"]
 mod submit;
 
+#[cfg(test)]
+#[path = "../tests/support/image_availability.rs"]
+pub(crate) mod image_availability;
+
 use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
 
@@ -405,7 +409,10 @@ fn function_steps_text(steps: Option<&atlas_api::Steps>, reading: &atlas_api::Re
 }
 
 fn next_text(next: atlas_api::NextFunction) -> String {
-    if next.functions.is_empty() && next.not_answerable.is_empty() {
+    if next.functions.is_empty()
+        && next.not_answerable.is_empty()
+        && next.unavailable_images.is_empty()
+    {
         "nothing left".into()
     } else {
         pretty(json!(next))

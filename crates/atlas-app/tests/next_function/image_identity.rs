@@ -662,3 +662,229 @@ fn image_scan_set_uses_typed_owners_and_queue_entries_with_removal_controls() {
         measured[field] = value;
     }
 }
+
+/// Every image loop uses the same three availability cases. The present case controls both
+/// removal cases; removing the base instead controls against silently preferring that image.
+#[test]
+fn image_loops_keep_readable_rows_with_both_present_and_each_binary_removed_controls() {
+    use atlas_api::{ListQuery, ListView};
+    const BASE: &str = "libSceTiny.sprx";
+    let fixture = Fixture::build("partial-availability", true, true);
+    let mut measured = fixture.measured.clone();
+    // Both binaries export this NID; give its measurement to the alternate so public lists
+    // have an owned row from each image as well as internal starts from each binary.
+    measured["functions"][atlas_shared::nid("fnBumps")]["only_in"] = ALTERNATE.into();
+    fixture.write(&measured);
+    std::fs::create_dir_all(fixture.root.join("sets")).unwrap();
+    for directory in ["system", "system_ex"] {
+        std::fs::create_dir_all(fixture.root.join("external/ps4libdoc").join(directory)).unwrap();
+    }
+    std::fs::write(
+        fixture.root.join("external/ps4libdoc/known-names.json"),
+        "{\"names\":{}}",
+    )
+    .unwrap();
+    std::fs::write(
+        fixture.root.join("sets/images.list"),
+        format!(
+            "schema {}\n{LIBRARY}:fnNoArgs  synthetic binary exports\n{LIBRARY}:fnBumps  synthetic binary exports\n",
+            atlas_choices::sets::SCHEMA,
+        ),
+    )
+    .unwrap();
+    let modules = fixture
+        .root
+        .join("store/ps4/firmware/11.00/system/common/lib");
+    let binaries = [BASE, ALTERNATE].map(|name| std::fs::read(modules.join(name)).unwrap());
+    let ids = |list: atlas_api::FunctionList| {
+        list.groups
+            .into_iter()
+            .flat_map(|g| g.rows)
+            .map(|r| r.function)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let internals = ListQuery {
+        view: ListView::Internal,
+        ..ListQuery::of(LIBRARY)
+    };
+    let app = fixture.open();
+    let public = ids(app
+        .function_list(app.revision(), &ListQuery::of(LIBRARY))
+        .unwrap());
+    let internal = ids(app.function_list(app.revision(), &internals).unwrap());
+    let graph_ids = |graphs: &[LibraryGraph]| {
+        graphs
+            .iter()
+            .flat_map(|g| g.3.identities.values().flatten().cloned())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let all_graphs = graph_ids(&fixture.graphs(&app));
+    for rows in [&public, &internal, &all_graphs] {
+        assert!(rows.iter().any(|id| id.image.is_none()));
+        assert!(rows.iter().any(|id| id.image.as_deref() == Some(ALTERNATE)));
+    }
+    let diagnostics =
+        |items: &[atlas_api::UnavailableImage], removed: Option<&str>, surface: &str| {
+            assert_eq!(
+                items.len(),
+                usize::from(removed.is_some()),
+                "{surface}: {items:?}"
+            );
+            if let Some(name) = removed {
+                assert_eq!(items[0].library, LIBRARY, "{surface}");
+                assert_eq!(items[0].platform, "ps4", "{surface}");
+                assert_eq!(items[0].firmware, "11.00", "{surface}");
+                assert_eq!(items[0].image, name, "{surface}");
+                assert!(items[0].reason.contains(name), "{surface}: {items:?}");
+                assert!(
+                    (items[0].reason.contains("No ") || items[0].reason.contains("not found")),
+                    "{surface}: {items:?}"
+                );
+            }
+        };
+    let mut pending = std::collections::BTreeSet::new();
+    for removed in [None, Some(ALTERNATE), Some(BASE)] {
+        for (name, raw) in [BASE, ALTERNATE].into_iter().zip(&binaries) {
+            std::fs::write(modules.join(name), raw).unwrap();
+        }
+        if let Some(name) = removed {
+            std::fs::remove_file(modules.join(name)).unwrap();
+        }
+        let app = fixture.open(); // Availability is cached in an opened workbench.
+        let readable = |rows: &std::collections::BTreeSet<FunctionId>| {
+            rows.iter()
+                .filter(|id| Some(id.image.as_deref().unwrap_or(BASE)) != removed)
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        for (query, expected) in [
+            (ListQuery::of(LIBRARY), public.clone()),
+            (
+                ListQuery {
+                    set: Some("images".into()),
+                    ..ListQuery::of(LIBRARY)
+                },
+                public.clone(),
+            ),
+            (internals.clone(), readable(&internal)),
+        ] {
+            let list = app.function_list(app.revision(), &query).unwrap();
+            diagnostics(&list.unavailable_images, removed, "function_list");
+            // Public measurements need no binary and remain visible, including unavailable rows.
+            assert_eq!(
+                ids(list),
+                expected,
+                "list {:?}, removed {removed:?}",
+                query.view
+            );
+        }
+        let graphs = fixture.graphs(&app);
+        diagnostics(
+            &graphs
+                .iter()
+                .flat_map(|g| g.3.unavailable_images.clone())
+                .collect::<Vec<_>>(),
+            removed,
+            "function_graphs",
+        );
+        assert_eq!(
+            graph_ids(&graphs),
+            readable(&all_graphs),
+            "graphs: {removed:?}"
+        );
+        let scan: std::collections::BTreeSet<_> = queue_groups(graphs)
+            .into_iter()
+            .flatten()
+            .map(|f| f.id.function)
+            .collect();
+        assert_eq!(
+            scan,
+            readable(&all_graphs),
+            "next_function scan: {removed:?}"
+        );
+        let mut attempted = Vec::new();
+        loop {
+            let next = if attempted.is_empty() {
+                app.next_function(app.revision(), &[LIBRARY.into()])
+            } else {
+                app.next_function_after(app.revision(), &[LIBRARY.into()], &attempted)
+            }
+            .unwrap();
+            diagnostics(&next.unavailable_images, removed, "next_function/after");
+            if next.functions.is_empty() {
+                break;
+            }
+            for f in next.functions {
+                assert!(!attempted.contains(&f.id), "cursor must advance");
+                attempted.push(f.id);
+            }
+            assert!(attempted.len() <= all_graphs.len());
+        }
+        let queued: std::collections::BTreeSet<_> =
+            attempted.into_iter().map(|id| id.function).collect();
+        if removed.is_none() {
+            // Completeness skips work independently of image availability (fnNoArgs is done).
+            assert!(queued.iter().any(|id| id.image.is_none()));
+            assert!(queued
+                .iter()
+                .any(|id| id.image.as_deref() == Some(ALTERNATE)));
+            pending = queued.clone();
+        }
+        assert_eq!(queued, readable(&pending), "queue: {removed:?}");
+    }
+    // Base-only control: no alternate enumeration or diagnostic; the base's original rows.
+    std::fs::write(modules.join(BASE), &binaries[0]).unwrap();
+    measured.as_object_mut().unwrap().remove("other_images");
+    measured["functions"]
+        .as_object_mut()
+        .unwrap()
+        .remove(&atlas_shared::nid("fnBumps"));
+    fixture.write(&measured);
+    let app = fixture.open();
+    let list = app.function_list(app.revision(), &internals).unwrap();
+    assert!(list.unavailable_images.is_empty());
+    assert_eq!(
+        ids(list),
+        internal
+            .into_iter()
+            .filter(|id| id.image.is_none())
+            .collect()
+    );
+}
+
+#[test]
+fn an_unavailable_shared_export_image_is_reported_without_owned_exports_control() {
+    let fixture = Fixture::build("no-owned-exports", true, true);
+    let app = fixture.open();
+    assert!(fixture
+        .graphs(&app)
+        .iter()
+        .all(|g| g.3.unavailable_images.is_empty()));
+    assert!(fixture.measured["functions"]
+        .as_object()
+        .unwrap()
+        .values()
+        .all(|r| r["only_in"].is_null()));
+    std::fs::remove_file(
+        fixture
+            .root
+            .join("store/ps4/firmware/11.00/system/common/lib")
+            .join(ALTERNATE),
+    )
+    .unwrap();
+    let app = fixture.open();
+    let graphs = fixture.graphs(&app);
+    let unavailable = graphs
+        .iter()
+        .find(|g| !g.3.unavailable_images.is_empty())
+        .unwrap();
+    assert!(
+        unavailable.3.unavailable.is_empty(),
+        "no owned exports to attach an error to"
+    );
+    let next = app
+        .next_function(app.revision(), &[LIBRARY.into()])
+        .unwrap();
+    assert_eq!(next.unavailable_images, unavailable.3.unavailable_images);
+    assert!(!next.functions.is_empty(), "base work remains answerable");
+}
