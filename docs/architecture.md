@@ -111,6 +111,14 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   The describe queue
   carries these full identities into context, conversion and submission. Reading another image's
   annotations never adds a write target.
+- **Call cards** retain their declaration, state, source and arguments when a destination cannot
+  resolve. `CallCard::callee` is optional; the library and function labels are informational,
+  never a substitute identity. `follow` retains the reason and `followable` is false without a
+  destination. The GUI shows that reason on rest over the card and in its disabled Follow menu,
+  preserving the card's facts in both C and listing. API consumers and fake recordings retain
+  the absent destination. Known destinations with unavailable code keep their measured identity
+  and inline availability notes. An unresolved import has no function availability note in C or
+  listing; it may name a data object, and its refusal remains in the card and menu.
 - **Jobs** (ATL-12) are what takes minutes: a store add, a library measured, measured/
   regenerated, a pull request reviewed (ATL-51: `review` and `review_detail` answer it once the
   job finished; each side is opened as a project of its own, read only, so the check, the
@@ -792,11 +800,13 @@ caller counts. Direct calls and tail calls join internal starts and exports; res
 the requested images join the same graph. Unresolved calls add no guessed dependency.
 Every export retains its library and the image its measurement names. `code::function_images`
 builds the single scan set for the queue and internal lists: the base, every `other_images` record,
-all measurement owners (`only_in` and scan `image`), and the images named by returned or unavailable
+typed function and structure owners (`only_in`), and the images named by returned or unavailable
 queue entries. Images with only shared public exports still contribute internal starts. The queue
 resolves `only_in` through the same record-image rule as header evidence. An export present in several binaries is queued only from
 its recorded image; shared exports in other binaries remain graph vertices for ordering. Foreign exports remain graph vertices for ordering but never become functions
 of the requested library; requested libraries of one image share address vertices.
+Caller evidence, including `caller_relocations.images[].image`, names foreign callers and
+never adds a library image to that set. Unreadable typed measurements report their error.
 Alternate-image exports and internal starts have answerable identities. `Code::function_graphs`
 resolves each owned export and internal start through `code::resolve_identity`, using one opened
 binary, the complete selected firmware measurement and its image view, and retains the returned

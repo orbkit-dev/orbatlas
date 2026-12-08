@@ -1041,7 +1041,7 @@ impl Fake {
                         .chain(&mut self.recording.code_views.listing_cards)
                     {
                         if let Ok(card) = card {
-                            if card.callee == target {
+                            if card.callee.as_ref() == Some(&target) {
                                 card.doc = description.as_ref().map(|d| d.text.clone());
                                 if let Some(d) = &description {
                                     card.from = d

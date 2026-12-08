@@ -4109,9 +4109,12 @@ impl CodeView {
         // ATL-59.11 (board `Menus`): what is known of a function with no name yet says whether
         // a call site of its library calls it directly, from its facts once they are read.
         let callee_direct = match self.card.as_ref().map(|c| &c.answer) {
-            Some(Answer::Call(Ok(c))) if unexported(&c.callee).is_some() => {
-                atlas.summary(rev, &c.callee).ok().and_then(|s| s.direct)
-            }
+            Some(Answer::Call(Ok(c))) => c
+                .callee
+                .as_ref()
+                .filter(|id| unexported(id).is_some())
+                .and_then(|id| atlas.summary(rev, id).ok())
+                .and_then(|s| s.direct),
             _ => None,
         };
         if let Some(card) = &mut self.card {
@@ -4167,7 +4170,9 @@ impl CodeView {
             });
             card.rect = Some(r.response.rect);
             match (&card.answer, &card.at, action) {
-                (Answer::Call(Ok(c)), Rest::Call(at), Some(HoverAction::Click)) if c.followable => {
+                (Answer::Call(Ok(c)), Rest::Call(at), Some(HoverAction::Click))
+                    if c.followable && c.callee.is_some() =>
+                {
                     follow_card = Some(at.clone());
                 }
                 (Answer::Type(Ok(c)), Rest::Type { .. }, Some(HoverAction::Click))
@@ -5140,8 +5145,13 @@ fn call_card(
             .collect()
     };
     // A function nothing names: its address, "no name yet", what is known.
-    if let Some(address) = unexported(&card.callee).filter(|_| card.signature.is_none()) {
-        let place = format!("{} · {address:#x}", card.callee.library);
+    if let Some(address) = card
+        .callee
+        .as_ref()
+        .and_then(unexported)
+        .filter(|_| card.signature.is_none())
+    {
+        let place = format!("{} · {address:#x}", card.library);
         let title = match &card.demangled {
             Some(d) => format!("{}(…) · {d}", card.name),
             None => format!("{}(…)", card.name),
@@ -5163,7 +5173,7 @@ fn call_card(
                 link: None,
             })
             .collect();
-        let footer = if card.followable {
+        let footer = if card.followable && card.callee.is_some() {
             "click: follow it · F2: name it · move away: close"
         } else {
             "F2: name it · move away: close"
@@ -5190,7 +5200,7 @@ fn call_card(
             .show(ui)
             .0;
     }
-    let place = format!("{} · {}", card.callee.library, card.callee.function);
+    let place = format!("{} · {}", card.library, card.function);
     let state = crate::words::plain(&card.state);
     let tone = match card.said.as_ref().map(|s| s.kind.as_str()) {
         Some("names") | Some("libc") | Some("wrapper") => Tone::Green,
@@ -5236,7 +5246,7 @@ fn call_card(
             link: None,
         })
         .collect();
-    let kind = if unexported(&card.callee).is_some() && card.doc.is_some() {
+    let kind = if card.callee.as_ref().and_then(unexported).is_some() && card.doc.is_some() {
         Some(SourceKind::You)
     } else {
         card.said.as_ref().map(|s| match s.kind.as_str() {
@@ -5246,7 +5256,7 @@ fn call_card(
         })
     };
     let from = crate::words::plain(&card.from);
-    let footer = if card.followable {
+    let footer = if card.followable && card.callee.is_some() {
         "click: follow it · right click: more · move away: close"
     } else {
         "right click: more · move away: close"
@@ -5257,7 +5267,7 @@ fn call_card(
         state
     };
     let heading = (!rows.is_empty()).then_some("at this call");
-    HoverCard::new(&place)
+    let (action, response) = HoverCard::new(&place)
         .state(CardState::Words(&state, tone))
         .title(runs.iter().map(|(t, i)| (t.as_str(), *i)).collect())
         .about(doc.as_deref())
@@ -5265,8 +5275,11 @@ fn call_card(
         .same(crate::words::SAME_CODE_HEADING, same_rows())
         .source(kind.map(|k| (k, from.as_str())))
         .footer(footer)
-        .show(ui)
-        .0
+        .show(ui);
+    if card.callee.is_none() {
+        response.on_hover_text(&card.follow);
+    }
+    action
 }
 
 /// `const char *` as `const char` and `*`: a type's base and its pointer, as the card sets them.

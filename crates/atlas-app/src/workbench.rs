@@ -482,7 +482,7 @@ pub(crate) struct Destination {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Card {
     /// The resolved navigation identity, retained from the shared jump resolver.
-    pub destination: atlas_api::FunctionId,
+    pub destination: Option<atlas_api::FunctionId>,
     /// The callee's library, and its NID or `fn_<address>`.
     pub library: String,
     pub function: String,

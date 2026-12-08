@@ -81,7 +81,10 @@ fn c_line(
         .map(|c| {
             let destination = c.jump.as_ref().map(callee).unwrap_or_default();
             let mut evidence = said(&c.said);
-            if let Some(why) = destination.unavailable {
+            if let Some(why) = destination
+                .unavailable
+                .filter(|_| destination.function.is_some())
+            {
                 evidence
                     .words
                     .push_str(&format!("; code unavailable: {why}"));
@@ -227,7 +230,12 @@ pub(crate) fn listing_with(
         .map(|l| {
             let destination = l.jump.as_ref().map(&callee).unwrap_or_default();
             let mut notes = l.notes.clone();
-            if let Some(why) = destination.unavailable {
+            // Availability describes a known function, not an unresolved import (which may
+            // be a data object). Its navigation refusal belongs to the card and Follow menu.
+            if let Some(why) = destination
+                .unavailable
+                .filter(|_| destination.function.is_some())
+            {
                 notes.push(format!("code unavailable: {why}"));
             }
             let calls: Vec<Call> = match &l.jump {
@@ -298,6 +306,8 @@ pub fn card(c: &crate::workbench::Card) -> CallCard {
     CallCard {
         demangled: super::demangle::name(&c.name),
         callee: c.destination.clone(),
+        library: c.library.clone(),
+        function: c.function.clone(),
         name: c.name.clone(),
         state: c.state.clone(),
         said: Some(said(&c.said)),

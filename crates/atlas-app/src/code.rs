@@ -575,7 +575,7 @@ impl Code {
         function_images(
             measured,
             additional.iter().filter_map(|id| id.image.as_deref()),
-        )
+        )?
         .into_iter()
         .map(|name| {
             let exports: Vec<_> = measured["functions"]
@@ -585,7 +585,7 @@ impl Code {
                 .filter(|(_, record)| record_image(measured, record) == name)
                 .filter_map(|(nid, _)| recorded_function(measured, nid))
                 .collect();
-            let source = match measured_image(measured, name) {
+            let source = match measured_image(measured, &name) {
                 Ok(source) => source,
                 Err(why) => {
                     return Ok(crate::xrefs::FunctionGraph {
@@ -594,7 +594,7 @@ impl Code {
                             .chain(
                                 additional
                                     .iter()
-                                    .filter(|id| id.image.as_deref() == Some(name))
+                                    .filter(|id| id.image.as_deref() == Some(name.as_str()))
                                     .cloned(),
                             )
                             .map(|id| (id, why.clone()))
@@ -2082,43 +2082,46 @@ pub(crate) fn recorded_function(
     })
 }
 
-/// Every image named by measurement provenance or queue entries, including the base.
-/// Comparisons do not supply facts, but every recorded image must still be scanned.
-pub(crate) fn function_images<'a>(
-    measured: &'a serde_json::Value,
-    additional: impl IntoIterator<Item = &'a str>,
-) -> BTreeSet<&'a str> {
-    fn owners<'a>(value: &'a serde_json::Value, images: &mut BTreeSet<&'a str>) {
-        match value {
-            serde_json::Value::Object(fields) => {
-                for (key, value) in fields {
-                    if matches!(key.as_str(), "only_in" | "image") {
-                        if let Some(name) = value.as_str() {
-                            images.insert(name);
-                        }
-                    }
-                    owners(value, images);
-                }
-            }
-            serde_json::Value::Array(values) => {
-                for value in values {
-                    owners(value, images);
-                }
-            }
-            _ => {}
-        }
-    }
-    let mut images = BTreeSet::from([record_image(measured, &serde_json::Value::Null)]);
+/// The library's own images, read from typed owners, plus explicit queue identities.
+/// Caller evidence can name foreign images; it never makes them owners of this library.
+pub(crate) fn function_images(
+    measured: &serde_json::Value,
+    additional: impl IntoIterator<Item = impl AsRef<str>>,
+) -> Result<BTreeSet<String>, String> {
+    use atlas_format::measured::Measured;
+    use serde::Deserialize;
+
+    let measured = Measured::deserialize(measured).map_err(|why| why.to_string())?;
+    let base = measured
+        .image
+        .source_path
+        .as_deref()
+        .and_then(|path| std::path::Path::new(path).file_name())
+        .and_then(|name| name.to_str())
+        .unwrap_or_default()
+        .to_string();
+    let mut images = BTreeSet::from([base]);
     images.extend(
-        measured["other_images"]
-            .as_object()
+        measured
+            .other_images
             .into_iter()
             .flatten()
-            .map(|(name, _)| name.as_str()),
+            .map(|(name, _)| name),
     );
-    owners(measured, &mut images);
-    images.extend(additional);
-    images
+    images.extend(
+        measured
+            .functions
+            .into_values()
+            .filter_map(|record| record.only_in),
+    );
+    images.extend(
+        measured
+            .structures
+            .into_values()
+            .filter_map(|record| record.only_in),
+    );
+    images.extend(additional.into_iter().map(|name| name.as_ref().to_string()));
+    Ok(images)
 }
 
 /// The image owning unqualified measurements. ABI-154 records that the library was

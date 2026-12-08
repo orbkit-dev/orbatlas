@@ -38,11 +38,11 @@ impl Atlas for App {
             .map(|card| code::card(&card))
             .map_err(refused)
         })?;
-        if card.callee.image.is_none() {
+        if let Some(callee) = card.callee.as_ref().filter(|id| id.image.is_none()) {
             card.same = self
                 .held
                 .borrow_mut()
-                .same_code(&card.callee.library, &card.callee.function);
+                .same_code(&callee.library, &callee.function);
         }
         Ok(card)
     }

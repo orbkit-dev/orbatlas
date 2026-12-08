@@ -54,7 +54,7 @@ fn recording(described: bool) -> Recording {
     }
     for (_, card) in &mut r.cards {
         if let Ok(c) = card {
-            if c.callee == function() {
+            if c.callee == Some(function()) {
                 c.doc = described.then(|| DOC.into());
                 c.from = SOURCE.into();
             }
@@ -266,7 +266,7 @@ fn hovering_its_own_name_a_call_and_its_passed_address_shows_the_description_and
                 };
                 for (_, card) in &mut r.cards {
                     if let Ok(c) = card {
-                        if c.callee == function() {
+                        if c.callee == Some(function()) {
                             c.passed = passed;
                         }
                     }

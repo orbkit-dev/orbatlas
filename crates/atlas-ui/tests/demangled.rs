@@ -44,7 +44,7 @@ fn recording(extra: bool) -> (Recording, FunctionId) {
     }
     for (_, card) in &mut r.cards {
         if let Ok(c) = card {
-            if c.callee == target {
+            if c.callee.as_ref() == Some(&target) {
                 c.name = SYMBOL.into();
                 c.demangled = extra.then(|| READABLE.into());
             }

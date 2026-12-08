@@ -132,7 +132,7 @@ fn alternate_export_and_internal_read_their_image_with_dropped_image_controls() 
         .iter()
         .any(|i| i.action == atlas_api::Action::Follow && i.disabled.is_none()));
     assert!(card.followable);
-    assert_eq!(card.callee.image, panels.image);
+    assert_eq!(card.callee.as_ref().unwrap().image, panels.image);
     let listing = app.listing(at, &panels).unwrap();
     let line = listing
         .lines
@@ -647,7 +647,7 @@ fn c_and_listing_import_jumps_open_the_recorded_image_with_base_and_dropped_imag
             }
             .unwrap();
             assert!(card.followable);
-            assert_eq!(card.callee, expected);
+            assert_eq!(card.callee.as_ref(), Some(&expected));
             if image.is_some() {
                 missing(
                     app.function_c(at, &FunctionId::base(&function.library, &function.function)),
@@ -796,7 +796,7 @@ fn unavailable_imports_keep_identity_and_reason_with_present_binary_and_dropped_
                 app.listing_card(at, &call)
             }
             .unwrap();
-            assert_eq!(card.callee, target);
+            assert_eq!(card.callee, Some(target.clone()));
             assert!(
                 card.follow.contains("code unavailable:") && card.follow.contains(binary),
                 "{}",
@@ -819,4 +819,53 @@ fn unavailable_imports_keep_identity_and_reason_with_present_binary_and_dropped_
             }
         }
     }
+}
+
+#[test]
+fn caller_evidence_does_not_own_images_with_other_images_control() {
+    use atlas_api::{ListQuery, ListView};
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let available = import_navigation(&root);
+    let query = ListQuery {
+        view: ListView::Internal,
+        ..ListQuery::of(tiny::TINY)
+    };
+    let baseline = available
+        .function_list(available.revision(), &query)
+        .unwrap();
+    assert!(baseline.groups.iter().any(|g| !g.rows.is_empty()));
+    let mut measured = atlas_format::layout::read(&root.join("measured/ps4"), tiny::TINY).unwrap();
+    // This image belongs to a caller, never to the library being listed.
+    let foreign = "libSyntheticForeign.sprx";
+    measured["caller_relocations"] = serde_json::json!({"images": [{"image": foreign}]});
+    for record in measured["functions"].as_object_mut().unwrap().values_mut() {
+        record["callers"] = serde_json::json!([{"image": foreign}]);
+    }
+    let open = |doc: &serde_json::Value| {
+        atlas_format::layout::write(
+            &root.join("measured/ps4").join(tiny::TINY),
+            doc,
+            atlas_format::layout::Family::Library,
+            &|_| "0".repeat(64),
+            None,
+        )
+        .unwrap();
+        let mut inputs =
+            atlas_app::launch::Inputs::new(&root, root.join("store"), Settings::located().unwrap());
+        inputs.pinned_pages = false;
+        atlas_app::api::App::opened(inputs, None, None, "caller evidence image ownership").unwrap()
+    };
+    let app = open(&measured);
+    assert_eq!(
+        app.function_list(app.revision(), &query).unwrap().groups,
+        baseline.groups
+    );
+    // The identical name explicitly recorded as this library's image must be scanned.
+    measured["other_images"][foreign] = serde_json::json!({"sha256": "0".repeat(64), "source_path": format!("system/common/lib/{foreign}")});
+    let control = open(&measured);
+    let why = control
+        .function_list(control.revision(), &query)
+        .unwrap_err()
+        .to_string();
+    assert!(why.contains(foreign), "{why}");
 }

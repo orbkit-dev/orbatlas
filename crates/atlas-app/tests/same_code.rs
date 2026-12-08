@@ -161,7 +161,7 @@ fn a_function_is_shown_the_same_code_as_a_known_one_and_never_named_by_it() {
         let card = app
             .call_card(at, &call(&callee).expect("the call of fn_600"))
             .unwrap_or_else(|r| panic!("{r}"));
-        assert_eq!(callee, card.callee);
+        assert_eq!(Some(callee), card.callee);
         assert_eq!(
             Some(tiny::TINY_COPY_ERRNO_CALLEE.1),
             card.same.as_ref().and_then(|s| s.same[0].name.as_deref())

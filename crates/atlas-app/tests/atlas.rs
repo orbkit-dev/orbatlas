@@ -1010,3 +1010,169 @@ fn base_function_read_panels_match_recordings_with_stale_controls() {
     panels!(call_sites, call_sites);
     panels!(readings, reading);
 }
+
+#[test]
+fn unresolved_call_cards_keep_facts_with_resolved_import_control() {
+    use atlas_api::{CallAt, Followed, FunctionId, View};
+    let app = open();
+    let at = app.revision();
+    for (name, caller, resolved) in [
+        (
+            "sceTinyLogf",
+            FunctionId::base(tiny::TINY, atlas_shared::nid("sceTinyPassesField")),
+            false,
+        ),
+        (
+            "sceTinyTakesPath",
+            FunctionId::base(tiny::TINY_CALLER, atlas_shared::nid("sceTinyCallerTwo")),
+            true,
+        ),
+    ] {
+        let c = app.function_c(at, &caller).unwrap();
+        let listing = app.listing(at, &caller).unwrap();
+        for (view, lines) in [
+            (View::C, c.lines),
+            (
+                View::Listing,
+                listing.lines.into_iter().map(|l| l.line).collect(),
+            ),
+        ] {
+            let (line, call) = lines
+                .iter()
+                .enumerate()
+                .find_map(|(line, l)| {
+                    l.calls
+                        .iter()
+                        .position(|c| {
+                            if resolved {
+                                c.target.as_ref().is_some_and(|id| {
+                                    id.library == tiny::TINY
+                                        && id.function == atlas_shared::nid(name)
+                                })
+                            } else {
+                                c.name == name
+                            }
+                        })
+                        .map(|call| (line, call))
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "fixture call {name} in {view:?}: {:?}",
+                        lines.iter().flat_map(|l| &l.calls).collect::<Vec<_>>()
+                    )
+                });
+            let call = CallAt {
+                function: caller.clone(),
+                line,
+                call,
+            };
+            let card = match view {
+                View::C => app.call_card(at, &call),
+                View::Listing => app.listing_card(at, &call),
+            }
+            .expect("informational card even without navigation");
+            assert_eq!(card.name, name);
+            assert!(!card.state.is_empty());
+            assert!(!card.from.is_empty());
+            assert!(card.said.is_some());
+            assert_eq!(card.callee.is_some(), resolved);
+            assert_eq!(card.followable, resolved);
+            let token = lines[line].tokens.iter().position(|t| matches!(t.subject, Some(Subject::Call { call: index }) if index == call.call)).expect("call token");
+            let token = atlas_api::TokenAt {
+                function: caller.clone(),
+                line,
+                token,
+            };
+            let menu = match view {
+                View::C => app.token_menu(at, &token),
+                View::Listing => app.listing_menu(at, &token),
+            }
+            .unwrap();
+            let follow = menu
+                .items
+                .iter()
+                .find(|item| item.action == atlas_api::Action::Follow)
+                .expect("Follow item");
+            assert_eq!(follow.disabled.is_none(), resolved);
+            if !resolved {
+                assert_eq!(follow.disabled.as_deref(), Some(card.follow.as_str()));
+            }
+            let followed = app.follow(at, view, &call);
+            if resolved {
+                let Followed::Place { function, .. } = followed.unwrap() else {
+                    panic!("function destination")
+                };
+                assert_eq!(card.callee, Some(function));
+            } else {
+                if view == View::C {
+                    assert!(!lines[line].calls[call.call]
+                        .said
+                        .as_ref()
+                        .unwrap()
+                        .words
+                        .contains("code unavailable:"));
+                } else {
+                    assert!(!app.listing(at, &caller).unwrap().lines[line]
+                        .notes
+                        .iter()
+                        .any(|note| note.contains("code unavailable:")));
+                }
+                assert_eq!(card.state, "not measured");
+                assert_eq!(card.from, "Ghidra's guess (ABI-131)");
+                assert_eq!(
+                    card.signature, None,
+                    "no prototype guessed for an unresolved import"
+                );
+                assert_eq!(card.follow, "the import sceTinyLogf names no library");
+                assert!(followed.is_err(), "no made-up function to follow");
+                let wire = serde_json::to_value(&card).unwrap();
+                assert!(wire.get("callee").is_none());
+                assert_eq!(
+                    serde_json::from_value::<atlas_api::CallCard>(wire).unwrap(),
+                    card
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn guide_corpus_object_access_has_no_function_availability_note_with_function_control() {
+    use atlas_api::{CorpusImage, FunctionId};
+    let app = open();
+    let at = app.revision();
+    let sites = app
+        .call_sites(
+            at,
+            &FunctionId::base(tiny::TINY, atlas_shared::nid("sceTinyTakesPath")),
+        )
+        .unwrap();
+    let caller = sites
+        .groups
+        .iter()
+        .flat_map(|g| &g.sites)
+        .filter_map(|s| s.opens.as_ref())
+        .find(|f| CorpusImage::of(&f.library).is_some() && f.function == "fn_0")
+        .expect("guide corpus caller");
+    let listing = app.listing(at, caller).unwrap();
+    let object = listing
+        .lines
+        .iter()
+        .find(|line| {
+            line.line
+                .calls
+                .iter()
+                .any(|c| c.name == atlas_shared::nid("gTinyExternal"))
+        })
+        .expect("synthetic object access");
+    assert!(object.line.calls.iter().all(|c| c.target.is_none()));
+    assert!(
+        object.notes.is_empty(),
+        "an object is not unavailable function code: {object:?}"
+    );
+    // Control: the function call on the same listing keeps a real destination.
+    assert!(listing.lines.iter().flat_map(|l| &l.line.calls).any(|c| c
+        .target
+        .as_ref()
+        .is_some_and(|id| id.function == atlas_shared::nid("sceTinyTakesPath"))));
+}

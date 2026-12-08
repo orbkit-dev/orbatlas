@@ -1965,9 +1965,11 @@ impl App {
                         .as_ref()
                         .ok_or_else(|| refused("no image was opened for code"))?;
                     let mut rows = Vec::new();
-                    for image in crate::code::function_images(complete, []) {
+                    for image in crate::code::function_images(complete, std::iter::empty::<&str>())
+                        .map_err(unread)?
+                    {
                         let measured =
-                            crate::code::measured_image(complete, image).map_err(unread)?;
+                            crate::code::measured_image(complete, &image).map_err(unread)?;
                         for row in wb.internal_rows_of(&measured).map_err(refused)? {
                             let id = code
                                 .identity(

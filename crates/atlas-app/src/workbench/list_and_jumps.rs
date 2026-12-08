@@ -766,11 +766,15 @@ impl Workbench {
         };
         let destination = self.jump_destination(shown, &jump);
         if let Some(why) = &destination.unavailable {
-            follow.push_str(&format!("; code unavailable: {why}"));
+            if destination.function.is_some() {
+                follow.push_str(&format!("; code unavailable: {why}"));
+            } else {
+                follow.clone_from(why);
+            }
         }
-        let destination = destination.function.ok_or(follow.clone())?;
+        let destination = destination.function;
         Ok(Card {
-            followable: true,
+            followable: destination.is_some(),
             destination,
             library,
             function,

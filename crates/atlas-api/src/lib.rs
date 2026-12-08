@@ -302,7 +302,13 @@ pub struct CallCard {
     /// Readable Itanium spelling for display only; the symbol remains unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub demangled: Option<String>,
-    pub callee: FunctionId,
+    /// Navigation identity, absent when the call cannot be resolved. No identity is inferred
+    /// from the informational library and symbol labels below.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub callee: Option<FunctionId>,
+    /// Informational labels from the call and its declaration, even without a destination.
+    pub library: String,
+    pub function: String,
     pub name: String,
     /// declared, measured, not measured, declared by libc, Ghidra's guess, …
     pub state: String,
@@ -312,7 +318,7 @@ pub struct CallCard {
     pub doc: Option<String>,
     /// The source's chip.
     pub from: String,
-    /// What following it says.
+    /// What following it says, or why there is no destination.
     pub follow: String,
     pub followable: bool,
     /// The function is passed by its address on the line, not called there (ATL-25).

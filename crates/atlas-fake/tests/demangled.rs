@@ -13,7 +13,9 @@ fn demangled_answers_are_replayed_and_absent_fields_stay_absent() {
     let q = ListQuery::of(&f.library);
     for extra in [Some("OrbTest::read(int)".to_string()), None] {
         let card = CallCard {
-            callee: f.clone(),
+            callee: Some(f.clone()),
+            library: f.library.clone(),
+            function: f.function.clone(),
             name: "_ZN7OrbTest4readEi".into(),
             demangled: extra.clone(),
             state: "measured".into(),

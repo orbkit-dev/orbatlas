@@ -1924,7 +1924,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLogf names no library"
+                "words": "Ghidra's guess (no names entry and no measurement)"
               },
               "target": null
             }
@@ -12998,7 +12998,7 @@
               "said": {
                 "kind": "guess",
                 "mark": "○",
-                "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLog names no library"
+                "words": "Ghidra's guess (no names entry and no measurement)"
               },
               "target": null
             }
@@ -26123,6 +26123,8 @@
             "library": "libSceTiny",
             "function": "MJ0kZzetO8g"
           },
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g",
           "name": "sceTinyTakesPath",
           "state": "declared",
           "said": {
@@ -26157,11 +26159,21 @@
         "call": 0
       },
       {
-        "Err": {
-          "refused": {
-            "field": null,
-            "why": "the import sceTinyLogf names no library; code unavailable: the import sceTinyLogf names no library"
-          }
+        "Ok": {
+          "library": "",
+          "function": "sceTinyLogf",
+          "name": "sceTinyLogf",
+          "state": "not measured",
+          "said": {
+            "kind": "guess",
+            "mark": "○",
+            "words": "Ghidra's guess (no names entry and no measurement)"
+          },
+          "signature": null,
+          "doc": null,
+          "from": "Ghidra's guess (ABI-131)",
+          "follow": "the import sceTinyLogf names no library",
+          "followable": false
         }
       }
     ],
@@ -26180,6 +26192,8 @@
             "library": "libSceTiny",
             "function": "Zvyo9tPRsR8"
           },
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8",
           "name": "sceTinyTakesMode",
           "state": "pending",
           "said": {
@@ -26219,6 +26233,8 @@
             "library": "libSceTiny",
             "function": "y8KQ-PJxzxI"
           },
+          "library": "libSceTiny",
+          "function": "y8KQ-PJxzxI",
           "name": "sceTinyTakesBuffer",
           "state": "pending",
           "said": {
@@ -26258,6 +26274,8 @@
             "library": "libSceTiny",
             "function": "fn_600"
           },
+          "library": "libSceTiny",
+          "function": "fn_600",
           "name": "fn_600",
           "state": "not exported",
           "said": {
@@ -26302,6 +26320,8 @@
             "library": "libSceTiny",
             "function": "9BcDykPmo1I"
           },
+          "library": "libSceTiny",
+          "function": "9BcDykPmo1I",
           "name": "__error",
           "state": "declared by libc",
           "said": {
@@ -26336,6 +26356,8 @@
             "library": "libSceTiny",
             "function": "VGUlPSE6xJA"
           },
+          "library": "libSceTiny",
+          "function": "VGUlPSE6xJA",
           "name": "VGUlPSE6xJA",
           "state": "Ghidra's guess",
           "said": {
@@ -26366,6 +26388,8 @@
             "library": "libSceTiny",
             "function": "lLMT9vJAck0"
           },
+          "library": "libSceTiny",
+          "function": "lLMT9vJAck0",
           "name": "clock_gettime",
           "state": "Ghidra's guess",
           "said": {
@@ -26396,6 +26420,8 @@
             "library": "libSceTiny",
             "function": "Ou3iL1abvng"
           },
+          "library": "libSceTiny",
+          "function": "Ou3iL1abvng",
           "name": "Ou3iL1abvng",
           "state": "Ghidra's guess",
           "said": {
@@ -26444,6 +26470,8 @@
             "library": "libSceTiny",
             "function": "fn_ad0"
           },
+          "library": "libSceTiny",
+          "function": "fn_ad0",
           "name": "fn_ad0",
           "state": "not exported",
           "said": {
@@ -26474,6 +26502,8 @@
             "library": "libSceTiny",
             "function": "fn_ac0"
           },
+          "library": "libSceTiny",
+          "function": "fn_ac0",
           "name": "fn_ac0",
           "state": "not exported",
           "said": {
@@ -26505,6 +26535,8 @@
             "library": "libSceTiny",
             "function": "Z4QosVuAsA0"
           },
+          "library": "libSceTiny",
+          "function": "Z4QosVuAsA0",
           "name": "pthread_once",
           "state": "Ghidra's guess",
           "said": {
@@ -26549,6 +26581,8 @@
             "library": "libSceTiny",
             "function": "fn_ba0"
           },
+          "library": "libSceTiny",
+          "function": "fn_ba0",
           "name": "fn_ba0",
           "state": "not exported",
           "said": {
@@ -26695,6 +26729,8 @@
             "library": "libSceTiny",
             "function": "fn_cd0"
           },
+          "library": "libSceTiny",
+          "function": "fn_cd0",
           "name": "fn_cd0",
           "state": "not exported",
           "said": {
@@ -26725,6 +26761,8 @@
             "library": "libSceTiny",
             "function": "fn_d10"
           },
+          "library": "libSceTiny",
+          "function": "fn_d10",
           "name": "fn_d10",
           "state": "not exported",
           "said": {
@@ -26755,6 +26793,8 @@
             "library": "libSceTiny",
             "function": "fn_d10"
           },
+          "library": "libSceTiny",
+          "function": "fn_d10",
           "name": "fn_d10",
           "state": "not exported",
           "said": {
@@ -26785,6 +26825,8 @@
             "library": "libSceTiny",
             "function": "fn_cf0"
           },
+          "library": "libSceTiny",
+          "function": "fn_cf0",
           "name": "fn_cf0",
           "state": "not exported",
           "said": {
@@ -26815,6 +26857,8 @@
             "library": "libSceTiny",
             "function": "fn_d10"
           },
+          "library": "libSceTiny",
+          "function": "fn_d10",
           "name": "fn_d10",
           "state": "not exported",
           "said": {
@@ -26845,6 +26889,8 @@
             "library": "libSceTiny",
             "function": "fn_d10"
           },
+          "library": "libSceTiny",
+          "function": "fn_d10",
           "name": "fn_d10",
           "state": "not exported",
           "said": {
@@ -26875,6 +26921,8 @@
             "library": "libSceTiny",
             "function": "fn_da0"
           },
+          "library": "libSceTiny",
+          "function": "fn_da0",
           "name": "fn_da0",
           "state": "not exported",
           "said": {
@@ -26905,6 +26953,8 @@
             "library": "libSceTiny",
             "function": "fn_600"
           },
+          "library": "libSceTiny",
+          "function": "fn_600",
           "name": "fn_600",
           "state": "not exported",
           "said": {
@@ -26949,6 +26999,8 @@
             "library": "libSceTiny",
             "function": "fn_5f0"
           },
+          "library": "libSceTiny",
+          "function": "fn_5f0",
           "name": "fn_5f0",
           "state": "not exported",
           "said": {
@@ -26974,11 +27026,21 @@
         "call": 0
       },
       {
-        "Err": {
-          "refused": {
-            "field": null,
-            "why": "the import sceTinyLog names no library; code unavailable: the import sceTinyLog names no library"
-          }
+        "Ok": {
+          "library": "",
+          "function": "sceTinyLog",
+          "name": "sceTinyLog",
+          "state": "not measured",
+          "said": {
+            "kind": "guess",
+            "mark": "○",
+            "words": "Ghidra's guess (no names entry and no measurement)"
+          },
+          "signature": null,
+          "doc": null,
+          "from": "Ghidra's guess (ABI-131)",
+          "follow": "the import sceTinyLog names no library",
+          "followable": false
         }
       }
     ],
@@ -26997,6 +27059,8 @@
             "library": "libSceTiny",
             "function": "MJ0kZzetO8g"
           },
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g",
           "name": "sceTinyTakesPath",
           "state": "declared",
           "said": {
@@ -27036,6 +27100,8 @@
             "library": "libSceTiny",
             "function": "eLdDw6l0-bU"
           },
+          "library": "libSceTiny",
+          "function": "eLdDw6l0-bU",
           "name": "snprintf",
           "state": "Ghidra's guess",
           "said": {
@@ -27080,6 +27146,8 @@
             "library": "libSceTiny",
             "function": "wuCroIGjt2g"
           },
+          "library": "libSceTiny",
+          "function": "wuCroIGjt2g",
           "name": "open",
           "state": "Ghidra's guess",
           "said": {
@@ -27110,6 +27178,8 @@
             "library": "libSceTiny",
             "function": "eLdDw6l0-bU"
           },
+          "library": "libSceTiny",
+          "function": "eLdDw6l0-bU",
           "name": "snprintf",
           "state": "Ghidra's guess",
           "said": {
@@ -27154,6 +27224,8 @@
             "library": "libSceTiny",
             "function": "wuCroIGjt2g"
           },
+          "library": "libSceTiny",
+          "function": "wuCroIGjt2g",
           "name": "open",
           "state": "Ghidra's guess",
           "said": {
@@ -27184,6 +27256,8 @@
             "library": "libSceTiny",
             "function": "eLdDw6l0-bU"
           },
+          "library": "libSceTiny",
+          "function": "eLdDw6l0-bU",
           "name": "snprintf",
           "state": "Ghidra's guess",
           "said": {
@@ -27228,6 +27302,8 @@
             "library": "libSceTiny",
             "function": "wuCroIGjt2g"
           },
+          "library": "libSceTiny",
+          "function": "wuCroIGjt2g",
           "name": "open",
           "state": "Ghidra's guess",
           "said": {
@@ -27258,6 +27334,8 @@
             "library": "libSceTiny",
             "function": "PfccT7qURYE"
           },
+          "library": "libSceTiny",
+          "function": "PfccT7qURYE",
           "name": "ioctl",
           "state": "Ghidra's guess",
           "said": {
@@ -27288,6 +27366,8 @@
             "library": "libSceTiny",
             "function": "uMei1W9uyNo"
           },
+          "library": "libSceTiny",
+          "function": "uMei1W9uyNo",
           "name": "exit",
           "state": "Ghidra's guess",
           "said": {
@@ -27363,6 +27443,8 @@
             "library": "libSceTiny",
             "function": "PfccT7qURYE"
           },
+          "library": "libSceTiny",
+          "function": "PfccT7qURYE",
           "name": "ioctl",
           "state": "Ghidra's guess",
           "said": {
@@ -27393,6 +27475,8 @@
             "library": "libSceTiny",
             "function": "fn_d90"
           },
+          "library": "libSceTiny",
+          "function": "fn_d90",
           "name": "fn_d90",
           "state": "not exported",
           "said": {
@@ -27477,6 +27561,8 @@
             "library": "libSceTiny",
             "function": "1ZoQ5gVVHjk"
           },
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk",
           "name": "sceTinyPassesSecond",
           "state": "Ghidra's guess",
           "said": {
@@ -27507,6 +27593,8 @@
             "library": "libSceTiny",
             "function": "MJ0kZzetO8g"
           },
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g",
           "name": "sceTinyTakesPath",
           "state": "declared",
           "said": {
@@ -27546,6 +27634,8 @@
             "library": "libSceTinyCaller",
             "function": "fn_20"
           },
+          "library": "libSceTinyCaller",
+          "function": "fn_20",
           "name": "fn_20",
           "state": "not exported",
           "said": {
@@ -27576,6 +27666,8 @@
             "library": "libSceTiny",
             "function": "1ZoQ5gVVHjk"
           },
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk",
           "name": "sceTinyPassesSecond",
           "state": "Ghidra's guess",
           "said": {
@@ -27606,6 +27698,8 @@
             "library": "libSceTiny",
             "function": "MJ0kZzetO8g"
           },
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g",
           "name": "sceTinyTakesPath",
           "state": "declared",
           "said": {
@@ -27645,6 +27739,8 @@
             "library": "corpus:cusa-99999/eboot.bin",
             "function": "fn_20"
           },
+          "library": "corpus:cusa-99999/eboot.bin",
+          "function": "fn_20",
           "name": "fn_20",
           "state": "not exported",
           "said": {
@@ -27675,6 +27771,8 @@
             "library": "libSceTiny",
             "function": "MJ0kZzetO8g"
           },
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g",
           "name": "sceTinyTakesPath",
           "state": "declared",
           "said": {
@@ -27732,6 +27830,8 @@
             "library": "libSceTinyUnmeasured",
             "function": "MJ0kZzetO8g"
           },
+          "library": "libSceTinyUnmeasured",
+          "function": "MJ0kZzetO8g",
           "name": "sceTinyTakesPath",
           "state": "not measured",
           "said": {
@@ -364669,10 +364769,7 @@
                       "target": null
                     }
                   ]
-                },
-                "notes": [
-                  "code unavailable: the import sceTinyLogf names no library"
-                ]
+                }
               },
               {
                 "address": 1631,
@@ -366670,10 +366767,7 @@
                       "target": null
                     }
                   ]
-                },
-                "notes": [
-                  "code unavailable: the import gTinyExternal names no library"
-                ]
+                }
               },
               {
                 "address": 955,
@@ -372935,10 +373029,7 @@
                       "target": null
                     }
                   ]
-                },
-                "notes": [
-                  "code unavailable: the import sceTinyLog names no library"
-                ]
+                }
               },
               {
                 "address": 1444,
@@ -374517,10 +374608,7 @@
                       "target": null
                     }
                   ]
-                },
-                "notes": [
-                  "code unavailable: libSceTiny measures no function ACd+kovx3pI"
-                ]
+                }
               },
               {
                 "address": 16,
@@ -381279,10 +381367,7 @@
                       "target": null
                     }
                   ]
-                },
-                "notes": [
-                  "code unavailable: libSceTiny measures no function ACd+kovx3pI"
-                ]
+                }
               },
               {
                 "address": 16,
@@ -383100,6 +383185,8 @@
               "library": "libSceTiny",
               "function": "MJ0kZzetO8g"
             },
+            "library": "libSceTiny",
+            "function": "MJ0kZzetO8g",
             "name": "sceTinyTakesPath",
             "state": "declared",
             "said": {
@@ -383134,11 +383221,21 @@
           "call": 0
         },
         {
-          "Err": {
-            "refused": {
-              "field": null,
-              "why": "the import sceTinyLogf names no library; code unavailable: the import sceTinyLogf names no library"
-            }
+          "Ok": {
+            "library": "",
+            "function": "sceTinyLogf",
+            "name": "sceTinyLogf",
+            "state": "not measured",
+            "said": {
+              "kind": "guess",
+              "mark": "○",
+              "words": "Ghidra's guess (no names entry and no measurement)"
+            },
+            "signature": null,
+            "doc": null,
+            "from": "Ghidra's guess (ABI-131)",
+            "follow": "the import sceTinyLogf names no library",
+            "followable": false
           }
         }
       ],
@@ -383157,6 +383254,8 @@
               "library": "libSceTiny",
               "function": "Zvyo9tPRsR8"
             },
+            "library": "libSceTiny",
+            "function": "Zvyo9tPRsR8",
             "name": "sceTinyTakesMode",
             "state": "pending",
             "said": {
@@ -383196,6 +383295,8 @@
               "library": "libSceTiny",
               "function": "y8KQ-PJxzxI"
             },
+            "library": "libSceTiny",
+            "function": "y8KQ-PJxzxI",
             "name": "sceTinyTakesBuffer",
             "state": "pending",
             "said": {
@@ -383235,6 +383336,8 @@
               "library": "libSceTiny",
               "function": "fn_600"
             },
+            "library": "libSceTiny",
+            "function": "fn_600",
             "name": "fn_600",
             "state": "not exported",
             "said": {
@@ -383283,6 +383386,8 @@
               "library": "libSceTiny",
               "function": "9BcDykPmo1I"
             },
+            "library": "libSceTiny",
+            "function": "9BcDykPmo1I",
             "name": "__error",
             "state": "declared by libc",
             "said": {
@@ -383312,11 +383417,21 @@
           "call": 0
         },
         {
-          "Err": {
-            "refused": {
-              "field": null,
-              "why": "the import gTinyExternal names no library; code unavailable: the import gTinyExternal names no library"
-            }
+          "Ok": {
+            "library": "",
+            "function": "gTinyExternal",
+            "name": "gTinyExternal",
+            "state": "not measured",
+            "said": {
+              "kind": "guess",
+              "mark": "○",
+              "words": "Ghidra's guess (decomp knows no function there by a name)"
+            },
+            "signature": null,
+            "doc": null,
+            "from": "Ghidra's guess (ABI-131)",
+            "follow": "the import gTinyExternal names no library",
+            "followable": false
           }
         }
       ],
@@ -383335,6 +383450,8 @@
               "library": "libSceTiny",
               "function": "VGUlPSE6xJA"
             },
+            "library": "libSceTiny",
+            "function": "VGUlPSE6xJA",
             "name": "VGUlPSE6xJA",
             "state": "Ghidra's guess",
             "said": {
@@ -383365,6 +383482,8 @@
               "library": "libSceTiny",
               "function": "lLMT9vJAck0"
             },
+            "library": "libSceTiny",
+            "function": "lLMT9vJAck0",
             "name": "clock_gettime",
             "state": "Ghidra's guess",
             "said": {
@@ -383413,6 +383532,8 @@
               "library": "libSceTiny",
               "function": "Ou3iL1abvng"
             },
+            "library": "libSceTiny",
+            "function": "Ou3iL1abvng",
             "name": "Ou3iL1abvng",
             "state": "Ghidra's guess",
             "said": {
@@ -383443,6 +383564,8 @@
               "library": "libSceTiny",
               "function": "fn_ad0"
             },
+            "library": "libSceTiny",
+            "function": "fn_ad0",
             "name": "fn_ad0",
             "state": "not exported",
             "said": {
@@ -383473,6 +383596,8 @@
               "library": "libSceTiny",
               "function": "Z4QosVuAsA0"
             },
+            "library": "libSceTiny",
+            "function": "Z4QosVuAsA0",
             "name": "pthread_once",
             "state": "Ghidra's guess",
             "said": {
@@ -383503,6 +383628,8 @@
               "library": "libSceTiny",
               "function": "fn_cd0"
             },
+            "library": "libSceTiny",
+            "function": "fn_cd0",
             "name": "fn_cd0",
             "state": "not exported",
             "said": {
@@ -383533,6 +383660,8 @@
               "library": "libSceTiny",
               "function": "fn_d10"
             },
+            "library": "libSceTiny",
+            "function": "fn_d10",
             "name": "fn_d10",
             "state": "not exported",
             "said": {
@@ -383563,6 +383692,8 @@
               "library": "libSceTiny",
               "function": "fn_d10"
             },
+            "library": "libSceTiny",
+            "function": "fn_d10",
             "name": "fn_d10",
             "state": "not exported",
             "said": {
@@ -383593,6 +383724,8 @@
               "library": "libSceTiny",
               "function": "fn_cf0"
             },
+            "library": "libSceTiny",
+            "function": "fn_cf0",
             "name": "fn_cf0",
             "state": "not exported",
             "said": {
@@ -383623,6 +383756,8 @@
               "library": "libSceTiny",
               "function": "fn_d10"
             },
+            "library": "libSceTiny",
+            "function": "fn_d10",
             "name": "fn_d10",
             "state": "not exported",
             "said": {
@@ -383653,6 +383788,8 @@
               "library": "libSceTiny",
               "function": "fn_d10"
             },
+            "library": "libSceTiny",
+            "function": "fn_d10",
             "name": "fn_d10",
             "state": "not exported",
             "said": {
@@ -383683,6 +383820,8 @@
               "library": "libSceTiny",
               "function": "fn_da0"
             },
+            "library": "libSceTiny",
+            "function": "fn_da0",
             "name": "fn_da0",
             "state": "not exported",
             "said": {
@@ -383713,6 +383852,8 @@
               "library": "libSceTiny",
               "function": "fn_600"
             },
+            "library": "libSceTiny",
+            "function": "fn_600",
             "name": "fn_600",
             "state": "not exported",
             "said": {
@@ -383761,6 +383902,8 @@
               "library": "libSceTiny",
               "function": "fn_5f0"
             },
+            "library": "libSceTiny",
+            "function": "fn_5f0",
             "name": "fn_5f0",
             "state": "not exported",
             "said": {
@@ -383786,11 +383929,21 @@
           "call": 0
         },
         {
-          "Err": {
-            "refused": {
-              "field": null,
-              "why": "the import sceTinyLog names no library; code unavailable: the import sceTinyLog names no library"
-            }
+          "Ok": {
+            "library": "",
+            "function": "sceTinyLog",
+            "name": "sceTinyLog",
+            "state": "not measured",
+            "said": {
+              "kind": "guess",
+              "mark": "○",
+              "words": "Ghidra's guess (no names entry and no measurement)"
+            },
+            "signature": null,
+            "doc": null,
+            "from": "Ghidra's guess (ABI-131)",
+            "follow": "the import sceTinyLog names no library",
+            "followable": false
           }
         }
       ],
@@ -383845,6 +383998,8 @@
               "library": "libSceTiny",
               "function": "MJ0kZzetO8g"
             },
+            "library": "libSceTiny",
+            "function": "MJ0kZzetO8g",
             "name": "sceTinyTakesPath",
             "state": "declared",
             "said": {
@@ -383879,11 +384034,21 @@
           "call": 0
         },
         {
-          "Err": {
-            "refused": {
-              "field": null,
-              "why": "libSceTiny measures no function ACd+kovx3pI; code unavailable: libSceTiny measures no function ACd+kovx3pI"
-            }
+          "Ok": {
+            "library": "libSceTiny",
+            "function": "ACd+kovx3pI",
+            "name": "ACd+kovx3pI",
+            "state": "Ghidra's guess",
+            "said": {
+              "kind": "guess",
+              "mark": "○",
+              "words": "Ghidra's guess (decomp knows no function there by a name)"
+            },
+            "signature": null,
+            "doc": null,
+            "from": "Ghidra's guess (ABI-131)",
+            "follow": "libSceTiny measures no function ACd+kovx3pI",
+            "followable": false
           }
         }
       ],
@@ -383902,6 +384067,8 @@
               "library": "libSceTiny",
               "function": "eLdDw6l0-bU"
             },
+            "library": "libSceTiny",
+            "function": "eLdDw6l0-bU",
             "name": "snprintf",
             "state": "Ghidra's guess",
             "said": {
@@ -383932,6 +384099,8 @@
               "library": "libSceTiny",
               "function": "wuCroIGjt2g"
             },
+            "library": "libSceTiny",
+            "function": "wuCroIGjt2g",
             "name": "open",
             "state": "Ghidra's guess",
             "said": {
@@ -383980,6 +384149,8 @@
               "library": "libSceTiny",
               "function": "eLdDw6l0-bU"
             },
+            "library": "libSceTiny",
+            "function": "eLdDw6l0-bU",
             "name": "snprintf",
             "state": "Ghidra's guess",
             "said": {
@@ -384010,6 +384181,8 @@
               "library": "libSceTiny",
               "function": "wuCroIGjt2g"
             },
+            "library": "libSceTiny",
+            "function": "wuCroIGjt2g",
             "name": "open",
             "state": "Ghidra's guess",
             "said": {
@@ -384058,6 +384231,8 @@
               "library": "libSceTiny",
               "function": "eLdDw6l0-bU"
             },
+            "library": "libSceTiny",
+            "function": "eLdDw6l0-bU",
             "name": "snprintf",
             "state": "Ghidra's guess",
             "said": {
@@ -384088,6 +384263,8 @@
               "library": "libSceTiny",
               "function": "wuCroIGjt2g"
             },
+            "library": "libSceTiny",
+            "function": "wuCroIGjt2g",
             "name": "open",
             "state": "Ghidra's guess",
             "said": {
@@ -384136,6 +384313,8 @@
               "library": "libSceTiny",
               "function": "PfccT7qURYE"
             },
+            "library": "libSceTiny",
+            "function": "PfccT7qURYE",
             "name": "ioctl",
             "state": "Ghidra's guess",
             "said": {
@@ -384184,6 +384363,8 @@
               "library": "libSceTiny",
               "function": "uMei1W9uyNo"
             },
+            "library": "libSceTiny",
+            "function": "uMei1W9uyNo",
             "name": "exit",
             "state": "Ghidra's guess",
             "said": {
@@ -384214,6 +384395,8 @@
               "library": "libSceTiny",
               "function": "PfccT7qURYE"
             },
+            "library": "libSceTiny",
+            "function": "PfccT7qURYE",
             "name": "ioctl",
             "state": "Ghidra's guess",
             "said": {
@@ -384262,6 +384445,8 @@
               "library": "libSceTiny",
               "function": "fn_d90"
             },
+            "library": "libSceTiny",
+            "function": "fn_d90",
             "name": "fn_d90",
             "state": "not exported",
             "said": {
@@ -384310,6 +384495,8 @@
               "library": "libSceTiny",
               "function": "Rq1xxsMuDjE"
             },
+            "library": "libSceTiny",
+            "function": "Rq1xxsMuDjE",
             "name": "Rq1xxsMuDjE",
             "state": "Ghidra's guess",
             "said": {
@@ -384340,6 +384527,8 @@
               "library": "libSceTiny",
               "function": "1ZoQ5gVVHjk"
             },
+            "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk",
             "name": "sceTinyPassesSecond",
             "state": "Ghidra's guess",
             "said": {
@@ -384370,6 +384559,8 @@
               "library": "libSceTiny",
               "function": "QvUA3xYh1PI"
             },
+            "library": "libSceTiny",
+            "function": "QvUA3xYh1PI",
             "name": "QvUA3xYh1PI",
             "state": "Ghidra's guess",
             "said": {
@@ -384400,6 +384591,8 @@
               "library": "libSceTiny",
               "function": "1ZoQ5gVVHjk"
             },
+            "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk",
             "name": "sceTinyPassesSecond",
             "state": "Ghidra's guess",
             "said": {
@@ -384430,6 +384623,8 @@
               "library": "libSceTiny",
               "function": "MJ0kZzetO8g"
             },
+            "library": "libSceTiny",
+            "function": "MJ0kZzetO8g",
             "name": "sceTinyTakesPath",
             "state": "declared",
             "said": {
@@ -384469,6 +384664,8 @@
               "library": "libSceTinyCaller",
               "function": "fn_20"
             },
+            "library": "libSceTinyCaller",
+            "function": "fn_20",
             "name": "fn_20",
             "state": "not exported",
             "said": {
@@ -384499,6 +384696,8 @@
               "library": "libSceTiny",
               "function": "1ZoQ5gVVHjk"
             },
+            "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk",
             "name": "sceTinyPassesSecond",
             "state": "Ghidra's guess",
             "said": {
@@ -384529,6 +384728,8 @@
               "library": "libSceTiny",
               "function": "MJ0kZzetO8g"
             },
+            "library": "libSceTiny",
+            "function": "MJ0kZzetO8g",
             "name": "sceTinyTakesPath",
             "state": "declared",
             "said": {
@@ -384568,6 +384769,8 @@
               "library": "corpus:cusa-99999/eboot.bin",
               "function": "fn_20"
             },
+            "library": "corpus:cusa-99999/eboot.bin",
+            "function": "fn_20",
             "name": "fn_20",
             "state": "not exported",
             "said": {
@@ -384598,6 +384801,8 @@
               "library": "libSceTiny",
               "function": "MJ0kZzetO8g"
             },
+            "library": "libSceTiny",
+            "function": "MJ0kZzetO8g",
             "name": "sceTinyTakesPath",
             "state": "declared",
             "said": {
@@ -384632,11 +384837,21 @@
           "call": 0
         },
         {
-          "Err": {
-            "refused": {
-              "field": null,
-              "why": "libSceTiny measures no function ACd+kovx3pI; code unavailable: libSceTiny measures no function ACd+kovx3pI"
-            }
+          "Ok": {
+            "library": "libSceTiny",
+            "function": "ACd+kovx3pI",
+            "name": "ACd+kovx3pI",
+            "state": "Ghidra's guess",
+            "said": {
+              "kind": "guess",
+              "mark": "○",
+              "words": "Ghidra's guess (decomp knows no function there by a name)"
+            },
+            "signature": null,
+            "doc": null,
+            "from": "Ghidra's guess (ABI-131)",
+            "follow": "libSceTiny measures no function ACd+kovx3pI",
+            "followable": false
           }
         }
       ],
@@ -384673,6 +384888,8 @@
               "library": "libSceTinyUnmeasured",
               "function": "MJ0kZzetO8g"
             },
+            "library": "libSceTinyUnmeasured",
+            "function": "MJ0kZzetO8g",
             "name": "sceTinyTakesPath",
             "state": "not measured",
             "said": {
@@ -425609,7 +425826,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLogf names no library"
+                    "words": "Ghidra's guess (no names entry and no measurement)"
                   },
                   "target": null
                 }
@@ -426760,7 +426977,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLogf names no library"
+                    "words": "Ghidra's guess (no names entry and no measurement)"
                   },
                   "target": null
                 }
@@ -445038,7 +445255,7 @@
                   "said": {
                     "kind": "guess",
                     "mark": "○",
-                    "words": "Ghidra's guess (no names entry and no measurement); code unavailable: the import sceTinyLog names no library"
+                    "words": "Ghidra's guess (no names entry and no measurement)"
                   },
                   "target": null
                 }

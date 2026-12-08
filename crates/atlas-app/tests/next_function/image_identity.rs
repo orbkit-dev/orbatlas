@@ -617,15 +617,23 @@ fn returned_internal_in_shared_export_image_is_queued_with_dropped_scan_control(
 }
 
 #[test]
-fn image_scan_set_includes_all_measurements_and_queue_entries_with_removal_controls() {
+fn image_scan_set_uses_typed_owners_and_queue_entries_with_removal_controls() {
     let mut measured = serde_json::json!({
+        "schema": "orbatlas/1", "library": "libSynthetic", "module": "libSynthetic",
         "image": {"source_path": "system/common/lib/base.sprx"},
         "other_images": {"shared.sprx": {"sha256": "synthetic"}},
-        "functions": {"synthetic-nid": {"only_in": "export.sprx"}},
-        "structures": {"synthetic-structure": {"only_in": "structure.sprx"}},
-        "globals": {"image": "scan.sprx"}
+        "functions": {"synthetic-nid": {"only_in": "export.sprx",
+            "callers": [{"image": "foreign.sprx", "only_in": "also-foreign.sprx"}]}},
+        "structures": {"synthetic-structure": {"from": {"function_nid": "synthetic-nid", "arg": 0},
+            "only_in": "structure.sprx"}},
+        "caller_relocations": {"images": [{"image": "foreign.sprx"}]},
+        "globals": {"image": "evidence.sprx"}
     });
-    let set = crate::code::function_images(&measured, ["returned.sprx", "unavailable.sprx"]);
+    let images = |doc: &serde_json::Value| {
+        crate::code::function_images(doc, std::iter::empty::<&str>()).unwrap()
+    };
+    let set =
+        crate::code::function_images(&measured, ["returned.sprx", "unavailable.sprx"]).unwrap();
     assert_eq!(
         set,
         [
@@ -633,24 +641,24 @@ fn image_scan_set_includes_all_measurements_and_queue_entries_with_removal_contr
             "shared.sprx",
             "export.sprx",
             "structure.sprx",
-            "scan.sprx",
             "returned.sprx",
             "unavailable.sprx"
         ]
+        .map(str::to_string)
         .into()
     );
-    assert!(!crate::code::function_images(&measured, []).contains("returned.sprx"));
+    assert!(!images(&measured).contains("returned.sprx"));
     for (field, name) in [
         ("other_images", "shared.sprx"),
         ("functions", "export.sprx"),
         ("structures", "structure.sprx"),
-        ("globals", "scan.sprx"),
     ] {
         let value = measured.as_object_mut().unwrap().remove(field).unwrap();
-        assert!(
-            !crate::code::function_images(&measured, []).contains(name),
-            "removed {field}"
-        );
+        // The typed document requires the functions and structures maps, even when empty.
+        if field != "other_images" {
+            measured[field] = serde_json::json!({});
+        }
+        assert!(!images(&measured).contains(name), "removed {field}");
         measured[field] = value;
     }
 }
