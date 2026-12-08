@@ -1374,21 +1374,29 @@ impl App {
         Ok(function::annotation_target(of).map(|t| (on, t)))
     }
 
-    /// The function and the part the function's source form is asked with for `of`, where it is:
-    /// an API structure's name and a field's name are the structure's of the function it is an
-    /// argument of, a field's type a type.
-    fn part_of(&self, of: &FormFor) -> Result<(FunctionId, String), Refusal> {
-        Ok(match of {
-            FormFor::Part { function, part } => (function.clone(), part.clone()),
-            FormFor::Structure { layout }
-            | FormFor::Field {
-                layout,
-                part: Part::Name,
-                ..
-            } => (self.layout_identity(layout)?, "structure".into()),
-            FormFor::Field { layout, .. } => (self.layout_identity(layout)?, "type".into()),
-            other => return Err(missing(format!("no source form of {}", other.words()))),
-        })
+    /// Scope a public source form or check to its measured subject. A layout key names a
+    /// choice, whose measurement can belong to another image than its function record.
+    fn on_form_part<T>(
+        &self,
+        of: &FormFor,
+        f: impl FnOnce(&mut Workbench, &str, &str) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
+        match of {
+            FormFor::Part { function, part } => {
+                self.on_edit_function(function, |wb| f(wb, &function.function, part))
+            }
+            FormFor::Structure { layout } | FormFor::Field { layout, .. } => {
+                let (library, nid) = layout_subject(layout)?;
+                let part = match of {
+                    FormFor::Field {
+                        part: Part::Type, ..
+                    } => "type",
+                    _ => "structure",
+                };
+                self.on_layout(library, layout, |wb| f(wb, nid, part))
+            }
+            other => Err(missing(format!("no source form of {}", other.words()))),
+        }
     }
 
     /// The part of a constant set a form or a check of `of` asks about, where it is one.
@@ -1430,10 +1438,8 @@ impl App {
                 wb.session.constant_source_form(set, part).map_err(refused)
             });
         }
-        let (f, part) = self.part_of(of)?;
-        self.on_edit_function(&f, |wb| {
-            wb.source_form_with(&f.function, &part, None, sites)
-                .map_err(refused)
+        self.on_form_part(of, |wb, nid, part| {
+            wb.source_form_with(nid, part, None, sites).map_err(refused)
         })
     }
 

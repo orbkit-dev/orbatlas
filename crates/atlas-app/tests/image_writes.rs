@@ -2293,3 +2293,6 @@ fn partial_save_rebases_shared_document_history_across_libraries_with_refusal_co
 
 #[path = "image_writes/layouts.rs"]
 mod public_layouts;
+
+#[path = "image_writes/source_forms.rs"]
+mod layout_source_forms;

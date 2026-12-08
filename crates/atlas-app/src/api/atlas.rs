@@ -396,10 +396,9 @@ impl Atlas for App {
                 Ok(wb.check_annotation_source(shown, &t, &pick))
             })?
         } else if matches!(of, FormFor::Structure { .. } | FormFor::Field { .. }) {
-            let (f, part) = self.part_of(of)?;
-            self.on_edit_function(&f, |wb| {
-                let shown = Shown::Export(f.function.clone());
-                Ok(wb.check_pick(&part, &ask.also, &pick, &wb.quote_address(&shown)))
+            self.on_form_part(of, |wb, nid, part| {
+                let shown = Shown::Export(nid.into());
+                Ok(wb.check_pick(part, &ask.also, &pick, &wb.quote_address(&shown)))
             })?
         } else if let Some((library, _, part)) = Self::constant_part(of) {
             self.on(library, |wb| {
@@ -411,9 +410,8 @@ impl Atlas for App {
                 Ok(wb.check_pick(part, &[], &pick, &|_| None))
             })?
         } else {
-            let (f, part) = self.part_of(of)?;
-            self.on_edit_function(&f, |wb| {
-                wb.check_source(&f.function, &part, &ask.also, &pick)
+            self.on_form_part(of, |wb, nid, part| {
+                wb.check_source(nid, part, &ask.also, &pick)
                     .map_err(refused)
             })?
         };
