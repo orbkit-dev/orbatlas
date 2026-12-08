@@ -81,6 +81,15 @@ pub fn offer(
             .iter()
             .any(|s| !of_take(s) && names::bound_keys(s).contains(&key))
     };
+    // A legacy source has no ID to assert across platforms. Retakes use the identity
+    // of the existing local copy, adopted from that copy before replacing any payload.
+    // Keep this association in the offer, shared by preview, comparison and application.
+    let mut adopted_here = here_structures.to_vec();
+    for index in 0..adopted_here.len() {
+        if of_take(&adopted_here[index]) && bound_to(&adopted_here[index]) {
+            atlas_choices::structure_id::adopt(&mut adopted_here, index);
+        }
+    }
     let structures: Vec<Map<String, Value>> = list(&resolved, "structures")
         .iter()
         .filter(|s| {
@@ -94,25 +103,48 @@ pub fn offer(
                     || (!names::bound_keys(s).iter().any(|k| bound_here(k))
                         && !s["structure"].as_str().is_some_and(named)))
         })
-        .filter_map(|s| s.as_object().map(|o| taken(o, from)))
+        .filter_map(|s| {
+            let mut entry = taken(s.as_object()?, from);
+            if !entry.contains_key("id") {
+                if let Some(old) = adopted_here.iter().find(|old| {
+                    of_take(old)
+                        && old.get("when").is_none()
+                        && atlas_choices::structure_id::related(old, s)
+                }) {
+                    entry.insert("id".into(), old["id"].clone());
+                }
+            }
+            Some(entry)
+        })
         .collect();
-    let mut taken_here: Vec<Map<String, Value>> = here_structures
+    let taken_here: Vec<Value> = here_structures
         .iter()
         .filter(|s| of_take(s) && bound_to(s) && s.get("when").is_none())
-        .filter_map(|s| s.as_object().map(own))
+        .cloned()
         .collect();
-    let mut offered: Vec<Map<String, Value>> = structures.iter().map(own).collect();
-    let by_name = |a: &Map<String, Value>, b: &Map<String, Value>| {
-        a["structure"].to_string().cmp(&b["structure"].to_string())
-    };
-    taken_here.sort_by(by_name);
-    offered.sort_by(by_name);
+    let offered: Vec<Value> = structures.iter().cloned().map(Value::Object).collect();
+    let same_structures = taken_here.len() == offered.len()
+        && offered.iter().all(|offered_entry| {
+            taken_here.iter().any(|taken_entry| {
+                (atlas_choices::structure_id::same_entry(
+                    offered_entry,
+                    taken_entry,
+                    false,
+                    &offered,
+                ) || atlas_choices::structure_id::same_entry(
+                    taken_entry,
+                    offered_entry,
+                    false,
+                    here_structures,
+                )) && offered_entry.as_object().map(own) == taken_entry.as_object().map(own)
+            })
+        });
     let here = match here_entry.and_then(Value::as_object) {
         // ATL-70 (decision-20): a take is a copy. An entry that still names `from` is what was
         // taken (an edit of a taken part in the session drops `from`, [`settle`]), so where it is
         // no longer what a take writes now, the other platform's entry changed since.
         Some(h) if h.get("from").and_then(Value::as_str) == Some(from) => {
-            if own(h) == own(&entry) && taken_here == offered {
+            if own(h) == own(&entry) && same_structures {
                 HereHolds::Taken
             } else {
                 HereHolds::Changed
@@ -219,15 +251,17 @@ pub fn settle(before: &Map<String, Value>, now: &mut Map<String, Value>) -> bool
         let Some(list) = now.get_mut(section).and_then(Value::as_array_mut) else {
             continue;
         };
+        if section == "structures" {
+            atlas_choices::structure_id::adopt_changes(was, list);
+        }
         for entry in list.iter_mut().filter_map(Value::as_object_mut) {
             if !entry.contains_key("from") {
                 continue;
             }
             let current = Value::Object(entry.clone());
             let same = |e: &&Value| {
-                if section == "structures" && entry.contains_key("id") {
-                    e.get("id") == entry.get("id")
-                        && atlas_choices::structure_id::same_applicability(e, &current)
+                if section == "structures" {
+                    atlas_choices::structure_id::same_entry(e, &current, false, was)
                 } else {
                     e[key] == entry[key] && e.get("when") == entry.get("when")
                 }
@@ -615,6 +649,34 @@ mod tests {
 #[cfg(test)]
 mod structure_identity_tests {
     use super::*;
+
+    #[test]
+    fn take_comparison_matches_adoption_with_different_id_control() {
+        let nid = atlas_shared::nid("synthetic");
+        let measured = serde_json::json!({"image":{"firmware":"1.00"}});
+        let mut source = serde_json::json!({"functions":[{"function":"synthetic","returns":"int32_t"}],
+            "structures":[{"structure":"S","measured":format!("libSynthetic:{nid}:arg0"),"opaque":true}]
+        }).as_object().unwrap().clone();
+        atlas_choices::structure_id::adopt(source["structures"].as_array_mut().unwrap(), 0);
+        let initial = offer(&nid, "ps4", &source, &measured, None, &[]).unwrap();
+        let mut here: Vec<_> = initial
+            .structures
+            .iter()
+            .cloned()
+            .map(Value::Object)
+            .collect();
+        atlas_choices::structure_id::adopt(&mut here, 0);
+        let entry = Value::Object(initial.entry);
+        let status = |here: &[Value]| {
+            offer(&nid, "ps4", &source, &measured, Some(&entry), here)
+                .unwrap()
+                .there
+                .here
+        };
+        assert_eq!(status(&here), HereHolds::Taken);
+        here[0]["id"] = serde_json::json!(format!("str_{}", "b".repeat(64)));
+        assert_eq!(status(&here), HereHolds::Changed);
+    }
 
     #[test]
     fn settling_matches_firmware_applicability_with_changed_variant_control() {

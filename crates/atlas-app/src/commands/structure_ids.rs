@@ -61,6 +61,10 @@ fn migrated(text: &str) -> Result<(String, Vec<Insertion>), String> {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
+    let original = entries.clone();
+    for index in 0..entries.len() {
+        structure_id::adopt(&mut entries, index);
+    }
     let mut plan = Vec::new();
     let (mut section, mut index, mut offset) = (false, 0, 0);
     for line in text.split_inclusive('\n') {
@@ -71,16 +75,14 @@ fn migrated(text: &str) -> Result<(String, Vec<Insertion>), String> {
             section = false;
         }
         if section && body.starts_with("- ") {
-            let entry = entries
-                .get_mut(index)
+            let entry = original
+                .get(index)
                 .ok_or("structure text and document disagree")?;
             if entry.get("id").is_none() {
-                let seed = entry.clone();
-                // Allocate against all existing and earlier allocated IDs, including later entries.
-                let mut assigned = seed;
-                structure_id::assign(&entries, &mut assigned);
-                let id = assigned["id"].as_str().expect("assigned id").to_string();
-                entries[index]["id"] = Value::String(id.clone());
+                let id = entries[index]["id"]
+                    .as_str()
+                    .expect("adopted id")
+                    .to_string();
                 if image {
                     let brace = body
                         .find('{')

@@ -682,12 +682,31 @@ fn resize_then_rename_before_save_keeps_owners_with_rename_alone_and_wrong_seed_
     }
 }
 
+#[test]
+fn public_cascade_then_rename_before_save_keeps_owners_with_no_cascade_control() {
+    for cascade in [true, false] {
+        for preserve in [true, false] {
+            structure_lineage_run(false, true, preserve, None, Some(cascade));
+        }
+    }
+}
+
 /// Exercise real commit history, migration, review decisions and later ordinary corrections.
 fn structure_lineage(annotations: bool, migrate: bool, preserve: bool) {
     structure_lineage_edit(annotations, migrate, preserve, None);
 }
 
 fn structure_lineage_edit(annotations: bool, migrate: bool, preserve: bool, rename: Option<bool>) {
+    structure_lineage_run(annotations, migrate, preserve, rename, None);
+}
+
+fn structure_lineage_run(
+    annotations: bool,
+    migrate: bool,
+    preserve: bool,
+    rename: Option<bool>,
+    cascade: Option<bool>,
+) {
     let dir = atlas_testkit::temp::TempDir::new().unwrap();
     let root = dir.join("repo");
     let cache = dir.join("review");
@@ -750,6 +769,13 @@ fn structure_lineage_edit(annotations: bool, migrate: bool, preserve: bool, rena
     } else {
         json!([{"structure":"SyntheticType", "measured":"synthetic-layout", "fields":[{"offset":0,"name":"field","type":"int32_t"}]}])
     };
+    if cascade.is_some() {
+        doc["structures"][0]["fields"][0]["type"] = json!("Before *");
+        doc["structures"].as_array_mut().unwrap().push(json!({
+            "structure":"Before", "measured":"other-layout", "opaque":true,
+            "id":format!("str_{}", "c".repeat(64))
+        }));
+    }
     if !migrate {
         atlas_choices::structure_id::adopt(doc["structures"].as_array_mut().unwrap(), 0);
     }
@@ -797,6 +823,47 @@ fn structure_lineage_edit(annotations: bool, migrate: bool, preserve: bool, rena
             atlas_choices::structure_id::assign(&[], entry);
             assert!(!atlas_choices::structure_id::adoption(
                 &committed, entry, true
+            ));
+        }
+    } else if let Some(cascade) = cascade {
+        let text = atlas_choices::names::write(doc.as_object().unwrap(), "");
+        let committed = doc["structures"][0].clone();
+        let expected = atlas_choices::structure_id::allocate(
+            doc["structures"].as_array().unwrap(),
+            &committed,
+        );
+        let mut editing = crate::Session::from_parts(
+            crate::NamesPath::new(root.join(file)).unwrap(),
+            json!({"library":"libSynthetic", "image":{"firmware":"11.00", "platform":"ps4"},
+                "functions":{},"structures":{}}),
+            Some(&text),
+        )
+        .unwrap();
+        if cascade {
+            editing.name_structure("other-layout", "After").unwrap();
+            assert_eq!(
+                editing.names()["structures"][0]["fields"][0]["type"],
+                "After *"
+            );
+            assert_eq!(editing.names()["structures"][0]["id"], expected);
+        }
+        editing
+            .name_structure("synthetic-layout", "RenamedType")
+            .unwrap();
+        doc = json!(editing.names());
+        assert_eq!(doc["structures"][0]["id"], expected);
+        assert!(atlas_choices::structure_id::same_entry(
+            &committed,
+            &doc["structures"][0],
+            false,
+            std::slice::from_ref(&committed)
+        ));
+        if !preserve {
+            let entry = &mut doc["structures"][0];
+            entry.as_object_mut().unwrap().remove("id");
+            atlas_choices::structure_id::assign(&[], entry);
+            assert!(!atlas_choices::structure_id::adoption(
+                &committed, entry, false
             ));
         }
     } else if migrate {

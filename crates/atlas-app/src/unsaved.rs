@@ -192,9 +192,11 @@ pub fn file(
             let was = unmatched
                 .iter()
                 .position(|e| {
-                    identity(list, e) == who
-                        || list == "structures"
-                            && atlas_choices::structure_id::adoption_in(e, entry, false, b)
+                    if list == "structures" {
+                        atlas_choices::structure_id::same_entry(e, entry, false, b)
+                    } else {
+                        identity(list, e) == who
+                    }
                 })
                 .map(|i| unmatched.remove(i));
             if of_a_take(list, entry) {

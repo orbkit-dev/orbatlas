@@ -105,6 +105,37 @@ fn refers(value: &Value, from: &str) -> bool {
     rewritten != *value
 }
 
+fn annotation_targets(
+    structures: &[Value],
+    name: &str,
+    entry: &Value,
+    measured: &Value,
+) -> BTreeSet<Option<usize>> {
+    let firmware = scopes::firmware_of(measured);
+    let address = entry
+        .get("function")
+        .or_else(|| entry.get("address"))
+        .and_then(Value::as_str)
+        .and_then(names::parse_address);
+    let record = measured["functions"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(_, r)| r)
+        .find(|r| r["address"].as_str().and_then(names::parse_address) == address);
+    let arms = record
+        .map(atlas_generate::versions::arms)
+        .unwrap_or_default();
+    if arms.is_empty() {
+        in_scope(structures, name, Some(&json!({"firmware":[firmware]})))
+    } else {
+        arms.into_iter()
+            .flat_map(|arm| structure_arms(structures, arm))
+            .map(|arm| at_version(structures, name, &firmware, arm))
+            .collect()
+    }
+}
+
 impl Session {
     pub(super) fn rename_public_structure(
         &mut self,
@@ -115,6 +146,12 @@ impl Session {
         let Some(from) = structures[index]["structure"].as_str() else {
             return refuse("that structure has no name");
         };
+        if from == to {
+            return Ok(());
+        }
+        let mut renamed = structures.clone();
+        atlas_choices::structure_id::adopt(&mut renamed, index);
+        renamed[index]["structure"] = json!(to);
         let mut names = self.lib.names.clone();
         atlas_choices::structure_id::adopt(
             names
@@ -127,18 +164,33 @@ impl Session {
             let Some(entries) = entries.as_array_mut() else {
                 continue;
             };
-            for (position, entry) in entries.iter_mut().enumerate() {
+            for entry in entries.iter_mut() {
                 let binding = section == "bindings" && entry["structure"].as_str() == Some(from);
+                let destination_binding =
+                    section == "bindings" && entry["structure"].as_str() == Some(to);
+                if (destination_binding || refers(entry, to))
+                    && in_scope(&structures, to, entry.get("when"))
+                        != in_scope(&renamed, to, entry.get("when"))
+                {
+                    return refuse(format!(
+                        "renaming {from} to {to} would capture an existing names type reference"
+                    ));
+                }
                 if !binding && !refers(entry, from) {
                     continue;
                 }
                 let targets = in_scope(&structures, from, entry.get("when"));
-                // A self-reference belongs to this entry even before its first ID adoption.
-                let selected =
-                    section == "structures" && position == index || targets.contains(&Some(index));
+                let selected = targets.contains(&Some(index));
                 if selected {
                     if targets.len() > 1 {
                         return refuse("the type spans different structure variants; narrow its applicability before renaming");
+                    }
+                    if in_scope(&renamed, to, entry.get("when")) != BTreeSet::from([Some(index)])
+                        || in_scope(&structures, to, entry.get("when"))
+                            .iter()
+                            .any(Option::is_some)
+                    {
+                        return refuse(format!("renaming {from} to {to} would bind a names type reference to another structure"));
                     }
                     crate::annotations::rename_references(entry, from, to);
                     if binding {
@@ -146,6 +198,9 @@ impl Session {
                     }
                 }
             }
+        }
+        if let Some(entries) = names.get_mut("structures").and_then(Value::as_array_mut) {
+            atlas_choices::structure_id::adopt_changes(&structures, entries);
         }
 
         // Enumerate the unprojected catalog, including firmware/images absent from this edit view.
@@ -177,53 +232,50 @@ impl Session {
             let file = documents
                 .get_mut(&path)
                 .expect("opened annotation document");
-            // An image-local declaration shadows a public spelling in this document.
-            if items(&file.doc, "structures")
+            let local_from = items(&file.doc, "structures")
                 .iter()
-                .any(|s| s["name"].as_str() == Some(from))
-            {
-                continue;
-            }
+                .any(|s| s["name"].as_str() == Some(from));
+            let local_to = items(&file.doc, "structures")
+                .iter()
+                .any(|s| s["name"].as_str() == Some(to));
             let before = file.doc.clone();
-            let firmware = scopes::firmware_of(&measured);
             for entries in file.doc.values_mut().filter_map(Value::as_array_mut) {
                 for entry in entries {
-                    if !refers(entry, from) {
+                    if !local_to
+                        && refers(entry, to)
+                        && annotation_targets(&structures, to, entry, &measured)
+                            != annotation_targets(&renamed, to, entry, &measured)
+                    {
+                        return refuse(format!("renaming {from} to {to} would capture an existing annotation type reference"));
+                    }
+                    if local_from || !refers(entry, from) {
                         continue;
                     }
-                    let address = entry
-                        .get("function")
-                        .or_else(|| entry.get("address"))
-                        .and_then(Value::as_str)
-                        .and_then(names::parse_address);
-                    let record = measured["functions"]
-                        .as_object()
-                        .into_iter()
-                        .flatten()
-                        .map(|(_, r)| r)
-                        .find(|r| r["address"].as_str().and_then(names::parse_address) == address);
-                    let arms = record
-                        .map(atlas_generate::versions::arms)
-                        .unwrap_or_default();
-                    let targets: BTreeSet<_> = if arms.is_empty() {
-                        // No measured SDK restriction is not evidence that only the default
-                        // applies. Fields, globals and ungated functions may span every arm.
-                        in_scope(&structures, from, Some(&json!({"firmware":[firmware]})))
-                    } else {
-                        arms.into_iter()
-                            .flat_map(|arm| structure_arms(&structures, arm))
-                            .map(|arm| at_version(&structures, from, &firmware, arm))
-                            .collect()
-                    };
+                    let targets = annotation_targets(&structures, from, entry, &measured);
                     if targets.contains(&Some(index)) {
                         if targets.len() != 1 {
                             return refuse("the annotation type spans different SDK structure variants; one C spelling cannot represent this rename");
+                        }
+                        if local_to
+                            || annotation_targets(&renamed, to, entry, &measured) != targets
+                            || annotation_targets(&structures, to, entry, &measured)
+                                .iter()
+                                .any(Option::is_some)
+                        {
+                            return refuse(format!("renaming {from} to {to} would bind an annotation type reference to another structure (shadowing)"));
                         }
                         crate::annotations::rename_references(entry, from, to);
                     }
                 }
             }
             if file.doc != before {
+                if let Some(entries) = file.doc.get_mut("structures").and_then(Value::as_array_mut)
+                {
+                    atlas_choices::structure_id::adopt_changes(
+                        items(&before, "structures"),
+                        entries,
+                    );
+                }
                 file.dirty = true;
                 changed.insert(path);
             }
@@ -233,7 +285,6 @@ impl Session {
             .get_mut("structures")
             .and_then(Value::as_array_mut)
             .expect("structures");
-        atlas_choices::structure_id::adopt(entries, index);
         entries[index]["structure"] = json!(to);
         unsource(
             entries[index].as_object_mut().expect("structure"),
@@ -291,6 +342,126 @@ mod tests {
                 {"set":"Synthetic", "structure":"Before", "field":0}
             ]),
         );
+    }
+
+    #[test]
+    fn public_rename_refuses_local_shadowing_with_unshadowed_control() {
+        for shadow in [true, false] {
+            let root = atlas_testkit::temp::TempDir::new().unwrap();
+            let mut session = session(&root)
+                .with_annotations(&root.join("annotations"))
+                .unwrap();
+            choices(&mut session);
+            let measured = session.lib.image.clone();
+            let path = session.open_edit_annotations(&measured).unwrap().unwrap();
+            {
+                let mut docs = session.annotation_documents.borrow_mut();
+                let file = docs.get_mut(&path).unwrap();
+                file.doc.insert(
+                    "locals".into(),
+                    json!([
+                        {"function":"0x10","stack":"-0x8","name":"p","type":"Before *"}
+                    ]),
+                );
+                if shadow {
+                    file.doc
+                        .insert("structures".into(), json!([{"name":"After","size":8}]));
+                }
+            }
+            let names_before = session.names().clone();
+            let documents_before = session.annotation_documents.borrow()[&path].doc.clone();
+            let revision = session.lib.revision;
+            let result = session.name_structure("layout", "After");
+            if shadow {
+                assert!(result.unwrap_err().0.contains("shadowing"));
+                assert_eq!(session.names(), &names_before);
+                assert_eq!(
+                    session.annotation_documents.borrow()[&path].doc,
+                    documents_before
+                );
+                assert!(!session.annotation_documents.borrow()[&path].dirty);
+                assert_eq!(session.lib.revision, revision);
+            } else {
+                result.unwrap();
+                assert_eq!(
+                    session.annotation_documents.borrow()[&path].doc["locals"][0]["type"],
+                    "After *"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn public_rename_refuses_destination_capture_in_both_formats_with_absent_reference_control() {
+        for annotations in [false, true] {
+            for capture in [true, false] {
+                let root = atlas_testkit::temp::TempDir::new().unwrap();
+                let mut session = session(&root)
+                    .with_annotations(&root.join("annotations"))
+                    .unwrap();
+                choices(&mut session);
+                let measured = session.lib.image.clone();
+                let path = session.open_edit_annotations(&measured).unwrap().unwrap();
+                let ty = if capture { "After *" } else { "BeforeX *" };
+                if annotations {
+                    session
+                        .annotation_documents
+                        .borrow_mut()
+                        .get_mut(&path)
+                        .unwrap()
+                        .doc
+                        .insert(
+                            "locals".into(),
+                            json!([
+                                {"function":"0x10","stack":"-0x8","name":"p","type":ty}
+                            ]),
+                        );
+                } else {
+                    session.lib.names["functions"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push(json!({"function":"capture", "returns":ty}));
+                }
+                let before = session.names().clone();
+                let doc = session.annotation_documents.borrow()[&path].doc.clone();
+                let result = session.name_structure("layout", "After");
+                if capture {
+                    assert!(result.unwrap_err().0.contains("capture"));
+                    assert_eq!(session.names(), &before);
+                    assert_eq!(session.annotation_documents.borrow()[&path].doc, doc);
+                    assert!(!session.annotation_documents.borrow()[&path].dirty);
+                } else {
+                    result.unwrap();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn public_rename_refuses_public_destination_shadowing_with_disjoint_scope_control() {
+        for collision in [true, false] {
+            let root = atlas_testkit::temp::TempDir::new().unwrap();
+            let mut session = session(&root);
+            choices(&mut session);
+            let mut other = json!({"structure":"After", "opaque":true});
+            if !collision {
+                other["when"] = json!({"firmware":["1.00"]});
+            }
+            session.lib.names["structures"]
+                .as_array_mut()
+                .unwrap()
+                .push(other);
+            let before = session.names().clone();
+            let result = session.name_structure("layout", "After");
+            if collision {
+                assert!(result.unwrap_err().0.contains("another structure"));
+                assert_eq!(session.names(), &before);
+            } else {
+                result.unwrap();
+                assert_eq!(session.names()["functions"][0]["returns"], "After *");
+                assert_eq!(session.names()["functions"][1]["returns"], "Before *");
+            }
+        }
     }
 
     #[test]

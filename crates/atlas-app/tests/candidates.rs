@@ -92,6 +92,52 @@ fn structure_faults(s: &Session) -> Vec<String> {
 }
 
 #[test]
+fn binding_a_legacy_candidate_adopts_before_layout_change_with_changed_seed_control() {
+    let dir = atlas_testkit::temp::TempDir::new().unwrap();
+    let source = session(&dir);
+    let mut doc = source.names().clone();
+    doc["structures"][0].as_object_mut().unwrap().remove("id");
+    let original = doc["structures"].as_array().unwrap().clone();
+    let text = atlas_choices::names::write(&doc, "");
+    let trees = support::settings().trees;
+    let master = trees[0]
+        .checkout()
+        .unwrap()
+        .join("sys/kern/syscalls.master");
+    let mut editing = Session::from_parts(
+        NamesPath::new(dir.join("names/libkernel.yaml")).unwrap(),
+        source.measured().clone(),
+        Some(&text),
+    )
+    .unwrap()
+    .with_tools(support::tools().clone())
+    .with_syscalls(&master, trees[0].short())
+    .unwrap();
+    editing.bind_structure(&nid("sceKernelStat"), 1, 1).unwrap();
+    let entry = &editing.names()["structures"][0];
+    assert_eq!(
+        entry["id"],
+        atlas_choices::structure_id::allocate(&original, &original[0])
+    );
+    assert!(atlas_choices::structure_id::same_entry(
+        &original[0],
+        entry,
+        false,
+        &original
+    ));
+    // Control: adoption seeded after adding the second layout loses the association.
+    let mut wrong = entry.clone();
+    wrong.as_object_mut().unwrap().remove("id");
+    atlas_choices::structure_id::assign(&original, &mut wrong);
+    assert!(!atlas_choices::structure_id::same_entry(
+        &original[0],
+        &wrong,
+        false,
+        &original
+    ));
+}
+
+#[test]
 fn a_structure_named_for_another_function_is_offered_with_its_evidence_and_bound_on_a_key() {
     let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut s = session(&dir);

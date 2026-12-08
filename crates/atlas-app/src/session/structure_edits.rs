@@ -216,6 +216,43 @@ mod identity_tests {
     use super::*;
 
     #[test]
+    fn legacy_field_edit_drops_from_with_unchanged_adopted_structure_control() {
+        let root = atlas_testkit::temp::TempDir::new().unwrap();
+        let text = names::write(
+            json!({"schema":names::SCHEMA,"library":"libSynthetic",
+                "structures":[{"structure":"Legacy","measured":"layout","from":"ps4",
+                    "fields":[{"offset":0,"name":"word","type":"int32_t"}]}]
+            })
+            .as_object()
+            .unwrap(),
+            "",
+        );
+        for changed in [false, true] {
+            let mut session = Session::from_parts(
+                NamesPath::new(root.join("names/libSynthetic.yaml")).unwrap(),
+                json!({"library":"libSynthetic","functions":{},"structures":{}}),
+                Some(&text),
+            )
+            .unwrap();
+            let before = session.names().clone();
+            if changed {
+                session
+                    .set_field("layout", 0, Part::Name, "corrected")
+                    .unwrap();
+            } else {
+                // Even adoption by a judgement-only edit must preserve the take's origin.
+                session.toggle_structure_ready("layout").unwrap();
+            }
+            assert!(session.names()["structures"][0].get("id").is_some());
+            session.settle_takes(&before);
+            assert_eq!(
+                session.names()["structures"][0].get("from").is_none(),
+                changed
+            );
+        }
+    }
+
+    #[test]
     fn names_structure_edit_allocates_id_and_rename_keeps_fields_references_and_comments() {
         let temp = atlas_testkit::temp::TempDir::new().unwrap();
         let path = NamesPath::new(temp.join("names/libSynthetic.yaml")).unwrap();

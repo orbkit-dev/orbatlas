@@ -1167,6 +1167,12 @@ impl Session {
         };
         if !offer.structures.is_empty() || self.list("structures").iter().any(of_last) {
             let structures = self.list_mut("structures")?;
+            let original = structures.clone();
+            for index in 0..structures.len() {
+                if of_last(&structures[index]) {
+                    atlas_choices::structure_id::adopt(structures, index);
+                }
+            }
             let previous = structures.clone();
             structures.retain(|s| !of_last(s));
             for s in &offer.structures {
@@ -1178,13 +1184,11 @@ impl Session {
                         old.get("id") != Some(id)
                             || !atlas_choices::structure_id::same_applicability(old, &entry)
                     });
-                } else if let Some(old) = previous
-                    .iter()
-                    .find(|old| of_last(old) && atlas_choices::structure_id::related(old, &entry))
-                {
-                    if let Some(id) = old.get("id") {
-                        entry["id"] = id.clone();
-                    }
+                } else if let Some(index) = original.iter().position(|old| {
+                    of_last(old)
+                        && atlas_choices::structure_id::same_entry(old, &entry, false, &original)
+                }) {
+                    entry["id"] = previous[index]["id"].clone();
                 }
                 atlas_choices::structure_id::assign(structures, &mut entry);
                 structures.push(entry);
@@ -1420,6 +1424,70 @@ mod trials {
 #[cfg(test)]
 mod taken_structure_identity_tests {
     use super::*;
+
+    #[test]
+    fn legacy_retake_adopts_original_copy_with_changed_payload_control() {
+        let root = atlas_testkit::temp::TempDir::new().unwrap();
+        let nid = atlas_shared::nid("synthetic");
+        let measured = json!({"library":"libSynthetic", "image":{"firmware":"1.00"}, "functions":{},"structures":{}});
+        let mut source = json!({"functions":[{"function":"synthetic","returns":"int32_t"}],
+            "structures":[{"structure":"S","measured":format!("libSynthetic:{nid}:arg0"),
+                "fields":[{"offset":0,"name":"old","type":"int32_t"}]}]
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        let initial = crate::take::offer(&nid, "ps4", &source, &measured, None, &[]).unwrap();
+        let mut target = json!({"schema":names::SCHEMA,"library":"libSynthetic", "functions":[initial.entry], "structures":initial.structures});
+        let original = target["structures"].as_array().unwrap().clone();
+        let expected = atlas_choices::structure_id::allocate(&original, &original[0]);
+        source["structures"][0]["fields"][0]["name"] = json!("corrected");
+        let text = names::write(target.as_object().unwrap(), "");
+        let mut session = Session::from_parts(
+            NamesPath::new(root.join("names/libSynthetic.yaml")).unwrap(),
+            measured.clone(),
+            Some(&text),
+        )
+        .unwrap();
+        let plan = crate::take::offer(
+            &nid,
+            "ps4",
+            &source,
+            &measured,
+            Some(&target["functions"][0]),
+            session.list("structures"),
+        )
+        .unwrap();
+        assert_eq!(plan.there.here, atlas_api::HereHolds::Changed);
+        assert_eq!(plan.structures[0]["id"], expected);
+        session.write_take(&nid, &plan).unwrap();
+        assert_eq!(session.list("structures")[0]["id"], expected);
+        let after = crate::take::offer(
+            &nid,
+            "ps4",
+            &source,
+            &measured,
+            Some(&session.names()["functions"][0]),
+            session.list("structures"),
+        )
+        .unwrap();
+        assert_eq!(after.there.here, atlas_api::HereHolds::Taken);
+        assert!(atlas_choices::structure_id::same_entry(
+            &original[0],
+            &session.list("structures")[0],
+            false,
+            &original
+        ));
+        // Control: allocating from the incoming payload disconnects the local committed entry.
+        target["structures"][0]["fields"][0]["name"] = json!("corrected");
+        atlas_choices::structure_id::adopt(target["structures"].as_array_mut().unwrap(), 0);
+        assert!(!atlas_choices::structure_id::same_entry(
+            &original[0],
+            &target["structures"][0],
+            false,
+            &original
+        ));
+    }
 
     #[test]
     fn repeated_take_keeps_id_when_source_name_and_layout_change_with_collision_control() {

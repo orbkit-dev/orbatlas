@@ -748,13 +748,20 @@ to the ID key. A replacement with a different identity does not inherit the old 
 The shared ID asserts identity across disjoint applicability without requiring a shared name
 or layout. Check refuses malformed IDs and same-ID entries with identical or overlapping
 explicit applicability; the default remains the fallback outside its variants. First-edit
-adoption derives its ID from the committed pre-edit entry and retains it across unsaved edits.
+adoption uses `structure_id::adopt` for every writer, seeded from the committed pre-edit
+family before any mutation (including cascaded field rewrites, takes, layout binding and
+constant-set respelling). The ID holds that association through the transaction and across
+unsaved edits. Comparison, settlement, submission and review reconstruct that same association
+through `same_entry`/`adoption_in`, including applicability; they never seed from edited content.
 Public renames resolve references before editing and rewrite C identifier tokens in names
 and the applicable annotations documents as one transaction, respecting firmware, SDK and
 image-local declarations. Resolution uses the complete, unprojected catalog of all images
 and firmware, retained through image-edit scopes, and the shared annotation file-key resolver.
 Owner SDK arms are split at every structure-variant boundary; differing destinations refuse
-the rename atomically. Every type-respelling path uses the shared tokenizer.
+the rename atomically. Before publication, rewritten references must still resolve to the
+renamed entry in their scope; destination references must retain their original resolution.
+Public and image-local renames refuse shadowing and capture atomically with a reason.
+Every type-respelling path uses the shared tokenizer.
 
 The configured review cache holds a `session.json` per project, beside the fetched reviews. It
 keeps the decisions and the current function heads of reviewed pull requests. A changed function

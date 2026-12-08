@@ -70,15 +70,32 @@ pub fn adoption(before: &Value, after: &Value, annotations: bool) -> bool {
 /// The same adoption check with the original document's reserved IDs for salted allocation.
 pub fn adoption_in(before: &Value, after: &Value, annotations: bool, entries: &[Value]) -> bool {
     let name = if annotations { "name" } else { "structure" };
-    before.get("id").is_none()
-        && after.get("id").is_some()
-        && before.get(name).is_some()
-        && (before.get(name) == after.get(name)
-            || entries
-                .iter()
-                .any(|entry| entry.get("id") == after.get("id") && related(entry, before))
-            || after["id"].as_str() == Some(allocate(entries, before).as_str()))
-        && same_applicability(before, after)
+    if before.get("id").is_some()
+        || after.get("id").is_none()
+        || before.get(name).is_none()
+        || !same_applicability(before, after)
+    {
+        return false;
+    }
+    // Reconstruct the very same pre-edit association used by every writer. Never seed
+    // an adoption from the edited spelling, fields, sources or layout.
+    let mut original = entries.to_vec();
+    let index = original
+        .iter()
+        .position(|entry| entry == before)
+        .unwrap_or_else(|| {
+            original.push(before.clone());
+            original.len() - 1
+        });
+    adopt(&mut original, index);
+    original[index].get("id") == after.get("id")
+}
+
+/// Match a pre-edit entry to its edited entry, including first-touch ID adoption.
+/// Applicability distinguishes variants; only ownership collapses them to `key`.
+pub fn same_entry(before: &Value, after: &Value, annotations: bool, entries: &[Value]) -> bool {
+    entry_key(before, annotations) == entry_key(after, annotations)
+        || adoption_in(before, after, annotations, entries)
 }
 
 /// Compare semantic applicability, so firmware-list order does not create another variant.
@@ -191,12 +208,50 @@ pub fn assign(entries: &[Value], entry: &mut Value) {
 
 /// Adopt identity for a legacy structure and all its legacy variants on its first edit.
 pub fn adopt(entries: &mut [Value], index: usize) {
-    let mut entry = entries[index].clone();
+    // All legacy variants use the first committed family member as their seed, regardless
+    // of which variant is touched first. An existing ID is authoritative.
+    let mut entry = entries
+        .iter()
+        .find(|old| related(old, &entries[index]))
+        .unwrap_or(&entries[index])
+        .clone();
+    if let Some(id) = entries[index].get("id") {
+        entry["id"] = id.clone();
+    }
     assign(entries, &mut entry);
     let id = entry["id"].clone();
     for old in entries {
         if old.get("id").is_none() && related(old, &entry) {
             old["id"] = id.clone();
+        }
+    }
+}
+
+/// Associate changed legacy entries with their pre-edit identities. Editors that trial
+/// arbitrary field changes use this before publishing; explicit renames adopt before
+/// changing the name. Unchanged structures remain byte-identical.
+pub fn adopt_changes(before: &[Value], after: &mut [Value]) {
+    let mut original = before.to_vec();
+    for (index, old) in before.iter().enumerate() {
+        if after.iter().any(|entry| {
+            entry != old
+                && entry.get("id").is_none()
+                && related(old, entry)
+                && same_applicability(old, entry)
+        }) {
+            adopt(&mut original, index);
+        }
+    }
+    for entry in after {
+        if entry.get("id").is_none() {
+            if let Some((_, old)) = original.iter().enumerate().find(|(index, old)| {
+                before[*index].get("id").is_none()
+                    && old.get("id").is_some()
+                    && related(old, entry)
+                    && same_applicability(old, entry)
+            }) {
+                entry["id"] = old["id"].clone();
+            }
         }
     }
 }
@@ -383,6 +438,45 @@ mod document_tests {
 mod adoption_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn adoption_uses_original_family_once_with_changed_seed_and_touch_order_controls() {
+        for annotations in [false, true] {
+            let name = if annotations { "name" } else { "structure" };
+            let original = vec![
+                json!({name:"Legacy", "fields":[{"type":"int32_t"}]}),
+                json!({name:"Legacy", "opaque":true,"when":{"firmware":["1.00"]}}),
+            ];
+            let mut first = original.clone();
+            adopt(&mut first, 0);
+            let mut variant_first = original.clone();
+            adopt(&mut variant_first, 1);
+            assert_eq!(first, variant_first);
+            let mut changed = original.clone();
+            changed[0]["fields"][0]["type"] = json!("uint32_t");
+            adopt_changes(&original, &mut changed);
+            assert_eq!(changed[0]["id"], first[0]["id"]);
+            changed[0][name] = json!("Renamed");
+            adopt(&mut changed, 0);
+            assert_eq!(changed[0]["id"], first[0]["id"]);
+            assert!(same_entry(
+                &original[0],
+                &changed[0],
+                annotations,
+                &original
+            ));
+            // Control: allocating after the field changed does not establish that association,
+            // even while its old spelling is still present.
+            let mut wrong = original.clone();
+            wrong[0]["fields"][0]["type"] = json!("uint32_t");
+            adopt(&mut wrong, 0);
+            assert!(!same_entry(&original[0], &wrong[0], annotations, &original));
+            // Untouched legacy documents do not acquire IDs merely by being compared.
+            let mut unchanged = original.clone();
+            adopt_changes(&original, &mut unchanged);
+            assert_eq!(unchanged, original);
+        }
+    }
 
     #[test]
     fn first_edit_adoption_survives_rename_with_post_rename_allocation_control() {

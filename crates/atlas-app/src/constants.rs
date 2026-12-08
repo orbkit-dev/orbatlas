@@ -1504,6 +1504,9 @@ impl Session {
     pub fn edit_constants(&mut self, edit: &Edit) -> Result<(), Refusal> {
         let mut doc = self.names().clone();
         apply(&mut doc, edit)?;
+        if let Some(structures) = doc.get_mut("structures").and_then(Value::as_array_mut) {
+            atlas_choices::structure_id::adopt_changes(self.list("structures"), structures);
+        }
         let before: BTreeSet<sets::Found> =
             self.constant_faults(self.names()).into_iter().collect();
         let after = self.constant_faults(&doc);
@@ -1625,6 +1628,46 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn set_rename_adopts_cascaded_structure_with_no_reference_control() {
+        for cascade in [true, false] {
+            let root = atlas_testkit::temp::TempDir::new().unwrap();
+            let doc = json!({"schema":atlas_choices::names::SCHEMA,"library":"libSynthetic",
+                "constants":[{"set":"Before", "kind":"enum", "base":"int32_t",
+                    "values":[{"value":1,"name":"ONE"}]}],
+                "structures":[{"structure":"Container","measured":"layout","fields":[
+                    {"offset":0,"name":"word","type":if cascade { "Before" } else { "int32_t" }}
+                ]}]
+            });
+            let text = atlas_choices::names::write(doc.as_object().unwrap(), "");
+            let mut session = Session::from_parts(
+                crate::NamesPath::new(root.join("names/libSynthetic.yaml")).unwrap(),
+                json!({"library":"libSynthetic","functions":{},"structures":{}}),
+                Some(&text),
+            )
+            .unwrap();
+            session
+                .edit_constants(&Edit::Rename {
+                    name: "Before".into(),
+                    to: "After".into(),
+                })
+                .unwrap();
+            if cascade {
+                let expected = atlas_choices::structure_id::allocate(
+                    doc["structures"].as_array().unwrap(),
+                    &doc["structures"][0],
+                );
+                assert_eq!(session.names()["structures"][0]["id"], expected);
+                session
+                    .name_structure("layout", "RenamedContainer")
+                    .unwrap();
+                assert_eq!(session.names()["structures"][0]["id"], expected);
+            } else {
+                assert_eq!(session.names()["structures"], doc["structures"]);
+            }
+        }
+    }
 
     #[test]
     fn a_typedef_is_bindable_and_a_standard_type_is_not() {

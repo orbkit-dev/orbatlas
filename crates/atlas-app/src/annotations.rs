@@ -378,29 +378,11 @@ impl File {
         let (before, dirty) = (self.doc.clone(), self.dirty);
         let out = edit(self).map_err(|r| (None, r))?;
         let original = before.get("structures").and_then(Value::as_array);
-        // Seed first-edit identity from the pre-edit entry. A resize must not change the
-        // adoption ID that review will derive from the committed legacy structure.
-        let mut adopted = original.cloned().unwrap_or_default();
-        for index in 0..adopted.len() {
-            atlas_choices::structure_id::adopt(&mut adopted, index);
-        }
         if let Some(structures) = self.doc.get_mut("structures").and_then(Value::as_array_mut) {
-            for index in 0..structures.len() {
-                if !original.is_some_and(|entries| entries.contains(&structures[index])) {
-                    if structures[index].get("id").is_none() {
-                        if let Some(old) = adopted.iter().find(|old| {
-                            atlas_choices::structure_id::related(old, &structures[index])
-                                && atlas_choices::structure_id::same_applicability(
-                                    old,
-                                    &structures[index],
-                                )
-                        }) {
-                            structures[index]["id"] = old["id"].clone();
-                        }
-                    }
-                    atlas_choices::structure_id::adopt(structures, index);
-                }
-            }
+            atlas_choices::structure_id::adopt_changes(
+                original.map_or(&[], Vec::as_slice),
+                structures,
+            );
         }
         let new = self.faults().into_iter().find(|f| {
             match had
@@ -894,12 +876,31 @@ impl File {
     /// Every global whose structure is `name`, and every local typed by it, given `to` instead:
     /// the structure renamed (ATL-40).
     fn rename_structure(&mut self, name: &str, to: &str) -> Result<(), Refusal> {
+        // There is no local declaration of `to` (the caller checked duplicates). Any
+        // existing reference to it would be captured from a public or unresolved type.
+        let before = self.doc.clone();
+        let mut probe = Value::Object(before.clone());
+        rename_references(&mut probe, to, "\0");
+        if probe != Value::Object(before.clone()) {
+            return Err(Refusal(format!(
+                "renaming {name} to {to} would capture an existing type reference"
+            )));
+        }
         if let Some(index) = self.structure_index(name) {
             atlas_choices::structure_id::adopt(self.list_mut("structures")?, index);
         }
         let mut doc = Value::Object(std::mem::take(&mut self.doc));
         rename_references(&mut doc, name, to);
         self.doc = doc.as_object().expect("a document").clone();
+        if let Some(structures) = self.doc.get_mut("structures").and_then(Value::as_array_mut) {
+            atlas_choices::structure_id::adopt_changes(
+                before
+                    .get("structures")
+                    .and_then(Value::as_array)
+                    .map_or(&[], Vec::as_slice),
+                structures,
+            );
+        }
         if let Some(j) = self.structure_index(name) {
             if let Some(s) = self.list_mut("structures")?[j].as_object_mut() {
                 s.insert("name".into(), json!(to));
@@ -1945,9 +1946,11 @@ impl File {
                 let was = unmatched
                     .iter()
                     .position(|e| {
-                        id(e) == who
-                            || list == "structures"
-                                && atlas_choices::structure_id::adoption_in(e, entry, true, b)
+                        if list == "structures" {
+                            atlas_choices::structure_id::same_entry(e, entry, true, b)
+                        } else {
+                            id(e) == who
+                        }
                     })
                     .map(|i| unmatched.remove(i));
                 let mut parts: Vec<String> = entry
@@ -2177,6 +2180,61 @@ mod image_path_tests {
 #[cfg(test)]
 mod structure_identity_tests {
     use super::*;
+
+    #[test]
+    fn local_rename_refuses_capture_with_absent_destination_reference_control() {
+        for capture in [true, false] {
+            let root = atlas_testkit::temp::TempDir::new().unwrap();
+            let measured = json!({"library":"libSynthetic", "image":{
+                "name":"base.sprx","source_path":"/synthetic/base.sprx","sha256":"a".repeat(64)}});
+            let mut file = File::open(&root.join("annotations"), "ps4", "1.00", &measured).unwrap();
+            file.doc.insert(
+                "structures".into(),
+                json!([
+                    {"name":"Before", "size":8},
+                    {"name":"Container", "size":8, "fields":[
+                        {"offset":0,"name":"p","size":8,"type":"Before *"}
+                    ]}
+                ]),
+            );
+            file.doc.insert(
+                "locals".into(),
+                json!([
+                    {"function":"0x10", "stack":"-0x8", "name":"p", "type":
+                        if capture { "After *" } else { "Before *" }}
+                ]),
+            );
+            file.dirty = false;
+            let before = file.doc.clone();
+            let result = file.reshape(
+                "Before",
+                &Reshape::Rename {
+                    name: "After".into(),
+                    source: None,
+                },
+            );
+            if capture {
+                assert!(result.unwrap_err().1 .0.contains("capture"));
+                assert_eq!(file.doc, before);
+                assert!(!file.dirty);
+            } else {
+                result.unwrap();
+                assert_eq!(file.doc["structures"][1]["fields"][0]["type"], "After *");
+                let mut expected = before["structures"].as_array().unwrap().clone();
+                atlas_choices::structure_id::adopt(&mut expected, 1);
+                assert_eq!(file.doc["structures"][1]["id"], expected[1]["id"]);
+                file.reshape(
+                    "Container",
+                    &Reshape::Rename {
+                        name: "RenamedContainer".into(),
+                        source: None,
+                    },
+                )
+                .unwrap();
+                assert_eq!(file.doc["structures"][1]["id"], expected[1]["id"]);
+            }
+        }
+    }
 
     #[test]
     fn annotation_structure_creation_and_rename_keep_id_fields_and_all_type_references() {

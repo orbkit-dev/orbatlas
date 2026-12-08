@@ -241,6 +241,7 @@ impl Session {
             return refuse("the structure is no longer named");
         };
         let source = c.evidence[0].source.clone();
+        atlas_choices::structure_id::adopt(self.list_mut("structures")?, i);
         match self.list_mut("structures")?.get_mut(i) {
             Some(Value::Object(entry)) => bind(entry, &key, source),
             _ => return refuse("that entry is not an object"),
