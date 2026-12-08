@@ -48,6 +48,7 @@ pub(super) const CARRY_ORDER: &[&str] = &["section", "paragraphs", "errors"];
 pub(super) const STRUCTURE_ORDER: &[&str] = &[
     "structure",
     "id",
+    "previous_ids",
     "when",
     "from",
     "ready",
@@ -206,7 +207,9 @@ pub fn write_commented(doc: &Map<String, Value>, preamble: &str, comments: &Comm
                 let lead = if i == 0 { "- " } else { "  " };
                 match value {
                     // Several measured keys are a list of scalars, on one line (ps4-abi decision-22).
-                    Value::Array(list) if key == "measured" || key == "see_also" => {
+                    Value::Array(list)
+                        if ["measured", "see_also", "previous_ids"].contains(&key.as_str()) =>
+                    {
                         let keys: Vec<String> = list.iter().map(scalar).collect();
                         out.push_str(&format!("{lead}{key}: [{}]\n", keys.join(", ")));
                     }

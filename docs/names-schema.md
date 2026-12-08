@@ -462,6 +462,24 @@ entry transfers its owners, review head and returned comments to the ID key; it 
 removal followed by addition. First-edit adoption derives its ID from the committed
 pre-edit entry and retains it across every unsaved edit in the transaction.
 
+When a take replaces an already owned copy with a different source ID, the editor
+records the copy's prior ID in `previous_ids: ["str_<digest>", ...]` on the replacement.
+For a legacy copy, that prior ID is its deterministic adoption ID from the original
+ordered document. `structure_id::record_transition` records this association before
+replacing the payload, retaining earlier associations once in sorted order. Equal-ID
+retakes keep it unchanged. Retained firmware and SDK variants receive the same new ID
+and their own predecessor association, with their choices and applicability preserved.
+The optional list contains distinct valid IDs, excluding the
+current ID, and requires `id`; malformed lists fail `bad-structure-id-transition`.
+Overlapping entries claiming the same current or prior ID fail `duplicate-structure-id`.
+Allocation reserves current and prior IDs, so creating a new type cannot reuse an old identity.
+The shared association reader uses these records for comparison, submission, settlement
+and review. Every former owner follows the new key; corrections advance all their heads
+and preserve returned comments in history. Copies across platforms, firmware and SDK
+variants retain this metadata. It has no evidence or generated output. Ordinary first
+adoption and migration require only the ID line, with their association defined by the
+same ordered adoption calculation.
+
 IDs are optional until slice 2 so orbdata HEAD remains valid. `check` refuses a
 malformed ID (`bad-structure-id`) or two entries with the same ID and the same or
 overlapping explicit applicability (`duplicate-structure-id`).

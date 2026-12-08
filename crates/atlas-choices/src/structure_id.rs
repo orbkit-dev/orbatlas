@@ -62,26 +62,77 @@ pub fn related(a: &Value, b: &Value) -> bool {
             .any(|key| crate::names::bound_keys(b).contains(key))
 }
 
-/// Recognize adoption from the original ordered document, including its reserved IDs.
-pub fn adoption_in(before: &Value, after: &Value, annotations: bool, entries: &[Value]) -> bool {
-    let name = if annotations { "name" } else { "structure" };
-    if before.get("id").is_some()
-        || after.get("id").is_none()
-        || before.get(name).is_none()
-        || !same_applicability(before, after)
-    {
-        return false;
+/// Record an ID transition before replacing a payload. `original_id` is the stored result
+/// of `adoption_ids` on the ordered pre-edit document. Ordinary adoption needs only its ID
+/// line; replacement by another ID retains the old identity and all earlier transitions.
+/// Repeated calls and equal-ID retakes are idempotent.
+pub fn record_transition(before: &Value, original_id: &Value, after: &mut Value) {
+    let mut previous = std::collections::BTreeSet::new();
+    for entry in [before, &*after] {
+        previous.extend(
+            entry
+                .get("previous_ids")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_string),
+        );
     }
-    // Only the ordered pre-edit document defines adoption. A missing entry cannot be
-    // reconstructed from a comparison map or from the edited payload.
-    entries
-        .iter()
-        .position(|entry| entry == before)
-        .is_some_and(|index| adoption_ids(entries)[index].as_ref() == after.get("id"))
+    let current = after
+        .get("id")
+        .cloned()
+        .unwrap_or_else(|| original_id.clone());
+    after["id"] = current.clone();
+    if let Some(old) = original_id.as_str().filter(|_| original_id != &current) {
+        previous.insert(old.into());
+    }
+    if let Some(id) = current.as_str() {
+        previous.remove(id);
+    }
+    if !previous.is_empty() {
+        after["previous_ids"] = serde_json::json!(previous);
+    } else if let Some(entry) = after.as_object_mut() {
+        entry.remove("previous_ids");
+    }
 }
 
-/// Match a pre-edit entry to its edited entry, including first-touch ID adoption.
-/// Applicability distinguishes variants; only ownership collapses them to `key`.
+/// One association calculation for a complete ordered document pair. Applicability matches
+/// entries; ownership alone collapses variants. A replacement must explicitly retain the
+/// previous ID; a shared spelling or layout cannot assert that two explicit IDs are one.
+pub fn associations(before: &[Value], after: &[Value], annotations: bool) -> Vec<(usize, usize)> {
+    let ids = adoption_ids(before);
+    before
+        .iter()
+        .enumerate()
+        .flat_map(|(i, old)| {
+            let id = ids[i].as_ref();
+            after.iter().enumerate().filter_map(move |(j, new)| {
+                let same = key(old, annotations) == key(new, annotations)
+                    || id.is_some_and(|id| {
+                        new.get("id") == Some(id)
+                            || new
+                                .get("previous_ids")
+                                .and_then(Value::as_array)
+                                .is_some_and(|previous| previous.contains(id))
+                    });
+                (same && same_applicability(old, new)).then_some((i, j))
+            })
+        })
+        .collect()
+}
+
+/// Recognize first adoption or an explicitly recorded replacement from the original document.
+pub fn adoption_in(before: &Value, after: &Value, annotations: bool, entries: &[Value]) -> bool {
+    if after.get("id").is_none() || key(before, annotations) == key(after, annotations) {
+        return false;
+    }
+    associations(entries, std::slice::from_ref(after), annotations)
+        .iter()
+        .any(|(i, _)| &entries[*i] == before)
+}
+
+/// Match a pre-edit entry to its edited entry, including adoption and replacement.
 pub fn same_entry(before: &Value, after: &Value, annotations: bool, entries: &[Value]) -> bool {
     entry_key(before, annotations) == entry_key(after, annotations)
         || adoption_in(before, after, annotations, entries)
@@ -127,15 +178,40 @@ pub fn check(doc: &Map<String, Value>, required: bool) -> Vec<Fault> {
     let mut seen: Vec<&Value> = Vec::new();
     for (i, entry) in structures(doc).iter().enumerate() {
         let at = format!("structures[{i}].id");
+        if let Some(previous) = entry.get("previous_ids") {
+            let valid_previous = entry.get("id").is_some()
+                && previous.as_array().is_some_and(|ids| {
+                    !ids.is_empty()
+                        && ids
+                            .iter()
+                            .all(|id| id.as_str().is_some_and(valid) && Some(id) != entry.get("id"))
+                        && ids
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .collect::<std::collections::BTreeSet<_>>()
+                            .len()
+                            == ids.len()
+                });
+            if !valid_previous {
+                faults.push(Fault {
+                    arguments: None,
+                    at: format!("structures[{i}].previous_ids"),
+                    code: "bad-structure-id-transition",
+                    message:
+                        "previous_ids needs distinct prior structure IDs, an id, and no current ID"
+                            .into(),
+                });
+            }
+        }
+
         let error = match entry.get("id") {
             None if required => Some(("missing-structure-id", "a new structure needs an id")),
             None => None,
             Some(Value::String(id)) if valid(id) => {
-                let same: Vec<_> = seen
-                    .iter()
-                    .filter(|old| old.get("id") == entry.get("id"))
-                    .collect();
-                let duplicate = same.iter().any(|old| overlapping_applicability(old, entry));
+                let duplicate = seen.iter().any(|old| {
+                    identities(old).any(|id| identities(entry).any(|other| other == id))
+                        && overlapping_applicability(old, entry)
+                });
                 seen.push(entry);
                 duplicate.then_some((
                     "duplicate-structure-id",
@@ -159,6 +235,16 @@ pub fn check(doc: &Map<String, Value>, required: bool) -> Vec<Fault> {
     faults
 }
 
+fn identities(entry: &Value) -> impl Iterator<Item = &Value> {
+    entry.get("id").into_iter().chain(
+        entry
+            .get("previous_ids")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten(),
+    )
+}
+
 fn structures(doc: &Map<String, Value>) -> &[Value] {
     doc.get("structures")
         .and_then(Value::as_array)
@@ -174,7 +260,7 @@ pub fn allocate(entries: &[Value], seed: &Value) -> String {
         let id = format!("str_{digest}");
         if !entries
             .iter()
-            .any(|entry| entry["id"].as_str() == Some(&id))
+            .any(|entry| identities(entry).any(|reserved| reserved.as_str() == Some(&id)))
         {
             return id;
         }
@@ -226,7 +312,8 @@ pub fn adopt(entries: &mut [Value], index: usize) {
     for (entry, id) in entries.iter_mut().zip(ids) {
         if entry.get("id").is_none() && related(entry, &family) {
             if let Some(id) = id {
-                entry["id"] = id;
+                let before = entry.clone();
+                record_transition(&before, &id, entry);
             }
         }
     }
@@ -262,7 +349,8 @@ pub fn adopt_changes(before: &[Value], after: &mut [Value]) {
                     && related(old, entry)
                     && same_applicability(old, entry)
             }) {
-                entry["id"] = old["id"].clone();
+                let before = entry.clone();
+                record_transition(&before, &old["id"], entry);
             }
         }
     }
@@ -635,6 +723,181 @@ mod ordered_document_tests {
                     &reversed
                 ));
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod transition_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn replacements_record_transitive_identity_once_with_equal_id_and_missing_association_controls()
+    {
+        for annotations in [false, true] {
+            for scoped in [false, true] {
+                let name = if annotations { "name" } else { "structure" };
+                let mut legacy = json!({name:"Legacy", "opaque":true});
+                if scoped {
+                    legacy["when"] = json!({"firmware":["1.00"],"sdk":{"from":"0x01000000","below":"0x02000000"}});
+                }
+                let original = vec![legacy.clone()];
+                let id = adoption_ids(&original)[0].clone().unwrap();
+                let mut adopted = legacy.clone();
+                record_transition(&legacy, &id, &mut adopted);
+                assert_eq!(
+                    associations(&original, &[adopted.clone()], annotations),
+                    [(0, 0)]
+                );
+                assert!(adopted.get("previous_ids").is_none());
+                let mut replacement = adopted.clone();
+                replacement["id"] = json!(format!("str_{}", "b".repeat(64)));
+                replacement[name] = json!("Replaced");
+                record_transition(&adopted, &id, &mut replacement);
+                assert_eq!(replacement["previous_ids"], json!([id]));
+                for before in [&legacy, &adopted] {
+                    assert!(same_entry(
+                        before,
+                        &replacement,
+                        annotations,
+                        std::slice::from_ref(before)
+                    ));
+                }
+                let once = replacement.clone();
+                record_transition(&adopted, &id, &mut replacement);
+                record_transition(&once, &once["id"], &mut replacement);
+                assert_eq!(
+                    replacement, once,
+                    "equal-ID retakes retain the association byte for byte"
+                );
+                let mut again = legacy.clone();
+                again["id"] = json!(format!("str_{}", "c".repeat(64)));
+                record_transition(&replacement, &replacement["id"], &mut again);
+                assert_eq!(again["previous_ids"].as_array().unwrap().len(), 2);
+                assert_eq!(
+                    associations(&original, &[again.clone()], annotations),
+                    [(0, 0)]
+                );
+                assert_eq!(
+                    associations(&[adopted], &[again.clone()], annotations),
+                    [(0, 0)]
+                );
+                assert_eq!(
+                    associations(&[replacement.clone()], &[again.clone()], annotations),
+                    [(0, 0)]
+                );
+                // An arbitrary new ID does not inherit ownership by name/layout.
+                again.as_object_mut().unwrap().remove("previous_ids");
+                assert!(
+                    associations(&[replacement.clone()], &[again.clone()], annotations).is_empty()
+                );
+                again["previous_ids"] = once["previous_ids"].clone();
+                again["when"] = json!({"firmware":["2.00"]});
+                assert!(
+                    associations(&original, &[again], annotations).is_empty(),
+                    "another applicability is a distinct comparison entry"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn allocation_reserves_previous_ids_with_removed_history_control() {
+        let seed = json!({"structure":"Recreated", "opaque":true});
+        let previous = allocate(&[], &seed);
+        let existing = json!({"structure":"Renamed", "opaque":true,
+            "id":format!("str_{}", "a".repeat(64)), "previous_ids":[previous]});
+        let mut created = seed.clone();
+        assign(std::slice::from_ref(&existing), &mut created);
+        assert_ne!(
+            created["id"], previous,
+            "a historical identity cannot be reused"
+        );
+        let doc = json!({"structures":[existing.clone(), created]})
+            .as_object()
+            .unwrap()
+            .clone();
+        assert!(check(&doc, true).is_empty());
+        let mut without_history = existing;
+        without_history
+            .as_object_mut()
+            .unwrap()
+            .remove("previous_ids");
+        assert_eq!(
+            allocate(&[without_history], &seed),
+            previous,
+            "control: removing the history reuses the old identity"
+        );
+    }
+
+    #[test]
+    fn transition_metadata_roundtrips_and_checks_in_both_formats_with_malformed_controls() {
+        let id = format!("str_{}", "a".repeat(64));
+        let previous = format!("str_{}", "b".repeat(64));
+        for annotations in [false, true] {
+            let entry = if annotations {
+                json!({"name":"Synthetic", "size":4, "id":id,"previous_ids":[previous]})
+            } else {
+                json!({"structure":"Synthetic", "opaque":true,"id":id,"previous_ids":[previous]})
+            };
+            let mut doc = if annotations {
+                crate::annotations::empty("Synthetic", "/synthetic", &"a".repeat(64))
+            } else {
+                json!({"schema":crate::names::SCHEMA,"library":"Synthetic","functions":[]})
+                    .as_object()
+                    .unwrap()
+                    .clone()
+            };
+            doc.insert("structures".into(), json!([entry]));
+            let text = if annotations {
+                crate::annotations::write(&doc, "")
+            } else {
+                crate::names::write(&doc, "")
+            };
+            let read = if annotations {
+                crate::annotations::read(&text).unwrap()
+            } else {
+                crate::names::read(&text).unwrap()
+            };
+            assert_eq!(read, doc);
+            let faults = |doc: &Map<String, Value>| {
+                if annotations {
+                    crate::annotations::check(doc, None).faults
+                } else {
+                    crate::names::document_faults(doc, &json!({"structures":{}}))
+                }
+            };
+            assert!(!faults(&doc)
+                .iter()
+                .any(|f| f.code == "unknown-key" || f.code.contains("structure-id")));
+            let mut other = doc["structures"][0].clone();
+            other["id"] = json!(previous);
+            other.as_object_mut().unwrap().remove("previous_ids");
+            other[if annotations { "name" } else { "structure" }] = json!("Other");
+            doc["structures"].as_array_mut().unwrap().push(other);
+            assert!(check(&doc, false)
+                .iter()
+                .any(|f| f.code == "duplicate-structure-id"));
+            doc["structures"].as_array_mut().unwrap().pop();
+            assert!(check(&doc, false).is_empty());
+            for invalid in [
+                json!(["str_bad"]),
+                json!([id]),
+                json!([previous, previous]),
+                json!(previous),
+                json!([]),
+            ] {
+                doc["structures"][0]["previous_ids"] = invalid;
+                assert!(faults(&doc)
+                    .iter()
+                    .any(|f| f.code == "bad-structure-id-transition"));
+            }
+            doc["structures"][0]["previous_ids"] = json!([previous]);
+            doc["structures"][0].as_object_mut().unwrap().remove("id");
+            assert!(faults(&doc)
+                .iter()
+                .any(|f| f.code == "bad-structure-id-transition"));
         }
     }
 }

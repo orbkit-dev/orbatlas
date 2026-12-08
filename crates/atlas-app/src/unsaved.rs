@@ -83,7 +83,7 @@ fn parts(list: &str, before: Option<&Value>, now: Option<&Value>) -> Vec<String>
     let mut out = Vec::new();
     for key in keys {
         // IDs are automatic metadata, not a choice to show in the unsaved list.
-        if key == "id" || b.get(key) == n.get(key) {
+        if key == "id" || key == "previous_ids" || b.get(key) == n.get(key) {
             continue;
         }
         if key == key_of_members {
@@ -334,6 +334,7 @@ mod tests {
         let before = json!({"structures":[{"id":format!("str_{}", "a".repeat(64)), "structure":"Before", "fields":[{"offset":0,"name":"value","type":"int"}]}]});
         let mut after = before.clone();
         after["structures"][0]["structure"] = json!("After");
+        after["structures"][0]["previous_ids"] = json!([format!("str_{}", "b".repeat(64))]);
         let changed = |after: &Value| {
             file(
                 "Synthetic",

@@ -548,6 +548,7 @@ mod tests {
         let offer = crate::take::Offer {
             entry,
             structures: vec![],
+            identity_updates: Default::default(),
             there: atlas_api::EntryThere {
                 holds: Default::default(),
                 ready: true,

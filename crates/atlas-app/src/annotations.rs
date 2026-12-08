@@ -1962,7 +1962,7 @@ impl File {
                             .flatten()
                             .map(|(k, _)| k.clone()),
                     )
-                    .filter(|k| k != "id")
+                    .filter(|k| k != "id" && k != "previous_ids")
                     .filter(|k| was.map(|w| &w[k.as_str()]) != Some(&entry[k.as_str()]))
                     .collect();
                 parts.sort();
@@ -2253,6 +2253,7 @@ mod structure_identity_tests {
             .any(|part| part == "id"));
         file.on_disk = Some(file.render());
         file.doc["structures"][0]["name"] = json!("RenamedInMemory");
+        file.doc["structures"][0]["previous_ids"] = json!([format!("str_{}", "b".repeat(64))]);
         let unsaved = file.unsaved();
         assert_eq!(unsaved.entries.len(), 1);
         assert_eq!(unsaved.entries[0].id, "RenamedInMemory");
@@ -2264,6 +2265,10 @@ mod structure_identity_tests {
         assert_eq!(file.unsaved().entries.len(), 2);
         file.doc["structures"][0]["id"] = original_id.clone();
         file.doc["structures"][0]["name"] = json!("Before");
+        file.doc["structures"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("previous_ids");
         assert!(atlas_choices::structure_id::valid(
             original_id.as_str().unwrap()
         ));

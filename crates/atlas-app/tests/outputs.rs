@@ -238,6 +238,44 @@ fn tinys_outputs_are_the_recorded_ones() {
         "control: IDs were actually added"
     );
     assert_eq!(differing(&outputs(&copy.0), &theirs), Vec::<String>::new());
+    let mut transitioned = 0;
+    for path in &files {
+        let text = std::fs::read_to_string(path).unwrap();
+        let image = text.lines().any(|line| line.starts_with("image: "));
+        let mut doc = if image {
+            atlas_choices::annotations::read(&text).unwrap()
+        } else {
+            atlas_choices::names::read(&text).unwrap()
+        };
+        let Some(entries) = doc
+            .get_mut("structures")
+            .and_then(serde_json::Value::as_array_mut)
+        else {
+            continue;
+        };
+        let original = entries.clone();
+        for entry in entries.iter_mut() {
+            let mut prior = entry.clone();
+            prior["id"] = serde_json::Value::String(atlas_choices::structure_id::allocate(
+                &original,
+                &serde_json::json!({"synthetic_predecessor":entry["id"]}),
+            ));
+            atlas_choices::structure_id::record_transition(&prior, &prior["id"], entry);
+            assert!(entry.get("previous_ids").is_some());
+            transitioned += 1;
+        }
+        let text = if image {
+            atlas_choices::annotations::write(&doc, "")
+        } else {
+            atlas_choices::names::write(&doc, "")
+        };
+        std::fs::write(path, text).unwrap();
+    }
+    assert!(
+        transitioned > 0,
+        "control: predecessor metadata was actually added"
+    );
+    assert_eq!(differing(&outputs(&copy.0), &theirs), Vec::<String>::new());
 }
 
 /// The writer called by xtask, over the same synthetic outputs as the comparison above.

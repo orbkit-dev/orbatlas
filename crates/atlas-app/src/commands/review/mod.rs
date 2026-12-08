@@ -851,8 +851,9 @@ fn functions(
         if let Some(id) = &model {
             model_ids.insert(id.clone());
         }
-        for (old, new) in &changed.adoptions {
-            if let Some(inherited) = owners.remove(old) {
+        for (old, new) in &changed.transitions {
+            if let Some(inherited) = owners.get(old).cloned() {
+                // A disjoint variant may still use the old ID after a copied entry moves.
                 owners.entry(new.clone()).or_default().extend(inherited);
             }
         }

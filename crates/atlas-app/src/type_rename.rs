@@ -36,19 +36,16 @@ fn indexed(doc: &Document) -> Document {
 // document. Untouched legacy families retain exactly their existing resolution semantics.
 fn indexed_before(before: &Document, after: &Document) -> Document {
     let original = items(before, "structures");
-    let ids = atlas_choices::structure_id::adoption_ids(original);
+    let updated = items(after, "structures");
+    let annotations = original
+        .first()
+        .is_some_and(|entry| entry.get("name").is_some());
+    let associations = atlas_choices::structure_id::associations(original, updated, annotations);
     let mut before = indexed(before);
     if let Some(entries) = before.get_mut("structures").and_then(Value::as_array_mut) {
-        for (entry, id) in entries.iter_mut().zip(ids) {
-            if entry.get("id").is_none() {
-                if let Some(id) = id.filter(|id| {
-                    items(after, "structures").iter().any(|new| {
-                        new.get("id") == Some(id)
-                            && atlas_choices::structure_id::same_applicability(entry, new)
-                    })
-                }) {
-                    entry["id"] = id;
-                }
+        for (i, j) in associations {
+            if let Some(id) = updated[j].get("id") {
+                entries[i]["id"] = id.clone();
             }
         }
     }

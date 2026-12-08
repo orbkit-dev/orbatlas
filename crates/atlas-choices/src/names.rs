@@ -60,6 +60,7 @@ pub const MAX_INTEGER_ARITY: u64 = 6;
 const PARAM_KEYS: &[&str] = &["name", "type", "note", "unsure", "sources", "doc"];
 const STRUCTURE_KEYS: &[&str] = &[
     "id",
+    "previous_ids",
     "structure",
     "when",
     "from",

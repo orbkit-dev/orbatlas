@@ -24,7 +24,16 @@ const TOP_KEYS: &[&str] = &["schema", "library", "image"];
 const IMAGE_KEYS: &[&str] = &["path", "sha256"];
 const SECTIONS: &[&str] = crate::entries::ANNOTATION_SECTION_KEYS;
 /// An image structure (ps4-abi ABI-166): a type of this image, laid out, at no address.
-const STRUCTURE_KEYS: &[&str] = &["id", "kind", "name", "size", "fields", "sources", "note"];
+const STRUCTURE_KEYS: &[&str] = &[
+    "id",
+    "previous_ids",
+    "kind",
+    "name",
+    "size",
+    "fields",
+    "sources",
+    "note",
+];
 const FUNCTION_KEYS: &[&str] = &[
     "address", "name", "returns", "params", "doc", "sources", "note",
 ];

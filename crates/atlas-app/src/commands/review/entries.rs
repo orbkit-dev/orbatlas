@@ -14,13 +14,16 @@ use atlas_api::{ChangeKind, ChangeState, ChangedFile, FieldChange, FunctionId, R
 use serde_json::{Map, Value};
 
 type OwnershipKey = (String, String, String);
+type OwnershipTransfers = Vec<(OwnershipKey, OwnershipKey)>;
+type EntryOwners = BTreeMap<usize, BTreeSet<atlas_api::ReviewFunctionId>>;
+type OwnershipOutputs<'a> = (&'a mut EntryOwners, &'a mut OwnershipTransfers);
 
 /// What the pull request changes in the files read entry by entry.
 #[derive(Debug, Default)]
 pub(crate) struct Changes {
     pub changes: Vec<ReviewChange>,
-    /// ID adoption transfers the existing ownership history, rather than creating a new type.
-    pub(super) adoptions: Vec<(OwnershipKey, OwnershipKey)>,
+    /// Adoption and ID replacement transfer every existing owner to the new key.
+    pub(super) transitions: OwnershipTransfers,
     /// The format identity used to compare each entry, indexed by its change id.
     entry_keys: BTreeMap<usize, String>,
     /// A names variant can belong to distinct function images at several firmwares.
@@ -157,10 +160,14 @@ fn structure_entries(doc: Option<&Map<String, Value>>) -> &[Value] {
         .map_or(&[], Vec::as_slice)
 }
 
-/// Transfer a legacy key to the adopted ID even if the adoption also renames the type.
-fn structure_adoptions(sides: Sides<'_>, annotations: bool) -> Vec<(OwnershipKey, OwnershipKey)> {
+/// Calculate comparison and ownership transfers together, once per file transaction.
+fn structure_associations(
+    sides: Sides<'_>,
+    annotations: bool,
+) -> (BTreeMap<String, String>, OwnershipTransfers) {
     let (file, before, after) = sides;
     let before = structure_entries(before);
+    let after = structure_entries(after);
     let kind = if annotations {
         ChangeKind::ImageStructure
     } else {
@@ -173,29 +180,19 @@ fn structure_adoptions(sides: Sides<'_>, annotations: bool) -> Vec<(OwnershipKey
             atlas_choices::structure_id::key(entry, annotations),
         )
     };
-    before
-        .iter()
-        .flat_map(|old| {
-            structure_entries(after)
-                .iter()
-                .filter(|new| {
-                    atlas_choices::structure_id::adoption_in(old, new, annotations, before)
-                })
-                .map(|new| (key(old), key(new)))
-        })
-        .collect()
-}
-
-fn structure_comparison_key(entry: &Value, sides: Sides<'_>, annotations: bool) -> String {
-    let adopted = structure_entries(sides.2).iter().find(|new| {
-        atlas_choices::structure_id::adoption_in(
-            entry,
-            new,
-            annotations,
-            structure_entries(sides.1),
-        )
-    });
-    atlas_choices::structure_id::entry_key(adopted.unwrap_or(entry), annotations)
+    let mut comparison = BTreeMap::new();
+    let mut owners = BTreeSet::new();
+    for (i, j) in atlas_choices::structure_id::associations(before, after, annotations) {
+        let (old, new) = (&before[i], &after[j]);
+        if key(old) != key(new) {
+            comparison.insert(
+                atlas_choices::structure_id::entry_key(old, annotations),
+                atlas_choices::structure_id::entry_key(new, annotations),
+            );
+            owners.insert((key(old), key(new)));
+        }
+    }
+    (comparison, owners.into_iter().collect())
 }
 
 /// Everything `files` changes between the side at `base` and the side at `head`, entry by entry.
@@ -227,10 +224,6 @@ pub(crate) fn changes(
                     atlas_choices::names::read(t).map_err(|e| e.to_string())
                 });
                 unreadable(e);
-                out.adoptions.extend(structure_adoptions(
-                    (&f.path, b.as_ref(), a.as_ref()),
-                    false,
-                ));
                 out.libraries.insert(library.clone());
                 let label = match platform {
                     Some(p) => format!("{p}/{library}"),
@@ -253,7 +246,7 @@ pub(crate) fn changes(
                     files,
                     &mut out.changes,
                     &mut out.entry_keys,
-                    &mut out.entry_owners,
+                    (&mut out.entry_owners, &mut out.transitions),
                 ));
             }
             Of::Annotations {
@@ -269,8 +262,6 @@ pub(crate) fn changes(
                     atlas_choices::annotations::read(t).map_err(|e| e.to_string())
                 });
                 unreadable(e);
-                out.adoptions
-                    .extend(structure_adoptions((&f.path, b.as_ref(), a.as_ref()), true));
                 let resolved_library = a.as_ref().or(b.as_ref()).and_then(|doc| {
                     crate::commands::check::annotation_library(head, platform, firmware, doc)
                         .or_else(|_| {
@@ -303,7 +294,7 @@ pub(crate) fn changes(
                     files,
                     &mut out.changes,
                     &mut out.entry_keys,
-                    &mut out.entry_owners,
+                    (&mut out.entry_owners, &mut out.transitions),
                 ));
                 for (id, change) in out.changes.iter_mut().enumerate().skip(start) {
                     change.id = id;
@@ -848,8 +839,11 @@ fn names(
     sides: Sides<'_>,
     out: &mut Vec<ReviewChange>,
     entry_keys: &mut BTreeMap<usize, String>,
-    entry_owners: &mut BTreeMap<usize, BTreeSet<atlas_api::ReviewFunctionId>>,
+    ownership: OwnershipOutputs<'_>,
 ) -> BTreeSet<ReadingIdentity> {
+    let (entry_owners, adoptions) = ownership;
+    let (structure_keys, transfers) = structure_associations(sides, false);
+    adoptions.extend(transfers);
     let function_key = |e: &Value| {
         let name = str_of(e, "function")?;
         let scope: Vec<String> = ["when", "from"]
@@ -929,7 +923,13 @@ fn names(
     let none = |_: &Value| None;
     let structure_key = |e: &Value| {
         let name = str_of(e, "structure")?;
-        Some((structure_comparison_key(e, sides, false), name.to_string()))
+        Some((
+            structure_keys
+                .get(&atlas_choices::structure_id::entry_key(e, false))
+                .cloned()
+                .unwrap_or_else(|| atlas_choices::structure_id::entry_key(e, false)),
+            name.to_string(),
+        ))
     };
     let set_key = by("set");
     let lists = [
@@ -989,11 +989,20 @@ fn annotations(
     sides: Sides<'_>,
     out: &mut Vec<ReviewChange>,
     entry_keys: &mut BTreeMap<usize, String>,
-    entry_owners: &mut BTreeMap<usize, BTreeSet<atlas_api::ReviewFunctionId>>,
+    ownership: OwnershipOutputs<'_>,
 ) -> BTreeSet<ReadingIdentity> {
+    let (entry_owners, adoptions) = ownership;
+    let (structure_keys, transfers) = structure_associations(sides, true);
+    adoptions.extend(transfers);
     let name_key = |e: &Value| {
         let name = str_of(e, "name")?;
-        Some((structure_comparison_key(e, sides, true), name.to_string()))
+        Some((
+            structure_keys
+                .get(&atlas_choices::structure_id::entry_key(e, true))
+                .cloned()
+                .unwrap_or_else(|| atlas_choices::structure_id::entry_key(e, true)),
+            name.to_string(),
+        ))
     };
     let function_key = |e: &Value| {
         let at = address(str_of(e, "address")?)?;
@@ -1392,7 +1401,7 @@ mod tests {
             (file, Some(&before), Some(&after)),
             &mut changes,
             &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
+            (&mut BTreeMap::new(), &mut Vec::new()),
         );
         assert_eq!(
             readings,
@@ -1428,7 +1437,7 @@ mod tests {
             (file, Some(&after), Some(&after)),
             &mut Vec::new(),
             &mut BTreeMap::new(),
-            &mut BTreeMap::new()
+            (&mut BTreeMap::new(), &mut Vec::new())
         )
         .is_empty());
         assert!(names(
@@ -1438,7 +1447,7 @@ mod tests {
             (file, Some(&before), Some(&after)),
             &mut Vec::new(),
             &mut BTreeMap::new(),
-            &mut BTreeMap::new()
+            (&mut BTreeMap::new(), &mut Vec::new())
         )
         .is_empty());
     }
@@ -1526,7 +1535,7 @@ mod tests {
             ),
             &mut out,
             &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
+            (&mut BTreeMap::new(), &mut Vec::new()),
         );
         assert_eq!(out.len(), 1);
         let change = &out[0];
@@ -1548,7 +1557,7 @@ mod tests {
             ),
             &mut removed,
             &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
+            (&mut BTreeMap::new(), &mut Vec::new()),
         );
         assert_eq!(removed[0].state, ChangeState::Removed);
         let mut control = Vec::new();
@@ -1562,7 +1571,7 @@ mod tests {
             ),
             &mut control,
             &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
+            (&mut BTreeMap::new(), &mut Vec::new()),
         );
         assert!(control.is_empty());
     }
@@ -1597,7 +1606,7 @@ mod tests {
             ("names/libX.yaml", Some(&a), Some(&b)),
             &mut out,
             &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
+            (&mut BTreeMap::new(), &mut Vec::new()),
         );
         assert_eq!(out.len(), 1, "{out:?}");
         let c = &out[0];
@@ -1626,7 +1635,7 @@ mod tests {
             ("names/libX.yaml", Some(&a), Some(&a)),
             &mut same,
             &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
+            (&mut BTreeMap::new(), &mut Vec::new()),
         );
         assert!(same.is_empty(), "{same:?}");
         // Control: an unavailable measurement keeps the entry's display identity;
@@ -1639,7 +1648,7 @@ mod tests {
             ("names/libX.yaml", Some(&a), Some(&b)),
             &mut unmeasured,
             &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
+            (&mut BTreeMap::new(), &mut Vec::new()),
         );
         assert_eq!(
             unmeasured[0].function,
@@ -1673,7 +1682,7 @@ mod tests {
             (file, None, Some(&a)),
             &mut out,
             &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
+            (&mut BTreeMap::new(), &mut Vec::new()),
         );
         let said: Vec<(ChangeKind, ChangeState, &str)> = out
             .iter()
@@ -1701,7 +1710,7 @@ mod tests {
             (file, Some(&a), Some(&renamed)),
             &mut out,
             &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
+            (&mut BTreeMap::new(), &mut Vec::new()),
         );
         assert!(out.iter().all(|c| c.kind == ChangeKind::Global), "{out:?}");
         // Control: the image's key changed is said, as one change of the file.
@@ -1712,7 +1721,7 @@ mod tests {
             (file, Some(&a), Some(&b)),
             &mut out,
             &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
+            (&mut BTreeMap::new(), &mut Vec::new()),
         );
         assert_eq!(out.len(), 1, "{out:?}");
         assert_eq!(

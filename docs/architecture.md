@@ -744,7 +744,9 @@ file, shared by every default, firmware and SDK variant. Version copies and repe
 keep the source ID. Ownership uses that logical ID; comparison distinguishes applicability
 within it. A rename or layout change retains the ID. Legacy entries without an ID compare
 by name until adoption: migration or first edit transfers their owners and review history
-to the ID key. A replacement with a different identity does not inherit the old owners.
+to the ID key. An ID replacement records its previous identity before replacing the
+payload, so every owner follows the replacement. Without that explicit association,
+a different ID does not inherit the old owners.
 The shared ID asserts identity across disjoint applicability without requiring a shared name
 or layout. Check refuses malformed IDs and same-ID entries with identical or overlapping
 explicit applicability; the default remains the fallback outside its variants. First-edit
@@ -755,6 +757,18 @@ constant-set respelling). The ID holds that association through the transaction 
 unsaved edits. Comparison, settlement, submission and review reconstruct that same association
 through `same_entry`/`adoption_in`, including applicability; they pass the original ordered
 document, never a sorted comparison map or edited content.
+`structure_id::record_transition` is the one writer for adoption and ID replacement.
+A replacement by another ID keeps `previous_ids` in the entry, including the original
+copy's deterministic adoption ID when it was legacy, and all prior transitions. This
+metadata survives Save, commit and further copies. Equal-ID retakes are idempotent;
+ordinary adoption and migration still add only the ID. A take's retained firmware and
+SDK variants receive that same ID through metadata updates stored in the offer, without
+changing their choices or applicability. `structure_id::associations`
+calculates entry associations from each original ordered document pair. Review records
+its comparison and ownership maps together once per file transaction, then transfers
+all owners before advancing heads; returned decisions remain in each owner's history.
+A remaining disjoint variant keeps its owners too. Cross-platform take and TakeThere
+share the offer's recorded result for preview, comparison and application.
 Public renames resolve references before editing and rewrite C identifier tokens in names
 and the applicable annotations documents as one transaction, respecting firmware, SDK and
 image-local declarations. Resolution uses the complete, unprojected catalog of all images

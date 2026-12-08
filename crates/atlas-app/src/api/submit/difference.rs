@@ -274,24 +274,19 @@ fn difference<'a>(
                     .collect()
             };
             let original = old.and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+            let updated = new.and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
             let mut old = entries(old);
             let new = entries(new);
             if section == "structures" {
-                let adoptions: Vec<_> = old
-                    .iter()
-                    .filter_map(|(key, before)| {
-                        new.iter()
-                            .find(|(_, after)| {
-                                atlas_choices::structure_id::adoption_in(
-                                    before,
-                                    after,
-                                    annotations,
-                                    original,
-                                )
-                            })
-                            .map(|(new_key, _)| (key.clone(), new_key.clone()))
-                    })
-                    .collect();
+                let adoptions =
+                    atlas_choices::structure_id::associations(original, updated, annotations)
+                        .into_iter()
+                        .map(|(i, j)| {
+                            (
+                                identity(annotations, section, &original[i]),
+                                identity(annotations, section, &updated[j]),
+                            )
+                        });
                 for (before_key, after_key) in adoptions {
                     if let Some(before) = old.remove(&before_key) {
                         old.insert(after_key, before);

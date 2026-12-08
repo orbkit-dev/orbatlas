@@ -1167,13 +1167,12 @@ impl Session {
         };
         if !offer.structures.is_empty() || self.list("structures").iter().any(of_last) {
             let structures = self.list_mut("structures")?;
-            let original = structures.clone();
-            for index in 0..structures.len() {
-                if of_last(&structures[index]) {
-                    atlas_choices::structure_id::adopt(structures, index);
-                }
+            for (index, variant) in &offer.identity_updates {
+                let Some(entry) = structures.get_mut(*index) else {
+                    return refuse("the structure document changed since this take was offered");
+                };
+                *entry = variant.clone();
             }
-            let previous = structures.clone();
             structures.retain(|s| !of_last(s));
             for s in &offer.structures {
                 let mut entry = Value::Object(s.clone());
@@ -1184,11 +1183,6 @@ impl Session {
                         old.get("id") != Some(id)
                             || !atlas_choices::structure_id::same_applicability(old, &entry)
                     });
-                } else if let Some(index) = original.iter().position(|old| {
-                    of_last(old)
-                        && atlas_choices::structure_id::same_entry(old, &entry, false, &original)
-                }) {
-                    entry["id"] = previous[index]["id"].clone();
                 }
                 atlas_choices::structure_id::assign(structures, &mut entry);
                 structures.push(entry);
@@ -1580,5 +1574,106 @@ mod taken_structure_identity_tests {
         apply(&mut session, &source);
         assert_eq!(session.list("structures").len(), 2);
         assert!(atlas_choices::structure_id::check(session.names(), true).is_empty());
+    }
+
+    #[test]
+    fn retake_reassociates_retained_firmware_and_sdk_variants_with_missing_update_control() {
+        struct NoHeaders;
+        impl names::HeaderMembers for NoHeaders {
+            fn member(&self, _: &str, _: &str) -> Result<names::HeaderMember, String> {
+                Err("no header in this synthetic fixture".into())
+            }
+        }
+        let root = atlas_testkit::temp::TempDir::new().unwrap();
+        let nid = atlas_shared::nid("synthetic_variants");
+        let measured = json!({"library":"libSynthetic", "image":{"firmware":"1.00"}, "functions":{},"structures":{}});
+        let mut source = json!({"schema":names::SCHEMA,"library":"libSynthetic",
+            "functions":[{"function":"synthetic_variants","returns":"int32_t"}],
+            "structures":[{"structure":"S","opaque":true,"measured":format!("libSynthetic:{nid}:arg0")}]})
+            .as_object().unwrap().clone();
+        let first = crate::take::offer(&nid, "ps4", &source, &measured, None, &[]).unwrap();
+        let target = json!({"schema":names::SCHEMA,"library":"libSynthetic", "functions":[first.entry], "structures":first.structures});
+        atlas_choices::structure_id::adopt(source["structures"].as_array_mut().unwrap(), 0);
+        for when in [
+            json!({"firmware":["2.00"]}),
+            json!({"sdk":{"from":"0x01000000","below":null}}),
+        ] {
+            for migrated in [false, true] {
+                let mut target = target.clone();
+                let mut variant = target["structures"][0].clone();
+                variant["when"] = when.clone();
+                target["structures"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(variant.clone());
+                if migrated {
+                    atlas_choices::structure_id::adopt(
+                        target["structures"].as_array_mut().unwrap(),
+                        0,
+                    );
+                }
+                let plan = crate::take::offer(
+                    &nid,
+                    "ps4",
+                    &source,
+                    &measured,
+                    Some(&target["functions"][0]),
+                    target["structures"].as_array().unwrap(),
+                )
+                .unwrap();
+                for preserve in [true, false] {
+                    let mut plan = plan.clone();
+                    if !preserve {
+                        plan.identity_updates.clear();
+                    }
+                    let text = names::write(target.as_object().unwrap(), "");
+                    let mut editing = Session::from_parts(
+                        NamesPath::new(root.join("names/ps5/libSynthetic.yaml")).unwrap(),
+                        measured.clone(),
+                        Some(&text),
+                    )
+                    .unwrap();
+                    editing.write_take(&nid, &plan).unwrap();
+                    let doc = editing.names();
+                    assert_eq!(doc["structures"].as_array().unwrap().len(), 2);
+                    let retained = doc["structures"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|entry| entry.get("when") == Some(&when))
+                        .unwrap();
+                    assert_eq!(retained["when"], variant["when"]);
+                    assert_eq!(retained["structure"], variant["structure"]);
+                    assert_eq!(retained["measured"], variant["measured"]);
+                    if preserve {
+                        assert_eq!(retained["id"], source["structures"][0]["id"]);
+                        assert!(atlas_choices::structure_id::check(doc, true).is_empty());
+                    } else {
+                        assert_ne!(retained.get("id"), source["structures"][0].get("id"));
+                        if !migrated {
+                            assert!(atlas_choices::structure_id::check(doc, true)
+                                .iter()
+                                .any(|f| f.code == "missing-structure-id"));
+                        }
+                    }
+                    let (projected, _) = atlas_choices::scopes::resolve(doc, "2.00", &|_, _| {
+                        (Some(0x02000000), None)
+                    });
+                    assert_eq!(
+                        projected["structures"].as_array().unwrap().len(),
+                        if !preserve && migrated { 2 } else { 1 }
+                    );
+                    let duplicate =
+                        names::check_all(&projected, Some(&measured), None, &[], &NoHeaders)
+                            .iter()
+                            .any(|f| f.code == "duplicate");
+                    assert_eq!(
+                        duplicate,
+                        !preserve && migrated,
+                        "control: leaving an old explicit variant ID projects two declarations"
+                    );
+                }
+            }
+        }
     }
 }

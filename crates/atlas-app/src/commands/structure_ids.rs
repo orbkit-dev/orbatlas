@@ -67,8 +67,10 @@ fn migrated(text: &str) -> Result<(String, Vec<Insertion>), String> {
         .zip(&ids)
         .map(|(entry, id)| {
             let mut entry = entry.clone();
-            if let Some(id) = id {
-                entry["id"] = id.clone();
+            if entry.get("id").is_none() {
+                if let Some(id) = id {
+                    structure_id::record_transition(&entry.clone(), id, &mut entry);
+                }
             }
             entry
         })

@@ -966,3 +966,284 @@ fn structure_lineage_run(
         assert_eq!(alpha.mark, returned);
     }
 }
+
+#[test]
+fn migrated_source_retake_moves_all_owners_and_returns_with_missing_association_and_equal_id_controls(
+) {
+    for first_edit in [false, true] {
+        // Legacy target, independently migrated target, and target already sharing the source ID.
+        for target in ["legacy", "migrated", "equal"] {
+            for preserve in [true, false] {
+                retake_lineage(first_edit, target, preserve);
+            }
+        }
+    }
+}
+
+fn retake_lineage(first_edit: bool, target: &str, preserve: bool) {
+    let dir = atlas_testkit::temp::TempDir::new().unwrap();
+    let root = dir.join("repo");
+    let cache = dir.join("review");
+    let file = "names/ps5/libSynthetic.yaml";
+    let source_file = "names/libSynthetic.yaml";
+    let nid = atlas_shared::nid("synthetic");
+    let layout = format!("libSynthetic:{nid}:arg0");
+    for file in [file, source_file] {
+        std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+    }
+    let run = |args: &[&str]| {
+        let output = atlas_shared::git::git()
+            .current_dir(&root)
+            .args([
+                "-c",
+                "user.name=Synthetic Reviewer",
+                "-c",
+                "user.email=reviewer@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap().trim().to_string()
+    };
+    let write = |file: &str, doc: &Value| {
+        std::fs::write(
+            root.join(file),
+            atlas_choices::names::write(doc.as_object().unwrap(), ""),
+        )
+        .unwrap();
+    };
+    let commit = |message: &str| {
+        run(&["add", "."]);
+        run(&["commit", "--quiet", "-m", message]);
+        run(&["rev-parse", "HEAD"])
+    };
+    let migrate = |file: &str| {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(
+            crate::commands::structure_ids::migrate(
+                &[root.join(file)],
+                &mut crate::commands::Io {
+                    out: &mut out,
+                    err: &mut err
+                }
+            ),
+            0,
+            "{err:?}"
+        );
+        json!(
+            atlas_choices::names::read(&std::fs::read_to_string(root.join(file)).unwrap()).unwrap()
+        )
+    };
+    let measured = json!({"library":"libSynthetic", "image":{"firmware":"1.00"}, "functions":{},"structures":{}});
+    let mut source = json!({"schema":atlas_choices::names::SCHEMA,"library":"libSynthetic",
+        "functions":[{"function":"synthetic","returns":"int32_t"}],
+        "structures":[{"structure":"S","measured":layout,
+            "fields":[{"offset":0,"name":"field","type":"int32_t"}]}]});
+    if target == "equal" {
+        atlas_choices::structure_id::adopt(source["structures"].as_array_mut().unwrap(), 0);
+    }
+    write(source_file, &source);
+    let mut doc =
+        json!({"schema":atlas_choices::names::SCHEMA,"library":"libSynthetic","structures":[]});
+    write(file, &doc);
+    run(&["init", "--quiet", "-b", "base"]);
+    commit("Initial synthetic documents");
+    run(&["checkout", "--quiet", "-b", "batch"]);
+    let initial = crate::take::offer(
+        &nid,
+        "ps4",
+        source.as_object().unwrap(),
+        &measured,
+        None,
+        &[],
+    )
+    .unwrap();
+    doc["structures"] = json!(initial.structures);
+    for name in ["alpha", "beta"] {
+        doc["structures"][0]["note"] = json!(name);
+        write(file, &doc);
+        commit(&format!(
+            "data: libSynthetic {}\n\nModel: synthetic/model\nPlatform: ps5\nFirmware: 1.00",
+            atlas_shared::nid(name)
+        ));
+    }
+    if target == "migrated" {
+        doc = migrate(file);
+        commit("Migrate the independently owned target");
+    }
+    if first_edit {
+        let text = std::fs::read_to_string(root.join(source_file)).unwrap();
+        let mut editing = crate::Session::from_parts(
+            crate::NamesPath::new(root.join(source_file)).unwrap(),
+            measured.clone(),
+            Some(&text),
+        )
+        .unwrap();
+        editing
+            .set_field(&layout, 0, crate::Part::Name, "source_field")
+            .unwrap();
+        source = json!(editing.names());
+        write(source_file, &source);
+    } else {
+        source = migrate(source_file);
+    }
+    if target == "equal" && !first_edit {
+        source["structures"][0]["note"] = json!("Source already migrated");
+        write(source_file, &source);
+    }
+    commit("Assign the source ID through migration or first edit");
+    let text = std::fs::read_to_string(root.join(file)).unwrap();
+    let mut editing = crate::Session::from_parts(
+        crate::NamesPath::new(root.join(file)).unwrap(),
+        measured.clone(),
+        Some(&text),
+    )
+    .unwrap();
+    let offer = crate::take::offer(
+        &nid,
+        "ps4",
+        source.as_object().unwrap(),
+        &measured,
+        None,
+        doc["structures"].as_array().unwrap(),
+    )
+    .unwrap();
+    editing.write_take(&nid, &offer).unwrap();
+    let mut replacement = json!(editing.names());
+    assert_eq!(
+        replacement["structures"][0]["id"],
+        source["structures"][0]["id"]
+    );
+    let repeat = crate::take::offer(
+        &nid,
+        "ps4",
+        source.as_object().unwrap(),
+        &measured,
+        Some(&replacement["functions"][0]),
+        replacement["structures"].as_array().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(repeat.there.here, atlas_api::HereHolds::Taken);
+    editing.write_take(&nid, &repeat).unwrap();
+    assert_eq!(
+        json!(editing.names()),
+        replacement,
+        "retaking again records no duplicate association"
+    );
+    let associated = replacement["structures"][0].clone();
+    if target == "equal" {
+        assert!(
+            associated.get("previous_ids").is_none(),
+            "equal ID is unchanged"
+        );
+    } else {
+        assert_eq!(associated["previous_ids"].as_array().unwrap().len(), 1);
+    }
+    if !preserve {
+        // Control: reproduce the reviewed bug by discarding only the recorded association.
+        replacement["structures"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("previous_ids");
+    }
+    write(file, &replacement);
+    let retaken = commit("Retake the source after its ID assignment");
+    run(&["checkout", "--quiet", "base"]);
+    let read = || {
+        let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
+        let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
+        (
+            functions(&root, &cache, &sides, &changes, None).unwrap(),
+            sides,
+        )
+    };
+    let previous_owners = [atlas_shared::nid("alpha"), atlas_shared::nid("beta")];
+    let (before, sides) = read();
+    let before: Vec<_> = before
+        .into_iter()
+        .filter(|f| previous_owners.contains(&f.id.function.function))
+        .collect();
+    assert_eq!(before.len(), 2);
+    let history = git::history(&root, &cache, &sides, None).unwrap();
+    let changed = &history
+        .iter()
+        .find(|(sha, _, _)| sha == &retaken)
+        .unwrap()
+        .2;
+    let states: Vec<_> = changed
+        .changes
+        .iter()
+        .filter(|c| c.kind == ChangeKind::Structure)
+        .map(|c| c.state)
+        .collect();
+    let connected = preserve || target == "equal";
+    assert_eq!(states.len(), if connected { 1 } else { 2 });
+    if connected {
+        assert_eq!(states[0], atlas_api::ChangeState::Changed);
+    } else {
+        assert!(states.contains(&atlas_api::ChangeState::Added));
+        assert!(states.contains(&atlas_api::ChangeState::Removed));
+    }
+    let path = marks::path(&cache, &root);
+    let returned = ReviewMark::Returned {
+        comment: "Recheck the shared field.".into(),
+    };
+    for function in &before {
+        marks::set(
+            &path,
+            &MarkReview {
+                against: Revision(0),
+                pr: "batch".into(),
+                function: function.id.clone(),
+                head: function.head.clone(),
+                mark: returned.clone(),
+            },
+            before.clone(),
+        )
+        .unwrap();
+    }
+    run(&["checkout", "--quiet", "batch"]);
+    let text = std::fs::read_to_string(root.join(file)).unwrap();
+    let mut editing = crate::Session::from_parts(
+        crate::NamesPath::new(root.join(file)).unwrap(),
+        measured,
+        Some(&text),
+    )
+    .unwrap();
+    editing
+        .set_field(&layout, 0, crate::Part::Name, "corrected_field")
+        .unwrap();
+    write(file, &json!(editing.names()));
+    let corrected = commit("Correct the retaken structure field");
+    run(&["checkout", "--quiet", "base"]);
+    let after = marks::get(&path, "batch", read().0).unwrap();
+    let after: Vec<_> = after
+        .into_iter()
+        .filter(|f| previous_owners.contains(&f.id.function.function))
+        .collect();
+    assert_eq!(after.len(), 2);
+    for function in after {
+        let previous = before.iter().find(|old| old.id == function.id).unwrap();
+        if connected {
+            assert_eq!(function.head, corrected);
+            assert_eq!(function.mark, ReviewMark::Unread);
+            assert!(function
+                .history
+                .iter()
+                .any(|h| h.head == previous.head && h.mark == returned));
+        } else {
+            assert_eq!(
+                function.head, previous.head,
+                "without association the prior owner's head does not advance"
+            );
+            assert_eq!(function.mark, returned);
+        }
+    }
+}

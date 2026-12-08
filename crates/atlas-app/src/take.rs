@@ -30,6 +30,9 @@ pub struct Offer {
     pub entry: Map<String, Value>,
     /// The structure entries taken with it, each `from` set.
     pub structures: Vec<Map<String, Value>>,
+    /// Original document positions and metadata-only updates for retained logical variants.
+    /// Calculated with the offer's one ordered local-ID result, before replacing any payload.
+    pub(crate) identity_updates: std::collections::BTreeMap<usize, Value>,
     /// What [`atlas_api::OtherSide::entry`] says of it.
     pub there: EntryThere,
 }
@@ -84,12 +87,8 @@ pub fn offer(
     // A legacy source has no ID to assert across platforms. Retakes use the identity
     // of the existing local copy, adopted from that copy before replacing any payload.
     // Keep this association in the offer, shared by preview, comparison and application.
-    let mut adopted_here = here_structures.to_vec();
-    for index in 0..adopted_here.len() {
-        if of_take(&adopted_here[index]) && bound_to(&adopted_here[index]) {
-            atlas_choices::structure_id::adopt(&mut adopted_here, index);
-        }
-    }
+    let local_ids = atlas_choices::structure_id::adoption_ids(here_structures);
+    let mut identity_updates = std::collections::BTreeMap::new();
     let structures: Vec<Map<String, Value>> = list(&resolved, "structures")
         .iter()
         .filter(|s| {
@@ -104,39 +103,54 @@ pub fn offer(
                         && !s["structure"].as_str().is_some_and(named)))
         })
         .filter_map(|s| {
-            let mut entry = taken(s.as_object()?, from);
-            if !entry.contains_key("id") {
-                if let Some(old) = adopted_here.iter().find(|old| {
-                    of_take(old)
-                        && old.get("when").is_none()
-                        && atlas_choices::structure_id::related(old, s)
-                }) {
-                    entry.insert("id".into(), old["id"].clone());
+            let mut entry = Value::Object(taken(s.as_object()?, from));
+            if let Some((index, old)) = here_structures.iter().enumerate().find(|(_, old)| {
+                old.get("when").is_none()
+                    && (s.get("id").is_some_and(|id| old.get("id") == Some(id))
+                        || (of_take(old)
+                            && bound_to(old)
+                            && atlas_choices::structure_id::related(old, s)))
+            }) {
+                atlas_choices::structure_id::record_transition(
+                    old,
+                    local_ids[index].as_ref().expect("adopted local ID"),
+                    &mut entry,
+                );
+                for (i, id) in local_ids
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, id)| *i != index && *id == &local_ids[index])
+                {
+                    let mut variant = here_structures[i].clone();
+                    variant["id"] = entry["id"].clone();
+                    atlas_choices::structure_id::record_transition(
+                        &here_structures[i],
+                        id.as_ref().expect("adopted variant ID"),
+                        &mut variant,
+                    );
+                    if variant != here_structures[i] {
+                        identity_updates.insert(i, variant);
+                    }
                 }
             }
+            let entry = entry.as_object()?.clone();
             Some(entry)
         })
         .collect();
-    let taken_here: Vec<Value> = here_structures
+    let taken_here: Vec<_> = here_structures
         .iter()
-        .filter(|s| of_take(s) && bound_to(s) && s.get("when").is_none())
-        .cloned()
+        .enumerate()
+        .filter(|(_, s)| of_take(s) && bound_to(s) && s.get("when").is_none())
         .collect();
     let offered: Vec<Value> = structures.iter().cloned().map(Value::Object).collect();
     let same_structures = taken_here.len() == offered.len()
         && offered.iter().all(|offered_entry| {
-            taken_here.iter().any(|taken_entry| {
-                (atlas_choices::structure_id::same_entry(
-                    offered_entry,
-                    taken_entry,
-                    false,
-                    &offered,
-                ) || atlas_choices::structure_id::same_entry(
-                    taken_entry,
-                    offered_entry,
-                    false,
-                    here_structures,
-                )) && offered_entry.as_object().map(own) == taken_entry.as_object().map(own)
+            taken_here.iter().any(|(index, taken_entry)| {
+                // Compare the stored identity, not a transition the offer would write.
+                // A differing source ID must still offer Take it again before application.
+                local_ids[*index].as_ref() == offered_entry.get("id")
+                    && atlas_choices::structure_id::same_applicability(taken_entry, offered_entry)
+                    && offered_entry.as_object().map(own) == taken_entry.as_object().map(own)
             })
         });
     let here = match here_entry.and_then(Value::as_object) {
@@ -180,6 +194,7 @@ pub fn offer(
     Some(Offer {
         entry,
         structures,
+        identity_updates,
         there: EntryThere {
             holds,
             ready,
@@ -230,7 +245,7 @@ fn strip_image_sources(entry: &mut Map<String, Value>) {
 fn own(entry: &Map<String, Value>) -> Map<String, Value> {
     entry
         .iter()
-        .filter(|(k, _)| !["id", "ready", "note", "when"].contains(&k.as_str()))
+        .filter(|(k, _)| !["id", "previous_ids", "ready", "note", "when"].contains(&k.as_str()))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect()
 }

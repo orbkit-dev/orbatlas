@@ -235,7 +235,16 @@ The ID is optional until slice 2; legacy files remain valid. `check` refuses
 `bad-structure-id` and `duplicate-structure-id`. Adopting an ID on migration or first
 edit allocates from the committed pre-edit entry and retains that ID throughout the
 transaction, including a resize followed by a rename before save. Adoption moves the legacy entry's owners, review head and returned comments to the ID
-key. C type references use the shared identifier-token rewrite, including nested
+key. If an ID is replaced, optional `"previous_ids":["str_<digest>", ...]` retains
+its prior identities through the same `structure_id::record_transition` path as names.
+The list is distinct and sorted, excludes the current ID, and requires `id`; malformed
+lists fail `bad-structure-id-transition`. Overlapping entries claiming the same current
+or prior ID fail `duplicate-structure-id`. Allocation reserves prior IDs too, preventing
+identity reuse by a newly created type. A legacy prior identity is its adoption ID
+from the original ordered document. Comparison and review consume that recorded
+association, moving every owner's review head and returned history to the replacement.
+Equal-ID copies retain it unchanged; ordinary migration still inserts only the ID.
+C type references use the shared identifier-token rewrite, including nested
 function pointers, arrays and qualifiers separated by tabs. A public rename also
 updates references in this file in the same ordinary edit transaction, resolved at
 this exact firmware and image using the complete, unprojected measurement catalog and
