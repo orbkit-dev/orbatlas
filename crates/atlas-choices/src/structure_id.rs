@@ -3,8 +3,6 @@
 
 //! Persistent structure identity, shared by editors, submission and review. IDs are scoped
 //! to one document. Legacy entries retain their name identity until explicitly migrated.
-use std::collections::BTreeSet;
-
 use serde_json::{Map, Value};
 
 use crate::names::Fault;
@@ -17,6 +15,61 @@ pub fn key(entry: &Value, annotations: bool) -> String {
     let name = if annotations { "name" } else { "structure" };
     // Keep legacy review keys byte for byte, including their historical scope behaviour.
     entry[name].as_str().unwrap_or("").to_string()
+}
+
+/// One variant's comparison identity. Ownership uses `key`, shared across variants.
+pub fn entry_key(entry: &Value, annotations: bool) -> String {
+    let key = key(entry, annotations);
+    match entry.get("when") {
+        Some(when) if !annotations => format!("{key} when {when}"),
+        _ => key,
+    }
+}
+
+/// Legacy variants of one logical public structure share a spelling or a bound layout.
+/// The ID remains authoritative after a rename or relayout; this relation checks adoption
+/// and detects accidentally assigning an ID to unrelated entries.
+pub fn related(a: &Value, b: &Value) -> bool {
+    let name = if a.get("structure").is_some() {
+        "structure"
+    } else {
+        "name"
+    };
+    a.get(name).is_some() && a.get(name) == b.get(name)
+        || crate::names::bound_keys(a)
+            .iter()
+            .any(|key| crate::names::bound_keys(b).contains(key))
+}
+
+/// Recognize adoption without equating a removal with a newly named, unrelated type.
+pub fn adoption(before: &Value, after: &Value, annotations: bool) -> bool {
+    adoption_in(before, after, annotations, &[])
+}
+
+/// The same adoption check with the original document's reserved IDs for salted allocation.
+pub fn adoption_in(before: &Value, after: &Value, annotations: bool, entries: &[Value]) -> bool {
+    let name = if annotations { "name" } else { "structure" };
+    before.get("id").is_none()
+        && after.get("id").is_some()
+        && before.get(name).is_some()
+        && (before.get(name) == after.get(name)
+            || entries
+                .iter()
+                .any(|entry| entry.get("id") == after.get("id") && related(entry, before))
+            || after["id"].as_str() == Some(allocate(entries, before).as_str()))
+        && same_applicability(before, after)
+}
+
+/// Compare semantic applicability, so firmware-list order does not create another variant.
+pub fn same_applicability(a: &Value, b: &Value) -> bool {
+    match (a.get("when"), b.get("when")) {
+        (None, None) => true,
+        (Some(a), Some(b)) => match (crate::scopes::parse_when(a), crate::scopes::parse_when(b)) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => a == b,
+        },
+        _ => false,
+    }
 }
 
 /// A structure ID has a versioned prefix and a SHA-256 digest in lowercase hex.
@@ -32,14 +85,23 @@ pub fn valid(id: &str) -> bool {
 /// deliberately do not require them during the migration period.
 pub fn check(doc: &Map<String, Value>, required: bool) -> Vec<Fault> {
     let mut faults = Vec::new();
-    let mut seen = BTreeSet::new();
+    let mut seen: Vec<&Value> = Vec::new();
     for (i, entry) in structures(doc).iter().enumerate() {
         let at = format!("structures[{i}].id");
         let error = match entry.get("id") {
             None if required => Some(("missing-structure-id", "a new structure needs an id")),
             None => None,
-            Some(Value::String(id)) if valid(id) => (!seen.insert(id))
-                .then_some(("duplicate-structure-id", "two structures share an id")),
+            Some(Value::String(id)) if valid(id) => {
+                let same: Vec<_> = seen
+                    .iter()
+                    .filter(|old| old.get("id") == entry.get("id"))
+                    .collect();
+                let duplicate = same.iter().any(|old| same_applicability(old, entry));
+                let unrelated = !same.is_empty() && !same.iter().any(|old| related(old, entry));
+                seen.push(entry);
+                (duplicate || unrelated).then_some(("duplicate-structure-id",
+                    "an id cannot name unrelated structures or two entries with the same applicability"))
+            }
             Some(_) => Some((
                 "bad-structure-id",
                 "id is str_ followed by 64 lowercase hex digits",
@@ -83,8 +145,25 @@ pub fn allocate(entries: &[Value], seed: &Value) -> String {
 /// Ensure a newly created entry carries identity before entering the ordinary edit gate.
 pub fn assign(entries: &[Value], entry: &mut Value) {
     if entry.get("id").is_none() {
-        let id = allocate(entries, entry);
-        entry["id"] = Value::String(id);
+        let id = entries
+            .iter()
+            .find(|old| old.get("id").is_some() && related(old, entry))
+            .and_then(|old| old.get("id"))
+            .cloned()
+            .unwrap_or_else(|| Value::String(allocate(entries, entry)));
+        entry["id"] = id;
+    }
+}
+
+/// Adopt identity for a legacy structure and all its legacy variants on its first edit.
+pub fn adopt(entries: &mut [Value], index: usize) {
+    let mut entry = entries[index].clone();
+    assign(entries, &mut entry);
+    let id = entry["id"].clone();
+    for old in entries {
+        if old.get("id").is_none() && related(old, &entry) {
+            old["id"] = id.clone();
+        }
     }
 }
 
@@ -133,7 +212,7 @@ mod scope_tests {
     use serde_json::json;
 
     #[test]
-    fn duplicate_ids_in_unselected_name_variants_are_refused_with_unique_control() {
+    fn logical_structure_variants_share_id_with_duplicate_applicability_and_unrelated_controls() {
         let id = format!("str_{}", "a".repeat(64));
         let mut doc = json!({"schema":crate::names::SCHEMA, "library":"Synthetic", "structures":[
             {"structure":"S", "opaque":true, "id":id},
@@ -150,6 +229,16 @@ mod scope_tests {
         }
         let check =
             |doc: &Map<String, Value>| crate::names::check_all(doc, None, None, &[], &NoHeaders);
+        assert!(!check(&doc)
+            .iter()
+            .any(|f| f.code == "duplicate-structure-id"));
+        let valid = doc.clone();
+        doc["structures"][1].as_object_mut().unwrap().remove("when");
+        assert!(check(&doc)
+            .iter()
+            .any(|f| f.code == "duplicate-structure-id"));
+        doc = valid;
+        doc["structures"][1]["structure"] = json!("Unrelated");
         assert!(check(&doc)
             .iter()
             .any(|f| f.code == "duplicate-structure-id"));
@@ -236,5 +325,88 @@ mod document_tests {
                 "legacy documents still pass the complete check"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod adoption_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn first_edit_adoption_survives_rename_with_post_rename_allocation_control() {
+        for annotations in [false, true] {
+            let name = if annotations { "name" } else { "structure" };
+            let before = json!({name:"Before", "opaque":true});
+            let mut entries = vec![before.clone()];
+            adopt(&mut entries, 0);
+            entries[0][name] = json!("After");
+            assert!(adoption(&before, &entries[0], annotations));
+            // Control: allocating after discarding legacy identity cannot establish adoption.
+            entries[0].as_object_mut().unwrap().remove("id");
+            assign(&[], &mut entries[0]);
+            assert!(!adoption(&before, &entries[0], annotations));
+        }
+    }
+
+    #[test]
+    fn duplicate_applicability_compares_firmware_sets_with_different_scope_control() {
+        let id = format!("str_{}", "a".repeat(64));
+        let mut doc = json!({"structures":[
+            {"structure":"S","id":id,"when":{"firmware":["1.00","2.00"]}},
+            {"structure":"S","id":id,"when":{"firmware":["2.00","1.00"]}}
+        ]})
+        .as_object()
+        .unwrap()
+        .clone();
+        assert_eq!(check(&doc, false)[0].code, "duplicate-structure-id");
+        doc["structures"][1]["when"] = json!({"firmware":["3.00"]});
+        assert!(check(&doc, false).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod partial_adoption_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn first_edit_can_adopt_an_existing_variants_id_with_unrelated_id_control() {
+        let id = format!("str_{}", "a".repeat(64));
+        let before = json!({"structure":"Before", "measured":"layout", "opaque":true});
+        let variant = json!({"structure":"Before", "id":id, "measured":"layout", "opaque":true,
+            "when":{"firmware":["1.00"]}});
+        let original = vec![before.clone(), variant];
+        let mut entries = original.clone();
+        adopt(&mut entries, 0);
+        entries[0]["structure"] = json!("After");
+        assert_eq!(entries[0]["id"], id);
+        assert!(adoption_in(&before, &entries[0], false, &original));
+        // Control: an unrelated structure reserving that ID is not a family to inherit.
+        let unrelated = vec![
+            before.clone(),
+            json!({"structure":"Other", "measured":"elsewhere", "id":id}),
+        ];
+        assert!(!adoption_in(&before, &entries[0], false, &unrelated));
+    }
+
+    #[test]
+    fn partial_migration_resolves_and_projects_one_family_with_unrelated_structure_control() {
+        let id = format!("str_{}", "a".repeat(64));
+        let mut doc = json!({"structures":[
+            {"structure":"Before", "measured":"layout", "opaque":true},
+            {"structure":"After", "id":id, "measured":"layout", "opaque":true,"when":{"firmware":["1.00"]}}
+        ], "functions":[{"function":"synthetic", "returns":"Before *"}]})
+            .as_object().unwrap().clone();
+        let resolve = |doc: &Map<String, Value>| {
+            crate::scopes::resolve(doc, "1.00", &|_, _| crate::scopes::EVERY_SDK).0
+        };
+        let resolved = resolve(&doc);
+        assert_eq!(resolved["structures"].as_array().unwrap().len(), 1);
+        assert_eq!(resolved["functions"][0]["returns"], "After *");
+        doc["structures"][1]["measured"] = json!("unrelated-layout");
+        let unrelated = resolve(&doc);
+        assert_eq!(unrelated["structures"].as_array().unwrap().len(), 2);
+        assert_eq!(unrelated["functions"][0]["returns"], "Before *");
     }
 }

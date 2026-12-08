@@ -851,6 +851,11 @@ fn functions(
         if let Some(id) = &model {
             model_ids.insert(id.clone());
         }
+        for (old, new) in &changed.adoptions {
+            if let Some(inherited) = owners.remove(old) {
+                owners.entry(new.clone()).or_default().extend(inherited);
+            }
+        }
         let mut affected: BTreeSet<_> = model.iter().cloned().collect();
         for change in &changed.changes {
             // A correction need not be a model commit. Globals have no direct owner, and

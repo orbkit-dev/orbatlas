@@ -13,10 +13,14 @@ use std::path::Path;
 use atlas_api::{ChangeKind, ChangeState, ChangedFile, FieldChange, FunctionId, ReviewChange};
 use serde_json::{Map, Value};
 
+type OwnershipKey = (String, String, String);
+
 /// What the pull request changes in the files read entry by entry.
 #[derive(Debug, Default)]
 pub(crate) struct Changes {
     pub changes: Vec<ReviewChange>,
+    /// ID adoption transfers the existing ownership history, rather than creating a new type.
+    pub(super) adoptions: Vec<(OwnershipKey, OwnershipKey)>,
     /// The format identity used to compare each entry, indexed by its change id.
     entry_keys: BTreeMap<usize, String>,
     /// A names variant can belong to distinct function images at several firmwares.
@@ -46,6 +50,18 @@ impl Changes {
             .get(&change.id)
             .cloned()
             .unwrap_or_else(|| change.file.clone());
+        let identity = if matches!(
+            change.kind,
+            ChangeKind::Structure | ChangeKind::ImageStructure
+        ) {
+            identity
+                .split(" when ")
+                .next()
+                .unwrap_or(&identity)
+                .to_string()
+        } else {
+            identity
+        };
         (change.file.clone(), change.kind.words().into(), identity)
     }
 }
@@ -135,6 +151,53 @@ type Sides<'m> = (
     Option<&'m Map<String, Value>>,
 );
 
+fn structure_entries(doc: Option<&Map<String, Value>>) -> &[Value] {
+    doc.and_then(|doc| doc.get("structures"))
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// Transfer a legacy key to the adopted ID even if the adoption also renames the type.
+fn structure_adoptions(sides: Sides<'_>, annotations: bool) -> Vec<(OwnershipKey, OwnershipKey)> {
+    let (file, before, after) = sides;
+    let before = structure_entries(before);
+    let kind = if annotations {
+        ChangeKind::ImageStructure
+    } else {
+        ChangeKind::Structure
+    };
+    let key = |entry| {
+        (
+            file.into(),
+            kind.words().into(),
+            atlas_choices::structure_id::key(entry, annotations),
+        )
+    };
+    before
+        .iter()
+        .flat_map(|old| {
+            structure_entries(after)
+                .iter()
+                .filter(|new| {
+                    atlas_choices::structure_id::adoption_in(old, new, annotations, before)
+                })
+                .map(|new| (key(old), key(new)))
+        })
+        .collect()
+}
+
+fn structure_comparison_key(entry: &Value, sides: Sides<'_>, annotations: bool) -> String {
+    let adopted = structure_entries(sides.2).iter().find(|new| {
+        atlas_choices::structure_id::adoption_in(
+            entry,
+            new,
+            annotations,
+            structure_entries(sides.1),
+        )
+    });
+    atlas_choices::structure_id::entry_key(adopted.unwrap_or(entry), annotations)
+}
+
 /// Everything `files` changes between the side at `base` and the side at `head`, entry by entry.
 pub(crate) fn changes(
     base: &Path,
@@ -164,6 +227,10 @@ pub(crate) fn changes(
                     atlas_choices::names::read(t).map_err(|e| e.to_string())
                 });
                 unreadable(e);
+                out.adoptions.extend(structure_adoptions(
+                    (&f.path, b.as_ref(), a.as_ref()),
+                    false,
+                ));
                 out.libraries.insert(library.clone());
                 let label = match platform {
                     Some(p) => format!("{p}/{library}"),
@@ -202,6 +269,8 @@ pub(crate) fn changes(
                     atlas_choices::annotations::read(t).map_err(|e| e.to_string())
                 });
                 unreadable(e);
+                out.adoptions
+                    .extend(structure_adoptions((&f.path, b.as_ref(), a.as_ref()), true));
                 let resolved_library = a.as_ref().or(b.as_ref()).and_then(|doc| {
                     crate::commands::check::annotation_library(head, platform, firmware, doc)
                         .or_else(|_| {
@@ -860,7 +929,7 @@ fn names(
     let none = |_: &Value| None;
     let structure_key = |e: &Value| {
         let name = str_of(e, "structure")?;
-        Some((atlas_choices::structure_id::key(e, false), name.to_string()))
+        Some((structure_comparison_key(e, sides, false), name.to_string()))
     };
     let set_key = by("set");
     let lists = [
@@ -924,7 +993,7 @@ fn annotations(
 ) -> BTreeSet<ReadingIdentity> {
     let name_key = |e: &Value| {
         let name = str_of(e, "name")?;
-        Some((atlas_choices::structure_id::key(e, true), name.to_string()))
+        Some((structure_comparison_key(e, sides, true), name.to_string()))
     };
     let function_key = |e: &Value| {
         let at = address(str_of(e, "address")?)?;

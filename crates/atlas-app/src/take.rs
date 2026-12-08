@@ -84,9 +84,15 @@ pub fn offer(
     let structures: Vec<Map<String, Value>> = list(&resolved, "structures")
         .iter()
         .filter(|s| {
+            let same_structure = s.get("id").is_some_and(|id| {
+                here_structures
+                    .iter()
+                    .any(|here| here.get("id") == Some(id))
+            });
             bound_to(s)
-                && !names::bound_keys(s).iter().any(|k| bound_here(k))
-                && !s["structure"].as_str().is_some_and(named)
+                && (same_structure
+                    || (!names::bound_keys(s).iter().any(|k| bound_here(k))
+                        && !s["structure"].as_str().is_some_and(named)))
         })
         .filter_map(|s| s.as_object().map(|o| taken(o, from)))
         .collect();

@@ -298,14 +298,16 @@ impl Session {
                 atlas_generate::versions::when_words(Some(&when))
             ));
         }
+        let before = self.lib.names.clone();
+        let revision = self.lib.revision;
+        let dirty = self.lib.dirty;
+        if section == "structures" {
+            atlas_choices::structure_id::adopt(self.list_mut(section)?, i);
+        }
+        let current = &self.list(section)[i];
         let mut copy = current.clone();
         if let Some(o) = copy.as_object_mut() {
             o.insert("when".into(), when.clone());
-        }
-        if section == "structures" {
-            // A new version entry has its own identity within this file.
-            copy.as_object_mut().expect("a structure").remove("id");
-            atlas_choices::structure_id::assign(self.list("structures"), &mut copy);
         }
         let name_key = if section == "functions" {
             "function"
@@ -313,9 +315,6 @@ impl Session {
             "structure"
         };
         let name = copy[name_key].as_str().unwrap_or(shown).to_string();
-        let before = self.lib.names.clone();
-        let revision = self.lib.revision;
-        let dirty = self.lib.dirty;
         let had: std::collections::BTreeSet<(String, &'static str)> = self
             .lib
             .faults(&self.tools)

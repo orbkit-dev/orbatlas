@@ -434,18 +434,36 @@ instruction to compare against the listing.
 
 Every `structures` entry may carry `id: "str_<digest>"`, after `structure`.
 `<digest>` is exactly 64 lowercase hexadecimal SHA-256 digits. The ID is opaque
-and unique among all structure entries in **one names file**, including its version
-variants. A rename, layout change or repeated take retains the target entry's ID.
+and names one **logical structure in one names file**, rather than one array entry.
+Its default, firmware and SDK variants all carry the same ID. A version copy and a
+repeated take keep the source's ID; a rename or layout change retains it. Two different
+structures must never share an ID. Two entries with one ID and the same applicability
+are refused; different scopes alone do not make unrelated structures variants.
 New structures receive one in the ordinary editor, used by people and models alike.
 It is metadata: it carries no source and changes no generated header, manual or site.
-C spellings and constant bindings still use the chosen name; renaming rewrites them.
-Review, submission differences and captured structure references use the ID where present.
+C spellings and constant bindings still use the chosen name. Renaming resolves references
+in the pre-edit document and rewrites identifier tokens, including function pointers,
+arrays and whitespace-separated qualifiers. An unscoped names choice follows the default;
+a scoped choice follows the declaration selected under its firmware and SDK applicability.
+References to another variant or another structure stay with that declaration. When a
+version is resolved, unscoped type references and field bindings project from the logical
+default to the selected variant's spelling without changing their persisted defaults. Annotation
+references resolve in their exact firmware and image, with an image-local type taking
+precedence over a public spelling. Names and annotations change in the same ordinary
+edit transaction. A rename is refused atomically if a single annotation spelling spans incompatible SDK
+declarations and therefore cannot express the result.
+Review ownership and captured references use the logical ID. Comparison and submission
+differences distinguish the variants by ID and applicability. Adopting an ID for a legacy
+entry transfers its owners, review head and returned comments to the ID key; it is not
+removal followed by addition.
 
 IDs are optional until slice 2 so orbdata HEAD remains valid. `check` refuses a
-malformed ID (`bad-structure-id`) or a repeated ID (`duplicate-structure-id`).
+malformed ID (`bad-structure-id`), reuse by unrelated structures or at the same
+applicability (`duplicate-structure-id`).
 The owner can run `atlas-cli migrate-structure-ids <file>...` on explicit names and
 annotations files. Allocation is deterministic, uses the entry and a collision counter
-once, and keeps every existing ID. The command inserts only ID text, preserving
+once, and keeps every existing ID. Legacy variants adopt the same logical ID, including
+an ID already present on another variant. The command inserts only ID text, preserving
 comments, whitespace, line endings and all other bytes; a second run writes nothing.
 Migration does not resolve any store or reference clone and must be run only after
 reconciling the owner's pending data edits. Legacy inline annotation globals must

@@ -205,7 +205,27 @@ fn identity(section: &str, entry: &Value) -> Option<String> {
     } else {
         "structure"
     };
+    if section == "structures" && entry.get("id").is_some() {
+        return Some(crate::structure_id::key(entry, false));
+    }
     entry.get(key)?.as_str().map(str::to_string)
+}
+
+/// A partially migrated family still resolves as one structure. Missing metadata must not
+/// make the legacy default and its already identified variant apply simultaneously.
+fn identity_in(names: &Map<String, Value>, section: &str, entry: &Value) -> Option<String> {
+    if section == "structures" && entry.get("id").is_none() {
+        if let Some(known) = names
+            .get("structures")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|known| known.get("id").is_some() && crate::structure_id::related(known, entry))
+        {
+            return Some(crate::structure_id::key(known, false));
+        }
+    }
+    identity(section, entry)
 }
 
 /// The at-prefix a fault about the thing carries.
@@ -256,6 +276,7 @@ pub fn resolve(
 ) -> (Map<String, Value>, BTreeSet<String>) {
     let mut out = names.clone();
     let mut scoped = BTreeSet::new();
+    let mut default_entries = BTreeMap::new();
     for section in ["functions", "structures"] {
         let Some(list) = names.get(section).and_then(Value::as_array) else {
             continue;
@@ -263,7 +284,8 @@ pub fn resolve(
         // For each thing: the index of the variant covering the version, if any.
         let mut chosen: BTreeMap<String, usize> = BTreeMap::new();
         for (i, entry) in list.iter().enumerate() {
-            let (Some(name), Some(when)) = (identity(section, entry), entry.get("when")) else {
+            let (Some(name), Some(when)) = (identity_in(names, section, entry), entry.get("when"))
+            else {
                 continue;
             };
             let Ok(scope) = parse_when(when) else {
@@ -273,11 +295,12 @@ pub fn resolve(
                 chosen.entry(name).or_insert(i);
             }
         }
+        let mut defaults = Vec::new();
         let kept: Vec<Value> = list
             .iter()
             .enumerate()
             .filter_map(|(i, entry)| {
-                let name = identity(section, entry);
+                let name = identity_in(names, section, entry);
                 let keep = match (&name, entry.get("when")) {
                     (Some(n), Some(_)) => chosen.get(n) == Some(&i),
                     (Some(n), None) => !chosen.contains_key(n),
@@ -286,16 +309,79 @@ pub fn resolve(
                 if !keep {
                     return None;
                 }
+                defaults.push(entry.get("when").is_none());
                 let mut e = entry.clone();
                 if let (Some(obj), Some(n)) = (e.as_object_mut(), &name) {
                     if obj.remove("when").is_some() {
-                        scoped.insert(at_of(section, n));
+                        scoped.insert(at_of(
+                            section,
+                            if section == "structures" {
+                                entry["structure"].as_str().unwrap_or(n)
+                            } else {
+                                n
+                            },
+                        ));
                     }
                 }
                 Some(e)
             })
             .collect();
+        default_entries.insert(section, defaults);
         out.insert(section.into(), Value::Array(kept));
+    }
+    // A reference in an unscoped choice names the logical default declaration. When a
+    // selected variant uses another spelling, project those references to that declaration
+    // too. The persisted defaults (including field bindings) remain unchanged.
+    let renames: Vec<(String, String)> = names
+        .get("structures")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|s| s.get("when").is_none())
+        .filter_map(|default| {
+            let key = identity_in(names, "structures", default)?;
+            if !key.starts_with("id:") {
+                return None;
+            }
+            let selected = out.get("structures")?.as_array()?.iter().find(|selected| {
+                identity_in(names, "structures", selected).as_deref() == Some(&key)
+            })?;
+            let (from, to) = (
+                default["structure"].as_str()?,
+                selected["structure"].as_str()?,
+            );
+            (from != to).then(|| (from.into(), to.into()))
+        })
+        .collect();
+    let renames: Vec<_> = renames
+        .iter()
+        .map(|(from, to)| (from.as_str(), to.as_str()))
+        .collect();
+    if !renames.is_empty() {
+        for (section, entries) in &mut out {
+            let Some(entries) = entries.as_array_mut() else {
+                continue;
+            };
+            for (index, entry) in entries.iter_mut().enumerate() {
+                if default_entries
+                    .get(section.as_str())
+                    .is_some_and(|defaults| !defaults[index])
+                {
+                    continue;
+                }
+                crate::constant_sets::respell_references(entry, &renames);
+                if section == "bindings" {
+                    if let Some(to) = entry["structure"].as_str().and_then(|name| {
+                        renames
+                            .iter()
+                            .find(|(from, _)| *from == name)
+                            .map(|(_, to)| *to)
+                    }) {
+                        entry["structure"] = Value::String(to.into());
+                    }
+                }
+            }
+        }
     }
     (out, scoped)
 }
@@ -472,7 +558,7 @@ pub fn scope_faults(names: &Map<String, Value>, versions: &[(String, &Value)]) -
             .map_or(&[][..], Vec::as_slice);
         let mut groups: BTreeMap<String, Vec<(usize, Option<Scope>)>> = BTreeMap::new();
         for (i, entry) in list.iter().enumerate() {
-            let Some(name) = identity(section, entry) else {
+            let Some(name) = identity_in(names, section, entry) else {
                 continue;
             };
             let at = at_of(section, &name);
@@ -826,4 +912,49 @@ pub fn report_versions_over(
     report.faults.extend(faults);
     report.differs.extend(differs);
     report
+}
+
+#[cfg(test)]
+mod structure_spelling_tests {
+    use super::*;
+
+    #[test]
+    fn resolving_logical_variants_projects_default_references_with_scoped_and_dropped_id_controls()
+    {
+        let a = format!("str_{}", "a".repeat(64));
+        let b = format!("str_{}", "b".repeat(64));
+        let mut doc = json!({"structures":[
+            {"structure":"Alpha","id":a,"measured":"layout-a","opaque":true},
+            {"structure":"Beta","id":a,"measured":"layout-a","opaque":true,"when":{"firmware":["1.00"]}},
+            {"structure":"Beta","id":b,"measured":"layout-b","opaque":true},
+            {"structure":"Alpha","id":b,"measured":"layout-b","opaque":true,"when":{"firmware":["1.00"]}}
+        ], "functions":[
+            {"function":"synthetic","returns":"void (*)(Alpha *, Beta *)"},
+            {"function":"scoped","returns":"Beta *","when":{"firmware":["1.00"]}}
+        ],"bindings":[{"set":"Synthetic","structure":"Alpha","field":0}]})
+            .as_object().unwrap().clone();
+        assert!(crate::structure_id::check(&doc, false).is_empty());
+        let (resolved, _) = resolve(&doc, "1.00", &|_, _| EVERY_SDK);
+        assert_eq!(
+            resolved["functions"][0]["returns"],
+            "void (*)(Beta *, Alpha *)"
+        );
+        assert_eq!(resolved["bindings"][0]["structure"], "Beta");
+        // A scoped choice already names its selected declaration and must not be respelled.
+        assert_eq!(resolved["functions"][1]["returns"], "Beta *");
+        let (default, _) = resolve(&doc, "2.00", &|_, _| EVERY_SDK);
+        assert_eq!(
+            default["functions"][0]["returns"],
+            "void (*)(Alpha *, Beta *)"
+        );
+        assert_eq!(default["bindings"][0]["structure"], "Alpha");
+        for entry in doc["structures"].as_array_mut().unwrap() {
+            entry.as_object_mut().unwrap().remove("id");
+        }
+        let (legacy, _) = resolve(&doc, "1.00", &|_, _| EVERY_SDK);
+        assert_ne!(
+            legacy["functions"][0]["returns"],
+            resolved["functions"][0]["returns"]
+        );
+    }
 }

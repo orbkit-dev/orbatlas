@@ -659,3 +659,184 @@ fn shared_structure_correction(correction: Correction, model: bool, persistent: 
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn a_version_copy_keeps_its_submitters_review_with_fresh_id_control() {
+    structure_lineage(false, false, true);
+    structure_lineage(false, false, false);
+}
+
+#[test]
+fn migrating_an_owned_structure_in_an_open_batch_keeps_owners_with_remove_add_control() {
+    for annotations in [false, true] {
+        structure_lineage(annotations, true, true);
+        structure_lineage(annotations, true, false);
+    }
+}
+
+/// Exercise real commit history, migration, review decisions and later ordinary corrections.
+fn structure_lineage(annotations: bool, migrate: bool, preserve: bool) {
+    let dir = atlas_testkit::temp::TempDir::new().unwrap();
+    let root = dir.join("repo");
+    let cache = dir.join("review");
+    let file = if annotations {
+        "annotations/ps4/11.00/libSynthetic.yaml"
+    } else {
+        "names/libSynthetic.yaml"
+    };
+    std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+    let run = |args: &[&str]| {
+        let output = atlas_shared::git::git()
+            .current_dir(&root)
+            .args([
+                "-c",
+                "user.name=Synthetic Reviewer",
+                "-c",
+                "user.email=reviewer@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap().trim().to_string()
+    };
+    let write = |doc: &Value| {
+        let text = if annotations {
+            atlas_choices::annotations::write(doc.as_object().unwrap(), "")
+        } else {
+            atlas_choices::names::write(doc.as_object().unwrap(), "")
+        };
+        std::fs::write(root.join(file), text).unwrap();
+    };
+    let commit = |message: &str| {
+        run(&["add", "."]);
+        run(&["commit", "--quiet", "-m", message]);
+        run(&["rev-parse", "HEAD"])
+    };
+    run(&["init", "--quiet", "-b", "base"]);
+    let mut doc = if annotations {
+        json!(atlas_choices::annotations::empty(
+            "libSynthetic",
+            "/synthetic/libSynthetic.sprx",
+            &"a".repeat(64)
+        ))
+    } else {
+        json!({"schema":atlas_choices::names::SCHEMA,"library":"libSynthetic"})
+    };
+    doc["structures"] = json!([]);
+    write(&doc);
+    commit("Initial synthetic document");
+    run(&["checkout", "--quiet", "-b", "batch"]);
+    doc["structures"] = if annotations {
+        json!([{"name":"SyntheticType", "size":4, "fields":[{"offset":0,"name":"field","type":"int32_t","size":4}]}])
+    } else {
+        json!([{"structure":"SyntheticType", "measured":"synthetic-layout", "fields":[{"offset":0,"name":"field","type":"int32_t"}]}])
+    };
+    if !migrate {
+        atlas_choices::structure_id::adopt(doc["structures"].as_array_mut().unwrap(), 0);
+    }
+    write(&doc);
+    commit(&format!(
+        "data: libSynthetic {}\n\nModel: synthetic/model\nPlatform: ps4\nFirmware: 11.00",
+        atlas_shared::nid("alpha")
+    ));
+    if migrate {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(
+            crate::commands::structure_ids::migrate(
+                &[root.join(file)],
+                &mut crate::commands::Io {
+                    out: &mut out,
+                    err: &mut err
+                }
+            ),
+            0,
+            "{err:?}"
+        );
+        let text = std::fs::read_to_string(root.join(file)).unwrap();
+        doc = if annotations {
+            json!(atlas_choices::annotations::read(&text).unwrap())
+        } else {
+            json!(atlas_choices::names::read(&text).unwrap())
+        };
+        if !preserve {
+            // Old removal-plus-addition identity: a different spelling at adoption cannot
+            // inherit a legacy name's owners merely because it appears in the same commit.
+            doc["structures"][0][if annotations { "name" } else { "structure" }] =
+                json!("ReplacementType");
+            doc["structures"][0]["id"] = json!(format!("str_{}", "b".repeat(64)));
+        }
+    } else {
+        let mut copy = doc["structures"][0].clone();
+        copy["when"] = json!({"firmware":["1.00"]});
+        if !preserve {
+            copy["id"] = json!(format!("str_{}", "b".repeat(64)));
+        }
+        doc["structures"].as_array_mut().unwrap().push(copy);
+        if preserve {
+            assert_eq!(doc["structures"][0]["id"], doc["structures"][1]["id"]);
+        }
+    }
+    write(&doc);
+    commit("Adopt structure identity or copy its version");
+    let read = || {
+        let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
+        let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
+        functions(&root, &cache, &sides, &changes, None).unwrap()
+    };
+    run(&["checkout", "--quiet", "base"]);
+    let before = read();
+    let alpha = before
+        .iter()
+        .find(|f| f.id.function.function == atlas_shared::nid("alpha"))
+        .unwrap();
+    let previous_head = alpha.head.clone();
+    let returned = ReviewMark::Returned {
+        comment: "Check this structure's field.".into(),
+    };
+    let path = marks::path(&cache, &root);
+    marks::set(
+        &path,
+        &MarkReview {
+            against: Revision(0),
+            pr: "batch".into(),
+            function: alpha.id.clone(),
+            head: previous_head.clone(),
+            mark: returned.clone(),
+        },
+        before,
+    )
+    .unwrap();
+    run(&["checkout", "--quiet", "batch"]);
+    let index = usize::from(!migrate);
+    doc["structures"][index]["fields"][0]["name"] = json!("corrected");
+    write(&doc);
+    let corrected = commit("Correct the variant field through an ordinary edit");
+    run(&["checkout", "--quiet", "base"]);
+    let after = marks::get(&path, "batch", read()).unwrap();
+    let alpha = after
+        .iter()
+        .find(|f| f.id.function.function == atlas_shared::nid("alpha"))
+        .unwrap();
+    if preserve {
+        assert_eq!(alpha.head, corrected);
+        assert_eq!(alpha.mark, ReviewMark::Unread);
+        assert!(alpha
+            .history
+            .iter()
+            .any(|h| h.head == previous_head && h.mark == returned));
+    } else {
+        assert_eq!(
+            alpha.head, previous_head,
+            "control: the disconnected copy has no owner"
+        );
+        assert_ne!(alpha.head, corrected);
+        assert_eq!(alpha.mark, returned);
+    }
+}

@@ -50,7 +50,10 @@ pub struct Entry {
 /// An entry's identity across the file and the session: its list, its NID or name, its `when`.
 fn identity(list: &str, entry: &Value) -> (String, Option<Value>) {
     if list == "structures" && entry.get("id").is_some() {
-        return (atlas_choices::structure_id::key(entry, false), None);
+        return (
+            atlas_choices::structure_id::key(entry, false),
+            entry.get("when").cloned(),
+        );
     }
     let id = match list {
         "functions" => entry["function"]
@@ -191,7 +194,11 @@ pub fn file(
             let who = identity(list, entry);
             let was = unmatched
                 .iter()
-                .position(|e| identity(list, e) == who)
+                .position(|e| {
+                    identity(list, e) == who
+                        || list == "structures"
+                            && atlas_choices::structure_id::adoption_in(e, entry, false, b)
+                })
                 .map(|i| unmatched.remove(i));
             if of_a_take(list, entry) {
                 continue;

@@ -64,45 +64,12 @@ impl AnnotationsPath {
 /// `ty` (a type as names/ spells one) with the structure `from` named `to`: `struct A *` as
 /// `struct B *`; `ty` as it is where it names no `from`.
 fn rename_type(ty: &str, from: &str, to: &str) -> String {
-    ty.split(' ')
-        .map(|w| {
-            let end = w
-                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-                .unwrap_or(w.len());
-            if &w[..end] == from {
-                format!("{to}{}", &w[end..])
-            } else {
-                w.to_string()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+    atlas_choices::constant_sets::respell(ty, from, to)
 }
 
 /// Rewrite type references while retaining their evidence and the structure's identity.
 pub(crate) fn rename_references(value: &mut Value, from: &str, to: &str) {
-    match value {
-        Value::Array(values) => {
-            for value in values {
-                rename_references(value, from, to);
-            }
-        }
-        Value::Object(object) => {
-            for (key, value) in object {
-                if ["sources", "image"].contains(&key.as_str()) {
-                    continue;
-                }
-                if ["type", "returns"].contains(&key.as_str()) {
-                    if let Some(ty) = value.as_str() {
-                        *value = json!(rename_type(ty, from, to));
-                    }
-                } else {
-                    rename_references(value, from, to);
-                }
-            }
-        }
-        _ => {}
-    }
+    atlas_choices::constant_sets::respell_references(value, &[(from, to)]);
 }
 
 /// What `check` needs of an image's measurement: its library, its image, where its exports are,
@@ -410,6 +377,14 @@ impl File {
         let mut had = self.faults();
         let (before, dirty) = (self.doc.clone(), self.dirty);
         let out = edit(self).map_err(|r| (None, r))?;
+        let original = before.get("structures").and_then(Value::as_array);
+        if let Some(structures) = self.doc.get_mut("structures").and_then(Value::as_array_mut) {
+            for index in 0..structures.len() {
+                if !original.is_some_and(|entries| entries.contains(&structures[index])) {
+                    atlas_choices::structure_id::adopt(structures, index);
+                }
+            }
+        }
         let new = self.faults().into_iter().find(|f| {
             match had
                 .iter()
@@ -902,6 +877,9 @@ impl File {
     /// Every global whose structure is `name`, and every local typed by it, given `to` instead:
     /// the structure renamed (ATL-40).
     fn rename_structure(&mut self, name: &str, to: &str) -> Result<(), Refusal> {
+        if let Some(index) = self.structure_index(name) {
+            atlas_choices::structure_id::adopt(self.list_mut("structures")?, index);
+        }
         let mut doc = Value::Object(std::mem::take(&mut self.doc));
         rename_references(&mut doc, name, to);
         self.doc = doc.as_object().expect("a document").clone();
@@ -1949,7 +1927,11 @@ impl File {
                 let who = id(entry);
                 let was = unmatched
                     .iter()
-                    .position(|e| id(e) == who)
+                    .position(|e| {
+                        id(e) == who
+                            || list == "structures"
+                                && atlas_choices::structure_id::adoption_in(e, entry, true, b)
+                    })
                     .map(|i| unmatched.remove(i));
                 let mut parts: Vec<String> = entry
                     .as_object()

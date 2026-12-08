@@ -228,7 +228,7 @@ impl Change<'_> {
 /// diffed (and refused by the scope check), so a future request kind cannot silently bypass it.
 fn identity(annotations: bool, section: &str, entry: &Value) -> String {
     if section == "structures" && entry.get("id").is_some() {
-        return atlas_choices::structure_id::key(entry, annotations);
+        return atlas_choices::structure_id::entry_key(entry, annotations);
     }
     let keys: &[&str] = match (annotations, section) {
         (true, "functions") | (false, "labels") => &["address"],
@@ -273,8 +273,31 @@ fn difference<'a>(
                     .map(|e| (identity(annotations, section, e), e))
                     .collect()
             };
-            let old = entries(old);
+            let mut old = entries(old);
             let new = entries(new);
+            if section == "structures" {
+                let original: Vec<_> = old.values().map(|entry| (*entry).clone()).collect();
+                let adoptions: Vec<_> = old
+                    .iter()
+                    .filter_map(|(key, before)| {
+                        new.iter()
+                            .find(|(_, after)| {
+                                atlas_choices::structure_id::adoption_in(
+                                    before,
+                                    after,
+                                    annotations,
+                                    &original,
+                                )
+                            })
+                            .map(|(new_key, _)| (key.clone(), new_key.clone()))
+                    })
+                    .collect();
+                for (before_key, after_key) in adoptions {
+                    if let Some(before) = old.remove(&before_key) {
+                        old.insert(after_key, before);
+                    }
+                }
+            }
             let keys: BTreeSet<_> = old.keys().chain(new.keys()).collect();
             for key in keys {
                 let before = old.get(key).copied();

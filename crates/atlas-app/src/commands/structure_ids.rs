@@ -77,7 +77,9 @@ fn migrated(text: &str) -> Result<(String, Vec<Insertion>), String> {
             if entry.get("id").is_none() {
                 let seed = entry.clone();
                 // Allocate against all existing and earlier allocated IDs, including later entries.
-                let id = structure_id::allocate(&entries, &seed);
+                let mut assigned = seed;
+                structure_id::assign(&entries, &mut assigned);
+                let id = assigned["id"].as_str().expect("assigned id").to_string();
                 entries[index]["id"] = Value::String(id.clone());
                 if image {
                     let brace = body
@@ -123,6 +125,9 @@ fn migrated(text: &str) -> Result<(String, Vec<Insertion>), String> {
         }
         doc
     };
+    if let Some(fault) = structure_id::check(&expected, false).first() {
+        return Err(format!("{}: {}", fault.at, fault.message));
+    }
     if document(&after, image)? != expected {
         return Err("migration changed non-ID content".into());
     }
@@ -175,6 +180,34 @@ mod tests {
             // Controls: a planted second-run diff and a planted non-ID edit are refused.
             assert!(!only_insertions(&first, &(second + "\n"), &second_plan));
             assert!(!only_insertions(&input, &first.replacen("structures:", "structurez:", 1), &plan));
+        }
+    }
+}
+
+#[cfg(test)]
+mod variant_tests {
+    use super::*;
+
+    #[test]
+    fn migration_gives_legacy_variants_one_id_with_unrelated_type_control() {
+        let id = format!("str_{}", "a".repeat(64));
+        for existing in [false, true] {
+            let entry_id = if existing {
+                format!("  id: \"{id}\"\n")
+            } else {
+                String::new()
+            };
+            let input = format!("structures:\n- structure: \"S\"\n  opaque: true\n- structure: \"S\"\n{entry_id}  when: {{\"firmware\":[\"1.00\"]}}\n  opaque: true\n- structure: \"Other\"\n  opaque: true\n");
+            let (after, plan) = migrated(&input).unwrap();
+            let doc = names::read(&after).unwrap();
+            assert_eq!(doc["structures"][0]["id"], doc["structures"][1]["id"]);
+            assert_ne!(doc["structures"][0]["id"], doc["structures"][2]["id"]);
+            if existing {
+                assert_eq!(doc["structures"][0]["id"], id);
+            }
+            assert!(structure_id::check(&doc, true).is_empty());
+            assert!(only_insertions(&input, &after, &plan));
+            assert_eq!(migrated(&after).unwrap().0, after);
         }
     }
 }

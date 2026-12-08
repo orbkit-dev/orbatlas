@@ -15,28 +15,7 @@ impl Session {
             return refuse("a structure needs a name");
         }
         if let Some(i) = self.structure_entry(key) {
-            if let Some(entry) = self
-                .list_mut("structures")?
-                .get_mut(i)
-                .and_then(Value::as_object_mut)
-            {
-                let old = entry.insert("structure".into(), json!(name));
-                unsource(entry, &[json!("structure")]);
-                // Its comments follow it (ps4-abi ABI-98).
-                if let Some(old) = old {
-                    self.lib.comments.rename("structures", &old, &json!(name));
-                    if let Some(old) = old.as_str() {
-                        let mut doc = Value::Object(std::mem::take(&mut self.lib.names));
-                        crate::annotations::rename_references(&mut doc, old, name);
-                        self.lib.names = doc.as_object().expect("a names document").clone();
-                        for binding in self.list_mut("bindings")? {
-                            if binding["structure"] == old {
-                                binding["structure"] = json!(name);
-                            }
-                        }
-                    }
-                }
-            }
+            self.rename_public_structure(i, name)?;
             return Ok(());
         }
         let mut entry = match names::sizing_extent(&self.lib.measured["structures"][key]) {
@@ -56,6 +35,7 @@ impl Session {
         let Some(i) = self.structure_entry(key) else {
             return refuse("name the structure first");
         };
+        atlas_choices::structure_id::adopt(self.list_mut("structures")?, i);
         match self.list_mut("structures")?.get_mut(i) {
             Some(Value::Object(entry)) => Ok(entry),
             _ => refuse("that entry is not an object"),

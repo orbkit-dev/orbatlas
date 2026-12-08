@@ -1141,6 +1141,17 @@ impl Session {
         nid: &str,
         offer: &crate::take::Offer,
     ) -> Result<(), Refusal> {
+        for source in &offer.structures {
+            let source = Value::Object(source.clone());
+            if self.list("structures").iter().any(|target| {
+                source.get("id").is_some()
+                    && target.get("id") == source.get("id")
+                    && target.get("from") != source.get("from")
+                    && !atlas_choices::structure_id::related(target, &source)
+            }) {
+                return refuse("the source structure id already names a different structure");
+            }
+        }
         let mut entry = offer.entry.clone();
         match self.function_entry(nid) {
             Some(i) => {
@@ -1170,34 +1181,19 @@ impl Session {
             structures.retain(|s| !of_last(s));
             for s in &offer.structures {
                 let mut entry = Value::Object(s.clone());
-                // A repeated take changes the existing target, never its persistent identity.
-                // New copies retain a source ID when it is free in the target file, so a later
-                // source rename/layout change can still resolve that same copy by identity.
-                let old = previous
-                    .iter()
-                    .filter(|old| of_last(old))
-                    .find(|old| entry.get("id").is_some() && old.get("id") == entry.get("id"))
-                    .or_else(|| {
-                        previous
-                            .iter()
-                            .filter(|old| of_last(old))
-                            .find(|old| old["structure"] == entry["structure"])
-                    })
-                    .or_else(|| {
-                        previous.iter().filter(|old| of_last(old)).find(|old| {
-                            names::bound_keys(old)
-                                .iter()
-                                .any(|k| names::bound_keys(&entry).contains(k))
-                        })
+                // The source ID names the same logical structure in every variant and copy.
+                // Replacing an existing copy never allocates around its own ID.
+                if let Some(id) = entry.get("id") {
+                    structures.retain(|old| {
+                        old.get("id") != Some(id) || old.get("when") != entry.get("when")
                     });
-                if let Some(id) = old.and_then(|old| old.get("id")) {
-                    entry["id"] = id.clone();
-                }
-                if entry
-                    .get("id")
-                    .is_some_and(|id| structures.iter().any(|s| s.get("id") == Some(id)))
+                } else if let Some(old) = previous
+                    .iter()
+                    .find(|old| of_last(old) && atlas_choices::structure_id::related(old, &entry))
                 {
-                    entry.as_object_mut().expect("a structure").remove("id");
+                    if let Some(id) = old.get("id") {
+                        entry["id"] = id.clone();
+                    }
                 }
                 atlas_choices::structure_id::assign(structures, &mut entry);
                 structures.push(entry);
@@ -1470,13 +1466,31 @@ mod taken_structure_identity_tests {
         assert_eq!(session.list("structures").len(), 1);
         assert_eq!(session.list("structures")[0]["id"], id);
         assert_eq!(session.list("structures")[0]["structure"], "After");
-        // Control: another live target entry reserves the source ID; a fresh copy gets its own.
+        // A pre-existing target copy with the source ID is the same logical structure.
         session.lib.names.insert(
             "structures".into(),
-            json!([{"structure":"Unrelated","id":id,"opaque":true}]),
+            json!([
+                {"structure":"After", "id":id, "opaque":true}
+            ]),
         );
         apply(&mut session, &source);
-        assert_ne!(session.list("structures")[1]["id"], id);
+        assert_eq!(session.list("structures").len(), 1);
+        assert_eq!(session.list("structures")[0]["id"], id);
+        source["structures"][0]["structure"] = json!("Third");
+        source["structures"][0]["measured"] = json!(format!("libSynthetic:{nid}:arg2"));
+        apply(&mut session, &source);
+        assert_eq!(session.list("structures").len(), 1);
+        assert_eq!(session.list("structures")[0]["id"], id);
+        // Control: without shared identity a separately allocated copy duplicates the target.
+        session.lib.names.insert(
+            "structures".into(),
+            json!([
+                {"structure":"Before", "id":id, "opaque":true}
+            ]),
+        );
+        source["structures"][0]["id"] = json!(format!("str_{}", "b".repeat(64)));
+        apply(&mut session, &source);
+        assert_eq!(session.list("structures").len(), 2);
         assert!(atlas_choices::structure_id::check(session.names(), true).is_empty());
     }
 }

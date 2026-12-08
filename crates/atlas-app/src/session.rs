@@ -14,6 +14,7 @@ mod libraries;
 mod rows;
 mod structure_edits;
 mod structure_names;
+mod structure_references;
 mod suggestions;
 mod versions;
 

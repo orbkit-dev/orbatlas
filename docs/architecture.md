@@ -739,10 +739,15 @@ used to compare each entry, separately from its displayed subject: annotations u
 and address, locals their function and storage (including stack ranges), reading-open reasons
 their function and item, names labels their address, and objects their NID and library.
 Renaming any of these preserves the submitting function's ownership. Structures are types at
-no address. Their optional persistent `id` (ATL-107.15) supplies the comparison and ownership
-key in names/ and annotations/; a rename or layout change retains it. Legacy entries without
-an ID still compare by name until the owner's migration and slice 2. Renaming a legacy type
-counts as removal plus addition and does not transfer ownership to the new name.
+no address. Their optional persistent `id` (ATL-107.15) names a logical structure in one
+file, shared by every default, firmware and SDK variant. Version copies and repeated takes
+keep the source ID. Ownership uses that logical ID; comparison distinguishes applicability
+within it. A rename or layout change retains the ID. Legacy entries without an ID compare
+by name until adoption: migration or first edit transfers their owners and review history
+to the ID key. A replacement with a different identity does not inherit the old owners.
+Public renames resolve references before editing and rewrite C identifier tokens in names
+and the applicable annotations documents as one transaction, respecting firmware, SDK and
+image-local declarations. Every type-respelling path uses the shared tokenizer.
 
 The configured review cache holds a `session.json` per project, beside the fetched reviews. It
 keeps the decisions and the current function heads of reviewed pull requests. A changed function

@@ -139571,13 +139571,8 @@
             "library": "libSceTiny",
             "file": "names",
             "parts": [
-              "structures atlas_struct fields.0",
-              "structures atlas_struct fields.1",
-              "structures atlas_struct fields.2",
-              "structures atlas_struct measured",
               "structures atlas_struct sources",
-              "structures atlas_struct structure",
-              "structures TinyObject removed"
+              "structures atlas_struct structure"
             ]
           }
         ]
@@ -144442,11 +144437,7 @@
             "file": "annotations",
             "parts": [
               "annotations.locals 0xa50 stack -0x18 type",
-              "annotations.structures TinyPair_atlas fields",
-              "annotations.structures TinyPair_atlas name",
-              "annotations.structures TinyPair_atlas size",
-              "annotations.structures TinyPair_atlas sources",
-              "annotations.structures TinyPair removed"
+              "annotations.structures TinyPair_atlas name"
             ]
           }
         ]

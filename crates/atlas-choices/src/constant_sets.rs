@@ -452,10 +452,21 @@ pub fn spelled(names: &Map<String, Value>, set: &str) -> Vec<Spelled> {
 /// `ty`, a type as names/ spells one, with every identifier of it that is `from` spelled `to`:
 /// `const A *` as `const B *`; `ty` as it is where it names no `from` (`AB` is not `A`).
 pub fn respell(ty: &str, from: &str, to: &str) -> String {
+    respell_many(ty, &[(from, to)])
+}
+
+/// Simultaneous identifier substitutions: a variant can exchange spellings with another type
+/// without one replacement becoming input to the next.
+pub fn respell_many(ty: &str, names: &[(&str, &str)]) -> String {
     let mut out = String::with_capacity(ty.len());
     let mut word = String::new();
     let flush = |word: &mut String, out: &mut String| {
-        out.push_str(if word == from { to } else { word });
+        out.push_str(
+            names
+                .iter()
+                .find(|(from, _)| word == from)
+                .map_or(word.as_str(), |(_, to)| *to),
+        );
         word.clear();
     };
     for c in ty.chars() {
@@ -468,6 +479,32 @@ pub fn respell(ty: &str, from: &str, to: &str) -> String {
     }
     flush(&mut word, &mut out);
     out
+}
+
+/// Type references in either choices format. Evidence and image identities are never C types.
+pub fn respell_references(value: &mut Value, names: &[(&str, &str)]) {
+    match value {
+        Value::Array(values) => {
+            for value in values {
+                respell_references(value, names);
+            }
+        }
+        Value::Object(object) => {
+            for (key, value) in object {
+                if ["sources", "image"].contains(&key.as_str()) {
+                    continue;
+                }
+                if ["type", "returns"].contains(&key.as_str()) {
+                    if let Some(ty) = value.as_str() {
+                        *value = Value::String(respell_many(ty, names));
+                    }
+                } else {
+                    respell_references(value, names);
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 /// `names` with the set `from` named `to` (decision-24: a set is a type, and a type renamed is
@@ -1314,5 +1351,19 @@ fn check_bindings(
                 format!("{} is bound twice: one set each", target.words()),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod respelling_tests {
+    use super::*;
+
+    #[test]
+    fn simultaneous_type_respelling_does_not_cascade_with_sequential_control() {
+        let ty = "void (*)(Alpha *, Beta *, AlphaExtra *)";
+        let simultaneous = respell_many(ty, &[("Alpha", "Beta"), ("Beta", "Alpha")]);
+        assert_eq!(simultaneous, "void (*)(Beta *, Alpha *, AlphaExtra *)");
+        let sequential = respell(&respell(ty, "Alpha", "Beta"), "Beta", "Alpha");
+        assert_ne!(simultaneous, sequential);
     }
 }
