@@ -675,11 +675,68 @@ fn linux_deps(runtime: bool) -> Result<(), String> {
     if !cfg!(target_os = "linux") {
         return Err("linux-deps requires Linux".into());
     }
-    status(Command::new("sudo").args(["apt-get", "update"]))?;
-    let mut cmd = Command::new("sudo");
-    cmd.args(["apt-get", "install", "--yes", "--no-install-recommends"]);
-    cmd.args(linux_packages(runtime));
-    status(&mut cmd)
+    for mut cmd in linux_dependency_commands(
+        runtime,
+        std::env::var("CI").as_deref() == Ok("true"),
+        Path::new("/etc/apt/sources.list.d"),
+    )? {
+        status(&mut cmd)?;
+    }
+    Ok(())
+}
+
+/// Inspect only apt source files, and remove only those naming Microsoft's exact repository
+/// host. Keep the commands separate so the cleanup's scope and order can be tested without sudo.
+fn linux_dependency_commands(
+    runtime: bool,
+    ci: bool,
+    sources: &Path,
+) -> Result<Vec<Command>, String> {
+    let mut commands = Vec::new();
+    if ci {
+        let mut microsoft = Vec::new();
+        for entry in std::fs::read_dir(sources).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if !matches!(
+                path.extension().and_then(|s| s.to_str()),
+                Some("list" | "sources")
+            ) || !path.is_file()
+            {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+            if text.lines().any(|line| {
+                line.split('#')
+                    .next()
+                    .unwrap_or_default()
+                    .split_whitespace()
+                    .any(|word| {
+                        word.strip_prefix("https://")
+                            .or_else(|| word.strip_prefix("http://"))
+                            .is_some_and(|uri| {
+                                uri == "packages.microsoft.com"
+                                    || uri.starts_with("packages.microsoft.com/")
+                            })
+                    })
+            }) {
+                microsoft.push(path);
+            }
+        }
+        microsoft.sort();
+        if !microsoft.is_empty() {
+            let mut remove = Command::new("sudo");
+            remove.args(["rm", "-f", "--"]).args(microsoft);
+            commands.push(remove);
+        }
+    }
+    let mut update = Command::new("sudo");
+    update.args(["apt-get", "update"]);
+    commands.push(update);
+    let mut install = Command::new("sudo");
+    install.args(["apt-get", "install", "--yes", "--no-install-recommends"]);
+    install.args(linux_packages(runtime));
+    commands.push(install);
+    Ok(commands)
 }
 
 fn linux_packages(runtime: bool) -> &'static [&'static str] {
@@ -717,6 +774,71 @@ fn linux_packages(runtime: bool) -> &'static [&'static str] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apt_commands_remove_only_microsoft_sources_in_ci_before_update() {
+        let fixture = Fixture::new();
+        fixture.put(
+            "microsoft-prod.list",
+            "deb [arch=amd64] https://packages.microsoft.com/ubuntu/24.04/prod noble main\n",
+        );
+        fixture.put(
+            "azure.sources",
+            "Types: deb\nURIs: https://packages.microsoft.com/repos/azure-cli/\nSuites: noble\n",
+        );
+        fixture.put(
+            "ubuntu.sources",
+            "URIs: http://archive.ubuntu.com/ubuntu/\n",
+        );
+        fixture.put("other.list", "deb https://packages.microsoft.com.example.invalid/repo noble main\n# https://packages.microsoft.com/comment\n");
+        fixture.put("notes.txt", "https://packages.microsoft.com/not-a-source\n");
+        let args = |command: &Command| {
+            command
+                .get_args()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+        let commands = linux_dependency_commands(false, true, &fixture.0).unwrap();
+        assert!(commands
+            .iter()
+            .all(|command| command.get_program() == "sudo"));
+        let removed = vec![
+            "rm".into(),
+            "-f".into(),
+            "--".into(),
+            fixture.0.join("azure.sources").display().to_string(),
+            fixture.0.join("microsoft-prod.list").display().to_string(),
+        ];
+        let check = |commands: &[Command]| {
+            commands.len() == 3
+                && args(&commands[0]) == removed
+                && args(&commands[1]) == ["apt-get", "update"]
+                && args(&commands[2])[..4]
+                    == ["apt-get", "install", "--yes", "--no-install-recommends"]
+        };
+        assert!(check(&commands));
+        let runtime = linux_dependency_commands(true, true, &fixture.0).unwrap();
+        assert!(check(&runtime));
+        assert_eq!(&args(&commands[2])[4..], linux_packages(false));
+        assert_eq!(&args(&runtime[2])[4..], linux_packages(true));
+        // Controls: omitting cleanup or doing it after update cannot satisfy the check.
+        assert!(!check(&commands[1..]));
+        let mut reordered = linux_dependency_commands(false, true, &fixture.0).unwrap();
+        reordered.swap(0, 1);
+        assert!(!check(&reordered));
+        // Outside CI neither sources nor files are touched, even if the directory is absent.
+        let local = linux_dependency_commands(false, false, &fixture.0.join("absent")).unwrap();
+        assert_eq!(local.len(), 2);
+        assert_eq!(args(&local[0]), ["apt-get", "update"]);
+        assert!(!check(&local));
+        // Control: without any Microsoft source no removal command is built in CI either.
+        std::fs::remove_file(fixture.0.join("azure.sources")).unwrap();
+        std::fs::remove_file(fixture.0.join("microsoft-prod.list")).unwrap();
+        let clean = linux_dependency_commands(false, true, &fixture.0).unwrap();
+        assert_eq!(clean.len(), 2);
+        assert_eq!(args(&clean[0]), ["apt-get", "update"]);
+        assert!(!check(&clean));
+    }
 
     #[test]
     fn archive_runners_install_only_runtime_dependencies() {
