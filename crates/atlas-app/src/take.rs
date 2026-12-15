@@ -99,7 +99,11 @@ pub fn offer(
                     .any(|here| here.get("id") == Some(id))
             });
             let locally_owned = here_structures.iter().any(|here| {
-                !of_take(here) && s.get("id").is_some_and(|id| here.get("id") == Some(id))
+                // The resolved source is written as a default. A scoped variant owns only
+                // its own choices, even when it shares this default's logical ID.
+                here.get("when").is_none()
+                    && !of_take(here)
+                    && s.get("id").is_some_and(|id| here.get("id") == Some(id))
             });
             bound_to(s)
                 && !locally_owned
@@ -647,6 +651,72 @@ mod tests {
         let again = at(&there2);
         assert_eq!(again.there.here, HereHolds::Changed);
         assert_eq!(again.structures[0]["fields"][0]["name"], "m");
+    }
+
+    /// Ownership belongs to the entry being replaced, not every variant sharing its ID.
+    /// Controls: no local edit retakes the default too; editing the default protects it.
+    #[test]
+    fn retake_replaces_the_default_and_preserves_a_locally_edited_variant_with_controls() {
+        let key = format!("libSceTiny:{}:arg0", nid());
+        let mut there = doc(json!([entry()]), json!([bound("Mode", &key)]));
+        let initial = super::offer(&nid(), "ps4", &there, &measured(), None, &[]).unwrap();
+        let default = Value::Object(initial.structures[0].clone());
+        let mut variant = default.clone();
+        variant["when"] = json!({"firmware": ["9.00"]});
+        let before = doc(json!([initial.entry]), json!([default.clone(), variant]));
+        there["structures"][0]["fields"] =
+            json!([{"offset": 0, "name": "updated", "type": "int32_t"}]);
+        let mut target_measured = measured();
+        target_measured["library"] = json!("libSceTiny");
+        target_measured["image"]["platform"] = json!("ps5");
+
+        for edited in [Some(1), None, Some(0)] {
+            let mut here = before.clone();
+            if let Some(index) = edited {
+                here["structures"][index]["fields"] =
+                    json!([{"offset": 0, "name": "local", "type": "int32_t"}]);
+                assert!(settle(&before, &mut here));
+                assert!(here["structures"][index].get("from").is_none());
+                assert_eq!(here["structures"][1 - index]["from"], "ps4");
+            }
+            let retained_variant = here["structures"][1].clone();
+            let retained_default = here["structures"][0].clone();
+            let plan = super::offer(
+                &nid(),
+                "ps4",
+                &there,
+                &measured(),
+                Some(&here["functions"][0]),
+                here["structures"].as_array().unwrap(),
+            )
+            .unwrap();
+            assert_eq!(plan.structures.len(), usize::from(edited != Some(0)));
+            here.insert("schema".into(), json!(names::SCHEMA));
+            here.insert("library".into(), json!("libSceTiny"));
+            let dir = atlas_testkit::temp::TempDir::new().unwrap();
+            let mut session = crate::Session::from_parts(
+                crate::NamesPath::new(dir.join("names/libSceTiny.yaml")).unwrap(),
+                target_measured.clone(),
+                Some(&names::write(&here, "")),
+            )
+            .unwrap();
+            session.write_take(&nid(), &plan).unwrap();
+            let structures = session.names()["structures"].as_array().unwrap();
+            assert_eq!(structures.len(), 2, "edited entry: {edited:?}");
+            assert_eq!(
+                structures.iter().find(|s| s.get("when").is_some()),
+                Some(&retained_variant),
+            );
+            let expected = if edited == Some(0) {
+                retained_default
+            } else {
+                Value::Object(taken(there["structures"][0].as_object().unwrap(), "ps4"))
+            };
+            assert_eq!(
+                structures.iter().find(|s| s.get("when").is_none()),
+                Some(&expected),
+            );
+        }
     }
 
     /// ATL-70: an edit of a taken part drops `from`, the entry this platform's own; an edit of its
