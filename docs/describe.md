@@ -263,9 +263,11 @@ plain string of unfolded decompiler lines and `assembly` is plain text with line
 `0x<address>  <instruction>`. The instruction text uses the same renderer as the
 evidence gate, preserving operand spelling and spacing. Meaningful comments and
 argument/SDK-gate notes remain plain text outside instruction evidence. `image`
-names the evidence image; `choice_marks` deduplicates subject/value/origin records
-with `said.kind` and `said.words`, distinguishing names/, annotations/, model work
-and decompiler defaults without GUI glyphs. `code_details`, when present, retains
+names the evidence image; `choice_marks` deduplicates subject/value records with
+each explicitly stated origin (`said.kind` and `said.words`) without GUI glyphs.
+Missing `said` means unknown provenance, never a decompiler default or acceptance.
+An unmarked occurrence is merged into the same subject/value's stated origin when
+available; distinct explicit origins remain visible. `code_details`, when present, retains
 warnings, banners, merged-variable identities, passed-along arguments and zero-based
 C-line instruction links. Reading needs, step states and their open reasons remain
 the authority for what is unresolved. Other context fields retain their semantic

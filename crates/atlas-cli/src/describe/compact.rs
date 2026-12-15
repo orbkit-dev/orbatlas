@@ -20,16 +20,15 @@ fn call_subject(call: &Call) -> Value {
     subject
 }
 
-/// Keep semantic provenance once per subject/value/origin, without GUI mark glyphs.
-fn marks(context: &Context) -> Vec<Value> {
+/// Collect only stated provenance, without GUI mark glyphs.
+fn source_marks(context: &Context) -> Vec<Value> {
     let mut seen = BTreeSet::new();
     let mut marks = Vec::new();
     let mut add = |subject: Value, value: &str, said: Option<&Said>| {
-        let said = said.map_or_else(
-            || json!({"kind":"decompiler"}),
-            |s| json!({"kind":s.kind,"words":s.words}),
-        );
-        let mark = json!({"subject":subject,"value":value,"said":said});
+        let mut mark = json!({"subject":subject,"value":value});
+        if let Some(said) = said {
+            mark["said"] = json!({"kind":said.kind,"words":said.words});
+        }
         if seen.insert(mark.to_string()) {
             marks.push(mark);
         }
@@ -67,6 +66,21 @@ fn marks(context: &Context) -> Vec<Value> {
             add(call_subject(call), &call.name, call.said.as_ref());
         }
     }
+    marks
+}
+
+/// An unmarked occurrence adds no origin when another names the same choice.
+/// Apply this to every subject kind, independent of C/listing order. Distinct
+/// explicitly stated origins remain visible rather than choosing between them.
+fn marks(context: &Context) -> Vec<Value> {
+    let mut marks = source_marks(context);
+    let choice = |mark: &Value| json!([mark["subject"], mark["value"]]).to_string();
+    let known: BTreeSet<_> = marks
+        .iter()
+        .filter(|mark| mark.get("said").is_some())
+        .map(choice)
+        .collect();
+    marks.retain(|mark| mark.get("said").is_some() || !known.contains(&choice(mark)));
     marks
 }
 
@@ -219,7 +233,155 @@ mod tests {
     }
 
     #[test]
-    fn choice_marks_keep_names_and_decompiler_origins_with_removal_control() {
+    fn accepted_call_merges_c_and_listing_origins_with_unmerged_control() {
+        let fake = Fake::tiny();
+        let id = function(&fake, "sceTinyPassesSecond");
+        let context = super::super::context(&fake, &id).unwrap();
+        let callee_marks = |marks: Vec<Value>| {
+            marks
+                .into_iter()
+                .filter(|m| m["value"] == "sceTinyTakesPath")
+                .collect::<Vec<_>>()
+        };
+        let sent = serde_json::to_value(&context).unwrap();
+        let merged = callee_marks(sent["choice_marks"].as_array().unwrap().clone());
+        assert_eq!(merged.len(), 1, "{merged:?}");
+        assert_eq!(merged[0]["said"]["kind"], "names");
+        assert_eq!(merged[0]["said"]["words"], "ours, from names/");
+
+        let mut unmerged = callee_marks(source_marks(&context));
+        assert_eq!(unmerged.len(), 2, "control: C and listing name this choice");
+        assert!(unmerged.iter().any(|m| m.get("said").is_none()));
+        // Recreate the reviewed bug: the absent listing source became a claim.
+        for mark in &mut unmerged {
+            if mark.get("said").is_none() {
+                mark["said"] = json!({"kind":"decompiler"});
+            }
+        }
+        for origin in ["names", "decompiler"] {
+            assert!(unmerged.iter().any(|m| m["said"]["kind"] == origin));
+        }
+    }
+
+    #[test]
+    fn listing_only_subject_has_unknown_origin_with_old_default_control() {
+        let fake = Fake::tiny();
+        let id = function(&fake, "sceTinyPassesSecond");
+        let mut context = super::super::context(&fake, &id).unwrap();
+        let mut token = context
+            .c
+            .lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .next()
+            .unwrap()
+            .clone();
+        token.text = "invented_listing_only_global".into();
+        token.subject = Some(Subject::Global { address: 0x1234 });
+        token.said = None;
+        token.value = None;
+        context.assembly.lines[0].line.tokens.push(token);
+        let sent = serde_json::to_value(&context).unwrap();
+        let marks: Vec<_> = sent["choice_marks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["value"] == "invented_listing_only_global")
+            .collect();
+        assert_eq!(marks.len(), 1);
+        let unknown = |mark: &Value| mark.get("said").is_none();
+        assert!(unknown(marks[0]));
+        let mut old = marks[0].clone();
+        old["said"] = json!({"kind":"decompiler"});
+        assert!(!unknown(&old), "control: the old default invents an origin");
+    }
+
+    #[test]
+    fn every_subject_merges_unknown_occurrences_in_either_order_with_unmerged_controls() {
+        use atlas_api::{Storage, Token, TokenKind};
+
+        let fake = Fake::tiny();
+        let id = function(&fake, "sceTinyPassesSecond");
+        let storage = |register: &str| Storage::Register {
+            register: register.into(),
+            at: "0x1234".into(),
+        };
+        // Functions use the real call regression above. Parameters and locals
+        // both use storage subjects; types and fields retain their own identities.
+        let subjects = [
+            (
+                Subject::Local {
+                    storage: storage("RDI"),
+                },
+                TokenKind::Parameter,
+            ),
+            (
+                Subject::Local {
+                    storage: storage("RAX"),
+                },
+                TokenKind::Variable,
+            ),
+            (Subject::Global { address: 0x1234 }, TokenKind::Global),
+            (
+                Subject::Type {
+                    name: "InventedType".into(),
+                },
+                TokenKind::Type,
+            ),
+            (
+                Subject::Field {
+                    structure: "InventedType".into(),
+                    offset: 8,
+                },
+                TokenKind::Variable,
+            ),
+        ];
+        for known_in_c in [true, false] {
+            let mut context = super::super::context(&fake, &id).unwrap();
+            for (subject, kind) in &subjects {
+                let mut known = Token {
+                    text: "invented_shared_spelling".into(),
+                    kind: *kind,
+                    subject: Some(subject.clone()),
+                    value: None,
+                    said: Some(Said {
+                        kind: "annotations".into(),
+                        mark: "●".into(),
+                        words: "synthetic annotation".into(),
+                    }),
+                };
+                let mut unknown = known.clone();
+                unknown.said = None;
+                if !known_in_c {
+                    std::mem::swap(&mut known, &mut unknown);
+                }
+                context.c.lines[0].tokens.push(known);
+                context.assembly.lines[0].line.tokens.push(unknown);
+            }
+            for (subject, _) in &subjects {
+                let choices = |marks: Vec<Value>| {
+                    marks
+                        .into_iter()
+                        .filter(|m| {
+                            m["subject"] == json!(subject)
+                                && m["value"] == "invented_shared_spelling"
+                        })
+                        .collect::<Vec<_>>()
+                };
+                let merged = choices(marks(&context));
+                assert_eq!(merged.len(), 1, "{subject:?}, known_in_c={known_in_c}");
+                assert_eq!(merged[0]["said"]["kind"], "annotations");
+                assert_eq!(
+                    choices(source_marks(&context)).len(),
+                    2,
+                    "control: without merging"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn choice_marks_keep_explicit_names_and_decompiler_origins_with_removal_control() {
         let fake = Fake::tiny();
         let id = function(&fake, "sceTinyErrnoWrapper");
         let mut context = super::super::context(&fake, &id).unwrap();
@@ -235,7 +397,11 @@ mod tests {
             .unwrap()
             .clone();
         default.text.clone_from(&context.c.name);
-        default.said = None;
+        default.said = Some(Said {
+            kind: "decompiler".into(),
+            mark: "○".into(),
+            words: "Explicit synthetic decompiler default".into(),
+        });
         context.c.lines[0].tokens.push(default.clone());
         context.c.lines[0].tokens.push(default);
         let sent = serde_json::to_value(&context).unwrap();
