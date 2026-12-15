@@ -87,6 +87,8 @@ fn run_flags_validate_before_any_network_with_repaired_control() {
     for (flag, value) in [
         ("--limit", "0"),
         ("--limit", "bad"),
+        ("--timeout-seconds", "0"),
+        ("--timeout-seconds", "bad"),
         ("--confidence-threshold", "bad"),
         ("--confidence-threshold", "NaN"),
         ("--confidence-threshold", "inf"),
@@ -126,6 +128,7 @@ fn run_flags_validate_before_any_network_with_repaired_control() {
         .args(valid)
         .args(["--limit", "2"])
         .args(["--max-refusals", "3"])
+        .args(["--timeout-seconds", "900"])
         .args(["--escalate-with", "invented/escalation"])
         .args(["--max-tool-calls", "16"])
         .args(["--escalation-max-refusals", "3"])

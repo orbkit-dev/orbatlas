@@ -4,6 +4,7 @@
 //! One fresh conversation per function. All project context comes through Atlas.
 mod answer;
 mod batch;
+mod compact;
 mod config;
 mod doc;
 mod escalation;
@@ -47,7 +48,6 @@ impl Pass {
     }
 }
 
-#[derive(Serialize)]
 struct Context {
     function: FunctionId,
     nids: Vec<String>,
@@ -60,8 +60,13 @@ struct Context {
     unavailable_callees: Vec<Value>,
     reading: atlas_api::Reading,
     steps: Vec<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     documentation_items: Option<Vec<String>>,
+}
+
+impl Serialize for Context {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        compact::context(self).serialize(serializer)
+    }
 }
 
 #[derive(Serialize)]
@@ -572,7 +577,7 @@ pub fn run(p: &crate::args::Parsed, io: &mut Io<'_>) -> i32 {
     let result = (|| {
         let ladder = config::Ladder::read(p)?;
         let model = ladder.model.as_str();
-        let transport = transport::OpenRouter::from_env()?;
+        let transport = transport::OpenRouter::from_env(ladder.timeout)?;
         let root = p.value("--project").unwrap_or(".");
         if !p.has("--dry-run") {
             return run::project(p, model, &transport, io);

@@ -1,10 +1,13 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
+use std::time::Duration;
+
 use serde::Deserialize;
 use serde_json::Value;
 
 const ENDPOINT: &str = "https://openrouter.ai/api/v1/chat/completions";
+const BODY_LIMIT: u64 = 4 * 1024 * 1024;
 
 /// Only this boundary performs HTTP. A fake returns completion bytes in tests.
 pub(super) trait Transport {
@@ -16,6 +19,8 @@ pub(super) enum Failure {
     Http(u16),
     Connection,
     Body,
+    BodySize,
+    Timeout(Duration),
 }
 
 impl std::fmt::Display for Failure {
@@ -23,7 +28,13 @@ impl std::fmt::Display for Failure {
         match self {
             Self::Http(status) => write!(f, "OpenRouter HTTP {status}"),
             Self::Connection => f.write_str("OpenRouter connection failed"),
-            Self::Body => f.write_str("OpenRouter response could not be read (limit 4 MiB)"),
+            Self::Body => f.write_str("OpenRouter response could not be read"),
+            Self::BodySize => f.write_str("OpenRouter response exceeds size limit (4 MiB)"),
+            Self::Timeout(limit) => write!(
+                f,
+                "OpenRouter request timed out (limit {} s)",
+                limit.as_secs_f64()
+            ),
         }
     }
 }
@@ -31,18 +42,19 @@ impl std::fmt::Display for Failure {
 // Deliberately no Debug: credentials must never enter a log or a file.
 pub(super) struct OpenRouter {
     key: String,
+    timeout: Duration,
 }
 
 impl OpenRouter {
-    pub(super) fn from_env() -> Result<Self, String> {
-        Self::with_key(std::env::var("OPENROUTER_API_KEY").ok())
+    pub(super) fn from_env(timeout: Duration) -> Result<Self, String> {
+        Self::with_key(std::env::var("OPENROUTER_API_KEY").ok(), timeout)
     }
 
-    fn with_key(key: Option<String>) -> Result<Self, String> {
+    fn with_key(key: Option<String>, timeout: Duration) -> Result<Self, String> {
         let key = key
             .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_graphic()))
             .ok_or("OPENROUTER_API_KEY must be set to a nonempty ASCII token in the environment")?;
-        Ok(Self { key })
+        Ok(Self { key, timeout })
     }
 
     fn authorization(&self) -> ureq::http::HeaderValue {
@@ -53,31 +65,62 @@ impl OpenRouter {
     }
 }
 
-impl Transport for OpenRouter {
-    fn complete(&self, request: &Value) -> Result<String, Failure> {
+impl OpenRouter {
+    fn failure(&self, error: ureq::Error, body: bool) -> Failure {
+        match error {
+            ureq::Error::Timeout(_) => Failure::Timeout(self.timeout),
+            ureq::Error::Io(ref e) if e.kind() == std::io::ErrorKind::TimedOut => {
+                Failure::Timeout(self.timeout)
+            }
+            ureq::Error::BodyExceedsLimit(_) => Failure::BodySize,
+            ureq::Error::StatusCode(status) => Failure::Http(status),
+            _ if body => Failure::Body,
+            _ => Failure::Connection,
+        }
+    }
+
+    fn complete_at(
+        &self,
+        request: &Value,
+        endpoint: &str,
+        https_only: bool,
+    ) -> Result<String, Failure> {
         let config = ureq::Agent::config_builder()
-            .https_only(true)
+            .https_only(https_only)
             .max_redirects(0)
-            .timeout_global(Some(std::time::Duration::from_secs(180)))
+            .timeout_global(Some(self.timeout))
             .build();
         let agent = ureq::Agent::new_with_config(config);
         let mut response = agent
-            .post(ENDPOINT)
+            .post(endpoint)
             .header("Authorization", self.authorization())
             .send_json(request)
-            .map_err(|e| match e {
-                ureq::Error::StatusCode(status) => Failure::Http(status),
-                _ => Failure::Connection,
-            })?;
+            .map_err(|e| self.failure(e, false))?;
         if !response.status().is_success() {
             return Err(Failure::Http(response.status().as_u16()));
         }
-        response
-            .body_mut()
+        self.read_body(response.body_mut())
+    }
+
+    fn read_body(&self, body: &mut ureq::Body) -> Result<String, Failure> {
+        // ureq's limiter errors when exhausted, even for an exactly-limit body.
+        // Read one extra byte so the size error really means the limit was exceeded.
+        let text = body
             .with_config()
-            .limit(4 * 1024 * 1024)
+            .limit(BODY_LIMIT + 1)
             .read_to_string()
-            .map_err(|_| Failure::Body)
+            .map_err(|e| self.failure(e, true))?;
+        if text.len() as u64 > BODY_LIMIT {
+            Err(Failure::BodySize)
+        } else {
+            Ok(text)
+        }
+    }
+}
+
+impl Transport for OpenRouter {
+    fn complete(&self, request: &Value) -> Result<String, Failure> {
+        self.complete_at(request, ENDPOINT, true)
     }
 }
 
@@ -243,8 +286,46 @@ mod tests {
     }
 
     #[test]
+    fn body_reader_preserves_timeout_size_and_read_errors_with_success_control() {
+        struct FailedRead(bool);
+        impl std::io::Read for FailedRead {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(if self.0 {
+                    ureq::Error::Timeout(ureq::Timeout::Global).into_io()
+                } else {
+                    std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "synthetic failure")
+                })
+            }
+        }
+        let router =
+            OpenRouter::with_key(Some("synthetic-token".into()), Duration::from_secs(900)).unwrap();
+        let mut timeout = ureq::Body::builder().reader(FailedRead(true));
+        assert_eq!(
+            router.read_body(&mut timeout).unwrap_err().to_string(),
+            "OpenRouter request timed out (limit 900 s)"
+        );
+        let mut broken = ureq::Body::builder().reader(FailedRead(false));
+        assert_eq!(
+            router.read_body(&mut broken).unwrap_err().to_string(),
+            "OpenRouter response could not be read"
+        );
+        let mut oversize = ureq::Body::builder().data(vec![b'x'; 4 * 1024 * 1024 + 1]);
+        assert_eq!(
+            router.read_body(&mut oversize).unwrap_err().to_string(),
+            "OpenRouter response exceeds size limit (4 MiB)"
+        );
+        // Control: the same body reader accepts small responses and exactly the limit.
+        for size in [2, 4 * 1024 * 1024] {
+            let mut good = ureq::Body::builder().data(vec![b'x'; size]);
+            assert_eq!(router.read_body(&mut good).unwrap().len(), size);
+        }
+    }
+
+    #[test]
     fn credentials_are_memory_only_and_sensitive_with_controls() {
-        let router = OpenRouter::with_key(Some("invented-test-token".into())).unwrap();
+        let router =
+            OpenRouter::with_key(Some("invented-test-token".into()), Duration::from_secs(600))
+                .unwrap();
         let header = router.authorization();
         assert_eq!(header.to_str().unwrap(), "Bearer invented-test-token");
         assert!(!format!("{header:?}").contains("invented-test-token"));
@@ -257,10 +338,140 @@ mod tests {
             Some("bad\nkey".into()),
             Some("bad key".into()),
         ] {
-            let error = OpenRouter::with_key(key).err().unwrap();
+            let error = OpenRouter::with_key(key, Duration::from_secs(600))
+                .err()
+                .unwrap();
             assert!(error.contains("OPENROUTER_API_KEY"));
             assert!(!error.contains("bad"));
         }
         assert_eq!(Failure::Http(401).to_string(), "OpenRouter HTTP 401");
+    }
+}
+
+#[cfg(test)]
+mod http_tests {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    use super::*;
+
+    enum Response {
+        Good,
+        BeforeHeaders,
+        DuringBody,
+        Oversize,
+        BrokenBody,
+    }
+
+    fn server(response: Response) -> (String, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}/", listener.local_addr().unwrap());
+        let handle = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut size = 0;
+            loop {
+                let mut line = String::new();
+                assert!(reader.read_line(&mut line).unwrap() > 0);
+                if line == "\r\n" {
+                    break;
+                }
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    size = value.trim().parse::<usize>().unwrap();
+                }
+            }
+            reader.read_exact(&mut vec![0; size]).unwrap();
+            drop(reader);
+            if matches!(response, Response::BeforeHeaders) {
+                thread::sleep(Duration::from_millis(1500));
+                return;
+            }
+            let body = if matches!(response, Response::Oversize) {
+                "x".repeat(4 * 1024 * 1024 + 1)
+            } else {
+                "{}".into()
+            };
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            )
+            .unwrap();
+            stream.flush().unwrap();
+            if matches!(response, Response::DuringBody) {
+                thread::sleep(Duration::from_millis(1500));
+                return;
+            }
+            if matches!(response, Response::BrokenBody) {
+                return;
+            }
+            // A limit failure may close the socket before all oversize bytes are sent.
+            let _ = stream.write_all(body.as_bytes());
+        });
+        (endpoint, handle)
+    }
+
+    #[test]
+    fn stalled_headers_and_body_name_timeout_limit_with_in_time_control() {
+        for response in [Response::BeforeHeaders, Response::DuringBody] {
+            let (endpoint, server) = server(response);
+            let router =
+                OpenRouter::with_key(Some("synthetic-token".into()), Duration::from_secs(1))
+                    .unwrap();
+            let error = router
+                .complete_at(&serde_json::json!({}), &endpoint, false)
+                .unwrap_err();
+            assert!(matches!(error, Failure::Timeout(_)), "{error}");
+            assert_eq!(
+                error.to_string(),
+                "OpenRouter request timed out (limit 1 s)"
+            );
+            server.join().unwrap();
+        }
+        let (endpoint, server) = server(Response::Good);
+        let router =
+            OpenRouter::with_key(Some("synthetic-token".into()), Duration::from_secs(1)).unwrap();
+        assert_eq!(
+            router
+                .complete_at(&serde_json::json!({}), &endpoint, false)
+                .unwrap(),
+            "{}"
+        );
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn oversize_and_broken_bodies_have_distinct_errors_with_small_body_control() {
+        let router =
+            OpenRouter::with_key(Some("synthetic-token".into()), Duration::from_secs(5)).unwrap();
+        for (response, expected) in [
+            (
+                Response::Oversize,
+                "OpenRouter response exceeds size limit (4 MiB)",
+            ),
+            (
+                Response::BrokenBody,
+                "OpenRouter response could not be read",
+            ),
+        ] {
+            let (endpoint, server) = server(response);
+            let error = router
+                .complete_at(&serde_json::json!({}), &endpoint, false)
+                .unwrap_err();
+            assert_eq!(error.to_string(), expected);
+            server.join().unwrap();
+        }
+        let (endpoint, server) = server(Response::Good);
+        assert_eq!(
+            router
+                .complete_at(&serde_json::json!({}), &endpoint, false)
+                .unwrap(),
+            "{}"
+        );
+        server.join().unwrap();
     }
 }

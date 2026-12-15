@@ -197,7 +197,8 @@ fn doc_pass_requires_merged_reference_with_dirty_tree_and_merge_controls() {
     )
     .unwrap();
     assert!(sent["declaration"].to_string().contains(tiny::TINY_LONE));
-    assert!(sent["c"]["lines"].as_array().is_some_and(|v| !v.is_empty()));
+    assert!(sent["c"].as_str().is_some_and(|v| !v.is_empty()));
+    assert!(sent["assembly"].as_str().is_some_and(|v| v.contains("0x")));
     assert_review(&f, &id, &paths[0]);
 }
 

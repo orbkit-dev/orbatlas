@@ -16,14 +16,15 @@ The owner can instead select the models and escalation policy in a JSON file:
   "confidence_threshold": 0.7,
   "max_refusals": 3,
   "max_tool_calls": 16,
-  "escalation_max_refusals": 3
+  "escalation_max_refusals": 3,
+  "timeout_seconds": 600
 }
 ```
 
 Pass `--describe-config /path/to/describe.json` in place of `--model`. Replace the
 example ids with the owner's OpenRouter model ids; no model is selected automatically.
 The file requires `model`, `tool_model` and `confidence_threshold`; `escalation_models`
-defaults to an empty list and the three limits default to the values above. Unknown
+defaults to an empty list and the limits default to the values above. Unknown
 fields are refused. Credentials belong only in `OPENROUTER_API_KEY`, never this file.
 
 The ladder tries the default model, each `escalation_models` entry in order, and
@@ -32,6 +33,11 @@ repeatable `--escalate-through <model>` replaces the entire intermediate list in
 flag order. `--escalate-with <model>` is retained as the final tool-model override.
 `--confidence-threshold`, `--max-refusals`, `--max-tool-calls` and
 `--escalation-max-refusals` override the corresponding settings for one run.
+`--timeout-seconds N` overrides `timeout_seconds` (a positive integer, default **600**).
+This global limit covers each HTTP request and its response body, for dry runs,
+typed rungs and every tool-loop response. Slow reasoning models can use a larger
+limit. Timeouts report the configured limit; a response over 4 MiB reports a size
+error, and other body-read failures report a read error.
 Flag-only runs remain supported: without a file the confidence threshold is zero,
 there are no intermediate models, and the final tool model is optional. Configuring
 intermediate models requires a final tool model. The JSON file can also supply the
@@ -252,7 +258,19 @@ Optional `open_items` in a typed answer gives each unresolved item's exact key
 from context and a sourced `reason` text choice. The ordinary gate checks these
 reasons; they permit submission while leaving the items open. Omitting a needed
 reason refuses the submission. Context includes the reading and the steps with
-their stable keys.
+their stable keys. In both passes and the initial escalation message, `c` is one
+plain string of unfolded decompiler lines and `assembly` is plain text with lines
+`0x<address>  <instruction>`. The instruction text uses the same renderer as the
+evidence gate, preserving operand spelling and spacing. Meaningful comments and
+argument/SDK-gate notes remain plain text outside instruction evidence. `image`
+names the evidence image; `choice_marks` deduplicates subject/value/origin records
+with `said.kind` and `said.words`, distinguishing names/, annotations/, model work
+and decompiler defaults without GUI glyphs. `code_details`, when present, retains
+warnings, banners, merged-variable identities, passed-along arguments and zero-based
+C-line instruction links. Reading needs, step states and their open reasons remain
+the authority for what is unresolved. Other context fields retain their semantic
+API data. Public MCP tools keep their existing output shape; `function_c` and
+`function_asm` already return plain text, including when called during escalation.
 
 ## Describe one function without writing
 

@@ -24,7 +24,7 @@ use atlas_app::commands::{Io, Locator, USAGE as USAGE_CODE};
 const USAGE: &str = "usage:
   atlas-cli describe [--pass first|doc] <library|set> [--model <id>] [--describe-config <file>] --branch <prefix> --worktree <dir>
                  --author-email <email> --remote <remote> [--base <branch>] [--limit N]
-                 [--functions-per-batch N] [--max-refusals N] [--project <dir>]
+                 [--functions-per-batch N] [--max-refusals N] [--timeout-seconds N] [--project <dir>]
                  [--confidence-threshold <0..1>] [--escalate-through <model>]...
                  [--escalate-with <model>] [--max-tool-calls N] [--escalation-max-refusals N]
                  Describe through the submission gate; commit per function and open batch PRs
@@ -282,6 +282,7 @@ const DESCRIBE: Spec = Spec {
         "--pass",
         "--model",
         "--describe-config",
+        "--timeout-seconds",
         "--confidence-threshold",
         "--project",
         "--limit",

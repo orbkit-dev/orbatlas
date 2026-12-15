@@ -370,6 +370,7 @@ fn execute_configured(
         transport,
         limit,
         crate::describe::config::Ladder {
+            timeout: std::time::Duration::from_secs(600),
             model: "synthetic/model".into(),
             escalation_models: vec![],
             tool: escalation,

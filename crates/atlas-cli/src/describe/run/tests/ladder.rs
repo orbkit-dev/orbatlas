@@ -89,6 +89,7 @@ impl Transport for Models {
 
 fn ladder(threshold: f64, refusals: usize, calls: usize) -> Ladder {
     Ladder {
+        timeout: std::time::Duration::from_secs(600),
         model: FIRST.into(),
         escalation_models: vec![NEXT.into()],
         tool: Some(config(true, calls, 2)),

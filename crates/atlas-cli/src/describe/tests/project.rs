@@ -236,8 +236,14 @@ impl Transport for FromContext {
                 .unwrap(),
         )
         .unwrap();
-        let listing = serde_json::from_value(context["assembly"].clone()).unwrap();
-        let mut answer = sample(&instructions(&listing));
+        let (address, instruction) = context["assembly"]
+            .as_str()
+            .unwrap()
+            .lines()
+            .find_map(|line| line.split_once("  ").filter(|(at, _)| at.starts_with("0x")))
+            .unwrap();
+        let address = u64::from_str_radix(address.trim_start_matches("0x"), 16).unwrap();
+        let mut answer = sample(&BTreeMap::from([(address, instruction.into())]));
         if self.refuse {
             answer.as_object_mut().unwrap().remove("signature");
         }
@@ -505,12 +511,17 @@ fn answer_requires_exact_listing_spacing_and_passes_the_real_gate() {
     let ctx = context(&app, &function).unwrap();
     let insns = instructions(&ctx.assembly);
     let printed = &insns[&0x1000];
-    // The prompt carries these very tokens, including the formatter's operand alignment.
+    // The plain-text prompt preserves the evidence formatter's operand alignment.
     let prompt = Prompt::new(&ctx);
     let shown: Value =
         serde_json::from_str(prompt.function.strip_prefix("FUNCTION_CONTEXT\n").unwrap()).unwrap();
-    let listing: Listing = serde_json::from_value(shown["assembly"].clone()).unwrap();
-    assert_eq!(instructions(&listing)[&0x1000], *printed);
+    let instruction = shown["assembly"]
+        .as_str()
+        .unwrap()
+        .lines()
+        .find_map(|line| line.strip_prefix("0x1000  "))
+        .unwrap();
+    assert_eq!(instruction, printed);
 
     let proposal = signature_proposal(&app, &function, &[]);
     let mut broken = serde_json::to_value(&proposal.answer).unwrap();

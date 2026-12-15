@@ -20,3 +20,18 @@ open documentation and completed steps. Include reading_open edits clearing or
 replacing the inherited reason for EVERY documentation_items key. If a step stays
 open, give a sourced honest reason other than "documentation pass". The ordinary
 gate checks completeness and provenance. Do not retain the old deferral to bypass it.
+
+CONTEXT SHAPE
+c is one plain C string, with all decompiler lines unfolded. assembly is plain
+text: each instruction line is `0x<address>  <instruction>`. Copy the instruction
+exactly after the two spaces; convert its hexadecimal address to a JSON integer
+for typed evidence. Comments and separate semicolon note lines are context, never
+instruction evidence. image names the evidence image. choice_marks lists each
+subject/value/origin once: said.kind and said.words preserve names/, annotations/,
+model readings and decompiler defaults; the GUI's glyphs and colors are omitted.
+A call subject carries its target identity when known and passed indicates a
+function pointer use. merged_value indexes code_details.merged_values; local
+subjects retain storage. code_details also retains warnings, banners, passed-along
+arguments and zero-based C line-to-instruction links when present. Absent optional
+code_details fields mean no such metadata. reading.items and steps retain the exact
+keys, needs, states and open reasons; choice marks alone do not prove completeness.

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! Owner-selected OpenRouter ids; credentials remain exclusively in the environment.
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU64, NonZeroUsize};
+use std::time::Duration;
 
 use serde::Deserialize;
 
@@ -22,6 +23,12 @@ struct File {
     max_tool_calls: NonZeroUsize,
     #[serde(default = "three")]
     escalation_max_refusals: NonZeroUsize,
+    #[serde(default = "timeout_seconds")]
+    timeout_seconds: NonZeroU64,
+}
+
+fn timeout_seconds() -> NonZeroU64 {
+    NonZeroU64::new(600).unwrap()
 }
 
 fn three() -> NonZeroUsize {
@@ -33,6 +40,7 @@ fn sixteen() -> NonZeroUsize {
 }
 
 pub(super) struct Ladder {
+    pub timeout: Duration,
     pub model: String,
     pub escalation_models: Vec<String>,
     pub tool: Option<escalation::Config>,
@@ -98,7 +106,19 @@ impl Ladder {
         if !confidence_threshold.is_finite() || !(0.0..=1.0).contains(&confidence_threshold) {
             return Err("confidence threshold must be in [0,1]".into());
         }
+        let seconds = p.value("--timeout-seconds").map_or_else(
+            || {
+                Ok(file
+                    .as_ref()
+                    .map_or_else(timeout_seconds, |f| f.timeout_seconds))
+            },
+            |s| {
+                s.parse::<NonZeroU64>()
+                    .map_err(|_| "--timeout-seconds needs a positive number of seconds".to_string())
+            },
+        )?;
         Ok(Self {
+            timeout: Duration::from_secs(seconds.get()),
             model,
             escalation_models,
             confidence_threshold,
@@ -241,5 +261,48 @@ mod tests {
         let tool = defaults.tool.unwrap();
         assert_eq!(tool.max_tool_calls.get(), 16);
         assert_eq!(tool.max_refusals.get(), 3);
+    }
+}
+
+#[cfg(test)]
+mod timeout_tests {
+    use super::*;
+    use atlas_testkit::temp::TempDir;
+    use serde_json::json;
+
+    #[test]
+    fn timeout_defaults_file_and_flag_with_invalid_controls() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("describe.json");
+        let parse = |extra: &[&str]| {
+            let mut args = vec![
+                "invented-library".to_string(),
+                "--model".into(),
+                "synthetic/model".into(),
+            ];
+            args.extend(extra.iter().map(|s| s.to_string()));
+            Ladder::read(&crate::args::parse(&crate::DESCRIBE, &args).unwrap())
+        };
+        assert_eq!(parse(&[]).unwrap().timeout, Duration::from_secs(600));
+        let file = json!({"model":"synthetic/model","tool_model":"synthetic/tools","confidence_threshold":0.7,"timeout_seconds":900});
+        std::fs::write(&path, file.to_string()).unwrap();
+        let flags = ["--describe-config", path.to_str().unwrap()];
+        assert_eq!(parse(&flags).unwrap().timeout, Duration::from_secs(900));
+        assert_eq!(
+            parse(&[flags[0], flags[1], "--timeout-seconds", "1200"])
+                .unwrap()
+                .timeout,
+            Duration::from_secs(1200)
+        );
+        for invalid in ["0", "-1", "abc", "1.5"] {
+            assert!(parse(&["--timeout-seconds", invalid]).is_err());
+        }
+        let mut invalid = file;
+        invalid["timeout_seconds"] = json!(0);
+        std::fs::write(&path, invalid.to_string()).unwrap();
+        assert!(parse(&flags).is_err());
+        invalid.as_object_mut().unwrap().remove("timeout_seconds");
+        std::fs::write(&path, invalid.to_string()).unwrap();
+        assert_eq!(parse(&flags).unwrap().timeout, Duration::from_secs(600));
     }
 }

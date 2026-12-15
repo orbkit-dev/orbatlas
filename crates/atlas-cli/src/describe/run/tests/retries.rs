@@ -404,3 +404,118 @@ fn refused_sources_keep_identity_and_reason_with_repaired_control() {
         .unwrap();
     assert_eq!(commits(session.batch.worktree()), 1);
 }
+
+#[test]
+fn compact_assembly_answer_reaches_evidence_gate_with_operand_and_instruction_start_controls() {
+    let fixture = Fixture::new();
+    let (_, id, mut answer) = target(&fixture);
+    let mut app = fixture
+        .app_at(&fixture.dir.path().join(tiny::REPO), &id, 5000)
+        .unwrap();
+    let context = context(&app, &id.function).unwrap();
+    let sent = serde_json::to_value(&context).unwrap();
+    let insns = instructions(&context.assembly);
+    let (address, instruction) = sent["assembly"]
+        .as_str()
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.split_once("  "))
+        .filter_map(|(at, instruction)| {
+            Some((
+                u64::from_str_radix(at.strip_prefix("0x")?, 16).ok()?,
+                instruction,
+            ))
+        })
+        .find(|(at, instruction)| instruction.contains(' ') && !insns.contains_key(&(at + 1)))
+        .expect("synthetic function has an instruction with operands and multiple bytes");
+    fn cite(value: &mut Value, address: u64, instruction: &str) {
+        match value {
+            Value::Object(object) => {
+                if object.contains_key("evidence") {
+                    object.insert(
+                        "evidence".into(),
+                        json!([{"address":address,"instruction":instruction}]),
+                    );
+                } else {
+                    for value in object.values_mut() {
+                        cite(value, address, instruction);
+                    }
+                }
+            }
+            Value::Array(values) => {
+                for value in values {
+                    cite(value, address, instruction);
+                }
+            }
+            _ => {}
+        }
+    }
+    cite(&mut answer, address, instruction);
+    let proposed = batch::convert(
+        answer::parse(&answer.to_string(), &insns).unwrap(),
+        &id.function,
+        "synthetic/model",
+        sent["image"].as_str().unwrap(),
+    )
+    .unwrap();
+    // Bypass the answer parser for controls too: the ordinary API gate itself must refuse.
+    fn corrupt(value: &mut Value, at: u64, instruction: &str) {
+        match value {
+            Value::Object(object) => {
+                if object
+                    .get("kind")
+                    .is_some_and(|kind| kind == "model-reading")
+                {
+                    object.insert("at".into(), json!(format!("{at:#x}")));
+                    object.insert("insn".into(), json!(instruction));
+                } else {
+                    for value in object.values_mut() {
+                        corrupt(value, at, instruction);
+                    }
+                }
+            }
+            Value::Array(values) => {
+                for value in values {
+                    corrupt(value, at, instruction);
+                }
+            }
+            _ => {}
+        }
+    }
+    for (at, quote) in [
+        (
+            address,
+            format!(
+                "{} invented_operand",
+                instruction.split_once(' ').unwrap().0
+            ),
+        ),
+        (address + 1, instruction.into()),
+    ] {
+        let mut bad_answer = answer.clone();
+        cite(&mut bad_answer, at, &quote);
+        assert!(answer::parse(&bad_answer.to_string(), &insns).is_err());
+        let mut batch = serde_json::to_value(&proposed.batch).unwrap();
+        corrupt(&mut batch, at, &quote);
+        let refusal = app
+            .submit_function(SubmitFunction {
+                against: app.revision(),
+                function: id.function.clone(),
+                model: "synthetic/model".into(),
+                batch: serde_json::from_value(batch).unwrap(),
+            })
+            .unwrap_err();
+        let text = serde_json::to_string(&refusal).unwrap();
+        assert!(
+            text.contains("instruction") || text.contains("listing"),
+            "{text}"
+        );
+    }
+    app.submit_function(SubmitFunction {
+        against: app.revision(),
+        function: id.function,
+        model: "synthetic/model".into(),
+        batch: proposed.batch,
+    })
+    .expect("copied compact instruction passes the ordinary evidence and completeness gate");
+}
