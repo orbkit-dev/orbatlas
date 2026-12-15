@@ -23,12 +23,14 @@ what it gives is left untouched. The rules:
 - **The platform** is `--platform`, by default the project's: PS4 where `store.needs` names a PS4
   firmware (or none), else the platform it names a firmware of. Each platform's image is measured
   with its own loader (atlas-image's `Platform`); an image laid out for the other platform among
-  the store's (the 7.00 dump's `store.prx`) is named in a note and never measured as this one's. A
-  PS5 file carries `image.platform: "ps5"`; a PS4 file carries none (absent means PS4).
+  the store's (`store.prx` in both the 13.60 and older 7.00 dumps) is named in a note and never
+  measured as this one's. A PS5 file carries `image.platform: "ps5"`; a PS4 file carries none
+  (absent means PS4).
 
 - **The firmware** is `--firmware`, by default the platform's reference: 11.00 for PS4, and for PS5
-  the first PS5 firmware `store.needs` names (7.00). `store.needs` must name
-  `<platform>/firmware/<fw>`, and the store must hold that group.
+  the first PS5 firmware `store.needs` names. The base PS5 firmware is 13.60 (owner, 2026-12-15),
+  replacing 7.00, whose older dump stays in the store. `store.needs` must name
+  `<platform>/firmware/<fw>` (`ps5/firmware/13.60` for the base), and the store must hold that group.
 - **The images looked in** are `<store>/<platform>/firmware/<fw>/system/common/lib`. A library that no image
   there exports is refused, and the refusal names that directory.
 - **The image** is `<name>.sprx` when it exports the library. When no such image does, the image is
@@ -44,9 +46,10 @@ what it gives is left untouched. The rules:
   is refused. PS5 carries no syscall table (decision-20): a function whose run reaches a syscall
   says in `not_established.kernel_arity` that the kernel's arity is not established, an argument
   that only reaches a syscall is not counted, and no thin-wrapper verdict or FreeBSD name is given.
-  Nothing of PS4's table is borrowed. The 7.00 dump holds no kernel and states no table: its
-  libkernel's stubs pair a syscall number with an exported NID only, with no name and no arity, and
-  no image says which FreeBSD it is built on (no ABI tag note, no symbol versions; ATL-66.4).
+  Nothing of PS4's table is borrowed. The older 7.00 dump (owner, 2026-10-11) holds no kernel and
+  states no table: its libkernel's stubs pair a syscall number with an exported NID only, with no
+  name and no arity, and no image says which FreeBSD it is built on (no ABI tag note, no symbol
+  versions; ATL-66.4).
 - **A PS5 export that is a syscall stub** records the number it makes at its NID (ATL-68,
   decision-20): `syscall_stub: {nr, method, assumes, task}`, read from the export's first twelve
   bytes, exactly `48 c7 c0 <imm32> 49 89 ca 0f 05` (mov rax, imm32; mov r10, rcx; syscall), `nr`
@@ -387,9 +390,9 @@ since its library's record is of the image the library is measured from.
   each is named by its path below the firmware's directory, every `/` written as `+`
   (`system+priv+lib+libSceFoo.sprx`); its record still names the file.
 - **What has none**: a file of the firmware that does not read as a Sony image (the dump's copy
-  keeps it as it was) and an image laid out for the other platform (the 7.00 dump's `store.prx`,
-  ps4-abi decision-29 §6b) are each named in a note. Only the reference firmware's root has
-  `images/`.
+  keeps it as it was) and an image laid out for the other platform (`store.prx` in the 13.60 and
+  older 7.00 dumps, ps4-abi decision-29 §6b) are each named in a note. Only the reference firmware's
+  root has `images/`.
 - **Regeneration** is as for any other file: `measure --all` makes again only an image's file whose
   digest is not this orbatlas's of the `kernel` kind, and keeps the others byte for byte; with
   `--check` each is made and compared, a stale one said so. A file of `images/` that no image of the

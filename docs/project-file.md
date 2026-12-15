@@ -27,7 +27,7 @@ hardware = "hardware"
 
 # What the store must hold for the data to be made again. Optional.
 [store]
-needs = ["ps4/firmware/11.00", "ps4/callers/npxs", "hardware"]
+needs = ["ps4/firmware/11.00", "ps5/firmware/13.60", "ps4/callers/npxs", "hardware"]
 
 # Reading notes returned by a successful add-firmware job (optional, ATL-71).
 [store.notes]
@@ -53,7 +53,9 @@ Rules. Opening a project refuses a file that breaks any of them, and says which:
   two roles name the same directory.
 - Each of `store.needs` is a store group: `<platform>/firmware/<fw>`, `<platform>/callers/<id>` or
   `hardware`, where the platform is `ps4` or `ps5`. None is given twice. A PS5 firmware is named as
-  a PS4 one is, `ps5/firmware/7.00` (ATL-66.2), and a PS5 title's corpus `ps5/callers/ppsa-<id>`.
+  a PS4 one is, `ps5/firmware/13.60` (ATL-66.9), and a PS5 title's corpus `ps5/callers/ppsa-<id>`.
+  The base PS5 firmware is 13.60 (owner, 2026-12-15), replacing 7.00; the older 7.00 dump stays
+  in the store and is still recognised.
 - `store.notes` optionally maps firmware store groups to the reading notes returned by an add job.
 - A pin's name is lower-case letters, digits and `-`. It has a `source` and at least one of `commit`
   (40 hex), `sha256` (64 hex, of `file` when a file is named) or `commits` (a file inside the project
@@ -118,7 +120,8 @@ Each platform's firmwares are its module cache: a measured file's image is looke
 that platform alone. A PS5 title (`PPSA`) is a caller of PS5 modules only, a PS4 retail title
 (`CUSA`) of PS4 modules only (ps4-abi decision-31); Sony's applications (`NPXS`) are either's. An
 image laid out for the other platform is refused where the sweep would map it, not run under this
-platform's loader (a PS5 firmware carries a PS4 image or two, the 7.00 dump's `store.prx`).
+platform's loader (a PS5 firmware carries a PS4 image or two: `system/common/lib/store.prx` in
+both the 13.60 and older 7.00 dumps).
 
 `MANIFEST.tsv` starts with the line `path\tsha256\tbytes\tfrom`, then one row per file,
 written as soon as the file is copied, so a copy that stops halfway leaves no unlisted file.
@@ -142,9 +145,10 @@ The commands, each a function of `Store`:
   - its **firmware** is the row of the firmware table (`crates/atlas-format/src/firmware.rs`) of that
     platform whose stated words are the ones most of its images carry in their param block (the
     module param `PT_SCE_MODULEPARAM` maps, else the process param of `PT_SCE_PROCPARAM`, at +0x10
-    and +0x14): PS4 11.00 carries 0x11008001 at +0x10, PS5 7.00 0x10590001 at +0x10 and 0x07000044
-    at +0x14. Where no row states what they carry, the firmware is not read and the one given
-    stands, and a line says what they carry;
+    and +0x14): PS4 11.00 carries 0x11008001 at +0x10; PS5 13.60 carries 0x13590001 at +0x10 and
+    0x13600007 at +0x14; the older PS5 7.00 carries 0x10590001 at +0x10 and 0x07000044 at +0x14.
+    Neither PS5 row states a console stamp or SDK. Where no row states what they carry, the firmware
+    is not read and the one given stands, and a line says what they carry;
   - the platform and the firmware given must be the ones read, or the add is refused naming both. An
     image that does not read is copied all the same, and named with why.
 - **add-callers** `<dir> [id] [platform]`: a caller corpus into `<platform>/callers/<id>/`, its ELF

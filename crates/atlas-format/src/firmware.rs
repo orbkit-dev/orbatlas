@@ -50,6 +50,13 @@ pub struct Row {
 /// +0x14 in 505 of them (the others 0x07000002 to 0x07000038). 14 carry a process param (version 5),
 /// the same two words in 13 of them; 2 carry neither. libkernel names the sysctls
 /// `kern.sdk_version` and `kern.ps4_sdk_version`; which word is which is not read.
+///
+/// PS5 13.60 (ATL-66.9) is read from the owner's dump (2026-12-15) and replaces 7.00 as the base
+/// PS5 firmware; the older dump's row stays. No console run has printed a stamp for 13.60, so it
+/// has none, and no `sdk` is stated. The store holds 551 files; `store add-firmware` reported 522
+/// of its 550 images carrying 0x13590001 at +0x10 and 0x13600007 at +0x14 in their param. Its
+/// `system/common/lib/store.prx` is a PS4 image, as in 7.00. These counts and words are the owner's
+/// report, not a new reading of the store; what the words mean is not claimed.
 pub const ROWS: &[Row] = &[
     Row {
         platform: "ps4",
@@ -64,6 +71,13 @@ pub const ROWS: &[Row] = &[
         stamp: None,
         sdk: None,
         carried: &[(0x10, 0x1059_0001), (0x14, 0x0700_0044)],
+    },
+    Row {
+        platform: "ps5",
+        firmware: "13.60",
+        stamp: None,
+        sdk: None,
+        carried: &[(0x10, 0x1359_0001), (0x14, 0x1360_0007)],
     },
 ];
 

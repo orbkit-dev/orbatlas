@@ -74,6 +74,7 @@ impl Dump {
 
 const PS4_11: &[(u32, u32)] = &[(0x10, 0x1100_8001)];
 const PS5_7: &[(u32, u32)] = &[(0x10, 0x1059_0001), (0x14, 0x0700_0044)];
+const PS5_13_60: &[(u32, u32)] = &[(0x10, 0x1359_0001), (0x14, 0x1360_0007)];
 
 #[test]
 fn a_dump_says_its_platform_and_the_firmware_a_row_states_for_what_it_carries() {
@@ -85,15 +86,28 @@ fn a_dump_says_its_platform_and_the_firmware_a_row_states_for_what_it_carries() 
         (read.platform.as_str(), read.firmware.as_deref())
     );
     assert!(read.notes.is_empty(), "{:?}", read.notes);
-    let d = Dump::new("ps5", &[("libSceTiny.sprx", carrying(ps5, PS5_7))]);
-    let read = d.read().expect("read");
-    assert_eq!(
-        ("ps5", Some("7.00")),
-        (read.platform.as_str(), read.firmware.as_deref())
-    );
+    for (firmware, words) in [("13.60", PS5_13_60), ("7.00", PS5_7)] {
+        let d = Dump::new("ps5", &[("libSceTiny.sprx", carrying(ps5, words))]);
+        let read = d.read().expect("read");
+        assert_eq!(
+            ("ps5", Some(firmware)),
+            (read.platform.as_str(), read.firmware.as_deref())
+        );
+        assert!(read.notes.is_empty(), "{:?}", read.notes);
+        // Taking away the table takes away the reading, even with the same images.
+        assert_eq!(
+            read_dump_in(&[], &d.0, &d.keep()).expect("read").firmware,
+            None
+        );
+    }
     // Controls: the PS4 words in a PS5 module, and one of the two PS5 words alone, are no row's.
     for (name, module, words) in [
         ("ps5-ps4s", ps5, PS4_11),
+        (
+            "ps5-unstated",
+            ps5,
+            &[(0x10, 0x1359_0001), (0x14, 0x1360_0006)][..],
+        ),
         (
             "ps5-half",
             ps5,
@@ -136,30 +150,30 @@ fn a_dump_says_its_platform_and_the_firmware_a_row_states_for_what_it_carries() 
 #[test]
 fn the_words_most_images_carry_decide_and_the_platform_most_are_laid_out_for() {
     let (ps4, ps5) = modules();
-    let d = Dump::new(
-        "most",
-        &[
-            ("a.sprx", carrying(ps5, PS5_7)),
-            ("b.sprx", carrying(ps5, PS5_7)),
-            (
-                "c.sprx",
-                carrying(ps5, &[(0x10, 0x1059_0001), (0x14, 0x0700_0002)]),
-            ),
-            ("store.prx", carrying(ps4, PS4_11)),
-        ],
-    );
-    let read = d.read().expect("read");
-    assert_eq!(
-        ("ps5", Some("7.00")),
-        (read.platform.as_str(), read.firmware.as_deref())
-    );
-    assert!(
-        read.notes.iter().any(|n| n.contains(
-            "1 of its image(s) are laid out for ps4, not ps5 (system/common/lib/store.prx"
-        )),
-        "{:?}",
-        read.notes
-    );
+    // Swapping the majority between the base and older dump swaps the firmware read.
+    for (firmware, most, minority) in [("13.60", PS5_13_60, PS5_7), ("7.00", PS5_7, PS5_13_60)] {
+        let d = Dump::new(
+            "most",
+            &[
+                ("a.sprx", carrying(ps5, most)),
+                ("b.sprx", carrying(ps5, most)),
+                ("c.sprx", carrying(ps5, minority)),
+                ("store.prx", carrying(ps4, PS4_11)),
+            ],
+        );
+        let read = d.read().expect("read");
+        assert_eq!(
+            ("ps5", Some(firmware)),
+            (read.platform.as_str(), read.firmware.as_deref())
+        );
+        assert!(
+            read.notes.iter().any(|n| n.contains(
+                "1 of its image(s) are laid out for ps4, not ps5 (system/common/lib/store.prx"
+            )),
+            "{:?}",
+            read.notes
+        );
+    }
     // Controls: as many of each platform says nothing; with the older words most, no row.
     let tie = Dump::new(
         "tie",
@@ -216,20 +230,46 @@ fn an_image_that_does_not_read_is_named_and_a_dump_of_none_is_refused() {
 #[test]
 fn the_store_refuses_a_dump_that_says_another_firmware() {
     let (_, ps5) = modules();
-    let d = Dump::new("store", &[("libSceTiny.sprx", carrying(ps5, PS5_7))]);
-    let at = d.0.with_extension("store");
-    std::fs::remove_dir_all(&at).ok();
-    let store = Store::init(&at).expect("a store");
-    let e = store
-        .add_firmware(&d.0, "ps5", "7.10", &read_dump)
-        .expect_err("another firmware");
-    assert!(
-        e.0.contains("states of ps5 7.00, and the firmware given is 7.10"),
-        "{e}"
-    );
+    for (firmware, words, wrong) in [("13.60", PS5_13_60, "7.00"), ("7.00", PS5_7, "13.60")] {
+        let d = Dump::new("store", &[("libSceTiny.sprx", carrying(ps5, words))]);
+        let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+        let at = root.join("store");
+        let store = Store::init(&at).expect("a store");
+        let manifest = std::fs::read(at.join("MANIFEST.tsv")).unwrap();
+        let e = store
+            .add_firmware(&d.0, "ps5", wrong, &read_dump)
+            .expect_err("another firmware");
+        assert!(
+            e.0.contains(&format!(
+                "states of ps5 {firmware}, and the firmware given is {wrong}"
+            )),
+            "{e}"
+        );
+        let e = store
+            .add_firmware(&d.0, "ps4", firmware, &read_dump)
+            .expect_err("another platform");
+        assert!(
+            e.0.contains("laid out for ps5, and the platform given is ps4"),
+            "{e}"
+        );
+        assert_eq!(std::fs::read(at.join("MANIFEST.tsv")).unwrap(), manifest);
+        assert!(!at.join("ps5").exists());
+        assert!(!at.join("ps4").exists());
+        // Control: the matching platform and firmware are accepted with the same reading.
+        let added = store
+            .add_firmware(&d.0, "ps5", firmware, &read_dump)
+            .expect("added");
+        assert_eq!(at.join(format!("ps5/firmware/{firmware}")), added.dest);
+    }
+
+    // Control: unstated words still allow the firmware given, with a note saying it was not read.
+    let words = &[(0x10, 0x1359_0001), (0x14, 0x1360_0006)];
+    let d = Dump::new("unstated", &[("libSceTiny.sprx", carrying(ps5, words))]);
+    let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let store = Store::init(&root.join("store")).expect("a store");
+    assert_eq!(d.read().unwrap().firmware, None);
     let added = store
         .add_firmware(&d.0, "ps5", "7.00", &read_dump)
-        .expect("added");
-    assert_eq!(at.join("ps5/firmware/7.00"), added.dest);
-    std::fs::remove_dir_all(&at).ok();
+        .expect("the firmware given stands");
+    assert!(added.notes.iter().any(|n| n.contains("which no row")));
 }

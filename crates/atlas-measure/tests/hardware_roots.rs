@@ -115,9 +115,10 @@ fn a_stamp_no_row_states_or_another_rows_record_is_refused() {
         e.contains("the stamp says firmware 9.008.001, the row of 9.00, and the record names the row of 11.00"),
         "{e}"
     );
-    // The stated table: the reference row, unchanged, and PS5 7.00 (ATL-66.2), which no run stamped.
+    // The stated table: the reference row, unchanged, and both PS5 dumps (ATL-66.2, ATL-66.9),
+    // which no run stamped.
     assert_eq!(
-        vec![("ps4", "11.00"), ("ps5", "7.00")],
+        vec![("ps4", "11.00"), ("ps5", "7.00"), ("ps5", "13.60")],
         firmware::ROWS
             .iter()
             .map(|r| (r.platform, r.firmware))
@@ -126,19 +127,35 @@ fn a_stamp_no_row_states_or_another_rows_record_is_refused() {
     assert_eq!(("11.008.001", 0x1100_8001), firmware::REFERENCE_STAMP);
 }
 
-/// ATL-66.2: a row no console run has stamped (PS5 7.00, read from a dump) is no run's row: a record
-/// naming its firmware is refused. The control: the same row with a stamp is the record's.
+/// ATL-66.2, ATL-66.9: rows no console run has stamped (PS5 7.00 and 13.60, read from dumps) are
+/// no run's rows: a record naming either firmware is refused. The control: the same row with a
+/// hypothetical stamp is the record's.
 #[test]
 fn a_row_no_run_stamped_is_no_records_row() {
-    let e = firmware::row_of_record(firmware::ROWS, Some("7.00")).expect_err("no stamp");
-    assert!(e.contains("the record says firmware 7.00"), "{e}");
-    assert!(e.contains("ps5 7.00 (no run stamped it)"), "{e}");
-    let stamped = Row {
-        stamp: Some(("7.000.044", 0x0700_0044)),
-        ..firmware::ROWS[1]
-    };
-    assert_eq!(
-        Ok(&stamped),
-        firmware::row_of_record(&[firmware::ROWS[0], stamped], Some("7.00"))
-    );
+    for (name, stamp) in [
+        ("7.00", ("7.000.044", 0x0700_0044)),
+        ("13.60", ("13.600.007", 0x1360_0007)),
+    ] {
+        let e = firmware::row_of_record(firmware::ROWS, Some(name)).expect_err("no stamp");
+        assert!(
+            e.contains(&format!("the record says firmware {name}")),
+            "{e}"
+        );
+        assert!(
+            e.contains(&format!("ps5 {name} (no run stamped it)")),
+            "{e}"
+        );
+        let row = firmware::ROWS
+            .iter()
+            .find(|r| r.platform == "ps5" && r.firmware == name)
+            .expect("a stated dump row");
+        let stamped = Row {
+            stamp: Some(stamp),
+            ..*row
+        };
+        assert_eq!(
+            Ok(&stamped),
+            firmware::row_of_record(&[firmware::ROWS[0], stamped], Some(name))
+        );
+    }
 }

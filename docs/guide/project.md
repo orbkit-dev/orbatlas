@@ -1,5 +1,8 @@
 # The project
 
+The base PS5 firmware is 13.60 (owner, 2026-12-15). The older 7.00 dump stays in the store;
+the synthetic examples and screenshots below still illustrate 7.00.
+
 **Project**, in the top bar (also in the palette), shows what the project is made of and what
 it gives orbsdk. It lists nothing in a queue: its sets and libraries fill the material, and what
 orbsdk gets, what you are looking at and where the files are fill the result column on the right.
