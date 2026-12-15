@@ -151,32 +151,42 @@ fn wiring(workflow: &str, runtime: &str, setup: &str) -> Result<(), String> {
     {
         return Err("doctests must use the builder's offline library/registry handoff".into());
     }
-    // Two library writers, OS-expanded tools and macOS-only inputs, all guarded on a miss.
-    if workflow
-        .matches("uses: ./.github/actions/save-cache")
-        .count()
-        != 2
+    // Linux has one library writer and one tools writer; inputs use artifacts only.
+    if workflow.matches("uses: ./.github/actions/save-cache").count() != 1
         || !build.contains("entry: build-Linux\n")
-        || !job(workflow, "macos-ghidra")?.contains("entry: build-macOS\n")
-        || job(workflow, "macos-ui")?.contains("save-cache")
-        || !setup.contains("- id: inputs\n      if: inputs.role != 'ui' && runner.os == 'macOS'\n")
-        || !setup.contains("- if: inputs.role != 'ui' && runner.os == 'macOS' && steps.inputs.outputs.hit != 'true'\n      uses: ./.github/actions/save-cache")
+        || !build.contains("- if: success() && steps.setup.outputs.build-cache-hit != 'true'")
         || !setup.contains("Cache inputs-Linux not saved or restored: retired")
         || !setup.contains(">> \"$GITHUB_STEP_SUMMARY\"")
-        || !setup.contains("- if: inputs.role != 'ui' && steps.inputs.outputs.hit != 'true'\n      shell: bash\n      run: target/debug/xtask ci pack-inputs target/ci-inputs.tar.zst")
-        || setup.matches("uses: ./.github/actions/save-cache").count() != 2
-        || !setup.contains("entry: inputs-${{ runner.os }}\n")
+        || !setup.contains("run: target/debug/xtask ci pack-inputs target/ci-inputs.tar.zst")
+        || setup.contains("actions/test-inputs")
+        || setup.contains("entry: inputs-")
+        || setup.matches("uses: ./.github/actions/save-cache").count() != 1
         || !setup.contains("entry: tools-${{ runner.os }}\n")
-        || setup
-            .lines()
-            .filter(|line| {
-                line.contains("- if:") && line.contains("cache-hit")
-                    || line.contains("- if:") && line.contains("outputs.hit")
-            })
-            .filter(|line| line.contains("!= 'true'"))
-            .any(|line| !line.contains("inputs.role != 'ui'"))
+        || !setup.contains("- if: steps.tools.outputs.cache-hit != 'true'\n      uses: ./.github/actions/save-cache")
     {
-        return Err("cache entries must have one declared writer per OS".into());
+        return Err("cache entries must have one declared Linux writer; inputs use artifacts".into());
+    }
+    let jobs: Vec<_> = workflow
+        .split_once("\njobs:\n")
+        .ok_or("missing jobs")?
+        .1
+        .lines()
+        .filter(|line| line.starts_with("  ") && !line.starts_with("   ") && line.ends_with(':'))
+        .collect();
+    let gate = job(workflow, "test")?;
+    if jobs != ["  linux-build:", "  linux-test:", "  doc-tests:", "  test:"]
+        || workflow.lines().filter(|line| line.contains("runs-on:")).any(|line| !line.contains("ubuntu-24.04"))
+        || !gate.contains("always() &&")
+        || !gate.contains("needs: [linux-build, linux-test, doc-tests]\n")
+        || !gate.contains("length == 3 and all(.[]; .result == \"success\")")
+        || !gate.contains("ci results linux-build linux-test doc-tests\n")
+        || !gate.contains("ci compare target/ci-expected target/ci-ran")
+        || !build.contains("ci list-linux target/ci-expected/nextest.json --workspace --profile ci --ignore-default-filter")
+        || !build.contains("ci doc-list-linux target/ci-expected/docs.json\n")
+        || !docs.contains("if: inputs.control != 'skip-docs'")
+        || !workflow.contains("          - skip-docs\n")
+    {
+        return Err("workflow must gate the Linux selection and all three prerequisites".into());
     }
     Ok(())
 }
@@ -319,9 +329,6 @@ pub fn inputs(path: &Path) -> Result<(), String> {
         cache.sce_symbols(&pins.sce_symbols),
     ];
     paths.extend(pins.freebsd.iter().map(|tree| cache.freebsd(tree)));
-    if cfg!(target_os = "macos") {
-        paths.push(cache.ghidra(&pins.ghidra));
-    }
     let paths = paths
         .iter()
         .map(|p| {
@@ -353,8 +360,8 @@ pub fn tool_archive(path: &Path) -> Result<(), String> {
 }
 
 pub fn unpack(path: &Path, destination: &Path) -> Result<(), String> {
-    // Only workflow-produced archives are accepted here. zstd runs on both hosted OS images.
-    // Explicit decompression works with both BSD tar (macOS) and GNU tar (Linux).
+    // Only workflow-produced archives are accepted here. zstd runs on the Linux image.
+    // Explicit decompression also supports local BSD tar.
     let mut decompressor = Command::new("zstd")
         .args(["-d", "-q", "-c"])
         .arg(path)
@@ -388,14 +395,14 @@ mod tests {
                 .values()
                 .map(|e| e.ceiling_mb * e.generations)
                 .sum::<u64>(),
-            5633
+            1493
         );
         for (name, entry) in &b.entries {
             assert!(fits(entry.measured_bytes, entry.ceiling_mb), "{name}");
         }
-        // Control: restoring Linux input caching at its measured allowance exceeds 8 GB.
-        let restored = format!("{source}\n[entries.inputs-Linux]\nmeasured_bytes = 2885000000\nceiling_mb = 3607\ngenerations = 1\n");
-        assert!(budget(&restored).err().unwrap().contains("9240 MB"));
+        // Control: an oversized measured input allowance exceeds 8 GB.
+        let restored = format!("{source}\n[entries.inputs-Linux]\nmeasured_bytes = 6000000000\nceiling_mb = 7500\ngenerations = 1\n");
+        assert!(budget(&restored).err().unwrap().contains("8993 MB"));
         // Controls: the old Linux ceiling and one MB less than measured headroom are refused.
         for ceiling in [550, 733] {
             assert!(budget(&source.replacen(
@@ -413,6 +420,9 @@ mod tests {
         assert!(budget(&source.replacen("generations = 2", "generations = 1", 1)).is_err());
         assert!(size("undeclared", Path::new("unused")).is_err());
         assert!(size("inputs-Linux", Path::new("unused")).is_err());
+        for retired in ["build-macOS", "inputs-macOS", "tools-macOS"] {
+            assert!(size(retired, Path::new("unused")).is_err());
+        }
         assert!(fits(734_000_000, 734));
         // Control: an entry one byte over its declaration is not saved.
         assert!(!fits(734_000_001, 734));
@@ -492,21 +502,11 @@ mod tests {
             setup
         )
         .is_err());
-        // Control: allowing UI to write the common tools/inputs keys makes two writers.
-        assert!(wiring(
-            workflow,
-            runtime,
-            &setup.replace("inputs.role != 'ui' && ", "")
-        )
-        .is_err());
-        // Controls: Linux input restore/save or an absent retirement summary is refused.
+        // Controls: extra input caching, absent retirement evidence, missing packing,
+        // a second tools writer or an unguarded save are all refused.
         for changed_setup in [
-            setup.replace(" && runner.os == 'macOS'", ""),
-            setup.replacen(" && runner.os == 'macOS'", "", 1),
-            setup.replace(
-                " && runner.os == 'macOS' && steps.inputs",
-                " && steps.inputs",
-            ),
+            format!("{setup}\n    - uses: ./.github/actions/test-inputs"),
+            format!("{setup}\n        entry: inputs-Linux"),
             setup.replace(
                 "Cache inputs-Linux not saved or restored: retired",
                 "Cache retired",
@@ -516,8 +516,50 @@ mod tests {
                 "ci pack-inputs target/ci-inputs.tar.zst",
                 "ci pack-inputs missing.tar.zst",
             ),
+            format!("{setup}\n    - uses: ./.github/actions/save-cache"),
+            setup.replace(
+                "- if: steps.tools.outputs.cache-hit != 'true'",
+                "- if: success()",
+            ),
         ] {
+            assert_ne!(changed_setup, setup);
             assert!(wiring(workflow, runtime, &changed_setup).is_err());
+        }
+        // Each shape check must reject removal of the behavior it protects.
+        for changed in [
+            format!("{workflow}\n  macos-ui:\n    runs-on: macos-15\n"),
+            workflow.replace("ubuntu-24.04", "macos-15"),
+            workflow.replace("always() && ", ""),
+            workflow.replace(
+                "needs: [linux-build, linux-test, doc-tests]",
+                "needs: [linux-build, linux-test]",
+            ),
+            workflow.replace("length == 3", "length == 2"),
+            workflow.replace(
+                "ci results linux-build linux-test doc-tests",
+                "ci results linux-build linux-test",
+            ),
+            workflow.replace(
+                "ci compare target/ci-expected target/ci-ran",
+                "ci cache-budget",
+            ),
+            workflow.replace(
+                "ci list-linux target/ci-expected",
+                "ci list target/ci-expected",
+            ),
+            workflow.replace(
+                "ci doc-list-linux target/ci-expected",
+                "ci doc-list target/ci-expected",
+            ),
+            workflow.replace("if: inputs.control != 'skip-docs'", "if: true"),
+            workflow.replace("          - skip-docs\n", ""),
+            workflow.replace(
+                "- if: success() && steps.setup.outputs.build-cache-hit != 'true'",
+                "- if: success()",
+            ),
+        ] {
+            assert_ne!(changed, workflow);
+            assert!(wiring(&changed, runtime, setup).is_err());
         }
     }
 

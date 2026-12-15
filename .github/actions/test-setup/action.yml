@@ -1,12 +1,8 @@
 name: Test setup
-inputs:
-  role:
-    description: ui needs no backend inputs or reference; build and ghidra do
-    default: build
-description: Pinned tools, OS-specific inputs and reference data for CI builders
+description: Pinned tools, Linux inputs and reference data for the CI builder
 outputs:
   build-cache-key:
-    description: Build primary key, saved only by the Linux/Ghidra builder for its OS
+    description: Build primary key, saved only by linux-build
     value: ${{ steps.build-cache.outputs.key }}
   build-cache-hit:
     description: Exact build cache hit
@@ -16,8 +12,7 @@ runs:
   steps:
     - id: build-cache
       uses: ./.github/actions/build-cache
-    - if: runner.os == 'Linux'
-      shell: bash
+    - shell: bash
       run: cargo xtask ci linux-deps
     - id: tools
       uses: actions/cache/restore@v4
@@ -29,37 +24,22 @@ runs:
       run: cargo xtask ci unpack target/ci-tools.tar.zst .
     - shell: bash
       run: cargo xtask setup
-    # UI can restore/install tools, but Ghidra alone saves macOS's key.
-    - if: inputs.role != 'ui' && steps.tools.outputs.cache-hit != 'true'
+    - if: steps.tools.outputs.cache-hit != 'true'
       shell: bash
       run: target/debug/xtask ci pack-tools target/ci-tools.tar.zst
-    - if: inputs.role != 'ui' && steps.tools.outputs.cache-hit != 'true'
+    - if: steps.tools.outputs.cache-hit != 'true'
       uses: ./.github/actions/save-cache
       with:
         entry: tools-${{ runner.os }}
         path: target/ci-tools.tar.zst
         key: ${{ steps.tools.outputs.cache-primary-key }}
-    - if: runner.os == 'Linux'
-      shell: bash
+    - shell: bash
       run: |
         echo 'Cache inputs-Linux not saved or restored: retired for the lowest estimated time saved per GB within the 8000 MB budget. Native inputs bootstrap every run; consumers receive verified same-run artifacts.' >> "$GITHUB_STEP_SUMMARY"
-    - id: inputs
-      if: inputs.role != 'ui' && runner.os == 'macOS'
-      uses: ./.github/actions/test-inputs
-    - if: inputs.role != 'ui'
-      shell: bash
+    - shell: bash
       run: target/debug/xtask ci bootstrap
-    # Linux always bootstraps and packs; macOS can reuse its verified input archive.
-    - if: inputs.role != 'ui' && steps.inputs.outputs.hit != 'true'
-      shell: bash
+    - shell: bash
       run: target/debug/xtask ci pack-inputs target/ci-inputs.tar.zst
-    - if: inputs.role != 'ui' && runner.os == 'macOS' && steps.inputs.outputs.hit != 'true'
-      uses: ./.github/actions/save-cache
-      with:
-        entry: inputs-${{ runner.os }}
-        path: target/ci-inputs.tar.zst
-        key: ${{ steps.inputs.outputs.key }}
     - name: orbdata HEAD, with three fresh clone attempts
-      if: inputs.role != 'ui'
       shell: bash
       run: target/debug/xtask ci reference

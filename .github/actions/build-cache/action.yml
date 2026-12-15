@@ -1,8 +1,8 @@
 name: Restore library build cache
-description: Bounded libraries per OS and commit; linked tests are built locally
+description: Bounded libraries per commit; linked tests are built locally
 outputs:
   key:
-    description: Commit-specific primary key, saved by exactly one builder per OS
+    description: Commit-specific primary key, saved by exactly one builder on Linux
     value: ${{ steps.restore.outputs.cache-primary-key }}
   hit:
     description: Exact cache hit

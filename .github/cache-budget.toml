@@ -1,5 +1,5 @@
 # Decimal MB of packed files, including two overlapping commit-specific library builds.
-# Inputs/tools have at most one active pin generation per OS; no legacy fallback is restored.
+# Inputs/tools have at most one active pin generation on Linux; no legacy fallback is restored.
 # Run 47675497981: ceilings are measured bytes + 25%, rounded up to decimal MB.
 # Coordinator sizes are rounded MB except Linux libraries (exact packed-file bytes).
 # Linux inputs measured 2885 MB (3607 MB ceiling); retired for lowest time saved per GB.
@@ -9,19 +9,7 @@ budget_mb = 8000
 measured_bytes = 587197312
 ceiling_mb = 734
 generations = 2
-[entries.build-macOS]
-measured_bytes = 508000000
-ceiling_mb = 635
-generations = 2
-[entries.inputs-macOS]
-measured_bytes = 2276000000
-ceiling_mb = 2845
-generations = 1
 [entries.tools-Linux]
-measured_bytes = 20000000
-ceiling_mb = 25
-generations = 1
-[entries.tools-macOS]
 measured_bytes = 20000000
 ceiling_mb = 25
 generations = 1

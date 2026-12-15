@@ -34,10 +34,10 @@ depend on what, and the order of work.
 - **Running the tests** (ATL-26): `cargo xtask test` runs every test with the pinned cargo-nextest
   (each test a process, the binaries side by side; extra arguments go to `nextest run`, e.g.
   `cargo xtask test -E 'binary(parity)'`) and then the doc tests. No hook runs it: GitHub Actions
-  (`.github/workflows/test.yml`) splits the same run across six Linux partitions, parallel macos-15
-  jobs for atlas-ui and Ghidra consumers, and a Linux doc-test job (atl-108.10; [CI and its controls](docs/ci.md)). The final
-  `test` check gates a merge to `main` (owner, 2026-12-02, atl-108.4). About two minutes warm on
-  the owner's machine; the split CI targets thirty minutes warm, measured by the coordinator.
+  (`.github/workflows/test.yml`) runs six Linux partitions and Linux doctests ([CI and its controls](docs/ci.md)).
+  UI and Ghidra consumers are tested on the owner's Mac by the coordinator's full `cargo xtask test`
+  before a branch is pushed (owner, 2026-12-15, atl-108.14). The merge gate is the Linux `test`
+  workflow green on the branch's tip plus that local run.
   `cargo test --workspace` runs the same tests one binary after another, several times slower.
   The tests build optimised (`[profile.dev]` in Cargo.toml), debug assertions on.
 - ⚠ The outputs generated from the whole reference (include/, man/) are made once per run for every
@@ -56,8 +56,8 @@ depend on what, and the order of work.
 - `cargo xtask setup` once per clone: it installs the pinned prek, cargo-deny and cargo-nextest
   (`[workspace.metadata.tools]` in Cargo.toml, `cargo install --locked` under the main checkout's
   `.tools/`, shared by every worktree, ATL-4) and prek's hooks. pre-commit runs `cargo xtask check-deps`, `cargo xtask deny` (cargo-deny's bans and licences), `cargo fmt
-  --check` and clippy `-D warnings`; pre-push runs nothing (the full test run moves to CI,
-  atl-108.3). `.pre-commit-config.yaml` holds them.
+  --check` and clippy `-D warnings`; pre-push runs nothing (the coordinator runs the full tests before pushing,
+  atl-108.14). `.pre-commit-config.yaml` holds them.
 - ⚠ **Never commit or push with `--no-verify`**, and never edit `.git/hooks` by hand. A hook that
   refuses is right until shown otherwise; fix the code, not the hook.
 - `cargo xtask check-deps` and the tests fail when the hooks are not prek's shims of the shared pinned
@@ -103,10 +103,10 @@ check `git log -1` after one, and never let it move `main`.
   and never move `main`: no push to `main`, and no change to git settings such as
   `receive.denyCurrentBranch`.
 - `main` moves only in the main checkout, by `git merge --ff-only <branch>`, when that checkout is
-  clean and the `test` workflow's run on the branch's tip commit is green (owner, 2026-12-02): push
+  clean, the coordinator's full `cargo xtask test` on the owner's Mac has passed before pushing,
+  and the Linux `test` workflow on the branch's tip commit is green (owner, 2026-12-15): push
   the branch, then check with `gh run list -R orbkit-dev/orbatlas -b <branch>`. A run on an older
-  commit does not count. The coordinator does the merge. A local `cargo xtask test` is for working,
-  not the gate.
+  commit does not count. The coordinator does the merge.
 - Never `--no-verify`.
 <!-- repoctx:start -->
 ## Code navigation with `repoctx`

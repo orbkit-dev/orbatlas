@@ -1,8 +1,6 @@
-# atl-108.10: build once on Linux, run six partitions; UI and Ghidra run separately on macOS.
-# macos-15 draws snapshots exactly as the owner's machine does (atl-108.2); Linux with lavapipe
-# differs on about 1.6% of their pixels. Linux builds a FULL unfiltered workspace inventory,
-# then archives only the Linux selection to avoid transferring unused UI/Ghidra binaries.
-# Store tests stay local: they read the owner's firmware. Ignored tests stay ignored.
+# Linux builds the workspace inventory and runs six partitions plus doctests (atl-108.14).
+# UI and Ghidra consumers run locally on the owner's Mac before the coordinator pushes.
+# Store tests stay local; ignored tests stay ignored.
 name: test
 on:
   push:
@@ -16,7 +14,7 @@ on:
         options:
           - none
           - fail-partition
-          - skip-ui
+          - skip-docs
           - omit-test
           - duplicate-test
 concurrency:
@@ -51,20 +49,17 @@ jobs:
           compression-level: 0
           retention-days: 2
           if-no-files-found: error
-      # No package filter here: this is the oracle, independent of the run selections below.
+      # The full Cargo graph builds; only the listed identities use the Linux test selection.
       # The runner step already built xtask. Use it directly throughout this pair so an outer
       # `cargo run -p xtask` cannot insert a narrower build between the identical workspace builds.
-      - run: target/debug/xtask ci list target/ci-expected/nextest.json --workspace --profile ci --ignore-default-filter --timings
-      # Oracle above is full and independent; transfer only binaries Linux actually runs.
+      - run: target/debug/xtask ci list-linux target/ci-expected/nextest.json --workspace --profile ci --ignore-default-filter --timings
+      # Transfer only binaries Linux actually runs, with the same full Cargo graph.
       # --workspace matches the inventory's Cargo graph; only nextest's archive filter narrows
       # the transferred binaries. Package exclusions would change unified features and rebuild.
       - run: target/debug/xtask ci archive-linux target/ci-tests.tar.zst --profile ci
       # Keep doctest compilation after the list/archive pair, so it cannot change build state
       # between their matching Cargo invocations.
-      - run: target/debug/xtask ci doc-list target/ci-expected/docs.json --workspace
-      # Warm the exact doctest Cargo graph before handing its libraries to the doc job.
-      # This listing is not the independent oracle above, and is never compared as a receipt.
-      - run: target/debug/xtask ci doc-list-linux target/ci-doc-warm.json
+      - run: target/debug/xtask ci doc-list-linux target/ci-expected/docs.json
       - env:
           CACHE_KEY: ${{ steps.setup.outputs.build-cache-key }}
         run: target/debug/xtask ci cache-state "$CACHE_KEY"
@@ -134,7 +129,7 @@ jobs:
           path: target
       - name: Run one sixth of the Linux selection, from the archive
         env:
-          ATLAS_CI_CONTROL: ${{ matrix.partition == 1 && inputs.control != 'skip-ui' && inputs.control || 'none' }}
+          ATLAS_CI_CONTROL: ${{ matrix.partition == 1 && inputs.control != 'skip-docs' && inputs.control || 'none' }}
         run: >-
           target/debug/xtask ci run-linux target/ci-ran/linux-${{ matrix.partition }}.json
           --archive-file target/ci-tests.tar.zst --profile ci
@@ -147,6 +142,7 @@ jobs:
           if-no-files-found: error
 
   doc-tests:
+    if: inputs.control != 'skip-docs'
     needs: linux-build
     runs-on: ubuntu-24.04
     # Round 6 had 17 min of setup for 2.5 min of docs. The artifact handoff removes that setup;
@@ -174,78 +170,12 @@ jobs:
           retention-days: 2
           if-no-files-found: error
 
-  macos-ui:
-    if: >-
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
-      && inputs.control != 'skip-ui'
-    runs-on: macos-15
-    # Measured cold: 23 min; 17 min margin.
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/test-setup
-        with:
-          role: ui
-      - run: target/debug/xtask ci run-ui target/ci-ran/ui.json --profile ci --timings
-      - uses: actions/upload-artifact@v4
-        with:
-          name: test-ran-ui
-          path: target/ci-ran/*.json
-          retention-days: 2
-          if-no-files-found: error
-
-  macos-ghidra:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: macos-15
-    # Round 6 reached 60 min including full UI-test cache warming. Warm only UI libraries now;
-    # retain 15 min beyond that observed cold duration until the new run is measured.
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - id: setup
-        uses: ./.github/actions/test-setup
-        with:
-          role: ghidra
-      - run: target/debug/xtask ci run-ghidra target/ci-ran/ghidra.json --profile ci --timings
-      - run: target/debug/xtask ci docs-ghidra target/ci-ran/ghidra-docs.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: test-ran-ghidra
-          path: target/ci-ran/*.json
-          retention-days: 2
-          if-no-files-found: error
-      # Save useful libraries only. Never compile UI tests again just to populate a cache.
-      - if: steps.setup.outputs.build-cache-hit != 'true'
-        run: target/debug/xtask ci list target/ci-ui-cache.json -p atlas-ui --lib --profile ci
-      - if: success() && steps.setup.outputs.build-cache-hit != 'true'
-        env:
-          CACHE_KEY: ${{ steps.setup.outputs.build-cache-key }}
-        run: target/debug/xtask ci cache-state "$CACHE_KEY"
-      - if: success() && steps.setup.outputs.build-cache-hit != 'true'
-        run: target/debug/xtask ci pack-build target/ci-build-cache.tar.zst
-      - if: success() && steps.setup.outputs.build-cache-hit != 'true'
-        uses: ./.github/actions/save-cache
-        with:
-          entry: build-macOS
-          path: target/ci-build-cache.tar.zst
-          key: ${{ steps.setup.outputs.build-cache-key }}
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-ghidra-timings
-          path: target/cargo-timings/*.html
-          retention-days: 2
-
   # org-infra's required check stays named `test`. always() is essential: a failed, skipped or
   # cancelled prerequisite must still reach the explicit per-result check, never a green skip.
   test:
     if: >-
       always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
-    needs: [linux-build, linux-test, doc-tests, macos-ui, macos-ghidra]
+    needs: [linux-build, linux-test, doc-tests]
     runs-on: ubuntu-24.04
     # The gate uses the builder's executable artifact. Retain the existing timeout for fan-in.
     timeout-minutes: 20
@@ -257,7 +187,7 @@ jobs:
       - name: Require successful prerequisites before downloading their runner
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: jq -e 'length == 5 and all(.[]; .result == "success")' <<< "$NEEDS"
+        run: jq -e 'length == 3 and all(.[]; .result == "success")' <<< "$NEEDS"
       - uses: actions/download-artifact@v4
         with:
           name: linux-test-runner
@@ -266,7 +196,7 @@ jobs:
       - name: Every prerequisite must have succeeded, including every matrix partition
         env:
           ATLAS_CI_NEEDS: ${{ toJSON(needs) }}
-        run: target/debug/xtask ci results linux-build linux-test doc-tests macos-ui macos-ghidra
+        run: target/debug/xtask ci results linux-build linux-test doc-tests
       - uses: actions/download-artifact@v4
         with:
           name: test-expected
