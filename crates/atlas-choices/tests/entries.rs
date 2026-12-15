@@ -65,7 +65,7 @@ fn an_entry_that_does_not_type_is_left_out_of_the_readers() {
     let text = |params: &str| {
         format!(
             "functions:\n- function: \"sceA\"\n- function: \"sceB\"\n  params: {params}\n\
-             structures:\n- structure: \"S\"\n  fields: {params}\n"
+             structures:\n- structure: \"S\"\n  id: \"str_ad2b36e95721a44bc0f6af73cec83d292f57faf05daf64c9d6b639d2655a3974\"\n  fields: {params}\n"
         )
     };
     let bad = names::read(&text("\"x\"")).expect("reads");

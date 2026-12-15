@@ -336,7 +336,7 @@ fn control_a_caller_value_that_is_not_zero_is_no_out_buffer() {
 fn a_names_binding_lifts_a_candidate_over_callers() {
     let mut w = World::new();
     w.names = Some(format!(
-        "schema: \"ps4-abi-names/1\"\nlibrary: \"{LIB}\"\n\nfunctions:\n\nstructures:\n- structure: \"SceTestA\"\n  measured: \"{}\"\n",
+        "schema: \"ps4-abi-names/1\"\nlibrary: \"{LIB}\"\n\nfunctions:\n\nstructures:\n- structure: \"SceTestA\"\n  id: \"str_e3934f06b7202e269ec254d097b4874ced869b21c4a7a84c56e193d20eb63143\"\n  measured: \"{}\"\n",
         key(OUT_A, 1)
     ));
     let r = w.report();

@@ -198,34 +198,18 @@ pub fn parse_when(v: &Value) -> Result<Scope, String> {
 
 // --- entries and the version each applies to --------------------------------------------------------
 
-/// Which thing an entry names: a function by its name, a structure by its name.
+/// Which thing an entry names: a function by its name, a structure by its required ID.
 fn identity(section: &str, entry: &Value) -> Option<String> {
     let key = if section == "functions" {
         "function"
     } else {
         "structure"
     };
-    if section == "structures" && entry.get("id").is_some() {
+    if section == "structures" {
+        entry.get("id")?.as_str()?;
         return Some(crate::structure_id::key(entry, false));
     }
     entry.get(key)?.as_str().map(str::to_string)
-}
-
-/// A partially migrated family still resolves as one structure. Missing metadata must not
-/// make the legacy default and its already identified variant apply simultaneously.
-fn identity_in(names: &Map<String, Value>, section: &str, entry: &Value) -> Option<String> {
-    if section == "structures" && entry.get("id").is_none() {
-        if let Some(known) = names
-            .get("structures")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .find(|known| known.get("id").is_some() && crate::structure_id::related(known, entry))
-        {
-            return Some(crate::structure_id::key(known, false));
-        }
-    }
-    identity(section, entry)
 }
 
 /// The at-prefix a fault about the thing carries.
@@ -284,8 +268,7 @@ pub fn resolve(
         // For each thing: the index of the variant covering the version, if any.
         let mut chosen: BTreeMap<String, usize> = BTreeMap::new();
         for (i, entry) in list.iter().enumerate() {
-            let (Some(name), Some(when)) = (identity_in(names, section, entry), entry.get("when"))
-            else {
+            let (Some(name), Some(when)) = (identity(section, entry), entry.get("when")) else {
                 continue;
             };
             let Ok(scope) = parse_when(when) else {
@@ -300,7 +283,7 @@ pub fn resolve(
             .iter()
             .enumerate()
             .filter_map(|(i, entry)| {
-                let name = identity_in(names, section, entry);
+                let name = identity(section, entry);
                 let keep = match (&name, entry.get("when")) {
                     (Some(n), Some(_)) => chosen.get(n) == Some(&i),
                     (Some(n), None) => !chosen.contains_key(n),
@@ -339,13 +322,15 @@ pub fn resolve(
         .flatten()
         .filter(|s| s.get("when").is_none())
         .filter_map(|default| {
-            let key = identity_in(names, "structures", default)?;
+            let key = identity("structures", default)?;
             if !key.starts_with("id:") {
                 return None;
             }
-            let selected = out.get("structures")?.as_array()?.iter().find(|selected| {
-                identity_in(names, "structures", selected).as_deref() == Some(&key)
-            })?;
+            let selected = out
+                .get("structures")?
+                .as_array()?
+                .iter()
+                .find(|selected| identity("structures", selected).as_deref() == Some(&key))?;
             let (from, to) = (
                 default["structure"].as_str()?,
                 selected["structure"].as_str()?,
@@ -558,7 +543,7 @@ pub fn scope_faults(names: &Map<String, Value>, versions: &[(String, &Value)]) -
             .map_or(&[][..], Vec::as_slice);
         let mut groups: BTreeMap<String, Vec<(usize, Option<Scope>)>> = BTreeMap::new();
         for (i, entry) in list.iter().enumerate() {
-            let Some(name) = identity_in(names, section, entry) else {
+            let Some(name) = identity(section, entry) else {
                 continue;
             };
             let at = at_of(section, &name);
@@ -812,7 +797,7 @@ pub fn report_versions_over(
         readiness,
     );
     // IDs are unique in the whole file, not just the selected firmware/SDK projection.
-    for fault in crate::structure_id::check(names, false) {
+    for fault in crate::structure_id::check(names) {
         if !report.faults.contains(&fault) {
             report.faults.push(fault);
         }
@@ -933,7 +918,7 @@ mod structure_spelling_tests {
             {"function":"scoped","returns":"Beta *","when":{"firmware":["1.00"]}}
         ],"bindings":[{"set":"Synthetic","structure":"Alpha","field":0}]})
             .as_object().unwrap().clone();
-        assert!(crate::structure_id::check(&doc, false).is_empty());
+        assert!(crate::structure_id::check(&doc).is_empty());
         let (resolved, _) = resolve(&doc, "1.00", &|_, _| EVERY_SDK);
         assert_eq!(
             resolved["functions"][0]["returns"],

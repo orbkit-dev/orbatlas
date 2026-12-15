@@ -416,7 +416,7 @@ pub fn tiny_names() -> String {
         )
     };
     format!(
-        "{}\nstructures:\n- structure: \"TinyObject\"\n  measured: \"{}\"\n  fields:\n{}  - \
+        "{}\nstructures:\n- structure: \"TinyObject\"\n  id: \"str_a4204edf9fb4f43d8d2220bec5a50c85d2a914f0fe7e22dac7a33614c69ab0fa\"\n  measured: \"{}\"\n  fields:\n{}  - \
          {{\"offset\": 4, \"name\": \"mode\", \"type\": \"int32_t\", \"sources\": [{reading}]}}\n\
          {}  sources:\n  - {{\"for\": [\"structure\"], \"kind\": \"reading\", \"image\": \
          \"libSceTiny.sprx\", \"at\": \"0x0\"}}\n",
@@ -452,7 +452,7 @@ pub fn tiny_annotations(measured: &serde_json::Value) -> Result<String, String> 
     };
     doc.insert(
         "structures".into(),
-        serde_json::json!([{"name": TINY_PAIR, "size": 16,
+        serde_json::json!([{"id":"str_ab100bbf39ea73a79a8f33565201aa27a7d1086ce873e117b122f49e305b47b4", "name": TINY_PAIR, "size": 16,
                             "fields": [field(0, "first"), field(8, "second")],
                             "sources": reading("[\"structure\"]")}]),
     );
@@ -1674,7 +1674,7 @@ fn new_files(repo: &Path) -> Result<(), String> {
     };
     doc.insert(
         "structures".into(),
-        serde_json::json!([{"name": REVIEW_LONG, "size": 8,
+        serde_json::json!([{"id":"str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff", "name": REVIEW_LONG, "size": 8,
                             "fields": [{"offset": 0, "size": 8, "name": "state",
                                         "type": "uint64_t",
                                         "sources": reading("[\"name\", \"type\"]")}],

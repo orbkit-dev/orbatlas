@@ -619,7 +619,7 @@ fn structure_project(tag: &str) -> (atlas_testkit::temp::TempDir, PathBuf, serde
     };
     let mut doc = json!({"schema": atlas_choices::names::SCHEMA, "library": tiny::TINY,
         "functions": [function(tiny::TINY_PAGE), function(tiny::TINY_ERRORS)],
-        "structures": [{"structure": "SharedTake", "measured": keys,
+        "structures": [{"id":"str_87f04ec951a3447c0b793440113f9f7017e71bba1718bbb3b99d03513dd161f8", "structure": "SharedTake", "measured": keys,
             "fields": [
                 {"offset": 0, "name": "head", "type": "uint32_t"},
                 {"offset": 4, "name": "mode", "type": "int32_t"},

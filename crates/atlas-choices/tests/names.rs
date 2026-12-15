@@ -311,7 +311,7 @@ fn test_a_function_nothing_measured_is_allowed_when_it_says_so() {
 fn test_an_opaque_structure_needs_no_measurement_at_all() {
     let doc = synthetic_names(
         json!([]),
-        json!([{"structure": "SceImeKeyboardResourceIdArray", "opaque": true}]),
+        json!([{"id":"str_ecbd5d412d227d5ed7c8402fed899a11cab4b183e542a78d6f3639b6601900bf", "structure": "SceImeKeyboardResourceIdArray", "opaque": true}]),
     );
     accept(&doc, &measured());
 }
@@ -321,7 +321,7 @@ fn test_an_opaque_structure_needs_no_measurement_at_all() {
 fn test_filler_over_bytes_nothing_touched_is_allowed() {
     let doc = synthetic_names(
         json!([]),
-        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+        json!([{"id":"str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f", "structure": "SceImeParam", "measured": STRUCT, "fields": [
             {"offset": 0, "name": "size", "type": "uint32_t"},
             {"offset": 4, "name": "unmeasured4", "type": "uint8_t[12]"}]}]),
     );
@@ -465,7 +465,7 @@ fn a_float_parameter_takes_no_integer_position() {
 /// is the same structure passed by pointer.
 #[test]
 fn a_structure_by_value_is_not_a_fixed_list() {
-    let structures = json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+    let structures = json!([{"id":"str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f", "structure": "SceImeParam", "measured": STRUCT, "fields": [
         {"offset": 0, "name": "size", "type": "uint32_t"},
         {"offset": 4, "name": "unmeasured4", "type": "uint8_t[12]"}]}]);
     let doc = |first: &str| {
@@ -636,7 +636,7 @@ fn test_a_structure_declared_in_this_file_can_size_a_by_value_parameter() {
             {"name": "param", "type": "SceImeParam *"},
             {"name": "width", "type": "uint32_t *"},
             {"name": "height", "type": "uint32_t *"}]}]),
-        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+        json!([{"id":"str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f", "structure": "SceImeParam", "measured": STRUCT, "fields": [
             {"offset": 0, "name": "size", "type": "uint32_t"},
             {"offset": 4, "name": "unmeasured4", "type": "uint8_t[92]"}]}]),
     );
@@ -837,7 +837,7 @@ fn the_nid_of_a_name_is_the_one_the_image_exports() {
 fn test_a_named_field_at_an_offset_no_access_touched() {
     let doc = synthetic_names(
         json!([]),
-        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+        json!([{"id":"str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f", "structure": "SceImeParam", "measured": STRUCT, "fields": [
             {"offset": 0, "name": "size", "type": "uint32_t"},
             {"offset": 4, "name": "userId", "type": "int32_t"},
             {"offset": 8, "name": "unmeasured8", "type": "uint8_t[8]"}]}]),
@@ -862,7 +862,7 @@ fn ime_param_named_at(at: u64) -> Map<String, Value> {
                        "type": format!("uint8_t[{}]", 96 - end)}));
     synthetic_names(
         json!([]),
-        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": fields}]),
+        json!([{"id":"str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f", "structure": "SceImeParam", "measured": STRUCT, "fields": fields}]),
     )
 }
 
@@ -910,7 +910,7 @@ fn store(offset: u64, width: u64, zero: bool) -> Value {
 fn two_fields(second: u64) -> Map<String, Value> {
     synthetic_names(
         json!([]),
-        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+        json!([{"id":"str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f", "structure": "SceImeParam", "measured": STRUCT, "fields": [
             {"offset": 0, "name": "a", "type": format!("uint8_t[{second}]")},
             {"offset": second, "name": "b", "type": "uint32_t"},
             {"offset": second + 4, "name": "c", "type": format!("uint8_t[{}]", 12 - second)}]}]),
@@ -956,7 +956,7 @@ fn test_filler_may_begin_inside_an_access() {
     let with_second = |second: &str| {
         synthetic_names(
             json!([]),
-            json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+            json!([{"id":"str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f", "structure": "SceImeParam", "measured": STRUCT, "fields": [
                 {"offset": 0, "name": "a", "type": "uint16_t"},
                 {"offset": 2, "name": "b", "type": second},
                 {"offset": 4, "name": "unmeasured4", "type": "uint8_t[12]"}]}]),
@@ -981,7 +981,7 @@ fn test_filler_may_begin_inside_an_access() {
 fn timespec_fields(source: impl Fn(u64) -> Value) -> Map<String, Value> {
     synthetic_names(
         json!([]),
-        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+        json!([{"id":"str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f", "structure": "SceImeParam", "measured": STRUCT, "fields": [
             {"offset": 0, "name": "tv_sec", "type": "int64_t", "sources": [source(45)]},
             {"offset": 8, "name": "tv_nsec", "type": "int64_t", "sources": [source(46)]}]}]),
     )
@@ -1060,7 +1060,7 @@ fn an_overflowing_size_or_offset_is_refused_not_a_panic() {
     let doc = |offset: u64| {
         synthetic_names(
             json!([]),
-            json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+            json!([{"id":"str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f", "structure": "SceImeParam", "measured": STRUCT, "fields": [
                 {"offset": 0, "name": "size", "type": "uint32_t"},
                 {"offset": offset, "name": "unmeasured4", "type": "uint8_t[12]"}]}]),
         )
@@ -1163,7 +1163,7 @@ fn a_header_source_at_an_access_is_held_to_the_pinned_tree_too() {
 fn test_a_field_whose_type_runs_past_the_measured_extent() {
     let doc = synthetic_names(
         json!([]),
-        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+        json!([{"id":"str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f", "structure": "SceImeParam", "measured": STRUCT, "fields": [
             {"offset": 0, "name": "size", "type": "uint32_t"},
             {"offset": 4, "name": "unmeasured4", "type": "uint8_t[16]"}]}]),
     );
@@ -1251,7 +1251,7 @@ fn fields_inside_one_wide_clear_are_refused() {
          "at": "0x599", "method": "sigprobe"}]);
     let doc = synthetic_names(
         json!([]),
-        json!([{"structure": "SceImeParam", "measured": STRUCT, "fields": [
+        json!([{"id":"str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f", "structure": "SceImeParam", "measured": STRUCT, "fields": [
             {"offset": 0, "name": "a", "type": "uint32_t"},
             {"offset": 4, "name": "b", "type": "uint32_t"},
             {"offset": 8, "name": "c", "type": "uint64_t"}]}]),
@@ -1501,8 +1501,8 @@ fn a_written_document_reads_back_unchanged() {
         json!([{"function": "sceFoo", "returns": "int32_t", "variadic": true, "unsure": true,
                 "params": [{"name": "a", "type": "const char *", "note": "say \"hi\" — ⚠"}]},
                {"function": "sceBar", "returns": "void", "unmeasured": true}]),
-        json!([{"structure": "Opaque", "opaque": true},
-               {"structure": "S", "measured": STRUCT, "fields": [
+        json!([{"id":"str_da273bfa36fbe5a0dd756a66f887719cefeda9c1b454c81034940e8da8cd863a", "structure": "Opaque", "opaque": true},
+               {"id":"str_ad2b36e95721a44bc0f6af73cec83d292f57faf05daf64c9d6b639d2655a3974", "structure": "S", "measured": STRUCT, "fields": [
                    {"offset": 0, "name": "x", "type": "uint8_t[4]", "unsure": true}]}]),
     );
     let written = atlas_choices::names::write(&doc, "# a preamble\n\n");
@@ -1577,7 +1577,7 @@ functions:",
 fn test_a_structure_over_a_below_pointer_record_is_refused() {
     let names = synthetic_names(
         json!([]),
-        json!([{"structure": "SceImeParam", "measured": STRUCT,
+        json!([{"id":"str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f", "structure": "SceImeParam", "measured": STRUCT,
                 "fields": [{"offset": 0, "name": "size", "type": "uint32_t"},
                            {"offset": 4, "name": "rest", "type": "uint8_t[12]"}]}]),
     );
@@ -1910,7 +1910,7 @@ fn binding() -> Value {
 fn bound(fields: Value) -> Map<String, Value> {
     let mut doc = synthetic_names(
         json!([]),
-        json!([{"structure": "SceImeParam", "measured": [STRUCT, STRUCT2], "fields": fields}]),
+        json!([{"id":"str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f", "structure": "SceImeParam", "measured": [STRUCT, STRUCT2], "fields": fields}]),
     );
     structure(&mut doc, "SceImeParam")["sources"] = json!([test_source(&["structure"]), binding()]);
     doc
@@ -1994,7 +1994,7 @@ fn binding_a_contradicting_layout_is_refused() {
         .as_array_mut()
         .expect("structures")
         .push(
-            json!({"structure": "SceImeOther", "measured": STRUCT2, "opaque": true,
+            json!({"id":"str_8b031e6883b9c55dca1d75ca78f7d35267df9065429f23e642a3731f12ee075a", "structure": "SceImeOther", "measured": STRUCT2, "opaque": true,
                      "sources": [test_source(&["structure"])]}),
         );
     reject(
@@ -2591,7 +2591,7 @@ fn a_structure_bound_to_what_a_function_returns_is_held_to_its_layout() {
     let entry = |fields: Value| {
         synthetic_names(
             json!([]),
-            json!([{"structure": "SceImeState", "measured": format!("libSceIme:{PARAM_INIT}:ret"),
+            json!([{"id":"str_d75879bbdea2d31f3861ae462884dd6c4e6f814e0e24afd79a4bf9b1ba052c0a", "structure": "SceImeState", "measured": format!("libSceIme:{PARAM_INIT}:ret"),
                     "fields": fields}]),
         )
     };

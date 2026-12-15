@@ -477,8 +477,8 @@ mod tests {
         let entry = json!({"function": "sceSyntheticTake", "returns": "int32_t", "sources": [portable.clone()]});
         let source = json!({"schema": names::SCHEMA, "library": "libSynthetic", "functions": [entry.clone()]});
         let destination = json!({"schema": names::SCHEMA, "library": "libSynthetic", "functions": [], "structures": [
-            {"structure": "Current", "measured": key, "when": {"firmware": ["7.00"]}},
-            {"structure": "Inactive", "measured": key, "when": {"firmware": ["11.00"]}, "sources": [portable]}
+            {"id":"str_77cb9bfdfc3b1f28fa3b41a1345caa4cb5b06d1e6c9d5f69cc36ef3e0af04016", "structure": "Current", "measured": key, "when": {"firmware": ["7.00"]}},
+            {"id":"str_77cb9bfdfc3b1f28fa3b41a1345caa4cb5b06d1e6c9d5f69cc36ef3e0af04016", "structure": "Inactive", "measured": key, "when": {"firmware": ["11.00"]}, "sources": [portable]}
         ]});
         let mut session = make("ps4", "11.00", &source);
         session.across.insert(

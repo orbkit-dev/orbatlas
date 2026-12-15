@@ -52,8 +52,13 @@ fn document(text: &str, image: bool) -> Result<Map<String, Value>, String> {
 fn migrated(text: &str) -> Result<(String, Vec<Insertion>), String> {
     // The headers identify the format, independently of the caller's filename.
     let image = text.lines().any(|line| line.starts_with("image: "));
-    let doc = document(text, image)?;
-    if let Some(fault) = structure_id::check(&doc, false).first() {
+    let doc = if image {
+        annotations::read_for_structure_id_migration(text)
+    } else {
+        names::read_for_structure_id_migration(text)
+    }
+    .map_err(|error| error.to_string())?;
+    if let Some(fault) = structure_id::check_for_migration(&doc).first() {
         return Err(format!("{}: {}", fault.at, fault.message));
     }
     let original = doc
@@ -69,7 +74,7 @@ fn migrated(text: &str) -> Result<(String, Vec<Insertion>), String> {
             let mut entry = entry.clone();
             if entry.get("id").is_none() {
                 if let Some(id) = id {
-                    structure_id::record_transition(&entry.clone(), id, &mut entry);
+                    entry["id"] = id.clone();
                 }
             }
             entry
@@ -138,7 +143,7 @@ fn migrated(text: &str) -> Result<(String, Vec<Insertion>), String> {
         }
         doc
     };
-    if let Some(fault) = structure_id::check(&expected, false).first() {
+    if let Some(fault) = structure_id::check(&expected).first() {
         return Err(format!("{}: {}", fault.at, fault.message));
     }
     if document(&after, image)? != expected {
@@ -218,7 +223,7 @@ mod variant_tests {
             if existing {
                 assert_eq!(doc["structures"][0]["id"], id);
             }
-            assert!(structure_id::check(&doc, true).is_empty());
+            assert!(structure_id::check(&doc).is_empty());
             assert!(only_insertions(&input, &after, &plan));
             assert_eq!(migrated(&after).unwrap().0, after);
         }

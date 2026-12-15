@@ -380,7 +380,7 @@ fn an_ordinary_shared_structure_correction_invalidates_every_owners_approval() {
 }
 
 #[test]
-fn structure_id_keeps_ownership_across_model_and_ordinary_renames_with_dropped_id_control() {
+fn structure_id_keeps_ownership_across_model_and_ordinary_renames_with_replaced_id_control() {
     for model in [false, true] {
         shared_structure_correction(Correction::Rename, model, true);
         shared_structure_correction(Correction::Rename, model, false);
@@ -443,7 +443,7 @@ fn shared_structure_correction(correction: Correction, model: bool, persistent: 
     write(&doc);
     commit(None);
     run(&["checkout", "--quiet", "-b", "batch"]);
-    doc["structures"] = json!([{"name": "SyntheticS", "size": 4,
+    doc["structures"] = json!([{"id":"str_b8ed1605ade5bb4a69df3624b7d05d27672c32249108c63720aaad231781cb98", "name": "SyntheticS", "size": 4,
         "fields": [{"offset": 0, "size": 4, "type": "int32_t", "name": "value"}]}]);
     doc["structures"][0]["id"] = json!(format!("str_{}", "a".repeat(64)));
     doc["globals"] = json!([{"at": "0x30", "name": "shared_state", "size": 4,
@@ -527,7 +527,7 @@ fn shared_structure_correction(correction: Correction, model: bool, persistent: 
     match correction {
         Correction::Rename => {
             if !persistent {
-                doc["structures"][0].as_object_mut().unwrap().remove("id");
+                doc["structures"][0]["id"] = json!(format!("str_{}", "b".repeat(64)));
             }
             doc["structures"][0]["name"] = json!("SyntheticT");
             doc["globals"][0]["type"] = json!("SyntheticT");
@@ -667,7 +667,7 @@ fn a_version_copy_keeps_its_submitters_review_with_fresh_id_control() {
 }
 
 #[test]
-fn migrating_an_owned_structure_in_an_open_batch_keeps_owners_with_remove_add_control() {
+fn rerunning_migration_on_owned_structure_keeps_owners_with_replaced_id_control() {
     for annotations in [false, true] {
         structure_lineage(annotations, true, true);
         structure_lineage(annotations, true, false);
@@ -765,9 +765,9 @@ fn structure_lineage_run(
     commit("Initial synthetic document");
     run(&["checkout", "--quiet", "-b", "batch"]);
     doc["structures"] = if annotations {
-        json!([{"name":"SyntheticType", "size":4, "fields":[{"offset":0,"name":"field","type":"int32_t","size":4}]}])
+        json!([{"id":"str_15aa851dacf30e765ed180fcb27a1e59e6cedae23dec59e86c7bec851f068654", "name":"SyntheticType", "size":4, "fields":[{"offset":0,"name":"field","type":"int32_t","size":4}]}])
     } else {
-        json!([{"structure":"SyntheticType", "measured":"synthetic-layout", "fields":[{"offset":0,"name":"field","type":"int32_t"}]}])
+        json!([{"id":"str_15aa851dacf30e765ed180fcb27a1e59e6cedae23dec59e86c7bec851f068654", "structure":"SyntheticType", "measured":"synthetic-layout", "fields":[{"offset":0,"name":"field","type":"int32_t"}]}])
     };
     if cascade.is_some() {
         doc["structures"][0]["fields"][0]["type"] = json!("Before *");
@@ -775,9 +775,6 @@ fn structure_lineage_run(
             "structure":"Before", "measured":"other-layout", "opaque":true,
             "id":format!("str_{}", "c".repeat(64))
         }));
-    }
-    if !migrate {
-        atlas_choices::structure_id::adopt(doc["structures"].as_array_mut().unwrap(), 0);
     }
     write(&doc);
     commit(&format!(
@@ -791,10 +788,7 @@ fn structure_lineage_run(
             crate::annotations::File::open(&root.join("annotations"), "ps4", "11.00", &measured)
                 .unwrap();
         let committed = doc["structures"][0].clone();
-        let expected = atlas_choices::structure_id::allocate(
-            doc["structures"].as_array().unwrap(),
-            &committed,
-        );
+        let expected = committed["id"].clone();
         if resize {
             editing.set_structure("SyntheticType", Some(8)).unwrap();
             assert_eq!(editing.doc["structures"][0]["id"], expected);
@@ -810,7 +804,7 @@ fn structure_lineage_run(
             .unwrap();
         doc = json!(editing.doc);
         assert_eq!(doc["structures"][0]["id"], expected);
-        assert!(atlas_choices::structure_id::adoption_in(
+        assert!(atlas_choices::structure_id::same_entry(
             &committed,
             &doc["structures"][0],
             true,
@@ -831,10 +825,7 @@ fn structure_lineage_run(
     } else if let Some(cascade) = cascade {
         let text = atlas_choices::names::write(doc.as_object().unwrap(), "");
         let committed = doc["structures"][0].clone();
-        let expected = atlas_choices::structure_id::allocate(
-            doc["structures"].as_array().unwrap(),
-            &committed,
-        );
+        let expected = committed["id"].clone();
         let mut editing = crate::Session::from_parts(
             crate::NamesPath::new(root.join(file)).unwrap(),
             json!({"library":"libSynthetic", "image":{"firmware":"11.00", "platform":"ps4"},
@@ -892,8 +883,8 @@ fn structure_lineage_run(
             json!(atlas_choices::names::read(&text).unwrap())
         };
         if !preserve {
-            // Old removal-plus-addition identity: a different spelling at adoption cannot
-            // inherit a legacy name's owners merely because it appears in the same commit.
+            // A replacement with a different ID cannot inherit owners merely by appearing
+            // in the same commit.
             doc["structures"][0][if annotations { "name" } else { "structure" }] =
                 json!("ReplacementType");
             doc["structures"][0]["id"] = json!(format!("str_{}", "b".repeat(64)));
@@ -910,7 +901,9 @@ fn structure_lineage_run(
         }
     }
     write(&doc);
-    commit("Adopt structure identity or copy its version");
+    doc["note"] = json!("Structure identity verified");
+    write(&doc);
+    commit("Verify structure identity or copy its version");
     let read = || {
         let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
@@ -972,7 +965,7 @@ fn migrated_source_retake_moves_all_owners_and_returns_with_missing_association_
 ) {
     for first_edit in [false, true] {
         // Legacy target, independently migrated target, and target already sharing the source ID.
-        for target in ["legacy", "migrated", "equal"] {
+        for target in ["existing", "verified", "equal"] {
             for preserve in [true, false] {
                 retake_lineage(first_edit, target, preserve);
             }
@@ -1044,11 +1037,8 @@ fn retake_lineage(first_edit: bool, target: &str, preserve: bool) {
     let measured = json!({"library":"libSynthetic", "image":{"firmware":"1.00"}, "functions":{},"structures":{}});
     let mut source = json!({"schema":atlas_choices::names::SCHEMA,"library":"libSynthetic",
         "functions":[{"function":"synthetic","returns":"int32_t"}],
-        "structures":[{"structure":"S","measured":layout,
+        "structures":[{"id":"str_ad2b36e95721a44bc0f6af73cec83d292f57faf05daf64c9d6b639d2655a3974", "structure":"S","measured":layout,
             "fields":[{"offset":0,"name":"field","type":"int32_t"}]}]});
-    if target == "equal" {
-        atlas_choices::structure_id::adopt(source["structures"].as_array_mut().unwrap(), 0);
-    }
     write(source_file, &source);
     let mut doc =
         json!({"schema":atlas_choices::names::SCHEMA,"library":"libSynthetic","structures":[]});
@@ -1074,9 +1064,11 @@ fn retake_lineage(first_edit: bool, target: &str, preserve: bool) {
             atlas_shared::nid(name)
         ));
     }
-    if target == "migrated" {
+    if target == "verified" {
         doc = migrate(file);
-        commit("Migrate the independently owned target");
+        doc["structures"][0]["note"] = json!("Explicit target identity verified");
+        write(file, &doc);
+        commit("Verify the independently owned target identity");
     }
     if first_edit {
         let text = std::fs::read_to_string(root.join(source_file)).unwrap();
@@ -1098,7 +1090,12 @@ fn retake_lineage(first_edit: bool, target: &str, preserve: bool) {
         source["structures"][0]["note"] = json!("Source already migrated");
         write(source_file, &source);
     }
-    commit("Assign the source ID through migration or first edit");
+    if target != "equal" {
+        source["structures"][0]["id"] = json!(format!("str_{}", "b".repeat(64)));
+    }
+    source["structures"][0]["note"] = json!("Source identity verified");
+    write(source_file, &source);
+    commit("Verify the source ID through migration or edit");
     let text = std::fs::read_to_string(root.join(file)).unwrap();
     let mut editing = crate::Session::from_parts(
         crate::NamesPath::new(root.join(file)).unwrap(),

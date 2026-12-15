@@ -430,9 +430,9 @@ callees, including tail calls. Transitive callees do not qualify. A source at
 data bytes still requires the model source's nonempty fields; it has no
 instruction to compare against the listing.
 
-## Persistent structure identity (ATL-107.15, slice 1)
+## Persistent structure identity (ATL-107.15)
 
-Every `structures` entry may carry `id: "str_<digest>"`, after `structure`.
+Every `structures` entry must carry `id: "str_<digest>"`, after `structure`.
 `<digest>` is exactly 64 lowercase hexadecimal SHA-256 digits. The ID is opaque
 and names one **logical structure in one names file**, rather than one array entry.
 Its default, firmware and SDK variants all carry the same ID. A version copy and a
@@ -457,15 +457,12 @@ A rename is refused atomically if a single annotation spelling spans incompatibl
 declarations and therefore cannot express the result. Owner function arms are split at
 every structure-variant boundary before resolving references.
 Review ownership and captured references use the logical ID. Comparison and submission
-differences distinguish the variants by ID and applicability. Adopting an ID for a legacy
-entry transfers its owners, review head and returned comments to the ID key; it is not
-removal followed by addition. First-edit adoption derives its ID from the committed
-pre-edit entry and retains it across every unsaved edit in the transaction.
+differences distinguish the variants by ID and applicability. Existing structures must
+already carry IDs before editing; migrate older files explicitly.
 
 When a take replaces an already owned copy with a different source ID, the editor
 records the copy's prior ID in `previous_ids: ["str_<digest>", ...]` on the replacement.
-For a legacy copy, that prior ID is its deterministic adoption ID from the original
-ordered document. `structure_id::record_transition` records this association before
+`structure_id::record_transition` records this association before
 replacing the payload, retaining earlier associations once in sorted order. Equal-ID
 retakes keep it unchanged. Retained firmware and SDK variants receive the same new ID
 and their own predecessor association, with their choices and applicability preserved.
@@ -476,12 +473,12 @@ Allocation reserves current and prior IDs, so creating a new type cannot reuse a
 The shared association reader uses these records for comparison, submission, settlement
 and review. Every former owner follows the new key; corrections advance all their heads
 and preserve returned comments in history. Copies across platforms, firmware and SDK
-variants retain this metadata. It has no evidence or generated output. Ordinary first
-adoption and migration require only the ID line, with their association defined by the
-same ordered adoption calculation.
+variants retain this metadata. It has no evidence or generated output. Migration inserts only the ID line.
 
-IDs are optional until slice 2 so orbdata HEAD remains valid. `check` refuses a
-malformed ID (`bad-structure-id`) or two entries with the same ID and the same or
+An ID is required on every structure entry, including every firmware and SDK variant.
+A missing ID fails `missing-structure-id`, naming the entry and directing the owner to
+`atlas-cli migrate-structure-ids <file>`. Full checks, partial/save checks and ordinary
+readers all require it. `check` also refuses a malformed ID (`bad-structure-id`) or two entries with the same ID and the same or
 overlapping explicit applicability (`duplicate-structure-id`).
 The owner can run `atlas-cli migrate-structure-ids <file>...` on explicit names and
 annotations files. Allocation is deterministic, uses the entry and a collision counter

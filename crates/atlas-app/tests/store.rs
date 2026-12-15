@@ -194,7 +194,7 @@ fn sysctl_annotations(dir: &std::path::Path) {
     own_annotations(
         dir,
         json!({
-            "structures": [{"name": "SysctlMibCache", "size": 56,
+            "structures": [{"id":"str_c0c9c39023bb5ff258c1938d51c3826c56d9aff5dd76636065035f455ce5857b", "name": "SysctlMibCache", "size": 56,
                 "fields": [field("name", 0, 8, "const char*", "0x17018"),
                            field("len", 8, 4, "uint32_t", "0x1708e"),
                            field("mib", 12, 40, "int32_t[10]", "0x17062")],

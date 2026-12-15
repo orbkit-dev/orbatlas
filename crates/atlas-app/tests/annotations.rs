@@ -554,7 +554,7 @@ fn an_instance_of_an_image_structure_of_an_odd_size_reads_by_its_fields() {
         };
         format!(
             "globals:\n- {{\"at\":\"{at:#x}\",\"name\":\"gOdd\",\"sources\":{},\"type\":\"TinyOdd\"}}\n\n\
-             structures:\n- {{\"fields\":[{a}\
+             structures:\n- {{\"id\":\"str_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"fields\":[{a}\
              {{\"name\":\"c\",\"offset\":8,\"size\":8,\"sources\":{}{c_type}}}],\"name\":\"TinyOdd\",\
              \"size\":20,\"sources\":{}}}\n",
             reading(r#""name","type""#),

@@ -355,7 +355,7 @@ mod tests {
     fn a_structure_is_told_once_and_each_instance_as_a_symbol_of_it() {
         let mut a = Annotations {
             structures: vec![ImageStructure {
-                id: None,
+                id: format!("str_{}", "a".repeat(64)),
                 union: false,
                 name: "MibCache".into(),
                 size: 0x38,
@@ -519,7 +519,7 @@ mod tests {
     #[test]
     fn a_structure_with_no_size_is_told_as_far_as_its_fields_reach() {
         let s = |sized: bool, size: u64, fields: Vec<GlobalField>| ImageStructure {
-            id: None,
+            id: format!("str_{}", "a".repeat(64)),
             union: false,
             name: "SceTinyContext".into(),
             size,
@@ -572,7 +572,7 @@ mod union_tests {
     /// All alternatives reach decomp; the same overlapping fields are refused as a structure.
     #[test]
     fn annotation_unions_are_told_as_unions_and_described_with_all_members() {
-        let doc = serde_json::json!({"structures": [{"name": "Scratch", "kind": "union", "fields": [
+        let doc = serde_json::json!({"structures": [{"id":"str_11009358995380489fb809bbfaeddf0fb6a495d3d1739d817d6b8c14bc6ade4b", "name": "Scratch", "kind": "union", "fields": [
             {"offset": 0, "size": 8, "name": "count", "type": "size_t"},
             {"offset": 0, "size": 32, "name": "path", "type": "char [32]"},
             {"offset": 0, "size": 8, "name": "size", "type": "uint64_t"}

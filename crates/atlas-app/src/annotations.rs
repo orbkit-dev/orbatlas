@@ -377,13 +377,6 @@ impl File {
         let mut had = self.faults();
         let (before, dirty) = (self.doc.clone(), self.dirty);
         let out = edit(self).map_err(|r| (None, r))?;
-        let original = before.get("structures").and_then(Value::as_array);
-        if let Some(structures) = self.doc.get_mut("structures").and_then(Value::as_array_mut) {
-            atlas_choices::structure_id::adopt_changes(
-                original.map_or(&[], Vec::as_slice),
-                structures,
-            );
-        }
         let new = self.faults().into_iter().find(|f| {
             match had
                 .iter()
@@ -764,7 +757,7 @@ impl File {
     fn push_structure(&mut self, mut entry: Value) -> Result<(), Refusal> {
         atlas_choices::structure_id::assign(self.list("structures"), &mut entry);
         let doc = Map::from_iter([("structures".into(), json!([entry.clone()]))]);
-        if let Some(fault) = atlas_choices::structure_id::check(&doc, true).first() {
+        if let Some(fault) = atlas_choices::structure_id::check(&doc).first() {
             return Err(Refusal(fault.message.clone()));
         }
         self.list_mut("structures")?.push(entry);
@@ -878,25 +871,9 @@ impl File {
     fn rename_structure(&mut self, name: &str, to: &str) -> Result<(), Refusal> {
         let before = self.doc.clone();
         let mut trial = self.clone();
-        if let Some(index) = trial.structure_index(name) {
-            atlas_choices::structure_id::adopt(trial.list_mut("structures")?, index);
-        }
         let mut doc = Value::Object(trial.doc);
         rename_references(&mut doc, name, to);
         trial.doc = doc.as_object().expect("a document").clone();
-        if let Some(structures) = trial
-            .doc
-            .get_mut("structures")
-            .and_then(Value::as_array_mut)
-        {
-            atlas_choices::structure_id::adopt_changes(
-                before
-                    .get("structures")
-                    .and_then(Value::as_array)
-                    .map_or(&[], Vec::as_slice),
-                structures,
-            );
-        }
         if let Some(j) = trial.structure_index(name) {
             if let Some(s) = trial.list_mut("structures")?[j].as_object_mut() {
                 s.insert("name".into(), json!(to));
@@ -2189,8 +2166,8 @@ mod structure_identity_tests {
             file.doc.insert(
                 "structures".into(),
                 json!([
-                    {"name":"Before", "size":8},
-                    {"name":"Container", "size":8, "fields":[
+                    {"id":"str_109861a6c00782d06f4bcbe1ab0fcf43868aa5f4c1c28c50d0726743805b3656", "name":"Before", "size":8},
+                    {"id":"str_092f1e9653fe1ad65c5cf65e28cb87664f1dcb9bdeb04d1bf0f5a1ee0eb67cb9", "name":"Container", "size":8, "fields":[
                         {"offset":0,"name":"p","size":8,"type":"Before *"}
                     ]}
                 ]),
@@ -2218,8 +2195,7 @@ mod structure_identity_tests {
             } else {
                 result.unwrap();
                 assert_eq!(file.doc["structures"][1]["fields"][0]["type"], "After *");
-                let mut expected = before["structures"].as_array().unwrap().clone();
-                atlas_choices::structure_id::adopt(&mut expected, 1);
+                let expected = before["structures"].as_array().unwrap().clone();
                 assert_eq!(file.doc["structures"][1]["id"], expected[1]["id"]);
                 file.reshape(
                     "Container",
@@ -2246,6 +2222,8 @@ mod structure_identity_tests {
         ]}});
         let mut file = File::open(&temp.join("annotations"), "ps4", "1.00", &measured).unwrap();
         file.set_structure("Before", Some(8)).unwrap();
+        file.source_structure("Before", json!({"for":["structure"], "kind":"reading", "image":"libSynthetic.sprx", "at":"0x10"})).unwrap();
+        assert_eq!(file.faults(), []);
         let original_id = file.doc["structures"][0]["id"].clone();
         assert!(!file.unsaved().entries[0]
             .parts
@@ -2272,15 +2250,26 @@ mod structure_identity_tests {
         assert!(atlas_choices::structure_id::valid(
             original_id.as_str().unwrap()
         ));
-        assert!(atlas_choices::structure_id::check(&file.doc, true).is_empty());
+        assert!(atlas_choices::structure_id::check(&file.doc).is_empty());
         let mut missing = file.doc.clone();
         missing["structures"][0]
             .as_object_mut()
             .unwrap()
             .remove("id");
         assert_eq!(
-            atlas_choices::structure_id::check(&missing, true)[0].code,
+            atlas_choices::structure_id::check(&missing)[0].code,
             "missing-structure-id"
+        );
+        let fault = core::check(&missing, Some(&measured))
+            .faults
+            .into_iter()
+            .find(|f| f.code == "missing-structure-id")
+            .unwrap();
+        assert!(
+            fault.message.contains("Before")
+                && fault
+                    .message
+                    .contains("atlas-cli migrate-structure-ids <file>")
         );
         file.doc["structures"][0]["fields"] =
             json!([{"offset":0,"name":"next","size":8,"type":"struct Before *"}]);
@@ -2325,6 +2314,6 @@ mod structure_identity_tests {
         assert_ne!(file.doc["structures"][1]["id"], original_id);
         // The global editor's structure creation uses the same allocator.
         file.set_global(0x100, 8, "GlobalType").unwrap();
-        assert!(atlas_choices::structure_id::check(&file.doc, true).is_empty());
+        assert!(atlas_choices::structure_id::check(&file.doc).is_empty());
     }
 }

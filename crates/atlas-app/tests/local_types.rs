@@ -132,7 +132,7 @@ fn a_local_typed_as_an_array_or_a_structure_reads_as_one_and_null_prints() {
 
     // A structure of the image: its field read by name, where the plain array read + 4.
     let req = format!(
-        "{{\"name\":\"req\",\"size\":64,\"fields\":[{{\"offset\":0,\"size\":4,\"name\":\"hdr\",\"type\":\"uint32_t\",\"sources\":{s}}},{{\"offset\":4,\"size\":60,\"name\":\"data\",\"type\":\"uint8_t [60]\",\"sources\":{s}}}],\"sources\":{t}}}",
+        "{{\"id\":\"str_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"name\":\"req\",\"size\":64,\"fields\":[{{\"offset\":0,\"size\":4,\"name\":\"hdr\",\"type\":\"uint32_t\",\"sources\":{s}}},{{\"offset\":4,\"size\":60,\"name\":\"data\",\"type\":\"uint8_t [60]\",\"sources\":{s}}}],\"sources\":{t}}}",
         s = source(),
         t = source().replace("\"name\",\"type\"", "\"structure\"")
     );
@@ -202,7 +202,7 @@ fn a_local_typed_as_an_unknown_structure_is_refused() {
         "{faults:?}"
     );
     let named = format!(
-        "\nstructures:\n- {{\"name\":\"req\",\"size\":8,\"sources\":{}}}\n",
+        "\nstructures:\n- {{\"id\":\"str_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"name\":\"req\",\"size\":8,\"sources\":{}}}\n",
         source()
     );
     let faults = atlas_choices::annotations::check(&doc(&named), None).faults;

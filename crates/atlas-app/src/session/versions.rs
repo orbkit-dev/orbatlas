@@ -301,9 +301,6 @@ impl Session {
         let before = self.lib.names.clone();
         let revision = self.lib.revision;
         let dirty = self.lib.dirty;
-        if section == "structures" {
-            atlas_choices::structure_id::adopt(self.list_mut(section)?, i);
-        }
         let current = &self.list(section)[i];
         let mut copy = current.clone();
         if let Some(o) = copy.as_object_mut() {

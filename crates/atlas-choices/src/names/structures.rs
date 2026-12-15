@@ -12,7 +12,7 @@ pub(super) fn check_structures(
     measured: &Value,
     headers: &dyn HeaderMembers,
 ) {
-    for fault in crate::structure_id::check(names, false) {
+    for fault in crate::structure_id::check(names) {
         f.add(fault.at, fault.code, fault.message);
     }
     // decision-24: a field may spell a constant set, sized by its base; a structure by value in a

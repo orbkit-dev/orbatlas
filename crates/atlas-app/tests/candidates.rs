@@ -92,11 +92,10 @@ fn structure_faults(s: &Session) -> Vec<String> {
 }
 
 #[test]
-fn binding_a_legacy_candidate_adopts_before_layout_change_with_changed_seed_control() {
+fn binding_a_candidate_preserves_id_with_reallocated_id_control() {
     let dir = atlas_testkit::temp::TempDir::new().unwrap();
     let source = session(&dir);
-    let mut doc = source.names().clone();
-    doc["structures"][0].as_object_mut().unwrap().remove("id");
+    let doc = source.names().clone();
     let original = doc["structures"].as_array().unwrap().clone();
     let text = atlas_choices::names::write(&doc, "");
     let trees = support::settings().trees;
@@ -115,20 +114,17 @@ fn binding_a_legacy_candidate_adopts_before_layout_change_with_changed_seed_cont
     .unwrap();
     editing.bind_structure(&nid("sceKernelStat"), 1, 1).unwrap();
     let entry = &editing.names()["structures"][0];
-    assert_eq!(
-        entry["id"],
-        atlas_choices::structure_id::allocate(&original, &original[0])
-    );
+    assert_eq!(entry["id"], original[0]["id"]);
     assert!(atlas_choices::structure_id::same_entry(
         &original[0],
         entry,
         false,
         &original
     ));
-    // Control: adoption seeded after adding the second layout loses the association.
+    // Control: replacing the ID after adding the second layout loses the association.
     let mut wrong = entry.clone();
     wrong.as_object_mut().unwrap().remove("id");
-    atlas_choices::structure_id::assign(&original, &mut wrong);
+    atlas_choices::structure_id::assign(&[], &mut wrong);
     assert!(!atlas_choices::structure_id::same_entry(
         &original[0],
         &wrong,

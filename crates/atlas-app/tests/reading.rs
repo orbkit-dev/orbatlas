@@ -471,7 +471,7 @@ fn take_checks_accompanying_structure_evidence_by_name_and_rolls_back() {
             }
             structure_source["for"] = json!(["structure"]);
             field_source["for"] = json!(["name", "type"]);
-            let structure = json!({"structure": "Shape", "measured": key, "sources": [structure_source],
+            let structure = json!({"id":"str_fb3116a96c447b51b6c06e436b4272a008a49722df0083a497ba5b68cbabdb72", "structure": "Shape", "measured": key, "sources": [structure_source],
                 "fields": [{"offset": 0, "name": "word", "type": "uint32_t", "sources": [field_source]}]});
             let mut function_source = f.source(function, false);
             function_source["for"] = json!(["doc", "returns"]);
@@ -1648,7 +1648,7 @@ fn a_types_fallback_does_not_relabel_evidence_from_another_image() {
             );
             doc.insert(
                 "structures".into(),
-                json!([{"name": "Shape", "size": 16, "fields": [], "sources": [cited]}]),
+                json!([{"id":"str_fb3116a96c447b51b6c06e436b4272a008a49722df0083a497ba5b68cbabdb72", "name": "Shape", "size": 16, "fields": [], "sources": [cited]}]),
             );
             std::fs::write(&path, atlas_choices::annotations::write(&doc, "")).unwrap();
             let wb = f.workbench();
@@ -1974,7 +1974,7 @@ fn binding_app(f: &Fixture) -> atlas_app::api::App {
     source["for"] = json!(["name"]);
     let doc = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny",
         "functions": [{"function": "sceTinySdkViaCallee", "returns": "int32_t", "params": [{"name": "mode", "type": "int32_t"}]}],
-        "structures": [{"structure": "Shape", "size": 4, "fields": [{"offset": 0, "size": 4, "name": "mode", "type": "int32_t"}]}],
+        "structures": [{"id":"str_fb3116a96c447b51b6c06e436b4272a008a49722df0083a497ba5b68cbabdb72", "structure": "Shape", "size": 4, "fields": [{"offset": 0, "size": 4, "name": "mode", "type": "int32_t"}]}],
         "constants": [{"set": "TinyMode", "kind": "enum", "base": "int32_t", "values": [{"value": 0, "name": "TINY_NONE", "sources": [source]}]}]});
     let path = f.root.join("names/libSceTiny.yaml");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -2119,7 +2119,7 @@ fn field_bindings_preview_edit_and_file_check_accept_data_and_refuse_interiors()
             let mut source = good.clone();
             source["at"] = json!(format!("{address:#x}"));
             let doc = json!({"schema":atlas_choices::names::SCHEMA, "library":"libSceTiny",
-                    "structures":[{"structure":"Shape", "measured":"synthetic-layout"}],
+                    "structures":[{"id":"str_fb3116a96c447b51b6c06e436b4272a008a49722df0083a497ba5b68cbabdb72", "structure":"Shape", "measured":"synthetic-layout"}],
                     "bindings": [{"structure": "Shape", "field": 0, "sources": [source]}]});
             let (faults, pending) =
                 reading::faults(doc.as_object().unwrap(), &[&measured], Some(&f.root));

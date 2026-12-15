@@ -336,7 +336,7 @@ fn scoped_layout_readings_use_bound_keys_at_each_firmware_with_foreign_image_con
                 f.source(other_firmware, other_image)
             };
             source["for"] = json!(["structure"]);
-            let names = json!({"schema":atlas_choices::names::SCHEMA, "library":LIBRARY, "structures":[{
+            let names = json!({"schema":atlas_choices::names::SCHEMA, "library":LIBRARY, "structures":[{"id":"str_19586a163d908499d7e70a75558885a680584c185b60dd7aadd1be3774561407",
                 "structure":"SyntheticScopedLayout", "measured":[key], "opaque":true,
                 "when":{"firmware":[firmware]}, "sources":[source]
             }]});

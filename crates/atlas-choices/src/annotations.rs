@@ -327,8 +327,8 @@ impl Global {
 /// laid out as a global structure's are, at no address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageStructure {
-    /// Persistent identity within this annotations file; absent in legacy data.
-    pub id: Option<String>,
+    /// Required persistent identity within this annotations file.
+    pub id: String,
     pub union: bool,
     pub name: String,
     /// Its size in bytes: the one given, else as far as its fields reach (0 with none).
@@ -474,7 +474,7 @@ impl Annotations {
                 };
                 let reach = fields.iter().map(|f| f.offset + f.size).max().unwrap_or(0);
                 Some(ImageStructure {
-                    id: o.get("id").and_then(Value::as_str).map(str::to_string),
+                    id: o.get("id")?.as_str()?.to_string(),
                     union: o.get("kind").and_then(Value::as_str) == Some("union"),
                     name: o.get("name")?.as_str()?.to_string(),
                     size: if o.get("kind").and_then(Value::as_str) == Some("union") {
@@ -676,6 +676,7 @@ pub fn migrate(doc: &mut Map<String, Value>) {
         } else if !taken(name) {
             let mut t = ty.clone();
             t["name"] = Value::from(name);
+            crate::structure_id::assign(&structures, &mut t);
             structures.push(t);
             name.to_string()
         } else if structures.iter().any(|s| same(s, &tagged)) {
@@ -683,6 +684,7 @@ pub fn migrate(doc: &mut Map<String, Value>) {
         } else if !taken(&tagged) {
             let mut t = ty.clone();
             t["name"] = Value::from(tagged.as_str());
+            crate::structure_id::assign(&structures, &mut t);
             structures.push(t);
             tagged
         } else {
@@ -774,6 +776,13 @@ pub fn default_preamble(library: &str) -> String {
 /// object per line, `- {...}`. Comments and blank lines are kept only above the first key (the
 /// preamble): a comment anywhere else is refused, since a save would not keep it — a `note` does.
 pub fn read(text: &str) -> Result<Map<String, Value>, FormatError> {
+    let doc = read_for_structure_id_migration(text)?;
+    crate::structure_id::require_ids(&doc)?;
+    Ok(doc)
+}
+
+/// Parse legacy input exclusively for the explicit structure-ID migration command.
+pub fn read_for_structure_id_migration(text: &str) -> Result<Map<String, Value>, FormatError> {
     let mut doc = Map::new();
     let mut section: Option<&str> = None;
     let mut started = false;
@@ -1445,7 +1454,7 @@ pub fn field_type_size(doc: &Map<String, Value>, spelling: &str) -> Option<u64> 
 /// An image structure (ps4-abi ABI-166): a C identifier, a size above 0, and fields as a global
 /// structure's, ascending, not overlapping, inside its size.
 fn check_structures(f: &mut Faults, doc: &Map<String, Value>) {
-    for fault in crate::structure_id::check(doc, false) {
+    for fault in crate::structure_id::check(doc) {
         f.add(fault.at, fault.code, fault.message);
     }
     let mut seen = BTreeSet::new();

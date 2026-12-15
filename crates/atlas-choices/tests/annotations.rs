@@ -388,7 +388,7 @@ fn tiny_doc() -> Map<String, Value> {
     let field = |offset: u64, size: u64, name: &str| json!({"offset": offset, "size": size, "name": name, "sources": [tiny_source(&["name"])]});
     doc.insert(
         "structures".into(),
-        json!([{"name": "TinyState", "size": 16,
+        json!([{"id":"str_2897d55d63a478d726cd54ba8d38364d15e1083b06f040f5bf6a0265e8866fb8", "name": "TinyState", "size": 16,
                 "fields": [field(0, 4, "a"), field(4, 4, "b"), field(8, 8, "c")],
                 "sources": [tiny_source(&["structure"])]}]),
     );
@@ -511,7 +511,7 @@ fn a_global_structure_is_checked_for_its_shape() {
 fn a_structure_a_global_points_to_needs_no_size() {
     let mut d = tiny_doc();
     d["structures"].as_array_mut().expect("structures").push(
-        json!({"name": "TinyHandleState", "sources": [tiny_source(&["structure"])],
+        json!({"id":"str_bb4ee239898074d0c67f0d9b226b65e61563985dbf150da1dd74e72c278b8c38", "name": "TinyHandleState", "sources": [tiny_source(&["structure"])],
                      "fields": [{"offset": 8, "size": 8, "name": "count",
                                  "sources": [tiny_source(&["name"])]}]}),
     );
@@ -728,7 +728,7 @@ fn todays_inline_form_reads_and_migrates() {
     assert!(tiny_codes(&raw, Some(tiny())).is_empty());
     // A structure TinyState of another layout already there: the type is TinyState_4000.
     let taken = inline(
-        "\nstructures:\n- {\"name\":\"TinyState\",\"size\":8,\"sources\":[{\"at\":\"0x0\",\
+        "\nstructures:\n- {\"id\":\"str_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"TinyState\",\"size\":8,\"sources\":[{\"at\":\"0x0\",\
          \"for\":[\"structure\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}]}\n",
     );
     let doc = read(&taken).expect("reads");
@@ -1057,7 +1057,7 @@ fn unions_have_zero_offsets_and_the_largest_members_size() {
     let mut doc = good();
     doc.remove("locals");
     doc.remove("functions");
-    doc.insert("structures".into(), json!([{
+    doc.insert("structures".into(), json!([{"id":"str_11009358995380489fb809bbfaeddf0fb6a495d3d1739d817d6b8c14bc6ade4b",
         "kind": "union", "name": "Scratch", "size": 32,
         "sources": [source(&["structure"])],
         "fields": [
@@ -1113,7 +1113,7 @@ fn unions_have_zero_offsets_and_the_largest_members_size() {
 fn union_types_resolve_for_globals_and_locals() {
     let mut doc = good();
     doc.remove("functions");
-    doc.insert("structures".into(), json!([{"name": "Scratch", "kind": "union", "fields": [
+    doc.insert("structures".into(), json!([{"id":"str_11009358995380489fb809bbfaeddf0fb6a495d3d1739d817d6b8c14bc6ade4b", "name": "Scratch", "kind": "union", "fields": [
         {"offset": 0, "size": 8, "name": "count", "type": "uint64_t", "sources": [source(&["name", "type"])]},
         {"offset": 0, "size": 32, "name": "path", "type": "char [32]", "sources": [source(&["name", "type"])]}
     ], "sources": [source(&["structure"])]}]));
@@ -1144,7 +1144,7 @@ fn union_types_resolve_for_globals_and_locals() {
 #[test]
 fn global_union_accesses_are_held_to_the_whole_union() {
     let mut doc = tiny_doc();
-    doc["structures"][0] = json!({"name": "TinyState", "kind": "union", "fields": [
+    doc["structures"][0] = json!({"id":"str_2897d55d63a478d726cd54ba8d38364d15e1083b06f040f5bf6a0265e8866fb8", "name": "TinyState", "kind": "union", "fields": [
         {"offset": 0, "size": 4, "name": "word", "type": "uint32_t", "sources": [tiny_source(&["name", "type"])]},
         {"offset": 0, "size": 16, "name": "bytes", "type": "uint8_t [16]", "sources": [tiny_source(&["name", "type"])]}
     ], "sources": [tiny_source(&["structure"])]});

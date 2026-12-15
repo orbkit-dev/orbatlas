@@ -1420,12 +1420,12 @@ mod taken_structure_identity_tests {
     use super::*;
 
     #[test]
-    fn legacy_retake_adopts_original_copy_with_changed_payload_control() {
+    fn retake_preserves_original_id_with_replaced_id_control() {
         let root = atlas_testkit::temp::TempDir::new().unwrap();
         let nid = atlas_shared::nid("synthetic");
         let measured = json!({"library":"libSynthetic", "image":{"firmware":"1.00"}, "functions":{},"structures":{}});
         let mut source = json!({"functions":[{"function":"synthetic","returns":"int32_t"}],
-            "structures":[{"structure":"S","measured":format!("libSynthetic:{nid}:arg0"),
+            "structures":[{"id":"str_ad2b36e95721a44bc0f6af73cec83d292f57faf05daf64c9d6b639d2655a3974", "structure":"S","measured":format!("libSynthetic:{nid}:arg0"),
                 "fields":[{"offset":0,"name":"old","type":"int32_t"}]}]
         })
         .as_object()
@@ -1434,7 +1434,7 @@ mod taken_structure_identity_tests {
         let initial = crate::take::offer(&nid, "ps4", &source, &measured, None, &[]).unwrap();
         let mut target = json!({"schema":names::SCHEMA,"library":"libSynthetic", "functions":[initial.entry], "structures":initial.structures});
         let original = target["structures"].as_array().unwrap().clone();
-        let expected = atlas_choices::structure_id::allocate(&original, &original[0]);
+        let expected = original[0]["id"].clone();
         source["structures"][0]["fields"][0]["name"] = json!("corrected");
         let text = names::write(target.as_object().unwrap(), "");
         let mut session = Session::from_parts(
@@ -1472,9 +1472,9 @@ mod taken_structure_identity_tests {
             false,
             &original
         ));
-        // Control: allocating from the incoming payload disconnects the local committed entry.
+        // Control: replacing the ID disconnects the local committed entry.
         target["structures"][0]["fields"][0]["name"] = json!("corrected");
-        atlas_choices::structure_id::adopt(target["structures"].as_array_mut().unwrap(), 0);
+        target["structures"][0]["id"] = json!(format!("str_{}", "b".repeat(64)));
         assert!(!atlas_choices::structure_id::same_entry(
             &original[0],
             &target["structures"][0],
@@ -1573,7 +1573,7 @@ mod taken_structure_identity_tests {
         source["structures"][0]["id"] = json!(format!("str_{}", "b".repeat(64)));
         apply(&mut session, &source);
         assert_eq!(session.list("structures").len(), 2);
-        assert!(atlas_choices::structure_id::check(session.names(), true).is_empty());
+        assert!(atlas_choices::structure_id::check(session.names()).is_empty());
     }
 
     #[test]
@@ -1589,16 +1589,16 @@ mod taken_structure_identity_tests {
         let measured = json!({"library":"libSynthetic", "image":{"firmware":"1.00"}, "functions":{},"structures":{}});
         let mut source = json!({"schema":names::SCHEMA,"library":"libSynthetic",
             "functions":[{"function":"synthetic_variants","returns":"int32_t"}],
-            "structures":[{"structure":"S","opaque":true,"measured":format!("libSynthetic:{nid}:arg0")}]})
+            "structures":[{"id":"str_ad2b36e95721a44bc0f6af73cec83d292f57faf05daf64c9d6b639d2655a3974", "structure":"S","opaque":true,"measured":format!("libSynthetic:{nid}:arg0")}]})
             .as_object().unwrap().clone();
         let first = crate::take::offer(&nid, "ps4", &source, &measured, None, &[]).unwrap();
         let target = json!({"schema":names::SCHEMA,"library":"libSynthetic", "functions":[first.entry], "structures":first.structures});
-        atlas_choices::structure_id::adopt(source["structures"].as_array_mut().unwrap(), 0);
+        source["structures"][0]["id"] = json!(format!("str_{}", "b".repeat(64)));
         for when in [
             json!({"firmware":["2.00"]}),
             json!({"sdk":{"from":"0x01000000","below":null}}),
         ] {
-            for migrated in [false, true] {
+            {
                 let mut target = target.clone();
                 let mut variant = target["structures"][0].clone();
                 variant["when"] = when.clone();
@@ -1606,12 +1606,6 @@ mod taken_structure_identity_tests {
                     .as_array_mut()
                     .unwrap()
                     .push(variant.clone());
-                if migrated {
-                    atlas_choices::structure_id::adopt(
-                        target["structures"].as_array_mut().unwrap(),
-                        0,
-                    );
-                }
                 let plan = crate::take::offer(
                     &nid,
                     "ps4",
@@ -1647,29 +1641,23 @@ mod taken_structure_identity_tests {
                     assert_eq!(retained["measured"], variant["measured"]);
                     if preserve {
                         assert_eq!(retained["id"], source["structures"][0]["id"]);
-                        assert!(atlas_choices::structure_id::check(doc, true).is_empty());
+                        assert!(atlas_choices::structure_id::check(doc).is_empty());
                     } else {
                         assert_ne!(retained.get("id"), source["structures"][0].get("id"));
-                        if !migrated {
-                            assert!(atlas_choices::structure_id::check(doc, true)
-                                .iter()
-                                .any(|f| f.code == "missing-structure-id"));
-                        }
                     }
                     let (projected, _) = atlas_choices::scopes::resolve(doc, "2.00", &|_, _| {
                         (Some(0x02000000), None)
                     });
                     assert_eq!(
                         projected["structures"].as_array().unwrap().len(),
-                        if !preserve && migrated { 2 } else { 1 }
+                        if !preserve { 2 } else { 1 }
                     );
                     let duplicate =
                         names::check_all(&projected, Some(&measured), None, &[], &NoHeaders)
                             .iter()
                             .any(|f| f.code == "duplicate");
                     assert_eq!(
-                        duplicate,
-                        !preserve && migrated,
+                        duplicate, !preserve,
                         "control: leaving an old explicit variant ID projects two declarations"
                     );
                 }

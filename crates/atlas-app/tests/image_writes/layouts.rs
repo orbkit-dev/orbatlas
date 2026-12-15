@@ -44,7 +44,7 @@ fn persisted_layout_sources_use_entry_owners_in_save_check_and_review_with_forei
             } else {
                 vec!["structure"]
             });
-            let mut entry = json!({"structure":"SyntheticOwnedLayout", "measured": key});
+            let mut entry = json!({"id":"str_be4232e724ac540f193e3076d4a0ecb7846c08912ac13e50470022ec3ec926c2", "structure":"SyntheticOwnedLayout", "measured": key});
             if field {
                 entry["fields"] = atlas_choices::names::read(&tiny::tiny_names()).unwrap()
                     ["structures"][0]["fields"]
@@ -282,7 +282,7 @@ fn alternate_bind_structure_submits_through_api_and_mcp_with_dropped_image_contr
         let mut candidate_source = json!(source);
         candidate_source["for"] = json!(["structure"]);
         let names = json!({"schema":atlas_choices::names::SCHEMA, "library":tiny::TINY,
-            "structures":[{"structure":"SyntheticCandidate", "measured":other_key, "opaque":true,
+            "structures":[{"id":"str_2f23fd349ef09915592312983cdcbf6ec65afab9feb93012c4ca9d5c88a87d02", "structure":"SyntheticCandidate", "measured":other_key, "opaque":true,
                 "sources":[candidate_source]}]});
         std::fs::create_dir_all(root.join("names")).unwrap();
         std::fs::write(
@@ -444,7 +444,7 @@ fn every_edit_variant_keeps_the_alternate_submission_context_with_dropped_image_
         ("split_local", json!({"parts":[]})),
         (
             "image_structure",
-            json!({"name":"SyntheticUnusedType","size":8}),
+            json!({"id":"str_f1b0a0620d32e7a48160c6ebe2fd17f042311286db7ae021e3c8b6cc83915c11", "name":"SyntheticUnusedType","size":8}),
         ),
         (
             "label",

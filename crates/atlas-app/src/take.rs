@@ -84,10 +84,11 @@ pub fn offer(
             .iter()
             .any(|s| !of_take(s) && names::bound_keys(s).contains(&key))
     };
-    // A legacy source has no ID to assert across platforms. Retakes use the identity
-    // of the existing local copy, adopted from that copy before replacing any payload.
-    // Keep this association in the offer, shared by preview, comparison and application.
-    let local_ids = atlas_choices::structure_id::adoption_ids(here_structures);
+    // Retakes retain explicit prior IDs before replacing the local payload.
+    let local_ids: Vec<_> = here_structures
+        .iter()
+        .map(|entry| entry.get("id").cloned())
+        .collect();
     let mut identity_updates = std::collections::BTreeMap::new();
     let structures: Vec<Map<String, Value>> = list(&resolved, "structures")
         .iter()
@@ -97,7 +98,11 @@ pub fn offer(
                     .iter()
                     .any(|here| here.get("id") == Some(id))
             });
+            let locally_owned = here_structures.iter().any(|here| {
+                !of_take(here) && s.get("id").is_some_and(|id| here.get("id") == Some(id))
+            });
             bound_to(s)
+                && !locally_owned
                 && (same_structure
                     || (!names::bound_keys(s).iter().any(|k| bound_here(k))
                         && !s["structure"].as_str().is_some_and(named)))
@@ -113,7 +118,7 @@ pub fn offer(
             }) {
                 atlas_choices::structure_id::record_transition(
                     old,
-                    local_ids[index].as_ref().expect("adopted local ID"),
+                    local_ids[index].as_ref().expect("required local ID"),
                     &mut entry,
                 );
                 for (i, id) in local_ids
@@ -125,7 +130,7 @@ pub fn offer(
                     variant["id"] = entry["id"].clone();
                     atlas_choices::structure_id::record_transition(
                         &here_structures[i],
-                        id.as_ref().expect("adopted variant ID"),
+                        id.as_ref().expect("required variant ID"),
                         &mut variant,
                     );
                     if variant != here_structures[i] {
@@ -266,9 +271,6 @@ pub fn settle(before: &Map<String, Value>, now: &mut Map<String, Value>) -> bool
         let Some(list) = now.get_mut(section).and_then(Value::as_array_mut) else {
             continue;
         };
-        if section == "structures" {
-            atlas_choices::structure_id::adopt_changes(was, list);
-        }
         for entry in list.iter_mut().filter_map(Value::as_object_mut) {
             if !entry.contains_key("from") {
                 continue;
@@ -363,7 +365,7 @@ mod tests {
     }
 
     fn bound(name: &str, key: &str) -> Value {
-        json!({"structure": name, "measured": key, "fields": []})
+        json!({"id":format!("str_{}", atlas_shared::sha256(name.as_bytes())), "structure": name, "measured": key, "fields": []})
     }
 
     /// What is taken: every part but the judgement and the words, `from` set, and the structure
@@ -397,6 +399,22 @@ mod tests {
         let here = [bound("Mine", &key)];
         let o = offer(&nid(), "ps4", &there, &measured(), None, &here).expect("offered");
         assert!(o.structures.is_empty());
+        // A shared ID cannot overwrite a structure edited locally after a take.
+        let mut here = [bound("Mine", &key)];
+        here[0]["id"] = there["structures"][0]["id"].clone();
+        assert!(offer(&nid(), "ps4", &there, &measured(), None, &here)
+            .unwrap()
+            .structures
+            .is_empty());
+        // Control: the same retained identity is retaken while it still belongs to this take.
+        here[0]["from"] = json!("ps4");
+        assert_eq!(
+            offer(&nid(), "ps4", &there, &measured(), None, &here)
+                .unwrap()
+                .structures
+                .len(),
+            1
+        );
         // Control: an entry of its name alone offers nothing.
         let bare = doc(json!([{"function": NAME}]), json!([]));
         assert!(offer(&nid(), "ps4", &bare, &measured(), None, &[]).is_none());
@@ -483,7 +501,7 @@ mod tests {
                 "arity": {"value": 1, "sources": [source.clone()]},
                 "errors": [{"name": "SCE_SYNTHETIC", "code": "0x80000001", "text": "Synthetic.", "sources": [source.clone()]}]
             }]),
-            json!([{"structure": "Mode", "measured": key, "sources": [source.clone()],
+            json!([{"id":"str_d78788223d4a7b38900cbbb96fb4ab31d7200ebc72b603ca174920b74b85bf0b", "structure": "Mode", "measured": key, "sources": [source.clone()],
             "fields": [{"offset": 0, "name": "mode", "type": "int32_t", "sources": [source]},
                 {"offset": 4, "name": "unmeasured4", "type": "uint32_t", "sources": [{"kind": "measurement", "fact": "synthetic bytes", "for": ["name", "type"]}]}]}]),
         );
@@ -517,7 +535,7 @@ mod tests {
         let second = format!("libSceTiny:{}:arg1", nid());
         let there = doc(
             json!([entry()]),
-            json!([{
+            json!([{"id":"str_d78788223d4a7b38900cbbb96fb4ab31d7200ebc72b603ca174920b74b85bf0b",
                 "structure": "Mode", "measured": [first, second.clone()], "fields": [],
                 "sources": [
                     {"for": ["structure"], "kind": "console-run", "run": "synthetic-run"},
@@ -666,13 +684,12 @@ mod structure_identity_tests {
     use super::*;
 
     #[test]
-    fn take_comparison_matches_adoption_with_different_id_control() {
+    fn take_comparison_preserves_id_with_different_id_control() {
         let nid = atlas_shared::nid("synthetic");
         let measured = serde_json::json!({"image":{"firmware":"1.00"}});
-        let mut source = serde_json::json!({"functions":[{"function":"synthetic","returns":"int32_t"}],
-            "structures":[{"structure":"S","measured":format!("libSynthetic:{nid}:arg0"),"opaque":true}]
+        let source = serde_json::json!({"functions":[{"function":"synthetic","returns":"int32_t"}],
+            "structures":[{"id":"str_ad2b36e95721a44bc0f6af73cec83d292f57faf05daf64c9d6b639d2655a3974", "structure":"S","measured":format!("libSynthetic:{nid}:arg0"),"opaque":true}]
         }).as_object().unwrap().clone();
-        atlas_choices::structure_id::adopt(source["structures"].as_array_mut().unwrap(), 0);
         let initial = offer(&nid, "ps4", &source, &measured, None, &[]).unwrap();
         let mut here: Vec<_> = initial
             .structures
@@ -680,7 +697,6 @@ mod structure_identity_tests {
             .cloned()
             .map(Value::Object)
             .collect();
-        atlas_choices::structure_id::adopt(&mut here, 0);
         let entry = Value::Object(initial.entry);
         let status = |here: &[Value]| {
             offer(&nid, "ps4", &source, &measured, Some(&entry), here)

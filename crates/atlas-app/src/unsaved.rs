@@ -47,18 +47,15 @@ pub struct Entry {
     pub parts: Vec<String>,
 }
 
-/// An entry's identity across the file and the session: its list, its NID or name, its `when`.
+/// An entry's identity across the file and the session: its NID, or structure ID/applicability.
 fn identity(list: &str, entry: &Value) -> (String, Option<Value>) {
-    if list == "structures" && entry.get("id").is_some() {
+    if list == "structures" {
         return (atlas_choices::structure_id::entry_key(entry, false), None);
     }
-    let id = match list {
-        "functions" => entry["function"]
-            .as_str()
-            .map(atlas_shared::nid)
-            .unwrap_or_default(),
-        _ => entry["structure"].as_str().unwrap_or_default().to_string(),
-    };
+    let id = entry["function"]
+        .as_str()
+        .map(atlas_shared::nid)
+        .unwrap_or_default();
     (id, entry.get("when").cloned())
 }
 
@@ -364,7 +361,7 @@ mod tests {
             let mut f = json!({"function": "sceTinyTakesMode", "returns": "int32_t",
                 "params": [{"name": "mode", "type": "struct Mode *"}],
                 "sources": [{"for": ["returns"], "kind": "reading"}], "note": note});
-            let mut s = json!({"structure": "Mode", "measured": key, "fields": []});
+            let mut s = json!({"id":"str_d78788223d4a7b38900cbbb96fb4ab31d7200ebc72b603ca174920b74b85bf0b", "structure": "Mode", "measured": key, "fields": []});
             if let Some(from) = from {
                 f["from"] = from.into();
                 s["from"] = from.into();

@@ -52,6 +52,7 @@ functions:
 
 structures:
 - structure: "SceImeParam"
+  id: "str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f"
   measured: "libSceIme:WmYDzdC4EHI:arg0"
   fields:
   - {"offset": 0, "name": "size", "type": "uint32_t", "unsure": true, "sources": [{"for": ["name", "type"], "kind": "reading", "image": "libSceIme.sprx", "at": "0x0", "note": "a source written for a test"}]}

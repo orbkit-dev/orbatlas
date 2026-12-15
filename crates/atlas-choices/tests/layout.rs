@@ -73,7 +73,7 @@ fn the_proposed_fields_pass_check_over_the_layout_they_agree_with() {
             "structures": {"libkernel:x:arg1": record(extent, &accesses)}});
         let names = json!({"schema": atlas_choices::names::SCHEMA, "library": "libkernel",
             "functions": [],
-            "structures": [{"structure": "SceKernelStat", "measured": "libkernel:x:arg1",
+            "structures": [{"id":"str_659406a5571f618c76ff4d9eb424693487e126e7b9d048c5d49d002e5ef700ad", "structure": "SceKernelStat", "measured": "libkernel:x:arg1",
                 "fields": proposed,
                 "sources": [{"for": ["structure"], "kind": "reading", "image": "libkernel.sprx",
                              "at": "0x10"}]}]});
@@ -151,7 +151,7 @@ fn a_wide_clear_may_cross_the_members_of_a_proposed_structure() {
             "structures": {"libkernel:x:arg1": clear}});
         let names = json!({"schema": atlas_choices::names::SCHEMA, "library": "libkernel",
             "functions": [],
-            "structures": [{"structure": "SceKernelTimespec", "measured": "libkernel:x:arg1",
+            "structures": [{"id":"str_314214f5eae885a095b065950897d7d5a21be3c9255dd894d03e670e33d49c85", "structure": "SceKernelTimespec", "measured": "libkernel:x:arg1",
                 "fields": proposed,
                 "sources": [{"for": ["structure"], "kind": "reading", "image": "libkernel.sprx",
                              "at": "0x10"}]}]});

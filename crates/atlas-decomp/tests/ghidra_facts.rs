@@ -221,7 +221,7 @@ fn names_for_tiny(o_type: &str, more: Vec<Value>) -> Map<String, Value> {
         "schema": "ps4-abi-names/1",
         "library": "libSceTiny",
         "functions": functions,
-        "structures": [{
+        "structures": [{"id":"str_d42ee223b79b6c445fcb5ef7f7cfd6f41bcd6d75defe855a219d5d9e4acdd7bc",
             "structure": "WithGap",
             "fields": [
                 {"offset": 0, "name": "a", "type": "uint64_t", "sources": src(&["name", "type"])},

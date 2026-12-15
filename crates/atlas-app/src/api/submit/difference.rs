@@ -227,17 +227,15 @@ impl Change<'_> {
 /// Identity is independent of array position and mutable choices. Unknown sections are still
 /// diffed (and refused by the scope check), so a future request kind cannot silently bypass it.
 fn identity(annotations: bool, section: &str, entry: &Value) -> String {
-    if section == "structures" && entry.get("id").is_some() {
+    if section == "structures" {
         return atlas_choices::structure_id::entry_key(entry, annotations);
     }
     let keys: &[&str] = match (annotations, section) {
         (true, "functions") | (false, "labels") => &["address"],
         (true, "globals") => &["at"],
-        (true, "structures") => &["name"],
         (true, "locals") => &["function", "stack", "register", "at", "from", "to"],
         (true, "reading_open") => &["function", "item"],
         (false, "functions") => &["function", "when"],
-        (false, "structures") => &["structure", "when"],
         (false, "objects") => &["nid", "library"],
         (false, "constants") => &["set"],
         (false, "bindings") => &["set", "function", "param", "structure", "field"],
@@ -428,7 +426,7 @@ mod tests {
             atlas_shared::nid("syntheticOther")
         );
         for binding in [json!(key), json!([other, key])] {
-            let mut entry = json!({
+            let mut entry = json!({"id":"str_a4204edf9fb4f43d8d2220bec5a50c85d2a914f0fe7e22dac7a33614c69ab0fa",
                 "structure": "TinyObject", "measured": binding,
                 "fields": [{"offset": 4, "name": "synthetic_mode", "type": "int32_t"}]
             });
@@ -450,6 +448,17 @@ mod tests {
                 .unwrap();
                 let mut references = References::default();
                 references.types = session.structures_of_function(&function.function);
+                references.structure_ids = session.names()["structures"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|entry| {
+                        entry["structure"]
+                            .as_str()
+                            .is_some_and(|name| references.types.contains(name))
+                    })
+                    .filter_map(|entry| entry["id"].as_str().map(|id| (false, id.to_string())))
+                    .collect();
                 references
             };
             let refusal = |entry: &Value| {

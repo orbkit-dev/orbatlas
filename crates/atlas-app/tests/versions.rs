@@ -642,7 +642,7 @@ fn a_structure_is_scoped_to_the_selection() {
     assert_eq!(Some(1), wb.session.structure_entry(&key));
     let rendered = wb.session.render();
     let mut scoped = atlas_choices::names::read(&rendered).unwrap();
-    assert!(atlas_choices::structure_id::check(&scoped, true).is_empty());
+    assert!(atlas_choices::structure_id::check(&scoped).is_empty());
     assert_eq!(scoped["structures"][0]["id"], scoped["structures"][1]["id"]);
     // Control: the same ID twice at the same applicability is ambiguous.
     scoped["structures"][1]
@@ -650,7 +650,7 @@ fn a_structure_is_scoped_to_the_selection() {
         .unwrap()
         .remove("when");
     assert_eq!(
-        atlas_choices::structure_id::check(&scoped, true)[0].code,
+        atlas_choices::structure_id::check(&scoped)[0].code,
         "duplicate-structure-id"
     );
 

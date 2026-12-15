@@ -418,7 +418,7 @@ fn an_address_taken_slot_is_told_a_union() {
         .find(|t| t.text.contains("Stack_") && t.address.is_some())
         .expect("a slot");
     assert!(!text(&plain).contains("scratch.size"));
-    let doc = serde_json::json!({"structures": [{"name": "Scratch", "kind": "union", "fields": [
+    let doc = serde_json::json!({"structures": [{"id":"str_11009358995380489fb809bbfaeddf0fb6a495d3d1739d817d6b8c14bc6ade4b", "name": "Scratch", "kind": "union", "fields": [
         {"offset": 0, "size": 8, "name": "size", "type": "uint64_t"},
         {"offset": 0, "size": 4, "name": "mode", "type": "uint32_t"}
     ]}]});

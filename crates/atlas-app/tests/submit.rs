@@ -1413,7 +1413,7 @@ fn object_data_evidence_passes_with_unmapped_and_unrelated_evidence_controls() {
 }
 
 #[test]
-fn legacy_variant_first_field_submission_preserves_ready_with_default_first_and_ready_change_controls(
+fn variant_first_field_submission_preserves_id_and_ready_with_default_first_and_ready_change_controls(
 ) {
     use serde_json::json;
     let dir = project();
@@ -1426,7 +1426,7 @@ fn legacy_variant_first_field_submission_preserves_ready_with_default_first_and_
         let mut doc = original.clone();
         let mut default = doc["structures"][0].clone();
         default["ready"] = json!(true);
-        assert!(default.get("id").is_none());
+        assert!(default.get("id").is_some());
         let mut variant = default.clone();
         variant["when"] = json!({"firmware":["1.00"]});
         variant.as_object_mut().unwrap().remove("fields");
@@ -1436,7 +1436,7 @@ fn legacy_variant_first_field_submission_preserves_ready_with_default_first_and_
         } else {
             vec![default, variant]
         };
-        let ids = atlas_choices::structure_id::adoption_ids(&entries);
+        let ids: Vec<_> = entries.iter().map(|entry| entry["id"].clone()).collect();
         doc.insert("structures".into(), json!(entries));
         std::fs::write(&path, atlas_choices::names::write(&doc, "")).unwrap();
         let mut app = tiny::open(&dir, &support::settings()).unwrap();
@@ -1471,7 +1471,7 @@ fn legacy_variant_first_field_submission_preserves_ready_with_default_first_and_
             "{ready:?}"
         );
         assert_eq!(app.revision(), revision);
-        // Adoption is also one undo; a second trial starts from the same legacy document.
+        // The field edit is one undo; the document retains its original IDs.
         run(&mut app, Edit::Undo);
         assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
         assert!(ids.iter().all(|id| id == &ids[0]));

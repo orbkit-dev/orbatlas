@@ -150,16 +150,8 @@ impl Session {
             return Ok(());
         }
         let mut renamed = structures.clone();
-        atlas_choices::structure_id::adopt(&mut renamed, index);
         renamed[index]["structure"] = json!(to);
         let mut names = self.lib.names.clone();
-        atlas_choices::structure_id::adopt(
-            names
-                .get_mut("structures")
-                .and_then(Value::as_array_mut)
-                .expect("structures"),
-            index,
-        );
         for (section, entries) in &mut names {
             let Some(entries) = entries.as_array_mut() else {
                 continue;
@@ -198,9 +190,6 @@ impl Session {
                     }
                 }
             }
-        }
-        if let Some(entries) = names.get_mut("structures").and_then(Value::as_array_mut) {
-            atlas_choices::structure_id::adopt_changes(&structures, entries);
         }
 
         names["structures"][index]["structure"] = json!(to);
@@ -278,13 +267,6 @@ impl Session {
                 Some(&measured),
             )?;
             if file.doc != before {
-                if let Some(entries) = file.doc.get_mut("structures").and_then(Value::as_array_mut)
-                {
-                    atlas_choices::structure_id::adopt_changes(
-                        items(&before, "structures"),
-                        entries,
-                    );
-                }
                 file.dirty = true;
                 changed.insert(path);
             }
@@ -333,7 +315,7 @@ mod tests {
                 {"structure":"Before", "id":id, "measured":"layout", "opaque":true},
                 {"structure":"Before", "id":id, "measured":"layout", "opaque":true,
                     "when":{"firmware":["1.00"]}},
-                {"structure":"BeforeX", "opaque":true}
+                {"id":"str_967688a929266e88ae90ee9796e4184a9980849208df44cb3c2cc32c05af4e54", "structure":"BeforeX", "opaque":true}
             ]),
         );
         session.lib.names.insert(
@@ -374,7 +356,7 @@ mod tests {
                 );
                 if shadow {
                     file.doc
-                        .insert("structures".into(), json!([{"name":"After","size":8}]));
+                        .insert("structures".into(), json!([{"id":"str_da21140938d95086224fefabca6eaf953cca89a576e22fdd06613084ae9003d4", "name":"After","size":8}]));
                 }
             }
             let names_before = session.names().clone();
@@ -452,7 +434,7 @@ mod tests {
             let root = atlas_testkit::temp::TempDir::new().unwrap();
             let mut session = session(&root);
             choices(&mut session);
-            let mut other = json!({"structure":"After", "opaque":true});
+            let mut other = json!({"id":"str_da21140938d95086224fefabca6eaf953cca89a576e22fdd06613084ae9003d4", "structure":"After", "opaque":true});
             if !collision {
                 other["when"] = json!({"firmware":["1.00"]});
             }
@@ -484,7 +466,7 @@ mod tests {
         assert_eq!(session.names()["functions"][0]["returns"], "Before *");
         assert_eq!(session.names()["functions"][1]["returns"], "Variant *");
         assert_eq!(session.names()["bindings"][0]["structure"], "Before");
-        assert!(atlas_choices::structure_id::check(session.names(), false).is_empty());
+        assert!(atlas_choices::structure_id::check(session.names()).is_empty());
         let (resolved, _) = scopes::resolve(session.names(), "1.00", &|_, _| scopes::EVERY_SDK);
         assert_eq!(items(&resolved, "structures").len(), 2);
         assert_eq!(resolved["structures"][0]["structure"], "Variant");
@@ -541,7 +523,7 @@ mod tests {
             .get_mut(&other_path)
             .unwrap()
             .doc
-            .insert("structures".into(), json!([{"name":"Before", "size":8}]));
+            .insert("structures".into(), json!([{"id":"str_109861a6c00782d06f4bcbe1ab0fcf43868aa5f4c1c28c50d0726743805b3656", "name":"Before", "size":8}]));
         let before = session.edits();
         session.name_structure("layout", "After").unwrap();
         let docs = session.annotation_documents.borrow();

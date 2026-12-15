@@ -242,7 +242,7 @@ fn every_entry_kind_saves_and_checks_in_its_owner_with_foreign_image_controls() 
         "image":{"path":alt_image["source_path"], "sha256":alt_image["sha256"]}})
     };
     let structure = || {
-        let mut entry = json!({"structure":"SyntheticLayout", "measured":key,
+        let mut entry = json!({"id":"str_d48ab350c28e2eeb2fe4c403668c5c162be402dbff6e418052cf0d60270e8c31", "structure":"SyntheticLayout", "measured":key,
             "fields":atlas_choices::names::read(&crate::tiny::tiny_names()).unwrap()["structures"][0]["fields"],
             "sources":sourced(own.clone(), &["structure"])});
         entry["fields"][1]["sources"] = sourced(own.clone(), &["name", "type"]);
@@ -324,10 +324,10 @@ fn every_entry_kind_saves_and_checks_in_its_owner_with_foreign_image_controls() 
                     doc["globals"] = json!([{"at":global_address, "size":4, "name":"synthetic_global", "sources":sourced(source.clone(), &["name"])}])
                 }
                 EntryKind::ImageStructure => {
-                    doc["structures"] = json!([{"name":"SyntheticState", "size":4, "sources":sourced(source.clone(), &["structure"])}])
+                    doc["structures"] = json!([{"id":"str_d04b216ae497ff1d6836285c68ccde0cc47416645091ece8e7718a64254d4daa", "name":"SyntheticState", "size":4, "sources":sourced(source.clone(), &["structure"])}])
                 }
                 EntryKind::ImageField => {
-                    doc["structures"] = json!([{"name":"SyntheticState", "size":4, "sources":sourced(internal.clone(), &["structure"]), "fields":[{"offset":0, "size":4, "name":"value", "type":"int32_t", "sources":sourced(source.clone(), &["name", "type"])}]}])
+                    doc["structures"] = json!([{"id":"str_d04b216ae497ff1d6836285c68ccde0cc47416645091ece8e7718a64254d4daa", "name":"SyntheticState", "size":4, "sources":sourced(internal.clone(), &["structure"]), "fields":[{"offset":0, "size":4, "name":"value", "type":"int32_t", "sources":sourced(source.clone(), &["name", "type"])}]}])
                 }
                 EntryKind::ReadingOpen => {
                     doc["reading_open"] = json!([{"function":format!("{address:#x}"), "item":"function:synthetic", "reason":"Synthetic follow-up", "sources":sourced(source.clone(), &["reason"])}])

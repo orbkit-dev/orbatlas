@@ -181,16 +181,13 @@ impl References {
                 .and_then(atlas_format::conventions::address)
         };
         if section == "structures" {
-            if let Some(id) = entry["id"].as_str() {
-                return self.structure_ids.contains(&(annotations, id.to_string()));
-            }
+            return entry["id"]
+                .as_str()
+                .is_some_and(|id| self.structure_ids.contains(&(annotations, id.to_string())));
         }
         if annotations {
             match section {
                 "globals" => address("at").is_some_and(|at| self.globals.contains(&at)),
-                "structures" => entry["name"]
-                    .as_str()
-                    .is_some_and(|n| self.types.contains(n)),
                 "functions" => address("address").is_some_and(|at| self.functions.contains(&at)),
                 "locals" => {
                     address("function") == Some(self.address)
@@ -210,9 +207,6 @@ impl References {
                 "functions" => entry["function"]
                     .as_str()
                     .is_some_and(|n| atlas_shared::nid(n) == function.function),
-                "structures" => entry["structure"]
-                    .as_str()
-                    .is_some_and(|key| self.types.contains(key)),
                 "labels" => address("address").is_some_and(|at| self.functions.contains(&at)),
                 "objects" => entry["nid"].as_str().is_some_and(|nid| {
                     self.objects
@@ -252,7 +246,10 @@ mod identity_tests {
             entry.as_object_mut().unwrap().remove("id");
             assert!(!reference.contains(&function, annotations, "structures", &entry));
             entry[name_key] = json!("Before");
-            assert!(reference.contains(&function, annotations, "structures", &entry));
+            assert!(
+                !reference.contains(&function, annotations, "structures", &entry),
+                "a legacy spelling never grants structure scope"
+            );
             entry["id"] = json!(format!("str_{}", "b".repeat(64)));
             assert!(
                 !reference.contains(&function, annotations, "structures", &entry),

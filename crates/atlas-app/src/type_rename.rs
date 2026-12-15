@@ -19,7 +19,7 @@ fn items<'a>(doc: &'a Document, section: &str) -> &'a [Value] {
 }
 
 // Array position is retained only inside this rename trial, before publication. It identifies
-// the same declaration/reference on both sides, including legacy declarations acquiring IDs.
+// the same declaration/reference on both sides, including recorded ID replacements.
 fn indexed(doc: &Document) -> Document {
     let mut doc = doc.clone();
     for entries in doc.values_mut().filter_map(Value::as_array_mut) {
@@ -32,8 +32,7 @@ fn indexed(doc: &Document) -> Document {
     doc
 }
 
-// Recognize only associations actually adopted by the trial, using the original ordered
-// document. Untouched legacy families retain exactly their existing resolution semantics.
+// Recognize only explicit ID associations recorded by the trial.
 fn indexed_before(before: &Document, after: &Document) -> Document {
     let original = items(before, "structures");
     let updated = items(after, "structures");

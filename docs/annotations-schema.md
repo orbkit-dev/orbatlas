@@ -45,7 +45,7 @@ of the image's data, and is one of:
 
 ```yaml
 structures:
-- {"fields":[{"name":"name","offset":0,"size":8,"sources":[…]},{"name":"count","offset":8,"size":4,"sources":[…]},{"name":"mib","offset":12,"size":44,"sources":[…]}],"name":"SysctlMibCache","size":56,"sources":[…]}
+- {"id":"str_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","fields":[{"name":"name","offset":0,"size":8,"sources":[…]},{"name":"count","offset":8,"size":4,"sources":[…]},{"name":"mib","offset":12,"size":44,"sources":[…]}],"name":"SysctlMibCache","size":56,"sources":[…]}
 
 globals:
 - {"at":"0x58040","name":"trcmem_total","sources":[…],"type":"SysctlMibCache"}
@@ -78,7 +78,7 @@ globals:
 ```
 
 `annotations::read` reads it as a structure and an instance with the same name: the structure under
-`structures` with the fields, the size and the sources, and the global
+`structures` with a newly allocated ID, the fields, the size and the sources, and the global
 `{"name": "SysctlMibCache", "type": "SysctlMibCache", "at": "0x58040"}`, its sources backing the
 name and the type. A structure of that name already in the file with the same layout is the one the
 instance takes; one with another layout leaves the new structure named `<structure>_<at>`. Nothing
@@ -164,6 +164,7 @@ known type still fills its declared size, including an array's count.
 ```yaml
 structures:
 - name: Scratch
+  id: str_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
   kind: union
   fields:
   - {offset: 0, size: 8, name: count, type: size_t, sources: [{for: [name, type], kind: reading, image: synthetic.sprx, at: '0x100'}]}
@@ -220,9 +221,9 @@ structures and their fields may cite instruction starts or mapped non-executable
 data bytes. Model instruction citations retain their exact quotation and scope
 checks. The source schema is unchanged.
 
-## Persistent structure identity (ATL-107.15, slice 1)
+## Persistent structure identity (ATL-107.15)
 
-An explicit `structures` JSON object may carry `"id":"str_<digest>"`.
+Every explicit `structures` JSON object must carry `"id":"str_<digest>"`.
 `<digest>` is exactly 64 lowercase hexadecimal SHA-256 digits. The opaque ID is
 unique among structures in **one annotations file**, independent of the name,
 layout, instances and library readers of that shared image file. It is not a
@@ -231,17 +232,16 @@ field or size changes preserve it and rewrite C type references. Ownership,
 review history, return comments and captured references follow that ID through
 the ordinary submission, commit and review path. Fields remain in the same entry.
 
-The ID is optional until slice 2; legacy files remain valid. `check` refuses
-`bad-structure-id` and `duplicate-structure-id`. Adopting an ID on migration or first
-edit allocates from the committed pre-edit entry and retains that ID throughout the
-transaction, including a resize followed by a rename before save. Adoption moves the legacy entry's owners, review head and returned comments to the ID
-key. If an ID is replaced, optional `"previous_ids":["str_<digest>", ...]` retains
+The ID is required. Full and partial/save checks and ordinary readers refuse a missing
+ID (`missing-structure-id`), naming the entry and saying to run
+`atlas-cli migrate-structure-ids <file>`. `check` also refuses `bad-structure-id` and
+`duplicate-structure-id`. Migrate older files explicitly before editing them.
+If an ID is replaced, optional `"previous_ids":["str_<digest>", ...]` retains
 its prior identities through the same `structure_id::record_transition` path as names.
 The list is distinct and sorted, excludes the current ID, and requires `id`; malformed
 lists fail `bad-structure-id-transition`. Overlapping entries claiming the same current
 or prior ID fail `duplicate-structure-id`. Allocation reserves prior IDs too, preventing
-identity reuse by a newly created type. A legacy prior identity is its adoption ID
-from the original ordered document. Comparison and review consume that recorded
+identity reuse by a newly created type. Comparison and review consume that recorded
 association, moving every owner's review head and returned history to the replacement.
 Equal-ID copies retain it unchanged; ordinary migration still inserts only the ID.
 C type references use the shared identifier-token rewrite, including nested

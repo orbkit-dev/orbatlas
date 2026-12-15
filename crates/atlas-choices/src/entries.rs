@@ -276,9 +276,8 @@ pub struct ChosenArity {
 /// A structure's name, and the layouts it is bound to.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StructureEntry {
-    /// Persistent identity within this names file; absent in legacy data.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
+    /// Required persistent identity within this names file.
+    pub id: String,
     pub structure: String,
     /// The measured layout's key, or several (ps4-abi decision-22).
     #[serde(default, skip_serializing_if = "Option::is_none")]

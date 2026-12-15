@@ -24,7 +24,7 @@ impl Session {
         };
         atlas_choices::structure_id::assign(self.list("structures"), &mut entry);
         let doc = Map::from_iter([("structures".into(), json!([entry.clone()]))]);
-        if let Some(fault) = atlas_choices::structure_id::check(&doc, true).first() {
+        if let Some(fault) = atlas_choices::structure_id::check(&doc).first() {
             return refuse(&fault.message);
         }
         self.list_mut("structures")?.push(entry);
@@ -35,7 +35,6 @@ impl Session {
         let Some(i) = self.structure_entry(key) else {
             return refuse("name the structure first");
         };
-        atlas_choices::structure_id::adopt(self.list_mut("structures")?, i);
         match self.list_mut("structures")?.get_mut(i) {
             Some(Value::Object(entry)) => Ok(entry),
             _ => refuse("that entry is not an object"),
@@ -216,11 +215,11 @@ mod identity_tests {
     use super::*;
 
     #[test]
-    fn legacy_field_edit_drops_from_with_unchanged_adopted_structure_control() {
+    fn field_edit_drops_from_with_unchanged_structure_control() {
         let root = atlas_testkit::temp::TempDir::new().unwrap();
         let text = names::write(
             json!({"schema":names::SCHEMA,"library":"libSynthetic",
-                "structures":[{"structure":"Legacy","measured":"layout","from":"ps4",
+                "structures":[{"id":"str_e6975d845a60a5e208db9cd388232b9970509363ba1e1231bcc636af23d1db90", "structure":"Legacy","measured":"layout","from":"ps4",
                     "fields":[{"offset":0,"name":"word","type":"int32_t"}]}]
             })
             .as_object()
@@ -240,7 +239,7 @@ mod identity_tests {
                     .set_field("layout", 0, Part::Name, "corrected")
                     .unwrap();
             } else {
-                // Even adoption by a judgement-only edit must preserve the take's origin.
+                // A judgement-only edit preserves the take's origin.
                 session.toggle_structure_ready("layout").unwrap();
             }
             assert!(session.names()["structures"][0].get("id").is_some());
@@ -265,17 +264,27 @@ mod identity_tests {
         session
             .name_structure("synthetic-layout", "Before")
             .unwrap();
+        session.set_source("synthetic-layout", Sourced::Structure,
+            json!({"for":["structure"], "kind":"reading", "image":"libSynthetic.sprx", "at":"0x10"})).unwrap();
+        assert_eq!(session.save_check().unwrap(), []);
         let original_id = session.list("structures")[0]["id"].clone();
-        assert!(atlas_choices::structure_id::check(session.names(), true).is_empty());
+        assert!(atlas_choices::structure_id::check(session.names()).is_empty());
         let mut missing = session.names().clone();
         missing["structures"][0]
             .as_object_mut()
             .unwrap()
             .remove("id");
         assert_eq!(
-            atlas_choices::structure_id::check(&missing, true)[0].code,
+            atlas_choices::structure_id::check(&missing)[0].code,
             "missing-structure-id"
         );
+        let saved = session.lib.names.clone();
+        session.lib.names = missing;
+        let refused = session.save_check().unwrap();
+        assert!(refused.iter().any(|f| f.code == "missing-structure-id"
+            && f.message.contains("Before")
+            && f.message.contains("atlas-cli migrate-structure-ids <file>")));
+        session.lib.names = saved;
         session.lib.names["structures"][0]["fields"] =
             json!([{"offset":0,"name":"next","type":"struct Before *"}]);
         session.lib.names.insert("functions".into(), json!([{"function":"synthetic", "returns":"Before *", "params":[{"name":"p","type":"Before *"}]}]));

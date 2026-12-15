@@ -1504,9 +1504,6 @@ impl Session {
     pub fn edit_constants(&mut self, edit: &Edit) -> Result<(), Refusal> {
         let mut doc = self.names().clone();
         apply(&mut doc, edit)?;
-        if let Some(structures) = doc.get_mut("structures").and_then(Value::as_array_mut) {
-            atlas_choices::structure_id::adopt_changes(self.list("structures"), structures);
-        }
         let before: BTreeSet<sets::Found> =
             self.constant_faults(self.names()).into_iter().collect();
         let after = self.constant_faults(&doc);
@@ -1630,13 +1627,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn set_rename_adopts_cascaded_structure_with_no_reference_control() {
+    fn set_rename_preserves_cascaded_structure_id_with_no_reference_control() {
         for cascade in [true, false] {
             let root = atlas_testkit::temp::TempDir::new().unwrap();
             let doc = json!({"schema":atlas_choices::names::SCHEMA,"library":"libSynthetic",
                 "constants":[{"set":"Before", "kind":"enum", "base":"int32_t",
                     "values":[{"value":1,"name":"ONE"}]}],
-                "structures":[{"structure":"Container","measured":"layout","fields":[
+                "structures":[{"id":"str_092f1e9653fe1ad65c5cf65e28cb87664f1dcb9bdeb04d1bf0f5a1ee0eb67cb9", "structure":"Container","measured":"layout","fields":[
                     {"offset":0,"name":"word","type":if cascade { "Before" } else { "int32_t" }}
                 ]}]
             });
@@ -1654,10 +1651,7 @@ mod tests {
                 })
                 .unwrap();
             if cascade {
-                let expected = atlas_choices::structure_id::allocate(
-                    doc["structures"].as_array().unwrap(),
-                    &doc["structures"][0],
-                );
+                let expected = doc["structures"][0]["id"].clone();
                 assert_eq!(session.names()["structures"][0]["id"], expected);
                 session
                     .name_structure("layout", "RenamedContainer")

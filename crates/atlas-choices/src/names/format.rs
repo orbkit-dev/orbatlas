@@ -59,6 +59,19 @@ pub fn read(text: &str) -> Result<Map<String, Value>, FormatError> {
 /// As [`read`], with the comments in the body of the file, each kept with the line it precedes, so
 /// that [`write_commented`] puts them back (ps4-abi ABI-98). The head of the file is [`preamble`]'s.
 pub fn read_commented(text: &str) -> Result<(Map<String, Value>, Comments), FormatError> {
+    let (doc, comments) = read_commented_for_structure_id_migration(text)?;
+    crate::structure_id::require_ids(&doc)?;
+    Ok((doc, comments))
+}
+
+/// Parse legacy input exclusively for the explicit structure-ID migration command.
+pub fn read_for_structure_id_migration(text: &str) -> Result<Map<String, Value>, FormatError> {
+    read_commented_for_structure_id_migration(text).map(|(doc, _)| doc)
+}
+
+fn read_commented_for_structure_id_migration(
+    text: &str,
+) -> Result<(Map<String, Value>, Comments), FormatError> {
     let mut doc = Map::new();
     doc.insert("functions".into(), Value::Array(Vec::new()));
     doc.insert("structures".into(), Value::Array(Vec::new()));

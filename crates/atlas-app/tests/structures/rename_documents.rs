@@ -21,8 +21,8 @@ fn alternate_layout_rename_uses_catalog_documents_with_base_rename_control() {
     session.lib.names.insert(
         "structures".into(),
         json!([
-            {"structure":"BaseType", "measured":"base-layout", "opaque":true},
-            {"structure":"AlternateType", "measured":"alternate-layout", "opaque":true}
+            {"id":"str_50d0082d3c55751f260f08bff1f39134f3c1587d413f6b68716a5618747a86ee", "structure":"BaseType", "measured":"base-layout", "opaque":true},
+            {"id":"str_149fbc0bff95fb7b9af9544b596e549b31a9fe08ddbfefb6d307e1a28d3ca9a8", "structure":"AlternateType", "measured":"alternate-layout", "opaque":true}
         ]),
     );
     let current = session.lib.image.clone();

@@ -739,29 +739,23 @@ used to compare each entry, separately from its displayed subject: annotations u
 and address, locals their function and storage (including stack ranges), reading-open reasons
 their function and item, names labels their address, and objects their NID and library.
 Renaming any of these preserves the submitting function's ownership. Structures are types at
-no address. Their optional persistent `id` (ATL-107.15) names a logical structure in one
+no address. Their required persistent `id` (ATL-107.15) names a logical structure in one
 file, shared by every default, firmware and SDK variant. Version copies and repeated takes
 keep the source ID. Ownership uses that logical ID; comparison distinguishes applicability
-within it. A rename or layout change retains the ID. Legacy entries without an ID compare
-by name until adoption: migration or first edit transfers their owners and review history
-to the ID key. An ID replacement records its previous identity before replacing the
-payload, so every owner follows the replacement. Without that explicit association,
+within it. A rename or layout change retains the ID. Ordinary readers, full checks and
+partial/save checks refuse a missing ID, naming the entry and asking the owner to run
+`atlas-cli migrate-structure-ids <file>`. Only that explicit migration command accepts
+legacy no-ID input, allocating deterministically from the original ordered document.
+Comparison, ownership, submission and captured references require explicit IDs and never
+fall back to the structure name. An ID replacement retains `previous_ids` before replacing
+the payload, so every owner follows the replacement. Without that explicit association,
 a different ID does not inherit the old owners.
 The shared ID asserts identity across disjoint applicability without requiring a shared name
 or layout. Check refuses malformed IDs and same-ID entries with identical or overlapping
-explicit applicability; the default remains the fallback outside its variants. First-edit
-adoption is calculated by `structure_id::adoption_ids` from the committed document in its
-original array order. Every writer uses `adopt`/`adopt_changes` to apply that result, seeded
-from the pre-edit family before any mutation (including cascaded field rewrites, takes, layout binding and
-constant-set respelling). The ID holds that association through the transaction and across
-unsaved edits. Comparison, settlement, submission and review reconstruct that same association
-through `same_entry`/`adoption_in`, including applicability; they pass the original ordered
-document, never a sorted comparison map or edited content.
-`structure_id::record_transition` is the one writer for adoption and ID replacement.
-A replacement by another ID keeps `previous_ids` in the entry, including the original
-copy's deterministic adoption ID when it was legacy, and all prior transitions. This
-metadata survives Save, commit and further copies. Equal-ID retakes are idempotent;
-ordinary adoption and migration still add only the ID. A take's retained firmware and
+explicit applicability; the default remains the fallback outside its variants.
+`structure_id::record_transition` is the one writer for ID replacement, retaining all prior
+transitions. Equal-ID retakes are idempotent; migration adds only the ID.
+A take's retained firmware and
 SDK variants receive that same ID through metadata updates stored in the offer, without
 changing their choices or applicability. `structure_id::associations`
 calculates entry associations from each original ordered document pair. Review records
