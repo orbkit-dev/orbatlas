@@ -91,7 +91,7 @@ and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
 | --- | --- | --- |
 | `next_function` | alternatively `libraries` instead of `library` | `next_function`: returned function with PR/comment, or the next recursion group; `nothing left` on exhaustion |
 | `list_functions` | optional `query` | `function_list`: grouped functions, names, NIDs, progress and evidence |
-| `function_c` | `function` | `function_c`: C lines made by concatenating their unchanged tokens |
+| `function_c` | `function` | `function_c`: C lines with Ghidra built-in integer types in accepted C spelling |
 | `function_steps` | `function` | `steps` and `reading`: the GUI's names/ step rows and reading items, using its shared text functions |
 | `function_asm` | `function` | `listing`: unchanged line tokens, including their instruction addresses |
 | `xrefs` | `address` | `function_at`, then `call_sites`: incoming call sites of the containing function |

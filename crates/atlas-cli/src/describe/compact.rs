@@ -148,7 +148,7 @@ pub(super) fn context(context: &Context) -> Value {
     let mut value = json!({
         "function":context.function,"nids":context.nids,
         "image":context.c.image,"address":context.c.address,
-        "c":context.c.lines.iter().map(text).collect::<Vec<_>>().join("\n"),
+        "c":context.c.lines.iter().map(atlas_app::api::code::model_c_line).collect::<Vec<_>>().join("\n"),
         "assembly":assembly(context),"choice_marks":marks(context),
         "declaration":context.declaration,"types":context.types,"layouts":context.layouts,
         "accepted_callees":context.accepted_callees,"unavailable_callees":context.unavailable_callees,
@@ -178,6 +178,70 @@ mod tests {
             .unwrap()
             .function
             .clone()
+    }
+
+    #[test]
+    fn model_c_uses_c_types_with_unchanged_spelling_and_identifier_controls() {
+        use atlas_api::{Token, TokenKind};
+
+        let fake = Fake::tiny();
+        let id = function(&fake, "fn_ba0");
+        let mut context = super::super::context(&fake, &id).unwrap();
+        let original = context.c.lines[0].clone();
+        for (input, expected) in [
+            ("int4", "int32_t"),
+            ("uint8", "uint64_t"),
+            ("undefined8", "uint64_t"),
+            ("const int4 *", "const int32_t *"),
+            ("int1 int2 int8", "int8_t int16_t int64_t"),
+            ("uint1 uint2 uint4", "uint8_t uint16_t uint32_t"),
+            (
+                "undefined1 undefined2 undefined4",
+                "uint8_t uint16_t uint32_t",
+            ),
+            (
+                "int32_t uint64_t bool char *",
+                "int32_t uint64_t bool char *",
+            ),
+            ("InventedType int4_suffix", "InventedType int4_suffix"),
+        ] {
+            for kind in [TokenKind::Type, TokenKind::Variable, TokenKind::Comment] {
+                context.c.lines = vec![atlas_api::CodeLine {
+                    tokens: vec![Token {
+                        text: input.into(),
+                        kind,
+                        subject: None,
+                        value: None,
+                        said: None,
+                    }],
+                    ..original.clone()
+                }];
+                let prompt = super::super::Prompt::new(&context);
+                let sent: Value = serde_json::from_str(
+                    prompt.function.strip_prefix("FUNCTION_CONTEXT\n").unwrap(),
+                )
+                .unwrap();
+                assert_eq!(
+                    sent["c"],
+                    if kind == TokenKind::Type {
+                        expected
+                    } else {
+                        input
+                    }
+                );
+                assert_eq!(
+                    text(&context.c.lines[0]),
+                    input,
+                    "rich API text stays intact"
+                );
+                if input != expected && kind == TokenKind::Type {
+                    assert_ne!(
+                        sent["c"], input,
+                        "control: raw tokens retain the rejected spelling"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -212,7 +276,7 @@ mod tests {
                 .c
                 .lines
                 .iter()
-                .map(text)
+                .map(atlas_app::api::code::model_c_line)
                 .collect::<Vec<_>>()
                 .join("\n")
         );

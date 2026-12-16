@@ -263,9 +263,7 @@ impl<'a> Server<'a> {
                             let text = c
                                 .lines
                                 .iter()
-                                .map(|l| {
-                                    l.tokens.iter().map(|t| t.text.as_str()).collect::<String>()
-                                })
+                                .map(atlas_app::api::code::model_c_line)
                                 .collect::<Vec<_>>()
                                 .join("\n");
                             self.c.insert(key, text.clone());
@@ -437,7 +435,7 @@ fn number(args: &Value, name: &str, default: usize) -> Result<usize, (i32, Strin
 fn tools() -> Vec<Value> {
     let mut list: Vec<Value> = [
         ("list_functions", "Atlas function list with image identities, filtered by library and optional query. view=internal lists internal functions. Returns API JSON.", vec!["library"], vec!["query", "view"]),
-        ("function_c", "Decompiled C tokens, unchanged, cached for this session. function is a NID or fn_<address> from the API.", vec!["library", "function"], vec!["image"]),
+        ("function_c", "Decompiled C with built-in integer types in C spelling, cached for this session. function is a NID or fn_<address> from the API.", vec!["library", "function"], vec!["image"]),
         ("function_steps", "The GUI's names/ step rows and reading items, projected from Atlas steps and reading at one revision. function is a NID or fn_<address>; internal functions have reading items only.", vec!["library", "function"], vec!["image"]),
         ("function_asm", "Assembly tokens with their instruction addresses. function is a NID or fn_<address>.", vec!["library", "function"], vec!["image"]),
         ("xrefs", "Call sites of the function containing address (decimal or 0x hexadecimal string). Returns API JSON, with the API's analysis limits.", vec!["library", "address"], vec!["image"]),

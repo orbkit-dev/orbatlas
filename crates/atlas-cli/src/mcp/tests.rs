@@ -2,6 +2,49 @@ use super::*;
 use atlas_fake::Fake;
 
 #[test]
+fn function_c_maps_builtin_types_with_c_spelling_and_identifier_controls() {
+    use atlas_api::{Token, TokenKind};
+
+    let fake = Fake::tiny();
+    let mut recording = fake.recording().clone();
+    let c = recording.c.first_mut().unwrap();
+    let id = c.function.clone();
+    c.lines.truncate(1);
+    c.lines[0].tokens = [
+        (TokenKind::Type, "int4"),
+        (TokenKind::Syntax, " "),
+        (TokenKind::Variable, "int4"),
+        (TokenKind::Syntax, "; "),
+        (TokenKind::Type, "uint64_t bool char *"),
+    ]
+    .into_iter()
+    .map(|(kind, text)| Token {
+        text: text.into(),
+        kind,
+        subject: None,
+        value: None,
+        said: None,
+    })
+    .collect();
+    let fake = Fake::new(recording);
+    let mut server = initialized(&fake);
+    let args = json!({"library":id.library,"function":id.function});
+    assert_eq!(
+        collect(&mut server, "function_c", args.clone()),
+        "int32_t int4; uint64_t bool char *"
+    );
+    assert_eq!(
+        collect(&mut server, "function_c", args),
+        "int32_t int4; uint64_t bool char *"
+    );
+    assert_eq!(
+        fake.function_c(fake.revision(), &id).unwrap().lines[0].tokens[0].text,
+        "int4",
+        "control: the API retains the original built-in name"
+    );
+}
+
+#[test]
 fn alternate_image_read_tools_use_the_full_identity_with_dropped_image_controls() {
     use atlas_app::{settings::Settings, tiny};
     let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
@@ -96,7 +139,7 @@ fn alternate_image_read_tools_use_the_full_identity_with_dropped_image_controls(
         let expected = c
             .lines
             .iter()
-            .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect::<String>())
+            .map(atlas_app::api::code::model_c_line)
             .collect::<Vec<_>>()
             .join("\n");
         let args = json!({"library":id.library,"function":id.function,"image":id.image});
@@ -262,7 +305,7 @@ fn every_tool_reads_the_api_and_refuses_a_missing_subject() {
     let expected_c = c
         .lines
         .iter()
-        .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect::<String>())
+        .map(atlas_app::api::code::model_c_line)
         .collect::<Vec<_>>()
         .join("\n");
     assert_eq!(
@@ -433,7 +476,7 @@ fn ranges_are_exact_and_c_is_reused_only_for_the_same_identity_and_revision() {
     let lines: Vec<String> = c
         .lines
         .iter()
-        .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect())
+        .map(atlas_app::api::code::model_c_line)
         .collect();
     assert_eq!(payload(&r), lines[1..3].join("\n"));
     assert_eq!(r["_meta"]["total_lines"], lines.len());

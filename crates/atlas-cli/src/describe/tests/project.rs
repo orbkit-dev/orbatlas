@@ -506,6 +506,91 @@ fn declared(app: &atlas_app::api::App, function: &FunctionId) -> atlas_api::Decl
 }
 
 #[test]
+fn mapped_parameter_type_passes_submission_with_unknown_type_control() {
+    let (_scratch, mut app, function) = signature_fixture("mapped-type", 1, 0);
+    let proposal = signature_proposal(&app, &function, &[("value", "int32_t")]);
+    // Reasons must use the reading keys after these choices, as the real gate does.
+    apply(&mut app, proposal.batch.clone()).unwrap();
+    let ctx = context(&app, &function).unwrap();
+    apply(&mut app, atlas_api::Edit::Undo).unwrap();
+    let mut batch = proposal.batch;
+    let atlas_api::Edit::Batch { edits } = &mut batch else {
+        panic!("a batch")
+    };
+    let source = edits
+        .iter()
+        .find_map(|edit| match edit {
+            atlas_api::Edit::Returns { source, .. } => Some(source.clone()),
+            _ => None,
+        })
+        .unwrap();
+    let mut keys: BTreeSet<_> = ctx
+        .reading
+        .items
+        .iter()
+        .filter(|i| !i.settled())
+        .map(|i| i.key.clone())
+        .collect();
+    keys.extend(ctx.steps.iter().filter_map(|row| {
+        let step: atlas_api::Step = serde_json::from_value(row["step"].clone()).unwrap();
+        (step.form
+            && step.state != atlas_api::StepState::Done
+            && step.state != atlas_api::StepState::Waiting
+            && !matches!(
+                step.kind.as_str(),
+                "name" | "arity" | "returns" | "param" | "ready"
+            ))
+        .then(|| atlas_api::words::step_key(&step))
+    }));
+    edits.extend(keys.into_iter().map(|item| atlas_api::Edit::ReadingOpen {
+        function: function.clone(),
+        item,
+        reason: Some("Synthetic unresolved meaning".into()),
+        source: source.clone(),
+    }));
+    let submit = |app: &mut atlas_app::api::App, batch| {
+        app.submit_function(atlas_api::SubmitFunction {
+            against: app.revision(),
+            function: function.clone(),
+            model: "invented/model".into(),
+            batch,
+        })
+    };
+    let mut unknown = batch.clone();
+    let atlas_api::Edit::Batch { edits } = &mut unknown else {
+        panic!("a batch")
+    };
+    for edit in edits {
+        if let atlas_api::Edit::Param {
+            part: atlas_api::Part::Type,
+            text,
+            ..
+        } = edit
+        {
+            *text = "InventedUnknownType".into();
+        }
+    }
+    let revision = app.revision();
+    let refused = submit(&mut app, unknown).unwrap_err();
+    let refusal = serde_json::to_string(&refused).unwrap();
+    assert!(
+        refusal.contains("argument 1") && refusal.contains("type"),
+        "{refused:?}"
+    );
+    assert_eq!(
+        app.revision(),
+        revision,
+        "control: unknown types remain refused atomically"
+    );
+    submit(&mut app, batch).expect("mapped C type passes the real submission gate");
+    assert_eq!(
+        declared(&app, &function).in_header.unwrap().c,
+        "int sceInventedFunction(int32_t value);"
+    );
+    assert!(atlas_app::api::function::integer_arity(&["InventedUnknownType".into()]).is_err());
+}
+
+#[test]
 fn answer_requires_exact_listing_spacing_and_passes_the_real_gate() {
     let (_scratch, mut app, function) = signature_fixture("instruction-spacing", 0, 0);
     let ctx = context(&app, &function).unwrap();

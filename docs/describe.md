@@ -259,7 +259,10 @@ from context and a sourced `reason` text choice. The ordinary gate checks these
 reasons; they permit submission while leaving the items open. Omitting a needed
 reason refuses the submission. Context includes the reading and the steps with
 their stable keys. In both passes and the initial escalation message, `c` is one
-plain string of unfolded decompiler lines and `assembly` is plain text with lines
+plain string of unfolded decompiler lines, with Ghidra built-in integer types
+spelled as accepted C types (`int4` → `int32_t`, `uint8` and `undefined8` →
+`uint64_t`), through the same renderer as MCP `function_c`. Other types and
+pointer syntax are retained. `assembly` is plain text with lines
 `0x<address>  <instruction>`. The instruction text uses the same renderer as the
 evidence gate, preserving operand spelling and spacing. Meaningful comments and
 argument/SDK-gate notes remain plain text outside instruction evidence. `image`
