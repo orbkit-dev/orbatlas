@@ -187,6 +187,56 @@ fn description_open_refuses_an_alternate_image_with_base_control() {
 }
 
 #[test]
+fn session_selectors_validate_platform_and_project_firmware_with_removed_need_control() {
+    let w = World::new("session-selectors");
+    let root = w.s.0.join("project");
+    let open = |platform, firmware| {
+        atlas_app::commands::project::open_read_only_on(
+            &root,
+            platform,
+            firmware,
+            &w.locator(),
+            Ok(support::settings()),
+        )
+    };
+    atlas_app::commands::project::join(&root, "ps5", "7.00").unwrap();
+    let selected = open(Some("ps5"), Some("7.00")).unwrap();
+    let selected = project_of(&selected.app);
+    assert_eq!(
+        (selected.platform.as_str(), selected.firmware.as_deref()),
+        ("ps5", Some("7.00"))
+    );
+    let default = open(None, None).unwrap();
+    let default = project_of(&default.app);
+    assert_eq!(
+        (default.platform.as_str(), default.firmware.as_deref()),
+        ("ps4", Some("11.00"))
+    );
+    assert_eq!(
+        open(Some("unknown"), None).err().unwrap(),
+        "unknown is no platform: one of ps4, ps5"
+    );
+    for (platform, firmware) in [("ps5", "99.99"), ("ps5", "11.00"), ("ps4", "7.00")] {
+        assert_eq!(
+            open(Some(platform), Some(firmware)).err().unwrap(),
+            format!("{platform} firmware {firmware} is not needed by this project")
+        );
+    }
+    // Control: the store still has PS5 7.00, but removing its need refuses that same selection.
+    let mut project = Project::open(&root).unwrap();
+    project
+        .file
+        .store
+        .needs
+        .retain(|need| !need.starts_with("ps5/"));
+    project.save().unwrap();
+    assert_eq!(
+        open(Some("ps5"), Some("7.00")).err().unwrap(),
+        "ps5 firmware 7.00 is not needed by this project"
+    );
+}
+
+#[test]
 fn a_new_project_is_made_with_its_store_and_firmware_and_opens_again_as_made() {
     let w = World::new("create");
     let mut projects = w.projects();

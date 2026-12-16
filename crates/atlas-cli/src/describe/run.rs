@@ -711,7 +711,7 @@ pub(super) fn project(
     project_with(p, model, transport, io, &locator, settings)
 }
 
-fn project_with(
+pub(super) fn project_with(
     p: &crate::args::Parsed,
     model: &str,
     transport: &dyn Transport,
@@ -756,7 +756,8 @@ fn project_with(
         } else {
             None
         };
-        let source = atlas_app::commands::project::open_read_only(
+        let source = crate::open_project(
+            p,
             reference.as_ref().map_or(root, |r| r.path.as_path()),
             locator,
             Ok(settings.clone()),

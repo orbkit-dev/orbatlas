@@ -509,7 +509,7 @@ fn completion(
 
 /// The command's project boundary, shared by production and filesystem tests.
 fn project_dry_run(
-    root: &std::path::Path,
+    p: &crate::args::Parsed,
     locator: &atlas_app::commands::Locator,
     settings: Result<atlas_app::settings::Settings, atlas_app::settings::Unlocated>,
     function: &FunctionId,
@@ -517,7 +517,8 @@ fn project_dry_run(
     transport: &dyn Transport,
     io: &mut Io<'_>,
 ) -> Result<batch::Proposal, String> {
-    let opened = atlas_app::commands::project::open_read_only(root, locator, settings)?;
+    let root = std::path::Path::new(p.value("--project").unwrap_or("."));
+    let opened = crate::open_project(p, root, locator, settings)?;
     for finding in &opened.findings {
         io.err(finding);
     }
@@ -578,13 +579,12 @@ pub fn run(p: &crate::args::Parsed, io: &mut Io<'_>) -> i32 {
         let ladder = config::Ladder::read(p)?;
         let model = ladder.model.as_str();
         let transport = transport::OpenRouter::from_env(ladder.timeout)?;
-        let root = p.value("--project").unwrap_or(".");
         if !p.has("--dry-run") {
             return run::project(p, model, &transport, io);
         }
         let function = FunctionId::base(p.positional[0].clone(), p.positional[1].clone());
         let answer = project_dry_run(
-            std::path::Path::new(root),
+            p,
             &atlas_app::commands::Locator::from_process(),
             atlas_app::settings::Settings::located(),
             &function,

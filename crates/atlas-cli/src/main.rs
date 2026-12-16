@@ -27,11 +27,13 @@ const USAGE: &str = "usage:
                  [--functions-per-batch N] [--max-refusals N] [--timeout-seconds N] [--project <dir>]
                  [--confidence-threshold <0..1>] [--escalate-through <model>]...
                  [--escalate-with <model>] [--max-tool-calls N] [--escalation-max-refusals N]
+                 [--platform <ps4|ps5>] [--firmware <fw>]
                  Describe through the submission gate; commit per function and open batch PRs
   atlas-cli describe --dry-run <library> <function> --model <OpenRouter model id> [--project <dir>]
+                 [--platform <ps4|ps5>] [--firmware <fw>]
                  one hosted model conversation, parsed JSON on stdout; tokens and cache hits on
                  stderr; OPENROUTER_API_KEY from the environment; no project writes (docs/describe.md)
-  atlas-cli mcp --project <dir> [--rw]
+  atlas-cli mcp --project <dir> [--rw] [--platform <ps4|ps5>] [--firmware <fw>]
                  MCP over stdio; --rw enables submit_function and saving (docs/mcp.md)
   atlas-cli measure --image <elf> --library <name> [--out <dir> | --stdout]
                 [--module <name>] [--firmware <text>] [--source-path <path>] [--platform <p>]
@@ -285,6 +287,8 @@ const DESCRIBE: Spec = Spec {
         "--timeout-seconds",
         "--confidence-threshold",
         "--project",
+        "--platform",
+        "--firmware",
         "--limit",
         "--branch",
         "--base",
@@ -304,7 +308,7 @@ const DESCRIBE: Spec = Spec {
 const MCP: Spec = Spec {
     name: "mcp",
     switches: &["--rw"],
-    values: &["--project"],
+    values: &["--project", "--platform", "--firmware"],
     repeated: &[],
     exclusive: &[],
     positional: (0, 0),
@@ -515,7 +519,8 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
             let Some(project) = path(&p, "--project") else {
                 return usage(io, "mcp needs --project <dir>");
             };
-            match atlas_app::commands::project::open_read_only(
+            match open_project(
+                &p,
                 &project,
                 &Locator::from_process(),
                 atlas_app::settings::Settings::located(),
@@ -630,6 +635,22 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
 
 fn path(p: &Parsed, flag: &str) -> Option<PathBuf> {
     p.value(flag).map(PathBuf::from)
+}
+
+/// MCP and both describe passes use the application's session selection and validation.
+fn open_project(
+    p: &Parsed,
+    root: &std::path::Path,
+    locator: &Locator,
+    settings: Result<atlas_app::settings::Settings, atlas_app::settings::Unlocated>,
+) -> Result<atlas_app::commands::project::Opened, String> {
+    atlas_app::commands::project::open_read_only_on(
+        root,
+        p.value("--platform"),
+        p.value("--firmware"),
+        locator,
+        settings,
+    )
 }
 
 fn owned(p: &Parsed, flag: &str) -> Option<String> {

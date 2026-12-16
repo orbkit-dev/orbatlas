@@ -7,6 +7,12 @@ queries as the desktop. Build it with `cargo build -p atlas-cli`; the executable
 [the project file guide](project-file.md). Missing project, store or pinned tools are reported on
 stderr and exit with code 1; malformed CLI arguments exit with code 2.
 
+Select a session explicitly with `--platform ps5 --firmware 13.60`. Both options are optional:
+without a platform the usual starting platform applies; without a firmware the project's first
+firmware need for that platform applies. An unknown platform or a firmware absent from that
+platform's `store.needs` is refused, naming the selection. All tools read and submit on the
+selected session; queue identities retain its platform and firmware. The desktop is unchanged.
+
 **Hosted models are allowed (owner, 2026-12-02, atl-107),** superseding ATL-79's local-only
 restriction. Results contain code from your firmware; the MCP client chooses the model that
 receives them. Local models remain supported. The owner selected OpenRouter for hosted models
@@ -38,6 +44,14 @@ For an interactive session that can submit and save choices, register this serve
 ```sh
 claude mcp add --transport stdio orbatlas-rw --env ORBATLAS_STORE=/absolute/path/to/store -- \
   /absolute/path/to/orbatlas/target/debug/atlas-cli mcp --project /absolute/path/to/orbdata --rw
+```
+
+To name PS5 13.60 in a project that also holds PS4, register a writing PS5 session:
+
+```sh
+claude mcp add --transport stdio orbatlas-ps5 --env ORBATLAS_STORE=/absolute/path/to/store -- \
+  /absolute/path/to/orbatlas/target/debug/atlas-cli mcp --project /absolute/path/to/orbdata \
+  --platform ps5 --firmware 13.60 --rw
 ```
 
 Use the connection for the intended mode; `/mcp` shows its status. These commands follow

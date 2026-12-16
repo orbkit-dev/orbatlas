@@ -4,6 +4,7 @@ use atlas_fake::Fake;
 
 use super::*;
 
+mod platform;
 mod project;
 
 #[test]

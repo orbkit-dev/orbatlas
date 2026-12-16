@@ -1,0 +1,453 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! Session selectors over two synthetic firmware dumps; no reference data or owner store.
+use super::*;
+use atlas_api::{Edit, ReviewFunctionId, Source, StepState, SubmitFunction};
+use atlas_app::commands::{measure, project, store, Locator};
+use atlas_testkit::{sce, temp::TempDir};
+
+const LIBRARY: &str = "libSceTiny";
+
+fn fixture() -> (TempDir, Locator, atlas_app::settings::Settings) {
+    let dir = TempDir::new().unwrap();
+    let locator = Locator {
+        home: Some(dir.join("home")),
+        store_var: Some(dir.join("store").into_os_string()),
+    };
+    let mut io = Io {
+        out: &mut Vec::new(),
+        err: &mut Vec::new(),
+    };
+    assert_eq!(
+        store::store(
+            &store::StoreCommand::Init(dir.join("store")),
+            &locator,
+            &mut io
+        ),
+        0
+    );
+    let root = dir.join("project");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(
+        root.join("orbatlas.toml"),
+        format!(
+            r#"format = 1
+[orbatlas]
+commit = "{}"
+measuring_digest = "{}"
+[data]
+measured = "measured"
+external = "external"
+names = "names"
+annotations = "annotations"
+sets = "sets"
+hardware = "hardware"
+[store]
+needs = ["ps4/firmware/11.00", "ps5/firmware/13.60"]
+"#,
+            "a".repeat(40),
+            project::running().measuring_digest
+        ),
+    )
+    .unwrap();
+    let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+    for (platform, firmware, image) in [
+        (
+            "ps4",
+            "11.00",
+            sce::build(&dir.join("build4"), &flags).unwrap(),
+        ),
+        (
+            "ps5",
+            "13.60",
+            sce::build_ps5_exporting(
+                &dir.join("build5"),
+                &[
+                    "-fasynchronous-unwind-tables",
+                    "-Wl,--eh-frame-hdr",
+                    "-DTINY_VERSIONS",
+                    "-DTINY_VERSIONS_NEWER",
+                ],
+                &["sceTinyAddedLater"],
+            )
+            .unwrap(),
+        ),
+    ] {
+        let dump = dir.join(format!("dump-{platform}"));
+        let target = dump.join("system/common/lib/libSceTiny.sprx");
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::copy(&image, &target).unwrap();
+        assert_eq!(
+            store::store(
+                &store::StoreCommand::AddFirmware {
+                    dump,
+                    platform: platform.into(),
+                    firmware: firmware.into(),
+                },
+                &locator,
+                &mut io
+            ),
+            0
+        );
+        assert_eq!(
+            measure::measure(
+                &measure::Measure {
+                    image: target,
+                    library: LIBRARY.into(),
+                    platform: Some(platform.into()),
+                    firmware: Some(firmware.into()),
+                    source_path: Some("/system/common/lib/libSceTiny.sprx".into()),
+                    out: Some(root.join(format!("measured/{platform}/{LIBRARY}"))),
+                    ..Default::default()
+                },
+                &mut io
+            ),
+            0
+        );
+    }
+    let mut settings = atlas_app::settings::Settings::located().unwrap();
+    settings.sce_symbols.dir = dir.join("no-symbol-hints");
+    (dir, locator, settings)
+}
+
+fn parsed(spec: &crate::Spec, root: &std::path::Path, selectors: &[&str]) -> crate::Parsed {
+    let mut args = vec!["--project".into(), root.display().to_string()];
+    if spec.name == "describe" {
+        args.extend([LIBRARY.into(), "--model".into(), "synthetic/model".into()]);
+    }
+    args.extend(selectors.iter().map(|s| (*s).into()));
+    crate::parse(spec, &args).unwrap()
+}
+
+fn tool(app: &dyn Atlas, name: &str, arguments: Value) -> Value {
+    let answer = crate::mcp::Server::new(app)
+        .call(&json!({"name":name,"arguments":arguments}))
+        .unwrap();
+    assert_eq!(answer["isError"], false, "{answer}");
+    answer
+}
+
+fn next(app: &dyn Atlas) -> ReviewFunctionId {
+    let answer = tool(app, "next_function", json!({"library":LIBRARY}));
+    let text = answer["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .split_once('\n')
+        .unwrap()
+        .1;
+    let next: atlas_api::NextFunction = serde_json::from_str(text).unwrap();
+    next.functions
+        .first()
+        .expect("synthetic queue has work")
+        .id
+        .clone()
+}
+
+#[test]
+fn mcp_platform_queues_reads_and_saves_ps5_with_default_ps4_control() {
+    let (dir, locator, settings) = fixture();
+    let root = dir.join("project");
+    for (selectors, platform, firmware) in [
+        (
+            vec!["--platform", "ps5", "--firmware", "13.60"],
+            "ps5",
+            "13.60",
+        ),
+        (vec!["--platform", "ps5"], "ps5", "13.60"),
+        (vec![], "ps4", "11.00"),
+    ] {
+        let p = parsed(&crate::MCP, &root, &selectors);
+        let mut app = crate::open_project(&p, &root, &locator, Ok(settings.clone()))
+            .unwrap()
+            .app;
+        let id = next(&app);
+        assert_eq!(
+            (id.platform.as_str(), id.firmware.as_str()),
+            (platform, firmware)
+        );
+        assert_eq!(app.submitted_function(&id.function).unwrap(), id);
+        let c = tool(
+            &app,
+            "function_c",
+            json!({"library":LIBRARY,"function":id.function.function}),
+        );
+        assert!(c["content"][0]["text"].as_str().unwrap().len() > 20);
+        let listing = app.listing(app.revision(), &id.function).unwrap();
+        let line = listing
+            .lines
+            .iter()
+            .find(|line| line.address.is_some())
+            .unwrap();
+        let source = Source::ModelReading {
+            model: "synthetic/model".into(),
+            image: listing.image.unwrap(),
+            at: format!("{:#x}", line.address.unwrap()),
+            insn: atlas_app::reading::instruction_text(
+                line.address,
+                line.note_at,
+                line.line.tokens.iter().map(|t| t.text.as_str()),
+            ),
+        };
+        let mut keys: Vec<_> = app
+            .reading(app.revision(), &id.function)
+            .unwrap()
+            .items
+            .into_iter()
+            .filter(|item| !item.settled())
+            .map(|item| item.key)
+            .collect();
+        if !id.function.function.starts_with("fn_") {
+            keys.extend(
+                app.steps(app.revision(), &id.function)
+                    .unwrap()
+                    .steps
+                    .iter()
+                    .filter(|step| {
+                        step.form
+                            && step.state != StepState::Done
+                            && step.state != StepState::Waiting
+                            && step.kind != "ready"
+                    })
+                    .map(atlas_api::words::step_key),
+            );
+        }
+        assert!(!keys.is_empty());
+        let submission = SubmitFunction {
+            against: app.revision(),
+            function: id.function.clone(),
+            model: "synthetic/model".into(),
+            batch: Edit::Batch {
+                edits: keys
+                    .into_iter()
+                    .map(|item| Edit::ReadingOpen {
+                        function: id.function.clone(),
+                        item,
+                        reason: Some("Needs synthetic caller evidence".into()),
+                        source: source.clone(),
+                    })
+                    .collect(),
+            },
+        };
+        let before = super::project::snapshot(&root);
+        let result = crate::mcp::submit_tests::submitted(&mut app, &submission);
+        assert_eq!(result["isError"], false, "{result}");
+        assert!(!result["structuredContent"]["changes"]["files"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+        assert!(root
+            .join(format!("annotations/{platform}/{firmware}/{LIBRARY}.yaml"))
+            .exists());
+        let after = super::project::snapshot(&root);
+        let changed: Vec<_> = after
+            .iter()
+            .filter(|(path, bytes)| before.get(*path) != Some(*bytes))
+            .map(|(path, _)| path.to_string_lossy())
+            .filter(|path| path.starts_with("annotations/") || path.starts_with("names/"))
+            .collect();
+        assert!(!changed.is_empty());
+        assert!(
+            changed.iter().all(|path| path
+                .starts_with(&format!("annotations/{platform}/{firmware}/"))
+                || path.starts_with(&format!("names/{platform}/"))),
+            "{changed:?}"
+        );
+        assert!(app.unsaved(app.revision()).unwrap().is_empty());
+        drop(app);
+        // Each selector case starts with the same unnamed functions.
+        std::fs::remove_dir_all(root.join("annotations")).unwrap();
+    }
+}
+
+#[test]
+fn describe_selectors_cover_both_passes_and_dry_run_with_invalid_selection_controls() {
+    let (dir, locator, settings) = fixture();
+    let root = dir.join("project");
+    for pass in ["first", "doc"] {
+        for selectors in [
+            vec!["--platform", "ps5"],
+            vec!["--platform", "ps5", "--firmware", "13.60"],
+            vec![],
+        ] {
+            let mut selectors = selectors;
+            selectors.extend(["--pass", pass]);
+            let p = parsed(&crate::DESCRIBE, &root, &selectors);
+            let app = crate::open_project(&p, &root, &locator, Ok(settings.clone()))
+                .unwrap()
+                .app;
+            let id = next(&app);
+            assert_eq!(
+                id.platform,
+                if p.value("--platform").is_some() {
+                    "ps5"
+                } else {
+                    "ps4"
+                }
+            );
+            assert_eq!(
+                id.firmware,
+                if id.platform == "ps5" {
+                    "13.60"
+                } else {
+                    "11.00"
+                }
+            );
+            if pass == "first" {
+                // This export exists only in PS5: dropping the dry-run selectors must fail.
+                let function = if id.platform == "ps5" {
+                    FunctionId::base(LIBRARY, atlas_testkit::nid("sceTinyAddedLater"))
+                } else {
+                    id.function.clone()
+                };
+                let transport = super::project::FromContext {
+                    refuse: false,
+                    calls: RefCell::new(0),
+                };
+                let mut dry_selectors = selectors.clone();
+                dry_selectors.extend(["--dry-run", &function.function]);
+                let dry = parsed(&crate::DESCRIBE, &root, &dry_selectors);
+                validate(&dry).unwrap();
+                let result = project_dry_run(
+                    &dry,
+                    &locator,
+                    Ok(settings.clone()),
+                    &function,
+                    "synthetic/model",
+                    &transport,
+                    &mut Io {
+                        out: &mut Vec::new(),
+                        err: &mut Vec::new(),
+                    },
+                );
+                assert!(result.is_ok(), "{result:?}");
+                assert_eq!(*transport.calls.borrow(), 1);
+            }
+        }
+    }
+    for spec in [&crate::MCP, &crate::DESCRIBE] {
+        for (selectors, expected) in [
+            (
+                vec!["--platform", "unknown"],
+                "unknown is no platform: one of ps4, ps5",
+            ),
+            (
+                vec!["--platform", "ps5", "--firmware", "99.99"],
+                "ps5 firmware 99.99 is not needed by this project",
+            ),
+            (
+                vec!["--firmware", "13.60"],
+                "ps4 firmware 13.60 is not needed by this project",
+            ),
+        ] {
+            let p = parsed(spec, &root, &selectors);
+            let error = crate::open_project(&p, &root, &locator, Ok(settings.clone()))
+                .err()
+                .unwrap();
+            assert_eq!(error, expected);
+            assert_eq!(
+                error,
+                project::open_read_only_on(
+                    &root,
+                    p.value("--platform"),
+                    p.value("--firmware"),
+                    &locator,
+                    Ok(settings.clone())
+                )
+                .err()
+                .unwrap()
+            );
+        }
+    }
+}
+
+#[test]
+fn describe_runs_select_platform_in_first_and_committed_doc_pass_with_default_control() {
+    let (dir, locator, settings) = fixture();
+    let root = dir.join("project");
+    let git = |args: &[&str]| {
+        let out = atlas_testkit::git::git()
+            .arg("-C")
+            .arg(&root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    git(&["init", "-b", "main"]);
+    git(&["config", "user.name", "Synthetic Owner"]);
+    git(&["config", "user.email", "owner@example.invalid"]);
+    git(&["config", "commit.gpgsign", "false"]);
+    git(&["add", "."]);
+    git(&["commit", "-m", "Synthetic two-platform project"]);
+
+    struct Refuse;
+    impl Transport for Refuse {
+        fn complete(&self, _: &Value) -> Result<String, transport::Failure> {
+            // No acceptance, publication or network request is needed to check routing.
+            Err(transport::Failure::Connection)
+        }
+    }
+    for pass in ["first", "doc"] {
+        for selected in [true, false] {
+            let destination = dir.join(format!("worktrees-{pass}-{selected}"));
+            let mut selectors = vec![
+                "--pass",
+                pass,
+                "--branch",
+                "models/session",
+                "--worktree",
+                destination.to_str().unwrap(),
+                "--author-email",
+                "model@example.invalid",
+                "--remote",
+                "unused",
+                "--limit",
+                "1",
+            ];
+            if selected {
+                selectors.extend(["--platform", "ps5", "--firmware", "13.60"]);
+            }
+            // Each run needs a distinct branch prefix in this synthetic repository.
+            let branch = format!("models/{pass}-{selected}");
+            selectors[3] = &branch;
+            let p = parsed(&crate::DESCRIBE, &root, &selectors);
+            validate(&p).unwrap();
+            let mut output = Vec::new();
+            run::project_with(
+                &p,
+                "synthetic/model",
+                &Refuse,
+                &mut Io {
+                    out: &mut output,
+                    err: &mut Vec::new(),
+                },
+                &locator,
+                settings.clone(),
+            )
+            .unwrap();
+            let report: Value = serde_json::from_slice(&output).unwrap();
+            let rows = report[if pass == "first" {
+                "functions"
+            } else {
+                "skipped"
+            }]
+            .as_array()
+            .unwrap();
+            assert!(!rows.is_empty(), "{report}");
+            for row in rows {
+                assert_eq!(row["id"]["platform"], if selected { "ps5" } else { "ps4" });
+                assert_eq!(
+                    row["id"]["firmware"],
+                    if selected { "13.60" } else { "11.00" }
+                );
+            }
+            assert!(report["accepted"].as_array().unwrap().is_empty());
+            assert!(report["pull_requests"].as_array().unwrap().is_empty());
+        }
+    }
+}

@@ -6,6 +6,21 @@ atlas-cli describe libSceExample --model <OpenRouter-model-id> \
   --author-email model@example.invalid --remote origin --limit 10
 ```
 
+For PS5 13.60 in a project that also holds PS4, add `--platform ps5 --firmware 13.60`:
+
+```sh
+atlas-cli describe libSceExample --platform ps5 --firmware 13.60 --model <OpenRouter-model-id> \
+  --branch models/ps5-run --worktree /path/to/new-worktrees \
+  --author-email model@example.invalid --remote origin --limit 10
+```
+
+These optional selectors apply to both `--pass first` and `--pass doc`, and to `--dry-run`.
+They use the same project-opening validation as MCP. An unknown platform or a firmware the
+project does not need for that platform is refused, naming it. Omitted selectors retain the
+usual starting platform and its first firmware need. Queue identities carry the platform and
+firmware into model worktrees, reads and submissions. For interactive naming, register the
+[PS5 13.60 MCP session](mcp.md#claude-code-setup).
+
 The owner can instead select the models and escalation policy in a JSON file:
 
 ```json

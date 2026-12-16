@@ -202,7 +202,7 @@ needs = ["ps4/firmware/1.00"]
 }
 
 /// Paths and file bytes, including newly created cache files. Symlinks are not followed.
-fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+pub(super) fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     fn visit(root: &Path, at: &Path, files: &mut BTreeMap<PathBuf, Vec<u8>>) {
         for entry in std::fs::read_dir(at).unwrap() {
             let entry = entry.unwrap();
@@ -221,9 +221,9 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     files
 }
 
-struct FromContext {
-    refuse: bool,
-    calls: RefCell<usize>,
+pub(super) struct FromContext {
+    pub(super) refuse: bool,
+    pub(super) calls: RefCell<usize>,
 }
 impl Transport for FromContext {
     fn complete(&self, request: &Value) -> Result<String, transport::Failure> {
@@ -256,6 +256,15 @@ fn real_project_dry_run_preserves_files_and_cache_with_planted_write_controls() 
     let (scratch, locator, settings) = fixture("no-writes");
     let root = scratch.0.join("project");
     let f = FunctionId::base(LIBRARY, NIDS[0]);
+    let p = crate::parse(
+        &crate::DESCRIBE,
+        &[
+            "--project".into(),
+            root.display().to_string(),
+            LIBRARY.into(),
+        ],
+    )
+    .unwrap();
     let before = snapshot(&scratch.0);
     for refuse in [false, true] {
         let transport = FromContext {
@@ -263,7 +272,7 @@ fn real_project_dry_run_preserves_files_and_cache_with_planted_write_controls() 
             calls: RefCell::new(0),
         };
         let result = project_dry_run(
-            &root,
+            &p,
             &locator,
             Ok(settings.clone()),
             &f,
@@ -286,7 +295,7 @@ fn real_project_dry_run_preserves_files_and_cache_with_planted_write_controls() 
         calls: RefCell::new(0),
     };
     let refusal = project_dry_run(
-        &root,
+        &p,
         &locator,
         Ok(settings.clone()),
         &caller,

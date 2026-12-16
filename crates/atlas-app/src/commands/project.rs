@@ -236,7 +236,15 @@ pub fn open_on(
     locator: &Locator,
     settings: Result<Settings, Unlocated>,
 ) -> Result<Opened, String> {
-    open_with(dir, library, platform, locator, settings, false, None)
+    open_with(
+        dir,
+        library,
+        platform,
+        locator,
+        settings,
+        false,
+        Firmware::Needed(None),
+    )
 }
 
 /// A project for a read-only front end: no persistent cross-reference or decompiler caches.
@@ -246,7 +254,27 @@ pub fn open_read_only(
     locator: &Locator,
     settings: Result<Settings, Unlocated>,
 ) -> Result<Opened, String> {
-    open_with(dir, None, None, locator, settings, true, None)
+    open_read_only_on(dir, None, None, locator, settings)
+}
+
+/// A read-only session on the requested platform and a firmware the project needs there.
+/// Omitted selectors retain the project's ordinary starting platform and firmware.
+pub fn open_read_only_on(
+    dir: &Path,
+    platform: Option<&str>,
+    firmware: Option<&str>,
+    locator: &Locator,
+    settings: Result<Settings, Unlocated>,
+) -> Result<Opened, String> {
+    open_with(
+        dir,
+        None,
+        platform,
+        locator,
+        settings,
+        true,
+        Firmware::Needed(firmware),
+    )
 }
 
 /// A describe worktree opened on the queue's exact image, including a returned older image.
@@ -267,8 +295,14 @@ pub fn open_description(
         locator,
         settings,
         true,
-        Some(&id.firmware),
+        Firmware::Description(&id.firmware),
     )
+}
+
+/// Session selectors must name a project need; a returned description can name an older image.
+enum Firmware<'a> {
+    Needed(Option<&'a str>),
+    Description(&'a str),
 }
 
 fn open_with(
@@ -278,7 +312,7 @@ fn open_with(
     locator: &Locator,
     settings: Result<Settings, Unlocated>,
     read_only: bool,
-    requested_firmware: Option<&str>,
+    requested_firmware: Firmware<'_>,
 ) -> Result<Opened, String> {
     let project = Project::open(dir).map_err(|e| e.to_string())?;
     // The session reads the conventional layout (measured/, names/, external/, annotations/).
@@ -311,6 +345,21 @@ fn open_with(
             ))
         }
         None => starting_platform(&project, &root),
+    };
+    let requested_firmware = match requested_firmware {
+        Firmware::Needed(Some(fw)) => {
+            if !firmware_needs(&project)
+                .iter()
+                .any(|(p, f)| p == &platform && f == fw)
+            {
+                return Err(format!(
+                    "{platform} firmware {fw} is not needed by this project"
+                ));
+            }
+            Some(fw)
+        }
+        Firmware::Needed(None) => None,
+        Firmware::Description(fw) => Some(fw),
     };
     let firmware = requested_firmware
         .map(str::to_string)
