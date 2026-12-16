@@ -26,6 +26,7 @@ permissions:
 env:
   # Cache products, not incremental compiler state (which can dwarf the products).
   CARGO_INCREMENTAL: '0'
+  ATLAS_CI_TIMINGS_DIR: ${{ github.workspace }}/target/ci-timings
 jobs:
   linux-build:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
@@ -42,7 +43,7 @@ jobs:
       - id: setup
         uses: ./.github/actions/test-setup
       - run: target/debug/xtask ci cache-budget
-      - run: cargo xtask ci runner target/ci-runner.tar
+      - run: target/debug/xtask ci timing phase runner-packing cargo xtask ci runner target/ci-runner.tar
       - run: target/debug/xtask ci artifact manifest target/linux-test-runner.sha256 target/ci-runner.tar
       - uses: actions/upload-artifact@v4
         with:
@@ -56,19 +57,19 @@ jobs:
       # The full Cargo graph builds; only the listed identities use the Linux test selection.
       # The runner step already built xtask. Use it directly throughout this pair so an outer
       # `cargo run -p xtask` cannot insert a narrower build between the identical workspace builds.
-      - run: target/debug/xtask ci list-linux target/ci-expected/nextest.json --workspace --profile ci --ignore-default-filter --timings
+      - run: target/debug/xtask ci timing phase test-inventory target/debug/xtask ci list-linux target/ci-expected/nextest.json --workspace --profile ci --ignore-default-filter --timings
       # Transfer only binaries Linux actually runs, with the same full Cargo graph.
       # --workspace matches the inventory's Cargo graph; only nextest's archive filter narrows
       # the transferred binaries. Package exclusions would change unified features and rebuild.
-      - run: target/debug/xtask ci archive-linux target/ci-tests.tar.zst --profile ci
+      - run: target/debug/xtask ci timing phase test-packing target/debug/xtask ci archive-linux target/ci-tests.tar.zst --profile ci
       # Keep doctest compilation after the list/archive pair, so it cannot change build state
       # between their matching Cargo invocations.
-      - run: target/debug/xtask ci doc-list-linux target/ci-expected/docs.json
+      - run: target/debug/xtask ci timing phase doc-inventory target/debug/xtask ci doc-list-linux target/ci-expected/docs.json
       - env:
           CACHE_KEY: ${{ steps.setup.outputs.build-cache-key }}
         run: target/debug/xtask ci cache-state "$CACHE_KEY"
-      - run: target/debug/xtask ci pack-build target/ci-build-cache.tar.zst
-      - run: target/debug/xtask ci pack-registry target/ci-registry.tar.zst
+      - run: target/debug/xtask ci timing phase build-packing target/debug/xtask ci pack-build target/ci-build-cache.tar.zst
+      - run: target/debug/xtask ci timing phase registry-packing target/debug/xtask ci pack-registry target/ci-registry.tar.zst
       - run: target/debug/xtask ci artifact manifest target/linux-test-inputs.sha256 target/ci-inputs.tar.zst
       - uses: actions/upload-artifact@v4
         with:
@@ -90,25 +91,6 @@ jobs:
           compression-level: 0
           retention-days: 2
           if-no-files-found: error
-      - name: Hash timing diagnostics
-        if: always()
-        shell: bash
-        run: |
-          mkdir -p target
-          cd target
-          shopt -s nullglob
-          files=(cargo-timings/*.html)
-          if ((${#files[@]})); then
-            sha256sum "${files[@]}" > linux-build-timings.sha256
-          fi
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-build-timings
-          path: |
-            target/linux-build-timings.sha256
-            target/cargo-timings/*.html
-          retention-days: 2
       - run: target/debug/xtask ci artifact manifest target/linux-test-archive.sha256 target/ci-tests.tar.zst
       - uses: actions/upload-artifact@v4
         with:
@@ -133,6 +115,31 @@ jobs:
           entry: build-Linux
           path: target/ci-build-cache.tar.zst
           key: ${{ steps.setup.outputs.build-cache-key }}
+
+      - name: Summarize CI phases even after failure
+        if: always()
+        run: cargo xtask ci timing-summary "$ATLAS_CI_TIMINGS_DIR" target/ci-timings.json
+      - name: Hash timing diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p target
+          cd target
+          shopt -s nullglob
+          files=(ci-timings*.json ci-timings/*.json cargo-timings/*.html)
+          if ((${#files[@]})); then
+            sha256sum "${files[@]}" > linux-build-timings.sha256
+          fi
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-build-timings
+          path: |
+            target/linux-build-timings.sha256
+            target/ci-timings.json
+            target/ci-timings/*.json
+            target/cargo-timings/*.html
+          retention-days: 2
 
   linux-test:
     needs: linux-build

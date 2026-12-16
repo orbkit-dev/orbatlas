@@ -117,6 +117,34 @@ with exhausted extraction failure.
 failure despite a matching digest, then recovers on the fresh download. `ci::cache::tests::handoff_integrity_wiring_rejects_missing_manifests_or_unverified_consumers`
 removes each manifest or verified consumer as controls.
 
+## Phase measurements (atl-108.19)
+
+`ci timing phase <name> <program> [args]` prints the phase's start/end Unix milliseconds,
+elapsed milliseconds from a monotonic clock and success/failure, and writes a small JSON record.
+It returns the command's failure after recording it. External Actions cache/tools steps use
+`timing start/end`; their duration is wall-clock elapsed time and their outcome remains the
+original Actions outcome. The std-only helper records the build-cache restore before Cargo.
+Provenance records the actual matched key and either the trusted ancestor or the reason for
+leaving checkout mtimes unchanged. These measurements do not select a different cache or input.
+
+The builder measures cache restore, deps, tools, native-input bootstrap, input packing,
+orbdata clone, runner packing, inventories, test archiving and build/registry packing.
+An `always()` step writes one phase table and cache verdict to the job summary and
+`target/ci-timings.json` (version 1, `phases` and `cache`). Individual records and Cargo's
+HTML timing reports are uploaded with it as `linux-build-timings`, including after failure.
+The diagnostic artifact also carries `linux-build-timings.sha256`, with paths relative to its
+root so the coordinator can verify it after downloading.
+No optimization or test allocation change is part of these measurements.
+
+`ci::timings::tests::summary_and_json_keep_success_failure_duration_and_cache_evidence`
+checks the table and JSON, preserving an earlier summary; controls plant a failed phase and
+remove a phase/cache record. `command_failure_still_fails_the_step_and_is_recorded` runs actual
+successful, failing and missing commands. `json_escaping_roundtrips_control_characters_and_quotes`
+contrasts escaped JSON with an invalid unescaped control.
+`ci::cache::tests::phase_measurements_require_all_boundaries_outcomes_and_reports` removes
+phase wrappers, action boundaries, failure outcomes, summary generation and Cargo timing
+retention as controls.
+
 ## Checks and controls
 
 The xtask unit tests pair the checks with planted failures:
@@ -246,7 +274,7 @@ The builder uploads **artifacts**, which do not consume the 10 GB Actions cache 
 | linux-test-archive | linux-build | six partitions | Linux-selected nextest executables and metadata |
 | linux-doc-build | linux-build | doc-tests | Library/build-script/fingerprint tar plus Cargo registry (including extracted sources), warmed with the exact `docs-linux` selection |
 | test-expected / test-ran-* | oracle / respective executor | final test | Independent inventories and execution receipts |
-| linux-build-timings | linux-build | coordinator | Cargo HTML timing reports |
+| linux-build-timings | linux-build | coordinator | Phase timings JSON and Cargo HTML timing reports |
 
 Artifacts expire after two days. The native input installation is packed read-only; the
 builder freshly packs verified inputs each run.

@@ -79,6 +79,11 @@ pub fn check() -> Result<(), String> {
         include_str!("../../../.github/actions/test-setup/action.yml"),
         include_str!("../../../.github/actions/build-cache/action.yml"),
     )?;
+    timing_wiring(
+        include_str!("../../../.github/workflows/test.yml"),
+        include_str!("../../../.github/actions/test-setup/action.yml"),
+        include_str!("../../../.github/actions/build-cache/action.yml"),
+    )?;
     // Every raw cache writer must go through the size guard. This also catches new actions.
     let actions = tools::root().join(".github/actions");
     for action in fs::read_dir(actions).map_err(|e| e.to_string())? {
@@ -218,7 +223,7 @@ fn wiring(workflow: &str, runtime: &str, setup: &str) -> Result<(), String> {
         || !build.contains("- if: success() && steps.setup.outputs.build-cache-hit != 'true'")
         || !setup.contains("Cache inputs-Linux not saved or restored: retired")
         || !setup.contains(">> \"$GITHUB_STEP_SUMMARY\"")
-        || !setup.contains("run: target/debug/xtask ci pack-inputs target/ci-inputs.tar.zst")
+        || !setup.contains("run: target/debug/xtask ci timing phase input-packing target/debug/xtask ci pack-inputs target/ci-inputs.tar.zst")
         || setup.contains("actions/test-inputs")
         || setup.contains("entry: inputs-")
         || setup.matches("uses: ./.github/actions/save-cache").count() != 1
@@ -248,6 +253,60 @@ fn wiring(workflow: &str, runtime: &str, setup: &str) -> Result<(), String> {
         || !workflow.contains("          - skip-docs\n")
     {
         return Err("workflow must gate the Linux selection and all three prerequisites".into());
+    }
+    Ok(())
+}
+
+fn timing_wiring(workflow: &str, setup: &str, restore: &str) -> Result<(), String> {
+    for (source, phases) in [
+        (
+            workflow,
+            &[
+                "runner-packing",
+                "test-inventory",
+                "test-packing",
+                "doc-inventory",
+                "build-packing",
+                "registry-packing",
+            ][..],
+        ),
+        (
+            setup,
+            &[
+                "deps",
+                "native-input-bootstrap",
+                "input-packing",
+                "orbdata-clone",
+            ][..],
+        ),
+    ] {
+        for phase in phases {
+            if !source.contains(&format!("timing phase {phase} ")) {
+                return Err(format!("missing measured phase {phase}"));
+            }
+        }
+    }
+    for (source, phase) in [(setup, "tools"), (restore, "cache-restore")] {
+        for verb in ["start", "end"] {
+            if !source.contains(&format!("timing {verb} {phase}")) {
+                return Err(format!("missing phase boundary {verb} {phase}"));
+            }
+        }
+        if !source.contains("if: always() &&")
+            || !source.contains("failure() && 'failure' || 'success'")
+        {
+            return Err(format!("{phase} must retain failure outcome"));
+        }
+    }
+    if !workflow.contains("ATLAS_CI_TIMINGS_DIR:")
+        || !workflow.contains("if: always()\n        run: cargo xtask ci timing-summary")
+        || !workflow.contains("target/ci-timings.json")
+        || !workflow.contains("target/cargo-timings/*.html")
+        || !workflow.contains("target/linux-build-timings.sha256")
+        || !workflow.contains("sha256sum \"${files[@]}\" > linux-build-timings.sha256")
+        || !workflow.contains("if: always()\n        uses: actions/upload-artifact@v4")
+    {
+        return Err("timing summary, JSON and Cargo report must survive failure".into());
     }
     Ok(())
 }
@@ -528,6 +587,58 @@ mod tests {
         payload.set_len(734_000_001).unwrap();
         report("build-Linux", &path, None, None).unwrap();
         assert!(!summary.exists());
+    }
+
+    #[test]
+    fn phase_measurements_require_all_boundaries_outcomes_and_reports() {
+        let workflow = include_str!("../../../.github/workflows/test.yml");
+        let setup = include_str!("../../../.github/actions/test-setup/action.yml");
+        let restore = include_str!("../../../.github/actions/build-cache/action.yml");
+        timing_wiring(workflow, setup, restore).unwrap();
+        for needle in [
+            "runner-packing",
+            "test-inventory",
+            "test-packing",
+            "doc-inventory",
+            "build-packing",
+            "registry-packing",
+            "ATLAS_CI_TIMINGS_DIR:",
+            "timing-summary",
+            "target/cargo-timings/*.html",
+            "target/linux-build-timings.sha256",
+            "sha256sum",
+            "if: always()",
+        ] {
+            assert!(
+                timing_wiring(&workflow.replace(needle, "removed"), setup, restore).is_err(),
+                "{needle}"
+            );
+        }
+        for needle in [
+            "timing phase deps",
+            "native-input-bootstrap",
+            "input-packing",
+            "orbdata-clone",
+            "timing start tools",
+            "timing end tools",
+            "failure() && 'failure' || 'success'",
+        ] {
+            assert!(
+                timing_wiring(workflow, &setup.replace(needle, "removed"), restore).is_err(),
+                "{needle}"
+            );
+        }
+        for needle in [
+            "timing start cache-restore",
+            "timing end cache-restore",
+            "if: always()",
+            "failure() && 'failure' || 'success'",
+        ] {
+            assert!(
+                timing_wiring(workflow, setup, &restore.replace(needle, "removed")).is_err(),
+                "{needle}"
+            );
+        }
     }
 
     #[test]

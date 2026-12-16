@@ -17,6 +17,7 @@ runs:
         CACHE_PREFIX: libs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-
       run: |
         rustc --edition=2024 -D warnings xtask/restore-mtimes.rs -o "$RUNNER_TEMP/atlas-restore-mtimes"
+        "$RUNNER_TEMP/atlas-restore-mtimes" timing start cache-restore
         "$RUNNER_TEMP/atlas-restore-mtimes" restore-keys "$CACHE_PREFIX" > "$RUNNER_TEMP/atlas-cache-keys"
         {
           echo 'restore-keys<<ATLAS_CACHE_KEYS'
@@ -29,13 +30,25 @@ runs:
         path: target/ci-build-cache.tar.zst
         key: libs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-${{ github.sha }}
         restore-keys: ${{ steps.ancestors.outputs.restore-keys }}
-    - if: steps.restore.outputs.cache-matched-key != ''
+    - if: always() && steps.restore.outcome == 'success'
+      shell: bash
+      env:
+        CACHE_KEY: ${{ steps.restore.outputs.cache-matched-key }}
+      run: '"$RUNNER_TEMP/atlas-restore-mtimes" timing cache "$CACHE_KEY" "not evaluated: extraction/provenance pending"'
+    - id: extract
+      if: steps.restore.outputs.cache-matched-key != ''
       shell: bash
       run: zstd -dc target/ci-build-cache.tar.zst | tar -xf -
     # std-only, before the first Cargo invocation, even on a miss.
-    - name: Restore checkout mtimes from the library cache's provenance
+    - id: provenance
+      name: Restore checkout mtimes from the library cache's provenance
       shell: bash
       env:
         CACHE_KEY: ${{ steps.restore.outputs.cache-matched-key }}
       run: |
         "$RUNNER_TEMP/atlas-restore-mtimes" restore "$CACHE_KEY"
+    - if: always() && steps.ancestors.outcome == 'success'
+      shell: bash
+      env:
+        PHASE_OUTCOME: ${{ failure() && 'failure' || 'success' }}
+      run: '"$RUNNER_TEMP/atlas-restore-mtimes" timing end cache-restore "$PHASE_OUTCOME"'

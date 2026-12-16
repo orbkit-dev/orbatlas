@@ -81,7 +81,8 @@ pub fn record(root: &Path, key: &str) -> Result<(), String> {
     fs::write(path, format!("{VERSION}\n{key}\n{commit}\n")).map_err(|e| e.to_string())
 }
 
-fn cold(reason: &str) -> Result<(), String> {
+fn cold(key: &str, reason: &str) -> Result<(), String> {
+    super::timings::cache(key, &format!("cold: {reason}"))?;
     println!("source mtimes: cold ({reason}); checkout mtimes unchanged");
     Ok(())
 }
@@ -176,21 +177,23 @@ fn timestamp(path: &Path, time: SystemTime) -> Result<(), String> {
 pub fn restore(root: &Path, key: &str) -> Result<(), String> {
     let state = match fs::read_to_string(root.join(STATE)) {
         Ok(s) => s,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return cold("no cache provenance"),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return cold(key, "no cache provenance")
+        }
         Err(e) => return Err(e.to_string()),
     };
     let lines: Vec<_> = state.lines().collect();
     let [version, cached_key, commit] = lines.as_slice() else {
-        return cold("unknown provenance format");
+        return cold(key, "unknown provenance format");
     };
     if *version != VERSION || key.is_empty() || *cached_key != key {
-        return cold("cache key or provenance version differs");
+        return cold(key, "cache key or provenance version differs");
     }
     if !matches!(commit.len(), 40 | 64) || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return cold("unknown cache commit");
+        return cold(key, "unknown cache commit");
     }
     if output(root, &["merge-base", "--is-ancestor", commit, "HEAD"]).is_err() {
-        return cold("cache commit is unknown or not in HEAD history");
+        return cold(key, "cache commit is unknown or not in HEAD history");
     }
     clean(root)?;
     let files = paths(&output(root, &["ls-files", "-z"])?)?;
@@ -235,6 +238,7 @@ pub fn restore(root: &Path, key: &str) -> Result<(), String> {
             timestamp(&root.join(dir), now)?;
         }
     }
+    super::timings::cache(key, &format!("trusted: ancestor {commit}"))?;
     println!(
         "source mtimes: cache {commit}, HEAD {}; {} tracked files and {} directories normalized; {} changed paths",
         head(root)?,

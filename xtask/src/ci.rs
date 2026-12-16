@@ -13,6 +13,8 @@ use atlas_testkit::git;
 mod artifacts;
 mod cache;
 mod mtimes;
+mod timings;
+mod timings_report;
 
 // Whole crates move together, including tests which locate Settings before using a backend.
 // atlas-image's ghidra_image tests run decomp; xtask verifies/recompiles the pinned SLA.
@@ -62,6 +64,8 @@ struct TestId {
 
 pub fn run(args: &[String]) -> Result<(), String> {
     match args.split_first().map(|(s, a)| (s.as_str(), a)) {
+        Some(("timing", args)) => timings::run(args),
+        Some(("timing-summary", [dir, path])) => timings_report::summary(Path::new(dir), Path::new(path), std::env::var_os("GITHUB_STEP_SUMMARY").as_deref().map(Path::new)),
         Some(("artifact", args)) => artifacts::run(args),
         Some(("cache-budget", [])) => cache::check(),
         Some(("cache-size", [name, path])) => cache::size(name, Path::new(path)),
@@ -145,7 +149,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         Some(("reference", [])) => reference(),
         Some(("linux-deps", [])) => linux_deps(false),
         Some(("linux-runtime-deps", [])) => linux_deps(true),
-        _ => Err("usage: ci artifact <manifest|download> ... | archive <file> [cargo selection] | list[-linux] <file> [nextest selection] | run[-linux] <receipt> [nextest selection] | doc-list <file> [cargo selection] | docs[-linux] <receipt> [cargo selection] | compare <expected-dir> <receipt-dir> | results <job>... | reference | linux[-runtime]-deps | bootstrap | runtime-inputs | runner <tar> | restore-mtimes <restored-cache-key> | restore-keys <key-prefix> | cache-state <primary-cache-key> | cache-budget | cache-size <entry> <packed-file> | pack-{build,inputs,registry,tools} <file> | unpack <file> <directory>".into()),
+        _ => Err("usage: ci artifact <manifest|download> ... | timing <phase|start|end> ... | timing-summary <records-dir> <json> | archive <file> [cargo selection] | list[-linux] <file> [nextest selection] | run[-linux] <receipt> [nextest selection] | doc-list <file> [cargo selection] | docs[-linux] <receipt> [cargo selection] | compare <expected-dir> <receipt-dir> | results <job>... | reference | linux[-runtime]-deps | bootstrap | runtime-inputs | runner <tar> | restore-mtimes <restored-cache-key> | restore-keys <key-prefix> | cache-state <primary-cache-key> | cache-budget | cache-size <entry> <packed-file> | pack-{build,inputs,registry,tools} <file> | unpack <file> <directory>".into()),
     }
 }
 

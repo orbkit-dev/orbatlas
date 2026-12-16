@@ -13,7 +13,10 @@ runs:
     - id: build-cache
       uses: ./.github/actions/build-cache
     - shell: bash
-      run: cargo xtask ci linux-deps
+      run: '"$RUNNER_TEMP/atlas-restore-mtimes" timing phase deps cargo xtask ci linux-deps'
+    - id: tools-start
+      shell: bash
+      run: '"$RUNNER_TEMP/atlas-restore-mtimes" timing start tools'
     - id: tools
       uses: actions/cache/restore@v4
       with:
@@ -33,13 +36,18 @@ runs:
         entry: tools-${{ runner.os }}
         path: target/ci-tools.tar.zst
         key: ${{ steps.tools.outputs.cache-primary-key }}
+    - if: always() && steps.tools-start.outcome == 'success'
+      shell: bash
+      env:
+        PHASE_OUTCOME: ${{ failure() && 'failure' || 'success' }}
+      run: '"$RUNNER_TEMP/atlas-restore-mtimes" timing end tools "$PHASE_OUTCOME"'
     - shell: bash
       run: |
         echo 'Cache inputs-Linux not saved or restored: retired for the lowest estimated time saved per GB within the 8000 MB budget. Native inputs bootstrap every run; consumers receive verified same-run artifacts.' >> "$GITHUB_STEP_SUMMARY"
     - shell: bash
-      run: target/debug/xtask ci bootstrap
+      run: target/debug/xtask ci timing phase native-input-bootstrap target/debug/xtask ci bootstrap
     - shell: bash
-      run: target/debug/xtask ci pack-inputs target/ci-inputs.tar.zst
+      run: target/debug/xtask ci timing phase input-packing target/debug/xtask ci pack-inputs target/ci-inputs.tar.zst
     - name: orbdata HEAD, with three fresh clone attempts
       shell: bash
-      run: target/debug/xtask ci reference
+      run: target/debug/xtask ci timing phase orbdata-clone target/debug/xtask ci reference
