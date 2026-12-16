@@ -153,8 +153,8 @@ result use; an unreached record keeps its reason. These measurements do not supp
 numeric argument values. `problems` reports unavailable caller evidence without blocking the
 queue. Use `xrefs` to read the full list and image diagnostics.
 
-For project-library callers, the name comes from names/ for an export, annotations/ for an
-internal function, or `fn_<start>` when no choice exists. Export identity remains in `nid`
+For project-library callers, exports keep the GUI's names/ or existing known name, else their
+NID. Internal functions use annotations/ labels, else `fn_<start>`. Export identity remains in `nid`
 even without a name. The GUI, MCP and describe use the same naming and summary projection.
 For example, `xrefs` accepts `{"library":"libSceTiny","function":"fn_550"}`;
 `{"library":"libSceTiny","address":"0x551"}` asks for the containing function's same

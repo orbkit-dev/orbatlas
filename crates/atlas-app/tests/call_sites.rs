@@ -416,6 +416,11 @@ fn a_site_left_out_is_listed_with_why(dir: &Path) {
 #[test]
 fn export_callers_use_names_for_internal_xrefs_and_queue_with_removal_control() {
     let dir = project();
+    let path = dir
+        .join(tiny::REPO)
+        .join(format!("names/{}.yaml", tiny::TINY));
+    let mut doc = atlas_choices::names::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let named = atlas_choices::entries::Names::functions_of(&doc);
     let app = tiny::open(&dir, &support::settings()).unwrap();
     let mut query = atlas_api::ListQuery::of(tiny::TINY);
     query.view = atlas_api::ListView::Internal;
@@ -431,10 +436,9 @@ fn export_callers_use_names_for_internal_xrefs_and_queue_with_removal_control() 
                 .iter()
                 .flat_map(|g| &g.sites)
                 .find(|s| {
-                    s.caller_nid.is_some()
-                        && s.caller
-                            .as_ref()
-                            .is_some_and(|(name, _)| !name.starts_with("fn_"))
+                    s.caller
+                        .as_ref()
+                        .is_some_and(|(name, _)| named.iter().any(|entry| &entry.function == name))
                 })
                 .cloned()
                 .map(|site| (r.function.clone(), site))
@@ -468,10 +472,6 @@ fn export_callers_use_names_for_internal_xrefs_and_queue_with_removal_control() 
         }
         attempted.extend(next.functions.into_iter().map(|f| f.id));
     }
-    let path = dir
-        .join(tiny::REPO)
-        .join(format!("names/{}.yaml", tiny::TINY));
-    let mut doc = atlas_choices::names::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let entries = doc["functions"].as_array_mut().unwrap();
     let count = entries.len();
     entries.retain(|entry| entry["function"] != name);
@@ -480,6 +480,18 @@ fn export_callers_use_names_for_internal_xrefs_and_queue_with_removal_control() 
         "control removes the actual names entry"
     );
     std::fs::write(&path, atlas_choices::names::write(&doc, "")).unwrap();
+    // This export can also have the GUI's existing known name. Remove that fallback in this
+    // synthetic project too, so the control is genuinely an unnamed export.
+    let known_path = dir
+        .join(tiny::REPO)
+        .join("external/ps4libdoc/known-names.json");
+    let mut known: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&known_path).unwrap()).unwrap();
+    known["names"]
+        .as_object_mut()
+        .unwrap()
+        .remove(site.caller_nid.as_ref().unwrap());
+    std::fs::write(&known_path, serde_json::to_string_pretty(&known).unwrap()).unwrap();
     drop(app);
     let app = tiny::open(&dir, &support::settings()).unwrap();
     let removed = app.call_sites(app.revision(), &function).unwrap();
@@ -489,11 +501,74 @@ fn export_callers_use_names_for_internal_xrefs_and_queue_with_removal_control() 
         .flat_map(|g| &g.sites)
         .find(|s| s.at == site.at && s.image == site.image)
         .unwrap();
-    assert_eq!(caller.caller, Some((format!("fn_{start:x}"), start)));
+    assert_eq!(
+        caller.caller,
+        Some((site.caller_nid.clone().unwrap(), start))
+    );
     assert_eq!(
         caller.caller_nid, site.caller_nid,
         "removing the choice preserves export identity"
     );
+}
+
+#[test]
+fn indexed_project_export_callers_keep_names_or_nids_with_name_removal_control() {
+    let dir = project();
+    let path = dir
+        .join(tiny::REPO)
+        .join(format!("names/{}.yaml", tiny::TINY_CALLER));
+    let mut doc = serde_json::json!({
+        "schema": atlas_choices::names::SCHEMA,
+        "library": tiny::TINY_CALLER,
+        "functions": [{"function": tiny::SET_CALLER}],
+    })
+    .as_object()
+    .unwrap()
+    .clone();
+    std::fs::write(&path, atlas_choices::names::write(&doc, "")).unwrap();
+    let app = tiny::open(&dir, &support::settings()).unwrap();
+    let sites = sites(&app, tiny::TINY_PAGE);
+    let summary = sites.caller_summary();
+    let named_nid = atlas_shared::nid(tiny::SET_CALLER);
+    for (source, expected) in [
+        (SiteSource::Own, tiny::TINY_FUNCTION),
+        (SiteSource::Libraries, tiny::SET_CALLER),
+        (SiteSource::Libraries, "B93woHfYt+A"),
+    ] {
+        let nid = if expected == "B93woHfYt+A" {
+            expected.to_string()
+        } else {
+            atlas_shared::nid(expected)
+        };
+        let site = of(&sites, &source)
+            .iter()
+            .find(|s| s.caller_nid.as_ref() == Some(&nid))
+            .expect("a project export calls the public function");
+        assert_eq!(site.caller.as_ref().unwrap().0, expected);
+        let projected = summary
+            .groups
+            .iter()
+            .find(|g| g.source == source)
+            .unwrap()
+            .sites
+            .iter()
+            .find(|s| s.nid.as_ref() == Some(&nid))
+            .unwrap();
+        assert_eq!(projected.caller, site.caller);
+    }
+    // Control: remove the chosen name from this synthetic project's caller library.
+    // The export must fall back to its NID, never the fn_<start> regression.
+    drop(app);
+    doc["functions"] = serde_json::json!([]);
+    std::fs::write(&path, atlas_choices::names::write(&doc, "")).unwrap();
+    let app = tiny::open(&dir, &support::settings()).unwrap();
+    let removed = self::sites(&app, tiny::TINY_PAGE);
+    let caller = of(&removed, &SiteSource::Libraries)
+        .iter()
+        .find(|s| s.caller_nid.as_ref() == Some(&named_nid))
+        .unwrap();
+    assert_eq!(caller.caller.as_ref().unwrap().0, named_nid);
+    assert_ne!(caller.caller.as_ref().unwrap().0, tiny::SET_CALLER);
 }
 
 #[test]

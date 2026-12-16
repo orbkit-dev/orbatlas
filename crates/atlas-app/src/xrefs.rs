@@ -172,32 +172,18 @@ fn function_name(labels: &BTreeMap<u64, String>, start: u64) -> String {
         .unwrap_or_else(|| format!("fn_{start:x}"))
 }
 
-/// Shared by indexed and image-scanned GUI call sites. Export names are choices from names/;
-/// internal labels belong to the exact annotations image. Missing choices claim only a start.
+/// Shared by indexed and image-scanned GUI call sites. Exports keep their existing name or NID;
+/// internal labels belong to the exact annotations image, otherwise only a start is known.
 pub(crate) fn caller_name(
     name: Option<&str>,
-    exported: bool,
+    nid: Option<&str>,
     labels: &BTreeMap<u64, String>,
     start: u64,
 ) -> String {
-    name.map(str::to_string).unwrap_or_else(|| {
-        if exported {
-            format!("fn_{start:x}")
-        } else {
-            function_name(labels, start)
-        }
-    })
-}
-
-pub(crate) fn caller_names(session: &Session, library: &str) -> BTreeMap<String, String> {
-    session
-        .with_library(library, |l| {
-            atlas_choices::entries::Names::functions_of(&l.names)
-                .into_iter()
-                .map(|e| (e.nid(), e.function))
-                .collect()
-        })
-        .unwrap_or_default()
+    match nid {
+        Some(nid) => name.unwrap_or(nid).to_string(),
+        None => function_name(labels, start),
+    }
 }
 
 /// Each function of a library, by NID, to the callers that call it, each named as a caller's title
@@ -573,7 +559,7 @@ impl Xrefs {
                 if let Some((shown, start)) = caller.as_mut() {
                     *shown = caller_name(
                         export.and_then(|(_, name)| name.as_deref()),
-                        export.is_some(),
+                        export.map(|(nid, _)| nid.as_str()),
                         map.map_or(&none, |m| &m.labels),
                         *start,
                     );
@@ -698,7 +684,7 @@ impl Xrefs {
 }
 
 /// ATL-84: the functions a library measures, by their address: each NID, and its name there
-/// from names/.
+/// from names/, else ps4libdoc's (the GUI's existing known-name fallback).
 type Exports = BTreeMap<u64, (String, Option<String>)>;
 
 struct CallerImage {
@@ -730,7 +716,11 @@ fn caller_image(session: &Session, library: &str, image: &xrefs::Image) -> Optio
                 let at = r["address"]
                     .as_str()
                     .and_then(atlas_format::conventions::address)?;
-                Some((at, (nid.clone(), named.get(nid).cloned())))
+                let name = named
+                    .get(nid)
+                    .cloned()
+                    .or_else(|| l.known.get(nid).map(|k| k.name.clone()));
+                Some((at, (nid.clone(), name)))
             })
             .collect();
         Some((exports, measured))
@@ -816,17 +806,17 @@ mod tests {
     fn export_caller_uses_names_and_internal_caller_uses_annotations_with_removal_controls() {
         let labels = BTreeMap::from([(0x100, "internal_label".into())]);
         assert_eq!(
-            caller_name(Some("chosen_export"), true, &labels, 0x100),
+            caller_name(Some("chosen_export"), Some("export-nid"), &labels, 0x100),
             "chosen_export"
         );
         assert_eq!(
-            caller_name(None, true, &labels, 0x100),
-            "fn_100",
-            "control: removing the names entry cannot substitute an annotation for an export name"
+            caller_name(None, Some("export-nid"), &labels, 0x100),
+            "export-nid",
+            "control: removing the name preserves the NID, never an address or annotation"
         );
-        assert_eq!(caller_name(None, false, &labels, 0x100), "internal_label");
+        assert_eq!(caller_name(None, None, &labels, 0x100), "internal_label");
         assert_eq!(
-            caller_name(None, false, &BTreeMap::new(), 0x100),
+            caller_name(None, None, &BTreeMap::new(), 0x100),
             "fn_100",
             "control: removing the internal annotation exposes the address name"
         );

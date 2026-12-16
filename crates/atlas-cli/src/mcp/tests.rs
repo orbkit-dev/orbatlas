@@ -637,6 +637,91 @@ fn next_function_reads_the_recorded_queue_for_a_library_or_set_with_removal_cont
 }
 
 #[test]
+fn xrefs_and_queue_summary_keep_project_export_names_and_nids_with_address_controls() {
+    let fake = Fake::tiny();
+    let function = fake
+        .functions()
+        .into_iter()
+        .find(|(_, name)| name == "sceTinyTakesPath")
+        .unwrap()
+        .0;
+    let read = |fake: &Fake| {
+        let mut server = initialized(fake);
+        let sites: atlas_api::CallSites = serde_json::from_str(&collect(
+            &mut server,
+            "xrefs",
+            json!({"library":function.library,"function":function.function}),
+        ))
+        .unwrap();
+        let next: atlas_api::NextFunction = serde_json::from_str(&collect(
+            &mut server,
+            "next_function",
+            json!({"library":"libSceTinyCaller"}),
+        ))
+        .unwrap();
+        let names = sites
+            .groups
+            .iter()
+            .filter(|g| {
+                matches!(
+                    g.source,
+                    atlas_api::SiteSource::Own | atlas_api::SiteSource::Libraries
+                )
+            })
+            .flat_map(|g| &g.sites)
+            .map(|s| s.caller.as_ref().unwrap().0.clone())
+            .collect::<Vec<_>>();
+        let caller = next.functions[0].callers.groups[0].sites[0].clone();
+        (names, caller)
+    };
+    let expected = [
+        "sceTinyPassesSecond",
+        "JC2T1OVVGgc",
+        "ojRZtAEqu7w",
+        "B93woHfYt+A",
+    ];
+    let (names, caller) = read(&fake);
+    assert_eq!(names, expected, "the GUI's existing export names and NIDs");
+    assert_eq!(caller.caller.as_ref().unwrap().0, "B93woHfYt+A");
+    assert_eq!(caller.nid.as_deref(), Some("B93woHfYt+A"));
+
+    // Plant exactly the regression: retain each export's NID but replace its display name.
+    let mut broken = fake.recording().clone();
+    for (_, sites) in &mut broken.code_views.call_sites {
+        if let Ok(sites) = sites {
+            for site in sites.groups.iter_mut().flat_map(|g| &mut g.sites) {
+                if let (Some(_), Some((name, start))) = (&site.caller_nid, &mut site.caller) {
+                    *name = format!("fn_{start:x}");
+                }
+            }
+        }
+    }
+    for (_, next) in &mut broken.next_functions {
+        if let Ok(next) = next {
+            for site in next
+                .functions
+                .iter_mut()
+                .flat_map(|f| f.callers.groups.iter_mut().flat_map(|g| &mut g.sites))
+            {
+                if let (Some(_), Some((name, start))) = (&site.nid, &mut site.caller) {
+                    *name = format!("fn_{start:x}");
+                }
+            }
+        }
+    }
+    let (names, regressed) = read(&Fake::new(broken));
+    assert_ne!(
+        names, expected,
+        "control: xrefs exposes the wrong export names"
+    );
+    assert_ne!(
+        regressed.caller, caller.caller,
+        "control: the MCP summary exposes the wrong export name"
+    );
+    assert_eq!(regressed.nid, caller.nid);
+}
+
+#[test]
 fn an_empty_queue_says_nothing_left_with_nonempty_control() {
     assert_eq!(
         next_text(atlas_api::NextFunction::default()),

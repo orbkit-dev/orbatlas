@@ -188,8 +188,9 @@ Every per-function context also carries `callers`, projected from the same API c
 the GUI and MCP use. It retains the **first 3 sites per source** in index order (image, then
 address), with each source's full `total` and the count of images `not_run`. A site carries
 the caller's name/start, export `nid` where known, image, call address, navigable function
-identity where available, and measured `record`. Export callers use their names/ names;
-internals use their image's annotations/ labels, else `fn_<start>`. A reached record retains
+identity where available, and measured `record`. Export callers keep the GUI's names/ or
+existing known name, else their NID; internals use their image's annotations/ labels, else
+`fn_<start>`. A reached record retains
 argument writers and widths, address/zero flags and result use; an unreached site retains
 its reason. No unrecorded numeric argument values are inferred. Full lists and image
 diagnostics remain available through MCP `xrefs`, by `function` or `address`.

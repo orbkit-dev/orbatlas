@@ -37,6 +37,45 @@ fn takes_path() -> FunctionId {
     tiny_fn("sceTinyTakesPath")
 }
 
+#[test]
+fn project_export_caller_words_keep_main_names_and_nids_with_address_control() {
+    use atlas_api::Atlas;
+
+    let fake = Fake::tiny();
+    let sites = fake.call_sites(fake.revision(), &takes_path()).unwrap();
+    let callers: Vec<_> = sites
+        .groups
+        .iter()
+        .filter(|g| matches!(g.source, SiteSource::Own | SiteSource::Libraries))
+        .flat_map(|g| &g.sites)
+        .collect();
+    // These are tiny.c and tiny_caller.c's synthetic exports, as main's guide shows them.
+    let expected = [
+        "sceTinyPassesSecond",
+        "JC2T1OVVGgc",
+        "ojRZtAEqu7w",
+        "B93woHfYt+A",
+    ];
+    assert_eq!(
+        callers
+            .iter()
+            .map(|s| words::site_caller(s))
+            .collect::<Vec<_>>(),
+        expected
+    );
+    for (site, expected) in callers.into_iter().zip(expected) {
+        let mut regressed = site.clone();
+        let (name, start) = regressed.caller.as_mut().unwrap();
+        *name = format!("fn_{start:x}");
+        assert_ne!(
+            words::site_caller(&regressed),
+            expected,
+            "control: replacing an export's display name by its address must fail the words check"
+        );
+        assert_eq!(regressed.caller_nid, site.caller_nid);
+    }
+}
+
 fn button(h: &mut H, label: &str) {
     h.query_all_by_role_and_label(Role::Button, label)
         .next()

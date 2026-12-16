@@ -217,8 +217,9 @@ pub struct CallSite {
     /// The title it is of, in a corpus: a retail title's id, Sony's application's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// The function it lies in: its names/ export name, annotations/ internal label, else
-    /// `fn_<start>`, and its start; none where it lies in no function.
+    /// The function it lies in: its export name (names/ or the existing known name), else its
+    /// NID; an internal function's annotations/ label, else `fn_<start>`. Paired with its start;
+    /// none where it lies in no function.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller: Option<(String, u64)>,
     /// The export caller's NID, independent of whether it has a chosen name.

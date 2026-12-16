@@ -888,8 +888,9 @@ The query changes no choices or ready flags. Fake queue answers are recorded by 
 and invalidated after edits, so a fake never implements its own scheduler or shows stale work.
 Every answerable item carries `CallerSummary`, the first three sites per source from
 `CallSites::caller_summary`, with source totals and measured run records. Describe uses the same
-projection. Indexed and image-scanned caller names share `xrefs::caller_name`: names/ for exports,
-image-bound annotations/ labels for internals, else `fn_<start>`, retaining export NIDs separately.
+projection. Indexed and image-scanned caller names share `xrefs::caller_name`: exports keep the
+GUI's names/ or existing known name, else their NID; internals use image-bound annotations/
+labels, else `fn_<start>`. Export NIDs are also retained separately.
 Caller-evidence failures remain explicit summary problems, independently of queue availability.
 Caller summaries use reading's same current or retained version context, preserving unsaved choices
 on the viewer's platform and firmware.
