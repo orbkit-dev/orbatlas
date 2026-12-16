@@ -123,6 +123,9 @@ another reason are protected. Functions that fail selection appear in `skipped`
 with their identities and reasons. The pass reads the reference's public function
 list, including functions whose code reading is already complete; it does not depend
 on the first pass's incomplete-reading queue. A set still restricts work to its members.
+Only member libraries are enumerated for documentation; targeted discovery retains
+unavailable members and diagnostics for reached images. An unrelated library measured only
+at another firmware cannot stop a documentation run.
 Internal functions have no public documentation steps and are outside this selection.
 
 The documentation prompt has a separate fixed prefix and a separate typed schema.

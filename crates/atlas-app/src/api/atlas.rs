@@ -2757,7 +2757,22 @@ impl App {
                 set: None,
                 ..q.clone()
             };
-            let listed = self.library_list(&one, Some(nids), Vec::new())?;
+            let listed = match self.library_list(&one, Some(nids), Vec::new()) {
+                Ok(listed) => listed,
+                Err(why) => {
+                    // Set members can be measured only at another firmware. Keep the
+                    // readable libraries and report the unavailable context explicitly.
+                    let project = self.project(self.revision())?;
+                    unavailable_images.push(atlas_api::UnavailableImage {
+                        library: library.clone(),
+                        platform: project.platform,
+                        firmware: project.firmware.unwrap_or_default(),
+                        image: String::new(),
+                        reason: why.to_string(),
+                    });
+                    continue;
+                }
+            };
             unavailable_images.extend(listed.unavailable_images);
             libraries.push((library.clone(), function::tally_of(&listed.groups)));
             for g in listed.groups {

@@ -282,7 +282,9 @@ image owning measured functions, resolving starts against that same complete mea
 Each image is read independently: an unavailable image never discards another image's rows.
 `FunctionList::unavailable_images` reports the library, platform, firmware, image and concrete
 reason separately. Public lists retain measurement-only rows even without their binaries;
-internal lists retain starts from every readable image. Set lists aggregate these diagnostics,
+internal lists retain starts from every readable image. Set lists aggregate these diagnostics
+and retain readable members when another member's library cannot open at the selected firmware;
+that diagnostic has no image spelling when no selected measurement identifies one.
 MCP serializes them, and the GUI displays them beside the list.
 `function_at`, `touches`, `pointer_accesses`, `module_state`, `range_steps`, `range_detail` and
 completed `library_find` jobs use the base library. `next_function` and `next_function_after`

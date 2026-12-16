@@ -915,7 +915,7 @@ fn a_set_submits_its_callees_through_the_shared_queue_with_library_control() {
         "schema orbatlas-set/1\nlibSceTiny:sceTinySplitsSlot synthetic target\n",
     )
     .unwrap();
-    let scope = Scope::read(&fixture.source, "sets/focused.list").unwrap();
+    let scope = Scope::read_first(&fixture.source, "sets/focused.list").unwrap();
     let expected = scope.queue(&fixture.source, &[]).unwrap();
     assert!(scope.libraries.len() > 1);
     let script = fixture.script(&scope);
@@ -936,7 +936,9 @@ fn a_set_submits_its_callees_through_the_shared_queue_with_library_control() {
         function.function.starts_with("fn_"),
         "callee precedes the set's exports"
     );
-    assert!(!scope.members.as_ref().unwrap().contains(&function));
+    let documentation = Scope::read(&fixture.source, "sets/focused.list").unwrap();
+    assert_eq!(documentation.libraries, [tiny::TINY]);
+    assert!(!documentation.members.as_ref().unwrap().contains(&function));
     let library = Scope::read(&fixture.source, tiny::TINY).unwrap();
     let targeted = fixture.script(&scope);
     let all = fixture.script(&library);

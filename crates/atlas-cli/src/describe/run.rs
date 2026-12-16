@@ -78,7 +78,12 @@ impl Scope {
             .flat_map(|g| g.rows)
             .map(|r| r.function)
             .collect();
-        let libraries = project.libraries.into_iter().map(|l| l.library).collect();
+        let libraries = members
+            .iter()
+            .map(|function| function.library.clone())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
         Ok(Self {
             libraries,
             members: Some(members),
@@ -618,6 +623,13 @@ fn documentation_queue_for(
     mut eligible: impl FnMut(&FunctionId) -> Result<(), String>,
 ) -> Result<Vec<atlas_api::NextFunctionItem>, String> {
     let mut queue = Vec::new();
+    if scope.selection.is_some() {
+        // Discovery reports unavailable members and reached images without enumerating
+        // unrelated libraries. Public rows below still include complete readings.
+        let discovered = scope.queue(source, &[]).map_err(|e| e.to_string())?;
+        report.retain_unavailable_images(discovered.unavailable_images);
+        report.skipped.extend(discovered.not_answerable);
+    }
     let project = source
         .project(source.revision())
         .map_err(|e| e.to_string())?;
@@ -656,11 +668,15 @@ fn documentation_queue_for(
                     id,
                     returned: vec![],
                 }),
-                Err(reason) => report.skipped.push(NextFunctionUnavailable {
-                    id,
-                    returned: vec![],
-                    reason,
-                }),
+                Err(reason) => {
+                    if !report.skipped.iter().any(|f| f.id == id) {
+                        report.skipped.push(NextFunctionUnavailable {
+                            id,
+                            returned: vec![],
+                            reason,
+                        });
+                    }
+                }
             }
         }
     }

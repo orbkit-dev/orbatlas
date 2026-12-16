@@ -614,7 +614,9 @@ fn targeted_mcp_and_describe_ignore_unrelated_firmware_and_refuse_unknown_identi
     );
     std::fs::create_dir_all(root.join("sets")).unwrap();
     for top in ["system", "system_ex"] {
-        std::fs::create_dir_all(root.join("external/ps4libdoc").join(top)).unwrap();
+        let directory = root.join("external/ps4libdoc").join(top);
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(directory.join(".gitkeep"), "").unwrap();
     }
     std::fs::write(root.join("external/ps4libdoc/known-names.json"), "{}").unwrap();
     std::fs::write(
@@ -693,6 +695,34 @@ fn targeted_mcp_and_describe_ignore_unrelated_firmware_and_refuse_unknown_identi
     assert!(mixed.not_answerable[0]
         .reason
         .contains("selected platform/firmware"));
+    let listed = app
+        .function_list(
+            app.revision(),
+            &atlas_api::ListQuery {
+                set: Some("mixed".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(listed
+        .groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .any(|r| r.function == target));
+    assert!(listed.unavailable_images.iter().any(|image| {
+        image.library == "libSceTinyCaller"
+            && image.platform == "ps5"
+            && image.firmware == "13.60"
+            && image.reason.contains("not measured at")
+    }));
+    assert!(
+        app.function_list(
+            app.revision(),
+            &atlas_api::ListQuery::of("libSceTinyCaller")
+        )
+        .is_err(),
+        "control: listing the unavailable member alone still fails"
+    );
     // Describe's explicit dry-run entry uses the same reading identity validation. No
     // invalid entry may reach the provider, while the valid entry makes one request.
     let transport = super::project::FromContext {
@@ -744,7 +774,7 @@ fn targeted_mcp_and_describe_ignore_unrelated_firmware_and_refuse_unknown_identi
         1,
         "control: only the valid identity reaches the provider"
     );
-    // The full first-pass coordinator must also survive the unrelated firmware.
+    // Both coordinators must survive unrelated firmware and report unavailable members.
     for args in [
         ["init", "-b", "main"].as_slice(),
         &["config", "user.name", "Synthetic Owner"],
@@ -768,13 +798,20 @@ fn targeted_mcp_and_describe_ignore_unrelated_firmware_and_refuse_unknown_identi
             Err(transport::Failure::Connection)
         }
     }
-    for (set, skipped) in [("one", 0), ("mixed", 1)] {
-        let destination = dir.join(format!("worktrees-{set}"));
-        let branch = format!("models/{set}");
+    for (pass, set, skipped) in [
+        ("first", "one", 0),
+        ("first", "mixed", 1),
+        ("doc", "one", 1),
+        ("doc", "mixed", 2),
+    ] {
+        let destination = dir.join(format!("worktrees-{pass}-{set}"));
+        let branch = format!("models/{pass}-{set}");
         let mut p = parsed(
             &crate::DESCRIBE,
             &root,
             &[
+                "--pass",
+                pass,
                 "--platform",
                 "ps5",
                 "--firmware",
@@ -806,16 +843,32 @@ fn targeted_mcp_and_describe_ignore_unrelated_firmware_and_refuse_unknown_identi
         )
         .unwrap();
         let report: Value = serde_json::from_slice(&output).unwrap();
-        assert_eq!(report["functions"].as_array().unwrap().len(), 1, "{report}");
+        assert_eq!(report["error"], Value::Null, "{report}");
+        assert_eq!(
+            report["functions"].as_array().unwrap().len(),
+            usize::from(pass == "first"),
+            "{report}"
+        );
         assert_eq!(
             report["skipped"].as_array().unwrap().len(),
             skipped,
             "{report}"
         );
-        if skipped > 0 {
+        if set == "mixed" {
             assert_eq!(
                 report["skipped"][0]["id"]["function"]["library"],
                 "libSceTinyCaller"
+            );
+        }
+        if pass == "doc" {
+            assert!(
+                report["skipped"].as_array().unwrap().iter().any(|row| {
+                    row["id"]["function"]["library"] == LIBRARY
+                        && row["id"]["function"]["function"] == target.function
+                        && row["id"]["platform"] == "ps5"
+                        && row["id"]["firmware"] == "13.60"
+                }),
+                "available members still reach documentation eligibility: {report}"
             );
         }
     }

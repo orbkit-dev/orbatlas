@@ -976,6 +976,133 @@ fn explicit_base_targets_attach_to_the_reading_vertex_with_unattached_controls()
 }
 
 #[test]
+fn explicit_base_targets_keep_other_firmware_returns_with_unattached_and_removed_controls() {
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let library = crate::tiny::TINY;
+    let image = "libSceTiny.sprx";
+    let module = atlas_testkit::sce::build_ps5(
+        &root.join("build"),
+        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+    )
+    .unwrap();
+    for firmware in ["13.60", "12.00"] {
+        let measured = atlas_measure::ingest::ingest(
+            &module,
+            &atlas_measure::ingest::Options {
+                library: library.into(),
+                firmware: Some(firmware.into()),
+                source_path: Some(format!("/system/common/lib/{image}")),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let binary = root.join(format!(
+            "store/ps5/firmware/{firmware}/system/common/lib/{image}"
+        ));
+        std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
+        std::fs::copy(&module, binary).unwrap();
+        let directory = if firmware == "13.60" {
+            root.join("measured/ps5").join(library)
+        } else {
+            root.join("measured/ps5/firmware")
+                .join(firmware)
+                .join(library)
+        };
+        layout::write(
+            &directory,
+            &measured,
+            Family::Library,
+            &|_| "0".repeat(64),
+            None,
+        )
+        .unwrap();
+    }
+    let mut inputs = crate::launch::Inputs::new(
+        &root,
+        root.join("store"),
+        crate::settings::Settings::located().unwrap(),
+    );
+    inputs.platform = Some("ps5".into());
+    inputs.firmware = Some("13.60".into());
+    inputs.pinned_pages = false;
+    inputs.review_cache = Some(root.join("reviews"));
+    let app = App::open(inputs.clone(), None, library, "synthetic returned firmware").unwrap();
+    let implicit = FunctionId::base(library, atlas_shared::nid("sceTinyTakesBuffer"));
+    let explicit = FunctionId::in_image(library, &implicit.function, image);
+    let libraries = [library.into()];
+    for function in [&implicit, &explicit] {
+        let id = ReviewFunctionId {
+            platform: "ps5".into(),
+            firmware: "12.00".into(),
+            function: function.clone(),
+        };
+        let returned = vec![(
+            "synthetic-pull".into(),
+            id.clone(),
+            "Explain the earlier firmware".into(),
+        )];
+        let base = app
+            .next_function_run(
+                &libraries,
+                returned.clone(),
+                &[],
+                Some(std::slice::from_ref(&implicit)),
+            )
+            .unwrap();
+        let selected = app
+            .next_function_run(
+                &libraries,
+                returned,
+                &[],
+                Some(std::slice::from_ref(&explicit)),
+            )
+            .unwrap();
+        assert_eq!(selected, base);
+        assert!(selected.not_answerable.is_empty(), "{selected:?}");
+        let item = selected.functions.iter().find(|f| f.id == id).unwrap();
+        assert_eq!(
+            item.returned,
+            [FunctionReturn {
+                pr: "synthetic-pull".into(),
+                comment: "Explain the earlier firmware".into(),
+            }]
+        );
+        assert!(selected.functions.iter().all(|f| f.id.firmware == "12.00"));
+        let ordinary = app
+            .next_function_run(
+                &libraries,
+                vec![],
+                &[],
+                Some(std::slice::from_ref(&explicit)),
+            )
+            .unwrap();
+        assert!(
+            ordinary.functions.iter().all(|f| f.id.firmware == "13.60"),
+            "control: removing the return restores selected-session work"
+        );
+    }
+    inputs.firmware = Some("12.00".into());
+    let returned_context = App::open(inputs, None, library, "synthetic return control").unwrap();
+    let mut graphs = returned_context
+        .on(library, |wb| library_graphs(library, wb))
+        .unwrap();
+    assert!(
+        queue_groups_selected(graphs.clone(), Some(std::slice::from_ref(&explicit))).is_empty(),
+        "control: an unattached explicit spelling cannot select the returned graph"
+    );
+    returned_context
+        .on(library, |wb| {
+            retain_target_starts(wb, &mut graphs, std::slice::from_ref(&explicit));
+            Ok(())
+        })
+        .unwrap();
+    assert!(queue_groups_selected(graphs, Some(&[explicit]))
+        .iter()
+        .flatten()
+        .any(|f| { f.id.firmware == "12.00" && f.id.function == implicit }));
+}
+
+#[test]
 fn targeted_work_ignores_an_unrelated_firmware_and_refuses_bad_explicit_ids_with_controls() {
     let root = atlas_testkit::temp::TempDir::new().unwrap();
     let library = crate::tiny::TINY;

@@ -145,8 +145,10 @@ without settling the current function returns the same work.
 For consumer work, pass `{"set":"mesa"}` (also `{"set":"sets/mesa.list"}`), or an ordered
 explicit list: `{"functions":[{"library":"libSceTiny","function":"<NID>"}]}`. Each identity
 may include `image`, resolved exactly as for `function_c`: an explicit base-image name selects
-its base graph vertex too. Every explicit identity is validated before traversal; unknown
-libraries, exports, internal starts and images refuse with `isError: true`, naming the list
+its base graph vertex too. Target spellings are resolved in returned firmware contexts
+as well, so an explicit base-image target keeps the same returns, exact identities,
+comments and priority as its implicit spelling. Every explicit identity is validated before
+traversal; unknown libraries, exports, internal starts and images refuse with `isError: true`, naming the list
 entry and the resolver's reason. Sets use the existing `sets/<name>.list` reader, preserving entry order.
 These selectors first answer returned work in the selected closure, then incomplete transitive
 callees within the project's libraries, then the targets. Callees precede callers; recursive

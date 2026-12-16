@@ -221,7 +221,19 @@ impl App {
                     })
                     .map(|id| id.function.clone())
                     .collect();
-                let mut graphs = library_graphs_for(library, &wb, &additional)?;
+                let target_functions: Vec<_> = targets
+                    .into_iter()
+                    .flatten()
+                    .filter(|id| id.library == **library)
+                    .cloned()
+                    .collect();
+                let scan_functions: Vec<_> = additional
+                    .iter()
+                    .chain(&target_functions)
+                    .cloned()
+                    .collect();
+                let mut graphs = library_graphs_for(library, &wb, &scan_functions)?;
+                retain_target_starts(&mut wb, &mut graphs, &target_functions);
                 retain_returned_starts(&mut wb, &mut graphs, &additional);
                 images.extend(graphs);
                 contexts.insert(
