@@ -498,3 +498,191 @@ fn alternate_vertices_keep_full_identities_and_cycles_with_controls() {
         .iter()
         .all(|g| g.len() < 5));
 }
+
+#[test]
+fn ordered_targets_restrict_transitive_work_deduplicate_and_keep_cycles_with_controls() {
+    let mut image = image("a", "ps4", "test");
+    let names = [
+        (1, "fn_1"),
+        (10, "fn_a"),
+        (20, "fn_14"),
+        (30, "first"),
+        (40, "second"),
+    ];
+    image.3.nodes = names
+        .iter()
+        .map(|(at, name)| (*at, (*name).into()))
+        .collect();
+    image.3.identities = names
+        .iter()
+        .map(|(at, name)| (*at, vec![FunctionId::base("a", *name)]))
+        .collect();
+    image.3.exports = [30, 40].into();
+    image.3.export_ids = [
+        (("a".into(), "first".into()), 30),
+        (("a".into(), "second".into()), 40),
+    ]
+    .into();
+    image.3.edges = [(30, [20].into()), (20, [10].into()), (40, [10].into())].into();
+    let first = FunctionId::base("a", "first");
+    let second = FunctionId::base("a", "second");
+    let names = |groups: Vec<Vec<NextFunctionItem>>| {
+        groups
+            .into_iter()
+            .flatten()
+            .map(|f| f.id.function.function)
+            .collect::<Vec<_>>()
+    };
+    let selected = |image: LibraryGraph, targets: &[FunctionId]| {
+        queue_groups_selected(vec![image], Some(targets))
+    };
+    assert_eq!(
+        names(selected(image.clone(), std::slice::from_ref(&first))),
+        ["fn_a", "fn_14", "first"]
+    );
+    // Control: the library still visits every internal, including the unrelated fn_1.
+    assert_eq!(
+        names(queue_groups(vec![image.clone()])),
+        ["fn_1", "fn_a", "fn_14", "first", "second"]
+    );
+    assert_eq!(
+        names(selected(image.clone(), &[second.clone(), first.clone()])),
+        ["fn_a", "fn_14", "second", "first"]
+    );
+    assert_eq!(
+        names(selected(
+            image.clone(),
+            &[first.clone(), second.clone(), first.clone()]
+        )),
+        ["fn_a", "fn_14", "first", "second"]
+    );
+    // Every internal leaf precedes deeper helpers, while independent targets retain set order
+    // even when one has a deeper closure. Removing the extra edge removes only that leaf.
+    let mut leaves = image.clone();
+    leaves.3.nodes.insert(50, "fn_32".into());
+    leaves
+        .3
+        .identities
+        .insert(50, vec![FunctionId::base("a", "fn_32")]);
+    leaves.3.edges.entry(40).or_default().insert(50);
+    assert_eq!(
+        names(selected(leaves.clone(), &[first.clone(), second.clone()])),
+        ["fn_a", "fn_32", "fn_14", "first", "second"]
+    );
+    leaves.3.edges.get_mut(&40).unwrap().remove(&50);
+    assert_eq!(
+        names(selected(leaves, &[first.clone(), second.clone()])),
+        ["fn_a", "fn_14", "first", "second"]
+    );
+    // Removing the call removes the transitive helper, even though its binary still contains it.
+    let mut no_call = image.clone();
+    no_call.3.edges.remove(&30);
+    assert_eq!(
+        names(selected(no_call, std::slice::from_ref(&first))),
+        ["first"]
+    );
+    // A target-to-target dependency overrides set order; a recursive target/helper stays together.
+    let mut dependent = image.clone();
+    dependent.3.edges.entry(40).or_default().insert(30);
+    assert_eq!(
+        names(selected(dependent, &[second.clone(), first.clone()])),
+        ["fn_a", "fn_14", "first", "second"]
+    );
+    image.3.edges.entry(20).or_default().insert(30);
+    let cyclic = selected(image.clone(), &[second, first.clone()]);
+    assert_eq!(
+        cyclic
+            .last()
+            .unwrap()
+            .iter()
+            .map(|f| f.id.function.function.as_str())
+            .collect::<Vec<_>>(),
+        ["fn_14", "first"]
+    );
+    image.3.edges.get_mut(&20).unwrap().remove(&30);
+    assert!(selected(image, &[first]).iter().all(|g| g.len() == 1));
+}
+
+#[test]
+fn targeted_imports_follow_project_callees_but_not_other_versions_with_controls() {
+    let mut a = image("a", "ps4", "test");
+    let b = image("b", "ps4", "test");
+    a.3.imports.push((2, "b".into(), "nid".into()));
+    let target = [FunctionId::base("a", "nid")];
+    let names = |images| {
+        queue_groups_selected(images, Some(&target))
+            .into_iter()
+            .flatten()
+            .map(|f| (f.id.function.library, f.id.function.function))
+            .collect::<Vec<_>>()
+    };
+    let expected: Vec<(String, String)> = vec![
+        ("a".into(), "fn_1".into()),
+        ("b".into(), "fn_1".into()),
+        ("b".into(), "nid".into()),
+        ("a".into(), "nid".into()),
+    ];
+    assert_eq!(names(vec![a.clone(), b.clone()]), expected);
+    let mut other = b.clone();
+    other.2 = "other".into();
+    assert_eq!(names(vec![a.clone(), other]).len(), 2);
+    a.3.imports.clear();
+    assert_eq!(names(vec![a, b]).len(), 2);
+}
+
+#[test]
+fn targeted_queue_keeps_return_priority_and_skips_complete_readings_with_controls() {
+    let target = [FunctionId::base("a", "nid")];
+    let groups = queue_groups_selected(vec![image("a", "ps4", "test")], Some(&target));
+    let complete = |id: &ReviewFunctionId| {
+        Ok(atlas_api::Reading {
+            function: id.function.clone(),
+            image: "synthetic.sprx".into(),
+            address: 1,
+            items: Vec::new(),
+        })
+    };
+    assert!(next_pending(groups.clone(), complete).functions.is_empty());
+    let pending = |id: &ReviewFunctionId| {
+        let mut read = complete(id)?;
+        if id.function.function == "nid" {
+            read.items.push(atlas_api::ReadingItem {
+                key: "variable:value".into(),
+                label: "value".into(),
+                needs: vec![atlas_api::ReadingNeed::Name],
+                left_open: None,
+            });
+        }
+        Ok(read)
+    };
+    assert_eq!(
+        next_pending(groups.clone(), pending).functions[0]
+            .id
+            .function,
+        target[0]
+    );
+    let mut returned = groups.clone();
+    let id = returned.last().unwrap()[0].id.clone();
+    attach_returns(
+        &mut returned,
+        [(
+            id.clone(),
+            vec![FunctionReturn {
+                pr: "synthetic/42".into(),
+                comment: "Recheck this target".into(),
+            }],
+        )]
+        .into(),
+    )
+    .unwrap();
+    let answer = next_pending(returned, complete);
+    assert_eq!(answer.functions[0].id, id);
+    assert_eq!(
+        answer.functions[0].returned[0].comment,
+        "Recheck this target"
+    );
+    assert!(
+        next_pending(groups, complete).functions.is_empty(),
+        "control: removing the return restores completeness skipping"
+    );
+}

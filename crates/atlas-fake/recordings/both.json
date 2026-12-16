@@ -21326,6 +21326,360 @@
       }
     ]
   ],
+  "selected_function_runs": [
+    [
+      [
+        {
+          "set": "tiny"
+        },
+        []
+      ],
+      {
+        "Ok": {
+          "functions": [
+            {
+              "id": {
+                "platform": "ps4",
+                "firmware": "11.00",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "1ZoQ5gVVHjk"
+                }
+              },
+              "returned": [],
+              "callers": {
+                "groups": [
+                  {
+                    "source": {
+                      "source": "own"
+                    },
+                    "total": 1,
+                    "not_run": 0,
+                    "sites": [
+                      {
+                        "caller": [
+                          "fn_6e0",
+                          1760
+                        ],
+                        "image": "libSceTiny.sprx",
+                        "at": 1774,
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_6e0"
+                        },
+                        "record": {
+                          "record": "reached",
+                          "arguments": [],
+                          "result": {
+                            "use": "read",
+                            "at": 1779,
+                            "bits": 32,
+                            "address": false
+                          },
+                          "counted": true
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "source": {
+                      "source": "libraries"
+                    },
+                    "total": 1,
+                    "not_run": 0,
+                    "sites": [
+                      {
+                        "caller": [
+                          "B93woHfYt+A",
+                          48
+                        ],
+                        "nid": "B93woHfYt+A",
+                        "image": "libSceTinyCaller.sprx",
+                        "at": 58,
+                        "function": {
+                          "library": "libSceTinyCaller",
+                          "function": "B93woHfYt+A"
+                        },
+                        "record": {
+                          "record": "reached",
+                          "arguments": [],
+                          "result": {
+                            "use": "read",
+                            "at": 63,
+                            "bits": 32,
+                            "address": false
+                          },
+                          "counted": true
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "source": {
+                      "source": "corpus",
+                      "corpus": "cusa-99999",
+                      "kind": {
+                        "kind": "title",
+                        "title": "CUSA99999"
+                      }
+                    },
+                    "total": 1,
+                    "not_run": 0,
+                    "sites": [
+                      {
+                        "caller": [
+                          "fn_30",
+                          48
+                        ],
+                        "image": "eboot.bin",
+                        "at": 58,
+                        "function": {
+                          "library": "corpus:cusa-99999/eboot.bin",
+                          "function": "fn_30"
+                        },
+                        "record": {
+                          "record": "reached",
+                          "arguments": [],
+                          "result": {
+                            "use": "read",
+                            "at": 63,
+                            "bits": 32,
+                            "address": false
+                          },
+                          "counted": true
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    [
+      [
+        {
+          "set": "tiny"
+        },
+        [
+          {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "function": {
+              "library": "libSceTiny",
+              "function": "1ZoQ5gVVHjk"
+            }
+          }
+        ]
+      ],
+      {
+        "Ok": {
+          "functions": [
+            {
+              "id": {
+                "platform": "ps4",
+                "firmware": "11.00",
+                "function": {
+                  "library": "libSceTinyCaller",
+                  "function": "ojRZtAEqu7w"
+                }
+              },
+              "returned": [],
+              "callers": {
+                "groups": [
+                  {
+                    "source": {
+                      "source": "own"
+                    },
+                    "total": 0,
+                    "not_run": 0,
+                    "sites": []
+                  },
+                  {
+                    "source": {
+                      "source": "libraries"
+                    },
+                    "total": 0,
+                    "not_run": 0,
+                    "sites": []
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    [
+      [
+        {
+          "functions": [
+            {
+              "library": "libSceTiny",
+              "function": "Zvyo9tPRsR8"
+            },
+            {
+              "library": "libSceTiny",
+              "function": "y8KQ-PJxzxI"
+            },
+            {
+              "library": "libSceTiny",
+              "function": "daSK3+x2RDQ"
+            },
+            {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            },
+            {
+              "library": "libSceTiny",
+              "function": "Fy0Ob1yWhY8"
+            }
+          ]
+        },
+        []
+      ],
+      {
+        "Ok": {
+          "functions": [
+            {
+              "id": {
+                "platform": "ps4",
+                "firmware": "11.00",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "daSK3+x2RDQ"
+                }
+              },
+              "returned": [],
+              "callers": {
+                "groups": [
+                  {
+                    "source": {
+                      "source": "own"
+                    },
+                    "total": 0,
+                    "not_run": 0,
+                    "sites": []
+                  },
+                  {
+                    "source": {
+                      "source": "libraries"
+                    },
+                    "total": 0,
+                    "not_run": 0,
+                    "sites": []
+                  },
+                  {
+                    "source": {
+                      "source": "corpus",
+                      "corpus": "cusa-99999",
+                      "kind": {
+                        "kind": "title",
+                        "title": "CUSA99999"
+                      }
+                    },
+                    "total": 0,
+                    "not_run": 0,
+                    "sites": []
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    [
+      [
+        {
+          "functions": [
+            {
+              "library": "libSceTiny",
+              "function": "Zvyo9tPRsR8"
+            },
+            {
+              "library": "libSceTiny",
+              "function": "y8KQ-PJxzxI"
+            },
+            {
+              "library": "libSceTiny",
+              "function": "daSK3+x2RDQ"
+            },
+            {
+              "library": "libSceTiny",
+              "function": "MJ0kZzetO8g"
+            },
+            {
+              "library": "libSceTiny",
+              "function": "Fy0Ob1yWhY8"
+            }
+          ]
+        },
+        [
+          {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "function": {
+              "library": "libSceTiny",
+              "function": "daSK3+x2RDQ"
+            }
+          }
+        ]
+      ],
+      {
+        "Ok": {
+          "functions": [
+            {
+              "id": {
+                "platform": "ps4",
+                "firmware": "11.00",
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "Fy0Ob1yWhY8"
+                }
+              },
+              "returned": [],
+              "callers": {
+                "groups": [
+                  {
+                    "source": {
+                      "source": "own"
+                    },
+                    "total": 0,
+                    "not_run": 0,
+                    "sites": []
+                  },
+                  {
+                    "source": {
+                      "source": "libraries"
+                    },
+                    "total": 0,
+                    "not_run": 0,
+                    "sites": []
+                  },
+                  {
+                    "source": {
+                      "source": "corpus",
+                      "corpus": "cusa-99999",
+                      "kind": {
+                        "kind": "title",
+                        "title": "CUSA99999"
+                      }
+                    },
+                    "total": 0,
+                    "not_run": 0,
+                    "sites": []
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  ],
   "readings": [
     {
       "function": {
@@ -160484,6 +160838,394 @@
                               }
                             }
                           ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        ],
+        "selected_function_runs": [
+          [
+            [
+              {
+                "set": "tiny"
+              },
+              []
+            ],
+            {
+              "Ok": {
+                "functions": [
+                  {
+                    "id": {
+                      "platform": "ps5",
+                      "firmware": "7.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "MJ0kZzetO8g"
+                      }
+                    },
+                    "returned": [],
+                    "callers": {
+                      "groups": [
+                        {
+                          "source": {
+                            "source": "own"
+                          },
+                          "total": 2,
+                          "not_run": 0,
+                          "sites": [
+                            {
+                              "caller": [
+                                "sceTinyPassesSecond",
+                                1360
+                              ],
+                              "nid": "1ZoQ5gVVHjk",
+                              "image": "libSceTiny.sprx",
+                              "at": 1371,
+                              "function": {
+                                "library": "libSceTiny",
+                                "function": "1ZoQ5gVVHjk"
+                              },
+                              "record": {
+                                "record": "not_reached",
+                                "why": "not_recorded"
+                              }
+                            },
+                            {
+                              "caller": [
+                                "JC2T1OVVGgc",
+                                1392
+                              ],
+                              "nid": "JC2T1OVVGgc",
+                              "image": "libSceTiny.sprx",
+                              "at": 1402,
+                              "function": {
+                                "library": "libSceTiny",
+                                "function": "JC2T1OVVGgc"
+                              },
+                              "record": {
+                                "record": "not_reached",
+                                "why": "not_recorded"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "source": {
+                            "source": "libraries"
+                          },
+                          "total": 0,
+                          "not_run": 0,
+                          "sites": []
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "not_answerable": [
+                  {
+                    "id": {
+                      "platform": "ps5",
+                      "firmware": "7.00",
+                      "function": {
+                        "library": "libSceTinyCaller",
+                        "function": "ojRZtAEqu7w"
+                      }
+                    },
+                    "returned": [],
+                    "reason": "target is not exported or has no function in the selected platform/firmware image"
+                  }
+                ]
+              }
+            }
+          ],
+          [
+            [
+              {
+                "set": "tiny"
+              },
+              [
+                {
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "MJ0kZzetO8g"
+                  }
+                }
+              ]
+            ],
+            {
+              "Ok": {
+                "functions": [
+                  {
+                    "id": {
+                      "platform": "ps5",
+                      "firmware": "7.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "1ZoQ5gVVHjk"
+                      }
+                    },
+                    "returned": [],
+                    "callers": {
+                      "groups": [
+                        {
+                          "source": {
+                            "source": "own"
+                          },
+                          "total": 1,
+                          "not_run": 0,
+                          "sites": [
+                            {
+                              "caller": [
+                                "fn_6e0",
+                                1760
+                              ],
+                              "image": "libSceTiny.sprx",
+                              "at": 1774,
+                              "function": {
+                                "library": "libSceTiny",
+                                "function": "fn_6e0"
+                              },
+                              "record": {
+                                "record": "not_reached",
+                                "why": "not_recorded"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "source": {
+                            "source": "libraries"
+                          },
+                          "total": 0,
+                          "not_run": 0,
+                          "sites": []
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "not_answerable": [
+                  {
+                    "id": {
+                      "platform": "ps5",
+                      "firmware": "7.00",
+                      "function": {
+                        "library": "libSceTinyCaller",
+                        "function": "ojRZtAEqu7w"
+                      }
+                    },
+                    "returned": [],
+                    "reason": "target is not exported or has no function in the selected platform/firmware image"
+                  }
+                ]
+              }
+            }
+          ],
+          [
+            [
+              {
+                "functions": [
+                  {
+                    "library": "libSceTiny",
+                    "function": "Zvyo9tPRsR8"
+                  },
+                  {
+                    "library": "libSceTiny",
+                    "function": "y8KQ-PJxzxI"
+                  },
+                  {
+                    "library": "libSceTiny",
+                    "function": "daSK3+x2RDQ"
+                  },
+                  {
+                    "library": "libSceTiny",
+                    "function": "MJ0kZzetO8g"
+                  },
+                  {
+                    "library": "libSceTiny",
+                    "function": "Fy0Ob1yWhY8"
+                  }
+                ]
+              },
+              []
+            ],
+            {
+              "Ok": {
+                "functions": [
+                  {
+                    "id": {
+                      "platform": "ps5",
+                      "firmware": "7.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "Zvyo9tPRsR8"
+                      }
+                    },
+                    "returned": [],
+                    "callers": {
+                      "groups": [
+                        {
+                          "source": {
+                            "source": "own"
+                          },
+                          "total": 2,
+                          "not_run": 0,
+                          "sites": [
+                            {
+                              "caller": [
+                                "pl1SObUN+Jg",
+                                1600
+                              ],
+                              "nid": "pl1SObUN+Jg",
+                              "image": "libSceTiny.sprx",
+                              "at": 1634,
+                              "function": {
+                                "library": "libSceTiny",
+                                "function": "pl1SObUN+Jg"
+                              },
+                              "record": {
+                                "record": "not_reached",
+                                "why": "not_recorded"
+                              }
+                            },
+                            {
+                              "caller": [
+                                "1VW3SlNoMFo",
+                                1680
+                              ],
+                              "nid": "1VW3SlNoMFo",
+                              "image": "libSceTiny.sprx",
+                              "at": 1717,
+                              "function": {
+                                "library": "libSceTiny",
+                                "function": "1VW3SlNoMFo"
+                              },
+                              "record": {
+                                "record": "not_reached",
+                                "why": "not_recorded"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "source": {
+                            "source": "libraries"
+                          },
+                          "total": 0,
+                          "not_run": 0,
+                          "sites": []
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          [
+            [
+              {
+                "functions": [
+                  {
+                    "library": "libSceTiny",
+                    "function": "Zvyo9tPRsR8"
+                  },
+                  {
+                    "library": "libSceTiny",
+                    "function": "y8KQ-PJxzxI"
+                  },
+                  {
+                    "library": "libSceTiny",
+                    "function": "daSK3+x2RDQ"
+                  },
+                  {
+                    "library": "libSceTiny",
+                    "function": "MJ0kZzetO8g"
+                  },
+                  {
+                    "library": "libSceTiny",
+                    "function": "Fy0Ob1yWhY8"
+                  }
+                ]
+              },
+              [
+                {
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "Zvyo9tPRsR8"
+                  }
+                }
+              ]
+            ],
+            {
+              "Ok": {
+                "functions": [
+                  {
+                    "id": {
+                      "platform": "ps5",
+                      "firmware": "7.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "daSK3+x2RDQ"
+                      }
+                    },
+                    "returned": [],
+                    "callers": {
+                      "groups": [
+                        {
+                          "source": {
+                            "source": "own"
+                          },
+                          "total": 0,
+                          "not_run": 0,
+                          "sites": []
+                        },
+                        {
+                          "source": {
+                            "source": "libraries"
+                          },
+                          "total": 0,
+                          "not_run": 0,
+                          "sites": []
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": {
+                      "platform": "ps5",
+                      "firmware": "7.00",
+                      "function": {
+                        "library": "libSceTiny",
+                        "function": "q7lLyGos-3Y"
+                      }
+                    },
+                    "returned": [],
+                    "callers": {
+                      "groups": [
+                        {
+                          "source": {
+                            "source": "own"
+                          },
+                          "total": 0,
+                          "not_run": 0,
+                          "sites": []
+                        },
+                        {
+                          "source": {
+                            "source": "libraries"
+                          },
+                          "total": 0,
+                          "not_run": 0,
+                          "sites": []
                         }
                       ]
                     }

@@ -838,8 +838,14 @@ no PS4 measurement to review its batch.
 ## Describe queue (ATL-107.3)
 
 `Atlas::next_function` asks atlas-app for the next group in one library or a set of libraries.
-MCP exposes the same query as `next_function`, with either `library` or `libraries`; the describe
-harness uses that API too. The source App reads `review::returned` first, preserving each return's
+MCP exposes the same query as `next_function`, with `library`, `libraries`, an ordered `set`,
+or ordered `functions`. `Atlas::next_function_selected` shares target selection between MCP and
+describe's first pass. Sets use the existing set reader and resolve to the selected session's
+full identities in entry order. Targeted graphs contain only the targets' transitive callees
+within project libraries. SCC dependencies precede callers even across export boundaries;
+non-target components precede targets where possible, then target order and address break ties.
+Shared callees appear once. Missing set exports are unavailable items, not fatal selection errors.
+The original library queries retain their whole-library ordering. The source App reads `review::returned` first, preserving each return's
 pull request, full platform/firmware function identity and owner comment, even for complete readings.
 Each return is validated on its recorded platform and firmware independently of the viewer's
 selection. Components containing returns come first, retaining every member and each member's

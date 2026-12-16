@@ -1491,6 +1491,25 @@ pub trait Atlas: Send {
         }
     }
 
+    /// The common target queue for MCP and describe, with run-local attempts omitted after
+    /// recursion groups are prioritized. Explicit targets retain their order where edges allow.
+    fn next_function_selected(
+        &self,
+        at: Revision,
+        selection: &NextFunctionSelection,
+        attempted: &[ReviewFunctionId],
+    ) -> Result<NextFunction, Refusal> {
+        match selection {
+            NextFunctionSelection::Libraries(libraries) => {
+                self.next_function_after(at, libraries, attempted)
+            }
+            _ => Err(Refusal::Refused {
+                field: None,
+                why: "target queue unavailable".into(),
+            }),
+        }
+    }
+
     fn manual(&self, at: Revision, page: &PageId) -> Result<ManualPage, Refusal>;
     fn versions(&self, at: Revision, library: &str) -> Result<Versions, Refusal>;
     /// A library's API structures (ATL-2.5).

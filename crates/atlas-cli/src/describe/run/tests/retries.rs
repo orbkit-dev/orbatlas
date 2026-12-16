@@ -45,6 +45,7 @@ pub(super) fn target(fixture: &Fixture) -> (Scope, ReviewFunctionId, Value) {
         })
         .expect("tiny has an internal function with multiple open reading items");
     let scope = Scope {
+        selection: None,
         members: Some(BTreeSet::from([id.function.clone()])),
         ..scope
     };
@@ -231,6 +232,7 @@ fn refusal_limit_escalates_and_next_function_starts_fresh_with_n_plus_one_contro
         let (first, good) = &candidates[0];
         let (next, next_good) = &candidates[1];
         let scope = Scope {
+            selection: None,
             members: Some(
                 candidates
                     .iter()

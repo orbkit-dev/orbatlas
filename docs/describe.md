@@ -162,9 +162,15 @@ or refusals enters the next rung's conversation; it reads its own function conte
 Each typed rung gets a new refusal counter. If no rung accepts, the function is
 reported failed, no choices are saved or committed, and the run continues.
 
-The target is a measured library or a function set from `sets/`. A set restricts
-submission to its measured members. Unknown targets and unmeasured set members
-are refused before sending a request. `--project <dir>` selects the source
+The target is a measured library or a function set from `sets/`, given as a name or
+`sets/<name>.list`. For the first pass, a set selects its targets and their transitive callees
+within the project's libraries through the same application queue as MCP `next_function`.
+Returned work in that closure comes first, then incomplete callees bottom-up, then targets.
+Recursive components stay together; a shared callee appears once. Set entry order breaks ties
+where dependencies allow, including the final targets. Complete readings are skipped as in
+the library queue. Library targets still include every internal function. Set entries absent
+from the selected platform or firmware appear in `skipped` without stopping available work.
+Unknown targets and malformed sets are refused before sending a request. `--project <dir>` selects the source
 project; `--base <branch>` defaults to `main`. Choose an unused branch prefix
 and worktree directory: each new batch uses `<prefix>/<number>` and
 `<directory>/<number>`. The source checkout stays on its branch.

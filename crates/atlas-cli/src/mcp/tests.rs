@@ -623,10 +623,47 @@ fn next_function_reads_the_recorded_queue_for_a_library_or_set_with_removal_cont
             .call(&json!({"name":"next_function","arguments":args}))
             .is_err());
     }
+    for args in [
+        json!({"set":"tiny", "functions":[{"library":"libSceTiny","function":"fn_1"}]}),
+        json!({"set":""}),
+        json!({"functions":[]}),
+        json!({"functions":[3]}),
+        json!({"functions":[{"library":"libSceTiny","function":""}]}),
+        json!({"functions":[{"library":"libSceTiny","function":"fn_1","image":null}]}),
+        json!({"functions":[{"library":"libSceTiny","function":"fn_1","extra":"ignored"}]}),
+    ] {
+        assert!(server
+            .call(&json!({"name":"next_function","arguments":args}))
+            .is_err());
+    }
+    for ((selection, attempted), expected) in &fake.recording().selected_function_runs {
+        if !attempted.is_empty() {
+            continue;
+        }
+        let args = match selection {
+            atlas_api::NextFunctionSelection::Set(name) => json!({"set":name}),
+            atlas_api::NextFunctionSelection::Functions(functions) => {
+                json!({"functions":functions})
+            }
+            _ => unreachable!(),
+        };
+        let text = collect(&mut server, "next_function", args);
+        assert_eq!(
+            serde_json::from_str::<Value>(&text).unwrap(),
+            json!(expected.as_ref().unwrap())
+        );
+    }
     // Remove the recorded app answer: the CLI must refuse, never invent a second ordering.
     let mut recording: atlas_fake::Recording = serde_json::from_str(atlas_fake::TINY).unwrap();
     recording.next_functions.clear();
+    recording.selected_function_runs.clear();
     let missing = Fake::new(recording);
+    assert_eq!(
+        initialized(&missing)
+            .call(&json!({"name":"next_function","arguments":{"set":"tiny"}}))
+            .unwrap()["isError"],
+        true
+    );
     assert_eq!(
         initialized(&missing)
             .call(&json!({"name":"next_function","arguments":{"library":"libSceTiny"}}))

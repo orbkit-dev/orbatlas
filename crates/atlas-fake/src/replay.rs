@@ -23,6 +23,7 @@ pub struct Questions {
     pub readings: Vec<FunctionId>,
     pub next_functions: Vec<Vec<String>>,
     pub next_function_runs: Vec<crate::NextFunctionRun>,
+    pub selected_function_runs: Vec<crate::SelectedFunctionRun>,
     pub pages: Vec<PageId>,
     pub versions: Vec<String>,
     pub commands: Vec<Edit>,
@@ -140,6 +141,7 @@ impl Questions {
             steps: r.steps.iter().map(|s| s.function.clone()).collect(),
             next_functions: keys(&r.next_functions),
             next_function_runs: keys(&r.next_function_runs),
+            selected_function_runs: keys(&r.selected_function_runs),
             readings: r.readings.iter().map(|s| s.function.clone()).collect(),
             pages: r.pages.iter().map(|p| p.page.clone()).collect(),
             versions: r.versions.iter().map(|v| v.library.clone()).collect(),
@@ -708,6 +710,11 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
         r.next_function_runs
             .push((k.clone(), a.next_function_after(at, &k.0, &k.1)));
     }
+    for k in &q.selected_function_runs {
+        r.selected_function_runs
+            .push((k.clone(), a.next_function_selected(at, &k.0, &k.1)));
+    }
+
     for k in &q.readings {
         if let Ok(reading) = a.reading(at, k) {
             r.readings.push(reading);

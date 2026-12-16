@@ -1057,6 +1057,20 @@ pub fn found(
             }
         }
     }
+    for selection in [
+        atlas_api::NextFunctionSelection::Set(tiny::SET.into()),
+        atlas_api::NextFunctionSelection::Functions(plan.whole.clone()),
+    ] {
+        q.selected_function_runs
+            .push((selection.clone(), Vec::new()));
+        if let Ok(next) = a.next_function_selected(at, &selection, &[]) {
+            let mut attempted: Vec<_> = next.functions.into_iter().map(|f| f.id).collect();
+            attempted.sort();
+            if !attempted.is_empty() {
+                q.selected_function_runs.push((selection, attempted));
+            }
+        }
+    }
     q.versions = plan.versions.clone();
     q.lists = plan.lists.clone();
     let mut functions = plan.whole.clone();

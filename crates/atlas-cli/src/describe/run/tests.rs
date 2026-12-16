@@ -217,20 +217,18 @@ impl Fixture {
         let mut attempted = Vec::new();
         let mut script = Vec::new();
         loop {
-            let next = self
-                .source
-                .next_function_after(self.source.revision(), &scope.libraries, &attempted)
-                .unwrap();
+            let next = scope.queue(&self.source, &attempted).unwrap();
             if next.functions.is_empty() {
                 break;
             }
             for f in next.functions {
                 assert!(!attempted.contains(&f.id), "the run cursor must advance");
                 attempted.push(f.id.clone());
-                if scope
-                    .members
-                    .as_ref()
-                    .is_some_and(|members| !members.contains(&f.id.function))
+                if scope.selection.is_none()
+                    && scope
+                        .members
+                        .as_ref()
+                        .is_some_and(|members| !members.contains(&f.id.function))
                 {
                     continue;
                 }
@@ -618,6 +616,7 @@ fn library_runs_through_the_gate_and_commits_each_acceptance_with_open_item_cont
     assert!(!answer["open_items"].as_array().unwrap().is_empty());
     answer["open_items"] = json!([]);
     let isolated = Scope {
+        selection: None,
         libraries: scope.libraries.clone(),
         members: Some(BTreeSet::from([id.function.clone()])),
     };
@@ -730,6 +729,7 @@ fn not_answerable_is_reported_without_a_request_with_removal_control() {
     let fake = atlas_fake::Fake::tiny();
     let mut recording = fake.recording().clone();
     let scope = Scope {
+        selection: None,
         libraries: vec![tiny::TINY.into()],
         members: None,
     };
@@ -788,8 +788,36 @@ fn not_answerable_is_reported_without_a_request_with_removal_control() {
         .unwrap();
         report
     };
-    assert_eq!(run(recording.clone(), &scope).skipped, [skipped]);
+    assert_eq!(
+        run(recording.clone(), &scope).skipped.as_slice(),
+        std::slice::from_ref(&skipped)
+    );
+    let selection = atlas_api::NextFunctionSelection::Set("tiny".into());
+    recording.selected_function_runs = vec![(
+        (selection.clone(), Vec::new()),
+        Ok(atlas_api::NextFunction {
+            not_answerable: vec![skipped.clone()],
+            ..Default::default()
+        }),
+    )];
+    let empty_platform = Scope {
+        libraries: Vec::new(),
+        members: None,
+        selection: Some(selection),
+    };
+    assert_eq!(run(recording.clone(), &empty_platform).skipped, [skipped]);
+    let empty_library_scope = Scope {
+        selection: None,
+        ..empty_platform
+    };
+    assert!(
+        run(recording.clone(), &empty_library_scope)
+            .skipped
+            .is_empty(),
+        "control: only a target selection can report work without measured libraries"
+    );
     let unrelated = Scope {
+        selection: None,
         libraries: scope.libraries.clone(),
         members: Some(BTreeSet::new()),
     };
@@ -818,6 +846,7 @@ fn not_answerable_is_reported_without_a_request_with_removal_control() {
 fn alternate_identity_reaches_the_session_with_base_open_control() {
     let fake = atlas_fake::Fake::tiny();
     let scope = Scope {
+        selection: None,
         libraries: vec![tiny::TINY.into()],
         members: None,
     };
@@ -879,10 +908,15 @@ fn alternate_identity_reaches_the_session_with_base_open_control() {
 }
 
 #[test]
-fn a_set_submits_only_its_members_with_unknown_target_control() {
+fn a_set_submits_its_callees_through_the_shared_queue_with_library_control() {
     let fixture = Fixture::new();
-    let scope = Scope::read(&fixture.source, tiny::SET).unwrap();
-    let members = scope.members.as_ref().unwrap();
+    std::fs::write(
+        fixture.dir.join(tiny::REPO).join("sets/focused.list"),
+        "schema orbatlas-set/1\nlibSceTiny:sceTinySplitsSlot synthetic target\n",
+    )
+    .unwrap();
+    let scope = Scope::read(&fixture.source, "sets/focused.list").unwrap();
+    let expected = scope.queue(&fixture.source, &[]).unwrap();
     assert!(scope.libraries.len() > 1);
     let script = fixture.script(&scope);
     let (report, requests, _) = execute(&fixture, &scope, &script, Some(1), false);
@@ -897,7 +931,20 @@ fn a_set_submits_only_its_members_with_unknown_target_control() {
     )
     .unwrap();
     let function: FunctionId = serde_json::from_value(context["function"].clone()).unwrap();
-    assert!(members.contains(&function));
+    assert_eq!(function, expected.functions[0].id.function);
+    assert!(
+        function.function.starts_with("fn_"),
+        "callee precedes the set's exports"
+    );
+    assert!(!scope.members.as_ref().unwrap().contains(&function));
+    let library = Scope::read(&fixture.source, tiny::TINY).unwrap();
+    let targeted = fixture.script(&scope);
+    let all = fixture.script(&library);
+    assert!(
+        all.iter()
+            .any(|(id, _)| !targeted.iter().any(|(target, _)| target == id)),
+        "control: the library includes unrelated work"
+    );
     assert!(Scope::read(&fixture.source, "synthetic-absent-set").is_err());
 }
 
@@ -945,6 +992,7 @@ fn helper_context_isolation(public: bool) {
         .0
         .clone();
     let scope = Scope {
+        selection: None,
         libraries: scope.libraries,
         members: Some(BTreeSet::from([
             helper.function.clone(),
@@ -1374,6 +1422,7 @@ fn a_save_failure_between_names_and_annotations_restores_head_with_partial_save_
         .unwrap();
     let mut opened = Some(session);
     let only = Scope {
+        selection: None,
         libraries: scope.libraries,
         members: Some(BTreeSet::from([id.function.clone()])),
     };
@@ -1673,6 +1722,7 @@ fn describe_image_functions(shared: bool) {
     let internal =
         FunctionId::in_image(tiny::TINY, format!("fn_{address:x}"), "libSceTiny_sys.sprx");
     let scope = Scope {
+        selection: None,
         libraries: vec![tiny::TINY.into()],
         members: Some(if shared {
             [internal.clone()].into()
@@ -1831,6 +1881,7 @@ fn image_loops_keep_describe_queue_and_report_with_each_binary_removed_controls(
         }
         assert_eq!(rows, images::readable(&expected, removed));
         let scope = Scope {
+            selection: None,
             libraries: vec![tiny::TINY.into()],
             members: None,
         };
@@ -1901,6 +1952,7 @@ fn documentation_image_loop_keeps_readable_rows_with_each_binary_removed_control
             images::ALTERNATE,
         );
         let scope = Scope {
+            selection: None,
             libraries: vec![tiny::TINY.into()],
             members: None,
         };
@@ -1925,4 +1977,64 @@ fn documentation_image_loop_keeps_readable_rows_with_each_binary_removed_control
             assert!(report.skipped[0].reason.contains(name));
         }
     });
+}
+
+#[test]
+fn set_file_order_reaches_the_shared_queue_with_reversed_file_control() {
+    use atlas_api::NextFunctionSelection;
+    let fixture = Fixture::new();
+    let path = fixture.dir.join(tiny::REPO).join("sets/ordered.list");
+    let first = fixture
+        .source
+        .nid_of(fixture.source.revision(), "sceTinySplitsSlot")
+        .unwrap();
+    let second = fixture
+        .source
+        .nid_of(fixture.source.revision(), "sceTinySplitsRegister")
+        .unwrap();
+    let queue = |entries: &[&str]| {
+        std::fs::write(
+            &path,
+            format!(
+                "schema orbatlas-set/1\n{}",
+                entries
+                    .iter()
+                    .map(|name| format!("libSceTiny:{name} synthetic set order\n"))
+                    .collect::<String>()
+            ),
+        )
+        .unwrap();
+        let mut attempted = Vec::new();
+        let mut roots = Vec::new();
+        loop {
+            let next = fixture
+                .source
+                .next_function_selected(
+                    fixture.source.revision(),
+                    &NextFunctionSelection::Set("ordered".into()),
+                    &attempted,
+                )
+                .unwrap();
+            assert!(next.not_answerable.is_empty(), "{next:?}");
+            if next.functions.is_empty() {
+                break;
+            }
+            for item in next.functions {
+                assert!(!attempted.contains(&item.id));
+                if [first.as_str(), second.as_str()].contains(&item.id.function.function.as_str()) {
+                    roots.push(item.id.function.function.clone());
+                }
+                attempted.push(item.id);
+            }
+        }
+        roots
+    };
+    assert_eq!(
+        queue(&["sceTinySplitsSlot", "sceTinySplitsRegister"]),
+        [first.clone(), second.clone()]
+    );
+    assert_eq!(
+        queue(&["sceTinySplitsRegister", "sceTinySplitsSlot"]),
+        [second, first]
+    );
 }

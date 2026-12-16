@@ -76,3 +76,41 @@ fn queue_replays_app_answers_and_refuses_removed_or_stale_snapshots() {
         "an edit needs a newly recorded queue, never stale work"
     );
 }
+
+#[test]
+fn selected_targets_replay_in_order_with_removed_recording_and_edit_controls() {
+    let mut fake = Fake::tiny();
+    let at = fake.revision();
+    let recorded = fake.recording().selected_function_runs.clone();
+    assert!(
+        recorded.len() >= 4,
+        "sets, explicit identities and their cursors are recorded"
+    );
+    for ((selection, attempted), answer) in &recorded {
+        assert_eq!(
+            &fake.next_function_selected(at, selection, attempted),
+            answer
+        );
+    }
+    let ((selection, attempted), _) = &recorded[0];
+    let mut removed = fake.recording().clone();
+    removed.selected_function_runs.clear();
+    assert!(Fake::new(removed)
+        .next_function_selected(at, selection, attempted)
+        .is_err());
+    let edit = fake
+        .recording()
+        .commands
+        .iter()
+        .find(|(_, result)| result.is_ok())
+        .unwrap()
+        .0
+        .clone();
+    fake.command(Command { against: at, edit }).unwrap();
+    assert!(fake
+        .next_function_selected(at, selection, attempted)
+        .is_err());
+    assert!(fake
+        .next_function_selected(fake.revision(), selection, attempted)
+        .is_err());
+}

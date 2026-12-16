@@ -16,6 +16,7 @@ use super::{escalation, Io, Pass, Transport};
 struct Scope {
     libraries: Vec<String>,
     members: Option<BTreeSet<FunctionId>>,
+    selection: Option<atlas_api::NextFunctionSelection>,
 }
 
 impl Scope {
@@ -27,9 +28,12 @@ impl Scope {
             return Ok(Self {
                 libraries: vec![target.into()],
                 members: None,
+                selection: None,
             });
         }
-        if !project.sets.iter().any(|s| s == target) {
+        let set = target.strip_prefix("sets/").unwrap_or(target);
+        let set = set.strip_suffix(".list").unwrap_or(set);
+        if !project.sets.iter().any(|s| s == set) {
             // A returned library can exist only on its recorded platform, outside the
             // viewer's library list. Let the queue validate that identity too.
             let libraries = vec![target.into()];
@@ -39,39 +43,43 @@ impl Scope {
             return Ok(Self {
                 libraries,
                 members: None,
+                selection: None,
             });
         }
         let list = source
             .function_list(
                 source.revision(),
                 &atlas_api::ListQuery {
-                    set: Some(target.into()),
+                    set: Some(set.into()),
                     ..Default::default()
                 },
             )
             .map_err(|e| e.to_string())?;
-        if !list.unmeasured.is_empty() {
-            return Err(format!(
-                "set has unmeasured members: {}",
-                list.unmeasured.join(", ")
-            ));
-        }
         let members: BTreeSet<_> = list
             .groups
             .into_iter()
             .flat_map(|g| g.rows)
             .map(|r| r.function)
             .collect();
-        let libraries = members
-            .iter()
-            .map(|f| f.library.clone())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
+        let libraries = project.libraries.into_iter().map(|l| l.library).collect();
         Ok(Self {
             libraries,
             members: Some(members),
+            selection: Some(atlas_api::NextFunctionSelection::Set(set.into())),
         })
+    }
+
+    fn queue(
+        &self,
+        source: &dyn Atlas,
+        attempted: &[ReviewFunctionId],
+    ) -> Result<atlas_api::NextFunction, atlas_api::Refusal> {
+        let fallback = atlas_api::NextFunctionSelection::Libraries(self.libraries.clone());
+        source.next_function_selected(
+            source.revision(),
+            self.selection.as_ref().unwrap_or(&fallback),
+            attempted,
+        )
     }
 }
 
@@ -250,7 +258,7 @@ fn drive(
         Vec::new()
     };
     loop {
-        if scope.libraries.is_empty() {
+        if scope.libraries.is_empty() && scope.selection.is_none() {
             break;
         }
         let next = if services.pass == Pass::Doc {
@@ -263,16 +271,15 @@ fn drive(
                 ..Default::default()
             }
         } else {
-            source
-                .next_function_after(source.revision(), &scope.libraries, &attempted)
-                .map_err(|e| e.to_string())?
+            scope.queue(source, &attempted).map_err(|e| e.to_string())?
         };
         report.retain_unavailable_images(next.unavailable_images);
         for unavailable in next.not_answerable {
-            if scope
-                .members
-                .as_ref()
-                .is_none_or(|members| members.contains(&unavailable.id.function))
+            if (scope.selection.is_some()
+                || scope
+                    .members
+                    .as_ref()
+                    .is_none_or(|members| members.contains(&unavailable.id.function)))
                 && !report.skipped.iter().any(|f| f.id == unavailable.id)
             {
                 report.skipped.push(unavailable);
@@ -290,10 +297,11 @@ fn drive(
                 return Err("next_function repeated an attempted identity".into());
             }
             attempted.push(id.clone());
-            if scope
-                .members
-                .as_ref()
-                .is_some_and(|members| !members.contains(&id.function))
+            if scope.selection.is_none()
+                && scope
+                    .members
+                    .as_ref()
+                    .is_some_and(|members| !members.contains(&id.function))
             {
                 continue;
             }
@@ -495,15 +503,18 @@ fn drive(
                             &f.id.function.library == library && !attempted.contains(&f.id)
                         })
                     } else {
-                        source
-                            .next_function_after(
+                        (if scope.selection.is_some() {
+                            scope.queue(source, &attempted)
+                        } else {
+                            source.next_function_after(
                                 source.revision(),
                                 std::slice::from_ref(library),
                                 &attempted,
                             )
-                            .map_err(|e| e.to_string())?
-                            .functions
-                            .is_empty()
+                        })
+                        .map_err(|e| e.to_string())?
+                        .functions
+                        .is_empty()
                     };
                 let before = session.batch.function_count();
                 let run = report.functions[run_index].committed_run(model);

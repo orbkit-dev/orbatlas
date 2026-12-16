@@ -3,7 +3,9 @@
 
 //! One queue for MCP and the describe harness. Review decisions are read on the source App.
 use super::*;
-use atlas_api::{FunctionReturn, NextFunction, NextFunctionItem, ReviewFunctionId};
+use atlas_api::{
+    FunctionReturn, NextFunction, NextFunctionItem, NextFunctionSelection, ReviewFunctionId,
+};
 
 impl App {
     pub(crate) fn next_function_of(&self, libraries: &[String]) -> Result<NextFunction, Refusal> {
@@ -16,7 +18,7 @@ impl App {
         libraries: &[String],
         returned: Vec<crate::review::Returned>,
     ) -> Result<NextFunction, Refusal> {
-        self.next_function_run(libraries, returned, &[])
+        self.next_function_run(libraries, returned, &[], None)
     }
 
     pub(crate) fn next_function_after_of(
@@ -25,7 +27,81 @@ impl App {
         attempted: &[ReviewFunctionId],
     ) -> Result<NextFunction, Refusal> {
         let returned = crate::review::returned(self).map_err(refused)?;
-        self.next_function_run(libraries, returned, attempted)
+        self.next_function_run(libraries, returned, attempted, None)
+    }
+
+    pub(crate) fn next_function_selection(
+        &self,
+        selection: &NextFunctionSelection,
+        attempted: &[ReviewFunctionId],
+    ) -> Result<NextFunction, Refusal> {
+        let targets = match selection {
+            NextFunctionSelection::Libraries(libraries) => {
+                return self.next_function_after_of(libraries, attempted);
+            }
+            NextFunctionSelection::Functions(functions) => {
+                if functions.is_empty() {
+                    return Err(refused("next_function needs at least one function"));
+                }
+                functions.clone()
+            }
+            NextFunctionSelection::Set(name) => {
+                let name = name.strip_prefix("sets/").unwrap_or(name);
+                let name = name.strip_suffix(".list").unwrap_or(name);
+                if name.is_empty() || name.contains(['/', '\\']) || name == ".." {
+                    return Err(refused("invalid set name"));
+                }
+                let resolved = {
+                    let mut held = self.held.borrow_mut();
+                    let exports = held
+                        .exports_on(atlas_format::conventions::DEFAULT_PLATFORM)
+                        .map_err(refused)?;
+                    crate::launch::resolved(&held.path("sets"), name, &exports).map_err(refused)?
+                };
+                let list = self.function_list(
+                    self.revision(),
+                    &atlas_api::ListQuery {
+                        set: Some(name.into()),
+                        ..Default::default()
+                    },
+                )?;
+                let rows: Vec<_> = list.groups.into_iter().flat_map(|g| g.rows).collect();
+                let mut targets = Vec::new();
+                for entry in resolved {
+                    let matching: Vec<_> = rows
+                        .iter()
+                        .filter(|row| {
+                            row.function.function == entry.nid
+                                && entry
+                                    .entry
+                                    .library
+                                    .as_ref()
+                                    .is_none_or(|l| *l == row.function.library)
+                        })
+                        .collect();
+                    if matching.is_empty() {
+                        // Retain a diagnostic identity even when this platform exports nothing
+                        // for the entry. No other platform's binary becomes session work.
+                        let library = entry
+                            .entry
+                            .library
+                            .as_ref()
+                            .or(entry.measured.first())
+                            .or(entry.known.first())
+                            .cloned()
+                            .unwrap_or_default();
+                        targets.push(FunctionId::base(library, entry.nid));
+                    } else {
+                        targets.extend(matching.into_iter().map(|row| row.function.clone()));
+                    }
+                }
+                targets
+            }
+        };
+        let project = self.project(self.revision())?;
+        let libraries: Vec<_> = project.libraries.into_iter().map(|l| l.library).collect();
+        let returned = crate::review::returned(self).map_err(refused)?;
+        self.next_function_run(&libraries, returned, attempted, Some(&targets))
     }
 
     fn next_function_run(
@@ -33,8 +109,9 @@ impl App {
         libraries: &[String],
         returned: Vec<crate::review::Returned>,
         attempted: &[ReviewFunctionId],
+        targets: Option<&[FunctionId]>,
     ) -> Result<NextFunction, Refusal> {
-        if libraries.is_empty() {
+        if libraries.is_empty() && targets.is_none() {
             return Err(refused("next_function needs at least one library"));
         }
         let libraries: std::collections::BTreeSet<_> = libraries.iter().collect();
@@ -99,7 +176,19 @@ impl App {
         // Validate every requested library, including misspellings beside valid returns. A
         // library absent on the viewer's platform can still have work on a returned image.
         for library in libraries {
-            match self.on(library, |wb| library_graphs(library, wb)) {
+            let additional: Vec<_> = targets
+                .into_iter()
+                .flatten()
+                .filter(|id| id.library == *library)
+                .cloned()
+                .collect();
+            match self.on(library, |wb| {
+                if additional.is_empty() {
+                    library_graphs(library, wb)
+                } else {
+                    library_graphs_for(library, wb, &additional)
+                }
+            }) {
                 Ok(graphs) => images.extend(graphs),
                 Err(_) if images.iter().any(|(name, _, _, _)| name == library) => {}
                 Err(why) => return Err(why),
@@ -111,8 +200,37 @@ impl App {
             .collect();
         unavailable_images.sort();
         unavailable_images.dedup();
-        let mut groups = queue_groups(images.clone());
+        let mut groups = queue_groups_selected(images.clone(), targets);
+        if let Some(targets) = targets {
+            let included: std::collections::BTreeSet<_> =
+                groups.iter().flatten().map(|f| f.id.clone()).collect();
+            returns.retain(|id, _| included.contains(id) || targets.contains(&id.function));
+        }
         let mut not_answerable = take_not_answerable(&images, &groups, &mut returns);
+        if let Some(targets) = targets {
+            let included: std::collections::BTreeSet<_> =
+                groups.iter().flatten().map(|f| &f.id.function).collect();
+            not_answerable
+                .retain(|f| targets.contains(&f.id.function) || included.contains(&f.id.function));
+            let project = self.project(self.revision())?;
+            for target in targets {
+                if included.contains(target)
+                    || not_answerable.iter().any(|f| &f.id.function == target)
+                {
+                    continue;
+                }
+                let id = ReviewFunctionId {
+                    platform: project.platform.clone(),
+                    firmware: project.firmware.clone().unwrap_or_default(),
+                    function: target.clone(),
+                };
+                not_answerable.push(atlas_api::NextFunctionUnavailable {
+                    returned: returns.remove(&id).unwrap_or_default(),
+                    id,
+                    reason: "target is not exported or has no function in the selected platform/firmware image".into(),
+                });
+            }
+        }
         attach_returns(&mut groups, returns)?;
         // Preserve the SCC's priority, then remove work already attempted in this run.
         for group in &mut groups {
@@ -249,7 +367,15 @@ type LibraryGraph = (String, String, String, crate::xrefs::FunctionGraph);
 
 /// Remap image addresses to queue-local vertices, sorted by address then full identity. This
 /// preserves ties across images and lets imports inside the requested scope join the same SCC.
+#[cfg(test)]
 fn queue_groups(images: Vec<LibraryGraph>) -> Vec<Vec<NextFunctionItem>> {
+    queue_groups_selected(images, None)
+}
+
+fn queue_groups_selected(
+    images: Vec<LibraryGraph>,
+    targets: Option<&[FunctionId]>,
+) -> Vec<Vec<NextFunctionItem>> {
     use crate::xrefs::FunctionGraph;
     // A module may export several libraries. All its addresses stay in the graph, while
     // only identities belonging to the requested libraries can appear in the answer. Repeated
@@ -357,8 +483,11 @@ fn queue_groups(images: Vec<LibraryGraph>) -> Vec<Vec<NextFunctionItem>> {
             }
         }
     }
-    combined
-        .groups()
+    let groups = match targets {
+        None => combined.groups(),
+        Some(targets) => target_groups(&combined, &identities, targets),
+    };
+    groups
         .into_iter()
         .filter_map(|(_, _, group)| {
             let functions: Vec<_> = group
@@ -373,6 +502,75 @@ fn queue_groups(images: Vec<LibraryGraph>) -> Vec<Vec<NextFunctionItem>> {
             (!functions.is_empty()).then_some(functions)
         })
         .collect()
+}
+
+/// Restrict the graph before ordering its SCCs. Dependency edges always win; internal sink
+/// levels precede targets, then the earliest target's closure wins ties within a level.
+fn target_groups(
+    graph: &crate::xrefs::FunctionGraph,
+    identities: &BTreeMap<u64, Vec<ReviewFunctionId>>,
+    targets: &[FunctionId],
+) -> Vec<(bool, usize, Vec<u64>)> {
+    use std::collections::BTreeSet;
+    let mut ranks = BTreeMap::<u64, usize>::new();
+    let mut roots = BTreeSet::new();
+    for (rank, target) in targets.iter().enumerate() {
+        let starts: Vec<_> = identities
+            .iter()
+            .filter(|(_, ids)| ids.iter().any(|id| &id.function == target))
+            .map(|(&at, _)| at)
+            .collect();
+        roots.extend(starts.iter().copied());
+        let mut stack = starts;
+        while let Some(at) = stack.pop() {
+            if ranks.contains_key(&at) {
+                continue;
+            }
+            ranks.insert(at, rank);
+            stack.extend(graph.edges.get(&at).into_iter().flatten().copied());
+        }
+    }
+    let mut selected = graph.clone();
+    selected.nodes.retain(|at, _| ranks.contains_key(at));
+    selected.edges.retain(|at, _| ranks.contains_key(at));
+    // All components use one dependency phase: an exported callee must precede its internal
+    // caller as well. The queue's library-only export-last policy remains unchanged.
+    selected.exports.clear();
+    let groups = selected.groups();
+    let components: BTreeMap<_, _> = groups
+        .iter()
+        .enumerate()
+        .flat_map(|(i, (_, _, group))| group.iter().map(move |at| (*at, i)))
+        .collect();
+    let mut dependencies = vec![BTreeSet::new(); groups.len()];
+    for (from, tos) in &selected.edges {
+        for to in tos {
+            let (a, b) = (components[from], components[to]);
+            if a != b {
+                dependencies[a].insert(b);
+            }
+        }
+    }
+    let mut emitted = BTreeSet::new();
+    let mut ordered = Vec::new();
+    while emitted.len() < groups.len() {
+        let next = (0..groups.len())
+            .filter(|i| !emitted.contains(i) && dependencies[*i].is_subset(&emitted))
+            .min_by_key(|i| {
+                let group = &groups[*i].2;
+                let target = group.iter().any(|at| roots.contains(at));
+                (
+                    target,
+                    if target { 0 } else { groups[*i].1 },
+                    group.iter().map(|at| ranks[at]).min().unwrap(),
+                    group[0],
+                )
+            })
+            .expect("SCC condensation is acyclic");
+        emitted.insert(next);
+        ordered.push(groups[next].clone());
+    }
+    ordered
 }
 
 /// Preserve concrete image failures and owner comments without scheduling unreadable work.

@@ -1,8 +1,18 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-use crate::ReviewFunctionId;
+use crate::{FunctionId, ReviewFunctionId};
 use serde::{Deserialize, Serialize};
+
+/// Libraries retain the whole-library queue. Sets and explicit identities select ordered roots
+/// and their transitive callees within the project's libraries, on the selected session.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NextFunctionSelection {
+    Libraries(Vec<String>),
+    Set(String),
+    Functions(Vec<FunctionId>),
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NextFunction {

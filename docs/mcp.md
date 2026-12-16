@@ -118,7 +118,7 @@ and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
 
 | Tool | Arguments beyond `library` | Atlas query / result |
 | --- | --- | --- |
-| `next_function` | alternatively `libraries` instead of `library` | `next_function`: returned function with PR/comment, or the next recursion group; `nothing left` on exhaustion |
+| `next_function` | exactly one of `library`, `libraries`, `set`, or `functions` | `next_function`: returned function with PR/comment, or the next recursion group; `nothing left` on exhaustion |
 | `list_functions` | optional `query` | `function_list`: grouped functions, names, NIDs, progress and evidence |
 | `function_c` | `function` | `function_c`: C lines with Ghidra built-in integer types in accepted C spelling |
 | `function_steps` | `function` | `steps` and `reading`: the GUI's names/ step rows and reading items, using its shared text functions |
@@ -141,6 +141,18 @@ internal leaves before callers, recursive components together, exports last. Tie
 identities carry platform and firmware. Complete readings are skipped unless returned. Unknown
 libraries refuse. The describe harness calls this query between conversations; asking it repeatedly
 without settling the current function returns the same work.
+
+For consumer work, pass `{"set":"mesa"}` (also `{"set":"sets/mesa.list"}`), or an ordered
+explicit list: `{"functions":[{"library":"libSceTiny","function":"<NID>"}]}`. Each identity
+may include `image`. Sets use the existing `sets/<name>.list` reader, preserving entry order.
+These selectors first answer returned work in the selected closure, then incomplete transitive
+callees within the project's libraries, then the targets. Callees precede callers; recursive
+components stay together, and shared callees appear once. Internal work precedes targets where
+edges allow; otherwise ties follow target order, then address. Target-to-target dependencies
+can override set order. Complete readings are skipped as in the library queue. A set export
+absent from the selected platform or firmware is reported in `not_answerable`, while available
+members continue. Unknown or malformed sets refuse. Library selectors retain the whole-library
+queue, including unrelated internals. Describe's first pass uses this same target selection.
 
 Each `next_function.functions[]` item includes `callers`, a compact projection of the GUI's
 call-site query. It keeps the **first 3 sites per source**, in index order (image, then call

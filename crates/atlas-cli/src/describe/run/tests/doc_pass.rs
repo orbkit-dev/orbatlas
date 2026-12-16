@@ -517,6 +517,7 @@ fn doc_pass_selection_requires_every_signature_step_and_exact_deferred_reason() 
     }
     // Set restriction is applied before selection and never opens an out-of-set worktree.
     let outside = Scope {
+        selection: None,
         members: Some(BTreeSet::new()),
         ..scope
     };

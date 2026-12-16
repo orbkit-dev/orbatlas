@@ -395,6 +395,7 @@ fn failed_escalation_advances_to_the_next_function_with_acceptance_control() {
     let (first, good) = &candidates[0];
     let (next, next_good) = &candidates[1];
     let scope = Scope {
+        selection: None,
         members: Some(
             candidates
                 .iter()

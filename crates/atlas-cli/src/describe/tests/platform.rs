@@ -10,6 +10,13 @@ use atlas_testkit::{sce, temp::TempDir};
 const LIBRARY: &str = "libSceTiny";
 
 fn fixture() -> (TempDir, Locator, atlas_app::settings::Settings) {
+    fixture_with_ps4(&[], &[])
+}
+
+fn fixture_with_ps4(
+    extra: &[&str],
+    also: &[&str],
+) -> (TempDir, Locator, atlas_app::settings::Settings) {
     let dir = TempDir::new().unwrap();
     let locator = Locator {
         home: Some(dir.join("home")),
@@ -51,12 +58,15 @@ needs = ["ps4/firmware/11.00", "ps5/firmware/13.60"]
         ),
     )
     .unwrap();
-    let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+    let flags: Vec<_> = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"]
+        .into_iter()
+        .chain(extra.iter().copied())
+        .collect();
     for (platform, firmware, image) in [
         (
             "ps4",
             "11.00",
-            sce::build(&dir.join("build4"), &flags).unwrap(),
+            sce::build_exporting(&dir.join("build4"), &flags, also).unwrap(),
         ),
         (
             "ps5",
@@ -450,4 +460,111 @@ fn describe_runs_select_platform_in_first_and_committed_doc_pass_with_default_co
             assert!(report["pull_requests"].as_array().unwrap().is_empty());
         }
     }
+}
+
+#[test]
+fn set_queue_uses_selected_platform_and_reports_absent_exports_with_default_control() {
+    use atlas_api::NextFunctionSelection;
+    let (dir, locator, settings) = fixture_with_ps4(&["-DTINY_VERSIONS"], &["sceTinyGrows"]);
+    let root = dir.join("project");
+    std::fs::create_dir_all(root.join("sets")).unwrap();
+    for top in ["system", "system_ex"] {
+        std::fs::create_dir_all(root.join("external/ps4libdoc").join(top)).unwrap();
+    }
+    std::fs::write(root.join("external/ps4libdoc/known-names.json"), "{}").unwrap();
+    std::fs::write(
+        root.join("sets/one.list"),
+        "schema orbatlas-set/1\nlibSceTiny:sceTinyGrows synthetic queue target\n",
+    )
+    .unwrap();
+    let mut present = false;
+    for (selectors, platform, firmware) in [
+        (
+            vec!["--platform", "ps5", "--firmware", "13.60"],
+            "ps5",
+            "13.60",
+        ),
+        (vec![], "ps4", "11.00"),
+    ] {
+        let p = parsed(&crate::MCP, &root, &selectors);
+        let app = crate::open_project(&p, &root, &locator, Ok(settings.clone()))
+            .unwrap()
+            .app;
+        let next = app
+            .next_function_selected(
+                app.revision(),
+                &NextFunctionSelection::Set("one".into()),
+                &[],
+            )
+            .unwrap();
+        let text = tool(&app, "next_function", json!({"set":"sets/one.list"}));
+        let text = text["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .split_once('\n')
+            .unwrap()
+            .1;
+        assert_eq!(serde_json::from_str::<Value>(text).unwrap(), json!(next));
+        for id in next
+            .functions
+            .iter()
+            .map(|f| &f.id)
+            .chain(next.not_answerable.iter().map(|f| &f.id))
+        {
+            assert_eq!(
+                (id.platform.as_str(), id.firmware.as_str()),
+                (platform, firmware)
+            );
+        }
+        if platform == "ps5" {
+            assert!(next.functions.is_empty());
+            assert_eq!(next.not_answerable.len(), 1);
+            assert!(next.not_answerable[0]
+                .reason
+                .contains("selected platform/firmware"));
+        } else {
+            assert!(next.not_answerable.is_empty());
+            assert!(
+                !next.functions.is_empty(),
+                "control: the same export is available on PS4"
+            );
+            let target =
+                FunctionId::base(LIBRARY, app.nid_of(app.revision(), "sceTinyGrows").unwrap());
+            let explicit = app
+                .next_function_selected(
+                    app.revision(),
+                    &NextFunctionSelection::Functions(vec![target]),
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(
+                next, explicit,
+                "set and explicit targets share one traversal"
+            );
+            present = true;
+        }
+    }
+    assert!(present);
+    // Removing every measurement on the selected platform must still report the set entry.
+    // The PS4 measurement and the project platform/firmware selection remain unchanged.
+    std::fs::remove_dir_all(root.join("measured/ps5")).unwrap();
+    let p = parsed(
+        &crate::MCP,
+        &root,
+        &["--platform", "ps5", "--firmware", "13.60"],
+    );
+    let app = crate::open_project(&p, &root, &locator, Ok(settings))
+        .unwrap()
+        .app;
+    let next = app
+        .next_function_selected(
+            app.revision(),
+            &NextFunctionSelection::Set("one".into()),
+            &[],
+        )
+        .unwrap();
+    assert!(next.functions.is_empty());
+    assert_eq!(next.not_answerable.len(), 1);
+    assert_eq!(next.not_answerable[0].id.platform, "ps5");
+    assert_eq!(next.not_answerable[0].id.firmware, "13.60");
 }

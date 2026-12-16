@@ -15,6 +15,7 @@ pub(super) fn public_target(fixture: &Fixture) -> (Scope, ReviewFunctionId, Valu
         .expect("the synthetic unnamed export is queued");
     let answer = corrected(fixture, &id, answer).unwrap();
     let scope = Scope {
+        selection: None,
         members: Some(BTreeSet::from([id.function.clone()])),
         ..scope
     };

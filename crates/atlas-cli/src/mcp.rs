@@ -186,6 +186,30 @@ impl<'a> Server<'a> {
             }
             if schema["type"] == "string" {
                 string(args, key)?;
+            } else if key == "functions" {
+                let functions: Vec<FunctionId> = serde_json::from_value(value.clone())
+                    .map_err(|_| invalid("functions needs an array of function identities"))?;
+                for function in value.as_array().expect("validated identity array") {
+                    let function = function
+                        .as_object()
+                        .ok_or_else(|| invalid("function identity needs an object"))?;
+                    for (field, value) in function {
+                        if !["library", "function", "image"].contains(&field.as_str())
+                            || value.as_str().is_none_or(str::is_empty)
+                        {
+                            return Err(invalid("function identities take library, function and optional image strings"));
+                        }
+                    }
+                }
+                if functions.is_empty()
+                    || functions.iter().any(|f| {
+                        f.library.is_empty()
+                            || f.function.is_empty()
+                            || f.image.as_ref().is_some_and(String::is_empty)
+                    })
+                {
+                    return Err(invalid("functions needs nonempty function identities"));
+                }
             } else if schema["type"] == "array" {
                 if value.as_array().is_none_or(|a| {
                     a.is_empty() || a.iter().any(|v| v.as_str().is_none_or(|s| s.is_empty()))
@@ -198,19 +222,33 @@ impl<'a> Server<'a> {
                 return Err(invalid(format!("{key} needs a positive integer")));
             }
         }
-        let libraries = if name == "next_function" {
-            match (args.get("library"), args.get("libraries")) {
-                (Some(_), None) => vec![string(args, "library")?.to_string()],
-                (None, Some(v)) => v
-                    .as_array()
-                    .expect("validated array")
-                    .iter()
-                    .map(|s| s.as_str().expect("validated string").to_string())
-                    .collect(),
-                _ => return Err(invalid("give exactly one of library or libraries")),
+        let selection = if name == "next_function" {
+            let selectors: Vec<_> = ["library", "libraries", "set", "functions"]
+                .into_iter()
+                .filter(|key| args.get(key).is_some())
+                .collect();
+            if selectors.len() != 1 {
+                return Err(invalid(
+                    "give exactly one of library, libraries, set or functions",
+                ));
             }
+            Some(match selectors[0] {
+                "library" => {
+                    atlas_api::NextFunctionSelection::Libraries(vec![
+                        string(args, "library")?.into()
+                    ])
+                }
+                "libraries" => atlas_api::NextFunctionSelection::Libraries(
+                    serde_json::from_value(args["libraries"].clone()).expect("validated libraries"),
+                ),
+                "set" => atlas_api::NextFunctionSelection::Set(string(args, "set")?.into()),
+                "functions" => atlas_api::NextFunctionSelection::Functions(
+                    serde_json::from_value(args["functions"].clone()).expect("validated functions"),
+                ),
+                _ => unreachable!(),
+            })
         } else {
-            Vec::new()
+            None
         };
         let library = if name == "next_function" {
             ""
@@ -238,7 +276,7 @@ impl<'a> Server<'a> {
         let text: Result<String, String> = match name {
             "next_function" => self
                 .atlas
-                .next_function(at, &libraries)
+                .next_function_selected(at, selection.as_ref().expect("queue selection"), &[])
                 .map(next_text)
                 .map_err(|e| e.to_string()),
             "list_functions" => {
@@ -462,12 +500,16 @@ fn tools() -> Vec<Value> {
         tool
     }).collect();
     list.push(json!({"name":"next_function",
-        "description":"Next returned function with owner comment and pull request, then bottom-up internal recursion groups, exports last. Give one library or a set of libraries. Identities include platform and firmware. Empty queue says nothing left.",
+        "description":"Next returned work with owner comment and pull request, then incomplete recursion groups bottom-up. Give library/libraries for every internal and exports last, or an ordered set/functions for transitive project callees followed by targets in dependency-compatible order. Identities include platform and firmware. Empty queue says nothing left.",
         "inputSchema":{"type":"object","properties":{
             "library":{"type":"string","minLength":1},
             "libraries":{"type":"array","minItems":1,"items":{"type":"string","minLength":1}},
+            "set":{"type":"string","minLength":1,"description":"Set name, or sets/<name>.list, in entry order."},
+            "functions":{"type":"array","minItems":1,"items":{"type":"object","properties":{
+                "library":{"type":"string","minLength":1},"function":{"type":"string","minLength":1},"image":{"type":"string","minLength":1}},
+                "required":["library","function"],"additionalProperties":false}},
             "start_line":{"type":"integer","minimum":1},"end_line":{"type":"integer","minimum":1}},
-            "oneOf":[{"required":["library"]},{"required":["libraries"]}],"additionalProperties":false},
+            "oneOf":[{"required":["library"]},{"required":["libraries"]},{"required":["set"]},{"required":["functions"]}],"additionalProperties":false},
         "annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}}));
     list
 }

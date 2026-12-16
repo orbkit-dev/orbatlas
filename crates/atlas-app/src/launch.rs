@@ -67,7 +67,7 @@ pub fn exports_on(root: &Path, platform: &str) -> Result<atlas_choices::sets::Ex
 
 /// Set `name` of `sets`, its entries resolved against `exports`; refused where an entry names no
 /// export measured there or listed by ps4libdoc.
-fn resolved(
+pub(crate) fn resolved(
     sets: &Path,
     name: &str,
     exports: &atlas_choices::sets::Exports,
