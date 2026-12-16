@@ -1690,12 +1690,42 @@ impl App {
         })
     }
 
+    /// Host paths of the edited choice documents, captured before a model save.
+    pub(crate) fn unsaved_paths(&self) -> Vec<PathBuf> {
+        self.held
+            .borrow()
+            .workbench
+            .as_ref()
+            .map(|wb| {
+                wb.session
+                    .unsaved()
+                    .files
+                    .into_iter()
+                    .map(|f| f.path)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// ATL-107.5: the same Commit gate as a person's, with an explicit author for this job only.
     pub(crate) fn start_commit_as(
         &mut self,
         job: &atlas_api::Job,
         author: Option<(&str, &str)>,
     ) -> Result<atlas_api::Started, Refusal> {
+        self.start_commit_files_as(job, author, None)
+            .map(|(started, _)| started)
+    }
+
+    /// Validate the complete saved tree through the ordinary commit gate, then restrict a
+    /// model commit to its edited documents. Generated context remains available to review;
+    /// excluded journalled writes are restored before the commit job can stage anything.
+    pub(crate) fn start_commit_files_as(
+        &mut self,
+        job: &atlas_api::Job,
+        author: Option<(&str, &str)>,
+        files: Option<&BTreeSet<PathBuf>>,
+    ) -> Result<(atlas_api::Started, Vec<PathBuf>), Refusal> {
         let atlas_api::Job::Commit {
             per_library,
             edited,
@@ -1712,14 +1742,26 @@ impl App {
             ]);
         }
         let now = crate::commands::review::git::working_changes(&root).map_err(refused)?;
-        let (on, commits) = self
+        let (on, mut commits) = self
             .reviewing()?
             .commits(&now, *per_library, edited)
             .map_err(|(field, why)| Refusal::Refused {
                 field: field.map(str::to_string),
                 why,
             })?;
+        let excluded = if let Some(files) = files {
+            for (_, paths) in &mut commits {
+                paths.retain(|p| files.contains(Path::new(p)));
+            }
+            if commits.iter().any(|(_, paths)| paths.is_empty()) {
+                return Err(refused("no edited choice files to commit"));
+            }
+            crate::model_batch::transaction::retain_only(&root, files).map_err(refused)?
+        } else {
+            Vec::new()
+        };
         jobs::start_commit(&mut self.jobs, job, root, env, on, commits)
+            .map(|started| (started, excluded))
     }
 
     /// A review job's end kept (ATL-51).

@@ -186,6 +186,8 @@ struct Accepted {
     commit: String,
     model: String,
     usage: Value,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    excluded_files: Vec<std::path::PathBuf>,
 }
 
 #[derive(Debug, Serialize)]
@@ -522,6 +524,7 @@ fn drive(
                             commit: commit.commit,
                             model: model.clone(),
                             usage,
+                            excluded_files: session.batch.excluded_files().to_vec(),
                         });
                     }
                     Err(why) => {
@@ -534,6 +537,7 @@ fn drive(
                                 commit: head,
                                 model: model.clone(),
                                 usage,
+                                excluded_files: session.batch.excluded_files().to_vec(),
                             });
                         } else {
                             report.refused.push(Refused {

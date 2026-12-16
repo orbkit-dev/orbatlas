@@ -124,11 +124,84 @@ fn in_index(root: &Path, path: &Path) -> Result<Option<String>, String> {
 }
 
 impl Journal {
+    fn verify_changes(&self, changed: &BTreeSet<PathBuf>) -> Result<(), String> {
+        for file in changed {
+            if self.temps.contains(file) {
+                continue;
+            }
+            let expected = self
+                .files
+                .get(file)
+                .ok_or_else(|| format!("unrecognized working-tree change: {}", file.display()))?;
+            let original = at_head(&self.root, file)?;
+            let actual = digest(&self.root.join(file))?;
+            if actual != *expected && actual != original {
+                return Err(format!(
+                    "a journaled file changed outside the model write: {}",
+                    file.display()
+                ));
+            }
+            let staged = in_index(&self.root, file)?;
+            if staged != *expected && staged != original {
+                return Err(format!(
+                    "a journaled file's index changed outside the model write: {}",
+                    file.display()
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn persist(&self) -> Result<(), String> {
         let text = serde_json::to_string(self).map_err(|e| e.to_string())?;
         crate::write_atomically_unjournaled(&journal_path(&self.root)?, &text)
             .map_err(|e| e.to_string())
     }
+}
+
+/// Restore only known transaction writes, after verifying the file and index.
+fn restore(root: &Path, file: &Path, temporary: bool) -> Result<(), String> {
+    let path = file.to_str().ok_or("non-UTF-8 transaction path")?;
+    if !temporary && at_head(root, file)?.is_some() {
+        git(
+            root,
+            &[
+                "restore",
+                "--source=HEAD",
+                "--staged",
+                "--worktree",
+                "--",
+                path,
+            ],
+        )?;
+    } else {
+        let full = root.join(file);
+        if full.exists() {
+            std::fs::remove_file(full).map_err(|e| e.to_string())?;
+        }
+        // A failed commit may have staged a newly created file.
+        git(root, &["reset", "--quiet", "HEAD", "--", path])?;
+    }
+    Ok(())
+}
+
+/// Keep only the pre-save choice files. Report and restore all other journalled
+/// changes after the review/commit gate validates them, before staging. Unknown owner work refuses.
+pub(crate) fn retain_only(root: &Path, files: &BTreeSet<PathBuf>) -> Result<Vec<PathBuf>, String> {
+    ACTIVE.with_borrow_mut(|active| {
+        let journal = active.as_mut().ok_or("no active model write journal")?;
+        let changed = dirty(root)?;
+        journal.verify_changes(&changed)?;
+        let excluded: Vec<_> = changed.difference(files).cloned().collect();
+        for file in &excluded {
+            restore(root, file, journal.temps.contains(file))?;
+            if let Some(expected) = journal.files.get_mut(file) {
+                *expected = at_head(root, file)?;
+            }
+        }
+        journal.persist()?;
+        Ok(excluded)
+    })
 }
 
 /// A preflight for an existing model worktree, before opening its App or sending any request.
@@ -165,53 +238,9 @@ pub fn prepare(root: &Path) -> Result<(), WorktreeRefusal> {
                 return Err("HEAD moved outside the journaled function".into());
             }
             let changed = dirty(root)?;
-            for file in &changed {
-                if journal.temps.contains(file) {
-                    continue;
-                }
-                let expected = journal
-                    .files
-                    .get(file)
-                    .ok_or("unrecognized working-tree changes")?;
-                let actual = digest(&root.join(file))?;
-                if actual != *expected && actual != at_head(root, file)? {
-                    return Err("a journaled file changed outside the model write".into());
-                }
-                let staged = in_index(root, file)?;
-                if staged != *expected && staged != at_head(root, file)? {
-                    return Err("a journaled file's index changed outside the model write".into());
-                }
-            }
+            journal.verify_changes(&changed)?;
             for file in changed {
-                let full = root.join(&file);
-                if !journal.temps.contains(&file) && at_head(root, &file)?.is_some() {
-                    git(
-                        root,
-                        &[
-                            "restore",
-                            "--source=HEAD",
-                            "--staged",
-                            "--worktree",
-                            "--",
-                            file.to_str().ok_or("non-UTF-8 transaction path")?,
-                        ],
-                    )?;
-                } else {
-                    if full.exists() {
-                        std::fs::remove_file(full).map_err(|e| e.to_string())?;
-                    }
-                    // A failed commit may have staged a newly created file.
-                    git(
-                        root,
-                        &[
-                            "reset",
-                            "--quiet",
-                            "HEAD",
-                            "--",
-                            file.to_str().ok_or("non-UTF-8 transaction path")?,
-                        ],
-                    )?;
-                }
+                restore(root, &file, journal.temps.contains(&file))?;
             }
             std::fs::remove_file(path).map_err(|e| e.to_string())?;
         }
@@ -346,6 +375,47 @@ mod tests {
         git(root, &["add", "."]).unwrap();
         git(root, &["commit", "-m", "Synthetic starting data"]).unwrap();
         dir
+    }
+
+    #[test]
+    fn only_edited_files_reach_the_commit_with_unfiltered_save_control() {
+        for filter in [true, false] {
+            let dir = repo();
+            let root = dir.path().canonicalize().unwrap();
+            run(&root, || {
+                crate::write_atomically(&root.join("annotations/library.yaml"), "accepted\n")
+                    .unwrap();
+                // Include an unrelated choice file as well as replaced, new and pruned
+                // generated files: a directory prefix alone is not edit ownership.
+                crate::write_atomically(&root.join("names/library.yaml"), "unrelated\n").unwrap();
+                crate::commands::external::write(
+                    &root.join("external/freebsd-man"),
+                    &BTreeMap::from([("README.md".into(), "regenerated\n".into())]),
+                    true,
+                )
+                .unwrap();
+                if filter {
+                    assert_eq!(
+                        retain_only(
+                            &root,
+                            &BTreeSet::from([PathBuf::from("annotations/library.yaml"),])
+                        )?,
+                        vec![
+                            PathBuf::from("external/freebsd-man/README.md"),
+                            PathBuf::from("external/freebsd-man/sections/page.yaml"),
+                            PathBuf::from("names/library.yaml"),
+                        ]
+                    );
+                }
+                git(&root, &["add", "."])?;
+                git(&root, &["commit", "-m", "Synthetic function save"])?;
+                Ok(())
+            })
+            .unwrap();
+            let committed = git(&root, &["diff", "HEAD^", "HEAD", "--name-only"]).unwrap();
+            assert_eq!(committed == b"annotations/library.yaml\n", filter);
+            assert!(dirty(&root).unwrap().is_empty());
+        }
     }
 
     #[test]

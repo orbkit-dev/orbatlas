@@ -12,7 +12,8 @@ fn git_at(root: &Path, args: &[&str]) -> String {
     let out = git::git().arg("-C").arg(root).args(args).output().unwrap();
     assert!(
         out.status.success(),
-        "{}",
+        "git {args:?}: {}{}",
+        String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
     String::from_utf8(out.stdout).unwrap().trim().into()
@@ -22,6 +23,97 @@ struct Fixture {
     dir: TempDir,
     source: App,
     settings: atlas_app::settings::Settings,
+}
+
+#[test]
+fn stale_external_save_is_reported_but_only_annotations_commit_with_clean_control() {
+    let mut annotation_diff = None;
+    for stale in [false, true] {
+        let fixture = Fixture::new();
+        let root = fixture.dir.path().join(tiny::REPO);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(
+            atlas_app::commands::external::freebsd_man(
+                &atlas_app::commands::external::FreebsdMan {
+                    out: Some(root.join("external/freebsd-man")),
+                    names: Some(root.join("names")),
+                    measured: Some(root.join("measured/ps4")),
+                    external: Some(root.join("external/ps4libdoc")),
+                    check: false,
+                },
+                &fixture.settings,
+                &mut Io {
+                    out: &mut out,
+                    err: &mut err
+                },
+            ),
+            0,
+            "{}",
+            String::from_utf8_lossy(&err)
+        );
+        if stale {
+            std::fs::write(
+                root.join("external/freebsd-man/README.md"),
+                "Stale synthetic README.\n",
+            )
+            .unwrap();
+            std::fs::remove_file(root.join("external/freebsd-man/LICENSE-FreeBSD")).unwrap();
+        }
+        git_at(&root, &["add", "external"]);
+        git_at(
+            &root,
+            &[
+                "commit",
+                "--allow-empty",
+                "-m",
+                "Synthetic external baseline",
+            ],
+        );
+        let (scope, id, answer) = retries::target(&fixture);
+        let transport = retries::Corrections::new([answer]);
+        let (report, paths) =
+            execute_with_transport(&fixture, &scope, &transport, Some(1), 1.try_into().unwrap());
+        assert!(report.error.is_none(), "{report:#?}");
+        assert_eq!(report.accepted.len(), 1, "{report:#?}");
+        let accepted = &report.accepted[0];
+        assert_eq!(accepted.id, id);
+        let path = paths.last().unwrap();
+        assert_eq!(
+            git_at(
+                path,
+                &["show", "--format=", "--name-only", &accepted.commit]
+            ),
+            "annotations/ps4/11.00/libSceTiny.yaml"
+        );
+        assert!(git_at(path, &["diff", "fixture-base", "HEAD", "--", "external"]).is_empty());
+        assert!(git_at(path, &["status", "--porcelain"]).is_empty());
+        let diff = git_at(path, &["show", "--format=", &accepted.commit]);
+        if let Some(clean) = &annotation_diff {
+            assert_eq!(
+                &diff, clean,
+                "stale external data must not change the function edit"
+            );
+        } else {
+            annotation_diff = Some(diff);
+        }
+        let serialized = serde_json::to_value(accepted).unwrap();
+        if stale {
+            assert_eq!(
+                serialized["excluded_files"],
+                json!([
+                    "external/freebsd-man/LICENSE-FreeBSD",
+                    "external/freebsd-man/README.md",
+                ])
+            );
+            assert_eq!(
+                std::fs::read_to_string(path.join("external/freebsd-man/README.md")).unwrap(),
+                "Stale synthetic README.\n"
+            );
+            assert!(!path.join("external/freebsd-man/LICENSE-FreeBSD").exists());
+        } else {
+            assert!(serialized.get("excluded_files").is_none(), "{serialized}");
+        }
+    }
 }
 
 impl Fixture {

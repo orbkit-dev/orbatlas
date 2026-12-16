@@ -213,6 +213,15 @@ new files are removed. The function is reported as a persistence failure and the
 stops because its App may still hold the failed edits. Publication failures also stop,
 retaining any completed commit and earlier results.
 
+A function commit includes only the names/ and annotations/ files with accepted edits
+before Save. Ordinary Save also refreshes `external/freebsd-man/` (ATL-36), even for
+annotation-only edits. Describe restores any other journalled save/regeneration changes
+to HEAD after review and the commit gate validate the complete saved tree, before
+staging, and names those paths in that acceptance's
+`excluded_files` report field. A clean save omits that field. Later functions therefore
+start with a clean worktree; refreshing stale external data remains separate work.
+Unrecognised working-tree or index changes refuse persistence and name the files.
+
 Each function commit preserves its choosing model in `Model` and in a single
 `Atlas-Model-Run-v1` trailer containing compact JSON: `model` and ordered `escalations`.
 Each earlier rung names its model and either its confidence and threshold (decimal strings),

@@ -6,6 +6,7 @@
 //! function. This coordinator saves, reviews and uses ATL-72's Commit gate; it grants no editing
 //! authority and never marks anything ready. Keep the handle for PR retries and returned work.
 
+use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -216,6 +217,7 @@ pub struct Batch {
     ended: bool,
     pull_request: Option<String>,
     published: Option<String>,
+    excluded_files: Vec<PathBuf>,
 }
 
 impl Batch {
@@ -284,6 +286,7 @@ impl Batch {
             ended: false,
             pull_request: None,
             published: None,
+            excluded_files: Vec::new(),
         })
     }
 
@@ -298,6 +301,11 @@ impl Batch {
     }
     pub fn pull_request(&self) -> Option<&str> {
         self.pull_request.as_deref()
+    }
+
+    /// Save/regeneration changes restored to HEAD rather than included in the last function.
+    pub fn excluded_files(&self) -> &[PathBuf] {
+        &self.excluded_files
     }
 
     fn verify(&self) -> Result<(), String> {
@@ -374,11 +382,30 @@ impl Batch {
     }
 
     fn save_commit(
-        &self,
+        &mut self,
         app: &mut App,
         function: &FunctionId,
         trailer: &str,
     ) -> Result<Committed, String> {
+        self.excluded_files.clear();
+        let files = app
+            .unsaved_paths()
+            .into_iter()
+            .map(|path| {
+                path.strip_prefix(&self.worktree)
+                    .map(Path::to_path_buf)
+                    .map_err(|_| format!("edited file is outside the worktree: {}", path.display()))
+            })
+            .collect::<Result<BTreeSet<_>, _>>()?;
+        if let Some(path) = files
+            .iter()
+            .find(|p| !p.starts_with("names") && !p.starts_with("annotations"))
+        {
+            return Err(format!(
+                "edited file is outside names/ and annotations/: {}",
+                path.display()
+            ));
+        }
         let saved = app
             .command(EditCommand {
                 against: app.revision(),
@@ -403,18 +430,18 @@ impl Batch {
         if review
             .changes
             .iter()
+            .filter(|change| files.contains(Path::new(&change.file)))
             .any(|change| !belongs_to(&self.worktree, change, function, Some(&app.modules_path())))
-            || review.files.iter().any(|file| {
-                !file.path.starts_with("names/")
-                    && !file.path.starts_with("annotations/")
-                    // Save also writes the FreeBSD page transposed from these choices.
-                    && !file.path.starts_with("external/freebsd-man/")
-            })
         {
-            return Err(
-                "the review contains edits outside this function's choices, or changes ready"
-                    .into(),
-            );
+            return Err(format!(
+                "the review contains edits outside this function's choices, or changes ready: {}",
+                review
+                    .files
+                    .iter()
+                    .map(|f| f.path.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
         }
         self.verify()?;
         let submitted = app
@@ -427,9 +454,29 @@ impl Batch {
                 submission_message(&self.config.model, &submitted, trailer),
             )],
         };
-        let started = app
-            .start_commit_as(&job, Some((&self.config.model, &self.config.author_email)))
-            .map_err(|e| e.to_string())?;
+        let (started, excluded) = app
+            .start_commit_files_as(
+                &job,
+                Some((&self.config.model, &self.config.author_email)),
+                Some(&files),
+            )
+            .map_err(|e| {
+                let other: Vec<_> = review
+                    .files
+                    .iter()
+                    .filter(|file| !files.contains(Path::new(&file.path)))
+                    .map(|file| file.path.as_str())
+                    .collect();
+                if other.is_empty() {
+                    e.to_string()
+                } else {
+                    format!(
+                        "{e}; save changes outside accepted edits (not committed): {}",
+                        other.join(", ")
+                    )
+                }
+            })?;
+        self.excluded_files = excluded;
         finish(app, started)?;
         let made = app
             .review(app.revision())

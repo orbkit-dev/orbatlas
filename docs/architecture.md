@@ -669,6 +669,15 @@ with the configured model name and email as author for that job only. The reposi
 configuration and hooks still apply. The coordinator grants no edit authority and refuses changes
 to ready; submit_function's editing and provenance gate belongs to ATL-107.4.
 
+Before Save, the coordinator captures the exact edited names/ and annotations/ paths.
+Save's other journalled writes (including ATL-36's FreeBSD transposition refresh) are
+kept for ReviewChanges and the ordinary commit gate, so generation checks retain
+their complete saved context. Once that gate passes, those writes are restored to
+HEAD and only the captured files are passed to the commit job. `Batch::excluded_files`
+names the restored changes for the CLI acceptance report; a clean save has none.
+The same journal verification protects later owner edits
+and interruption recovery while restoring these generated changes.
+
 The queue tells `accepted` when the library ends. That or `functions_per_batch` (default 50,
 nonzero) ends the batch, publishes its current commit through the injectable `Publisher`, then
 calls `PullRequests::create`. `GitPublisher` publishes to an explicitly configured remote without

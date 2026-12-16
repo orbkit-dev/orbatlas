@@ -4,13 +4,13 @@ use std::collections::VecDeque;
 use super::super::super::{answer, batch, context, instructions};
 use super::*;
 
-struct Corrections {
+pub(super) struct Corrections {
     answers: RefCell<VecDeque<Value>>,
     requests: RefCell<Vec<Value>>,
 }
 
 impl Corrections {
-    fn new(answers: impl IntoIterator<Item = Value>) -> Self {
+    pub(super) fn new(answers: impl IntoIterator<Item = Value>) -> Self {
         Self {
             answers: RefCell::new(answers.into_iter().collect()),
             requests: RefCell::new(Vec::new()),
