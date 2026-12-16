@@ -264,6 +264,13 @@ fn alternate_image_read_tools_use_the_full_identity_with_dropped_image_controls(
     let args = json!({"library":tiny::TINY,"address":format!("0x{address:x}"),"image":"libSceTiny_sys.sprx"});
     let answer: Value = serde_json::from_str(&collect(&mut server, "xrefs", args.clone())).unwrap();
     assert_eq!(answer, json!(expected));
+    let by_function = json!({"library":expected.function.library,
+        "function":expected.function.function,"image":expected.function.image});
+    assert_eq!(
+        serde_json::from_str::<Value>(&collect(&mut server, "xrefs", by_function)).unwrap(),
+        answer,
+        "identity and interior-address xrefs share the selected image"
+    );
     assert!(expected
         .groups
         .iter()
@@ -400,6 +407,25 @@ fn every_tool_reads_the_api_and_refuses_a_missing_subject() {
     let sites = fake
         .call_sites(revision, &found.as_ref().unwrap().function)
         .unwrap();
+    let by_function = json!({"library":sites.function.library,"function":sites.function.function});
+    assert_eq!(
+        serde_json::from_str::<Value>(&collect(&mut s, "xrefs", by_function.clone())).unwrap(),
+        json!(sites)
+    );
+    let mut missing = by_function.clone();
+    missing["function"] = json!("synthetic-absent");
+    assert_eq!(
+        s.call(&json!({"name":"xrefs","arguments":missing}))
+            .unwrap()["isError"],
+        true,
+        "control: a missing identity cannot return another function's callers"
+    );
+    for args in [
+        json!({"library":xref_library}),
+        json!({"library":xref_library,"function":sites.function.function,"address":"0x0"}),
+    ] {
+        assert!(s.call(&json!({"name":"xrefs","arguments":args})).is_err());
+    }
     assert!(
         matches!(fake.call_sites_at(Revision(revision.0 + 1), xref_library,
         Some("unknown-synthetic.sprx"), *address),

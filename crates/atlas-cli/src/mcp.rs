@@ -307,16 +307,23 @@ impl<'a> Server<'a> {
                 })
                 .map_err(|e| e.to_string()),
             "xrefs" => {
-                let address = string(args, "address")?;
-                let address = match address.strip_prefix("0x") {
-                    Some(hex) => u64::from_str_radix(hex, 16),
-                    None => address.parse(),
-                }
-                .map_err(|_| invalid("address needs a decimal or 0x hexadecimal u64 string"))?;
-                self.atlas
-                    .call_sites_at(at, library, args["image"].as_str(), address)
-                    .map(|r| pretty(json!(r)))
-                    .map_err(|e| e.to_string())
+                let sites = match (args.get("function"), args.get("address")) {
+                    (Some(_), None) => self.atlas.call_sites(at, &function()?),
+                    (None, Some(_)) => {
+                        let address = string(args, "address")?;
+                        let address = match address.strip_prefix("0x") {
+                            Some(hex) => u64::from_str_radix(hex, 16),
+                            None => address.parse(),
+                        }
+                        .map_err(|_| {
+                            invalid("address needs a decimal or 0x hexadecimal u64 string")
+                        })?;
+                        self.atlas
+                            .call_sites_at(at, library, args["image"].as_str(), address)
+                    }
+                    _ => return Err(invalid("give exactly one of function or address")),
+                };
+                sites.map(|r| pretty(json!(r))).map_err(|e| e.to_string())
             }
             "types" => self
                 .atlas
@@ -432,7 +439,7 @@ fn tools() -> Vec<Value> {
         ("function_c", "Decompiled C with built-in integer types in C spelling, cached for this session. function is a NID or fn_<address> from the API.", vec!["library", "function"], vec!["image"]),
         ("function_steps", "The GUI's names/ step rows and reading items, projected from Atlas steps and reading at one revision. function is a NID or fn_<address>; internal functions have reading items only.", vec!["library", "function"], vec!["image"]),
         ("function_asm", "Assembly tokens with their instruction addresses. function is a NID or fn_<address>.", vec!["library", "function"], vec!["image"]),
-        ("xrefs", "Call sites of the function containing address (decimal or 0x hexadecimal string). Returns API JSON, with the API's analysis limits.", vec!["library", "address"], vec!["image"]),
+        ("xrefs", "Incoming call sites of function (a NID or fn_<address>), or of the function containing address (decimal or 0x hexadecimal string). Give exactly one of function or address. Returns the GUI's API JSON and analysis limits.", vec!["library"], vec!["function", "address", "image"]),
         ("types", "API structure layouts of a library, including their evidence. Returns API JSON.", vec!["library"], vec![]),
         ("globals", "Measured module-state candidate ranges of a library. Returns API JSON.", vec!["library"], vec![]),
     ].into_iter().map(|(name, description, required, optional)| {
@@ -440,8 +447,12 @@ fn tools() -> Vec<Value> {
         for key in required.iter().chain(optional.iter()) { properties.insert((*key).into(), json!({"type":"string","minLength":1})); }
         properties.insert("start_line".into(), json!({"type":"integer","minimum":1,"description":"First line, 1-based; default 1."}));
         properties.insert("end_line".into(), json!({"type":"integer","minimum":1,"description":"Last line, inclusive; default start_line + 199. At most 200 lines per call."}));
-        json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},
-            "annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}})
+        let mut tool = json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},
+            "annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}});
+        if name == "xrefs" {
+            tool["inputSchema"]["oneOf"] = json!([{"required":["function"]},{"required":["address"]}]);
+        }
+        tool
     }).collect();
     list.push(json!({"name":"next_function",
         "description":"Next returned function with owner comment and pull request, then bottom-up internal recursion groups, exports last. Give one library or a set of libraries. Identities include platform and firmware. Empty queue says nothing left.",

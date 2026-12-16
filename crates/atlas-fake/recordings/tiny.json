@@ -80530,7 +80530,28 @@
                   "function": "fn_5f0"
                 }
               },
-              "returned": []
+              "returned": [],
+              "callers": {
+                "groups": [
+                  {
+                    "source": {
+                      "source": "own"
+                    },
+                    "total": 1,
+                    "not_run": 0,
+                    "sites": [
+                      {
+                        "image": "libSceTiny.sprx",
+                        "at": 31,
+                        "record": {
+                          "record": "not_reached",
+                          "why": "not_measured"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
             }
           ]
         }
@@ -80552,7 +80573,33 @@
                   "function": "fn_20"
                 }
               },
-              "returned": []
+              "returned": [],
+              "callers": {
+                "groups": [
+                  {
+                    "source": {
+                      "source": "own"
+                    },
+                    "total": 1,
+                    "not_run": 0,
+                    "sites": [
+                      {
+                        "caller": [
+                          "fn_30",
+                          48
+                        ],
+                        "nid": "B93woHfYt+A",
+                        "image": "libSceTinyCaller.sprx",
+                        "at": 79,
+                        "record": {
+                          "record": "not_reached",
+                          "why": "not_measured"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
             }
           ]
         }
@@ -80575,7 +80622,33 @@
                   "function": "fn_20"
                 }
               },
-              "returned": []
+              "returned": [],
+              "callers": {
+                "groups": [
+                  {
+                    "source": {
+                      "source": "own"
+                    },
+                    "total": 1,
+                    "not_run": 0,
+                    "sites": [
+                      {
+                        "caller": [
+                          "fn_30",
+                          48
+                        ],
+                        "nid": "B93woHfYt+A",
+                        "image": "libSceTinyCaller.sprx",
+                        "at": 79,
+                        "record": {
+                          "record": "not_reached",
+                          "why": "not_measured"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
             }
           ]
         }
@@ -80623,7 +80696,41 @@
                   "function": "fn_600"
                 }
               },
-              "returned": []
+              "returned": [],
+              "callers": {
+                "groups": [
+                  {
+                    "source": {
+                      "source": "own"
+                    },
+                    "total": 2,
+                    "not_run": 0,
+                    "sites": [
+                      {
+                        "image": "libSceTiny.sprx",
+                        "at": 20,
+                        "record": {
+                          "record": "not_reached",
+                          "why": "not_measured"
+                        }
+                      },
+                      {
+                        "caller": [
+                          "fn_860",
+                          2144
+                        ],
+                        "nid": "VBbg0Nvry6I",
+                        "image": "libSceTiny.sprx",
+                        "at": 2148,
+                        "record": {
+                          "record": "not_reached",
+                          "why": "not_measured"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
             }
           ]
         }
@@ -80657,7 +80764,19 @@
                   "function": "fn_100"
                 }
               },
-              "returned": []
+              "returned": [],
+              "callers": {
+                "groups": [
+                  {
+                    "source": {
+                      "source": "own"
+                    },
+                    "total": 0,
+                    "not_run": 0,
+                    "sites": []
+                  }
+                ]
+              }
             }
           ]
         }
@@ -80692,7 +80811,19 @@
                   "function": "fn_100"
                 }
               },
-              "returned": []
+              "returned": [],
+              "callers": {
+                "groups": [
+                  {
+                    "source": {
+                      "source": "own"
+                    },
+                    "total": 0,
+                    "not_run": 0,
+                    "sites": []
+                  }
+                ]
+              }
             }
           ]
         }
@@ -639348,9 +639479,10 @@
                       true
                     ],
                     "caller": [
-                      "B93woHfYt+A",
+                      "fn_30",
                       48
                     ],
+                    "caller_nid": "B93woHfYt+A",
                     "at": 58,
                     "kind": "call",
                     "record": {
@@ -639437,9 +639569,10 @@
                       true
                     ],
                     "caller": [
-                      "sceTinyPassesSecond",
+                      "fn_550",
                       1360
                     ],
+                    "caller_nid": "1ZoQ5gVVHjk",
                     "at": 1371,
                     "kind": "call",
                     "record": {
@@ -639458,9 +639591,10 @@
                       true
                     ],
                     "caller": [
-                      "JC2T1OVVGgc",
+                      "fn_570",
                       1392
                     ],
+                    "caller_nid": "JC2T1OVVGgc",
                     "at": 1402,
                     "kind": "call",
                     "record": {
@@ -639486,9 +639620,10 @@
                       true
                     ],
                     "caller": [
-                      "ojRZtAEqu7w",
+                      "fn_0",
                       0
                     ],
+                    "caller_nid": "ojRZtAEqu7w",
                     "at": 4,
                     "kind": "call",
                     "record": {
@@ -639514,9 +639649,10 @@
                       true
                     ],
                     "caller": [
-                      "B93woHfYt+A",
+                      "fn_30",
                       48
                     ],
+                    "caller_nid": "B93woHfYt+A",
                     "at": 69,
                     "kind": "call",
                     "record": {
@@ -639730,9 +639866,10 @@
                       true
                     ],
                     "caller": [
-                      "pl1SObUN+Jg",
+                      "fn_640",
                       1600
                     ],
+                    "caller_nid": "pl1SObUN+Jg",
                     "at": 1634,
                     "kind": "call",
                     "record": {
@@ -639751,9 +639888,10 @@
                       true
                     ],
                     "caller": [
-                      "1VW3SlNoMFo",
+                      "fn_690",
                       1680
                     ],
+                    "caller_nid": "1VW3SlNoMFo",
                     "at": 1717,
                     "kind": "call",
                     "record": {
@@ -640219,9 +640357,10 @@
                       true
                     ],
                     "caller": [
-                      "yg78QckBuMc",
+                      "fn_90",
                       144
                     ],
+                    "caller_nid": "yg78QckBuMc",
                     "at": 150,
                     "kind": "call",
                     "record": {
@@ -640247,9 +640386,10 @@
                       true
                     ],
                     "caller": [
-                      "yg78QckBuMc",
+                      "fn_90",
                       144
                     ],
+                    "caller_nid": "yg78QckBuMc",
                     "at": 157,
                     "kind": "call",
                     "record": {
@@ -640407,9 +640547,10 @@
                       true
                     ],
                     "caller": [
-                      "1v2lQHaM1hU",
+                      "fn_c0",
                       192
                     ],
+                    "caller_nid": "1v2lQHaM1hU",
                     "at": 219,
                     "kind": "call",
                     "record": {
@@ -640558,9 +640699,10 @@
                       true
                     ],
                     "caller": [
-                      "pl1SObUN+Jg",
+                      "fn_640",
                       1600
                     ],
+                    "caller_nid": "pl1SObUN+Jg",
                     "at": 1646,
                     "kind": "call",
                     "record": {
@@ -640579,9 +640721,10 @@
                       true
                     ],
                     "caller": [
-                      "1VW3SlNoMFo",
+                      "fn_690",
                       1680
                     ],
+                    "caller_nid": "1VW3SlNoMFo",
                     "at": 1732,
                     "kind": "call",
                     "record": {
@@ -640680,6 +640823,604 @@
                   "source": "libraries"
                 },
                 "sites": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "fn_600"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_600"
+            },
+            "groups": [
+              {
+                "source": {
+                  "source": "own"
+                },
+                "sites": [
+                  {
+                    "image": "libSceTiny.sprx",
+                    "library": [
+                      "libSceTiny",
+                      true
+                    ],
+                    "at": 20,
+                    "kind": "call",
+                    "record": {
+                      "record": "not_reached",
+                      "why": "not_measured"
+                    }
+                  },
+                  {
+                    "image": "libSceTiny.sprx",
+                    "library": [
+                      "libSceTiny",
+                      true
+                    ],
+                    "caller": [
+                      "fn_860",
+                      2144
+                    ],
+                    "caller_nid": "VBbg0Nvry6I",
+                    "at": 2148,
+                    "kind": "call",
+                    "record": {
+                      "record": "not_reached",
+                      "why": "not_measured"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "fn_ac0"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ac0"
+            },
+            "groups": [
+              {
+                "source": {
+                  "source": "own"
+                },
+                "sites": [
+                  {
+                    "image": "libSceTiny.sprx",
+                    "library": [
+                      "libSceTiny",
+                      true
+                    ],
+                    "caller": [
+                      "fn_af0",
+                      2800
+                    ],
+                    "caller_nid": "QL1emo7cbhc",
+                    "at": 2809,
+                    "kind": "reference",
+                    "record": {
+                      "record": "not_reached",
+                      "why": "not_measured"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "fn_ba0"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_ba0"
+            },
+            "groups": [
+              {
+                "source": {
+                  "source": "own"
+                },
+                "sites": [
+                  {
+                    "image": "libSceTiny.sprx",
+                    "library": [
+                      "libSceTiny",
+                      true
+                    ],
+                    "caller": [
+                      "sceTinyDeviceSize",
+                      3248
+                    ],
+                    "caller_nid": "m9DUHFBdE5c",
+                    "at": 3259,
+                    "kind": "reference",
+                    "record": {
+                      "record": "not_reached",
+                      "why": "not_measured"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "fn_da0"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_da0"
+            },
+            "groups": [
+              {
+                "source": {
+                  "source": "own"
+                },
+                "sites": [
+                  {
+                    "image": "libSceTiny.sprx",
+                    "library": [
+                      "libSceTiny",
+                      true
+                    ],
+                    "caller": [
+                      "fn_df0",
+                      3568
+                    ],
+                    "caller_nid": "a3MmBF4kTMI",
+                    "at": 3572,
+                    "kind": "call",
+                    "record": {
+                      "record": "not_reached",
+                      "why": "not_measured"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "fn_6e0"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_6e0"
+            },
+            "groups": [
+              {
+                "source": {
+                  "source": "own"
+                },
+                "sites": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTinyCaller",
+          "function": "B93woHfYt+A"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTinyCaller",
+              "function": "B93woHfYt+A"
+            },
+            "groups": [
+              {
+                "source": {
+                  "source": "own"
+                },
+                "sites": []
+              },
+              {
+                "source": {
+                  "source": "libraries"
+                },
+                "sites": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "corpus:cusa-99999/eboot.bin",
+          "function": "fn_30"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "corpus:cusa-99999/eboot.bin",
+              "function": "fn_30"
+            },
+            "groups": [
+              {
+                "source": {
+                  "source": "own"
+                },
+                "sites": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "corpus:cusa-99999/eboot.bin",
+          "function": "fn_20"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "corpus:cusa-99999/eboot.bin",
+              "function": "fn_20"
+            },
+            "groups": [
+              {
+                "source": {
+                  "source": "own"
+                },
+                "sites": [
+                  {
+                    "image": "eboot.bin",
+                    "library": [
+                      "corpus:cusa-99999/eboot.bin",
+                      true
+                    ],
+                    "caller": [
+                      "fn_30",
+                      48
+                    ],
+                    "caller_nid": "B93woHfYt+A",
+                    "at": 79,
+                    "kind": "call",
+                    "record": {
+                      "record": "not_reached",
+                      "why": "not_measured"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "corpus:cusa-99999/eboot.bin",
+          "function": "fn_0"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "corpus:cusa-99999/eboot.bin",
+              "function": "fn_0"
+            },
+            "groups": [
+              {
+                "source": {
+                  "source": "own"
+                },
+                "sites": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "fRXxGGDh09A"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fRXxGGDh09A"
+            },
+            "groups": [
+              {
+                "source": {
+                  "source": "own"
+                },
+                "sites": []
+              },
+              {
+                "source": {
+                  "source": "libraries"
+                },
+                "sites": []
+              },
+              {
+                "source": {
+                  "source": "corpus",
+                  "corpus": "cusa-99999",
+                  "kind": {
+                    "kind": "title",
+                    "title": "CUSA99999"
+                  }
+                },
+                "name": "retail title CUSA99999, synthetic: tiny_caller.c as its eboot.bin",
+                "sites": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "fn_930"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "fn_930"
+            },
+            "groups": [
+              {
+                "source": {
+                  "source": "own"
+                },
+                "sites": [
+                  {
+                    "image": "libSceTiny.sprx",
+                    "library": [
+                      "libSceTiny",
+                      true
+                    ],
+                    "caller": [
+                      "fn_980",
+                      2432
+                    ],
+                    "caller_nid": "LbMJYKtd3G4",
+                    "at": 2445,
+                    "kind": "call",
+                    "record": {
+                      "record": "not_reached",
+                      "why": "not_measured"
+                    }
+                  },
+                  {
+                    "image": "libSceTiny.sprx",
+                    "library": [
+                      "libSceTiny",
+                      true
+                    ],
+                    "caller": [
+                      "fn_9e0",
+                      2528
+                    ],
+                    "caller_nid": "t+UTkaNne-k",
+                    "at": 2537,
+                    "kind": "call",
+                    "record": {
+                      "record": "not_reached",
+                      "why": "not_measured"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "function": "uMei1W9uyNo"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTiny",
+              "function": "uMei1W9uyNo"
+            },
+            "groups": [
+              {
+                "source": {
+                  "source": "own"
+                },
+                "sites": [
+                  {
+                    "image": "libSceTiny.sprx",
+                    "library": [
+                      "libSceTiny",
+                      true
+                    ],
+                    "caller": [
+                      "fn_ba0",
+                      2976
+                    ],
+                    "at": 3227,
+                    "kind": "call",
+                    "record": {
+                      "record": "not_reached",
+                      "why": "not_recorded"
+                    },
+                    "opens": {
+                      "library": "libSceTiny",
+                      "function": "fn_ba0"
+                    }
+                  }
+                ]
+              },
+              {
+                "source": {
+                  "source": "libraries"
+                },
+                "sites": []
+              },
+              {
+                "source": {
+                  "source": "corpus",
+                  "corpus": "cusa-99999",
+                  "kind": {
+                    "kind": "title",
+                    "title": "CUSA99999"
+                  }
+                },
+                "name": "retail title CUSA99999, synthetic: tiny_caller.c as its eboot.bin",
+                "sites": []
+              }
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTinyUnmeasured",
+          "function": "1ZoQ5gVVHjk"
+        },
+        {
+          "Ok": {
+            "function": {
+              "library": "libSceTinyUnmeasured",
+              "function": "1ZoQ5gVVHjk"
+            },
+            "groups": [
+              {
+                "source": {
+                  "source": "own"
+                },
+                "sites": [
+                  {
+                    "image": "libSceTiny.sprx",
+                    "library": [
+                      "libSceTiny",
+                      true
+                    ],
+                    "caller": [
+                      "fn_6e0",
+                      1760
+                    ],
+                    "at": 1774,
+                    "kind": "call",
+                    "record": {
+                      "record": "reached",
+                      "arguments": [],
+                      "result": {
+                        "use": "read",
+                        "at": 1779,
+                        "bits": 32,
+                        "address": false
+                      },
+                      "counted": true
+                    },
+                    "opens": {
+                      "library": "libSceTiny",
+                      "function": "fn_6e0"
+                    }
+                  }
+                ]
+              },
+              {
+                "source": {
+                  "source": "libraries"
+                },
+                "sites": [
+                  {
+                    "image": "libSceTinyCaller.sprx",
+                    "library": [
+                      "libSceTinyCaller",
+                      true
+                    ],
+                    "caller": [
+                      "fn_30",
+                      48
+                    ],
+                    "caller_nid": "B93woHfYt+A",
+                    "at": 58,
+                    "kind": "call",
+                    "record": {
+                      "record": "reached",
+                      "arguments": [],
+                      "result": {
+                        "use": "read",
+                        "at": 63,
+                        "bits": 32,
+                        "address": false
+                      },
+                      "counted": true
+                    },
+                    "opens": {
+                      "library": "libSceTinyCaller",
+                      "function": "B93woHfYt+A"
+                    }
+                  }
+                ]
+              },
+              {
+                "source": {
+                  "source": "corpus",
+                  "corpus": "cusa-99999",
+                  "kind": {
+                    "kind": "title",
+                    "title": "CUSA99999"
+                  }
+                },
+                "name": "retail title CUSA99999, synthetic: tiny_caller.c as its eboot.bin",
+                "sites": [
+                  {
+                    "image": "eboot.bin",
+                    "title": "CUSA99999",
+                    "caller": [
+                      "fn_30",
+                      48
+                    ],
+                    "at": 58,
+                    "kind": "call",
+                    "record": {
+                      "record": "reached",
+                      "arguments": [],
+                      "result": {
+                        "use": "read",
+                        "at": 63,
+                        "bits": 32,
+                        "address": false
+                      },
+                      "counted": true
+                    },
+                    "opens": {
+                      "library": "corpus:cusa-99999/eboot.bin",
+                      "function": "fn_30"
+                    }
+                  }
+                ]
               }
             ]
           }

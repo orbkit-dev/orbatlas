@@ -622,6 +622,9 @@ fn documentation_queue_for(
             });
             match availability {
                 Ok(_) => queue.push(atlas_api::NextFunctionItem {
+                    callers: atlas_api::CallerSummary::from_sites(
+                        source.call_sites(source.revision(), &id.function),
+                    ),
                     id,
                     returned: vec![],
                 }),

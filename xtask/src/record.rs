@@ -1318,6 +1318,7 @@ fn type_links(a: &dyn Atlas, q: &mut Questions, function: Option<&FunctionId>) {
 /// Every question of function `g` found by asking `a`: its C, its tokens' menus, calls, locals,
 /// globals and label, its listing, and (an export's) steps, forms and pages.
 fn ask_function(a: &dyn Atlas, g: &FunctionId, q: &mut Questions) -> Result<(), String> {
+    once(&mut q.call_sites, g.clone());
     let at = a.revision();
     let Ok(c) = a.function_c(at, g) else {
         return Err(format!("no C of {}", g.function));

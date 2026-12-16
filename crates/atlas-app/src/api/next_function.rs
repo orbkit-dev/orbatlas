@@ -149,6 +149,31 @@ impl App {
         not_answerable.sort_by(|a, b| a.id.cmp(&b.id));
         next.not_answerable = not_answerable;
         next.unavailable_images = unavailable_images;
+        for item in &mut next.functions {
+            let id = &item.id;
+            let key = (
+                id.function.library.clone(),
+                id.platform.clone(),
+                id.firmware.clone(),
+            );
+            // Match reading's context: the viewer owns current unsaved choices.
+            let on_viewer = self.on(&id.function.library, |wb| {
+                let selection = wb.session.selection();
+                Ok(selection.platform == id.platform && selection.firmware == id.firmware)
+            });
+            let sites = match on_viewer {
+                Ok(true) => self.call_sites(self.revision(), &id.function),
+                elsewhere => match contexts.get_mut(&key) {
+                    Some(wb) => wb
+                        .call_sites(&id.function.function, &id.function)
+                        .map_err(refused),
+                    None => Err(elsewhere
+                        .err()
+                        .unwrap_or_else(|| refused("the queue function is on another firmware"))),
+                },
+            };
+            item.callers = atlas_api::CallerSummary::from_sites(sites);
+        }
         Ok(next)
     }
 }
@@ -342,6 +367,7 @@ fn queue_groups(images: Vec<LibraryGraph>) -> Vec<Vec<NextFunctionItem>> {
                 .map(|id| NextFunctionItem {
                     id,
                     returned: Vec::new(),
+                    callers: Default::default(),
                 })
                 .collect();
             (!functions.is_empty()).then_some(functions)

@@ -217,10 +217,13 @@ pub struct CallSite {
     /// The title it is of, in a corpus: a retail title's id, Sony's application's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// The function it lies in, as named there (a person's label in the library's own image, else
-    /// `fn_<start>`), and its start; none where it lies in no function.
+    /// The function it lies in: its names/ export name, annotations/ internal label, else
+    /// `fn_<start>`, and its start; none where it lies in no function.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller: Option<(String, u64)>,
+    /// The export caller's NID, independent of whether it has a chosen name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller_nid: Option<String>,
     /// The instruction's address.
     pub at: u64,
     pub kind: SiteKind,
@@ -267,6 +270,36 @@ pub struct CallSites {
 }
 
 impl CallSites {
+    /// Compact model context: the first three sites per source in index order, with totals.
+    /// This projects the GUI's call sites; it performs no further measurement or inference.
+    pub fn caller_summary(&self) -> CallerSummary {
+        CallerSummary {
+            groups: self
+                .groups
+                .iter()
+                .map(|g| CallerGroup {
+                    source: g.source.clone(),
+                    total: g.sites.len(),
+                    not_run: g.not_run.len(),
+                    sites: g
+                        .sites
+                        .iter()
+                        .take(CALLERS_PER_SOURCE)
+                        .map(|s| CallerSite {
+                            caller: s.caller.clone(),
+                            nid: s.caller_nid.clone(),
+                            image: s.image.clone(),
+                            at: s.at,
+                            function: s.opens.clone(),
+                            record: s.record.clone(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+            problems: self.problems.clone(),
+        }
+    }
+
     /// How many sites there are, every source counted.
     pub fn count(&self) -> usize {
         self.groups.iter().map(|g| g.sites.len()).sum()
@@ -298,9 +331,140 @@ impl CallSites {
     }
 }
 
+/// Fixed limit for next_function and describe caller context.
+pub const CALLERS_PER_SOURCE: usize = 3;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallerSummary {
+    pub groups: Vec<CallerGroup>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub problems: Vec<String>,
+}
+
+impl CallerSummary {
+    /// Keep a failed caller query visible without making readable code unanswerable.
+    pub fn from_sites(sites: Result<CallSites, crate::Refusal>) -> Self {
+        match sites {
+            Ok(sites) => sites.caller_summary(),
+            Err(why) => Self {
+                problems: vec![why.to_string()],
+                ..Default::default()
+            },
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallerGroup {
+    pub source: SiteSource,
+    pub total: usize,
+    /// Count of images that were not run; the full list remains available through xrefs.
+    pub not_run: usize,
+    pub sites: Vec<CallerSite>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallerSite {
+    /// The GUI's caller name and function start, absent when no containing function is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<(String, u64)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nid: Option<String>,
+    pub image: String,
+    pub at: u64,
+    /// The caller's identity, including its NID for an export and its image context.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function: Option<FunctionId>,
+    /// Measured argument writers, widths, address/zero observations, or the reason no run reached it.
+    pub record: SiteRecord,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn caller_summary_bounds_each_source_and_preserves_run_facts_with_controls() {
+        let site = CallSite {
+            image: "invented.sprx".into(),
+            library: None,
+            title: None,
+            caller: Some(("chosenCaller".into(), 0x100)),
+            caller_nid: Some("invented-nid".into()),
+            at: 0x110,
+            kind: SiteKind::Call,
+            opens: None,
+            record: SiteRecord::Reached {
+                arguments: vec![ArgumentAt {
+                    position: 0,
+                    written: WrittenBy::Instruction {
+                        at: 0x108,
+                        bits: 32,
+                        from: None,
+                    },
+                    address: false,
+                    zero: true,
+                }],
+                result: None,
+                counted: true,
+            },
+        };
+        let sites = CallSites {
+            function: FunctionId::base("invented", "fn_200"),
+            groups: [
+                SiteSource::Own,
+                SiteSource::Libraries,
+                SiteSource::Corpus {
+                    corpus: "synthetic".into(),
+                    kind: CorpusKind::Other {
+                        id: "synthetic".into(),
+                    },
+                },
+            ]
+            .into_iter()
+            .map(|source| SiteGroup {
+                source,
+                name: None,
+                sites: (0..CALLERS_PER_SOURCE + 2)
+                    .map(|i| CallSite {
+                        at: site.at + i as u64,
+                        ..site.clone()
+                    })
+                    .collect(),
+                not_run: vec![],
+            })
+            .collect(),
+            problems: vec!["invented unreadable image".into()],
+        };
+        let summary = sites.caller_summary();
+        assert_eq!(summary.problems, sites.problems);
+        for (group, original) in summary.groups.iter().zip(&sites.groups) {
+            assert_eq!(group.total, CALLERS_PER_SOURCE + 2);
+            assert_eq!(group.sites.len(), CALLERS_PER_SOURCE);
+            assert_eq!(group.sites[0].caller, site.caller);
+            assert_eq!(group.sites[0].nid, site.caller_nid);
+            assert_eq!(group.sites[0].image, site.image);
+            assert_eq!(group.sites[0].record, site.record);
+            assert_eq!(
+                group.sites.last().unwrap().at,
+                original.sites[CALLERS_PER_SOURCE - 1].at
+            );
+            assert!(
+                original.sites.len() > group.sites.len(),
+                "control: an unbounded projection fails the limit"
+            );
+        }
+        let mut removed = sites.clone();
+        removed.groups[0].sites.clear();
+        assert_eq!(removed.caller_summary().groups[0].total, 0);
+        assert!(removed.caller_summary().groups[0].sites.is_empty());
+        removed.groups[1].sites[0].record = SiteRecord::NotReached(NotReached::NotRecorded);
+        assert_ne!(
+            removed.caller_summary().groups[1].sites[0].record,
+            summary.groups[1].sites[0].record,
+            "control: a missing run cannot supply measured arguments"
+        );
+    }
 
     #[test]
     fn a_corpus_image_is_a_library_no_library_name_is() {

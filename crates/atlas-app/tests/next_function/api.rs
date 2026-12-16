@@ -229,7 +229,7 @@ fn returns_use_their_own_platform_and_firmware_and_unknown_libraries_refuse_with
     let mut inputs =
         crate::launch::Inputs::new(&dir, &store, crate::settings::Settings::located().unwrap());
     inputs.pinned_pages = false;
-    let app = App::opened(inputs, None, None, "synthetic queue").unwrap();
+    let app = App::opened(inputs.clone(), None, None, "synthetic queue").unwrap();
     let id = ReviewFunctionId {
         platform: "ps5".into(),
         firmware: "7.00".into(),
@@ -284,6 +284,60 @@ fn returns_use_their_own_platform_and_firmware_and_unknown_libraries_refuse_with
     assert!(app
         .next_function_returned(&[crate::tiny::TINY.into(), "unknown".into()], returned)
         .is_err());
+
+    // On the viewer's version, returned work must retain current unsaved caller names.
+    // The disk-only context is a control: it cannot see this ordinary name edit.
+    inputs.platform = Some("ps5".into());
+    let mut current = App::opened(inputs, None, None, "synthetic current return").unwrap();
+    let target = FunctionId::base(crate::tiny::TINY, atlas_shared::nid(crate::tiny::TINY_PAGE));
+    let returned = vec![(
+        "synthetic-pull".into(),
+        ReviewFunctionId {
+            function: target.clone(),
+            ..id
+        },
+        "Explain this caller".into(),
+    )];
+    let before = current
+        .next_function_returned(&libraries, returned.clone())
+        .unwrap();
+    current
+        .command(atlas_api::Command {
+            against: current.revision(),
+            edit: atlas_api::Edit::FunctionName {
+                function: FunctionId::base(
+                    crate::tiny::TINY_CALLER,
+                    atlas_shared::nid("sceTinyCallerOne"),
+                ),
+                name: "sceTinyCallerOne".into(),
+            },
+        })
+        .unwrap();
+    let expected = current
+        .call_sites(current.revision(), &target)
+        .unwrap()
+        .caller_summary();
+    assert!(expected.groups.iter().flat_map(|g| &g.sites).any(|s| s
+        .caller
+        .as_ref()
+        .is_some_and(|(name, _)| name == "sceTinyCallerOne")));
+    let after = current
+        .next_function_returned(&libraries, returned)
+        .unwrap();
+    let summary = |next: &NextFunction| {
+        next.functions
+            .iter()
+            .find(|f| f.id.function == target)
+            .unwrap()
+            .callers
+            .clone()
+    };
+    assert_eq!(summary(&after), expected);
+    assert_ne!(
+        summary(&before),
+        expected,
+        "control: the disk-only caller name is stale"
+    );
     std::fs::remove_dir_all(dir).unwrap();
 }
 

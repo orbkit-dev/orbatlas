@@ -172,6 +172,34 @@ fn function_name(labels: &BTreeMap<u64, String>, start: u64) -> String {
         .unwrap_or_else(|| format!("fn_{start:x}"))
 }
 
+/// Shared by indexed and image-scanned GUI call sites. Export names are choices from names/;
+/// internal labels belong to the exact annotations image. Missing choices claim only a start.
+pub(crate) fn caller_name(
+    name: Option<&str>,
+    exported: bool,
+    labels: &BTreeMap<u64, String>,
+    start: u64,
+) -> String {
+    name.map(str::to_string).unwrap_or_else(|| {
+        if exported {
+            format!("fn_{start:x}")
+        } else {
+            function_name(labels, start)
+        }
+    })
+}
+
+pub(crate) fn caller_names(session: &Session, library: &str) -> BTreeMap<String, String> {
+    session
+        .with_library(library, |l| {
+            atlas_choices::entries::Names::functions_of(&l.names)
+                .into_iter()
+                .map(|e| (e.nid(), e.function))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Each function of a library, by NID, to the callers that call it, each named as a caller's title
 /// names it (`<corpus>/<image> <function>`): what SEE ALSO's shared caller is chosen from (ATL-63).
 pub type Callers = BTreeMap<String, BTreeSet<String>>;
@@ -499,7 +527,7 @@ impl Xrefs {
         }
         // The functions a library of the project measures, by their address: a caller there opens
         // as that library's function.
-        let mut measured: BTreeMap<String, Option<Exports>> = BTreeMap::new();
+        let mut measured: BTreeMap<(String, String), Option<CallerImage>> = BTreeMap::new();
         for s in index.of(nid, Some(&library)) {
             let image = &index.images[s.image as usize];
             // A person's label names a function of the library's own image alone.
@@ -537,14 +565,18 @@ impl Xrefs {
                     .to_string();
                 let lib = if in_own { library.clone() } else { stem };
                 let map = measured
-                    .entry(lib.clone())
-                    .or_insert_with(|| exports_of(session, &lib))
+                    .entry((lib.clone(), image.label.clone()))
+                    .or_insert_with(|| caller_image(session, &lib, image))
                     .as_ref();
-                // An export a library of the project measures opens as that function, by its
-                // name there, else its NID, as its list names it.
-                let export = start.and_then(|f| map.and_then(|m| m.get(&f)));
-                if let (Some((nid, name)), Some((shown, _))) = (export, caller.as_mut()) {
-                    *shown = name.clone().unwrap_or_else(|| nid.clone());
+                // Navigation retains the export identity even when no name has been chosen.
+                let export = start.and_then(|f| map.and_then(|m| m.exports.get(&f)));
+                if let Some((shown, start)) = caller.as_mut() {
+                    *shown = caller_name(
+                        export.and_then(|(_, name)| name.as_deref()),
+                        export.is_some(),
+                        map.map_or(&none, |m| &m.labels),
+                        *start,
+                    );
                 }
                 let opens = start.map(|f| {
                     atlas_api::FunctionId::base(
@@ -574,6 +606,10 @@ impl Xrefs {
                 library: library_of,
                 title,
                 caller,
+                caller_nid: opens
+                    .as_ref()
+                    .filter(|id| !id.function.starts_with("fn_"))
+                    .map(|id| id.function.clone()),
                 at: s.at,
                 kind,
                 record,
@@ -662,17 +698,31 @@ impl Xrefs {
 }
 
 /// ATL-84: the functions a library measures, by their address: each NID, and its name there
-/// (names/'s, else ps4libdoc's).
+/// from names/.
 type Exports = BTreeMap<u64, (String, Option<String>)>;
 
-/// [`Exports`] of `library`, where the project measures it; `None` where it does not.
-fn exports_of(session: &Session, library: &str) -> Option<Exports> {
-    session.with_library(library, |l| {
+struct CallerImage {
+    exports: Exports,
+    labels: BTreeMap<u64, String>,
+}
+
+/// Chosen names and labels of this exact project image at the selected firmware.
+fn caller_image(session: &Session, library: &str, image: &xrefs::Image) -> Option<CallerImage> {
+    let (exports, measured) = session.with_library(library, |l| {
+        let complete = std::iter::once(&l.measured)
+            .chain(l.older.iter().map(|(_, m)| m))
+            .find(|m| m["image"]["firmware"] == session.selection().firmware)?;
+        let measured = crate::code::measured_image(complete, &image.label)
+            .ok()?
+            .into_owned();
+        if measured["image"]["sha256"] != image.sha256 {
+            return None;
+        }
         let named: BTreeMap<String, String> = atlas_choices::entries::Names::functions_of(&l.names)
             .into_iter()
             .map(|e| (e.nid(), e.function))
             .collect();
-        l.measured["functions"]
+        let exports = measured["functions"]
             .as_object()
             .into_iter()
             .flatten()
@@ -680,13 +730,14 @@ fn exports_of(session: &Session, library: &str) -> Option<Exports> {
                 let at = r["address"]
                     .as_str()
                     .and_then(atlas_format::conventions::address)?;
-                let name = named
-                    .get(nid)
-                    .cloned()
-                    .or_else(|| l.known.get(nid).map(|k| k.name.clone()));
-                Some((at, (nid.clone(), name)))
+                Some((at, (nid.clone(), named.get(nid).cloned())))
             })
-            .collect()
+            .collect();
+        Some((exports, measured))
+    })??;
+    Some(CallerImage {
+        exports,
+        labels: session.labels_of(&measured),
     })
 }
 
@@ -760,6 +811,26 @@ fn not_reached(m: xrefs::Missed) -> atlas_api::NotReached {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn export_caller_uses_names_and_internal_caller_uses_annotations_with_removal_controls() {
+        let labels = BTreeMap::from([(0x100, "internal_label".into())]);
+        assert_eq!(
+            caller_name(Some("chosen_export"), true, &labels, 0x100),
+            "chosen_export"
+        );
+        assert_eq!(
+            caller_name(None, true, &labels, 0x100),
+            "fn_100",
+            "control: removing the names entry cannot substitute an annotation for an export name"
+        );
+        assert_eq!(caller_name(None, false, &labels, 0x100), "internal_label");
+        assert_eq!(
+            caller_name(None, false, &BTreeMap::new(), 0x100),
+            "fn_100",
+            "control: removing the internal annotation exposes the address name"
+        );
+    }
 
     fn image(sha256: &str) -> xrefs::Image {
         xrefs::Image {

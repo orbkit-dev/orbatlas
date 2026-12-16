@@ -21,6 +21,8 @@ pub struct NextFunctionItem {
     pub id: ReviewFunctionId,
     /// Every current return for this function, with the owner's words unchanged.
     pub returned: Vec<FunctionReturn>,
+    #[serde(default)]
+    pub callers: crate::CallerSummary,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

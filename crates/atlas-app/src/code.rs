@@ -1722,18 +1722,19 @@ impl Code {
         self.with_opened_of(session, measured, Vec::new(), |o, naming| {
             use atlas_api::{CallSite, NotReached, SiteGroup, SiteKind, SiteRecord, SiteSource};
             use atlas_image::callsites::Class;
+            let names = crate::xrefs::caller_names(session, &function.library);
             let sites = o
                 .evidence
                 .sites_to(start)
                 .map(|site| {
                     let caller = site.function.map(|(at, _)| {
-                        let name = o
-                            .image
-                            .exports()
-                            .get(&at)
-                            .and_then(|n| n.first())
-                            .map(|nid| naming.image.function(nid))
-                            .unwrap_or_else(|| naming.unexported(at));
+                        let nid = o.image.exports().get(&at).and_then(|n| n.first());
+                        let name = crate::xrefs::caller_name(
+                            nid.and_then(|nid| names.get(nid)).map(String::as_str),
+                            nid.is_some(),
+                            &naming.image.labels,
+                            at,
+                        );
                         (name, at)
                     });
                     CallSite {
@@ -1741,6 +1742,11 @@ impl Code {
                         library: Some((function.library.clone(), true)),
                         title: None,
                         caller,
+                        caller_nid: site
+                            .function
+                            .and_then(|(at, _)| o.image.exports().get(&at))
+                            .and_then(|n| n.first())
+                            .cloned(),
                         at: site.at,
                         kind: match site.class {
                             Class::Call => SiteKind::Call,

@@ -152,6 +152,7 @@ pub(super) fn context(context: &Context) -> Value {
         "assembly":assembly(context),"choice_marks":marks(context),
         "declaration":context.declaration,"types":context.types,"layouts":context.layouts,
         "accepted_callees":context.accepted_callees,"unavailable_callees":context.unavailable_callees,
+        "callers":context.callers,
         "reading":context.reading,"steps":context.steps,
     });
     if !details.is_empty() {

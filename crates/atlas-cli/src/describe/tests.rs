@@ -8,6 +8,77 @@ mod platform;
 mod project;
 
 #[test]
+fn caller_context_is_bounded_and_keeps_measurements_with_removal_controls() {
+    let fake = Fake::tiny();
+    let id = function(&fake, "sceTinyTakesPath");
+    let mut recording = fake.recording().clone();
+    let (_, sites) = recording
+        .code_views
+        .call_sites
+        .iter_mut()
+        .find(|(f, _)| f == &id)
+        .unwrap();
+    let sites = sites.as_mut().unwrap();
+    let reached = sites
+        .groups
+        .iter()
+        .flat_map(|g| &g.sites)
+        .find(|s| matches!(s.record, atlas_api::SiteRecord::Reached { .. }))
+        .unwrap()
+        .clone();
+    let group = &mut sites.groups[0];
+    group.sites = (0..atlas_api::CALLERS_PER_SOURCE + 2)
+        .map(|i| atlas_api::CallSite {
+            at: reached.at + i as u64,
+            ..reached.clone()
+        })
+        .collect();
+    let expected = sites.caller_summary();
+    let ctx = context(&Fake::new(recording.clone()), &id).unwrap();
+    let sent = serde_json::to_value(&ctx).unwrap();
+    assert_eq!(sent["callers"], json!(expected));
+    assert_eq!(expected.groups[0].total, atlas_api::CALLERS_PER_SOURCE + 2);
+    assert_eq!(
+        expected.groups[0].sites.len(),
+        atlas_api::CALLERS_PER_SOURCE
+    );
+    assert_eq!(expected.groups[0].sites[0].record, reached.record);
+    let mut unbounded = sent.clone();
+    unbounded["callers"] = json!(Fake::new(recording.clone())
+        .call_sites(fake.revision(), &id)
+        .unwrap());
+    assert_ne!(
+        unbounded["callers"], sent["callers"],
+        "control: rich unbounded API rows cannot replace the summary"
+    );
+    recording
+        .code_views
+        .call_sites
+        .iter_mut()
+        .find(|(f, _)| f == &id)
+        .unwrap()
+        .1
+        .as_mut()
+        .unwrap()
+        .groups[0]
+        .sites
+        .clear();
+    let removed =
+        serde_json::to_value(context(&Fake::new(recording.clone()), &id).unwrap()).unwrap();
+    assert_ne!(
+        removed["callers"], sent["callers"],
+        "control: removing callers changes the prompt"
+    );
+    recording.code_views.call_sites.clear();
+    let unavailable = context(&Fake::new(recording), &id).unwrap();
+    assert!(unavailable.callers.groups.is_empty());
+    assert!(
+        !unavailable.callers.problems.is_empty(),
+        "control: an unavailable caller query stays explicit"
+    );
+}
+
+#[test]
 fn context_keeps_unknown_images_refused_with_base_context_as_control() {
     let fake = Fake::tiny();
     let base = function(&fake, "sceTinyTakesPath");
@@ -29,6 +100,24 @@ fn internal_context_uses_annotations_and_missing_address_is_refused() {
     assert!(ctx.nids.is_empty());
     assert!(
         matches!(ctx.declaration, Declaration::Internal(ref internal) if *internal == fake.internal(fake.revision(), &f).unwrap())
+    );
+    assert_eq!(
+        ctx.callers,
+        fake.call_sites(fake.revision(), &f)
+            .unwrap()
+            .caller_summary()
+    );
+    assert!(ctx.callers.groups.iter().any(|g| !g.sites.is_empty()));
+    let mut missing_callers = fake.recording().clone();
+    missing_callers
+        .code_views
+        .call_sites
+        .retain(|(id, _)| id != &f);
+    let missing_callers = context(&Fake::new(missing_callers), &f).unwrap();
+    assert!(missing_callers.callers.groups.is_empty());
+    assert!(
+        !missing_callers.callers.problems.is_empty(),
+        "control: removing the internal caller recording cannot silently erase evidence"
     );
     let mut r = fake.recording().clone();
     r.code_views.internals.retain(|(id, _)| id != &f);

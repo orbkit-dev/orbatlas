@@ -58,6 +58,7 @@ struct Context {
     layouts: Vec<atlas_api::Layout>,
     accepted_callees: Vec<Value>,
     unavailable_callees: Vec<Value>,
+    callers: atlas_api::CallerSummary,
     reading: atlas_api::Reading,
     steps: Vec<Value>,
     documentation_items: Option<Vec<String>>,
@@ -295,6 +296,7 @@ fn context(atlas: &dyn Atlas, function: &FunctionId) -> Result<Context, String> 
         layouts,
         accepted_callees,
         unavailable_callees,
+        callers: atlas_api::CallerSummary::from_sites(atlas.call_sites(at, function)),
         reading: atlas.reading(at, function).map_err(read)?,
         steps: if function.function.starts_with("fn_") {
             Vec::new()

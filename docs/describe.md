@@ -169,6 +169,18 @@ header/manual text, confidence and raw answers. Those entries are marked as mode
 from this run, not yet reviewed; acceptance by the submission gate does not mean owner
 review or readiness.
 
+Every per-function context also carries `callers`, projected from the same API call-site list
+the GUI and MCP use. It retains the **first 3 sites per source** in index order (image, then
+address), with each source's full `total` and the count of images `not_run`. A site carries
+the caller's name/start, export `nid` where known, image, call address, navigable function
+identity where available, and measured `record`. Export callers use their names/ names;
+internals use their image's annotations/ labels, else `fn_<start>`. A reached record retains
+argument writers and widths, address/zero flags and result use; an unreached site retains
+its reason. No unrecorded numeric argument values are inferred. Full lists and image
+diagnostics remain available through MCP `xrefs`, by `function` or `address`.
+This context adds no caller code, token trees, source citations or prior conversations;
+the compact encoding and synthetic 16 KiB context budget remain checked.
+
 Every typed answer is converted by the same batch converter as `--dry-run`, then
 submitted with the chosen model id through `Atlas::submit_function`, the request
 behind MCP's submission tool. A gate refusal becomes the next user message in the

@@ -414,6 +414,89 @@ fn a_site_left_out_is_listed_with_why(dir: &Path) {
 }
 
 #[test]
+fn export_callers_use_names_for_internal_xrefs_and_queue_with_removal_control() {
+    let dir = project();
+    let app = tiny::open(&dir, &support::settings()).unwrap();
+    let mut query = atlas_api::ListQuery::of(tiny::TINY);
+    query.view = atlas_api::ListView::Internal;
+    let list = app.function_list(app.revision(), &query).unwrap();
+    let (function, site) = list
+        .groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .find_map(|r| {
+            let sites = app.call_sites(app.revision(), &r.function).ok()?;
+            sites
+                .groups
+                .iter()
+                .flat_map(|g| &g.sites)
+                .find(|s| {
+                    s.caller_nid.is_some()
+                        && s.caller
+                            .as_ref()
+                            .is_some_and(|(name, _)| !name.starts_with("fn_"))
+                })
+                .cloned()
+                .map(|site| (r.function.clone(), site))
+        })
+        .expect("a named export calls an internal function");
+    let (name, start) = site.caller.clone().unwrap();
+    assert_eq!(
+        site.caller_nid.as_deref(),
+        Some(atlas_shared::nid(&name).as_str())
+    );
+    let mut attempted = Vec::new();
+    loop {
+        let next = app
+            .next_function_after(app.revision(), &[tiny::TINY.into()], &attempted)
+            .unwrap();
+        assert!(!next.functions.is_empty(), "the internal callee is queued");
+        if let Some(item) = next.functions.iter().find(|f| f.id.function == function) {
+            assert_eq!(
+                item.callers,
+                app.call_sites(app.revision(), &function)
+                    .unwrap()
+                    .caller_summary()
+            );
+            assert!(item
+                .callers
+                .groups
+                .iter()
+                .flat_map(|g| &g.sites)
+                .any(|s| s.caller == site.caller));
+            break;
+        }
+        attempted.extend(next.functions.into_iter().map(|f| f.id));
+    }
+    let path = dir
+        .join(tiny::REPO)
+        .join(format!("names/{}.yaml", tiny::TINY));
+    let mut doc = atlas_choices::names::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let entries = doc["functions"].as_array_mut().unwrap();
+    let count = entries.len();
+    entries.retain(|entry| entry["function"] != name);
+    assert!(
+        entries.len() < count,
+        "control removes the actual names entry"
+    );
+    std::fs::write(&path, atlas_choices::names::write(&doc, "")).unwrap();
+    drop(app);
+    let app = tiny::open(&dir, &support::settings()).unwrap();
+    let removed = app.call_sites(app.revision(), &function).unwrap();
+    let caller = removed
+        .groups
+        .iter()
+        .flat_map(|g| &g.sites)
+        .find(|s| s.at == site.at && s.image == site.image)
+        .unwrap();
+    assert_eq!(caller.caller, Some((format!("fn_{start:x}"), start)));
+    assert_eq!(
+        caller.caller_nid, site.caller_nid,
+        "removing the choice preserves export identity"
+    );
+}
+
+#[test]
 fn the_call_sites_of_a_function() {
     let dir = project();
     let mut app = tiny::open(&dir, &support::settings()).unwrap_or_else(|e| panic!("{e}"));

@@ -307,6 +307,7 @@ mod tests {
     #[test]
     fn a_reached_site_says_its_arguments_from_1_and_its_result() {
         let s = CallSite {
+            caller_nid: None,
             image: "eboot.bin".into(),
             library: None,
             title: Some("CUSA99999".into()),

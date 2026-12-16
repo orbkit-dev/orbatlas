@@ -296,7 +296,7 @@ hashing queries have no function-image measurement.
 | `function_c`, `function_asm` | Optional `image` stays in `FunctionId` through `function_c` or `listing`; the text cache retains the full identity. |
 | `function_steps` | Measured exports use names/ `steps` and `reading` in the identified image; internals and exports without measurements there have reading rows only. |
 | `submit_function` | Optional `image` stays in the submitted `FunctionId`; every edit retains its own full identity. The same API gate and Save apply. |
-| `xrefs` | Optional `image` and address go to `call_sites_at`; containment and caller scanning share that image. |
+| `xrefs` | Exactly one of function or address: full `FunctionId` goes to `call_sites`, or address and optional image to `call_sites_at`. Both use the GUI's call-site naming. |
 | `list_functions`, `next_function` | Image-aware API function lists and queue; `list_functions` accepts `view=internal` for internal starts. Answers retain each function's image; no separate image filter is needed. |
 | `types`, `globals` | Public layouts and base module state, respectively. |
 
@@ -886,6 +886,13 @@ export component. `Atlas::reading` skips complete functions; missing C cannot pr
 An empty answer without unavailable items is ordinary exhaustion (MCP says `nothing left`), while an unknown library refuses.
 The query changes no choices or ready flags. Fake queue answers are recorded by `cargo xtask record`
 and invalidated after edits, so a fake never implements its own scheduler or shows stale work.
+Every answerable item carries `CallerSummary`, the first three sites per source from
+`CallSites::caller_summary`, with source totals and measured run records. Describe uses the same
+projection. Indexed and image-scanned caller names share `xrefs::caller_name`: names/ for exports,
+image-bound annotations/ labels for internals, else `fn_<start>`, retaining export NIDs separately.
+Caller-evidence failures remain explicit summary problems, independently of queue availability.
+Caller summaries use reading's same current or retained version context, preserving unsaved choices
+on the viewer's platform and firmware.
 
 `function_steps` projects `Atlas::steps` and `Atlas::reading` at one revision using that shared
 vocabulary, with the GUI's default selection and no personal skips or jumps. Internal functions

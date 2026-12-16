@@ -108,7 +108,7 @@ and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
 | `function_c` | `function` | `function_c`: C lines with Ghidra built-in integer types in accepted C spelling |
 | `function_steps` | `function` | `steps` and `reading`: the GUI's names/ step rows and reading items, using its shared text functions |
 | `function_asm` | `function` | `listing`: unchanged line tokens, including their instruction addresses |
-| `xrefs` | `address` | `function_at`, then `call_sites`: incoming call sites of the containing function |
+| `xrefs` | exactly one of `function` or `address`, optional `image` | `call_sites` by identity, or `call_sites_at` by containing address: the same GUI incoming call sites |
 | `types` | none | `layouts`: API structure layouts and evidence |
 | `globals` | none | `module_state`: measured candidate ranges of global data |
 | `submit_function` (only `--rw`) | `function`, `model`, `batch`, optional `image` | `submit_function`, then ordinary Save: applied choices, open items and save report |
@@ -126,6 +126,24 @@ internal leaves before callers, recursive components together, exports last. Tie
 identities carry platform and firmware. Complete readings are skipped unless returned. Unknown
 libraries refuse. The describe harness calls this query between conversations; asking it repeatedly
 without settling the current function returns the same work.
+
+Each `next_function.functions[]` item includes `callers`, a compact projection of the GUI's
+call-site query. It keeps the **first 3 sites per source**, in index order (image, then call
+address): the own image, other libraries, and each corpus separately. Every group retains
+`total`, including omitted sites, and `not_run`, the count of images not run. Each site keeps
+`caller` (display name and function start), the export's `nid` where known, `image`, `at` (the
+call address), the caller's `function` identity where navigation is available, and `record`.
+A reached record carries measured argument writers, widths, address/zero observations and
+result use; an unreached record keeps its reason. These measurements do not supply arbitrary
+numeric argument values. `problems` reports unavailable caller evidence without blocking the
+queue. Use `xrefs` to read the full list and image diagnostics.
+
+For project-library callers, the name comes from names/ for an export, annotations/ for an
+internal function, or `fn_<start>` when no choice exists. Export identity remains in `nid`
+even without a name. The GUI, MCP and describe use the same naming and summary projection.
+For example, `xrefs` accepts `{"library":"libSceTiny","function":"fn_550"}`;
+`{"library":"libSceTiny","address":"0x551"}` asks for the containing function's same
+sites. Both forms retain optional `image`; supplying both selectors or neither refuses.
 
 `function_steps` reads both answers at the same revision and returns pretty-printed JSON:
 `function`, `names` (name, progress group, counts, percent, default current row and `steps`),
