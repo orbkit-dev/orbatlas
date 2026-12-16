@@ -1,6 +1,7 @@
 //! The model gate: trial the ordinary requests, inspect the resulting steps and reading,
 //! validate its complete state difference, then adopt that exact state as one history entry.
 mod difference;
+mod naming;
 mod target;
 
 use super::*;

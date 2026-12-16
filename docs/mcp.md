@@ -25,6 +25,17 @@ in names/ and annotations/ so it survives a merge or squash and remains distinct
 reading in evidence and review. Merging a model's batch is acceptance; a model never sets ready.
 Names/ describes public API; annotations/ holds GUI-only locals, internal functions and globals.
 
+Model identifiers follow one style: internal functions, locals and parameters use
+`snake_case`; globals use `g_snake_case` (for example `g_ime_dialog_context`);
+structures use `SceXxx` PascalCase (for example `SceImeDialogContext`). Public function
+names come from their NIDs and are not restyled. A person's names are never checked.
+The sole model-facing rules text is [model-rules.txt](../crates/atlas-cli/src/model-rules.txt).
+MCP serves that text in the server's `initialize.instructions`, so clients receive it
+on connection. Describe uses the same text in its first-pass and escalation prefixes.
+The submission gate refuses a nonconforming `Source::ModelReading` identifier with a
+structured choice issue naming the item, its rule, the source and a conforming
+suggestion where mechanical conversion is possible. A refusal applies no changes.
+
 Read-only is the default: writing tools are absent from `tools/list`, and a direct call to
 `submit_function` is refused with an error naming `--rw`. Add `--rw` to enable that tool and
 save accepted submissions to the project's current working tree. Both modes disable persistent

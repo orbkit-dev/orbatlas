@@ -1,0 +1,9 @@
+MODEL NAMING RULES
+Internal function names, local names and parameter names use snake_case, for example
+pad_read_port_state and find_pad_slot_by_handle. Global names use g_snake_case,
+for example g_pad_fd and g_ime_dialog_context. Structure names use SceXxx
+PascalCase, for example SceImeDialogContext. Public function names come from their
+NIDs and are not restyled. These rules apply to ModelReading choices only; a
+person's names are never checked. The submission gate refuses a model identifier
+that breaks its rule and reports the item, rule and a conforming suggestion when
+one can be obtained mechanically.

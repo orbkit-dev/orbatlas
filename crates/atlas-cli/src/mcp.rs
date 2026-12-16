@@ -16,6 +16,9 @@ use std::io::{self, BufRead, Write};
 use atlas_api::{Atlas, FunctionId, ListQuery, Revision};
 use serde_json::{json, Value};
 
+/// The sole model-facing naming text, also carried by describe prefixes.
+pub(crate) const MODEL_RULES: &str = include_str!("model-rules.txt");
+
 const VERSION: &str = "2025-11-25";
 const MAX_REQUEST: u64 = 1024 * 1024;
 const PAGE: usize = 200;
@@ -136,7 +139,7 @@ impl<'a> Server<'a> {
             return Ok(
                 json!({"protocolVersion":version, "capabilities":{"tools":{}},
                 "serverInfo":{"name":"orbatlas","version":env!("CARGO_PKG_VERSION")},
-                "instructions":"Interpretations are guesses, not measurements; naming remains the owner's choice."}),
+                "instructions":instructions(crate::mcp::MODEL_RULES)}),
             );
         }
         if !self.ready {
@@ -362,6 +365,10 @@ impl<'a> Server<'a> {
         }
         list
     }
+}
+
+pub(crate) fn instructions(rules: &str) -> String {
+    format!("Interpretations are guesses, not measurements; naming remains the owner's choice.\n\n{rules}")
 }
 
 /// The same rows as the GUI with no viewer-specific jump or skipped steps.

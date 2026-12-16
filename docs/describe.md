@@ -65,6 +65,17 @@ are refused. The converter never emits documentation edits, including descriptio
 internal labels. One recursive batch policy checks both converted typed answers and
 native tool submissions before the ordinary gate, including whole-entry copies.
 
+Model naming uses `snake_case` for internal functions, locals and parameters,
+`g_snake_case` for globals (for example `g_ime_dialog_context`), and `SceXxx`
+PascalCase for structures (for example `SceImeDialogContext`). Public function names
+come from their NIDs and are not restyled; a person's names are never checked.
+The first-pass and escalation system prefixes carry the same
+[model-rules.txt](../crates/atlas-cli/src/model-rules.txt) text that MCP serves as its
+initialize instructions. Documentation prompts carry it too. The ordinary submission
+gate checks identifiers backed by `Source::ModelReading` in changed entries and
+returns structured choice issues with the item, rule, source and a conforming
+suggestion where one is mechanical. Both typed and tool submissions use that gate.
+
 The documentation audit covers `manuals::page`, its FreeBSD and cross-reference readers,
 and the header generator's `doc_block` and `return_paragraphs`: function and parameter
 `doc` (`Doc`), `returns_doc` (`ReturnsDoc`), `errors[].text` and `errors[].name`

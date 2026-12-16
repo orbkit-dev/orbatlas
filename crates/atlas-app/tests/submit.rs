@@ -702,7 +702,7 @@ fn forged_global_context_is_refused_and_the_referenced_target_passes() {
         function,
         at: address,
         size: 4,
-        name: "synthetic_state".into(),
+        name: "g_synthetic_state".into(),
         ty: Some("int32_t".into()),
         source,
         structure: None,
@@ -735,7 +735,7 @@ fn forged_global_context_is_refused_and_the_referenced_target_passes() {
         .lines
         .iter()
         .flat_map(|l| &l.tokens)
-        .any(|t| t.text.contains("synthetic_state")));
+        .any(|t| t.text.contains("g_synthetic_state")));
 }
 
 #[test]
@@ -804,12 +804,12 @@ fn unreferenced_callee_local_and_type_are_each_named_with_repaired_controls() {
     let Edit::Local(local) = &mut edits[1] else {
         unreachable!()
     };
-    local.ty = "struct SyntheticFresh *".into();
+    local.ty = "struct SceSyntheticFresh *".into();
     edits.insert(
         0,
         Edit::ImageStructure {
             function: function.clone(),
-            name: "SyntheticFresh".into(),
+            name: "SceSyntheticFresh".into(),
             size: 8,
             source: crate::source(&app, &function),
         },
@@ -827,16 +827,16 @@ fn unreferenced_callee_local_and_type_are_each_named_with_repaired_controls() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|entry| entry["name"] == "SyntheticFresh")
+        .find(|entry| entry["name"] == "SceSyntheticFresh")
         .unwrap();
     let id = entry["id"].clone();
     assert!(atlas_choices::structure_id::valid(id.as_str().unwrap()));
     let fields = entry.get("fields").cloned();
     let rename = Edit::Restructure {
         function: function.clone(),
-        structure: "SyntheticFresh".into(),
+        structure: "SceSyntheticFresh".into(),
         change: StructureChange::Rename {
-            name: "SyntheticRenamed".into(),
+            name: "SceSyntheticRenamed".into(),
             source: crate::source(&app, &function),
         },
     };
@@ -846,7 +846,7 @@ fn unreferenced_callee_local_and_type_are_each_named_with_repaired_controls() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|entry| entry["name"] == "SyntheticRenamed")
+        .find(|entry| entry["name"] == "SceSyntheticRenamed")
         .unwrap();
     assert_eq!(entry["id"], id);
     assert_eq!(entry.get("fields"), fields.as_ref());
@@ -854,7 +854,7 @@ fn unreferenced_callee_local_and_type_are_each_named_with_repaired_controls() {
         .as_array()
         .unwrap()
         .iter()
-        .any(|entry| entry["type"] == "struct SyntheticRenamed *"));
+        .any(|entry| entry["type"] == "struct SceSyntheticRenamed *"));
 }
 
 fn global_address(app: &App, function: &FunctionId) -> u64 {
@@ -950,7 +950,7 @@ fn unchanged_shared_global_keeps_its_subject_with_new_out_of_scope_source_contro
     };
     run(
         &mut app,
-        global(setter, "synthetic_state", evidence.clone()),
+        global(setter, "g_synthetic_state", evidence.clone()),
     );
     // Saving uses the ordinary persisted-evidence checker: this source has no function subject.
     run(&mut app, Edit::Save { confirmed: vec![] });
@@ -967,7 +967,7 @@ fn unchanged_shared_global_keeps_its_subject_with_new_out_of_scope_source_contro
     // Control: supplying that same evidence for a changed global goes through the editor's
     // submission scope. The setter is outside the getter and its callees.
     let mut changed = edits.clone();
-    changed.push(global(getter.clone(), "changed_state", evidence.clone()));
+    changed.push(global(getter.clone(), "g_changed_state", evidence.clone()));
     let revision = app.revision();
     let found = issues(submit(&mut app, &getter, changed));
     assert!(
@@ -986,7 +986,7 @@ fn unchanged_shared_global_keeps_its_subject_with_new_out_of_scope_source_contro
         at,
         size: 4,
         part: Part::Name,
-        text: "changed_state".into(),
+        text: "g_changed_state".into(),
         source: source(&app, &getter),
     });
     submit(&mut app, &getter, repaired).unwrap();
@@ -1036,7 +1036,7 @@ fn cascading_type_deletion_names_every_removed_foreign_instance_and_control_pass
             function: b.clone(),
             at: gb,
             structure: "SyntheticShared".into(),
-            name: "gB".into(),
+            name: "g_b".into(),
             count: 1,
             source: source_b,
         },
@@ -1057,7 +1057,7 @@ fn cascading_type_deletion_names_every_removed_foreign_instance_and_control_pass
             structure: "SyntheticShared".into(),
             change: StructureChange::Delete { instances: true },
         },
-        scalar(&app, &a, ga, "gA"),
+        scalar(&app, &a, ga, "g_a"),
     ]);
     let before = app.image_structures(app.revision(), &a).unwrap();
     let revision = app.revision();
@@ -1066,7 +1066,7 @@ fn cascading_type_deletion_names_every_removed_foreign_instance_and_control_pass
         found
             .iter()
             .any(|i| matches!(i.item, SubmitItem::Choice { .. })
-                && i.label.contains("gB")
+                && i.label.contains("g_b")
                 && i.label.contains(&format!("{gb:#x}"))
                 && i.why.contains("removed")
                 && i.why.contains("not referenced")),
@@ -1075,7 +1075,7 @@ fn cascading_type_deletion_names_every_removed_foreign_instance_and_control_pass
     assert_eq!(app.revision(), revision);
     assert_eq!(app.image_structures(revision, &a).unwrap(), before);
     // Control: B's global stays, but no longer instantiates the deleted type.
-    let repair = scalar(&app, &b, gb, "gB");
+    let repair = scalar(&app, &b, gb, "g_b");
     run(&mut app, repair);
     let before = app.image_structures(app.revision(), &a).unwrap();
     let revision = app.revision();
@@ -1085,7 +1085,7 @@ fn cascading_type_deletion_names_every_removed_foreign_instance_and_control_pass
     assert_eq!(app.history(app.revision()).unwrap().undo.len(), history + 1);
     let after = app.image_structures(app.revision(), &a).unwrap();
     assert!(!after.structures.iter().any(|s| s.name == "SyntheticShared"));
-    assert!(after.globals.iter().any(|g| g.at == gb && g.name == "gB"));
+    assert!(after.globals.iter().any(|g| g.at == gb && g.name == "g_b"));
     run(&mut app, Edit::Undo);
     assert_eq!(app.image_structures(app.revision(), &a).unwrap(), before);
     run(&mut app, Edit::Redo);
@@ -1103,7 +1103,7 @@ fn removing_an_unreferenced_entry_names_it_and_referenced_removal_is_the_control
         function: owner.clone(),
         at,
         size: 4,
-        name: "gB".into(),
+        name: "g_b".into(),
         ty: Some("int32_t".into()),
         source: source(&app, &owner),
         structure: None,
@@ -1129,7 +1129,7 @@ fn removing_an_unreferenced_entry_names_it_and_referenced_removal_is_the_control
         found
             .iter()
             .any(|i| matches!(i.item, SubmitItem::Choice { .. })
-                && i.label.contains("gB")
+                && i.label.contains("g_b")
                 && i.why.contains("removed")
                 && i.why.contains("not referenced")),
         "{found:?}"
@@ -1475,5 +1475,235 @@ fn variant_first_field_submission_preserves_id_and_ready_with_default_first_and_
         run(&mut app, Edit::Undo);
         assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
         assert!(ids.iter().all(|id| id == &ids[0]));
+    }
+}
+
+#[test]
+fn model_name_styles_refuse_and_repaired_internal_local_and_parameter_batches_pass() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = internal();
+    let complete = complete_internal(&app);
+    for (kind, bad, good) in [
+        ("internal function", "syntheticWorker", "synthetic_worker"),
+        ("local", "syntheticValue", "synthetic_value"),
+        ("parameter", "inputValue", "input_value"),
+    ] {
+        let change = |edits: &mut Vec<Edit>, name: &str| {
+            for edit in edits {
+                match edit {
+                    Edit::Label { name: label, .. } if kind == "internal function" => {
+                        *label = name.into()
+                    }
+                    Edit::Label {
+                        prototype: Some(p), ..
+                    } if kind == "parameter" => p.params[0].name = name.into(),
+                    Edit::Local(local) if kind == "local" => {
+                        local.name = name.into();
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        };
+        let mut edits = complete.clone();
+        change(&mut edits, bad);
+        let revision = app.revision();
+        let before = app.function_c(revision, &function).unwrap();
+        let found = issues(submit(&mut app, &function, vec![Edit::Batch { edits }]));
+        assert!(
+            found
+                .iter()
+                .any(|issue| issue.label == format!("{kind} {bad}")
+                    && issue.why.contains(&format!("snake_case; use {good}"))
+                    && matches!(issue.item, SubmitItem::Choice { .. })
+                    && matches!(issue.source, Some(Source::ModelReading { .. }))),
+            "{found:?}"
+        );
+        assert_eq!(app.revision(), revision);
+        assert_eq!(app.function_c(revision, &function).unwrap(), before);
+        let mut edits = complete.clone();
+        change(&mut edits, good);
+        submit(&mut app, &function, vec![Edit::Batch { edits }]).unwrap();
+        run(&mut app, Edit::Undo);
+    }
+    // A person's camelCase choice passes the ordinary edit path; it also remains valid
+    // when an independent model submission changes this function's other choices.
+    let mut personal = complete.clone();
+    for edit in &mut personal {
+        if let Edit::Label {
+            name,
+            source: cited,
+            ..
+        } = edit
+        {
+            *name = "personalWorker".into();
+            let Source::ModelReading { image, at, .. } = cited.clone() else {
+                unreachable!()
+            };
+            *cited = Source::Reading {
+                corpus: None,
+                image,
+                at,
+            };
+        }
+    }
+    run(&mut app, Edit::Batch { edits: personal });
+    let mut remaining = complete[1..].to_vec();
+    let Edit::Local(local) = &mut remaining[0] else {
+        unreachable!()
+    };
+    local.name.push_str("_control");
+    submit(&mut app, &function, remaining).unwrap();
+    assert_eq!(
+        app.internal(app.revision(), &function)
+            .unwrap()
+            .name
+            .as_deref(),
+        Some("personalWorker")
+    );
+}
+
+#[test]
+fn model_global_and_structure_names_refuse_with_repaired_submission_controls() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    for structure in [false, true] {
+        let function = if structure {
+            internal()
+        } else {
+            f(tiny::TINY_NO_ARGUMENTS)
+        };
+        let (bad, good, rule) = if structure {
+            (
+                "synthetic_context",
+                "SceSyntheticContext",
+                "SceXxx PascalCase",
+            )
+        } else {
+            ("g_syntheticState", "g_synthetic_state", "g_snake_case")
+        };
+        let build = |name: &str| {
+            let mut edits = reasons(&app, &function, !structure);
+            let cited = source(&app, &function);
+            if structure {
+                edits.push(Edit::ImageStructure {
+                    function: function.clone(),
+                    name: name.into(),
+                    size: 8,
+                    source: cited.clone(),
+                });
+                let local = complete_internal(&app)
+                    .into_iter()
+                    .find_map(|e| {
+                        if let Edit::Local(mut l) = e {
+                            l.ty = format!("struct {name} *");
+                            Some(Edit::Local(l))
+                        } else {
+                            None
+                        }
+                    })
+                    .unwrap();
+                edits.push(local);
+            } else {
+                edits.push(Edit::GlobalVariable {
+                    function: function.clone(),
+                    at: global_address(&app, &function),
+                    size: 4,
+                    name: name.into(),
+                    ty: Some("int32_t".into()),
+                    source: cited,
+                    structure: None,
+                });
+            }
+            edits
+        };
+        let edits = build(bad);
+        let repaired = build(good);
+        let revision = app.revision();
+        let found = issues(submit(&mut app, &function, edits));
+        assert!(
+            found.iter().any(|i| i.why.contains(bad)
+                && i.why.contains(rule)
+                && i.why.contains(&format!("use {good}"))),
+            "{found:?}"
+        );
+        assert_eq!(app.revision(), revision);
+        submit(&mut app, &function, repaired).unwrap();
+        run(&mut app, Edit::Undo);
+    }
+}
+
+#[test]
+fn public_parameters_and_structures_use_their_own_model_sources_with_repaired_controls() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f(tiny::TINY_LAYOUT_FUNCTION);
+    let cited = source(&app, &function);
+    // Public parameter edits require a NID-checked function name and a typed slot.
+    run(
+        &mut app,
+        Edit::Batch {
+            edits: vec![
+                Edit::FunctionName {
+                    function: function.clone(),
+                    name: tiny::TINY_LAYOUT_FUNCTION.into(),
+                },
+                Edit::Param {
+                    function: function.clone(),
+                    index: 0,
+                    part: Part::Type,
+                    text: "struct TinyObject *".into(),
+                    source: cited,
+                    also: vec![],
+                },
+            ],
+        },
+    );
+    for structure in [false, true] {
+        let (bad, good, rule) = if structure {
+            (
+                "synthetic_object",
+                "SceSyntheticObject",
+                "SceXxx PascalCase",
+            )
+        } else {
+            ("inputValue", "input_value", "snake_case")
+        };
+        let build = |name: &str| {
+            let mut edits = reasons(&app, &function, true);
+            let cited = source(&app, &function);
+            edits.push(if structure {
+                Edit::Structure {
+                    layout: tiny::tiny_layout(),
+                    name: name.into(),
+                    source: cited,
+                }
+            } else {
+                Edit::Param {
+                    function: function.clone(),
+                    index: 0,
+                    part: Part::Name,
+                    text: name.into(),
+                    source: cited,
+                    also: vec![],
+                }
+            });
+            edits
+        };
+        let edits = build(bad);
+        let repaired = build(good);
+        let revision = app.revision();
+        let found = issues(submit(&mut app, &function, edits));
+        assert!(
+            found.iter().any(|i| i.why.contains(bad)
+                && i.why.contains(rule)
+                && i.why.contains(&format!("use {good}"))
+                && i.source.is_some()),
+            "{found:?}"
+        );
+        assert_eq!(app.revision(), revision);
+        submit(&mut app, &function, repaired).unwrap();
+        run(&mut app, Edit::Undo);
     }
 }

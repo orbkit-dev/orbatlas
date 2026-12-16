@@ -30,11 +30,21 @@ pub(super) struct Outcome {
     pub refused: Vec<Value>,
 }
 
-fn request(
+pub(super) fn request(
     context: &Context,
     model: &str,
     server: &crate::mcp::Server<'_>,
     pass: super::Pass,
+) -> Value {
+    request_with_rules(context, model, server, pass, crate::mcp::MODEL_RULES)
+}
+
+pub(super) fn request_with_rules(
+    context: &Context,
+    model: &str,
+    server: &crate::mcp::Server<'_>,
+    pass: super::Pass,
+    rules: &str,
 ) -> Value {
     let prefix = match pass {
         super::Pass::First => PREFIX,
@@ -50,7 +60,7 @@ fn request(
         })
         .collect();
     json!({"model":model,"stream":false,"temperature":0,"tools":tools,
-        "messages":[{"role":"system","content":prefix},
+        "messages":[{"role":"system","content":format!("{prefix}\n{rules}")},
             {"role":"user","content":format!("FUNCTION_CONTEXT\n{}",
                 json!({"model":model,"context":context}))}]})
 }

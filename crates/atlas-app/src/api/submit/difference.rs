@@ -102,6 +102,7 @@ impl App {
                         });
                     }
                     if let Some(entry) = change.after {
+                        naming::check(annotations, &change.section, entry, &key, issues);
                         let doc = Map::from_iter([(
                             change.section.clone(),
                             Value::Array(vec![entry.clone()]),

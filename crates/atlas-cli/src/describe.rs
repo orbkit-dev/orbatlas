@@ -323,12 +323,16 @@ impl Prompt {
     }
 
     fn for_pass(context: &Context, pass: Pass) -> Self {
+        Self::with_rules(context, pass, crate::mcp::MODEL_RULES)
+    }
+
+    fn with_rules(context: &Context, pass: Pass, rules: &str) -> Self {
         let (prefix, schema) = match pass {
             Pass::First => (PREFIX, SCHEMA),
             Pass::Doc => (doc::PREFIX, doc::SCHEMA),
         };
         Self {
-            prefix: format!("{prefix}\nOUTPUT_SCHEMA\n{schema}"),
+            prefix: format!("{prefix}\n{rules}\nOUTPUT_SCHEMA\n{schema}"),
             function: format!(
                 "FUNCTION_CONTEXT\n{}",
                 serde_json::to_string(context).expect("API context serializes")

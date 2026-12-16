@@ -190,7 +190,7 @@ fn alternate_public_layout_edits_submit_through_api_and_mcp_with_dropped_image_c
             },
             Edit::Structure {
                 layout: key.clone(),
-                name: "SyntheticAlternateObject".into(),
+                name: "SceSyntheticAlternateObject".into(),
                 source: source.clone(),
             },
             Edit::Field {
@@ -282,7 +282,7 @@ fn alternate_bind_structure_submits_through_api_and_mcp_with_dropped_image_contr
         let mut candidate_source = json!(source);
         candidate_source["for"] = json!(["structure"]);
         let names = json!({"schema":atlas_choices::names::SCHEMA, "library":tiny::TINY,
-            "structures":[{"id":"str_2f23fd349ef09915592312983cdcbf6ec65afab9feb93012c4ca9d5c88a87d02", "structure":"SyntheticCandidate", "measured":other_key, "opaque":true,
+            "structures":[{"id":"str_2f23fd349ef09915592312983cdcbf6ec65afab9feb93012c4ca9d5c88a87d02", "structure":"SceSyntheticCandidate", "measured":other_key, "opaque":true,
                 "sources":[candidate_source]}]});
         std::fs::create_dir_all(root.join("names")).unwrap();
         std::fs::write(
@@ -382,7 +382,7 @@ fn every_edit_variant_keeps_the_alternate_submission_context_with_dropped_image_
         },
         Edit::Structure {
             layout: layout.clone(),
-            name: "SyntheticVariantObject".into(),
+            name: "SceSyntheticVariantObject".into(),
             source: source.clone(),
         },
     ]);
@@ -426,7 +426,7 @@ fn every_edit_variant_keeps_the_alternate_submission_context_with_dropped_image_
             "paragraph",
             json!({"section":"description","paragraph":"synthetic-absent","ticked":true}),
         ),
-        ("structure", json!({"name":"SyntheticVariantObject"})),
+        ("structure", json!({"name":"SceSyntheticVariantObject"})),
         (
             "field",
             json!({"index":0,"part":"name","text":"variant_field"}),

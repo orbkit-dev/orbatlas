@@ -1037,3 +1037,51 @@ fn first_pass_conversion_requires_exact_documentation_reasons_with_other_reading
         }
     }
 }
+
+#[test]
+fn one_naming_text_reaches_mcp_and_both_describe_rungs_with_changed_text_control() {
+    let fake = Fake::tiny();
+    let context = context(&fake, &function(&fake, "sceTinyTakesPath")).unwrap();
+    let rules = crate::mcp::MODEL_RULES;
+    let changed = rules.replace("snake_case", "synthetic_replacement");
+    assert_ne!(changed, rules);
+    // Exercise the real initialize reply as well as the assembler used below.
+    let input = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+        "protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"synthetic","version":"1"}}});
+    let mut output = Vec::new();
+    crate::mcp::serve(
+        &fake,
+        std::io::Cursor::new(format!("{input}\n")),
+        &mut output,
+    )
+    .unwrap();
+    let reply: Value = serde_json::from_slice(&output).unwrap();
+    let original = crate::mcp::instructions(rules);
+    assert_eq!(reply["result"]["instructions"], original);
+    assert!(original.contains(rules));
+    assert_eq!(
+        crate::mcp::instructions(&changed),
+        original.replace(rules, &changed)
+    );
+    for pass in [Pass::First, Pass::Doc] {
+        let prompt = Prompt::for_pass(&context, pass);
+        assert!(prompt.prefix.contains(rules));
+        let replaced = Prompt::with_rules(&context, pass, &changed);
+        assert_eq!(replaced.prefix, prompt.prefix.replace(rules, &changed));
+        assert!(!replaced.prefix.contains(rules));
+        let server = crate::mcp::Server::new(&fake);
+        let request = escalation::request(&context, "synthetic/model", &server, pass);
+        let replaced =
+            escalation::request_with_rules(&context, "synthetic/model", &server, pass, &changed);
+        let prefix = request["messages"][0]["content"].as_str().unwrap();
+        assert!(prefix.contains(rules));
+        assert_eq!(
+            replaced["messages"][0]["content"],
+            prefix.replace(rules, &changed)
+        );
+        assert!(!replaced["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains(rules));
+    }
+}
