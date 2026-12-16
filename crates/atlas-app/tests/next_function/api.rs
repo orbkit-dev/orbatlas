@@ -686,3 +686,136 @@ fn targeted_queue_keeps_return_priority_and_skips_complete_readings_with_control
         "control: removing the return restores completeness skipping"
     );
 }
+
+#[test]
+fn targeted_loading_visits_only_reached_libraries_and_reports_missing_inputs_with_controls() {
+    let target = [FunctionId::base("a", "nid")];
+    let libraries = vec!["a".into(), "b".into(), "unrelated".into()];
+    for call in [false, true] {
+        let mut a = image("a", "ps4", "test");
+        // An import in an unreachable function must not open its library either.
+        a.3.nodes.insert(9, "unrelated".into());
+        a.3.imports.push((9, "unrelated".into(), "nid".into()));
+        if call {
+            a.3.imports.push((2, "b".into(), "nid".into()));
+        }
+        let mut opened = Vec::new();
+        let (graphs, needed) =
+            load_target_graphs(&libraries, &target, "ps4", "test", |library, _| {
+                opened.push(library.to_string());
+                match library {
+                    "a" => Ok(vec![a.clone()]),
+                    "b" => Err(refused("b has no measurement at test")),
+                    _ => panic!("unrelated graph was touched"),
+                }
+            });
+        assert_eq!(opened, if call { vec!["a", "b"] } else { vec!["a"] });
+        let groups = queue_groups_selected(graphs.clone(), Some(&target));
+        let unavailable = take_not_answerable(&graphs, &groups, &mut BTreeMap::new());
+        assert_eq!(unavailable.len(), usize::from(call));
+        if call {
+            assert_eq!(unavailable[0].id.function, FunctionId::base("b", "nid"));
+            assert!(unavailable[0].reason.contains("no measurement at test"));
+            assert!(needed.contains(&unavailable[0].id.function));
+            assert!(!groups.is_empty());
+        }
+        // Restoring B makes its callee reachable, and removing the call leaves B unopened.
+        let (available, _) =
+            load_target_graphs(&libraries, &target, "ps4", "test", |library, _| {
+                Ok(vec![if library == "a" {
+                    a.clone()
+                } else {
+                    image(library, "ps4", "test")
+                }])
+            });
+        let groups = queue_groups_selected(available.clone(), Some(&target));
+        assert_eq!(
+            groups
+                .iter()
+                .flatten()
+                .any(|f| f.id.function.library == "b"),
+            call
+        );
+        assert!(take_not_answerable(&available, &groups, &mut BTreeMap::new()).is_empty());
+    }
+}
+
+#[test]
+fn a_later_reached_call_to_an_unavailable_library_keeps_each_identity_with_restored_input_control()
+{
+    let mut a = image("a", "ps4", "test");
+    a.3.imports = vec![
+        (2, "b".into(), "first".into()),
+        (2, "c".into(), "nid".into()),
+    ];
+    let mut c = image("c", "ps4", "test");
+    c.3.imports.push((2, "b".into(), "later".into()));
+    let target = [FunctionId::base("a", "nid")];
+    for available in [false, true] {
+        let (graphs, _) = load_target_graphs(
+            &["a".into(), "b".into(), "c".into()],
+            &target,
+            "ps4",
+            "test",
+            |library, _| match library {
+                "a" => Ok(vec![a.clone()]),
+                "c" => Ok(vec![c.clone()]),
+                _ if available => Ok(vec![image("b", "ps4", "test")]),
+                _ => Err(refused("b is unavailable at this firmware")),
+            },
+        );
+        let groups = queue_groups_selected(graphs.clone(), Some(&target));
+        let missing = take_not_answerable(&graphs, &groups, &mut BTreeMap::new());
+        assert_eq!(
+            missing
+                .iter()
+                .map(|f| f.id.function.function.as_str())
+                .collect::<Vec<_>>(),
+            if available {
+                vec![]
+            } else {
+                vec!["first", "later"]
+            }
+        );
+    }
+}
+
+#[test]
+fn foreign_exports_do_not_expand_discovery_before_the_recorded_owner_with_scope_control() {
+    let mut a = image("a", "ps4", "test");
+    a.3.nodes.insert(9, "foreign-b".into());
+    a.3.export_ids.insert(("b".into(), "nid".into()), 9);
+    a.3.imports = vec![
+        (2, "b".into(), "nid".into()),
+        (9, "unrelated".into(), "nid".into()),
+    ];
+    let target = [FunctionId::base("a", "nid")];
+    let libraries = vec!["a".into(), "b".into(), "unrelated".into()];
+    let mut opened = Vec::new();
+    let (graphs, _) = load_target_graphs(&libraries, &target, "ps4", "test", |library, _| {
+        opened.push(library.to_string());
+        match library {
+            "a" => Ok(vec![a.clone()]),
+            "b" => Ok(vec![image("b", "ps4", "test")]),
+            _ => panic!("a foreign export guessed an unrelated dependency"),
+        }
+    });
+    assert_eq!(opened, ["a", "b"]);
+    assert!(queue_groups_selected(graphs, Some(&target))
+        .iter()
+        .flatten()
+        .any(|f| f.id.function.library == "b"));
+    // Without knowledge of the project owner, the ordinary whole-library graph can use
+    // this foreign export for ordering. That edge is not a resolved project dependency.
+    let index = |queue: &QueueGraph| queue.indices[&(9, "ps4".into(), "test".into(), "a".into())];
+    let foreign = queue_graph(std::slice::from_ref(&a), None);
+    let known = queue_graph(&[a], Some(&libraries));
+    let reached = |queue: &QueueGraph| {
+        target_groups(&queue.graph, &queue.selectors, &target)
+            .into_iter()
+            .flat_map(|(_, _, group)| group)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    assert!(reached(&foreign).contains(&index(&foreign)));
+    assert!(!reached(&known).contains(&index(&known)));
+}

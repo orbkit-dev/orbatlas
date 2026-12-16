@@ -170,6 +170,11 @@ Recursive components stay together; a shared callee appears once. Set entry orde
 where dependencies allow, including the final targets. Complete readings are skipped as in
 the library queue. Library targets still include every internal function. Set entries absent
 from the selected platform or firmware appear in `skipped` without stopping available work.
+The queue loads only libraries reached from those targets at that session's platform and
+firmware. A reached library unavailable there keeps its concrete reason in `skipped`;
+an unrelated library measured only at another firmware does not block the run.
+Explicit dry-run functions use the reading tools' identity validation and refuse unknown
+libraries, exports and internal starts with an error naming the entry before any model request.
 Unknown targets and malformed sets are refused before sending a request. `--project <dir>` selects the source
 project; `--base <branch>` defaults to `main`. Choose an unused branch prefix
 and worktree directory: each new batch uses `<prefix>/<number>` and

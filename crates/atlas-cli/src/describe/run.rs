@@ -21,6 +21,14 @@ struct Scope {
 
 impl Scope {
     fn read(source: &dyn Atlas, target: &str) -> Result<Self, String> {
+        Self::read_for(source, target, Pass::Doc)
+    }
+
+    fn read_first(source: &dyn Atlas, target: &str) -> Result<Self, String> {
+        Self::read_for(source, target, Pass::First)
+    }
+
+    fn read_for(source: &dyn Atlas, target: &str, pass: Pass) -> Result<Self, String> {
         let project = source
             .project(source.revision())
             .map_err(|e| e.to_string())?;
@@ -44,6 +52,15 @@ impl Scope {
                 libraries,
                 members: None,
                 selection: None,
+            });
+        }
+        if pass == Pass::First {
+            // The targeted queue owns selected-firmware availability. Listing the whole
+            // set here would fail before it can report an unavailable target library.
+            return Ok(Self {
+                libraries: project.libraries.into_iter().map(|l| l.library).collect(),
+                members: None,
+                selection: Some(atlas_api::NextFunctionSelection::Set(set.into())),
             });
         }
         let list = source
@@ -779,7 +796,11 @@ pub(super) fn project_with(
         for finding in source.findings {
             io.err(&finding);
         }
-        let scope = Scope::read(&source.app, &p.positional[0])?;
+        let scope = if pass == Pass::First {
+            Scope::read_first(&source.app, &p.positional[0])?
+        } else {
+            Scope::read(&source.app, &p.positional[0])?
+        };
         let branch = p.value("--branch").expect("arguments validated");
         let email = p.value("--author-email").expect("arguments validated");
         let functions_per_batch = p

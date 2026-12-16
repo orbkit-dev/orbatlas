@@ -9,6 +9,8 @@ pub(crate) struct FunctionGraph {
     pub image: String,
     /// Identities resolved once against the complete library and this image's measurement.
     pub identities: BTreeMap<u64, Vec<atlas_api::FunctionId>>,
+    /// Validated target spellings select vertices without adding duplicate queue work.
+    pub target_identities: BTreeMap<u64, Vec<atlas_api::FunctionId>>,
     pub unavailable: Vec<(atlas_api::FunctionId, String)>,
     pub unavailable_images: Vec<atlas_api::UnavailableImage>,
     pub nodes: BTreeMap<u64, String>,

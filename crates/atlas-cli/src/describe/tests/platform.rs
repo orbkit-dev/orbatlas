@@ -568,3 +568,255 @@ fn set_queue_uses_selected_platform_and_reports_absent_exports_with_default_cont
     assert_eq!(next.not_answerable[0].id.platform, "ps5");
     assert_eq!(next.not_answerable[0].id.firmware, "13.60");
 }
+
+#[test]
+fn targeted_mcp_and_describe_ignore_unrelated_firmware_and_refuse_unknown_identities_with_controls()
+{
+    let (dir, locator, settings) = fixture();
+    let root = dir.join("project");
+    let other = sce::build_caller_ps5(&dir.join("unrelated-build")).unwrap();
+    assert_eq!(
+        measure::measure(
+            &measure::Measure {
+                image: other,
+                library: "libSceTinyCaller".into(),
+                platform: Some("ps5".into()),
+                firmware: Some("12.00".into()),
+                source_path: Some("/system/common/lib/libSceTinyCaller.sprx".into()),
+                out: Some(root.join("measured/ps5/libSceTinyCaller")),
+                ..Default::default()
+            },
+            &mut Io {
+                out: &mut Vec::new(),
+                err: &mut Vec::new()
+            }
+        ),
+        0
+    );
+    let caller4 = sce::build_caller(&dir.join("caller4")).unwrap();
+    assert_eq!(
+        measure::measure(
+            &measure::Measure {
+                image: caller4,
+                library: "libSceTinyCaller".into(),
+                platform: Some("ps4".into()),
+                firmware: Some("11.00".into()),
+                source_path: Some("/system/common/lib/libSceTinyCaller.sprx".into()),
+                out: Some(root.join("measured/ps4/libSceTinyCaller")),
+                ..Default::default()
+            },
+            &mut Io {
+                out: &mut Vec::new(),
+                err: &mut Vec::new()
+            }
+        ),
+        0
+    );
+    std::fs::create_dir_all(root.join("sets")).unwrap();
+    for top in ["system", "system_ex"] {
+        std::fs::create_dir_all(root.join("external/ps4libdoc").join(top)).unwrap();
+    }
+    std::fs::write(root.join("external/ps4libdoc/known-names.json"), "{}").unwrap();
+    std::fs::write(
+        root.join("sets/one.list"),
+        "schema orbatlas-set/1\nlibSceTiny:sceTinyTakesBuffer synthetic target\n",
+    )
+    .unwrap();
+    let p = parsed(
+        &crate::MCP,
+        &root,
+        &["--platform", "ps5", "--firmware", "13.60"],
+    );
+    let app = crate::open_project(&p, &root, &locator, Ok(settings.clone()))
+        .unwrap()
+        .app;
+    let target = FunctionId::base(LIBRARY, atlas_testkit::nid("sceTinyTakesBuffer"));
+    let mut server = crate::mcp::Server::new(&app);
+    let unavailable = server
+        .call(&json!({"name":"next_function","arguments":{"library":"libSceTinyCaller"}}))
+        .unwrap();
+    assert_eq!(
+        unavailable["isError"], true,
+        "control: that firmware really is absent"
+    );
+    for arguments in [
+        json!({"set":"one"}),
+        json!({"functions":[target.clone()]}),
+        json!({"functions":[{"library":LIBRARY,"function":target.function,"image":"libSceTiny.sprx"}]}),
+    ] {
+        let answer = server
+            .call(&json!({"name":"next_function","arguments":arguments}))
+            .unwrap();
+        assert_eq!(answer["isError"], false, "{answer}");
+        let text = answer["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .split_once('\n')
+            .unwrap()
+            .1;
+        let next: atlas_api::NextFunction = serde_json::from_str(text).unwrap();
+        assert!(!next.functions.is_empty(), "{next:?}");
+        assert!(next.not_answerable.is_empty(), "{next:?}");
+        assert!(next.unavailable_images.is_empty());
+    }
+    for bad in [
+        FunctionId::base(LIBRARY, "fn_not_hex"),
+        FunctionId::base(LIBRARY, "unknown_nid"),
+        FunctionId::base("libSceAbsent", &target.function),
+        FunctionId::in_image(LIBRARY, &target.function, "missing.sprx"),
+    ] {
+        let answer = server.call(&json!({"name":"next_function","arguments":{"functions":[target.clone(),bad.clone()]}})).unwrap();
+        assert_eq!(answer["isError"], true, "{answer}");
+        let error = answer["content"][0]["text"].as_str().unwrap();
+        assert!(
+            error.contains("functions[2]")
+                && error.contains(&bad.library)
+                && error.contains(&bad.function),
+            "{error}"
+        );
+    }
+    std::fs::write(root.join("sets/mixed.list"), "schema orbatlas-set/1\nlibSceTinyCaller:sceTinyCallerOne valid at another firmware\nlibSceTiny:sceTinyTakesBuffer available target\n").unwrap();
+    let answer = tool(&app, "next_function", json!({"set":"mixed"}));
+    let text = answer["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .split_once('\n')
+        .unwrap()
+        .1;
+    let mixed: atlas_api::NextFunction = serde_json::from_str(text).unwrap();
+    assert!(!mixed.functions.is_empty());
+    assert_eq!(mixed.not_answerable.len(), 1);
+    assert_eq!(
+        mixed.not_answerable[0].id.function.library,
+        "libSceTinyCaller"
+    );
+    assert!(mixed.not_answerable[0]
+        .reason
+        .contains("selected platform/firmware"));
+    // Describe's explicit dry-run entry uses the same reading identity validation. No
+    // invalid entry may reach the provider, while the valid entry makes one request.
+    let transport = super::project::FromContext {
+        refuse: false,
+        calls: RefCell::new(0),
+    };
+    for function in [
+        FunctionId::base(LIBRARY, "fn_not_hex"),
+        FunctionId::base(LIBRARY, "unknown_nid"),
+        FunctionId::base("libSceAbsent", &target.function),
+        target.clone(),
+    ] {
+        let p = parsed(
+            &crate::DESCRIBE,
+            &root,
+            &[
+                "--platform",
+                "ps5",
+                "--firmware",
+                "13.60",
+                "--dry-run",
+                &function.function,
+            ],
+        );
+        let result = project_dry_run(
+            &p,
+            &locator,
+            Ok(settings.clone()),
+            &function,
+            "synthetic/model",
+            &transport,
+            &mut Io {
+                out: &mut Vec::new(),
+                err: &mut Vec::new(),
+            },
+        );
+        if function == target {
+            assert!(result.is_ok(), "{result:?}");
+        } else {
+            let why = result.unwrap_err();
+            assert!(
+                why.contains(&function.function) || why.contains(&function.library),
+                "{why}"
+            );
+        }
+    }
+    assert_eq!(
+        *transport.calls.borrow(),
+        1,
+        "control: only the valid identity reaches the provider"
+    );
+    // The full first-pass coordinator must also survive the unrelated firmware.
+    for args in [
+        ["init", "-b", "main"].as_slice(),
+        &["config", "user.name", "Synthetic Owner"],
+        &["config", "user.email", "owner@example.invalid"],
+        &["config", "commit.gpgsign", "false"],
+        &["add", "."],
+        &["commit", "-m", "Synthetic selected queue"],
+    ] {
+        assert!(atlas_testkit::git::git()
+            .arg("-C")
+            .arg(&root)
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success());
+    }
+    struct Refuse;
+    impl Transport for Refuse {
+        fn complete(&self, _: &Value) -> Result<String, transport::Failure> {
+            Err(transport::Failure::Connection)
+        }
+    }
+    for (set, skipped) in [("one", 0), ("mixed", 1)] {
+        let destination = dir.join(format!("worktrees-{set}"));
+        let branch = format!("models/{set}");
+        let mut p = parsed(
+            &crate::DESCRIBE,
+            &root,
+            &[
+                "--platform",
+                "ps5",
+                "--firmware",
+                "13.60",
+                "--branch",
+                &branch,
+                "--worktree",
+                destination.to_str().unwrap(),
+                "--author-email",
+                "model@example.invalid",
+                "--remote",
+                "unused",
+                "--limit",
+                "1",
+            ],
+        );
+        p.positional[0] = set.into();
+        let mut output = Vec::new();
+        run::project_with(
+            &p,
+            "synthetic/model",
+            &Refuse,
+            &mut Io {
+                out: &mut output,
+                err: &mut Vec::new(),
+            },
+            &locator,
+            settings.clone(),
+        )
+        .unwrap();
+        let report: Value = serde_json::from_slice(&output).unwrap();
+        assert_eq!(report["functions"].as_array().unwrap().len(), 1, "{report}");
+        assert_eq!(
+            report["skipped"].as_array().unwrap().len(),
+            skipped,
+            "{report}"
+        );
+        if skipped > 0 {
+            assert_eq!(
+                report["skipped"][0]["id"]["function"]["library"],
+                "libSceTinyCaller"
+            );
+        }
+    }
+}

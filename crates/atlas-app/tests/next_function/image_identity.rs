@@ -888,3 +888,267 @@ fn an_unavailable_shared_export_image_is_reported_without_owned_exports_control(
     assert_eq!(next.unavailable_images, unavailable.3.unavailable_images);
     assert!(!next.functions.is_empty(), "base work remains answerable");
 }
+
+#[test]
+fn explicit_base_targets_attach_to_the_reading_vertex_with_unattached_controls() {
+    let fixture = Fixture::build("explicit-base", true, true);
+    let app = fixture.open();
+    let graphs = fixture.graphs(&app);
+    let export = FunctionId::in_image(LIBRARY, atlas_shared::nid("fnBumps"), "libSceTiny.sprx");
+    let internal = graphs
+        .iter()
+        .flat_map(|g| g.3.identities.values().flatten())
+        .find(|id| id.image.is_none() && id.function.starts_with("fn_"))
+        .expect("base internal");
+    let internal = FunctionId::in_image(LIBRARY, &internal.function, "libSceTiny.sprx");
+    for target in [export, internal] {
+        app.function_c(app.revision(), &target).unwrap();
+        assert!(
+            queue_groups_selected(graphs.clone(), Some(std::slice::from_ref(&target))).is_empty(),
+            "control: the unattached explicit spelling cannot select a base vertex"
+        );
+        let mut attached = graphs.clone();
+        app.on(LIBRARY, |wb| {
+            retain_target_starts(wb, &mut attached, std::slice::from_ref(&target));
+            Ok(())
+        })
+        .unwrap();
+        let groups = queue_groups_selected(attached, Some(std::slice::from_ref(&target)));
+        assert_eq!(
+            groups
+                .iter()
+                .flatten()
+                .filter(|f| f.id.function.library == target.library
+                    && f.id.function.function == target.function)
+                .count(),
+            1
+        );
+        let implicit = FunctionId::base(LIBRARY, &target.function);
+        let base = app
+            .next_function_selected(
+                app.revision(),
+                &NextFunctionSelection::Functions(vec![implicit.clone()]),
+                &[],
+            )
+            .unwrap();
+        let explicit = app
+            .next_function_selected(
+                app.revision(),
+                &NextFunctionSelection::Functions(vec![target.clone()]),
+                &[],
+            )
+            .unwrap();
+        let functions = |answer: &NextFunction| {
+            answer
+                .functions
+                .iter()
+                .map(|f| &f.id.function.function)
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(functions(&explicit), functions(&base));
+        assert!(explicit.not_answerable.is_empty(), "{explicit:?}");
+        let both = app
+            .next_function_selected(
+                app.revision(),
+                &NextFunctionSelection::Functions(vec![implicit, target]),
+                &[],
+            )
+            .unwrap();
+        assert_eq!(functions(&both), functions(&base));
+        assert!(both.not_answerable.is_empty(), "{both:?}");
+    }
+    let target = FunctionId::in_image(LIBRARY, atlas_shared::nid("fnBumps"), ALTERNATE);
+    app.function_c(app.revision(), &target).unwrap();
+    let mut attached = graphs;
+    app.on(LIBRARY, |wb| {
+        retain_target_starts(wb, &mut attached, std::slice::from_ref(&target));
+        Ok(())
+    })
+    .unwrap();
+    assert!(
+        queue_groups_selected(attached, Some(std::slice::from_ref(&target)))
+            .iter()
+            .flatten()
+            .any(|f| f.id.function == target),
+        "a readable shared export in another image is targetable too"
+    );
+}
+
+#[test]
+fn targeted_work_ignores_an_unrelated_firmware_and_refuses_bad_explicit_ids_with_controls() {
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let library = crate::tiny::TINY;
+    for (name, firmware, module) in [
+        (
+            library,
+            "13.60",
+            atlas_testkit::sce::build_ps5(
+                &root.join("base"),
+                &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+            )
+            .unwrap(),
+        ),
+        (
+            crate::tiny::TINY_CALLER,
+            "12.00",
+            atlas_testkit::sce::build_caller_ps5(&root.join("caller")).unwrap(),
+        ),
+    ] {
+        let source = format!("/system/common/lib/{name}.sprx");
+        let measured = atlas_measure::ingest::ingest(
+            &module,
+            &atlas_measure::ingest::Options {
+                library: name.into(),
+                firmware: Some(firmware.into()),
+                source_path: Some(source.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let image = root.join(format!("store/ps5/firmware/{firmware}{}", source));
+        std::fs::create_dir_all(image.parent().unwrap()).unwrap();
+        std::fs::copy(module, image).unwrap();
+        layout::write(
+            &root.join("measured/ps5").join(name),
+            &measured,
+            Family::Library,
+            &|_| "0".repeat(64),
+            None,
+        )
+        .unwrap();
+    }
+    let mut inputs = crate::launch::Inputs::new(
+        &root,
+        root.join("store"),
+        crate::settings::Settings::located().unwrap(),
+    );
+    inputs.platform = Some("ps5".into());
+    inputs.firmware = Some("13.60".into());
+    inputs.pinned_pages = false;
+    inputs.review_cache = Some(root.join("reviews"));
+    let app = App::open(inputs.clone(), None, library, "synthetic selected firmware").unwrap();
+    let target = FunctionId::base(library, atlas_shared::nid("sceTinyTakesBuffer"));
+    let query = NextFunctionSelection::Functions(vec![target.clone()]);
+    assert!(
+        app.next_function(app.revision(), &[crate::tiny::TINY_CALLER.into()])
+            .is_err(),
+        "control: the unrelated library really is unavailable at the selected firmware"
+    );
+    let next = app
+        .next_function_selected(app.revision(), &query, &[])
+        .unwrap();
+    assert!(!next.functions.is_empty());
+    assert!(next.not_answerable.is_empty());
+    assert!(next.unavailable_images.is_empty());
+    for bad in [
+        FunctionId::base(library, "fn_not_hex"),
+        FunctionId::base(library, "fn_ffffffff"),
+        FunctionId::base(library, "unknown_nid"),
+        FunctionId::base("libSceAbsent", &target.function),
+        FunctionId::in_image(library, &target.function, "absent.sprx"),
+    ] {
+        let why = app
+            .next_function_selected(
+                app.revision(),
+                &NextFunctionSelection::Functions(vec![target.clone(), bad.clone()]),
+                &[],
+            )
+            .unwrap_err()
+            .to_string();
+        assert!(why.contains("functions[2]"), "{why}");
+        assert!(
+            why.contains(&bad.library) && why.contains(&bad.function),
+            "{why}"
+        );
+        assert!(!why.contains("target is not exported"), "{why}");
+    }
+    assert!(
+        !app.next_function_selected(app.revision(), &query, &[])
+            .unwrap()
+            .functions
+            .is_empty(),
+        "control: removing the invalid entry allows the valid target"
+    );
+    // Reverse the selection: Caller is measured at 12.00 and calls Tiny, which is only
+    // measured at 13.60. The reached library is unavailable rather than aborting the queue.
+    inputs.firmware = Some("12.00".into());
+    let app = App::open(
+        inputs.clone(),
+        None,
+        crate::tiny::TINY_CALLER,
+        "synthetic missing callee firmware",
+    )
+    .unwrap();
+    let target = FunctionId::base(
+        crate::tiny::TINY_CALLER,
+        atlas_shared::nid(crate::tiny::SET_CALLER),
+    );
+    let next = app
+        .next_function_selected(
+            app.revision(),
+            &NextFunctionSelection::Functions(vec![target.clone()]),
+            &[],
+        )
+        .unwrap();
+    assert!(!next.functions.is_empty(), "{next:?}");
+    assert!(
+        next.not_answerable
+            .iter()
+            .any(|f| f.id.function.library == library
+                && f.id.platform == "ps5"
+                && f.id.firmware == "12.00"
+                && f.reason.contains("not measured at")),
+        "{next:?}"
+    );
+    // The dependency remains part of the project when only PS4 measures it. A PS5
+    // call must retain an unavailable PS5 identity, never open the PS4 graph as work.
+    let module = atlas_testkit::sce::build(&root.join("ps4-only"), &[]).unwrap();
+    let measured = atlas_measure::ingest::ingest(
+        &module,
+        &atlas_measure::ingest::Options {
+            library: library.into(),
+            firmware: Some("11.00".into()),
+            source_path: Some("/system/common/lib/libSceTiny.sprx".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    layout::write(
+        &root.join("measured/ps4").join(library),
+        &measured,
+        Family::Library,
+        &|_| "0".repeat(64),
+        None,
+    )
+    .unwrap();
+    std::fs::rename(
+        root.join("measured/ps5").join(library),
+        root.join("held-ps5-measurement"),
+    )
+    .unwrap();
+    let app = App::open(
+        inputs,
+        None,
+        crate::tiny::TINY_CALLER,
+        "synthetic missing callee platform",
+    )
+    .unwrap();
+    let next = app
+        .next_function_selected(
+            app.revision(),
+            &NextFunctionSelection::Functions(vec![target]),
+            &[],
+        )
+        .unwrap();
+    assert!(!next.functions.is_empty(), "{next:?}");
+    assert!(
+        next.not_answerable
+            .iter()
+            .any(|f| f.id.function.library == library
+                && f.id.platform == "ps5"
+                && f.id.firmware == "12.00"),
+        "{next:?}"
+    );
+    assert!(next.functions.iter().all(|f| f.id.platform == "ps5"));
+}

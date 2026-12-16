@@ -43,6 +43,25 @@ impl App {
                 if functions.is_empty() {
                     return Err(refused("next_function needs at least one function"));
                 }
+                for (index, function) in functions.iter().enumerate() {
+                    self.on(&function.library, |wb| {
+                        wb.shown_function(function).map_err(missing)?;
+                        Ok(())
+                    })
+                    .map_err(|why| {
+                        refused(format!(
+                            "functions[{}] {}:{}{}: {why}",
+                            index + 1,
+                            function.library,
+                            function.function,
+                            function
+                                .image
+                                .as_ref()
+                                .map(|i| format!(" in image {i}"))
+                                .unwrap_or_default(),
+                        ))
+                    })?;
+                }
                 functions.clone()
             }
             NextFunctionSelection::Set(name) => {
@@ -58,27 +77,23 @@ impl App {
                         .map_err(refused)?;
                     crate::launch::resolved(&held.path("sets"), name, &exports).map_err(refused)?
                 };
-                let list = self.function_list(
-                    self.revision(),
-                    &atlas_api::ListQuery {
-                        set: Some(name.into()),
-                        ..Default::default()
-                    },
-                )?;
-                let rows: Vec<_> = list.groups.into_iter().flat_map(|g| g.rows).collect();
+                let members = self.held.borrow_mut().set_members(name).map_err(refused)?;
                 let mut targets = Vec::new();
                 for entry in resolved {
-                    let matching: Vec<_> = rows
-                        .iter()
-                        .filter(|row| {
-                            row.function.function == entry.nid
-                                && entry
-                                    .entry
-                                    .library
-                                    .as_ref()
-                                    .is_none_or(|l| *l == row.function.library)
-                        })
-                        .collect();
+                    let mut matching = Vec::new();
+                    for (library, nid) in &members.members {
+                        if *nid != entry.nid
+                            || entry.entry.library.as_ref().is_some_and(|l| l != library)
+                        {
+                            continue;
+                        }
+                        if let Ok(Some(id)) = self.on(library, |wb| {
+                            let measured = wb.session.shown_measured().map_err(unread)?;
+                            Ok(crate::code::recorded_function(measured, nid))
+                        }) {
+                            matching.push(id);
+                        }
+                    }
                     if matching.is_empty() {
                         // Retain a diagnostic identity even when this platform exports nothing
                         // for the entry. No other platform's binary becomes session work.
@@ -92,14 +107,30 @@ impl App {
                             .unwrap_or_default();
                         targets.push(FunctionId::base(library, entry.nid));
                     } else {
-                        targets.extend(matching.into_iter().map(|row| row.function.clone()));
+                        targets.extend(matching);
                     }
                 }
                 targets
             }
         };
         let project = self.project(self.revision())?;
-        let libraries: Vec<_> = project.libraries.into_iter().map(|l| l.library).collect();
+        let mut libraries: std::collections::BTreeSet<_> =
+            project.libraries.into_iter().map(|l| l.library).collect();
+        // Metadata identifies project libraries even when only another platform measures
+        // them. Their graphs are still opened solely when a selected-session call reaches them.
+        let root = self.root_path();
+        let sets = self.held.borrow().path("sets");
+        for platform in atlas_shared::platforms::PLATFORMS {
+            if *platform != project.platform {
+                libraries.extend(
+                    crate::launch::choices_on(&root, &sets, platform)
+                        .libraries
+                        .into_iter()
+                        .map(|l| l.library),
+                );
+            }
+        }
+        let libraries: Vec<_> = libraries.into_iter().collect();
         let returned = crate::review::returned(self).map_err(refused)?;
         self.next_function_run(&libraries, returned, attempted, Some(&targets))
     }
@@ -114,7 +145,33 @@ impl App {
         if libraries.is_empty() && targets.is_none() {
             return Err(refused("next_function needs at least one library"));
         }
-        let libraries: std::collections::BTreeSet<_> = libraries.iter().collect();
+        let (selected_images, needed) = if let Some(targets) = targets {
+            let project = self.project(self.revision())?;
+            load_target_graphs(
+                libraries,
+                targets,
+                &project.platform,
+                project.firmware.as_deref().unwrap_or_default(),
+                |library, additional| {
+                    self.on(library, |wb| {
+                        let mut graphs = library_graphs_for(library, wb, additional)?;
+                        retain_target_starts(wb, &mut graphs, additional);
+                        Ok(graphs)
+                    })
+                },
+            )
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        let scoped_libraries: Vec<_> = selected_images
+            .iter()
+            .map(|(library, _, _, _)| library.clone())
+            .collect();
+        let libraries: std::collections::BTreeSet<_> = if targets.is_some() {
+            scoped_libraries.iter().collect()
+        } else {
+            libraries.iter().collect()
+        };
         let mut returns = BTreeMap::<ReviewFunctionId, Vec<FunctionReturn>>::new();
         for (pr, id, comment) in returned {
             if libraries.contains(&id.function.library) {
@@ -124,7 +181,7 @@ impl App {
                     .push(FunctionReturn { pr, comment });
             }
         }
-        let mut images = Vec::new();
+        let mut images = selected_images;
         let mut contexts = BTreeMap::new();
         // Open every returned image at its recorded platform and firmware. This neither switches
         // the viewer nor borrows the viewer's measurement to validate an identity.
@@ -176,19 +233,10 @@ impl App {
         // Validate every requested library, including misspellings beside valid returns. A
         // library absent on the viewer's platform can still have work on a returned image.
         for library in libraries {
-            let additional: Vec<_> = targets
-                .into_iter()
-                .flatten()
-                .filter(|id| id.library == *library)
-                .cloned()
-                .collect();
-            match self.on(library, |wb| {
-                if additional.is_empty() {
-                    library_graphs(library, wb)
-                } else {
-                    library_graphs_for(library, wb, &additional)
-                }
-            }) {
+            if targets.is_some() {
+                continue;
+            }
+            match self.on(library, |wb| library_graphs(library, wb)) {
                 Ok(graphs) => images.extend(graphs),
                 Err(_) if images.iter().any(|(name, _, _, _)| name == library) => {}
                 Err(why) => return Err(why),
@@ -210,11 +258,23 @@ impl App {
         if let Some(targets) = targets {
             let included: std::collections::BTreeSet<_> =
                 groups.iter().flatten().map(|f| &f.id.function).collect();
-            not_answerable
-                .retain(|f| targets.contains(&f.id.function) || included.contains(&f.id.function));
+            not_answerable.retain(|f| {
+                needed.iter().any(|id| {
+                    id.library == f.id.function.library
+                        && id.function == f.id.function.function
+                        && (id.image.is_none() || id.image == f.id.function.image)
+                }) || included.contains(&f.id.function)
+            });
             let project = self.project(self.revision())?;
             for target in targets {
                 if included.contains(target)
+                    || images.iter().any(|(_, _, _, graph)| {
+                        graph
+                            .target_identities
+                            .values()
+                            .flatten()
+                            .any(|id| id == target)
+                    })
                     || not_answerable.iter().any(|f| &f.id.function == target)
                 {
                     continue;
@@ -296,6 +356,99 @@ impl App {
     }
 }
 
+/// Discover library inputs from reached vertices only. Failed inputs retain the reached
+/// identity at this session, while imports outside the project remain unresolved.
+fn load_target_graphs(
+    libraries: &[String],
+    targets: &[FunctionId],
+    platform: &str,
+    firmware: &str,
+    mut load: impl FnMut(&str, &[FunctionId]) -> Result<Vec<LibraryGraph>, Refusal>,
+) -> (Vec<LibraryGraph>, Vec<FunctionId>) {
+    use std::collections::BTreeSet;
+    let mut images = Vec::new();
+    let mut loaded = BTreeSet::new();
+    let mut failures = BTreeMap::new();
+    let mut needed = targets.to_vec();
+    loop {
+        let pending: BTreeSet<_> = needed
+            .iter()
+            .map(|id| id.library.clone())
+            .filter(|library| !loaded.contains(library))
+            .collect();
+        if pending.is_empty() {
+            break;
+        }
+        for library in pending {
+            loaded.insert(library.clone());
+            let additional: Vec<_> = targets
+                .iter()
+                .filter(|id| id.library == library)
+                .cloned()
+                .collect();
+            match load(&library, &additional) {
+                Ok(graphs) => images.extend(graphs),
+                Err(why) => {
+                    failures.insert(library, why.to_string());
+                }
+            }
+        }
+        let queue = queue_graph(&images, Some(libraries));
+        let reached: BTreeSet<_> = target_groups(&queue.graph, &queue.selectors, targets)
+            .into_iter()
+            .flat_map(|(_, _, group)| group)
+            .collect();
+        for (_, p, f, graph) in &images {
+            let reached_at = |at| {
+                reached.contains(&queue.indices[&(at, p.clone(), f.clone(), graph.image.clone())])
+            };
+            // Same-image foreign exports need their owning library as well as import targets.
+            let dependencies = graph
+                .export_ids
+                .iter()
+                .filter(|(_, at)| reached_at(**at))
+                .map(|((library, nid), _)| (library, nid))
+                .chain(
+                    graph
+                        .imports
+                        .iter()
+                        .filter(|(at, _, _)| reached_at(*at))
+                        .map(|(_, library, nid)| (library, nid)),
+                );
+            for (library, nid) in dependencies {
+                if libraries.contains(library) {
+                    let id = FunctionId::base(library, nid);
+                    if !needed.contains(&id) {
+                        needed.push(id);
+                    }
+                }
+            }
+        }
+    }
+    for (library, why) in failures {
+        images.push((
+            library.clone(),
+            platform.into(),
+            firmware.into(),
+            crate::xrefs::FunctionGraph {
+                unavailable: needed
+                    .iter()
+                    .filter(|id| id.library == library)
+                    .cloned()
+                    .map(|id| {
+                        (
+                            id,
+                            format!("target is unavailable at selected platform/firmware: {why}"),
+                        )
+                    })
+                    .collect(),
+                ..Default::default()
+            },
+        ));
+    }
+    (images, needed)
+}
+
 fn library_graphs(library: &str, wb: &Workbench) -> Result<Vec<LibraryGraph>, Refusal> {
     library_graphs_for(library, wb, &[])
 }
@@ -326,11 +479,30 @@ fn library_graphs_for(
         .collect())
 }
 
-/// Retain exact return identities, including internals not enumerable without their binary.
+/// Attach requested identities through the reading resolver, including explicit base images
+/// and internals not enumerable without their binary.
+fn retain_target_starts(
+    wb: &mut Workbench,
+    graphs: &mut Vec<LibraryGraph>,
+    functions: &[FunctionId],
+) {
+    retain_starts(wb, graphs, functions, true);
+}
+
+/// Returned work keeps its exact identity in the answer, independently of target spellings.
 fn retain_returned_starts(
     wb: &mut Workbench,
     graphs: &mut Vec<LibraryGraph>,
     functions: &[FunctionId],
+) {
+    retain_starts(wb, graphs, functions, false);
+}
+
+fn retain_starts(
+    wb: &mut Workbench,
+    graphs: &mut Vec<LibraryGraph>,
+    functions: &[FunctionId],
+    target: bool,
 ) {
     for function in functions {
         let resolved = wb.shown_function(function).and_then(|shown| {
@@ -340,12 +512,30 @@ fn retain_returned_starts(
                 .iter_mut()
                 .find(|(_, _, _, g)| g.image == key && g.nodes.contains_key(&start))
                 .ok_or("the function has no start in its image call graph")?;
-            graph
-                .3
-                .identities
-                .entry(start)
-                .or_default()
-                .push(function.clone());
+            if target
+                && !graph
+                    .3
+                    .identities
+                    .get(&start)
+                    .into_iter()
+                    .flatten()
+                    .any(|id| id.library == function.library)
+            {
+                // A shared export can be readable in an image other than its recorded owner.
+                // Give that reached vertex an answerable identity when it has none of its own.
+                graph
+                    .3
+                    .identities
+                    .entry(start)
+                    .or_default()
+                    .push(function.clone());
+            }
+            let identities = if target {
+                &mut graph.3.target_identities
+            } else {
+                &mut graph.3.identities
+            };
+            identities.entry(start).or_default().push(function.clone());
             Ok(())
         });
         if let Err(why) = resolved {
@@ -355,7 +545,14 @@ fn retain_returned_starts(
                 selection.platform.clone(),
                 selection.firmware.clone(),
                 crate::xrefs::FunctionGraph {
-                    unavailable: vec![(function.clone(), why)],
+                    unavailable: vec![(
+                        function.clone(),
+                        if target {
+                            format!("target is unavailable at selected platform/firmware: {why}")
+                        } else {
+                            why
+                        },
+                    )],
                     ..Default::default()
                 },
             ));
@@ -376,12 +573,47 @@ fn queue_groups_selected(
     images: Vec<LibraryGraph>,
     targets: Option<&[FunctionId]>,
 ) -> Vec<Vec<NextFunctionItem>> {
+    let QueueGraph {
+        graph: combined,
+        identities,
+        selectors,
+        ..
+    } = queue_graph(&images, None);
+    let groups = match targets {
+        None => combined.groups(),
+        Some(targets) => target_groups(&combined, &selectors, targets),
+    };
+    groups
+        .into_iter()
+        .filter_map(|(_, _, group)| {
+            let functions: Vec<_> = group
+                .into_iter()
+                .flat_map(|at| identities[&at].iter().cloned())
+                .map(|id| NextFunctionItem {
+                    id,
+                    returned: Vec::new(),
+                    callers: Default::default(),
+                })
+                .collect();
+            (!functions.is_empty()).then_some(functions)
+        })
+        .collect()
+}
+
+struct QueueGraph {
+    graph: crate::xrefs::FunctionGraph,
+    identities: BTreeMap<u64, Vec<ReviewFunctionId>>,
+    selectors: BTreeMap<u64, Vec<ReviewFunctionId>>,
+    indices: BTreeMap<(u64, String, String, String), u64>,
+}
+
+fn queue_graph(images: &[LibraryGraph], scope: Option<&[String]>) -> QueueGraph {
     use crate::xrefs::FunctionGraph;
     // A module may export several libraries. All its addresses stay in the graph, while
     // only identities belonging to the requested libraries can appear in the answer. Repeated
     // views of the same image share vertices, including an export shared by two libraries.
     let mut vertices = BTreeMap::<_, Vec<ReviewFunctionId>>::new();
-    for (library, platform, firmware, graph) in &images {
+    for (library, platform, firmware, graph) in images {
         for &address in graph.nodes.keys() {
             let ids = vertices
                 .entry((
@@ -418,12 +650,32 @@ fn queue_groups_selected(
         combined.nodes.insert(vertex, String::new());
         identities.insert(vertex, ids);
     }
+    let mut selectors = identities.clone();
+    for (library, platform, firmware, graph) in images {
+        for (at, functions) in &graph.target_identities {
+            let vertex = indices[&(*at, platform.clone(), firmware.clone(), graph.image.clone())];
+            selectors.entry(vertex).or_default().extend(
+                functions
+                    .iter()
+                    .filter(|id| id.library == *library)
+                    .cloned()
+                    .map(|function| ReviewFunctionId {
+                        platform: platform.clone(),
+                        firmware: firmware.clone(),
+                        function,
+                    }),
+            );
+        }
+    }
     let mut exports = BTreeMap::new();
-    for (_, platform, firmware, graph) in &images {
+    for (_, platform, firmware, graph) in images {
         for ((owner, nid), address) in &graph.export_ids {
-            let requested = images
-                .iter()
-                .any(|(library, p, f, _)| library == owner && p == platform && f == firmware);
+            // During discovery, a project library's recorded owner is authoritative even
+            // before its graph is loaded. A foreign export must not resolve its imports.
+            let requested = scope.is_some_and(|libraries| libraries.contains(owner))
+                || images
+                    .iter()
+                    .any(|(library, p, f, _)| library == owner && p == platform && f == firmware);
             if requested
                 && !graph
                     .identities
@@ -451,7 +703,7 @@ fn queue_groups_selected(
                 );
         }
     }
-    for (_, platform, firmware, graph) in &images {
+    for (_, platform, firmware, graph) in images {
         let index = |at| indices[&(at, platform.clone(), firmware.clone(), graph.image.clone())];
         for &address in &graph.exports {
             combined.exports.insert(index(address));
@@ -483,25 +735,12 @@ fn queue_groups_selected(
             }
         }
     }
-    let groups = match targets {
-        None => combined.groups(),
-        Some(targets) => target_groups(&combined, &identities, targets),
-    };
-    groups
-        .into_iter()
-        .filter_map(|(_, _, group)| {
-            let functions: Vec<_> = group
-                .into_iter()
-                .flat_map(|at| identities[&at].iter().cloned())
-                .map(|id| NextFunctionItem {
-                    id,
-                    returned: Vec::new(),
-                    callers: Default::default(),
-                })
-                .collect();
-            (!functions.is_empty()).then_some(functions)
-        })
-        .collect()
+    QueueGraph {
+        graph: combined,
+        identities,
+        selectors,
+        indices,
+    }
 }
 
 /// Restrict the graph before ordering its SCCs. Dependency edges always win; internal sink

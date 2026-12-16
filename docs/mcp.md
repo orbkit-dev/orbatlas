@@ -144,14 +144,20 @@ without settling the current function returns the same work.
 
 For consumer work, pass `{"set":"mesa"}` (also `{"set":"sets/mesa.list"}`), or an ordered
 explicit list: `{"functions":[{"library":"libSceTiny","function":"<NID>"}]}`. Each identity
-may include `image`. Sets use the existing `sets/<name>.list` reader, preserving entry order.
+may include `image`, resolved exactly as for `function_c`: an explicit base-image name selects
+its base graph vertex too. Every explicit identity is validated before traversal; unknown
+libraries, exports, internal starts and images refuse with `isError: true`, naming the list
+entry and the resolver's reason. Sets use the existing `sets/<name>.list` reader, preserving entry order.
 These selectors first answer returned work in the selected closure, then incomplete transitive
 callees within the project's libraries, then the targets. Callees precede callers; recursive
 components stay together, and shared callees appear once. Internal work precedes targets where
 edges allow; otherwise ties follow target order, then address. Target-to-target dependencies
 can override set order. Complete readings are skipped as in the library queue. A set export
 absent from the selected platform or firmware is reported in `not_answerable`, while available
-members continue. Unknown or malformed sets refuse. Library selectors retain the whole-library
+members continue. Only libraries reached from the targets are loaded at the selected session's
+platform and firmware. A reached library unavailable there is reported in `not_answerable`
+with its reason; an unrelated library measured only at another firmware is never opened.
+Unknown or malformed sets refuse. Library selectors retain the whole-library
 queue, including unrelated internals. Describe's first pass uses this same target selection.
 
 Each `next_function.functions[]` item includes `callers`, a compact projection of the GUI's
