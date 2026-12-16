@@ -147,11 +147,10 @@ The identity kind lists `walk` and `kernel` because a body's one jump is read by
 (atlas-probe's `values/form`) and its strings by atlas-image's one reader of them (`strings`, the
 kernel group's): an edit of either moves the identity kind's digest too.
 
-A kind's digest is that of its groups and of the kinds it reads, so a file is never kept when
-anything it is made from changed, and a change to one group's code moves only the digests of the
-kinds made from it: an edit of `ingest/values.rs` makes `values` and `callers/values` stale and
-nothing else. A module is a group's own only where what it computes ends up in the kinds that list
-the group and in no other's; one whose output reaches every kind is `base`'s.
+A kind's digest is that of its groups and of the kinds it reads. A change to one group's code
+moves only the digests of the kinds made from it: an edit of `ingest/values.rs` makes `values` and
+`callers/values` stale and nothing else. A module is a group's own only where what it computes ends
+up in the kinds that list the group and in no other's; one whose output reaches every kind is `base`'s.
 tests/measuring_sources.rs derives the reached modules from the code and holds the groups to them,
 each module in one group; another test holds that an edit of one group's code moves only the
 digests of the kinds made from it. pins.toml's `[measuring]` pins each kind's digest; a project's
@@ -393,11 +392,11 @@ since its library's record is of the image the library is measured from.
   keeps it as it was) and an image laid out for the other platform (`store.prx` in the 13.60 and
   older 7.00 dumps, ps4-abi decision-29 §6b) are each named in a note. Only the reference firmware's
   root has `images/`.
-- **Regeneration** is as for any other file: `measure --all` makes again only an image's file whose
-  digest is not this orbatlas's of the `kernel` kind, and keeps the others byte for byte; with
-  `--check` each is made and compared, a stale one said so. A file of `images/` that no image of the
-  store gives is reported, never removed. Where a library failed, its record's image is not known,
-  so no image's file is made in that run and those there are kept.
+- **Regeneration** is as for any other file: `measure --all` produces every image's file through
+  the same code as `--check`, compares its bytes, and writes it only if they differ. Equal files
+  keep their bytes and mtimes. With `--check` each is compared, a stale digest said so. A file of
+  `images/` that no image of the store gives is reported, never removed. Where a library failed,
+  its record's image is not known, so no image's file is made in that run and those there are kept.
 
 Measured on the owner's store when `images/` was first regenerated (2026-10-18): 391 images for
 PS4 11.00 (58 MB, libSceNKWebKit's the largest at 7.8 MB) and 514 for PS5 7.00 (65 MB), every file
@@ -646,17 +645,19 @@ every other platform `store.needs` names a firmware of, each from its own root (
   external/ps4libdoc, exactly as `ingest-klog` writes them. The raw captures are checked by
   `ingest-klog --raw`, not here.
 - the platform's identity files ([above](#the-same-code-across-images)), from every image of the
-  reference firmware in the store: made together, since a class spans images, wherever one of them
-  (the class file, a library's, an image's beside its `kernel.json`) is stale or missing; then only
-  the files whose text changed are written. A library at another firmware has none. What is made is
+  reference firmware in the store: made together every run, since a class spans images; then only
+  the files whose bytes differ are written. A library at another firmware has none. What is made is
   held to the validator, the files to one another, before any is written.
 
-**Only what is stale is made again** (decision-26 §3): a file whose recorded `digest` is not the one
-this orbatlas makes its kind at, or that is missing. A library none of whose files (nor its
-corpora's) is stale is not measured at all; one with a stale file is measured, and only its stale
-files are written: every other file is kept byte for byte, so a change to one kind's code rewrites
-that kind's files and leaves the rest of measured/, and orbdata's history, as it was. A corpus whose
-callee is fresh reads the callee's files back rather than measuring it.
+**Every file is produced and compared** (owner, 2026-12-16, amending decision-26 §3).
+`measure --all` computes exactly what `measure --all --check` computes, from the current project,
+store and pinned inputs. It writes only files whose bytes differ, including missing files. An equal
+file is left untouched: the same bytes, no rewrite and no mtime change. No digest or staleness
+predicate bypasses production or the comparison. Corpora always use their freshly measured callee.
+The summary counts files written and files kept.
+
+A no-op `--all` costs as much measuring work as `--all --check`: both produce every file. The caller
+sweep cache can reduce that work for both; it does not replace the output comparison.
 
 Into the project's own measured/ (no `--out`, no `--check`), it runs as the desktop's Regenerate
 does (below): the files are made beside measured/, which is swapped for them only once every one
@@ -666,10 +667,10 @@ leaves measured/ and orbatlas.toml as they were.
 Which libraries and corpora are regenerated is decided by the directories measured/ holds. A file
 there that nothing regenerates is reported and never removed. `README.md` is exempt, because a
 person wrote it. Every document is validated. `--out <dir>` writes into another directory in place
-of measured/. `--check` measures every library and corpus whatever their digests, compares every
-file with what is there, reports each difference, and says a file whose digest is stale as stale
-(`stale: made at digest …, and this orbatlas makes it at …`); it writes nothing. Either way the exit
-code is 0 only when nothing differs or fails.
+of measured/. `--check` produces the same files, compares every file with what is there, reports
+each difference, and says a file whose digest is stale as stale (`stale: made at digest …, and this
+orbatlas makes it at …`); it writes nothing. A check exits 0 only when every file matches.
+Regeneration exits 0 after every file was successfully produced and no orphan was found.
 
 Every caller sweep resumes from the sweep cache (`$ORBATLAS_SWEEP_CACHE`, else
 `~/.cache/ps4-abi-sweep`), which is keyed by the digest of what the sweep reaches (build.rs's
@@ -677,7 +678,7 @@ Every caller sweep resumes from the sweep cache (`$ORBATLAS_SWEEP_CACHE`, else
 own code but the sweep's and the walk's, leaves it warm. `--no-cache` turns the cache off. The
 reference's measured/ (22 libraries on PS4, 22 on PS5, 63 corpus directories, 6 hardware files) is
 made whole from a cold cache in about 71 minutes on the owner's machine (2026-10-17); after an edit of
-one kind's code (`ingest/values.rs`) it is made again in under a minute, the sweep cache warm, every
+one kind's code (`ingest/values.rs`) it was made again in under a minute, the sweep cache warm, every
 library measured and only the 107 `values.json` files rewritten, the other 302 files kept byte for
 byte. An edit of `base`'s code rewrites every file, in about the same minute.
 
@@ -703,8 +704,8 @@ command palette. A person picks a job's inputs, never a number.
   project names them (`measured/…`, `<store>/…`, `~/…`), and Regenerate counts its files.
 - What it makes for measured/ is written into `.orbatlas-job-<pid>-<n>/` beside the data and moved
   into place only when the job is **finished** after it succeeded: Measure's files are renamed into
-  the library's directory; Regenerate copies there every file it keeps as it is, renames measured/
-  aside, renames the new one in, records this orbatlas's
+  the library's directory; Regenerate hard-links every equal file into staging, preserving its
+  bytes and mtime, renames measured/ aside, renames the new one in, records this orbatlas's
   measuring digest in orbatlas.toml (the commit is left as it was) and removes the old one, putting
   both back where either step fails. The digest's note and its card then go. A failed or cancelled run leaves
   measured/ and orbatlas.toml as they were, and its directory is removed.

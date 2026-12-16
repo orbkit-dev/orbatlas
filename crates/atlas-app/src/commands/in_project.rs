@@ -702,7 +702,7 @@ fn corpus_spec(measured: &Path, rel: &str) -> Result<(String, CorpusSpec), Strin
 }
 
 /// The kinds of `family` whose file in `dir` is missing or records a digest other than the one
-/// this orbatlas makes it at (decision-26): what `measure --all` makes again.
+/// this orbatlas makes it at (decision-26), for digest diagnostics only.
 pub fn stale_kinds(dir: &Path, family: Family) -> BTreeSet<String> {
     let recorded = atlas_format::layout::recorded_digests(dir, family);
     family
@@ -718,7 +718,7 @@ pub fn stale_kinds(dir: &Path, family: Family) -> BTreeSet<String> {
 
 /// Every file of a library's or a corpus's directory under `measured` (the top of measured/),
 /// by its path there, whose digest is not this orbatlas's of its kind, or that is missing
-/// (decision-26): what `measure --all` makes again. A console's files carry no digest.
+/// (decision-26), for store checks only. A console's files carry no digest.
 pub fn stale_files(measured: &Path) -> Vec<String> {
     use atlas_format::layout::Entry;
     let mut out = Vec::new();
@@ -777,15 +777,6 @@ fn image_stale(path: &Path) -> bool {
         ))
 }
 
-/// The image a library's kernel record was read from, as the `kernel.json` in its directory `dir`
-/// names it.
-fn kernel_image_of(dir: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(atlas_format::layout::file(dir, "kernel")).ok()?;
-    serde_json::from_str::<Value>(&text).ok()?["kernel"]["image"]
-        .as_str()
-        .map(str::to_string)
-}
-
 /// Every file below `dir`, its path there with `/`, sorted: the images of a firmware of the store.
 pub(crate) fn store_files(dir: &Path) -> Vec<String> {
     let mut out = BTreeSet::new();
@@ -815,17 +806,17 @@ impl Sink<'_, '_> {
     fn emit(&mut self, rel: &str, text: &str) {
         self.given.insert(rel.to_string());
         let path = self.to.join(rel);
-        let there = std::fs::read_to_string(&path).ok();
+        let there = std::fs::read(self.there.join(rel)).ok();
         if self.check {
             match there {
-                Some(there) if there == text => {}
+                Some(there) if there == text.as_bytes() => {}
                 Some(_) => self.fail(&format!("{}: not what its inputs give now", path.display())),
                 None => self.fail(&format!("{}: missing", path.display())),
             }
             return;
         }
-        if there.as_deref() == Some(text) {
-            self.kept += 1;
+        if there.as_deref() == Some(text.as_bytes()) {
+            self.keep(rel);
             return;
         }
         let written = path
@@ -841,8 +832,8 @@ impl Sink<'_, '_> {
         }
     }
 
-    /// The file `rel` of the project's measured/ kept as it is, byte for byte: copied where the run
-    /// writes elsewhere.
+    /// The equal file `rel` kept as it is, linked into staging when the run writes beside it.
+    /// No bytes are rewritten and the final directory swap retains the original file's mtime.
     fn keep(&mut self, rel: &str) {
         self.given.insert(rel.to_string());
         self.kept += 1;
@@ -850,50 +841,40 @@ impl Sink<'_, '_> {
             return;
         }
         let (from, to) = (self.there.join(rel), self.to.join(rel));
-        let copied = to
+        let linked = to
             .parent()
             .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::copy(&from, &to).map(|_| ()));
-        if let Err(e) = copied {
+            .and_then(|()| std::fs::hard_link(&from, &to));
+        if let Err(e) = linked {
             self.fail(&format!("{}: {e}", from.display()));
         }
     }
 
-    /// Every kind of `family` in the directory `rel` kept.
-    fn keep_dir(&mut self, rel: &str, family: Family) {
-        for kind in family.kinds() {
-            self.keep(&format!("{rel}/{kind}.json"));
+    /// Every produced kind compared, with stale-digest diagnostics under `check` only.
+    fn emit_kinds(&mut self, rel: &str, files: &BTreeMap<String, String>, family: Family) {
+        for (kind, text) in files {
+            let file = format!("{rel}/{kind}.json");
+            self.emit_kind(&file, text, family, kind);
         }
     }
 
-    /// `files`, the kinds of a directory `rel` made again: with `check` each compared, a stale one
-    /// said so; else the `stale` ones written and the others kept as they are.
-    fn emit_kinds(
-        &mut self,
-        rel: &str,
-        files: &BTreeMap<String, String>,
-        stale: &BTreeSet<String>,
-        family: Family,
-    ) {
-        for (kind, text) in files {
-            let file = format!("{rel}/{kind}.json");
-            if self.check && stale.contains(kind) {
-                self.given.insert(file.clone());
-                let path = self.to.join(&file);
-                let recorded = atlas_format::layout::recorded_digest(&path);
+    /// Digests explain a check failure; only the bytes decide whether a produced file is written.
+    fn emit_kind(&mut self, file: &str, text: &str, family: Family, kind: &str) {
+        if self.check {
+            let recorded = atlas_format::layout::recorded_digest(&self.there.join(file));
+            let digest = atlas_measure::ingest::kind_digest(family, kind);
+            if recorded.as_deref() != Some(digest.as_str()) {
+                self.given.insert(file.to_string());
                 self.fail(&format!(
-                    "{}: stale: made at digest {}, and this orbatlas makes it at {} \
+                    "{}: stale: made at digest {}, and this orbatlas makes it at {digest} \
                      (decision-26)",
-                    path.display(),
+                    self.to.join(file).display(),
                     recorded.as_deref().unwrap_or("none"),
-                    atlas_measure::ingest::kind_digest(family, kind)
                 ));
-            } else if self.check || stale.contains(kind) {
-                self.emit(&file, text);
-            } else {
-                self.keep(&file);
+                return;
             }
         }
+        self.emit(file, text);
     }
 
     fn fail(&mut self, line: &str) {
@@ -907,11 +888,10 @@ impl Sink<'_, '_> {
 /// from the store at the reference firmware and each `firmware/<fw>/<lib>/` at its own, both as
 /// `--library` finds their inputs; each `callers/<id>/<lib>/` from the corpus `<id>` with what its
 /// `core.json` records of the corpus; and PS4's `hardware/` (and each `firmware/<fw>/hardware/`)
-/// from the project's hardware/ as `ingest-klog` gives it. Only a file whose recorded digest is not
-/// this orbatlas's is made again; every other is kept byte for byte, and a library none of whose
-/// files (nor its corpora's) is stale is not measured. Written into `out` (by default the
-/// project's measured/), or with `check` every file measured and compared with it, writing
-/// nothing, a stale one said so. A file there that nothing gives is reported, never removed.
+/// from the project's hardware/ as `ingest-klog` gives it. Every file is produced through the same
+/// path as `check`, then written only if its bytes differ. Equal files retain their bytes and
+/// mtimes. Written into `out` (by default the project's measured/), or with `check` compared with
+/// it, writing nothing, a stale digest said so. A file nothing gives is reported, never removed.
 ///
 /// Into the project's own measured/, it is the desktop's Regenerate ([`super::jobs::regenerate`]):
 /// measured/ is swapped only once every file was made, and the measuring digest is recorded.
@@ -948,7 +928,7 @@ pub fn regenerated(ctx: &Context) -> usize {
 /// `measure --all` written into (or, with `check`, compared with) `to`, every file of the
 /// project's measured/ regenerated or kept; a file of `there` that nothing gives is a failure
 /// (`there` is `to` for atlas-cli, the project's measured/ for the desktop's Regenerate, which
-/// writes into a directory beside it and copies there what it keeps, ATL-12). `cancelled` is asked
+/// writes into a directory beside it and links there what it keeps, ATL-12). `cancelled` is asked
 /// before each library and corpus.
 pub fn all_into(
     ctx: &mut Context,
@@ -961,8 +941,7 @@ pub fn all_into(
     let measured = ctx.measured();
     let mut sink = Sink {
         to: to.to_path_buf(),
-        // A kept file is the project's own, wherever the run writes.
-        there: measured.clone(),
+        there: there.to_path_buf(),
         check,
         given: BTreeSet::new(),
         bad: 0,
@@ -1022,47 +1001,24 @@ pub fn all_into(
                         };
                     }
                 };
-                let stale = stale_kinds(&measured.join(&rel), Family::Library);
-                let specs = if *firmware == reference {
+                let corpora = if at_reference {
                     by_library.remove(&library).unwrap_or_default()
                 } else {
                     Vec::new()
                 };
-                let corpora: Vec<(CorpusSpec, BTreeSet<String>)> = specs
-                    .into_iter()
-                    .map(|s| {
-                        let stale = stale_kinds(&measured.join(&s.rel), Family::Corpus);
-                        (s, stale)
+                let made = ctx
+                    .find(platform, &library, firmware)
+                    .and_then(|found| {
+                        for note in &found.notes {
+                            sink.io.err(&format!("note: {library}: {note}"));
+                        }
+                        measured_files(&found.measure)
                     })
-                    .collect();
-                if !check && stale.is_empty() && corpora.iter().all(|(_, k)| k.is_empty()) {
-                    hold(kernel_image_of(&measured.join(&rel)).as_deref());
-                    sink.keep_dir(&rel, Family::Library);
-                    for (spec, _) in &corpora {
-                        sink.keep_dir(&spec.rel, Family::Corpus);
-                    }
-                    continue;
-                }
-                let made = if check || !stale.is_empty() {
-                    ctx.find(platform, &library, firmware)
-                        .and_then(|found| {
-                            for note in &found.notes {
-                                sink.io.err(&format!("note: {library}: {note}"));
-                            }
-                            measured_files(&found.measure)
-                        })
-                        .and_then(|(files, doc)| valid(doc).map(|doc| (Some(files), doc)))
-                } else {
-                    // Only a corpus is stale: the callee's files are this orbatlas's, read back.
-                    atlas_format::layout::read_library(&measured.join(&rel)).map(|doc| (None, doc))
-                };
+                    .and_then(|(files, doc)| valid(doc).map(|doc| (files, doc)));
                 let doc = match made {
                     Ok((files, doc)) => {
                         hold(doc["kernel"]["image"].as_str());
-                        match files {
-                            Some(files) => sink.emit_kinds(&rel, &files, &stale, Family::Library),
-                            None => sink.keep_dir(&rel, Family::Library),
-                        }
+                        sink.emit_kinds(&rel, &files, Family::Library);
                         doc
                     }
                     Err(e) => {
@@ -1074,16 +1030,12 @@ pub fn all_into(
                         continue;
                     }
                 };
-                for (spec, stale) in corpora {
+                for spec in corpora {
                     if cancelled() {
                         return Ran::Cancelled;
                     }
-                    if !check && stale.is_empty() {
-                        sink.keep_dir(&spec.rel, Family::Corpus);
-                        continue;
-                    }
                     match corpus(ctx, platform, &doc, &spec) {
-                        Ok(files) => sink.emit_kinds(&spec.rel, &files, &stale, Family::Corpus),
+                        Ok(files) => sink.emit_kinds(&spec.rel, &files, Family::Corpus),
                         Err(e) => {
                             for kind in Family::Corpus.kinds() {
                                 sink.given.insert(format!("{}/{kind}.json", spec.rel));
@@ -1182,8 +1134,7 @@ pub fn all_into(
 /// library's kernel record was read from (`held`, the file names of `system/common/lib`'s images
 /// the reference root's libraries' records name). Each named by atlas-format's
 /// `image_kernel::dir_names`, made by the kernel kind's code at its digest
-/// (`atlas_measure::kernel::image_file`), and, as every other file, made again only where its
-/// digest is not this orbatlas's; with `check` each compared. An image laid out for the other
+/// (`atlas_measure::kernel::image_file`), produced every run and compared like every other file. An image laid out for the other
 /// platform (ps4-abi decision-29 §6b) and a file that is no Sony image are each named in a note and
 /// given no file. Where a library's record is
 /// not known (`held` is `None`, the library failed), nothing is made, so an image is never written
@@ -1230,11 +1181,6 @@ fn images_into(
         }
         let dir = &names[path];
         let file = file_of(dir);
-        let stale = image_stale(&sink.there.join(&file));
-        if !sink.check && !stale {
-            sink.keep(&file);
-            continue;
-        }
         if cancelled() {
             return Some(Ran::Cancelled);
         }
@@ -1245,20 +1191,9 @@ fn images_into(
                 other => Ok(other),
             },
         ) {
-            Ok(ImageFile::Made(_)) if sink.check && stale => {
-                sink.given.insert(file.clone());
-                let at = sink.to.join(&file);
-                sink.fail(&format!(
-                    "{}: stale: made at digest {}, and this orbatlas makes it at {} \
-                     (decision-26)",
-                    at.display(),
-                    atlas_format::layout::recorded_digest(&at)
-                        .as_deref()
-                        .unwrap_or("none"),
-                    atlas_measure::ingest::kind_digest(Family::Library, image_kernel::KIND)
-                ));
+            Ok(ImageFile::Made(text)) => {
+                sink.emit_kind(&file, &text, Family::Library, image_kernel::KIND)
             }
-            Ok(ImageFile::Made(text)) => sink.emit(&file, &text),
             Ok(ImageFile::OtherPlatform(other)) => sink.io.err(&format!(
                 "note: {path} of {platform}/firmware/{reference} is laid out for {}; not read as \
                  {platform}'s (ps4-abi decision-29 §6b)",
@@ -1306,9 +1241,8 @@ fn identity_stale(path: &Path) -> bool {
 /// firmware, `measured/<platform>/identity/classes.json`, each library's `identity.json` (of the
 /// image its kernel record was read from, `held`) and each `images/<image>/identity.json`, made
 /// together from every image of the firmware in the store (atlas-measure's
-/// `identity::file::platform`), since each class spans them: made again where any of them is
-/// stale or missing (a library's, an image's beside its `kernel.json`, the class file), and with
-/// `check` each compared, a stale one said so; else each kept. What is made is held to the
+/// `identity::file::platform`), since each class spans them: produced every run and compared,
+/// writing only different bytes; with `check` a stale digest is said so. What is made is held to the
 /// validator, the files to one another, before any is written. Where a library's record is not
 /// known (`held` is `None`), nothing is made and the files there are kept.
 fn identity_into(
@@ -1345,14 +1279,6 @@ fn identity_into(
             .map(file::image_rel),
     );
     expected.insert(file::classes_rel());
-    // A file there that none of them is, is given by nothing (and so said).
-    let stale = expected.iter().any(|rel| identity_stale(&root.join(rel)));
-    if !sink.check && !stale {
-        for rel in &expected {
-            sink.keep(&format!("{base}{rel}"));
-        }
-        return;
-    }
     let Some(loader) = atlas_image::sce::Platform::named(platform) else {
         sink.fail(&format!("{platform:?} is not a platform"));
         return;
@@ -1380,31 +1306,8 @@ fn identity_into(
             "note: identity: {platform}/firmware/{reference}: {note}"
         ));
     }
-    let digest = atlas_measure::ingest::kind_digest(Family::Library, model::KIND);
     for (rel, text) in &made.files {
-        let file = format!("{base}{rel}");
-        let at = sink.to.join(&file);
-        if sink.check && identity_stale(&sink.there.join(&file)) {
-            sink.given.insert(file.clone());
-            sink.fail(&format!(
-                "{}: stale: made at digest {}, and this orbatlas makes it at {digest} \
-                 (decision-26)",
-                at.display(),
-                atlas_format::layout::recorded_digest(&sink.there.join(&file))
-                    .as_deref()
-                    .unwrap_or("none"),
-            ));
-        } else if !sink.check
-            && std::fs::read_to_string(sink.there.join(&file))
-                .ok()
-                .as_deref()
-                == Some(text)
-        {
-            // Made again the same: the project's file, kept as it is.
-            sink.keep(&file);
-        } else {
-            sink.emit(&file, text);
-        }
+        sink.emit_kind(&format!("{base}{rel}"), text, Family::Library, model::KIND);
     }
 }
 

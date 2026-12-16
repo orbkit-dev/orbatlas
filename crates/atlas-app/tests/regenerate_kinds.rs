@@ -1,19 +1,13 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! decision-26 over synthetic modules: `measure --all` makes again only the files whose recorded
-//! digest is not this orbatlas's of their kind, and keeps every other file byte for byte; with every
-//! file current it measures nothing; and `--check` says a stale file stale. Each with its control.
-//! The store, the project and the home are the test's own.
-//!
-//! A change of one kind's code is seen by `measure --all` only as that kind's files recording
-//! another digest than the one this build makes the kind at; the test makes that state by writing
-//! another digest into the `values` files, as a build with other `values` code would have left them
-//! (that an edit of one kind's code moves that kind's digest and no other's is
-//! atlas-measure's tests/measuring_sources.rs).
+//! Synthetic projects and stores: `measure --all` produces exactly what `--check` does, writes
+//! only different bytes and retains equal files' bytes and mtimes. Digest diagnostics still
+//! identify stale code. Every behaviour has a control; no test reads the owner's store.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use atlas_app::commands::in_project::{in_project, InProject, SYSTEM_LIB};
 use atlas_app::commands::{Cache, Io, Locator};
@@ -192,6 +186,115 @@ impl World {
         out
     }
 
+    /// Old, distinctive mtimes make an accidental rewrite observable even on a fast filesystem.
+    fn snapshot(&self) -> BTreeMap<String, (Vec<u8>, SystemTime)> {
+        self.files()
+            .into_iter()
+            .map(|(rel, bytes)| {
+                let path = self.measured(&rel);
+                std::fs::File::open(&path)
+                    .expect("open")
+                    .set_times(
+                        std::fs::FileTimes::new()
+                            .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000)),
+                    )
+                    .expect("set mtime");
+                (
+                    rel,
+                    (
+                        bytes,
+                        std::fs::metadata(path)
+                            .expect("metadata")
+                            .modified()
+                            .expect("mtime"),
+                    ),
+                )
+            })
+            .collect()
+    }
+
+    fn assert_kept(&self, before: &BTreeMap<String, (Vec<u8>, SystemTime)>) {
+        for (rel, (bytes, mtime)) in before {
+            let path = self.measured(rel);
+            assert_eq!(std::fs::read(&path).expect("read"), *bytes, "{rel}: bytes");
+            assert_eq!(
+                std::fs::metadata(path)
+                    .expect("metadata")
+                    .modified()
+                    .expect("mtime"),
+                *mtime,
+                "{rel}: mtime"
+            );
+        }
+    }
+
+    fn assert_current(&self) {
+        let (code, _, err) = self.all(true);
+        assert_eq!(0, code, "{err}");
+    }
+
+    fn assert_no_op(&self) {
+        let before = self.snapshot();
+        let project_file = self.project.join("orbatlas.toml");
+        let toml = std::fs::read(&project_file).expect("toml");
+        std::fs::File::open(&project_file)
+            .expect("open toml")
+            .set_times(
+                std::fs::FileTimes::new()
+                    .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000)),
+            )
+            .expect("set toml mtime");
+        let mtime = std::fs::metadata(&project_file)
+            .expect("metadata")
+            .modified()
+            .expect("mtime");
+        let (code, out, err) = self.all(false);
+        assert_eq!(0, code, "{err}");
+        assert!(written(&err).is_empty(), "{err}");
+        let generated = before
+            .keys()
+            .filter(|rel| rel.as_str() != "README.md")
+            .count();
+        assert!(
+            out.contains(&format!("0 file(s) written, {generated} kept")),
+            "{out}"
+        );
+        self.assert_kept(&before);
+        assert_eq!(std::fs::read(&project_file).expect("toml"), toml);
+        assert_eq!(
+            std::fs::metadata(project_file)
+                .expect("metadata")
+                .modified()
+                .expect("mtime"),
+            mtime
+        );
+    }
+
+    /// Only files with different bytes were reported as written; equal files retained their mtime.
+    fn assert_changed(
+        &self,
+        before: &BTreeMap<String, (Vec<u8>, SystemTime)>,
+        err: &str,
+    ) -> Vec<String> {
+        let after = self.files();
+        let changed: Vec<String> = after
+            .iter()
+            .filter(|(rel, bytes)| before.get(*rel).map(|(b, _)| b) != Some(*bytes))
+            .map(|(rel, _)| rel.clone())
+            .collect();
+        assert!(!changed.is_empty(), "changed input gave no changed files");
+        assert_eq!(written(err), changed, "{err}");
+        self.assert_kept(
+            &before
+                .iter()
+                .filter(|(rel, _)| !changed.contains(rel))
+                .map(|(rel, value)| (rel.clone(), value.clone()))
+                .collect(),
+        );
+        self.assert_current();
+        changed
+    }
+
     /// Every file of `kind` written at another digest, as other code of its kind would have left it.
     fn stale(&self, kinds: &[&str]) -> Vec<String> {
         let mut planted = Vec::new();
@@ -224,8 +327,338 @@ fn written(err: &str) -> Vec<String> {
     out
 }
 
+/// A warm no-op run and its check over the largest synthetic project in this suite. Keep the
+/// timings visible for the before/after comparison; a changed output is covered by the tests below.
+#[test]
+fn no_op_all_and_check_wall_time() {
+    let w = World::with("timing", true);
+    let private = w.store.join("ps4/firmware/11.00").join(PRIVATE_LIB);
+    for n in 0..32 {
+        std::fs::copy(
+            private.join(CALLS_IMAGE),
+            private.join(format!("extra{n:02}.sprx")),
+        )
+        .expect("synthetic image copied");
+    }
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    let before = w.files();
+    for check in [false, true] {
+        let start = std::time::Instant::now();
+        let (code, out, err) = w.all(check);
+        let elapsed = start.elapsed();
+        assert_eq!(0, code, "{err}");
+        assert_eq!(w.files(), before);
+        assert!(written(&err).is_empty(), "{err}");
+        if !check {
+            assert!(out.contains("0 file(s) written"), "{out}");
+        }
+        eprintln!(
+            "TIMING: {} files, --all check={check}: {elapsed:.6?}",
+            before.len()
+        );
+    }
+}
+
+/// A firmware selected through store.needs changes the generated bytes even at the same measuring
+/// digest. The control keeps every byte and mtime when the selected firmware is unchanged.
+#[test]
+fn a_firmware_change_rewrites_only_that_platforms_changed_files() {
+    let w = World::new("firmware");
+    let tiny = atlas_testkit::sce::build_ps5(&w.s.0.join("build5/tiny"), &[]).expect("PS5 tiny");
+    let caller =
+        atlas_testkit::sce::build_caller_ps5(&w.s.0.join("build5/caller")).expect("PS5 caller");
+    let dump = w.s.0.join("dump5");
+    let lib = dump.join(SYSTEM_LIB);
+    std::fs::create_dir_all(&lib).expect("mkdir");
+    std::fs::copy(tiny, lib.join("libSceTiny.sprx")).expect("copy");
+    std::fs::copy(caller, lib.join("libSceTinyCaller.sprx")).expect("copy");
+    let store = Store::open(&w.store).expect("store");
+    for firmware in ["7.00", "13.60"] {
+        store
+            .add_firmware(
+                &dump,
+                "ps5",
+                firmware,
+                &atlas_app::commands::store::read_dump,
+            )
+            .expect("firmware");
+    }
+    let mut project = Project::open(&w.project).expect("project");
+    project.file.store.needs.push("ps5/firmware/7.00".into());
+    project.save().expect("save");
+    let (code, _, err) = w.run(InProject {
+        library: Some("libSceTiny".into()),
+        platform: Some("ps5".into()),
+        ..InProject::default()
+    });
+    assert_eq!(0, code, "{err}");
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    w.assert_current();
+    w.assert_no_op();
+    let before = w.snapshot();
+    project
+        .file
+        .store
+        .needs
+        .retain(|g| g != "ps5/firmware/7.00");
+    project.file.store.needs.push("ps5/firmware/13.60".into());
+    project.save().expect("save");
+    let (code, _, err) = w.all(true);
+    assert_eq!(1, code, "the changed firmware must be observable: {err}");
+    assert!(err.contains("not what its inputs give now"), "{err}");
+    w.assert_kept(&before);
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    let changed = w.assert_changed(&before, &err);
+    assert!(
+        changed.iter().all(|rel| rel.starts_with("ps5/")),
+        "{changed:?}"
+    );
+    assert!(changed.contains(&"ps5/libSceTiny/core.json".to_string()));
+    assert!(changed.contains(&"ps5/identity/classes.json".to_string()));
+    let doc =
+        atlas_format::layout::read_library(&w.measured("ps5/libSceTiny")).expect("measurement");
+    assert_eq!(doc["image"]["firmware"], "13.60");
+}
+
+/// Replacing a library, private image or corpus image must reach the same producer as --check.
+/// Writing the same input bytes back is the control: every output byte and mtime stays put.
+#[test]
+fn replaced_images_are_remeasured_even_with_current_digests() {
+    let w = World::new("replacement");
+    for rel in [
+        format!("ps4/firmware/11.00/{PRIVATE_LIB}/{CALLS_IMAGE}"),
+        format!("ps4/firmware/11.00/{SYSTEM_LIB}/libSceTiny.sprx"),
+        "ps4/callers/tinyapps/APP0001/app.sprx".to_string(),
+    ] {
+        let image = w.store.join(&rel);
+        let bytes = std::fs::read(&image).expect("synthetic image");
+        std::fs::write(&image, &bytes).expect("same bytes");
+        w.assert_no_op();
+        let before = w.snapshot();
+        // A valid image with a different SHA-256: its loadable segments are unchanged.
+        let mut replacement = bytes;
+        replacement.extend_from_slice(b"synthetic replacement");
+        std::fs::write(&image, replacement).expect("replace");
+        let (code, _, err) = w.all(true);
+        assert_eq!(1, code, "{rel}: {err}");
+        assert!(err.contains("not what its inputs give now"), "{rel}: {err}");
+        w.assert_kept(&before);
+        let (code, _, err) = w.all(false);
+        assert_eq!(0, code, "{rel}: {err}");
+        let changed = w.assert_changed(&before, &err);
+        let expected = if rel.contains("/callers/") {
+            "ps4/callers/tinyapps/libSceTiny/core.json".to_string()
+        } else if rel.contains(PRIVATE_LIB) {
+            format!("ps4/images/{CALLS_IMAGE}/kernel.json")
+        } else {
+            "ps4/libSceTiny/core.json".to_string()
+        };
+        assert!(changed.contains(&expected), "{rel}: {changed:?}");
+    }
+}
+
+/// Both pinned tables live under the fixture's home. A different pin/table changes the kernel
+/// library's provenance; unrelated files stay equal. Keeping the pin is the no-op control.
+#[test]
+fn a_changed_pinned_freebsd_table_rewrites_affected_files() {
+    let w = World::new("freebsd");
+    let kernel =
+        atlas_testkit::sce::build_exporting_as(&w.s.0.join("kernel"), &[], &[], "libkernel")
+            .expect("kernel");
+    std::fs::copy(
+        kernel,
+        w.store
+            .join("ps4/firmware/11.00")
+            .join(SYSTEM_LIB)
+            .join("libkernel.sprx"),
+    )
+    .expect("copy");
+    let mut project = Project::open(&w.project).expect("project");
+    for (n, prototype) in [(1, "int synthetic(void)"), (2, "int synthetic(int arg)")] {
+        let commit = n.to_string().repeat(40);
+        let tree = atlas_project::pins::Tree {
+            name: "11".into(),
+            commit: commit.clone(),
+            source: "synthetic".into(),
+        };
+        let table = Cache::at(&w.s.0.join("home"))
+            .freebsd(&tree)
+            .join("sys/kern/syscalls.master");
+        std::fs::create_dir_all(table.parent().expect("parent")).expect("mkdir");
+        std::fs::write(table, format!("73 AUE_NULL STD {{ {prototype}; }}\n"))
+            .expect("synthetic table");
+        project.file.pins.insert(
+            "freebsd-11".into(),
+            atlas_project::Pin {
+                source: tree.source,
+                commit: Some(commit),
+                ..atlas_project::Pin::default()
+            },
+        );
+        project.save().expect("save");
+        if n == 1 {
+            let (code, _, err) = w.run(InProject {
+                library: Some("libkernel".into()),
+                ..InProject::default()
+            });
+            assert_eq!(0, code, "{err}");
+            let (code, _, err) = w.all(false);
+            assert_eq!(0, code, "{err}");
+            w.assert_current();
+            w.assert_no_op();
+        }
+    }
+    let before = w.snapshot();
+    let (code, _, err) = w.all(true);
+    assert_eq!(1, code, "{err}");
+    w.assert_kept(&before);
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    let changed = w.assert_changed(&before, &err);
+    assert!(
+        changed.iter().all(|rel| rel.starts_with("ps4/libkernel/")),
+        "{changed:?}"
+    );
+    let text = std::fs::read_to_string(w.measured("ps4/libkernel/core.json")).expect("core");
+    assert!(text.contains(&"2".repeat(12)), "new FreeBSD pin absent");
+}
+
+/// A late corpus failure discards already generated library files and leaves TOML unchanged.
+/// An orphan is also a failure, reported and retained; removing both faults permits the writes.
+#[test]
+fn a_mid_run_failure_and_an_orphan_leave_everything_unchanged() {
+    let w = World::new("atomic");
+    std::fs::write(w.measured("README.md"), "a person's notes\n").expect("readme");
+    w.assert_no_op();
+    let mut project = Project::open(&w.project).expect("project");
+    project.file.orbatlas.measuring_digest = "0".repeat(64);
+    project.save().expect("pending digest update");
+    let core = w.measured("ps4/libSceTiny/core.json");
+    let bytes = std::fs::read_to_string(&core).expect("core");
+    std::fs::write(&core, format!("{bytes} \n")).expect("changed output");
+    let callers = w.store.join("ps4/callers/tinyapps");
+    let hidden = callers.with_file_name("hidden-callers");
+    std::fs::rename(&callers, &hidden).expect("withhold corpus");
+    let before = w.snapshot();
+    let project_file = w.project.join("orbatlas.toml");
+    let toml = std::fs::read(&project_file).expect("toml");
+    let toml_mtime = std::fs::metadata(&project_file)
+        .expect("metadata")
+        .modified()
+        .expect("mtime");
+    let (code, _, err) = w.all(false);
+    assert_eq!(1, code, "{err}");
+    assert!(
+        written(&err).contains(&"ps4/libSceTiny/core.json".into()),
+        "must fail after staging a changed file: {err}"
+    );
+    assert!(err.contains("the run failed"), "{err}");
+    w.assert_kept(&before);
+    assert_eq!(std::fs::read(&project_file).expect("toml"), toml);
+    assert_eq!(
+        std::fs::metadata(&project_file)
+            .expect("metadata")
+            .modified()
+            .expect("mtime"),
+        toml_mtime
+    );
+    std::fs::rename(hidden, callers).expect("restore corpus");
+
+    let orphan = w.measured("ps4/orphan.json");
+    std::fs::write(&orphan, "synthetic orphan").expect("orphan");
+    let before = w.snapshot();
+    for check in [true, false] {
+        let (code, _, err) = w.all(check);
+        assert_eq!(1, code, "{err}");
+        assert!(
+            err.contains("ps4/orphan.json: nothing measure --all regenerates gives this file"),
+            "{err}"
+        );
+        w.assert_kept(&before);
+        assert_eq!(std::fs::read(&project_file).expect("toml"), toml);
+        assert_eq!(
+            std::fs::metadata(&project_file)
+                .expect("metadata")
+                .modified()
+                .expect("mtime"),
+            toml_mtime
+        );
+    }
+    std::fs::remove_file(orphan).expect("remove planted orphan");
+    let before = w.snapshot();
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    assert_eq!(
+        w.assert_changed(&before, &err),
+        ["ps4/libSceTiny/core.json"]
+    );
+    assert_eq!(
+        Project::open(&w.project)
+            .expect("project")
+            .file
+            .orbatlas
+            .measuring_digest,
+        atlas_measure::ingest::MEASURING_DIGEST
+    );
+    w.assert_no_op();
+}
+
+/// --out uses the same byte comparison against its own destination. Equal bytes retain their
+/// mtime; the control repairs different bytes even though their measuring digest is current.
+#[test]
+fn an_output_directory_compares_every_file_and_keeps_equal_files_untouched() {
+    let w = World::new("out");
+    let before = w.snapshot();
+    let out = w.s.0.join("elsewhere/measured");
+    let request = InProject {
+        out: Some(out.clone()),
+        ..InProject::default()
+    };
+    let (code, _, err) = w.run(request.clone());
+    assert_eq!(0, code, "{err}");
+    let core = out.join("ps4/libSceTiny/core.json");
+    let bytes = std::fs::read(&core).expect("core");
+    let mtime = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+    std::fs::File::open(&core)
+        .expect("open")
+        .set_times(std::fs::FileTimes::new().set_modified(mtime))
+        .expect("mtime");
+    let (code, output, err) = w.run(request.clone());
+    assert_eq!(0, code, "{err}");
+    assert!(output.contains("0 file(s) written"), "{output}");
+    assert_eq!(
+        std::fs::metadata(&core)
+            .expect("metadata")
+            .modified()
+            .expect("mtime"),
+        mtime
+    );
+    assert_eq!(std::fs::read(&core).expect("core"), bytes);
+    let mut planted = bytes.clone();
+    planted.push(b' ');
+    std::fs::write(&core, planted).expect("plant different bytes");
+    let (code, _, err) = w.run(InProject {
+        check: true,
+        ..request.clone()
+    });
+    assert_eq!(1, code, "{err}");
+    let (code, _, err) = w.run(request.clone());
+    assert_eq!(0, code, "{err}");
+    assert_eq!(written(&err), ["ps4/libSceTiny/core.json"]);
+    assert_eq!(std::fs::read(&core).expect("core"), bytes);
+    let (code, _, err) = w.run(InProject {
+        check: true,
+        ..request
+    });
+    assert_eq!(0, code, "{err}");
+    w.assert_kept(&before);
+}
+
 /// A change of one kind's code (its files at another digest) makes `measure --all` write that
-/// kind's files and keep every other byte for byte; with every file current it measures nothing.
+/// kind's files and keep every other byte for byte; with every file equal it writes nothing.
 /// The control: every file at another digest (a change of the code every kind is made from) is
 /// written whole.
 #[test]
@@ -233,10 +666,9 @@ fn measure_all_makes_again_only_the_files_of_the_kind_whose_digest_moved() {
     let w = World::new("one-kind");
     let before = w.files();
     assert!(before.len() >= 8, "{:?}", before.keys());
-    // Every file current: nothing is measured, nothing written.
+    // Every file equal: nothing written.
     let (code, out, err) = w.all(false);
     assert_eq!(0, code, "{err}");
-    assert!(!err.contains("inputs:"), "measured although current: {err}");
     assert_eq!(written(&err), Vec::<String>::new(), "{err}");
     assert!(out.contains("0 file(s) written"), "{out}");
     assert_eq!(w.files(), before);
@@ -384,7 +816,6 @@ fn measure_all_gives_the_identity_files_and_a_change_of_its_code_writes_them_alo
     let (code, _, err) = w.all(false);
     assert_eq!(0, code, "{err}");
     assert_eq!(written(&err), want, "{err}");
-    assert!(!err.contains("inputs:"), "a library measured: {err}");
     assert_eq!(w.files(), before);
 
     // The controls.

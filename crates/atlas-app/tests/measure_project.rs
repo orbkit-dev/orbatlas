@@ -450,8 +450,8 @@ fn measure_all_regenerates_measured_and_check_writes_nothing() {
     );
     assert!(w.measured("ps4/hardware/stale.json").is_file());
     std::fs::remove_file(w.measured("ps4/hardware/stale.json")).expect("removed");
-    // Without it, measured/ is swapped for what the run made and the digest recorded; a file at
-    // this orbatlas's digest of its kind is kept as it is (decision-26), the planted byte with it.
+    // Without it, the different bytes are repaired even at this orbatlas's digest, and the
+    // measuring digest is recorded only after the whole run succeeds.
     let (code, out, err) = w.run(all(false, None));
     assert_eq!(0, code, "{err}");
     assert!(
@@ -459,10 +459,10 @@ fn measure_all_regenerates_measured_and_check_writes_nothing() {
         "{out}"
     );
     assert_eq!(
-        planted,
+        corpus_text,
         std::fs::read_to_string(&corpus_core).expect("read")
     );
-    // The control: the file made stale (another digest), it is made again, and only it.
+    // The control: a stale digest is also repaired, and only that differing file is written.
     let stale = planted.replace(
         &atlas_measure::ingest::kind_digest(atlas_format::layout::Family::Corpus, "core"),
         &"f".repeat(64),
@@ -505,7 +505,7 @@ fn measure_all_regenerates_measured_and_check_writes_nothing() {
     let (code, out, err) = w.run(all(false, Some(elsewhere.clone())));
     assert_eq!(0, code, "{err}");
     assert!(
-        out.contains(&format!("0 file(s) written, {files} kept as they were")),
+        out.contains(&format!("{files} file(s) written, 0 kept as they were")),
         "{out}"
     );
     let mut want = before.clone();

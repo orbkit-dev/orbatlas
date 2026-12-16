@@ -825,7 +825,7 @@ pub(crate) fn start_commit(
 }
 
 /// The Regenerate job's run: measured/ regenerated into `made` (`measure --all`, README.md
-/// copied), staged to be swapped for `measured` with the digest recorded in `root`'s orbatlas.toml
+/// linked), staged to be swapped for `measured` with the digest recorded in `root`'s orbatlas.toml
 /// by [`apply`]. `total` is how many files it was to write.
 fn regenerate_into(
     ctx: &mut Context,
@@ -841,7 +841,7 @@ fn regenerate_into(
         Ran::Done(0) => {
             let readme = measured.join("README.md");
             if readme.is_file() {
-                std::fs::copy(&readme, made.join("README.md"))
+                std::fs::hard_link(&readme, made.join("README.md"))
                     .map_err(|e| format!("{}: {e}", readme.display()))?;
             }
             Ok((
@@ -953,11 +953,14 @@ fn swap(made: &Path, measured: &Path, root: &Path) -> Result<(), String> {
         let _ = std::fs::rename(&old, measured);
         return Err(format!("{}: {e}", made.display()));
     }
-    project.file.orbatlas.measuring_digest = super::project::running().measuring_digest;
-    if let Err(e) = project.save() {
-        let _ = std::fs::rename(measured, made);
-        let _ = std::fs::rename(&old, measured);
-        return Err(e.to_string());
+    let digest = super::project::running().measuring_digest;
+    if project.file.orbatlas.measuring_digest != digest {
+        project.file.orbatlas.measuring_digest = digest;
+        if let Err(e) = project.save() {
+            let _ = std::fs::rename(measured, made);
+            let _ = std::fs::rename(&old, measured);
+            return Err(e.to_string());
+        }
     }
     std::fs::remove_dir_all(&old).map_err(io(&old))
 }
