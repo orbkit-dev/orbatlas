@@ -93,6 +93,30 @@ packages, window system, Rust, make or native input builds run in a Linux partit
 `test-runtime` downloads `linux-test-inputs`, uploaded by the successful `linux-build` in this run. `ci runtime-inputs` verifies it with fetching/building disabled. Missing or wrong artifact contents fail; an Actions cache miss never reaches a partition. Tests never skip or trigger a partition build. The hashed partitions contain tests reading
 LLVM, mandoc, the FreeBSD trees, ps4libdoc and sce_symbols, so they all receive those inputs.
 
+## Artifact integrity (atl-108.18)
+
+Every builder handoff includes a small `<artifact>.sha256` manifest: runner, native inputs,
+nextest archive, doctest libraries/registry and expected inventory. `ci artifact manifest`
+records each payload's SHA-256 before upload. Consumers use `download-verified`, compiling
+the checked-out std-only helper before executing the downloaded runner. It uses `gh run download`
+with this run id and read-only Actions permission; no Cargo build or native bootstrap is needed.
+Each attempt downloads into fresh worktree staging, verifies all expected files, then extracts.
+A download, digest or extraction failure refetches the artifact, at most three attempts total.
+Exhaustion reports artifact/file names, expected and actual digests for mismatches, and extraction
+errors with the verified digests. The nextest archive is extracted by nextest itself; execution
+then reuses its metadata without a second extraction. Test execution is never retried here.
+Diagnostic timing artifacts also carry a SHA-256 manifest and have no automated consumer; test receipts are still produced by
+their respective executors and checked independently by the final gate.
+
+`ci::artifacts::tests::truncated_archive_refetches_and_intact_control_downloads_once` contrasts
+truncation with an intact one-download control. `persistent_mismatch_is_bounded_and_reports_names_and_both_digests`
+rejects corruption after exactly three downloads without reaching extraction.
+`extraction_and_download_failures_refetch_but_persistent_extraction_stays_red` contrasts recovery
+with exhausted extraction failure.
+`a_matching_digest_with_failed_extraction_refetches_the_archive` forces a real tar extraction
+failure despite a matching digest, then recovers on the fresh download. `ci::cache::tests::handoff_integrity_wiring_rejects_missing_manifests_or_unverified_consumers`
+removes each manifest or verified consumer as controls.
+
 ## Checks and controls
 
 The xtask unit tests pair the checks with planted failures:

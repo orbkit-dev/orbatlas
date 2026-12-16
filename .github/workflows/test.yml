@@ -22,6 +22,7 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+  actions: read
 env:
   # Cache products, not incremental compiler state (which can dwarf the products).
   CARGO_INCREMENTAL: '0'
@@ -42,10 +43,13 @@ jobs:
         uses: ./.github/actions/test-setup
       - run: target/debug/xtask ci cache-budget
       - run: cargo xtask ci runner target/ci-runner.tar
+      - run: target/debug/xtask ci artifact manifest target/linux-test-runner.sha256 target/ci-runner.tar
       - uses: actions/upload-artifact@v4
         with:
           name: linux-test-runner
-          path: target/ci-runner.tar
+          path: |
+            target/ci-runner.tar
+            target/linux-test-runner.sha256
           compression-level: 0
           retention-days: 2
           if-no-files-found: error
@@ -65,39 +69,61 @@ jobs:
         run: target/debug/xtask ci cache-state "$CACHE_KEY"
       - run: target/debug/xtask ci pack-build target/ci-build-cache.tar.zst
       - run: target/debug/xtask ci pack-registry target/ci-registry.tar.zst
+      - run: target/debug/xtask ci artifact manifest target/linux-test-inputs.sha256 target/ci-inputs.tar.zst
       - uses: actions/upload-artifact@v4
         with:
           name: linux-test-inputs
-          path: target/ci-inputs.tar.zst
+          path: |
+            target/ci-inputs.tar.zst
+            target/linux-test-inputs.sha256
           compression-level: 0
           retention-days: 2
           if-no-files-found: error
+      - run: target/debug/xtask ci artifact manifest target/linux-doc-build.sha256 target/ci-build-cache.tar.zst target/ci-registry.tar.zst
       - uses: actions/upload-artifact@v4
         with:
           name: linux-doc-build
           path: |
             target/ci-build-cache.tar.zst
             target/ci-registry.tar.zst
+            target/linux-doc-build.sha256
           compression-level: 0
           retention-days: 2
           if-no-files-found: error
+      - name: Hash timing diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p target
+          cd target
+          shopt -s nullglob
+          files=(cargo-timings/*.html)
+          if ((${#files[@]})); then
+            sha256sum "${files[@]}" > linux-build-timings.sha256
+          fi
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: linux-build-timings
-          path: target/cargo-timings/*.html
+          path: |
+            target/linux-build-timings.sha256
+            target/cargo-timings/*.html
           retention-days: 2
+      - run: target/debug/xtask ci artifact manifest target/linux-test-archive.sha256 target/ci-tests.tar.zst
       - uses: actions/upload-artifact@v4
         with:
           name: linux-test-archive
-          path: target/ci-tests.tar.zst
+          path: |
+            target/ci-tests.tar.zst
+            target/linux-test-archive.sha256
           compression-level: 0
           retention-days: 2
           if-no-files-found: error
+      - run: target/debug/xtask ci artifact manifest target/ci-expected/test-expected.sha256 target/ci-expected/nextest.json target/ci-expected/docs.json
       - uses: actions/upload-artifact@v4
         with:
           name: test-expected
-          path: target/ci-expected/*.json
+          path: target/ci-expected/*
           retention-days: 2
           if-no-files-found: error
 
@@ -123,16 +149,19 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/test-runtime
-      - uses: actions/download-artifact@v4
+      - uses: ./.github/actions/download-verified
         with:
           name: linux-test-archive
-          path: target
+          files: ci-tests.tar.zst
+          destination: .
       - name: Run one sixth of the Linux selection, from the archive
         env:
           ATLAS_CI_CONTROL: ${{ matrix.partition == 1 && inputs.control != 'skip-docs' && inputs.control || 'none' }}
         run: >-
           target/debug/xtask ci run-linux target/ci-ran/linux-${{ matrix.partition }}.json
-          --archive-file target/ci-tests.tar.zst --profile ci
+          --cargo-metadata target/nextest/cargo-metadata.json
+          --binaries-metadata target/nextest/binaries-metadata.json
+          --workspace-remap "$PWD" --target-dir-remap "$PWD/target" --profile ci
           --partition hash:${{ matrix.partition }}/6
       - uses: actions/upload-artifact@v4
         with:
@@ -153,12 +182,11 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/test-runtime
-      - uses: actions/download-artifact@v4
+      - uses: ./.github/actions/download-verified
         with:
           name: linux-doc-build
-          path: target
-      - run: target/debug/xtask ci unpack target/ci-build-cache.tar.zst .
-      - run: target/debug/xtask ci unpack target/ci-registry.tar.zst "$HOME"
+          files: ci-build-cache.tar.zst ci-registry.tar.zst
+          destination: .
       - env:
           CACHE_KEY: ${{ needs.linux-build.outputs.build-cache-key }}
         run: target/debug/xtask ci restore-mtimes "$CACHE_KEY"
@@ -188,19 +216,20 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: jq -e 'length == 3 and all(.[]; .result == "success")' <<< "$NEEDS"
-      - uses: actions/download-artifact@v4
+      - uses: ./.github/actions/download-verified
         with:
           name: linux-test-runner
-          path: target
-      - run: tar -xf target/ci-runner.tar
+          files: ci-runner.tar
+          destination: .
       - name: Every prerequisite must have succeeded, including every matrix partition
         env:
           ATLAS_CI_NEEDS: ${{ toJSON(needs) }}
         run: target/debug/xtask ci results linux-build linux-test doc-tests
-      - uses: actions/download-artifact@v4
+      - uses: ./.github/actions/download-verified
         with:
           name: test-expected
-          path: target/ci-expected
+          files: nextest.json docs.json
+          destination: target/ci-expected
       - uses: actions/download-artifact@v4
         with:
           pattern: test-ran-*

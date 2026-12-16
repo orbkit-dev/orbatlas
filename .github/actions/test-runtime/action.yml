@@ -1,22 +1,19 @@
 name: Archived test runtime
-description: Same-run runner and inputs; no cache dependency, Rust build or native bootstrap
+description: Same-run runner and inputs; no cache dependency, Cargo build or native bootstrap
 runs:
   using: composite
   steps:
-    - uses: actions/download-artifact@v4
+    - uses: ./.github/actions/download-verified
       with:
         name: linux-test-runner
-        path: target
-    - shell: bash
-      run: tar -xf target/ci-runner.tar
+        files: ci-runner.tar
     - shell: bash
       run: target/debug/xtask ci linux-runtime-deps
-    - uses: actions/download-artifact@v4
+    - uses: ./.github/actions/download-verified
       with:
         name: linux-test-inputs
-        path: target
-    - shell: bash
-      run: target/debug/xtask ci unpack target/ci-inputs.tar.zst "$HOME"
+        files: ci-inputs.tar.zst
+        destination: home
     - shell: bash
       run: target/debug/xtask ci runtime-inputs
     - shell: bash

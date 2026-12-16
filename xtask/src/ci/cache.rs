@@ -178,6 +178,34 @@ fn wiring(workflow: &str, runtime: &str, setup: &str) -> Result<(), String> {
             return Err(format!("runtime must download {artifact}"));
         }
     }
+    for (artifact, producer, consumer) in [
+        ("linux-test-runner", "ci-runner.tar", runtime),
+        ("linux-test-inputs", "ci-inputs.tar.zst", runtime),
+        (
+            "linux-doc-build",
+            "ci-build-cache.tar.zst ci-registry.tar.zst",
+            job(workflow, "doc-tests")?,
+        ),
+        (
+            "linux-test-archive",
+            "ci-tests.tar.zst",
+            job(workflow, "linux-test")?,
+        ),
+        (
+            "test-expected",
+            "nextest.json docs.json",
+            job(workflow, "test")?,
+        ),
+    ] {
+        if !build.contains(&format!("{artifact}.sha256"))
+            || !consumer.contains("uses: ./.github/actions/download-verified")
+            || !consumer.contains(&format!("files: {producer}\n"))
+        {
+            return Err(format!(
+                "{artifact} requires a manifest and verified consumer"
+            ));
+        }
+    }
     let docs = job(workflow, "doc-tests")?;
     if !docs.contains("name: linux-doc-build\n")
         || !docs.contains("ci docs-linux target/ci-ran/docs.json --offline")
@@ -500,6 +528,46 @@ mod tests {
         payload.set_len(734_000_001).unwrap();
         report("build-Linux", &path, None, None).unwrap();
         assert!(!summary.exists());
+    }
+
+    #[test]
+    fn handoff_integrity_wiring_rejects_missing_manifests_or_unverified_consumers() {
+        let workflow = include_str!("../../../.github/workflows/test.yml");
+        let runtime = include_str!("../../../.github/actions/test-runtime/action.yml");
+        let setup = include_str!("../../../.github/actions/test-setup/action.yml");
+        wiring(workflow, runtime, setup).unwrap();
+        for artifact in [
+            "linux-test-runner",
+            "linux-test-inputs",
+            "linux-doc-build",
+            "linux-test-archive",
+            "test-expected",
+        ] {
+            assert!(wiring(
+                &workflow.replace(&format!("{artifact}.sha256"), "missing-manifest"),
+                runtime,
+                setup
+            )
+            .is_err());
+        }
+        for files in [
+            "ci-tests.tar.zst",
+            "ci-build-cache.tar.zst ci-registry.tar.zst",
+            "nextest.json docs.json",
+        ] {
+            assert!(wiring(
+                &workflow.replace(&format!("files: {files}"), "files: absent"),
+                runtime,
+                setup
+            )
+            .is_err());
+        }
+        assert!(wiring(
+            workflow,
+            &runtime.replace("download-verified", "download-unchecked"),
+            setup
+        )
+        .is_err());
     }
 
     #[test]

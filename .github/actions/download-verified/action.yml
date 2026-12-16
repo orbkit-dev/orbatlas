@@ -1,0 +1,25 @@
+name: Download verified same-run artifact
+description: Verify SHA-256 before extraction and refetch on failure, at most three attempts
+inputs:
+  name:
+    description: Artifact from this workflow run
+    required: true
+  files:
+    description: Space-separated payload filenames (no paths)
+    required: true
+  destination:
+    description: Extraction or copy destination (home means HOME)
+    default: .
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ARTIFACT: ${{ inputs.name }}
+        FILES: ${{ inputs.files }}
+        DESTINATION: ${{ inputs.destination }}
+      run: |
+        rustc --edition=2024 -D warnings xtask/restore-mtimes.rs -o "$RUNNER_TEMP/atlas-artifact"
+        read -r -a files <<< "$FILES"
+        "$RUNNER_TEMP/atlas-artifact" artifact download "$ARTIFACT" "$DESTINATION" "${files[@]}"
