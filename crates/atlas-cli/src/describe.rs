@@ -104,7 +104,7 @@ fn context(atlas: &dyn Atlas, function: &FunctionId) -> Result<Context, String> 
     } else {
         Declaration::Public(atlas.declaration(at, function).map_err(read)?)
     };
-    let mut names = BTreeSet::new();
+    let mut names = atlas_app::api::code::model_c_type_names(&c);
     let mut calls = BTreeSet::new();
     for line in &c.lines {
         for token in &line.tokens {

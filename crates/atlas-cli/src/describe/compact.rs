@@ -148,7 +148,7 @@ pub(super) fn context(context: &Context) -> Value {
     let mut value = json!({
         "function":context.function,"nids":context.nids,
         "image":context.c.image,"address":context.c.address,
-        "c":context.c.lines.iter().map(atlas_app::api::code::model_c_line).collect::<Vec<_>>().join("\n"),
+        "c":context.c.lines.iter().map(|line| atlas_app::api::code::model_c_line(line, &context.types)).collect::<Vec<_>>().join("\n"),
         "assembly":assembly(context),"choice_marks":marks(context),
         "declaration":context.declaration,"types":context.types,"layouts":context.layouts,
         "accepted_callees":context.accepted_callees,"unavailable_callees":context.unavailable_callees,
@@ -188,10 +188,48 @@ mod tests {
         let id = function(&fake, "fn_ba0");
         let mut context = super::super::context(&fake, &id).unwrap();
         let original = context.c.lines[0].clone();
+        let base: atlas_api::TypeCard = serde_json::from_value(json!({
+            "name":"", "shape":"base", "size":null, "fields":[], "chain":[],
+            "base":null, "values":[], "from":"synthetic built-in", "why":null
+        }))
+        .unwrap();
+        context.types = [
+            "int1",
+            "int2",
+            "int4",
+            "int8",
+            "uint1",
+            "uint2",
+            "uint4",
+            "uint8",
+            "undefined1",
+            "undefined2",
+            "undefined4",
+            "undefined8",
+            "xunknown1",
+            "xunknown2",
+            "xunknown4",
+            "xunknown8",
+            "float4",
+            "float8",
+        ]
+        .iter()
+        .map(|name| atlas_api::TypeCard {
+            name: (*name).into(),
+            ..base.clone()
+        })
+        .collect();
         for (input, expected) in [
             ("int4", "int32_t"),
             ("uint8", "uint64_t"),
             ("undefined8", "uint64_t"),
+            (
+                "xunknown1 xunknown2 xunknown4 xunknown8",
+                "uint8_t uint16_t uint32_t uint64_t",
+            ),
+            ("float4 float8", "float double"),
+            ("struct undefined8 *", "struct undefined8 *"),
+            ("float10 float16 code", "float10 float16 code"),
             ("const int4 *", "const int32_t *"),
             ("int1 int2 int8", "int8_t int16_t int64_t"),
             ("uint1 uint2 uint4", "uint8_t uint16_t uint32_t"),
@@ -242,6 +280,60 @@ mod tests {
                 }
             }
         }
+        // A declared name must retain its identity even when it resembles a built-in.
+        for shape in [
+            atlas_api::TypeShape::Structure,
+            atlas_api::TypeShape::Typedef,
+        ] {
+            context.c.lines[0].tokens[0].text = "undefined8 *".into();
+            context.c.lines[0].tokens[0].kind = TokenKind::Type;
+            let card = context
+                .types
+                .iter_mut()
+                .find(|t| t.name == "undefined8")
+                .unwrap();
+            card.shape = shape;
+            let sent = super::context(&context);
+            assert_eq!(sent["c"], "undefined8 *");
+            context
+                .types
+                .iter_mut()
+                .find(|t| t.name == "undefined8")
+                .unwrap()
+                .shape = atlas_api::TypeShape::Base;
+            assert_eq!(
+                super::context(&context)["c"],
+                "uint64_t *",
+                "control: the same spelling as a built-in is mapped"
+            );
+        }
+    }
+
+    #[test]
+    fn recorded_decompiler_unknown_return_is_rendered_with_raw_spelling_control() {
+        let fake = Fake::tiny();
+        let raw = fake
+            .recording()
+            .c
+            .iter()
+            .find(|c| {
+                c.lines.first().is_some_and(|l| {
+                    l.tokens.first().is_some_and(|t| {
+                        t.kind == atlas_api::TokenKind::Type && t.text == "xunknown8"
+                    })
+                })
+            })
+            .expect("synthetic decompiler recording has an unknown-width return");
+        let ctx = super::super::context(&fake, &raw.function).unwrap();
+        let compact = super::context(&ctx);
+        assert!(compact["c"]
+            .as_str()
+            .unwrap()
+            .starts_with(&format!("uint64_t {}(", raw.name)));
+        assert!(
+            text(&raw.lines[0]).starts_with("xunknown8 "),
+            "control: the recording retains the actual unsupported decompiler output"
+        );
     }
 
     #[test]
@@ -276,7 +368,7 @@ mod tests {
                 .c
                 .lines
                 .iter()
-                .map(atlas_app::api::code::model_c_line)
+                .map(|line| atlas_app::api::code::model_c_line(line, &context.types))
                 .collect::<Vec<_>>()
                 .join("\n")
         );

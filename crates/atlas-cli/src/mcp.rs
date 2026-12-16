@@ -259,15 +259,9 @@ impl<'a> Server<'a> {
                 } else {
                     self.atlas
                         .function_c(at, &f)
-                        .map(|c| {
-                            let text = c
-                                .lines
-                                .iter()
-                                .map(atlas_app::api::code::model_c_line)
-                                .collect::<Vec<_>>()
-                                .join("\n");
+                        .and_then(|c| atlas_app::api::code::model_c(&*self.atlas, at, &c))
+                        .inspect(|text| {
                             self.c.insert(key, text.clone());
-                            text
                         })
                         .map_err(|e| e.to_string())
                 }

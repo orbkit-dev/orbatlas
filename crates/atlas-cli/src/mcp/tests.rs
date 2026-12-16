@@ -3,19 +3,21 @@ use atlas_fake::Fake;
 
 #[test]
 fn function_c_maps_builtin_types_with_c_spelling_and_identifier_controls() {
-    use atlas_api::{Token, TokenKind};
+    use atlas_api::{Token, TokenKind, TypeAt, TypeShape};
 
     let fake = Fake::tiny();
     let mut recording = fake.recording().clone();
     let c = recording.c.first_mut().unwrap();
     let id = c.function.clone();
     c.lines.truncate(1);
+    let input = "int4 xunknown1 xunknown2 xunknown4 xunknown8 float4 float8 undefined8 *";
     c.lines[0].tokens = [
-        (TokenKind::Type, "int4"),
+        (TokenKind::Type, input),
         (TokenKind::Syntax, " "),
         (TokenKind::Variable, "int4"),
         (TokenKind::Syntax, "; "),
         (TokenKind::Type, "uint64_t bool char *"),
+        (TokenKind::Comment, " /* xunknown8 */"),
     ]
     .into_iter()
     .map(|(kind, text)| Token {
@@ -26,22 +28,61 @@ fn function_c_maps_builtin_types_with_c_spelling_and_identifier_controls() {
         said: None,
     })
     .collect();
-    let fake = Fake::new(recording);
-    let mut server = initialized(&fake);
+    let base = recording
+        .code_views
+        .types
+        .iter()
+        .find_map(|(_, card)| card.as_ref().ok())
+        .unwrap()
+        .clone();
+    for name in atlas_app::api::code::model_c_type_names(&recording.c[0]) {
+        recording
+            .code_views
+            .types
+            .retain(|(at, _)| at.function != id || at.name != name);
+        let mut card = base.clone();
+        card.name = name.clone();
+        card.shape = TypeShape::Base;
+        recording.code_views.types.push((
+            TypeAt {
+                function: id.clone(),
+                name,
+            },
+            Ok(card),
+        ));
+    }
     let args = json!({"library":id.library,"function":id.function});
-    assert_eq!(
-        collect(&mut server, "function_c", args.clone()),
-        "int32_t int4; uint64_t bool char *"
-    );
-    assert_eq!(
-        collect(&mut server, "function_c", args),
-        "int32_t int4; uint64_t bool char *"
-    );
-    assert_eq!(
-        fake.function_c(fake.revision(), &id).unwrap().lines[0].tokens[0].text,
-        "int4",
-        "control: the API retains the original built-in name"
-    );
+    for (shape, mapped) in [
+        (TypeShape::Base, "uint64_t"),
+        (TypeShape::Structure, "undefined8"),
+        (TypeShape::Typedef, "undefined8"),
+    ] {
+        let mut recording = recording.clone();
+        recording
+            .code_views
+            .types
+            .iter_mut()
+            .find(|(at, _)| at.function == id && at.name == "undefined8")
+            .unwrap()
+            .1
+            .as_mut()
+            .unwrap()
+            .shape = shape;
+        let fake = Fake::new(recording);
+        let mut server = initialized(&fake);
+        let expected = format!("int32_t uint8_t uint16_t uint32_t uint64_t float double {mapped} * int4; uint64_t bool char * /* xunknown8 */");
+        assert_eq!(collect(&mut server, "function_c", args.clone()), expected);
+        assert_eq!(
+            collect(&mut server, "function_c", args.clone()),
+            expected,
+            "cached output retains the declared identity too"
+        );
+        assert_eq!(
+            fake.function_c(fake.revision(), &id).unwrap().lines[0].tokens[0].text,
+            input,
+            "control: the API retains the original built-in and declared names"
+        );
+    }
 }
 
 #[test]
@@ -136,12 +177,7 @@ fn alternate_image_read_tools_use_the_full_identity_with_dropped_image_controls(
     );
     for id in [&fixture.export, &fixture.internal] {
         let c = fixture.app.function_c(at, id).unwrap();
-        let expected = c
-            .lines
-            .iter()
-            .map(atlas_app::api::code::model_c_line)
-            .collect::<Vec<_>>()
-            .join("\n");
+        let expected = atlas_app::api::code::model_c(&fixture.app, at, &c).unwrap();
         let args = json!({"library":id.library,"function":id.function,"image":id.image});
         assert_eq!(collect(&mut server, "function_c", args.clone()), expected);
         let steps: Value =
@@ -302,12 +338,7 @@ fn every_tool_reads_the_api_and_refuses_a_missing_subject() {
     let library = &f.library;
     let mut s = initialized(&fake);
     let c = fake.function_c(revision, &f).unwrap();
-    let expected_c = c
-        .lines
-        .iter()
-        .map(atlas_app::api::code::model_c_line)
-        .collect::<Vec<_>>()
-        .join("\n");
+    let expected_c = atlas_app::api::code::model_c(&fake, revision, &c).unwrap();
     assert_eq!(
         collect(
             &mut s,
@@ -473,11 +504,8 @@ fn ranges_are_exact_and_c_is_reused_only_for_the_same_identity_and_revision() {
         .call(&json!({"name":"function_c","arguments":args}))
         .unwrap();
     let c = fake.function_c(at, &f).unwrap();
-    let lines: Vec<String> = c
-        .lines
-        .iter()
-        .map(atlas_app::api::code::model_c_line)
-        .collect();
+    let rendered = atlas_app::api::code::model_c(&fake, at, &c).unwrap();
+    let lines: Vec<_> = rendered.lines().collect();
     assert_eq!(payload(&r), lines[1..3].join("\n"));
     assert_eq!(r["_meta"]["total_lines"], lines.len());
     assert_ne!(payload(&r), lines[..2].join("\n"));

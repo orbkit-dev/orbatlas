@@ -11,35 +11,8 @@ use atlas_api::{
 use atlas_decomp::ghidra_facts::{Described, Shape};
 use atlas_decomp::listing::{Jump, SpanKind};
 
-/// C for model readers (describe and MCP), with Ghidra's built-in integer names
-/// spelled as accepted C types. Only type tokens are respelled; identifiers,
-/// comments, pointer syntax and the rich API values retain their original text.
-pub fn model_c_line(line: &CodeLine) -> String {
-    const TYPES: &[(&str, &str)] = &[
-        ("int1", "int8_t"),
-        ("int2", "int16_t"),
-        ("int4", "int32_t"),
-        ("int8", "int64_t"),
-        ("uint1", "uint8_t"),
-        ("uint2", "uint16_t"),
-        ("uint4", "uint32_t"),
-        ("uint8", "uint64_t"),
-        ("undefined1", "uint8_t"),
-        ("undefined2", "uint16_t"),
-        ("undefined4", "uint32_t"),
-        ("undefined8", "uint64_t"),
-    ];
-    line.tokens
-        .iter()
-        .map(|token| {
-            if token.kind == TokenKind::Type {
-                atlas_choices::constant_sets::respell_many(&token.text, TYPES)
-            } else {
-                token.text.clone()
-            }
-        })
-        .collect()
-}
+mod model_c;
+pub use model_c::{model_c, model_c_line, model_c_type_names};
 
 /// A local's storage as atlas-api names it: the register and the address that writes it, or the
 /// stack offset.

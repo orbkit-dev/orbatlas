@@ -507,8 +507,33 @@ fn declared(app: &atlas_app::api::App, function: &FunctionId) -> atlas_api::Decl
 
 #[test]
 fn mapped_parameter_type_passes_submission_with_unknown_type_control() {
-    let (_scratch, mut app, function) = signature_fixture("mapped-type", 1, 0);
-    let proposal = signature_proposal(&app, &function, &[("value", "int32_t")]);
+    let (_scratch, mut app, function) = signature_fixture_with_params("mapped-type", 1, 0, false);
+    let actual = context(&app, &function).unwrap();
+    let raw = actual.c.lines[0]
+        .tokens
+        .iter()
+        .find(|t| t.kind == atlas_api::TokenKind::Type)
+        .unwrap();
+    assert_eq!(
+        raw.text, "xunknown4",
+        "the pinned decompiler emitted this built-in"
+    );
+    let rendered = atlas_app::api::code::model_c_line(
+        &atlas_api::CodeLine {
+            tokens: vec![raw.clone()],
+            calls: vec![],
+            addresses: vec![],
+        },
+        &actual.types,
+    );
+    assert_eq!(rendered, "uint32_t");
+    assert_ne!(
+        rendered, raw.text,
+        "control: copy the model-facing type, not the unsupported raw name"
+    );
+    let prompt = Prompt::new(&actual);
+    assert!(prompt.function.contains("uint32_t param_1"));
+    let proposal = signature_proposal(&app, &function, &[("value", &rendered)]);
     // Reasons must use the reading keys after these choices, as the real gate does.
     apply(&mut app, proposal.batch.clone()).unwrap();
     let ctx = context(&app, &function).unwrap();
@@ -585,7 +610,7 @@ fn mapped_parameter_type_passes_submission_with_unknown_type_control() {
     submit(&mut app, batch).expect("mapped C type passes the real submission gate");
     assert_eq!(
         declared(&app, &function).in_header.unwrap().c,
-        "int sceInventedFunction(int32_t value);"
+        "int sceInventedFunction(uint32_t value);"
     );
     assert!(atlas_app::api::function::integer_arity(&["InventedUnknownType".into()]).is_err());
 }
