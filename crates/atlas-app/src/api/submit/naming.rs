@@ -1,4 +1,4 @@
-//! Naming policy applies only to identifiers backed by model readings in the trial result.
+//! Naming policy applies to model identifiers, except unchanged personal spellings.
 use super::*;
 
 #[derive(Clone, Copy)]
@@ -90,6 +90,7 @@ impl Style {
 pub(super) fn check(
     annotations: bool,
     section: &str,
+    before: Option<&Value>,
     entry: &Value,
     key: &str,
     issues: &mut Vec<SubmitIssue>,
@@ -103,13 +104,13 @@ pub(super) fn check(
             "structure",
             Style::Structure,
         ),
-        // Public function names are NID-checked; their spelling is never changed here.
+        // Public names (functions and names/ objects) are outside the style policy.
         _ => ("", "", Style::Snake),
     };
     if !field.is_empty() {
         identifier(
-            entry,
-            entry,
+            before.map(|e| (e, e)),
+            (entry, entry),
             field,
             if section == "structures" {
                 "structure"
@@ -125,8 +126,12 @@ pub(super) fn check(
         // Public parameters own their sources. An internal prototype cites its parent entry.
         for (index, param) in entry["params"].as_array().into_iter().flatten().enumerate() {
             identifier(
-                param,
-                if annotations { entry } else { param },
+                before.and_then(|e| {
+                    e["params"]
+                        .get(index)
+                        .map(|p| (p, if annotations { e } else { p }))
+                }),
+                (param, if annotations { entry } else { param }),
                 "name",
                 if annotations { "prototype" } else { "name" },
                 &format!("{key}:params[{index}]"),
@@ -138,8 +143,8 @@ pub(super) fn check(
 }
 
 fn identifier(
-    value: &Value,
-    provenance: &Value,
+    before: Option<(&Value, &Value)>,
+    (value, provenance): (&Value, &Value),
     field: &str,
     part: &str,
     key: &str,
@@ -152,17 +157,14 @@ fn identifier(
     if style.accepts(name) {
         return;
     }
-    for source in provenance["sources"].as_array().into_iter().flatten() {
-        if !source["for"]
-            .as_array()
-            .is_some_and(|p| p.iter().any(|p| p == part))
-        {
-            continue;
-        }
-        let Ok(source @ Source::ModelReading { .. }) = serde_json::from_value(source.clone())
-        else {
-            continue;
-        };
+    // Label edits cite name and prototype again even when only the prototype changed.
+    // Exempt the spelling without rewriting the resulting choice's provenance.
+    if before.is_some_and(|(old, sources)| {
+        old[field].as_str() == Some(name) && model_sources(sources, part).next().is_none()
+    }) {
+        return;
+    }
+    for source in model_sources(provenance, part) {
         let suggestion = style
             .suggestion(name)
             .map(|s| format!("; use {s}"))
@@ -176,6 +178,22 @@ fn identifier(
             source: Some(source),
         });
     }
+}
+
+fn model_sources<'a>(provenance: &'a Value, part: &'a str) -> impl Iterator<Item = Source> + 'a {
+    provenance["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(move |s| {
+            s["for"]
+                .as_array()
+                .is_some_and(|p| p.iter().any(|p| p == part))
+        })
+        .filter_map(|s| match serde_json::from_value(s.clone()) {
+            Ok(source @ Source::ModelReading { .. }) => Some(source),
+            _ => None,
+        })
 }
 
 #[cfg(test)]
@@ -230,7 +248,14 @@ mod tests {
             }]);
             let inspect = |entry: &Value| {
                 let mut issues = Vec::new();
-                check(annotations, section, entry, "synthetic-key", &mut issues);
+                check(
+                    annotations,
+                    section,
+                    None,
+                    entry,
+                    "synthetic-key",
+                    &mut issues,
+                );
                 issues
             };
             let issues = inspect(&entry);
@@ -268,7 +293,14 @@ mod tests {
             }
             let inspect = |entry: &Value| {
                 let mut issues = Vec::new();
-                check(annotations, "functions", entry, "function", &mut issues);
+                check(
+                    annotations,
+                    "functions",
+                    None,
+                    entry,
+                    "function",
+                    &mut issues,
+                );
                 issues
             };
             let issues = inspect(&entry);
@@ -277,6 +309,73 @@ mod tests {
             assert!(issues[0].why.contains("snake_case; use pad_handle"));
             entry["params"][0]["name"] = json!("pad_handle");
             assert!(inspect(&entry).is_empty());
+        }
+    }
+
+    #[test]
+    fn unchanged_personal_identifiers_pass_with_new_spelling_and_model_baseline_controls() {
+        let model = json!({"kind":"model-reading", "model":"synthetic/model",
+            "image":"synthetic.sprx", "at":"0x100", "insn":"ret", "for":["name"]});
+        let person = json!({"kind":"reading", "image":"synthetic.sprx", "at":"0x100",
+            "for":["name"]});
+        for (annotations, section, field, part) in [
+            (true, "functions", "name", "name"),
+            (true, "locals", "name", "name"),
+            (true, "globals", "name", "name"),
+            (true, "structures", "name", "structure"),
+            (false, "structures", "structure", "structure"),
+            (true, "functions", "params", "prototype"),
+            (false, "functions", "params", "name"),
+        ] {
+            let mut old = json!({(field):"personalName", "sources":[person]});
+            let mut new = json!({(field):"personalName", "sources":[model], "type":"int64_t"});
+            for entry in [&mut old, &mut new] {
+                entry["sources"][0]["for"] = json!([part]);
+                if field == "params" {
+                    entry["params"] = json!([{"name":"personalName", "sources":entry["sources"]}]);
+                }
+            }
+            let inspect = |old: Option<&Value>, new: &Value| {
+                let mut issues = Vec::new();
+                check(annotations, section, old, new, "synthetic-key", &mut issues);
+                issues
+            };
+            assert!(
+                inspect(Some(&old), &new).is_empty(),
+                "{annotations}/{section}/{field}"
+            );
+            // Removing the personal baseline restores enforcement of the same model choice.
+            assert_eq!(inspect(None, &new).len(), 1);
+            let mut renamed = new.clone();
+            if field == "params" {
+                renamed["params"][0]["name"] = json!("newModelName");
+            } else {
+                renamed[field] = json!("newModelName");
+            }
+            assert_eq!(inspect(Some(&old), &renamed).len(), 1);
+            // An unchanged model spelling is still subject to the rule.
+            assert_eq!(inspect(Some(&new), &new).len(), 1);
+            // Model evidence for a different part does not make the old name a model choice.
+            old["sources"].as_array_mut().unwrap().push(model.clone());
+            old["sources"][1]["for"] = json!(["type"]);
+            if field == "params" && !annotations {
+                old["params"][0]["sources"] = old["sources"].clone();
+            }
+            assert!(inspect(Some(&old), &new).is_empty());
+        }
+    }
+
+    #[test]
+    fn public_names_are_outside_style_policy_with_annotation_global_control() {
+        let entry = json!({"name":"scePublicCamelCase", "sources":[{
+            "kind":"model-reading", "model":"synthetic/model", "image":"synthetic.sprx",
+            "at":"0x100", "insn":"ret", "for":["name"]}]});
+        for section in ["functions", "objects"] {
+            let mut issues = Vec::new();
+            check(false, section, None, &entry, "public", &mut issues);
+            assert!(issues.is_empty());
+            check(true, "globals", None, &entry, "global", &mut issues);
+            assert_eq!(issues.len(), 1);
         }
     }
 

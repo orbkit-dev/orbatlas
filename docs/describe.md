@@ -67,8 +67,12 @@ native tool submissions before the ordinary gate, including whole-entry copies.
 
 Model naming uses `snake_case` for internal functions, locals and parameters,
 `g_snake_case` for globals (for example `g_ime_dialog_context`), and `SceXxx`
-PascalCase for structures (for example `SceImeDialogContext`). Public function names
-come from their NIDs and are not restyled; a person's names are never checked.
+PascalCase for structures (for example `SceImeDialogContext`). Public names
+(functions and exported objects in `names/`) come from the platform and are outside
+the rule; they stay untouched. A person's names are never checked. An identifier
+whose spelling is unchanged from a person's prior entry is also exempt, including
+when a model changes its prototype or type. The edit retains its ordinary sources:
+a `Label` edit can record `ModelReading` for both the kept name and the new prototype.
 The first-pass and escalation system prefixes carry the same
 [model-rules.txt](../crates/atlas-cli/src/model-rules.txt) text that MCP serves as its
 initialize instructions. Documentation prompts carry it too. The ordinary submission

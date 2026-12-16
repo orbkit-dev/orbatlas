@@ -27,8 +27,12 @@ Names/ describes public API; annotations/ holds GUI-only locals, internal functi
 
 Model identifiers follow one style: internal functions, locals and parameters use
 `snake_case`; globals use `g_snake_case` (for example `g_ime_dialog_context`);
-structures use `SceXxx` PascalCase (for example `SceImeDialogContext`). Public function
-names come from their NIDs and are not restyled. A person's names are never checked.
+structures use `SceXxx` PascalCase (for example `SceImeDialogContext`). Public names
+(functions and exported objects in `names/`) come from the platform and are outside
+the rule; they stay untouched. A person's names and unchanged spellings kept from
+a person's prior entry are never checked, even when the model changes a prototype
+or type. Ordinary edit provenance is retained: `Label` can record `ModelReading`
+for the kept name as well as the new prototype.
 The sole model-facing rules text is [model-rules.txt](../crates/atlas-cli/src/model-rules.txt).
 MCP serves that text in the server's `initialize.instructions`, so clients receive it
 on connection. Describe uses the same text in its first-pass and escalation prefixes.

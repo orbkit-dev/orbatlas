@@ -1527,8 +1527,15 @@ fn model_name_styles_refuse_and_repaired_internal_local_and_parameter_batches_pa
         submit(&mut app, &function, vec![Edit::Batch { edits }]).unwrap();
         run(&mut app, Edit::Undo);
     }
-    // A person's camelCase choice passes the ordinary edit path; it also remains valid
-    // when an independent model submission changes this function's other choices.
+}
+
+#[test]
+fn label_keeps_personal_camel_case_when_changing_prototype_with_rename_control() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = internal();
+    let complete = complete_internal(&app);
+    // A person's spelling remains valid when a model edits this function's other choices.
     let mut personal = complete.clone();
     for edit in &mut personal {
         if let Edit::Label {
@@ -1562,6 +1569,69 @@ fn model_name_styles_refuse_and_repaired_internal_local_and_parameter_batches_pa
             .as_deref(),
         Some("personalWorker")
     );
+    let mut label = complete[0].clone();
+    let Edit::Label {
+        name,
+        prototype: Some(prototype),
+        ..
+    } = &mut label
+    else {
+        unreachable!()
+    };
+    *name = "newModelWorker".into();
+    prototype.returns = "uint32_t".into();
+    let revision = app.revision();
+    let before = app.internal(revision, &function).unwrap();
+    let found = issues(submit(&mut app, &function, vec![label.clone()]));
+    assert!(
+        found
+            .iter()
+            .any(|issue| issue.label == "internal function newModelWorker"
+                && issue.why.contains("snake_case; use new_model_worker")),
+        "{found:?}"
+    );
+    assert_eq!(app.revision(), revision);
+    assert_eq!(app.internal(revision, &function).unwrap(), before);
+
+    let Edit::Label { name, .. } = &mut label else {
+        unreachable!()
+    };
+    *name = "personalWorker".into();
+    submit(&mut app, &function, vec![label]).unwrap();
+    let after = app.internal(app.revision(), &function).unwrap();
+    assert_eq!(after.name.as_deref(), Some("personalWorker"));
+    assert_eq!(after.prototype.as_ref().unwrap().returns, "uint32_t");
+    run(&mut app, Edit::Undo);
+    assert_eq!(app.internal(app.revision(), &function).unwrap(), before);
+    run(&mut app, Edit::Redo);
+    let saved = saved_choices(&mut app, &dir);
+    let (_, bytes) = saved
+        .iter()
+        .find(|(path, _)| path.starts_with("annotations/"))
+        .unwrap();
+    let doc = atlas_choices::annotations::read(std::str::from_utf8(bytes).unwrap()).unwrap();
+    let entry = doc["functions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["address"] == "0x600")
+        .unwrap();
+    // Label re-cites both parts as the model, including its unchanged keep of the name.
+    for part in ["name", "prototype"] {
+        let cited = entry["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| {
+                s["for"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&serde_json::json!(part))
+            })
+            .unwrap();
+        assert_eq!(cited["kind"], "model-reading");
+        assert_eq!(cited["model"], "synthetic/model");
+    }
 }
 
 #[test]
