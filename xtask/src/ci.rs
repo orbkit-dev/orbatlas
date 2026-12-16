@@ -12,6 +12,7 @@ use atlas_testkit::git;
 
 mod artifacts;
 mod cache;
+pub(crate) mod expressions;
 mod mtimes;
 mod timings;
 mod timings_report;

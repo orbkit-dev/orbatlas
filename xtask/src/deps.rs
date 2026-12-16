@@ -199,6 +199,7 @@ pub fn fence_differences(deny_toml: &str) -> Result<Vec<String>, String> {
 }
 
 pub fn run() -> Result<(), String> {
+    crate::ci::expressions::check(&crate::tools::root().join(".github"))?;
     let deny_path = crate::tools::root().join("deny.toml");
     let deny =
         std::fs::read_to_string(&deny_path).map_err(|e| format!("{}: {e}", deny_path.display()))?;

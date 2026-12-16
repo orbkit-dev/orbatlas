@@ -286,16 +286,33 @@ fn timing_wiring(workflow: &str, setup: &str, restore: &str) -> Result<(), Strin
             }
         }
     }
-    for (source, phase) in [(setup, "tools"), (restore, "cache-restore")] {
-        for verb in ["start", "end"] {
-            if !source.contains(&format!("timing {verb} {phase}")) {
-                return Err(format!("missing phase boundary {verb} {phase}"));
-            }
+    for (source, phase, start) in [
+        (setup, "tools", "tools-start"),
+        (restore, "cache-restore", "ancestors"),
+    ] {
+        if !source.contains(&format!("timing start {phase}")) {
+            return Err(format!("missing phase boundary start {phase}"));
         }
-        if !source.contains("if: always() &&")
-            || !source.contains("failure() && 'failure' || 'success'")
-        {
-            return Err(format!("{phase} must retain failure outcome"));
+        // Status functions belong only in `if:`. Both paths require a completed start;
+        // neither may mask a failing phase or overwrite its failure with success.
+        for (outcome, condition) in [
+            (
+                "failure",
+                format!("always() && steps.{start}.outcome == 'success' && failure()"),
+            ),
+            (
+                "success",
+                format!("success() && steps.{start}.outcome == 'success'"),
+            ),
+        ] {
+            let step = format!(
+                "    - if: {condition}\n      shell: bash\n      run: '\"$RUNNER_TEMP/atlas-restore-mtimes\" timing end {phase} {outcome}'\n"
+            );
+            if !source.contains(&step) || source.contains("continue-on-error:") {
+                return Err(format!(
+                    "{phase} must retain {outcome} outcome and job failure"
+                ));
+            }
         }
     }
     if !workflow.contains("ATLAS_CI_TIMINGS_DIR:")
@@ -621,7 +638,6 @@ mod tests {
             "orbdata-clone",
             "timing start tools",
             "timing end tools",
-            "failure() && 'failure' || 'success'",
         ] {
             assert!(
                 timing_wiring(workflow, &setup.replace(needle, "removed"), restore).is_err(),
@@ -632,12 +648,38 @@ mod tests {
             "timing start cache-restore",
             "timing end cache-restore",
             "if: always()",
-            "failure() && 'failure' || 'success'",
         ] {
             assert!(
                 timing_wiring(workflow, setup, &restore.replace(needle, "removed")).is_err(),
                 "{needle}"
             );
+        }
+        for (source, phase, start) in [
+            (setup, "tools", "tools-start"),
+            (restore, "cache-restore", "ancestors"),
+        ] {
+            for needle in [
+                format!("if: always() && steps.{start}.outcome == 'success' && failure()"),
+                format!("if: success() && steps.{start}.outcome == 'success'"),
+                format!("timing end {phase} failure"),
+                format!("timing end {phase} success"),
+            ] {
+                let changed = source.replace(&needle, "removed");
+                let result = if phase == "tools" {
+                    timing_wiring(workflow, &changed, restore)
+                } else {
+                    timing_wiring(workflow, setup, &changed)
+                };
+                assert!(result.is_err(), "{phase}: {needle}");
+            }
+            let masked =
+                source.replace("shell: bash", "continue-on-error: true\n      shell: bash");
+            let result = if phase == "tools" {
+                timing_wiring(workflow, &masked, restore)
+            } else {
+                timing_wiring(workflow, setup, &masked)
+            };
+            assert!(result.is_err(), "{phase}: masked failure");
         }
     }
 

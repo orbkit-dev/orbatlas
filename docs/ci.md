@@ -124,6 +124,9 @@ elapsed milliseconds from a monotonic clock and success/failure, and writes a sm
 It returns the command's failure after recording it. External Actions cache/tools steps use
 `timing start/end`; their duration is wall-clock elapsed time and their outcome remains the
 original Actions outcome. The std-only helper records the build-cache restore before Cargo.
+Each external phase ends through separate failure and success steps guarded by its successful
+start. Status functions appear only in `if:`; the recorder receives a literal outcome, and a
+failed phase still fails the job.
 Provenance records the actual matched key and either the trusted ancestor or the reason for
 leaving checkout mtimes unchanged. These measurements do not select a different cache or input.
 
@@ -143,7 +146,12 @@ successful, failing and missing commands. `json_escaping_roundtrips_control_char
 contrasts escaped JSON with an invalid unescaped control.
 `ci::cache::tests::phase_measurements_require_all_boundaries_outcomes_and_reports` removes
 phase wrappers, action boundaries, failure outcomes, summary generation and Cargo timing
-retention as controls.
+retention as controls, including removing either outcome path or masking the job failure.
+`check-deps` scans every YAML file under `.github/` for status functions interpolated outside
+block `if:` scalars. `ci::expressions::tests::status_functions_require_if_keys_with_controls_for_other_scalars`
+moves each of the four status functions into env, with and run values as controls, including
+multiline expressions and shell text resembling an `if:` key. `github_tree_rejects_new_nested_actions_and_workflows`
+plants the original defect in new nested action/workflow files to verify discovery and diagnostics.
 
 ## Checks and controls
 

@@ -47,8 +47,9 @@ runs:
         CACHE_KEY: ${{ steps.restore.outputs.cache-matched-key }}
       run: |
         "$RUNNER_TEMP/atlas-restore-mtimes" restore "$CACHE_KEY"
-    - if: always() && steps.ancestors.outcome == 'success'
+    - if: always() && steps.ancestors.outcome == 'success' && failure()
       shell: bash
-      env:
-        PHASE_OUTCOME: ${{ failure() && 'failure' || 'success' }}
-      run: '"$RUNNER_TEMP/atlas-restore-mtimes" timing end cache-restore "$PHASE_OUTCOME"'
+      run: '"$RUNNER_TEMP/atlas-restore-mtimes" timing end cache-restore failure'
+    - if: success() && steps.ancestors.outcome == 'success'
+      shell: bash
+      run: '"$RUNNER_TEMP/atlas-restore-mtimes" timing end cache-restore success'
