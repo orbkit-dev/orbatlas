@@ -255,8 +255,8 @@ impl Evidence {
                     );
                 }
             }
-            let printed = instruction(line);
-            if source["insn"].as_str() != Some(&printed) {
+            let printed = normalize_instruction(&instruction(line));
+            if source["insn"].as_str().map(normalize_instruction).as_ref() != Some(&printed) {
                 return refused(
                     "reading-instruction-mismatch",
                     "insn",
@@ -283,6 +283,12 @@ pub fn instruction(line: &Line) -> String {
         line.note_at,
         line.spans.iter().map(|s| s.text.as_str()),
     )
+}
+
+/// One whitespace renderer for both quoted evidence and listing instructions.
+/// Operand spelling and punctuation remain significant.
+pub fn normalize_instruction(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The listing's exact instruction text, shared by evidence verification and API consumers.

@@ -569,7 +569,7 @@ fn models_may_read_the_function_and_direct_callees_but_not_unrelated_or_transiti
 }
 
 #[test]
-fn model_instruction_is_exactly_the_listing_mnemonic_and_operands() {
+fn model_instruction_normalizes_whitespace_with_operand_and_interior_address_controls() {
     let f = Fixture::new();
     let mut source = f.source("sceTinyTakesPath", true);
     // Pick an instruction with operands, so both operand and whitespace controls matter.
@@ -582,13 +582,36 @@ fn model_instruction_is_exactly_the_listing_mnemonic_and_operands() {
     source["insn"] = json!(reading::instruction(line));
     f.check("sceTinyTakesPath", &source, true, "");
     let printed = source["insn"].as_str().unwrap().to_string();
+    let raw: String = line
+        .spans
+        .iter()
+        .take(line.note_at.unwrap_or(usize::MAX))
+        .skip(1)
+        .map(|s| s.text.as_str())
+        .collect();
+    assert_ne!(
+        raw,
+        reading::normalize_instruction(&printed),
+        "control: listing alignment differs from single spaces"
+    );
+    for quote in [
+        reading::normalize_instruction(&printed),
+        raw,
+        format!(" \t{} \n", printed.replace(' ', " \t  ")),
+    ] {
+        source["insn"] = json!(quote);
+        f.check("sceTinyTakesPath", &source, true, "");
+    }
+    source["insn"] = json!(printed);
+    let mut interior = source.clone();
+    interior["at"] = json!(format!("{:#x}", line.address.unwrap() + 1));
+    f.check("sceTinyTakesPath", &interior, false, "at");
     let registers = line.of(listing::SpanKind::Register);
     let operand = registers.first().expect("an operand register");
     assert_ne!(*operand, "r15");
     for changed in [
         printed.to_uppercase(),
         printed.replace(", ", ","),
-        format!("{printed} "),
         "nop".into(),
         printed.replacen(operand, "r15", 1),
     ] {

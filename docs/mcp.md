@@ -183,7 +183,9 @@ function's name/prototype/description uses `Edit::Label`, with the same sourced 
 the desktop. The edit variants and their wire fields are defined by
 [`atlas_api::Edit`](../crates/atlas-api/src/lib.rs) (the serialized tag is `edit`, in snake_case).
 Model sources carry `kind: "model-reading"`, `model`, `image`, `at` and `insn`. Evidence must
-pass the ordinary instruction/image/function checks. A model cannot set or change ready,
+pass the ordinary instruction/image/function checks. Quoted and listed instructions
+share one renderer that collapses whitespace runs and trims the ends; operand
+spelling and instruction-start addresses must still match. A model cannot set or change ready,
 including through nested or copied entries.
 
 The result has the same JSON in `structuredContent` and in a text content block, without

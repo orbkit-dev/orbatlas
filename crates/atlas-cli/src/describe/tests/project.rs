@@ -591,45 +591,57 @@ fn mapped_parameter_type_passes_submission_with_unknown_type_control() {
 }
 
 #[test]
-fn answer_requires_exact_listing_spacing_and_passes_the_real_gate() {
+fn answer_accepts_instruction_whitespace_with_operand_and_interior_address_controls() {
     let (_scratch, mut app, function) = signature_fixture("instruction-spacing", 0, 0);
     let ctx = context(&app, &function).unwrap();
     let insns = instructions(&ctx.assembly);
-    let printed = &insns[&0x1000];
-    // The plain-text prompt preserves the evidence formatter's operand alignment.
+    let printed = &atlas_app::reading::normalize_instruction(&insns[&0x1000]);
+    let raw = ctx
+        .assembly
+        .lines
+        .iter()
+        .find(|line| line.address == Some(0x1000))
+        .unwrap();
+    let raw: String = raw
+        .line
+        .tokens
+        .iter()
+        .take(raw.note_at.unwrap_or(usize::MAX))
+        .skip(1)
+        .map(|t| t.text.as_str())
+        .collect();
+    assert_ne!(
+        &raw, printed,
+        "control: the fixture has multi-space alignment"
+    );
+    assert_eq!(printed, "mov eax, edi");
     let prompt = Prompt::new(&ctx);
     let shown: Value =
         serde_json::from_str(prompt.function.strip_prefix("FUNCTION_CONTEXT\n").unwrap()).unwrap();
-    let instruction = shown["assembly"]
+    assert!(shown["assembly"]
         .as_str()
         .unwrap()
         .lines()
-        .find_map(|line| line.strip_prefix("0x1000  "))
-        .unwrap();
-    assert_eq!(instruction, printed);
+        .any(|line| line == format!("0x1000  {raw}")));
 
     let proposal = signature_proposal(&app, &function, &[]);
-    let mut broken = serde_json::to_value(&proposal.answer).unwrap();
-    let collapsed = printed.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert_ne!(collapsed, *printed, "the control changes only spacing");
-    broken["name"]["evidence"][0]["instruction"] = json!(collapsed);
-    let why = answer::parse(&broken.to_string(), &insns).unwrap_err();
-    assert!(why.contains("answer.name.evidence"), "{why}");
-    assert!(why.contains("0x1000"), "{why}");
-    assert!(
-        why.contains(&format!("the listing prints {printed:?}")),
-        "{why}"
-    );
-
-    // Control: the exact quote parses, converts and is accepted by the image-backed gate.
-    broken["name"]["evidence"][0]["instruction"] = json!(printed);
-    let exact = answer::parse(&broken.to_string(), &insns).unwrap();
-    let proposal = batch::convert(exact, &function, "invented/model", "libInvented.sprx").unwrap();
-    apply(&mut app, proposal.batch).expect("the listing's exact instruction passes the real gate");
-    assert_eq!(
-        declared(&app, &function).in_header.unwrap().c,
-        "int sceInventedFunction(void);"
-    );
+    let value = serde_json::to_value(&proposal.answer).unwrap();
+    for quote in [printed.clone(), raw, " \t mov \t eax,  edi \n".into()] {
+        let mut spaced = value.clone();
+        spaced["signature"]["evidence"][0]["instruction"] = json!(quote);
+        let parsed = answer::parse(&spaced.to_string(), &insns).unwrap();
+        let proposal =
+            batch::convert(parsed, &function, "invented/model", "libInvented.sprx").unwrap();
+        apply(&mut app, proposal.batch).expect("whitespace-only differences pass the real gate");
+        apply(&mut app, atlas_api::Edit::Undo).unwrap();
+    }
+    for (address, quote) in [(0x1000, "mov eax, esi"), (0x1001, "mov eax, edi")] {
+        let mut broken = value.clone();
+        broken["signature"]["evidence"][0] = json!({"address":address,"instruction":quote});
+        let why = answer::parse(&broken.to_string(), &insns).unwrap_err();
+        assert!(why.contains("answer.signature.evidence"), "{why}");
+        assert!(why.contains("does not match"), "{why}");
+    }
 }
 
 #[test]

@@ -264,8 +264,10 @@ spelled as accepted C types (`int4` → `int32_t`, `uint8` and `undefined8` →
 `uint64_t`), through the same renderer as MCP `function_c`. Other types and
 pointer syntax are retained. `assembly` is plain text with lines
 `0x<address>  <instruction>`. The instruction text uses the same renderer as the
-evidence gate, preserving operand spelling and spacing. Meaningful comments and
-argument/SDK-gate notes remain plain text outside instruction evidence. `image`
+evidence gate, preserving operand spelling and spacing. For comparison, both the
+quotation and listing text use one renderer that collapses whitespace runs to one
+space and trims the ends. Meaningful comments and argument/SDK-gate notes remain
+plain text outside instruction evidence. `image`
 names the evidence image; `choice_marks` deduplicates subject/value records with
 each explicitly stated origin (`said.kind` and `said.words`) without GUI glyphs.
 Missing `said` means unknown provenance, never a decompiler default or acceptance.
@@ -315,9 +317,10 @@ cache hit or pad a request to a provider's cache threshold.
 
 Stdout contains `answer` (the typed JSON answer) and `batch` (the pure
 `Edit::Batch` conversion). Every choice contains `value`, `confidence`
-(from zero to one), and nonempty `evidence` with an integer `address` and exact
-`instruction` from the supplied assembly (trimmed, excluding the address column and
-notes). The first-pass required categories are `name`, `signature`, `parameters`,
+(from zero to one), and nonempty `evidence` with an integer `address` and an
+`instruction` from the supplied assembly (excluding the address column and notes;
+whitespace runs collapse to one space and ends are trimmed for comparison). The
+first-pass required categories are `name`, `signature`, `parameters`,
 `locals`, `internal_functions`, and `globals`. Empty arrays propose nothing in a category. `signature.value` contains `return_type`, `parameter_types`, and
 `variadic`. Each parameter has a zero-based `position` and choices for `name` and `ty`.
 Locals use the API's register/stack storage identity;
@@ -340,7 +343,7 @@ The conversion uses the ordinary public edits for a public function and annotati
 edits for locals, internal functions and globals. An internal input's own proposal
 becomes an annotation label and prototype; its documentation stays open for the later
 pass. Every sourced edit cites `Source::ModelReading` with the requested model, the image read, and the
-validated address and exact instruction. Public function names use `FunctionName`,
+validated address and quoted instruction. Public function names use `FunctionName`,
 whose ordinary gate checks the NID and deliberately takes no source.
 
 The API takes one source per edit. Conversion refuses multiple evidence instructions

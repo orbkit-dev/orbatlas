@@ -259,7 +259,11 @@ pub(super) fn check_evidence(
                 for item in evidence {
                     let address = item["address"].as_u64().expect("schema validated address");
                     let printed = instructions.get(&address);
-                    if printed.map(String::as_str) != item["instruction"].as_str() {
+                    if printed.map(|text| atlas_app::reading::normalize_instruction(text))
+                        != item["instruction"]
+                            .as_str()
+                            .map(atlas_app::reading::normalize_instruction)
+                    {
                         let detail = match printed {
                             Some(text) => format!("the listing prints {text:?}"),
                             None => "the listing has no instruction there".into(),
