@@ -750,6 +750,122 @@ fn targeted_imports_follow_project_callees_but_not_other_versions_with_controls(
 }
 
 #[test]
+fn returned_contexts_keep_only_return_roots_dependencies_and_cycles_with_controls() {
+    let selected = image("a", "ps5", "13.60");
+    let selected_contexts = [("a".into(), "ps5".into(), "13.60".into())].into();
+    for (platform, firmware) in [("ps5", "12.00"), ("ps4", "11.00")] {
+        let mut foreign = image("a", platform, firmware);
+        for (at, name) in [
+            (3, "second_target"),
+            (4, "callee"),
+            (5, "cycle"),
+            (6, "unrelated"),
+        ] {
+            foreign.3.nodes.insert(at, name.into());
+            foreign
+                .3
+                .identities
+                .insert(at, vec![FunctionId::base("a", name)]);
+        }
+        foreign.3.edges.insert(2, [4].into());
+        foreign.3.edges.insert(4, [1, 5].into());
+        foreign.3.edges.insert(5, [4].into());
+        foreign.3.imports = vec![
+            (4, "missing".into(), "reached".into()),
+            (3, "missing".into(), "unrelated".into()),
+        ];
+        let targets = [
+            FunctionId::base("a", "nid"),
+            FunctionId::base("a", "second_target"),
+        ];
+        let images = vec![selected.clone(), foreign];
+        let scoped = queue_groups_selected(images.clone(), Some(&targets));
+        let id = |name| ReviewFunctionId {
+            platform: platform.into(),
+            firmware: firmware.into(),
+            function: FunctionId::base("a", name),
+        };
+        let metadata = vec![FunctionReturn {
+            pr: "synthetic-return".into(),
+            comment: "Recheck this dependency".into(),
+        }];
+        let mut groups = scoped.clone();
+        attach_returns(&mut groups, [(id("callee"), metadata.clone())].into()).unwrap();
+        let needed = retain_returned_work(&images, &mut groups, &selected_contexts);
+        let foreign_names = |groups: &[Vec<NextFunctionItem>]| {
+            groups
+                .iter()
+                .flatten()
+                .filter(|f| f.id.platform == platform && f.id.firmware == firmware)
+                .map(|f| f.id.function.function.clone())
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        assert_eq!(
+            foreign_names(&groups),
+            ["callee", "cycle", "fn_1"].map(str::to_owned).into()
+        );
+        let cycle = groups
+            .iter()
+            .find(|g| g.iter().any(|f| f.id == id("callee")))
+            .unwrap();
+        assert_eq!(cycle.len(), 2, "the returned callee retains its whole SCC");
+        assert_eq!(
+            cycle
+                .iter()
+                .find(|f| f.id == id("callee"))
+                .unwrap()
+                .returned,
+            metadata
+        );
+        assert!(groups
+            .iter()
+            .flatten()
+            .any(|f| f.id.platform == "ps5" && f.id.firmware == "13.60"));
+        assert!(needed.contains(&ReviewFunctionId {
+            function: FunctionId::base("missing", "reached"),
+            ..id("callee")
+        }));
+        assert!(!needed.contains(&ReviewFunctionId {
+            function: FunctionId::base("missing", "unrelated"),
+            ..id("callee")
+        }));
+        let mut removed = scoped.clone();
+        retain_returned_work(&images, &mut removed, &selected_contexts);
+        assert!(
+            foreign_names(&removed).is_empty(),
+            "control: no return, no foreign work"
+        );
+        let mut caller_returned = scoped.clone();
+        attach_returns(&mut caller_returned, [(id("nid"), metadata.clone())].into()).unwrap();
+        retain_returned_work(&images, &mut caller_returned, &selected_contexts);
+        assert_eq!(foreign_names(&caller_returned), ["callee", "cycle", "fn_1", "nid"].map(str::to_owned).into(),
+            "control: returning the caller admits it and its dependencies, but not the other target");
+        let mut both = scoped;
+        attach_returns(
+            &mut both,
+            [
+                (id("callee"), metadata.clone()),
+                (id("second_target"), metadata.clone()),
+            ]
+            .into(),
+        )
+        .unwrap();
+        let needed = retain_returned_work(&images, &mut both, &selected_contexts);
+        assert!(
+            foreign_names(&both).contains("second_target"),
+            "control: its own return admits the other target"
+        );
+        assert!(
+            needed.contains(&ReviewFunctionId {
+                function: FunctionId::base("missing", "unrelated"),
+                ..id("callee")
+            }),
+            "control: the second return admits its missing import too"
+        );
+    }
+}
+
+#[test]
 fn targeted_queue_keeps_return_priority_and_skips_complete_readings_with_controls() {
     let target = [FunctionId::base("a", "nid")];
     let groups = queue_groups_selected(vec![image("a", "ps4", "test")], Some(&target));

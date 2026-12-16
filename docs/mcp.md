@@ -161,6 +161,9 @@ platform and firmware. A reached library unavailable there is reported in `not_a
 with its reason; an unrelated library measured only at another firmware is never opened.
 Unknown or malformed sets refuse. Library selectors retain the whole-library
 queue, including unrelated internals. Describe's first pass uses this same target selection.
+Ordinary work comes only from the selected session's targets and transitive callees.
+Another platform or firmware contributes only its own in-scope returns and their dependency
+closures, including recursion groups; an unrelated return cannot introduce target copies there.
 
 Each `next_function.functions[]` item includes `callers`, a compact projection of the GUI's
 call-site query. It keeps the **first 3 sites per source**, in index order (image, then call

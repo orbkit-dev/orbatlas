@@ -847,6 +847,9 @@ full identities in entry order. Targeted graphs contain only the targets' transi
 within project libraries. SCC dependencies precede callers even across export boundaries;
 non-target components precede targets where possible, then target order and address break ties.
 Shared callees appear once. Missing set exports are unavailable items, not fatal selection errors.
+Ordinary targeted work comes from the selected session's targets and transitive callees.
+Other contexts contribute only their own in-scope returns and those returns' dependency
+closures, including whole SCCs; unrelated returns never introduce target copies there.
 The original library queries retain their whole-library ordering. The source App reads `review::returned` first, preserving each return's
 pull request, full platform/firmware function identity and owner comment, even for complete readings.
 Each return is validated on its recorded platform and firmware independently of the viewer's

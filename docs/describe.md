@@ -176,6 +176,9 @@ from the selected platform or firmware appear in `skipped` without stopping avai
 The queue loads only libraries reached from those targets at that session's platform and
 firmware. A reached library unavailable there keeps its concrete reason in `skipped`;
 an unrelated library measured only at another firmware does not block the run.
+Ordinary work stays on the selected session. Other platforms and firmware contribute only
+their own returns on a target or reached callee, together with those returns' dependency
+closures and recursion groups; unrelated returns introduce no work there.
 Explicit dry-run functions use the reading tools' identity validation and refuse unknown
 libraries, exports and internal starts with an error naming the entry before any model request.
 Unknown targets and malformed sets are refused before sending a request. `--project <dir>` selects the source

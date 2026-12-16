@@ -181,6 +181,12 @@ impl App {
                     .push(FunctionReturn { pr, comment });
             }
         }
+        let selected_contexts: std::collections::BTreeSet<_> = selected_images
+            .iter()
+            .map(|(library, platform, firmware, _)| {
+                (library.clone(), platform.clone(), firmware.clone())
+            })
+            .collect();
         let mut images = selected_images;
         let mut contexts = BTreeMap::new();
         // Open every returned image at its recorded platform and firmware. This neither switches
@@ -270,26 +276,33 @@ impl App {
             returns.retain(|id, _| included.contains(id) || targets.contains(&id.function));
         }
         if let Some(targets) = targets {
-            let included: std::collections::BTreeSet<_> =
-                groups.iter().flatten().map(|f| &f.id.function).collect();
-            not_answerable.retain(|f| {
-                needed.iter().any(|id| {
-                    id.library == f.id.function.library
-                        && id.function == f.id.function.function
-                        && (id.image.is_none() || id.image == f.id.function.image)
-                }) || included.contains(&f.id.function)
-            });
             let project = self.project(self.revision())?;
+            let on_selected = |id: &ReviewFunctionId| {
+                selected_contexts.contains(&(
+                    id.function.library.clone(),
+                    id.platform.clone(),
+                    id.firmware.clone(),
+                ))
+            };
             for target in targets {
-                if included.contains(target)
-                    || images.iter().any(|(_, _, _, graph)| {
-                        graph
+                if groups
+                    .iter()
+                    .flatten()
+                    .any(|f| on_selected(&f.id) && &f.id.function == target)
+                    || images.iter().any(|(library, platform, firmware, graph)| {
+                        selected_contexts.contains(&(
+                            library.clone(),
+                            platform.clone(),
+                            firmware.clone(),
+                        )) && graph
                             .target_identities
                             .values()
                             .flatten()
                             .any(|id| id == target)
                     })
-                    || not_answerable.iter().any(|f| &f.id.function == target)
+                    || not_answerable
+                        .iter()
+                        .any(|f| on_selected(&f.id) && &f.id.function == target)
                 {
                     continue;
                 }
@@ -306,6 +319,35 @@ impl App {
             }
         }
         attach_returns(&mut groups, returns)?;
+        if targets.is_some() {
+            let included: std::collections::BTreeSet<_> = groups
+                .iter()
+                .flatten()
+                .map(|f| f.id.function.clone())
+                .collect();
+            let foreign_needed = retain_returned_work(&images, &mut groups, &selected_contexts);
+            not_answerable.retain(|f| {
+                let in_scope = needed.iter().any(|id| {
+                    id.library == f.id.function.library
+                        && id.function == f.id.function.function
+                        && (id.image.is_none() || id.image == f.id.function.image)
+                }) || included.contains(&f.id.function);
+                (in_scope
+                    && (selected_contexts.contains(&(
+                        f.id.function.library.clone(),
+                        f.id.platform.clone(),
+                        f.id.firmware.clone(),
+                    )) || !f.returned.is_empty()))
+                    || foreign_needed.iter().any(|id| {
+                        id.platform == f.id.platform
+                            && id.firmware == f.id.firmware
+                            && id.function.library == f.id.function.library
+                            && id.function.function == f.id.function.function
+                            && (id.function.image.is_none()
+                                || id.function.image == f.id.function.image)
+                    })
+            });
+        }
         // Preserve the SCC's priority, then remove work already attempted in this run.
         for group in &mut groups {
             group.retain(|f| !attempted.contains(&f.id));
@@ -575,6 +617,71 @@ fn retain_starts(
 }
 
 type LibraryGraph = (String, String, String, crate::xrefs::FunctionGraph);
+
+/// Selected-session targets are ordinary roots. Other contexts contribute only surviving
+/// in-scope returns and their dependencies, never independent copies of every target.
+fn retain_returned_work(
+    images: &[LibraryGraph],
+    groups: &mut Vec<Vec<NextFunctionItem>>,
+    selected_contexts: &std::collections::BTreeSet<(String, String, String)>,
+) -> std::collections::BTreeSet<ReviewFunctionId> {
+    use std::collections::BTreeSet;
+    let selected = |id: &ReviewFunctionId| {
+        selected_contexts.contains(&(
+            id.function.library.clone(),
+            id.platform.clone(),
+            id.firmware.clone(),
+        ))
+    };
+    let roots: BTreeSet<_> = groups
+        .iter()
+        .flatten()
+        .filter(|f| !selected(&f.id) && !f.returned.is_empty())
+        .map(|f| &f.id)
+        .collect();
+    if roots.is_empty() {
+        groups.retain(|group| group.iter().any(|f| selected(&f.id)));
+        return BTreeSet::new();
+    }
+    let queue = queue_graph(images, None);
+    let mut pending: Vec<_> = queue
+        .identities
+        .iter()
+        .filter(|(_, ids)| ids.iter().any(|id| roots.contains(id)))
+        .map(|(&at, _)| at)
+        .collect();
+    let mut reached = BTreeSet::new();
+    while let Some(at) = pending.pop() {
+        if reached.insert(at) {
+            pending.extend(queue.graph.edges.get(&at).into_iter().flatten().copied());
+        }
+    }
+    let mut needed: BTreeSet<_> = reached
+        .iter()
+        .flat_map(|at| queue.identities[at].iter().cloned())
+        .collect();
+    // Missing imported binaries have no vertex. Keep their diagnostics only when a
+    // surviving return actually reaches the import at that platform and firmware.
+    for (_, platform, firmware, graph) in images {
+        for (at, library, nid) in &graph.imports {
+            if reached.contains(
+                &queue.indices[&(*at, platform.clone(), firmware.clone(), graph.image.clone())],
+            ) {
+                needed.insert(ReviewFunctionId {
+                    platform: platform.clone(),
+                    firmware: firmware.clone(),
+                    function: FunctionId::base(library, nid),
+                });
+            }
+        }
+    }
+    groups.retain(|group| {
+        group
+            .iter()
+            .any(|f| selected(&f.id) || needed.contains(&f.id))
+    });
+    needed
+}
 
 /// Remap image addresses to queue-local vertices, sorted by address then full identity. This
 /// preserves ties across images and lets imports inside the requested scope join the same SCC.

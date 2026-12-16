@@ -985,9 +985,18 @@ fn explicit_base_targets_keep_other_firmware_returns_with_unattached_and_removed
         &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
     )
     .unwrap();
-    for firmware in ["13.60", "12.00"] {
+    let ps4 = atlas_testkit::sce::build(
+        &root.join("build-ps4"),
+        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+    )
+    .unwrap();
+    for (platform, firmware, module) in [
+        ("ps5", "13.60", &module),
+        ("ps5", "12.00", &module),
+        ("ps4", "11.00", &ps4),
+    ] {
         let measured = atlas_measure::ingest::ingest(
-            &module,
+            module,
             &atlas_measure::ingest::Options {
                 library: library.into(),
                 firmware: Some(firmware.into()),
@@ -997,12 +1006,12 @@ fn explicit_base_targets_keep_other_firmware_returns_with_unattached_and_removed
         )
         .unwrap();
         let binary = root.join(format!(
-            "store/ps5/firmware/{firmware}/system/common/lib/{image}"
+            "store/{platform}/firmware/{firmware}/system/common/lib/{image}"
         ));
         std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
-        std::fs::copy(&module, binary).unwrap();
-        let directory = if firmware == "13.60" {
-            root.join("measured/ps5").join(library)
+        std::fs::copy(module, binary).unwrap();
+        let directory = if firmware != "12.00" {
+            root.join("measured").join(platform).join(library)
         } else {
             root.join("measured/ps5/firmware")
                 .join(firmware)
@@ -1080,6 +1089,76 @@ fn explicit_base_targets_keep_other_firmware_returns_with_unattached_and_removed
             ordinary.functions.iter().all(|f| f.id.firmware == "13.60"),
             "control: removing the return restores selected-session work"
         );
+        for (platform, firmware) in [("ps5", "12.00"), ("ps4", "11.00")] {
+            let unrelated = vec![(
+                "synthetic-unrelated-pull".into(),
+                ReviewFunctionId {
+                    platform: platform.into(),
+                    firmware: firmware.into(),
+                    function: FunctionId::base(library, atlas_shared::nid("sceTinyTakesPath")),
+                },
+                "An unrelated return must not introduce earlier-firmware work".into(),
+            )];
+            let mut attempted = Vec::new();
+            loop {
+                let selected = app
+                    .next_function_run(
+                        &libraries,
+                        unrelated.clone(),
+                        &attempted,
+                        Some(std::slice::from_ref(&explicit)),
+                    )
+                    .unwrap();
+                assert!(
+                    selected
+                        .functions
+                        .iter()
+                        .all(|f| f.id.platform == "ps5" && f.id.firmware == "13.60"),
+                    "an unrelated return cannot queue the target at its firmware: {selected:?}"
+                );
+                assert!(selected.not_answerable.is_empty(), "{selected:?}");
+                if selected.functions.is_empty() {
+                    break;
+                }
+                attempted.extend(selected.functions.into_iter().map(|f| f.id));
+            }
+            assert!(
+                !attempted.is_empty(),
+                "control: the selected-session target still contributes work"
+            );
+            let binary = root.join(format!(
+                "store/{platform}/firmware/{firmware}/system/common/lib/{image}"
+            ));
+            let saved = std::fs::read(&binary).unwrap();
+            std::fs::remove_file(&binary).unwrap();
+            let unavailable = app
+                .next_function_run(
+                    &libraries,
+                    unrelated.clone(),
+                    &[],
+                    Some(std::slice::from_ref(&explicit)),
+                )
+                .unwrap();
+            assert!(
+                unavailable.not_answerable.is_empty(),
+                "foreign target copies cannot become unavailable work either: {unavailable:?}"
+            );
+            assert!(unavailable
+                .functions
+                .iter()
+                .all(|f| f.id.platform == "ps5" && f.id.firmware == "13.60"));
+            let whole = app
+                .next_function_returned(&libraries, unrelated.clone())
+                .unwrap();
+            assert!(
+                whole
+                    .not_answerable
+                    .iter()
+                    .any(|f| f.id == unrelated[0].1 && !f.returned.is_empty()),
+                "control: the whole-library queue retains the unavailable return: {whole:?}"
+            );
+            std::fs::write(&binary, saved).unwrap();
+        }
     }
     inputs.firmware = Some("12.00".into());
     let returned_context = App::open(inputs, None, library, "synthetic return control").unwrap();
@@ -1100,6 +1179,75 @@ fn explicit_base_targets_keep_other_firmware_returns_with_unattached_and_removed
         .iter()
         .flatten()
         .any(|f| { f.id.firmware == "12.00" && f.id.function == implicit }));
+}
+
+#[test]
+fn foreign_target_return_cannot_hide_selected_unavailability_with_restored_measurement_control() {
+    let fixture = Fixture::new("foreign return with missing selected target");
+    let target = FunctionId::in_image(LIBRARY, atlas_shared::nid("fnBumps"), ALTERNATE);
+    let other = fixture
+        .root
+        .join("measured/ps4/firmware/10.00")
+        .join(LIBRARY);
+    let mut earlier = fixture.measured.clone();
+    earlier["image"]["firmware"] = serde_json::json!("10.00");
+    // Both firmware measurements deliberately use the same synthetic binary.
+    let modules = fixture.root.join("store/ps4/firmware");
+    let earlier_modules = modules.join("10.00/system/common/lib");
+    std::fs::create_dir_all(&earlier_modules).unwrap();
+    for image in ["libSceTiny.sprx", ALTERNATE] {
+        std::fs::copy(
+            modules.join("11.00/system/common/lib").join(image),
+            earlier_modules.join(image),
+        )
+        .unwrap();
+    }
+    layout::write(&other, &earlier, Family::Library, &|_| "0".repeat(64), None).unwrap();
+    let id = ReviewFunctionId {
+        platform: "ps4".into(),
+        firmware: "10.00".into(),
+        function: target.clone(),
+    };
+    let returned = vec![(
+        "synthetic-pull".into(),
+        id.clone(),
+        "Recheck this target".into(),
+    )];
+    let mut missing = fixture.measured.clone();
+    missing["functions"]
+        .as_object_mut()
+        .unwrap()
+        .remove(&target.function);
+    fixture.write(&missing);
+    let query = || {
+        fixture
+            .open()
+            .next_function_run(
+                &[LIBRARY.into()],
+                returned.clone(),
+                &[],
+                Some(std::slice::from_ref(&target)),
+            )
+            .unwrap()
+    };
+    let absent = query();
+    assert!(
+        absent
+            .not_answerable
+            .iter()
+            .any(|f| f.id.firmware == "11.00" && f.id.function == target),
+        "{absent:?}"
+    );
+    assert!(absent.functions.iter().any(|f| f.id == id), "{absent:?}");
+    fixture.write(&fixture.measured);
+    let restored = query();
+    assert!(
+        !restored
+            .not_answerable
+            .iter()
+            .any(|f| f.id.firmware == "11.00" && f.id.function == target),
+        "control: restoring the selected measurement removes its diagnostic: {restored:?}"
+    );
 }
 
 #[test]
