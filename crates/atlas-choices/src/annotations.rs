@@ -772,6 +772,85 @@ pub fn default_preamble(library: &str) -> String {
     )
 }
 
+/// Refresh only the generated author line. Other comments belong to the file's author.
+fn sourced_preamble(doc: &Map<String, Value>, preamble: &str) -> String {
+    let mut person = false;
+    let mut models = BTreeSet::new();
+    for section in SECTIONS {
+        for entry in items(doc, section) {
+            // Fields carry sources of their own, including in the legacy inline global form.
+            for choice in
+                std::iter::once(entry).chain(entry["fields"].as_array().into_iter().flatten())
+            {
+                for source in choice["sources"].as_array().into_iter().flatten() {
+                    match source["kind"].as_str() {
+                        Some("model-reading") => {
+                            if let Some(model) = source["model"].as_str() {
+                                models.insert(model);
+                            }
+                        }
+                        Some(_) => person = true,
+                        None => {}
+                    }
+                }
+            }
+        }
+    }
+    let subject_of = |line: &str| {
+        [
+            "# A person's names for ",
+            "# Models' names for ",
+            "# A person's and models' names for ",
+        ]
+        .iter()
+        .find_map(|prefix| line.strip_prefix(prefix))
+        .and_then(|line| line.split_once("'s code, read in the decompiler. WRITTEN BY "))
+        .map(|(subject, _)| subject.to_string())
+    };
+    let mut preamble = preamble.to_string();
+    if !models.is_empty() && !preamble.lines().any(|line| subject_of(line).is_some()) {
+        let subject = doc
+            .get("library")
+            .and_then(Value::as_str)
+            .or_else(|| doc.get("image")?.get("path")?.as_str())
+            .unwrap_or("");
+        // Files without a generated preamble still acquire the model attribution on save.
+        preamble.insert_str(0, &default_preamble(subject));
+    }
+    let authors = if models.is_empty() {
+        ("A person's", "A PERSON".to_string())
+    } else {
+        // JSON quoting keeps even a model id containing a newline on this comment's one line.
+        let models = models
+            .into_iter()
+            .map(|model| Value::from(model).to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        if person {
+            (
+                "A person's and models'",
+                format!("A PERSON AND MODELS: {models}"),
+            )
+        } else {
+            ("Models'", format!("MODELS: {models}"))
+        }
+    };
+    let mut out = String::new();
+    for line in preamble.split_inclusive('\n') {
+        if let Some(subject) = subject_of(line) {
+            out.push_str(&format!(
+                "# {} names for {subject}'s code, read in the decompiler. WRITTEN BY {}.{}",
+                authors.0,
+                authors.1,
+                if line.ends_with('\n') { "\n" } else { "" }
+            ));
+        } else {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
 /// A file: `key: <JSON>` at the top, and under `functions:`, `locals:` and `globals:` one JSON
 /// object per line, `- {...}`. Comments and blank lines are kept only above the first key (the
 /// preamble): a comment anywhere else is refused, since a save would not keep it — a `note` does.
@@ -870,10 +949,11 @@ fn order(section: &str, v: &Value) -> (u64, Option<Storage>, String) {
     }
 }
 
-/// `doc` as its file, after `preamble`: the top keys, then each non-empty section in order, each
-/// entry one line, entries sorted. What [`read`] reads back unchanged.
+/// `doc` as its file, after `preamble` with its generated authors refreshed from the sources:
+/// the top keys, then each non-empty section in order, each entry one line, entries sorted.
+/// What [`read`] reads back unchanged.
 pub fn write(doc: &Map<String, Value>, preamble: &str) -> String {
-    let mut out = String::from(preamble);
+    let mut out = sourced_preamble(doc, preamble);
     let one = |v: &Value| serde_json::to_string(v).unwrap_or_default();
     for key in ["schema", "library", "image"] {
         if let Some(v) = doc.get(key) {

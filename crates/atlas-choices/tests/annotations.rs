@@ -71,6 +71,168 @@ fn entry<'d>(doc: &'d mut Map<String, Value>, section: &str, i: usize) -> &'d mu
     &mut doc[section][i]
 }
 
+// An independently written, synthetic file in the existing format: its bytes must survive resave.
+const PERSON_ONLY_FILE: &str = "\
+# A person's names for libSynthetic's code, read in the decompiler. WRITTEN BY A PERSON.
+# ⚠ They hold for the one image whose sha256 is below, and reach no header (decision-38).
+# Keep this author's comment.
+
+schema: \"orbatlas-annotations/1\"
+library: \"libSynthetic\"
+image: {\"path\":\"/synthetic/libSynthetic.sprx\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}
+
+functions:
+- {\"address\":\"0x100\",\"name\":\"helper\",\"sources\":[{\"at\":\"0x100\",\"for\":[\"name\"],\"image\":\"libSynthetic.sprx\",\"kind\":\"reading\"}]}
+";
+
+fn header_model_source(model: &str) -> Value {
+    json!({"for": ["name"], "kind": "model-reading", "model": model,
+        "image": "libSynthetic.sprx", "at": "0x100", "insn": "ret"})
+}
+
+fn resave(text: &str) -> String {
+    write(
+        &read(text).expect("reads back"),
+        &annotations::preamble(text),
+    )
+}
+
+#[test]
+fn person_only_header_resaves_byte_identically_with_a_model_control() {
+    let mut doc = read(PERSON_ONLY_FILE).unwrap();
+    assert!(check(&doc, None).faults.is_empty());
+    assert_eq!(PERSON_ONLY_FILE, resave(PERSON_ONLY_FILE));
+    // Taking away the person's source must take away the person-only claim, even on resave.
+    doc["functions"][0]["sources"] = json!([header_model_source("example/model")]);
+    let changed = write(&doc, &annotations::preamble(PERSON_ONLY_FILE));
+    assert_ne!(PERSON_ONLY_FILE.lines().next(), changed.lines().next());
+    assert!(!changed.contains("WRITTEN BY A PERSON."));
+    assert_eq!(changed, resave(&changed));
+}
+
+#[test]
+fn model_only_header_names_every_model_once_with_person_and_removed_model_controls() {
+    let mut doc = read(PERSON_ONLY_FILE).unwrap();
+    doc["functions"][0]["sources"] = json!([
+        header_model_source("example/zeta"),
+        header_model_source("example/alpha"),
+        header_model_source("example/zeta")
+    ]);
+    let expected = "# Models' names for libSynthetic's code, read in the decompiler. WRITTEN BY MODELS: \"example/alpha\", \"example/zeta\".";
+    let original = annotations::preamble(PERSON_ONLY_FILE);
+    // A new save, a resave carrying the old person-only header, and a headerless file all use
+    // the same writer. Custom comments and the exact-image warning survive the refresh.
+    for preamble in [
+        annotations::default_preamble("libSynthetic"),
+        original,
+        String::new(),
+    ] {
+        let text = write(&doc, &preamble);
+        assert_eq!(Some(expected), text.lines().next());
+        assert!(!text.contains("WRITTEN BY A PERSON"));
+        assert!(text.contains("# ⚠ They hold for the one image whose sha256 is below"));
+        assert_eq!(doc, read(&text).unwrap());
+        assert_eq!(text, resave(&text));
+    }
+    let text = write(&doc, &annotations::preamble(PERSON_ONLY_FILE));
+    assert!(text.contains("# Keep this author's comment.\n\n"));
+    // Removing one model removes precisely its attribution; the other model remains named.
+    doc["functions"][0]["sources"]
+        .as_array_mut()
+        .unwrap()
+        .remove(1);
+    let fewer = write(&doc, &annotations::preamble(&text));
+    assert_ne!(Some(expected), fewer.lines().next());
+    assert!(!annotations::preamble(&fewer).contains("example/alpha"));
+    assert!(annotations::preamble(&fewer).contains("example/zeta"));
+    // Replacing every model source by a person's source restores the legacy header.
+    doc["functions"][0]["sources"] =
+        read(PERSON_ONLY_FILE).unwrap()["functions"][0]["sources"].clone();
+    assert_eq!(PERSON_ONLY_FILE, write(&doc, &annotations::preamble(&text)));
+}
+
+#[test]
+fn mixed_header_names_person_and_model_with_each_author_removed_as_a_control() {
+    let mut doc = read(PERSON_ONLY_FILE).unwrap();
+    doc["functions"][0]["sources"]
+        .as_array_mut()
+        .unwrap()
+        .push(header_model_source("example/model"));
+    let text = write(&doc, &annotations::preamble(PERSON_ONLY_FILE));
+    assert_eq!(Some("# A person's and models' names for libSynthetic's code, read in the decompiler. WRITTEN BY A PERSON AND MODELS: \"example/model\"."), text.lines().next());
+    assert_eq!(doc, read(&text).unwrap());
+    assert_eq!(text, resave(&text));
+    // Each half of the mixed claim needs its own source, including within one entry.
+    let mut person_only = doc.clone();
+    person_only["functions"][0]["sources"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    assert_eq!(
+        PERSON_ONLY_FILE,
+        write(&person_only, &annotations::preamble(&text))
+    );
+    doc["functions"][0]["sources"]
+        .as_array_mut()
+        .unwrap()
+        .remove(0);
+    let model_only = write(&doc, &annotations::preamble(&text));
+    assert!(model_only.starts_with("# Models' names for libSynthetic's code,"));
+    assert!(!model_only.contains("WRITTEN BY A PERSON"));
+}
+
+#[test]
+fn header_counts_sources_in_every_annotation_section_and_structure_fields() {
+    let model = header_model_source("example/model");
+    // Each case has a single model source; the existing function is the person control.
+    for (section, choice) in [
+        (
+            "functions",
+            json!({"address": "0x200", "name": "second", "sources": [model.clone()]}),
+        ),
+        (
+            "locals",
+            json!({"function": "0x100", "stack": "-0x8", "name": "local", "sources": [model.clone()]}),
+        ),
+        (
+            "globals",
+            json!({"at": "0x300", "size": 8, "name": "global", "sources": [model.clone()]}),
+        ),
+        (
+            "structures",
+            json!({"id": format!("str_{}", "b".repeat(64)), "name": "State", "fields": [], "sources": [{"for": ["structure"], "kind": "model-reading", "model": "example/model", "image": "libSynthetic.sprx", "at": "0x100", "insn": "ret"}]}),
+        ),
+        (
+            "structures",
+            json!({"id": format!("str_{}", "b".repeat(64)), "name": "State", "fields": [{"offset": 0, "size": 8, "name": "field", "sources": [model.clone()]}], "sources": [{"for": ["structure"], "kind": "reading", "image": "libSynthetic.sprx", "at": "0x100"}]}),
+        ),
+        (
+            "reading_open",
+            json!({"function": "0x100", "item": "variable:unknown", "reason": "Needs a caller", "sources": [{"for": ["reason"], "kind": "model-reading", "model": "example/model", "image": "libSynthetic.sprx", "at": "0x100", "insn": "ret"}]}),
+        ),
+    ] {
+        let mut doc = read(PERSON_ONLY_FILE).unwrap();
+        if section == "functions" {
+            doc[section].as_array_mut().unwrap().push(choice);
+        } else {
+            doc.insert(section.into(), json!([choice]));
+        }
+        let text = write(&doc, &annotations::preamble(PERSON_ONLY_FILE));
+        assert!(
+            text.contains("WRITTEN BY A PERSON AND MODELS: \"example/model\"."),
+            "{section}: {text}"
+        );
+        assert_eq!(text, resave(&text));
+        // Take away the one model-bearing entry (including its fields), keeping the person.
+        if section == "functions" {
+            doc[section].as_array_mut().unwrap().pop();
+        } else {
+            doc.remove(section);
+        }
+        assert_eq!(PERSON_ONLY_FILE, write(&doc, &annotations::preamble(&text)));
+    }
+}
+
 #[test]
 fn a_well_formed_file_is_accepted_and_rewrites_to_itself() {
     let doc = good();
