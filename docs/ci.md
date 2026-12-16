@@ -109,6 +109,9 @@ The xtask unit tests pair the checks with planted failures:
 | Child tools are independent of CI's environment | `ci::tests::nested_tools_clear_ci_profile_target_flags_and_wrappers` runs the Linux selection fixture in a child test process with `NEXTEST_PROFILE=ci`, invalid Cargo target/flags, a missing compiler wrapper and a foreign Git directory. It passes. Control: reintroduce `NEXTEST_PROFILE=ci` in nextest's child environment; the standalone project fails with `profile ci not found`. `atlas-testkit`'s `process::tests::child_tools_clear_configuration_but_keep_host_settings_and_explicit_overrides` plants every tool-variable family; clearing removes all, omitting it exposes all, host settings and intentional overrides survive. |
 | List and Linux archive compile tests once | `ci::tests::linux_archive_reuses_the_full_inventory_feature_graph_without_compiling`: a UI dependency enables a Linux crate feature; every Cargo artifact from archiving is fresh after the full listing, and the Linux archive retains the feature-gated test. Control: restore Cargo's old package exclusion; artifacts rebuild and the archive loses that test, failing comparison with the full oracle. |
 | Same-commit cache reuse | `ci::mtimes::tests::same_commit_reuses_every_unit_and_touch_rebuilds_consumers`: real Git/Cargo workspace with fresh checkout times; all units stay fresh after restoration. Control: touch one source without restoration; its crate and dependent rebuild, independent units stay fresh. |
+| Ancestor-only cache lookup | `ci::mtimes::tests::ancestor_keys_choose_main_over_unrelated_branch_and_missing_ancestor_builds_cold`: branch-first, ordered prefix lookup chooses main's ancestor beside an unrelated old own-branch cache; the restored libraries stay fresh. Controls: the former broad prefix picks the unrelated cache; remove the ancestor key and lookup misses, checkout times stay untouched and a cold Cargo build succeeds. An exact primary hit remains preferred. |
+| Bounded first-parent candidates | `ci::mtimes::tests::restore_keys_are_bounded_nearest_first_first_parent_and_empty_at_root`: real Git history offers the nearest nine first-parent commits in order and no keys at a root. Controls exclude a commit beyond the bound, HEAD and a merged second parent; empty or multiline prefixes fail. |
+| Cache lookup before restore and Cargo | `ci::cache::tests::library_restore_requires_ancestor_output_before_lookup_and_cargo`: full-history checkout, standalone key generation, `GITHUB_OUTPUT`, exact primary key, generated restore keys and matched-key provenance restoration are required. Controls remove each link, reintroduce a broad fallback, move lookup or Cargo ahead of generation/restoration, or make checkout shallow; each fails. |
 | Cross-package embedded inputs | `ci::mtimes::tests::embedded_cross_package_input_rebuilds_its_test_but_unrelated_file_does_not`: an old-dated child changes an input embedded by another package's integration test, without a Cargo dependency; only that test rebuilds. Control: change an unrelated file in the input's package; every unit stays fresh. |
 | Directory-watching build scripts | `ci::mtimes::tests::directory_watcher_stays_warm_but_added_deleted_and_renamed_paths_rerun_it`: fresh checkout directories, including an empty directory, do not rerun the script on a same-commit hit. Controls: touch a watched directory, or add, rename, delete a watched file or replace a directory with a file in an old-dated child; each reruns the script. |
 | Cold cache provenance | `ci::mtimes::tests::unknown_missing_unrelated_or_wrong_key_provenance_leaves_mtimes_alone`: missing/malformed provenance, unknown commits, non-commit objects, commits outside HEAD history and mismatched keys leave file/directory mtimes and provenance unchanged. Control: the same checkout with trusted provenance gets normalized; dirty tracked sources refuse both restoration and recording. |
@@ -136,9 +139,11 @@ upstream job exercises the cancelled-result path.
 
 ## Source times and build caches
 
-Every job restoring `target/debug` uses `build-cache`. Its first post-restore step runs
+The builder's `build-cache` action first runs
 `rustc --edition=2024 -D warnings xtask/restore-mtimes.rs` to compile a small entry point outside
-the cache, then invokes it with `restore` and the actual restored cache key. This happens
+the cache. Before cache lookup, its `restore-keys <key-prefix>` command writes candidate keys
+to a step output in `GITHUB_OUTPUT`. After extraction, the same executable runs with `restore`
+and the actual restored cache key, including an empty key on a miss. This happens
 **before any Cargo invocation**, including the xtask launcher and its domain dependencies.
 The entry point shares `xtask/src/ci/mtimes.rs` with `cargo xtask ci restore-mtimes <cache-key>`;
 there is no Python in the tool chain. Both entry points reuse atlas-shared's Git environment
@@ -164,9 +169,19 @@ the consumers across packages; no fingerprints are removed and no package consum
 This remains correct when a child commit predates the cached build. Unchanged directory
 watches stay fresh too.
 
-Build primary keys (`libs-v1`) contain OS, architecture, toolchain/dependency inputs and
-`github.sha`, with a restore prefix omitting the SHA. Only `linux-build` saves libraries and
-tools. There are no macOS cache entries or reusable input caches.
+Build primary keys (`libs-v1`) retain OS, architecture, toolchain/dependency inputs and
+`github.sha`. Restore candidates use that same prefix plus the full SHA of each of HEAD's
+nearest **nine first-parent ancestors**, nearest first (`git rev-list --first-parent --skip=1
+--max-count=9 HEAD`). `cargo xtask ci restore-keys <key-prefix>` exposes the same implementation.
+The exact current-commit key is still tried first. Nine ancestors plus the primary key fit the
+[Actions cache toolkit’s ten-key limit](https://github.com/actions/toolkit/blob/main/packages/cache/src/cache.ts).
+Actions treats restore keys as prefixes,
+so every offered key includes a full commit SHA; there is no dependency-only fallback.
+After a rebase, an unrelated old own-branch tip cannot qualify and shadow a valid main ancestor.
+Branch/default-branch cache visibility still applies; an unavailable ancestor, a root commit,
+or no cache within the bound produces a successful cold build. Provenance checks still reject
+an untrusted payload. No cache is deleted. Only `linux-build` saves libraries and tools.
+There are no macOS cache entries or reusable input caches.
 
 `ci pack-build` retains rlibs, rmeta, proc-macro shared libraries, dep-info, build-script outputs,
 fingerprints and source provenance. It omits linked test/application executables, incremental

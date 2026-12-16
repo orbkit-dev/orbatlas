@@ -10,6 +10,32 @@ use super::git;
 
 const STATE: &str = "target/debug/ci-source-state";
 const VERSION: &str = "atlas-ci-source-state-v1";
+// actions/cache allows ten lookup keys total, including the exact primary key.
+const RESTORE_ANCESTORS: usize = 9;
+
+/// Full commit keys, nearest first. Actions treats restore keys as prefixes, so never emit
+/// the dependency-only prefix: it could select an unrelated pre-rebase branch cache.
+pub fn restore_keys(root: &Path, prefix: &str) -> Result<String, String> {
+    if prefix.is_empty() || prefix.contains(['\n', '\r']) {
+        return Err("restore keys require a nonempty single-line prefix".into());
+    }
+    let history = output(
+        root,
+        &[
+            "rev-list",
+            "--first-parent",
+            "--skip=1",
+            &format!("--max-count={RESTORE_ANCESTORS}"),
+            "HEAD",
+        ],
+    )?;
+    let history = String::from_utf8(history).map_err(|e| e.to_string())?;
+    Ok(history
+        .lines()
+        .map(|sha| format!("{prefix}{sha}\n"))
+        .collect())
+}
+
 // Every supported Rust build is newer than this fixed timestamp (2000-01-01 UTC).
 fn old() -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(946_684_800)

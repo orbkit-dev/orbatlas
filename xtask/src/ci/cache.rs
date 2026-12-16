@@ -74,6 +74,11 @@ pub fn check() -> Result<(), String> {
         include_str!("../../../.github/actions/test-runtime/action.yml"),
         include_str!("../../../.github/actions/test-setup/action.yml"),
     )?;
+    restore_wiring(
+        include_str!("../../../.github/workflows/test.yml"),
+        include_str!("../../../.github/actions/test-setup/action.yml"),
+        include_str!("../../../.github/actions/build-cache/action.yml"),
+    )?;
     // Every raw cache writer must go through the size guard. This also catches new actions.
     let actions = tools::root().join(".github/actions");
     for action in fs::read_dir(actions).map_err(|e| e.to_string())? {
@@ -111,6 +116,34 @@ fn job<'a>(workflow: &'a str, name: &str) -> Result<&'a str, String> {
         .find(|(_, line)| line.starts_with("  ") && !line.starts_with("   ") && line.ends_with(':'))
         .map_or(tail.len(), |(offset, _)| offset);
     Ok(&tail[..end])
+}
+
+fn restore_wiring(workflow: &str, setup: &str, action: &str) -> Result<(), String> {
+    let build = job(workflow, "linux-build")?;
+    let before_setup = build.split("- id: setup").next().unwrap();
+    let before_cargo = setup.split("run: cargo ").next().unwrap();
+    let before_restore = action.split("- id: restore\n").next().unwrap();
+    let prefix = "libs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-";
+    if !before_setup.contains("fetch-depth: 0\n")
+        || !before_cargo.contains("uses: ./.github/actions/build-cache\n")
+        || !before_restore.contains("- id: ancestors\n")
+        || !before_restore.contains(&format!("CACHE_PREFIX: {prefix}\n"))
+        || !before_restore.contains("rustc --edition=2024 -D warnings xtask/restore-mtimes.rs")
+        || !before_restore
+            .contains("\"$RUNNER_TEMP/atlas-restore-mtimes\" restore-keys \"$CACHE_PREFIX\"")
+        || !before_restore.contains("echo 'restore-keys<<ATLAS_CACHE_KEYS'")
+        || !before_restore.contains("cat \"$RUNNER_TEMP/atlas-cache-keys\"")
+        || !before_restore.contains("echo 'ATLAS_CACHE_KEYS'")
+        || !before_restore.contains(">> \"$GITHUB_OUTPUT\"")
+        || !action.contains(&format!("key: {prefix}${{{{ github.sha }}}}\n"))
+        || !action.contains("restore-keys: ${{ steps.ancestors.outputs.restore-keys }}\n")
+        || !action.contains("CACHE_KEY: ${{ steps.restore.outputs.cache-matched-key }}\n")
+        || !action.contains("\"$RUNNER_TEMP/atlas-restore-mtimes\" restore \"$CACHE_KEY\"")
+        || action.contains("cargo ")
+    {
+        return Err("library lookup requires full history and ancestor keys before restore, then provenance restoration before Cargo".into());
+    }
+    Ok(())
 }
 
 fn wiring(workflow: &str, runtime: &str, setup: &str) -> Result<(), String> {
@@ -561,6 +594,58 @@ mod tests {
             assert_ne!(changed, workflow);
             assert!(wiring(&changed, runtime, setup).is_err());
         }
+    }
+
+    #[test]
+    fn library_restore_requires_ancestor_output_before_lookup_and_cargo() {
+        let workflow = include_str!("../../../.github/workflows/test.yml");
+        let setup = include_str!("../../../.github/actions/test-setup/action.yml");
+        let action = include_str!("../../../.github/actions/build-cache/action.yml");
+        restore_wiring(workflow, setup, action).unwrap();
+        // Controls: each removed link in the pre-Cargo lookup/restoration pipeline is red.
+        for token in [
+            "- id: ancestors\n",
+            "CACHE_PREFIX: libs-v1-",
+            "rustc --edition=2024 -D warnings xtask/restore-mtimes.rs",
+            "\"$RUNNER_TEMP/atlas-restore-mtimes\" restore-keys \"$CACHE_PREFIX\"",
+            "echo 'restore-keys<<ATLAS_CACHE_KEYS'",
+            "cat \"$RUNNER_TEMP/atlas-cache-keys\"",
+            "echo 'ATLAS_CACHE_KEYS'",
+            ">> \"$GITHUB_OUTPUT\"",
+            "-${{ github.sha }}",
+            "restore-keys: ${{ steps.ancestors.outputs.restore-keys }}",
+            "CACHE_KEY: ${{ steps.restore.outputs.cache-matched-key }}",
+            "\"$RUNNER_TEMP/atlas-restore-mtimes\" restore \"$CACHE_KEY\"",
+        ] {
+            let changed = action.replace(token, "removed");
+            assert_ne!(changed, action, "{token}");
+            assert!(
+                restore_wiring(workflow, setup, &changed).is_err(),
+                "{token}"
+            );
+        }
+        // The old dependency-only fallback must not replace the generated keys.
+        let broad = action.replace(
+            "restore-keys: ${{ steps.ancestors.outputs.restore-keys }}",
+            "restore-keys: libs-v1-Linux-X64-deps-",
+        );
+        assert!(restore_wiring(workflow, setup, &broad).is_err());
+        let reordered = action.replacen("  steps:\n", "  steps:\n    - id: restore\n", 1);
+        assert!(restore_wiring(workflow, setup, &reordered).is_err());
+        let cargo_first = format!("    run: cargo xtask ci cache-budget\n{setup}");
+        assert!(restore_wiring(workflow, &cargo_first, action).is_err());
+        assert!(restore_wiring(
+            workflow,
+            setup,
+            &format!("{action}\nrun: cargo xtask ci restore-keys")
+        )
+        .is_err());
+        assert!(restore_wiring(
+            &workflow.replace("fetch-depth: 0", "fetch-depth: 1"),
+            setup,
+            action
+        )
+        .is_err());
     }
 
     #[test]

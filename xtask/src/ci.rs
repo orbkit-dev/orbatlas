@@ -69,6 +69,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
         Some(("pack-tools", [path])) => cache::tool_archive(Path::new(path)),
         Some(("unpack", [path, destination])) => cache::unpack(Path::new(path), Path::new(destination)),
         Some(("restore-mtimes", [key])) => mtimes::restore(&tools::root(), key),
+        Some(("restore-keys", [prefix])) => {
+            print!("{}", mtimes::restore_keys(&tools::root(), prefix)?);
+            Ok(())
+        }
         Some(("cache-state", [key])) => mtimes::record(&tools::root(), key),
         Some((verb @ ("run-linux" | "list-linux" | "docs-linux" | "doc-list-linux"), [path, args @ ..])) => {
             let docs = verb.starts_with("doc");
@@ -139,7 +143,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         Some(("reference", [])) => reference(),
         Some(("linux-deps", [])) => linux_deps(false),
         Some(("linux-runtime-deps", [])) => linux_deps(true),
-        _ => Err("usage: ci archive <file> [cargo selection] | list[-linux] <file> [nextest selection] | run[-linux] <receipt> [nextest selection] | doc-list <file> [cargo selection] | docs[-linux] <receipt> [cargo selection] | compare <expected-dir> <receipt-dir> | results <job>... | reference | linux[-runtime]-deps | bootstrap | runtime-inputs | runner <tar> | restore-mtimes <restored-cache-key> | cache-state <primary-cache-key> | cache-budget | cache-size <entry> <packed-file> | pack-{build,inputs,registry,tools} <file> | unpack <file> <directory>".into()),
+        _ => Err("usage: ci archive <file> [cargo selection] | list[-linux] <file> [nextest selection] | run[-linux] <receipt> [nextest selection] | doc-list <file> [cargo selection] | docs[-linux] <receipt> [cargo selection] | compare <expected-dir> <receipt-dir> | results <job>... | reference | linux[-runtime]-deps | bootstrap | runtime-inputs | runner <tar> | restore-mtimes <restored-cache-key> | restore-keys <key-prefix> | cache-state <primary-cache-key> | cache-budget | cache-size <entry> <packed-file> | pack-{build,inputs,registry,tools} <file> | unpack <file> <directory>".into()),
     }
 }
 

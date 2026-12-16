@@ -10,13 +10,25 @@ outputs:
 runs:
   using: composite
   steps:
+    # std-only: compute candidates before lookup without invoking Cargo on cold sources.
+    - id: ancestors
+      shell: bash
+      env:
+        CACHE_PREFIX: libs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-
+      run: |
+        rustc --edition=2024 -D warnings xtask/restore-mtimes.rs -o "$RUNNER_TEMP/atlas-restore-mtimes"
+        "$RUNNER_TEMP/atlas-restore-mtimes" restore-keys "$CACHE_PREFIX" > "$RUNNER_TEMP/atlas-cache-keys"
+        {
+          echo 'restore-keys<<ATLAS_CACHE_KEYS'
+          cat "$RUNNER_TEMP/atlas-cache-keys"
+          echo 'ATLAS_CACHE_KEYS'
+        } >> "$GITHUB_OUTPUT"
     - id: restore
       uses: actions/cache/restore@v4
       with:
         path: target/ci-build-cache.tar.zst
         key: libs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-${{ github.sha }}
-        restore-keys: |
-          libs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}-
+        restore-keys: ${{ steps.ancestors.outputs.restore-keys }}
     - if: steps.restore.outputs.cache-matched-key != ''
       shell: bash
       run: zstd -dc target/ci-build-cache.tar.zst | tar -xf -
@@ -26,5 +38,4 @@ runs:
       env:
         CACHE_KEY: ${{ steps.restore.outputs.cache-matched-key }}
       run: |
-        rustc --edition=2024 -D warnings xtask/restore-mtimes.rs -o "$RUNNER_TEMP/atlas-restore-mtimes"
         "$RUNNER_TEMP/atlas-restore-mtimes" restore "$CACHE_KEY"

@@ -164,6 +164,136 @@ fn assert_fresh(artifacts: &BTreeMap<String, Vec<bool>>, name: &str, expected: b
 }
 
 #[test]
+fn ancestor_keys_choose_main_over_unrelated_branch_and_missing_ancestor_builds_cold() {
+    let f = Fixture::new();
+    let ancestor = head(&f.0).unwrap();
+    let prefix = "libs-v1-Linux-X64-synthetic-deps-";
+    let ancestor_key = format!("{prefix}{ancestor}");
+    f.build();
+    record(&f.0, &ancestor_key).unwrap();
+    let provenance = fs::read(f.0.join(STATE)).unwrap();
+    f.put("source/notes.txt", "old branch tip\n");
+    let unrelated = f.commit("before rebase");
+    f.git(&["update-ref", "HEAD", &ancestor]);
+    f.git(&["read-tree", "--reset", "-u", "HEAD"]);
+    f.put("source/notes.txt", "rebased branch\n");
+    let current = f.commit("after rebase");
+    let primary = format!("{prefix}{current}");
+    let candidates = restore_keys(&f.0, prefix).unwrap();
+    assert_eq!(candidates, format!("{ancestor_key}\n"));
+    // Fixture cache service: branch scope is searched before main, with ordered prefix
+    // matching within each scope, just like actions/cache. Only the chosen payload is read.
+    let unrelated_key = format!("{prefix}{unrelated}");
+    let mut caches = vec![
+        ("branch", unrelated_key.clone()),
+        ("main", ancestor_key.clone()),
+        ("main", format!("libs-v1-Linux-X64-other-deps-{current}")),
+    ];
+    let lookup = |caches: &[(&str, String)], restore: &str| {
+        for scope in ["branch", "main"] {
+            for candidate in std::iter::once(primary.as_str()).chain(restore.lines()) {
+                if let Some((_, key)) = caches
+                    .iter()
+                    .find(|(s, key)| *s == scope && key.starts_with(candidate))
+                {
+                    return Some(key.clone());
+                }
+            }
+        }
+        None
+    };
+    assert_eq!(lookup(&caches, &candidates), Some(ancestor_key.clone()));
+    fs::write(f.0.join(STATE), provenance).unwrap();
+    f.fresh_checkout();
+    restore(&f.0, &lookup(&caches, &candidates).unwrap()).unwrap();
+    assert!(f.build().values().flatten().all(|fresh| *fresh));
+    // Control: the former dependency-only prefix picks the unrelated own-branch cache.
+    assert_eq!(lookup(&caches, prefix), Some(unrelated_key));
+    // Control: without main's ancestor cache there is no match, even though the branch's
+    // unrelated cache still exists. No payload is extracted; a cold Cargo build succeeds.
+    caches.retain(|(_, key)| key != &ancestor_key);
+    assert_eq!(lookup(&caches, &candidates), None);
+    fs::remove_dir_all(f.0.join("target")).unwrap();
+    f.fresh_checkout();
+    let before = f.modified("source/src/lib.rs");
+    restore(&f.0, "").unwrap();
+    assert_eq!(f.modified("source/src/lib.rs"), before);
+    assert!(f.build().values().flatten().all(|fresh| !*fresh));
+    // An exact primary hit remains preferred over an ancestor in the same scope.
+    caches.push(("main", ancestor_key));
+    caches.push(("main", primary.clone()));
+    assert_eq!(lookup(&caches, &candidates), Some(primary));
+}
+
+#[test]
+fn restore_keys_are_bounded_nearest_first_first_parent_and_empty_at_root() {
+    let f = Fixture::new();
+    let prefix = "libs-v1-Linux-X64-synthetic-deps-";
+    assert_eq!(restore_keys(&f.0, prefix).unwrap(), "");
+    let root = head(&f.0).unwrap();
+    f.put("source/notes.txt", "side branch\n");
+    f.git(&["add", "."]);
+    let side_tree = f.git(&["write-tree"]);
+    // A newer second parent must appear near HEAD in an unfiltered walk, even though
+    // the synthetic first-parent commits all predate cached outputs.
+    let side = f.git(&[
+        "-c",
+        "user.name=CI fixture",
+        "-c",
+        "user.email=ci@example.invalid",
+        "commit-tree",
+        &side_tree,
+        "-p",
+        &root,
+        "-m",
+        "recent second parent",
+    ]);
+    f.git(&["update-ref", "HEAD", &root]);
+    f.git(&["read-tree", "--reset", "-u", "HEAD"]);
+    let mut history = vec![root];
+    for i in 0..11 {
+        f.put("source/notes.txt", &format!("first parent {i}\n"));
+        history.push(f.commit(&format!("first parent {i}")));
+    }
+    let tree = f.git(&["write-tree"]);
+    let merge = f.git(&[
+        "-c",
+        "user.name=CI fixture",
+        "-c",
+        "user.email=ci@example.invalid",
+        "commit-tree",
+        &tree,
+        "-p",
+        history.last().unwrap(),
+        "-p",
+        &side,
+        "-m",
+        "merge",
+    ]);
+    f.git(&["update-ref", "HEAD", &merge]);
+    let keys = restore_keys(&f.0, prefix).unwrap();
+    let expected: String = history
+        .iter()
+        .rev()
+        .take(9)
+        .map(|sha| format!("{prefix}{sha}\n"))
+        .collect();
+    assert_eq!(keys, expected);
+    // Controls: root is beyond the bound, the merge itself is the primary key, and the
+    // second parent is an ancestor but outside the first-parent chain. None is offered.
+    for excluded in [&history[0], &merge, &side] {
+        assert!(!keys.contains(excluded));
+    }
+    // Control: removing first-parent filtering admits the merged side branch.
+    assert!(f
+        .git(&["rev-list", "--skip=1", "--max-count=9", "HEAD"])
+        .lines()
+        .any(|sha| sha == side));
+    assert!(restore_keys(&f.0, "").is_err());
+    assert!(restore_keys(&f.0, "injected\nkey").is_err());
+}
+
+#[test]
 fn same_commit_reuses_every_unit_and_touch_rebuilds_consumers() {
     let f = Fixture::new();
     f.cache();
