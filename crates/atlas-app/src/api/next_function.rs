@@ -261,12 +261,14 @@ impl App {
         unavailable_images.sort();
         unavailable_images.dedup();
         let mut groups = queue_groups_selected(images.clone(), targets);
+        // Unavailable callees have no answerable vertex. Attach their returns before
+        // filtering unrelated work, then retain only reached unavailable items below.
+        let mut not_answerable = take_not_answerable(&images, &groups, &mut returns);
         if let Some(targets) = targets {
             let included: std::collections::BTreeSet<_> =
                 groups.iter().flatten().map(|f| f.id.clone()).collect();
             returns.retain(|id, _| included.contains(id) || targets.contains(&id.function));
         }
-        let mut not_answerable = take_not_answerable(&images, &groups, &mut returns);
         if let Some(targets) = targets {
             let included: std::collections::BTreeSet<_> =
                 groups.iter().flatten().map(|f| &f.id.function).collect();

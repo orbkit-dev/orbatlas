@@ -24,6 +24,125 @@ fn image(library: &str, platform: &str, firmware: &str) -> LibraryGraph {
     )
 }
 #[test]
+fn reached_unavailable_returns_keep_metadata_with_whole_library_and_restored_binary_controls() {
+    use atlas_format::layout::{self, Family};
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let libraries = vec![crate::tiny::TINY_CALLER.into(), crate::tiny::TINY.into()];
+    let modules = root.join("store/ps4/firmware/11.00/system/common/lib");
+    std::fs::create_dir_all(&modules).unwrap();
+    for (library, module) in [
+        (
+            crate::tiny::TINY,
+            atlas_testkit::sce::build(&root.join("callee"), &[]).unwrap(),
+        ),
+        (
+            crate::tiny::TINY_CALLER,
+            atlas_testkit::sce::build_caller(&root.join("caller")).unwrap(),
+        ),
+    ] {
+        let image = modules.join(format!("{library}.sprx"));
+        std::fs::copy(module, &image).unwrap();
+        let measured = atlas_measure::ingest::ingest(
+            &image,
+            &atlas_measure::ingest::Options {
+                library: library.into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        layout::write(
+            &root.join("measured/ps4").join(library),
+            &measured,
+            Family::Library,
+            &|_| "0".repeat(64),
+            None,
+        )
+        .unwrap();
+    }
+    let mut inputs = crate::launch::Inputs::new(
+        &root,
+        root.join("store"),
+        crate::settings::Settings::located().unwrap(),
+    );
+    inputs.pinned_pages = false;
+    inputs.review_cache = Some(root.join("reviews"));
+    let open = || {
+        App::open(
+            inputs.clone(),
+            None,
+            crate::tiny::TINY_CALLER,
+            "synthetic unavailable callee return",
+        )
+        .unwrap()
+    };
+    let target = FunctionId::base(
+        crate::tiny::TINY_CALLER,
+        atlas_shared::nid(crate::tiny::SET_CALLER),
+    );
+    let id = ReviewFunctionId {
+        platform: "ps4".into(),
+        firmware: "11.00".into(),
+        function: FunctionId::base(crate::tiny::TINY, atlas_shared::nid("sceTinyTakesPath")),
+    };
+    let unrelated = ReviewFunctionId {
+        function: FunctionId::base(crate::tiny::TINY, atlas_shared::nid("sceTinyTakesBuffer")),
+        ..id.clone()
+    };
+    let metadata = vec![FunctionReturn {
+        pr: "synthetic-callee-pull".into(),
+        comment: "Explain the returned path handling".into(),
+    }];
+    let returned = vec![
+        (
+            metadata[0].pr.clone(),
+            id.clone(),
+            metadata[0].comment.clone(),
+        ),
+        (
+            "synthetic-unrelated-pull".into(),
+            unrelated.clone(),
+            "Unrelated owner comment".into(),
+        ),
+    ];
+    let binary = modules.join(format!("{}.sprx", crate::tiny::TINY));
+    let saved = std::fs::read(&binary).unwrap();
+    std::fs::remove_file(&binary).unwrap();
+    let app = open();
+    // Whole-library control: the same unavailable identity already retains the return.
+    let whole = app
+        .next_function_returned(&libraries, returned.clone())
+        .unwrap();
+    let expected = whole.not_answerable.iter().find(|f| f.id == id).unwrap();
+    assert_eq!(expected.returned, metadata);
+    assert!(expected.reason.contains("libSceTiny.sprx"), "{expected:?}");
+    assert!(whole.not_answerable.iter().any(|f| f.id == unrelated));
+    let selected = app
+        .next_function_run(
+            &libraries,
+            returned.clone(),
+            &[],
+            Some(std::slice::from_ref(&target)),
+        )
+        .unwrap();
+    assert_eq!(
+        selected.not_answerable.iter().find(|f| f.id == id),
+        Some(expected)
+    );
+    assert!(!selected.not_answerable.iter().any(|f| f.id == unrelated));
+    assert!(!selected.functions.iter().any(|f| f.id == id));
+    assert!(selected.functions.iter().any(|f| f.id.function == target));
+    // Restoring the binary moves the same return to answerable work with its metadata.
+    std::fs::write(&binary, saved).unwrap();
+    let restored = open()
+        .next_function_run(&libraries, returned, &[], Some(&[target]))
+        .unwrap();
+    assert!(restored.not_answerable.is_empty(), "{restored:?}");
+    let item = restored.functions.iter().find(|f| f.id == id).unwrap();
+    assert_eq!(item.returned, metadata);
+    assert!(!restored.functions.iter().any(|f| f.id == unrelated));
+}
+
+#[test]
 fn foreign_exports_are_hidden_but_shared_exports_keep_their_edges_with_controls() {
     let graph = FunctionGraph {
         image: "shared-module".into(),
