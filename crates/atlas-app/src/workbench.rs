@@ -860,7 +860,7 @@ pub enum Shown {
     /// A complete measured view carried with a read, never selected for edits.
     InImage {
         explicit: bool,
-        measured: Box<Value>,
+        measured: Arc<Value>,
         function: String,
         start: u64,
         end: Option<u64>,

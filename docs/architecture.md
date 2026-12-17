@@ -234,8 +234,15 @@ state share it; the decompiler's own session handle includes the image identity 
 bytes at different image paths never share a read view. Detached Find C carries the same key
 and is adopted only while it is current. The measured pointer-access scan, reach scan and
 pending-local C trials use this key as well. Byte-only image and string-name caches use its
-image identity and digest without a choice revision. API and MCP per-function reply caches keep
-the full `FunctionId` and revision of the opened measurement snapshot. Persistent corpus C is a
+image identity and digest without a choice revision. Session-owned image projections are
+shared across function reads at their `ReadKey`; superseded revisions are released.
+Imported listing destinations share their library documents and image projections,
+including the imported library's revision in their keys. Caller-owned documents and temporary
+editing scopes are projected independently. The pointer-access scan opens one image view and
+looks up each function's bounds in its sorted list, without reopening per function. These caches
+reuse the same ownership projection; they never add another image's facts to a view.
+API and MCP per-function reply caches keep the full `FunctionId` and revision of the opened
+measurement snapshot. Persistent corpus C is a
 historical answer, validated against what the selected image is told before it enters the current
 C cache; system-library base and alternate images never use that persistent cache.
 Legacy base NID aliases keep their measured

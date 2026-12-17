@@ -209,25 +209,31 @@ impl Workbench {
                     let library = library
                         .as_deref()
                         .ok_or_else(|| format!("the import {nid} names no library"))?;
-                    if let Some((complete, names)) =
-                        self.session.library_parts_at(library, &firmware)
-                    {
-                        let id = crate::code::recorded_function(&complete, nid)
+                    let parts = match &self.code {
+                        Some(code) => {
+                            code.library_parts_at(&self.session, caller, library, &firmware)
+                        }
+                        None => self.session.library_parts_at(library, &firmware).map(
+                            |(measured, names)| {
+                                Arc::new(crate::code::LibraryParts { measured, names })
+                            },
+                        ),
+                    };
+                    if let Some(parts) = parts {
+                        let complete = &parts.measured;
+                        let id = crate::code::recorded_function(complete, nid)
                             .ok_or_else(|| format!("{library} measures no function {nid}"))?;
-                        let name = Names::functions_of(&names)
+                        let name = Names::functions_of(&parts.names)
                             .into_iter()
                             .find(|e| e.nid() == *nid)
                             .map_or_else(|| nid.clone(), |e| e.function);
                         // Measurement proves identity even when code cannot be opened.
                         unavailable = (|| {
                             let name =
-                                crate::code::record_image(&complete, &complete["functions"][nid]);
-                            let image = crate::code::measured_image(&complete, name)?;
-                            self.code.as_ref().ok_or(Self::NO_CODE)?.instructions(
-                                &self.session,
-                                &image,
-                                |_, _| Ok(()),
-                            )
+                                crate::code::record_image(complete, &complete["functions"][nid]);
+                            let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
+                            let image = code.imported_view(&self.session, &parts, name)?;
+                            code.instructions(&self.session, &image, |_, _| Ok(()))
                         })()
                         .err();
                         (id, format!("{library}: {name}"))
@@ -268,16 +274,21 @@ impl Workbench {
 
     /// Map an identity to its image's measurement. An omitted image always means the base.
     /// This does not change the session's selection or its annotation write target.
-    pub(crate) fn function_measured<'a>(
-        &'a self,
+    pub(crate) fn function_measured(
+        &self,
         id: &atlas_api::FunctionId,
-    ) -> Result<std::borrow::Cow<'a, Value>, String> {
+    ) -> Result<Arc<Value>, String> {
         let measured = self.session.shown_measured()?;
         let name = id
             .image
             .as_deref()
             .unwrap_or_else(|| crate::code::record_image(measured, &Value::Null));
-        crate::code::measured_image(measured, name)
+        match &self.code {
+            Some(code) => code.measured_view(&self.session, name),
+            None => {
+                crate::code::measured_image(measured, name).map(|view| Arc::new(view.into_owned()))
+            }
+        }
     }
 
     /// Open a function in the image its identity names, keeping that measurement with the read.
@@ -347,7 +358,7 @@ impl Workbench {
         if read || id.image.is_some() {
             return Ok(Shown::InImage {
                 explicit: id.image.is_some(),
-                measured: Box::new(measured.into_owned()),
+                measured,
                 function: function.into(),
                 start,
                 end,

@@ -31,6 +31,9 @@ pub struct Code {
     /// Per library, its image or ps4-abi doc-5 §4's message saying why there is none, opened when first
     /// shown: a session holds several libraries (ps4-abi ABI-64).
     pointer_accesses: RefCell<BTreeMap<ReadKey, Vec<crate::pointer_access::Access>>>,
+    /// Immutable projections of the selected session measurement. Drop superseded revisions.
+    views: RefCell<BTreeMap<(ReadKey, String), Arc<serde_json::Value>>>,
+    imported_parts: RefCell<BTreeMap<(String, String), ImportedParts>>,
     images: RefCell<BTreeMap<String, Result<Opened, String>>>,
     syscalls: Vec<(String, BTreeMap<u64, Syscall>)>,
     /// NID → name for every library, each checked against its NID by whoever supplied it.
@@ -69,6 +72,40 @@ struct Opened {
     /// ATL-103: `[start, end)` of every function `.eh_frame` lists, sorted, an export's as an
     /// unexported one's; none where the image lists none.
     functions: Vec<(u64, u64)>,
+}
+
+impl Opened {
+    fn bounds(&self, address: u64) -> Option<(u64, u64)> {
+        let i = self
+            .functions
+            .partition_point(|&(start, _)| start <= address);
+        let &(start, end) = i.checked_sub(1).and_then(|i| self.functions.get(i))?;
+        (address < end).then_some((start, end))
+    }
+}
+
+enum ImageView<'a> {
+    Fresh(std::borrow::Cow<'a, serde_json::Value>),
+    Shared(Arc<serde_json::Value>),
+}
+
+pub(crate) struct LibraryParts {
+    pub measured: serde_json::Value,
+    pub names: serde_json::Map<String, serde_json::Value>,
+}
+
+struct ImportedParts {
+    key: ReadKey,
+    parts: Option<Arc<LibraryParts>>,
+}
+
+impl AsRef<serde_json::Value> for ImageView<'_> {
+    fn as_ref(&self) -> &serde_json::Value {
+        match self {
+            Self::Fresh(view) => view.as_ref(),
+            Self::Shared(view) => view.as_ref(),
+        }
+    }
 }
 
 /// The image `measured` was measured from, from `cache` ([`atlas_measure::module_cache::find`]),
@@ -127,6 +164,8 @@ impl Code {
             cache: cache.to_path_buf(),
             home: None,
             pointer_accesses: RefCell::default(),
+            views: RefCell::default(),
+            imported_parts: RefCell::default(),
             images: RefCell::new(BTreeMap::from([(image_key(measured), image)])),
             syscalls: Vec::new(),
             names: BTreeMap::new(),
@@ -139,6 +178,112 @@ impl Code {
             facts: RefCell::new(BTreeMap::new()),
             kept: RefCell::new(crate::commands::kept_c::Kept::none()),
         }
+    }
+
+    /// Retain the selected measurement's image view across function and per-global reads.
+    /// Arbitrary caller-owned documents and temporary editing scopes are projected afresh.
+    pub(crate) fn measured_view(
+        &self,
+        session: &Session,
+        name: &str,
+    ) -> Result<Arc<serde_json::Value>, String> {
+        let measured = session.shown_measured()?;
+        if session.original_measurement.is_some() {
+            return measured_image(measured, name).map(|view| Arc::new(view.into_owned()));
+        }
+        self.cached_view(session, measured, name, &BTreeSet::new())
+    }
+
+    fn cached_view(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        name: &str,
+        imports: &BTreeSet<String>,
+    ) -> Result<Arc<serde_json::Value>, String> {
+        let key = Self::key(session, measured, imports);
+        let at = (key.clone(), canonical_image(name).to_string());
+        let mut views = self.views.borrow_mut();
+        if let Some(view) = views.get(&at) {
+            return Ok(Arc::clone(view));
+        }
+        let view = Arc::new(measured_image(measured, name)?.into_owned());
+        views.retain(|(read, _), _| read.image != key.image || read == &key);
+        views.insert(at, Arc::clone(&view));
+        Ok(view)
+    }
+
+    /// Listing jumps share their imported library documents and projections too.
+    pub(crate) fn library_parts_at(
+        &self,
+        session: &Session,
+        caller: &serde_json::Value,
+        library: &str,
+        firmware: &str,
+    ) -> Option<Arc<LibraryParts>> {
+        let key = Self::key(session, caller, &BTreeSet::from([library.into()]));
+        let at = (library.to_string(), firmware.to_string());
+        let mut held = self.imported_parts.borrow_mut();
+        if session.original_measurement.is_none() {
+            if let Some(found) = held.get(&at).filter(|found| found.key == key) {
+                return found.parts.clone();
+            }
+        }
+        let parts = session
+            .library_parts_at(library, firmware)
+            .map(|(measured, names)| Arc::new(LibraryParts { measured, names }));
+        if session.original_measurement.is_none() {
+            held.insert(
+                at,
+                ImportedParts {
+                    key,
+                    parts: parts.clone(),
+                },
+            );
+        }
+        parts
+    }
+
+    pub(crate) fn imported_view(
+        &self,
+        session: &Session,
+        parts: &LibraryParts,
+        name: &str,
+    ) -> Result<Arc<serde_json::Value>, String> {
+        if session.original_measurement.is_some() {
+            return measured_image(&parts.measured, name).map(|view| Arc::new(view.into_owned()));
+        }
+        let library = parts.measured["library"].as_str().unwrap_or("");
+        self.cached_view(
+            session,
+            &parts.measured,
+            name,
+            &BTreeSet::from([library.into()]),
+        )
+    }
+
+    fn image_view<'a>(
+        &self,
+        session: &Session,
+        measured: &'a serde_json::Value,
+    ) -> Result<ImageView<'a>, String> {
+        if self
+            .views
+            .borrow()
+            .values()
+            .any(|view| std::ptr::eq(view.as_ref(), measured))
+        {
+            return Ok(ImageView::Fresh(std::borrow::Cow::Borrowed(measured)));
+        }
+        let name = record_image(measured, &serde_json::Value::Null);
+        if session.original_measurement.is_none()
+            && session
+                .shown_measured()
+                .is_ok_and(|shown| std::ptr::eq(shown, measured))
+        {
+            return self.measured_view(session, name).map(ImageView::Shared);
+        }
+        measured_image(measured, name).map(ImageView::Fresh)
     }
 
     /// ATL-90: the error codes of the firmware the image `measured` names was measured at, on its
@@ -532,11 +677,8 @@ impl Code {
         address: u64,
     ) -> Result<Option<(u64, u64, Jump)>, String> {
         self.with_opened_of(session, measured, Vec::new(), |o, _| {
-            let i = o.functions.partition_point(|&(start, _)| start <= address);
-            let Some(&(start, end)) = i.checked_sub(1).and_then(|i| o.functions.get(i)) else {
-                return Ok(None);
-            };
-            Ok((address < end).then(|| (start, end, listing::target(&o.image, start))))
+            Ok(o.bounds(address)
+                .map(|(start, end)| (start, end, listing::target(&o.image, start))))
         })
     }
 
@@ -713,7 +855,9 @@ impl Code {
         args: Vec<Option<String>>,
         f: impl FnOnce(&Opened, &Naming) -> Result<R, String>,
     ) -> Result<R, String> {
-        let view = measured_image(measured, record_image(measured, &serde_json::Value::Null))?;
+        #[cfg(test)]
+        OPENED_VIEWS.with(|count| count.set(count.get() + 1));
+        let view = self.image_view(session, measured)?;
         let measured = view.as_ref();
         let mut images = self.images.borrow_mut();
         let image = images
@@ -924,7 +1068,7 @@ impl Code {
         measured: &serde_json::Value,
         address: u64,
     ) -> Result<Arc<Pseudo>, String> {
-        let view = measured_image(measured, record_image(measured, &serde_json::Value::Null))?;
+        let view = self.image_view(session, measured)?;
         let measured = view.as_ref();
         if let Some(done) = self.decompiled_of(session, measured, address) {
             return done;
@@ -1267,7 +1411,7 @@ impl Code {
         session: &Session,
         measured: &serde_json::Value,
     ) -> Result<(BinaryImage, Facts, BTreeSet<String>), String> {
-        let view = measured_image(measured, record_image(measured, &serde_json::Value::Null))?;
+        let view = self.image_view(session, measured)?;
         let measured = view.as_ref();
         let ghidra = self.ghidra.as_ref().ok_or(NO_GHIDRA)?;
         if !ghidra.binary.is_file() {
@@ -1843,7 +1987,8 @@ impl Code {
         &self,
         session: &Session,
     ) -> Result<Vec<crate::pointer_access::Access>, String> {
-        let measured = session.shown_measured()?;
+        let view = self.image_view(session, session.shown_measured()?)?;
+        let measured = view.as_ref();
         if !measured["globals"].is_object() {
             return Err(
                 "This image has no measured global cross-references; regenerate its globals."
@@ -1863,15 +2008,25 @@ impl Code {
                     .push((a.at, a.address));
             }
         }
-        let mut found = Vec::new();
-        for (function, loads) in functions {
-            let (start, end, _) = self
-                .function_around(session, function)?
-                .ok_or_else(|| format!("No function bounds for global loads in {function:#x}"))?;
-            found.extend(self.instructions(session, measured, |image, _| {
-                crate::pointer_access::walk(&image.bytes_from(start)?, start, end, &loads)
-            })?);
-        }
+        let found = if functions.is_empty() {
+            Vec::new()
+        } else {
+            self.with_opened_of(session, measured, Vec::new(), |opened, _| {
+                let mut found = Vec::new();
+                for (function, loads) in functions {
+                    let (start, end) = opened.bounds(function).ok_or_else(|| {
+                        format!("No function bounds for global loads in {function:#x}")
+                    })?;
+                    found.extend(crate::pointer_access::walk(
+                        &opened.image.bytes_from(start)?,
+                        start,
+                        end,
+                        &loads,
+                    )?);
+                }
+                Ok(found)
+            })?
+        };
         self.pointer_accesses
             .borrow_mut()
             .insert(key, found.clone());
@@ -2343,6 +2498,8 @@ pub(crate) fn measured_image<'a>(
     measured: &'a serde_json::Value,
     name: &str,
 ) -> Result<std::borrow::Cow<'a, serde_json::Value>, String> {
+    #[cfg(test)]
+    IMAGE_PROJECTIONS.with(|count| count.set(count.get() + 1));
     let base = record_image(measured, &serde_json::Value::Null);
     let name = std::iter::once(base)
         .chain(
@@ -2416,3 +2573,14 @@ pub(crate) fn measured_image<'a>(
 #[cfg(test)]
 #[path = "../tests/image_reads/unit.rs"]
 mod image_view_tests;
+
+#[cfg(test)]
+thread_local! {
+    static IMAGE_PROJECTIONS: Cell<usize> = const { Cell::new(0) };
+    static OPENED_VIEWS: Cell<usize> = const { Cell::new(0) };
+    pub(crate) static LIBRARY_PARTS_READS: Cell<usize> = const { Cell::new(0) };
+}
+
+#[cfg(test)]
+#[path = "../tests/image_reads/performance.rs"]
+mod performance;

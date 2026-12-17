@@ -799,6 +799,8 @@ impl Session {
         library: &str,
         firmware: &str,
     ) -> Option<(Value, Map<String, Value>)> {
+        #[cfg(test)]
+        crate::code::LIBRARY_PARTS_READS.with(|count| count.set(count.get() + 1));
         let parts = |lib: &Library| {
             let declared = lib.measured["image"]["firmware"]
                 .as_str()

@@ -911,7 +911,7 @@ impl App {
             // Resolve before entering the editor, whose legacy helpers read measured().
             if image.is_some() || wb.session.selection().firmware != wb.session.declared() {
                 let id = run::function_id(lib, "", image);
-                let measured = wb.function_measured(&id).map_err(missing)?.into_owned();
+                let measured = wb.function_measured(&id).map_err(missing)?.as_ref().clone();
                 let annotations = wb
                     .session
                     .open_edit_annotations(&measured)
