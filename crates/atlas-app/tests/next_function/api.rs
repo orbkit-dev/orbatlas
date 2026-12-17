@@ -524,7 +524,7 @@ fn complete_readings_skip_and_unavailable_c_reports_its_reason_with_controls() {
                 key: "variable:value".into(),
                 label: "value".into(),
                 needs: vec![atlas_api::ReadingNeed::Name],
-                left_open: Some("explicitly left open still needs a choice".into()),
+                left_open: None,
             });
         }
         Ok(r)
@@ -864,6 +864,73 @@ fn returned_contexts_keep_only_return_roots_dependencies_and_cycles_with_control
                 ..id("callee")
             }),
             "control: the second return admits its missing import too"
+        );
+    }
+}
+
+#[test]
+fn justified_callee_advances_to_caller_and_returns_first_with_reason_and_return_controls() {
+    let target = [FunctionId::base("a", "nid")];
+    for targets in [None, Some(target.as_slice())] {
+        let groups = queue_groups_selected(vec![image("a", "ps4", "test")], targets);
+        let callee = groups[0][0].id.clone();
+        let caller = groups[1][0].id.clone();
+        let reading = |id: &ReviewFunctionId, reason: Option<&str>| {
+            Ok(atlas_api::Reading {
+                function: id.function.clone(),
+                image: "synthetic.sprx".into(),
+                address: 1,
+                items: vec![atlas_api::ReadingItem {
+                    key: "variable:value".into(),
+                    label: "value".into(),
+                    needs: vec![atlas_api::ReadingNeed::Name],
+                    left_open: reason.map(str::to_owned),
+                }],
+            })
+        };
+        for reason in [None, Some(" \n ")] {
+            let next = next_answerable(groups.clone(), |id| reading(id, reason));
+            assert_eq!(
+                next.functions[0].id, callee,
+                "unjustified work stays queued"
+            );
+        }
+        let justified = |id: &ReviewFunctionId| {
+            reading(id, (id == &callee).then_some("Needs a caller observation"))
+        };
+        let next = next_answerable(groups.clone(), justified);
+        assert_eq!(
+            next.functions[0].id, caller,
+            "a done callee unblocks its caller"
+        );
+        let metadata = vec![FunctionReturn {
+            pr: "synthetic-owner-pull".into(),
+            comment: "Explain this value".into(),
+        }];
+        let mut returned = groups.clone();
+        attach_returns(&mut returned, [(callee.clone(), metadata.clone())].into()).unwrap();
+        let next = next_answerable(returned, justified);
+        assert_eq!(next.functions[0].id, callee);
+        assert_eq!(next.functions[0].returned, metadata);
+        assert_eq!(
+            next_answerable(groups, justified).functions[0].id,
+            caller,
+            "control: removing the return restores submission skipping"
+        );
+
+        // A pending caller in the same recursion group keeps the justified callee with it.
+        let mut cycle = image("a", "ps4", "test");
+        cycle.3.edges.insert(1, [2].into());
+        let groups = queue_groups_selected(vec![cycle], targets);
+        assert_eq!(
+            next_answerable(groups.clone(), justified).functions.len(),
+            2
+        );
+        assert!(
+            next_answerable(groups, |id| reading(id, Some("Justified")))
+                .functions
+                .is_empty(),
+            "control: every member must satisfy may_submit to skip a group"
         );
     }
 }

@@ -168,10 +168,13 @@ reported failed, no choices are saved or committed, and the run continues.
 The target is a measured library or a function set from `sets/`, given as a name or
 `sets/<name>.list`. For the first pass, a set selects its targets and their transitive callees
 within the project's libraries through the same application queue as MCP `next_function`.
-Returned work in that closure comes first, then incomplete callees bottom-up, then targets.
+Returned work in that closure comes first, then pending callees bottom-up, then targets.
 Recursive components stay together; a shared callee appears once. Set entry order breaks ties
-where dependencies allow, including the final targets. Complete readings are skipped as in
-the library queue. Library targets still include every internal function. Set entries absent
+where dependencies allow, including the final targets. Library, set and explicit-function
+selectors share MCP's queue: a reading is skipped when `Reading::may_submit` holds, meaning
+every open item has a nonblank reason or every item is settled. Its callers can then advance.
+The function comes back only when the owner returns it in review with a comment; returned
+work stays first. Library targets still include every internal function. Set entries absent
 from the selected platform or firmware appear in `skipped` without stopping available work.
 The queue loads only libraries reached from those targets at that session's platform and
 firmware. A reached library unavailable there keeps its concrete reason in `skipped`;

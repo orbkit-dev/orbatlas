@@ -1134,9 +1134,9 @@ fn next_pending(
     for functions in groups {
         if functions.iter().any(|f| !f.returned.is_empty())
             || functions.iter().any(|f| {
-                // Unavailable C cannot prove completeness. Never split a recursion group, even
-                // when some members are complete: the queue schedules groups, not their members.
-                !reading(&f.id).is_ok_and(|r| r.complete())
+                // Unavailable C cannot prove submission eligibility. Never split a recursion
+                // group, even when some members may submit: the queue schedules whole groups.
+                !reading(&f.id).is_ok_and(|r| r.may_submit())
             })
         {
             return NextFunction {

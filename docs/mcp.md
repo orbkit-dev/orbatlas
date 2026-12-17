@@ -136,11 +136,14 @@ rather than claiming a complete C type system or a complete inventory of variabl
 
 `next_function` takes either `{"library":"libSceTiny"}` or
 `{"libraries":["libSceTiny","libSceTinyCaller"]}`. It first answers a function returned by the
-owner, with its unchanged comment and pull request. Then it answers incomplete functions bottom-up:
+owner, with its unchanged comment and pull request. Then it answers pending functions bottom-up:
 internal leaves before callers, recursive components together, exports last. Ties use addresses;
-identities carry platform and firmware. Complete readings are skipped unless returned. Unknown
-libraries refuse. The describe harness calls this query between conversations; asking it repeatedly
-without settling the current function returns the same work.
+identities carry platform and firmware. Readings that satisfy `Reading::may_submit` are skipped:
+every open item has a nonblank reason, or all items are settled. They come back only when the
+owner returns them in review with a comment, keeping returned work first. Their callers can
+then advance. Unknown libraries refuse. The describe harness calls this query between conversations;
+asking it repeatedly
+without settling or justifying the current function's open items returns the same work.
 
 For consumer work, pass `{"set":"mesa"}` (also `{"set":"sets/mesa.list"}`), or an ordered
 explicit list: `{"functions":[{"library":"libSceTiny","function":"<NID>"}]}`. Each identity
@@ -150,12 +153,13 @@ as well, so an explicit base-image target keeps the same returns, exact identiti
 comments and priority as its implicit spelling. Every explicit identity is validated before
 traversal; unknown libraries, exports, internal starts and images refuse with `isError: true`, naming the list
 entry and the resolver's reason. Sets use the existing `sets/<name>.list` reader, preserving entry order.
-These selectors first answer returned work in the selected closure, then incomplete transitive
+These selectors first answer returned work in the selected closure, then pending transitive
 callees within the project's libraries, then the targets. Callees precede callers; recursive
 components stay together, and shared callees appear once. Internal work precedes targets where
 edges allow; otherwise ties follow target order, then address. Target-to-target dependencies
-can override set order. Complete readings are skipped as in the library queue. A set export
-absent from the selected platform or firmware is reported in `not_answerable`, while available
+can override set order. The same `Reading::may_submit` skip and review return rule applies as in
+the library queue. A set export absent from the selected platform or firmware is reported in
+`not_answerable`, while available
 members continue. Only libraries reached from the targets are loaded at the selected session's
 platform and firmware. A reached library unavailable there is reported in `not_answerable`
 with its reason; an unrelated library measured only at another firmware is never opened.

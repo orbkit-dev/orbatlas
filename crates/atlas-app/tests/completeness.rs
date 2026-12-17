@@ -571,6 +571,62 @@ fn null_is_a_constant_but_storage_less_unnamed_variables_still_need_names() {
 }
 
 #[test]
+fn queue_selectors_skip_justified_open_readings_with_removed_reason_controls() {
+    use atlas_api::NextFunctionSelection;
+    let dir = project();
+    for selection in [
+        NextFunctionSelection::Libraries(vec![tiny::TINY.into()]),
+        NextFunctionSelection::Set(tiny::SET.into()),
+        NextFunctionSelection::Functions(vec![f(tiny::TINY_FUNCTION)]),
+    ] {
+        let mut app = tiny::open(&dir, &support::settings()).unwrap();
+        let query = |app: &App| {
+            app.next_function_selected(app.revision(), &selection, &[])
+                .unwrap()
+        };
+        let first = query(&app);
+        assert!(!first.functions.is_empty(), "{selection:?}");
+        let mut edits = Vec::new();
+        for item in &first.functions {
+            let function = &item.id.function;
+            let read = reading(&app, function);
+            assert!(!read.may_submit(), "unjustified work stays queued");
+            let listing = app.listing(app.revision(), function).unwrap();
+            edits.extend(
+                read.items
+                    .iter()
+                    .filter(|i| !i.settled())
+                    .map(|i| Edit::ReadingOpen {
+                        function: function.clone(),
+                        item: i.key.clone(),
+                        reason: Some("Needs a synthetic caller observation".into()),
+                        source: source(&listing, true),
+                    }),
+            );
+        }
+        assert_eq!(query(&app), first, "no attempted cursor is needed");
+        run(&mut app, Edit::Batch { edits });
+        for item in &first.functions {
+            let read = reading(&app, &item.id.function);
+            assert!(!read.complete(), "reasons leave reading needs open");
+            assert!(read.may_submit());
+        }
+        let next = query(&app);
+        assert!(next
+            .functions
+            .iter()
+            .all(|f| !first.functions.iter().any(|old| old.id == f.id)));
+        run(&mut app, Edit::Undo);
+        assert_eq!(
+            query(&app),
+            first,
+            "control: removing reasons restores work"
+        );
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn next_function_uses_tinys_internal_leaves_and_keeps_identity_after_a_name_choice() {
     let dir = project();
     let mut app = tiny::open(&dir, &support::settings()).unwrap();

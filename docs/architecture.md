@@ -863,7 +863,7 @@ The original library queries retain their whole-library ordering. The source App
 pull request, full platform/firmware function identity and owner comment, even for complete readings.
 Each return is validated on its recorded platform and firmware independently of the viewer's
 selection. Components containing returns come first, retaining every member and each member's
-own pull requests and comments. Completeness skips whole components, never individual members.
+own pull requests and comments. Submission eligibility skips whole components, never individual members.
 Ordinary work uses the image call-site scanner already used by xrefs and the code view's direct
 caller counts. Direct calls and tail calls join internal starts and exports; resolved imports in
 the requested images join the same graph. Unresolved calls add no guessed dependency.
@@ -896,13 +896,17 @@ An unavailable binary or unreadable C contributes its concrete reason to
 `NextFunction::not_answerable`, retaining the full function identity and any pull requests and
 owner comments. This applies to ordinary work as well as returns and cannot block exhaustion.
 The queue checks reading availability when it considers a component, once per member, before
-consulting completeness. Returned components use workbenches opened at their recorded platform
-and firmware, including unreturned members; the viewer's measurement is never substituted.
+consulting submission eligibility. Returned components use workbenches opened at their recorded
+platform and firmware, including unreturned members; the viewer's measurement is never substituted.
 
 Strongly connected components stay together. Internal components come first, sink levels before
 callers; components containing exports come last with the same ordering. Within a level, the lowest
 address wins, with the full image identity breaking ties. A mixed internal/export cycle remains one
-export component. `Atlas::reading` skips complete functions; missing C cannot prove completeness.
+export component. The queue skips a component when every member's `Atlas::reading` satisfies
+`Reading::may_submit`, the submission gate's own rule: all items are settled or every open item
+has a nonblank reason. Its callers can then advance. Only an owner review return with a comment
+brings that work back first. Library, set and functions selectors, MCP and describe share this
+rule; missing C cannot prove submission eligibility.
 An empty answer without unavailable items is ordinary exhaustion (MCP says `nothing left`), while an unknown library refuses.
 The query changes no choices or ready flags. Fake queue answers are recorded by `cargo xtask record`
 and invalidated after edits, so a fake never implements its own scheduler or shows stale work.
