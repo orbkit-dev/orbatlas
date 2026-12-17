@@ -19,7 +19,7 @@ use crate::signature::{
 pub const SCHEMA: &str = "orbatlas-probe/1";
 
 /// The x86jit revision this crate is built against; a test checks it against Cargo.lock.
-pub const X86JIT_REVISION: &str = "96fd5c6d53ad401eaecfc94c8748378d52bcbd1d";
+pub const X86JIT_REVISION: &str = "b752e922da8438336931fe128015aac76601179d";
 
 const INT_REGS: [&str; 6] = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
 const SYSCALL_REGS: [&str; 6] = ["rdi", "rsi", "rdx", "r10", "r8", "r9"];

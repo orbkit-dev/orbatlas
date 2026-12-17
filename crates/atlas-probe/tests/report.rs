@@ -115,10 +115,13 @@ fn the_inputs_and_the_tools_identity_travel_with_the_report() {
 fn the_x86jit_revision_in_reports_is_the_one_in_cargo_lock() {
     let lock =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock")).unwrap();
+    let has_revision = |lock: &str| lock.contains(&format!("x86jit?rev={X86JIT_REVISION}#"));
     assert!(
-        lock.contains(&format!("x86jit?rev={X86JIT_REVISION}#")),
+        has_revision(&lock),
         "report::X86JIT_REVISION does not match Cargo.lock"
     );
+    let without_revision = lock.replace(X86JIT_REVISION, &"0".repeat(40));
+    assert!(!has_revision(&without_revision));
 }
 
 /// sceKernelDebugOutText's shape as reported from the real module: arguments permuted before a

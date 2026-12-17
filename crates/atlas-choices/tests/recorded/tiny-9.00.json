@@ -25,7 +25,7 @@
     }
    ],
    "flows": {
-    "assumes": "the run followed one path, and another may pass an argument elsewhere. A value arriving whole is the caller's argument unchanged; what the callee does with it, and whether the role is the same at both ends, is not measured. \u26a0 moved: false is a value still in its own register, which this function may never have touched: it shows the callee could read it, not that it was passed",
+    "assumes": "the run followed one path, and another may pass an argument elsewhere. A value arriving whole is the caller's argument unchanged; what the callee does with it, and whether the role is the same at both ends, is not measured. ⚠ moved: false is a value still in its own register, which this function may never have touched: it shows the callee could read it, not that it was passed",
     "edges": [
      {
       "at": "0x138",
@@ -120,7 +120,7 @@
     "return_width": "on the path the run took, the function's own code did not write rax after the last call, syscall or entry: what it returns is passed through or nothing, and its width is not measured",
     "stack_arity": "no eightbyte above the return address was read before being written on the path the run took; a floor of nothing is not a finding that nothing is passed on the stack",
     "stack_ceiling": "no caller was examined: nothing here bounds the stack arguments from above. ABI-31 takes stack ceilings from callers",
-    "variadic_fixed_count": "this says variadic or not and NOT how many fixed parameters come before the ellipsis: open and fcntl both spill all eight and both take two. \u26a0 Nor is the callee-side arity floor the fixed count for a variadic function \u2014 the register save area stores the integer argument registers, so they are all 'used'",
+    "variadic_fixed_count": "this says variadic or not and NOT how many fixed parameters come before the ellipsis: open and fcntl both spill all eight and both take two. ⚠ Nor is the callee-side arity floor the fixed count for a variadic function — the register save area stores the integer argument registers, so they are all 'used'",
     "variadic_scope": "this reads the prologue clang emitted for Sony's build, so it is a fact about that build rather than about the declared interface. A function variadic in a header that never touches its varargs could in principle compile without a save area; no instance was found and none was looked for"
    },
    "returned_values": {
@@ -144,11 +144,11 @@
    },
    "returns": [
     {
-     "assumes": "the run followed one path, and a return on another may write another width. \u26a0 A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it",
+     "assumes": "the run followed one path, and a return on another may write another width. ⚠ A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it",
      "by": "callee",
      "call_at": "0x153",
      "import_value": false,
-     "method": "sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took \u2014 an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])",
+     "method": "sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took — an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])",
      "ret_at": "0x165",
      "task": "ABI-18",
      "thread_value": false
@@ -188,7 +188,7 @@
      }
     ],
     "arms_method": "per arm, the run with that arm's value planted: its floor (over that run and the paths of ABI-30 taken with the same value planted), the syscalls it reached and how it ended; and the stub_calls of the function's own code (decision-27) that a path through that arm's side of each of its own gates reaches. differs names every one of these that is not the same on every arm",
-    "assumes": "that the code is the function's and is entered at its address, and that no callee writes the slot through an address the SDK function kept. The arms are the half-open intervals of the raw 32-bit value the thresholds cut (decision-29 \u00a75); no rule from a value to an SDK's version string is claimed. Each arm is the function run with sceKernelGetCompiledSdkVersion answered instead of run: planted stored through its first argument, 0 returned. The record's own facts are the declared arm's, the newest (decision-29 \u00a73). A gate is read from the code, whether or not the run reaches it; one deeper than 6 calls, or reached only through an indirect call or jump, is not read",
+    "assumes": "that the code is the function's and is entered at its address, and that no callee writes the slot through an address the SDK function kept. The arms are the half-open intervals of the raw 32-bit value the thresholds cut (decision-29 §5); no rule from a value to an SDK's version string is claimed. Each arm is the function run with sceKernelGetCompiledSdkVersion answered instead of run: planted stored through its first argument, 0 returned. The record's own facts are the declared arm's, the newest (decision-29 §3). A gate is read from the code, whether or not the run reaches it; one deeper than 6 calls, or reached only through an indirect call or jump, is not read",
     "declared": {
      "below": null,
      "from": "0x05000000"
@@ -255,7 +255,7 @@
     }
    ],
    "uses": {
-    "assumes": "the run followed one path, so an instruction it never reached is silence, not absence. \u26a0 The probe's report keeps no order between these, so which of them came first is not recorded here: the sites are sorted by address, which is not the order they ran in. A value arriving at a syscall unmoved is counted only where FreeBSD's table says the syscall reads that position, and even then the function itself may never have touched it",
+    "assumes": "the run followed one path, so an instruction it never reached is silence, not absence. ⚠ The probe's report keeps no order between these, so which of them came first is not recorded here: the sites are sorted by address, which is not the order they ran in. A value arriving at a syscall unmoved is counted only where FreeBSD's table says the syscall reads that position, and even then the function itself may never have touched it",
     "method": "sigprobe run of the callee: every instruction the run tied to an argument register's planted value. A read or a write through it as a pointer (the field's instruction), a move of it into another argument register before a call (the call), its arrival at a syscall (the syscall), the first instruction other than a move that read its value, in its own register or a copy a move made (ABI-130), and for a vector register the instruction that read it before anything wrote it",
     "sites": [
      {
@@ -274,7 +274,7 @@
     "task": "ABI-46"
    },
    "variadic": {
-    "method": "prologue read with probe-core's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 20 instruction(s) / 62 byte(s) of the function. \u26a0 The naive form \u2014 an %al test plus any movaps \u2014 calls creat and nanosleep variadic and is not this rule",
+    "method": "prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 20 instruction(s) / 62 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule",
     "task": "ABI-6",
     "value": false
    },
@@ -338,7 +338,7 @@
     "note_registers": "a register listed here was not seen in use on the path the run took; that is not evidence that it is not a parameter",
     "stack_arity": "no eightbyte above the return address was read before being written on the path the run took; a floor of nothing is not a finding that nothing is passed on the stack",
     "stack_ceiling": "no caller was examined: nothing here bounds the stack arguments from above. ABI-31 takes stack ceilings from callers",
-    "variadic_fixed_count": "this says variadic or not and NOT how many fixed parameters come before the ellipsis: open and fcntl both spill all eight and both take two. \u26a0 Nor is the callee-side arity floor the fixed count for a variadic function \u2014 the register save area stores the integer argument registers, so they are all 'used'",
+    "variadic_fixed_count": "this says variadic or not and NOT how many fixed parameters come before the ellipsis: open and fcntl both spill all eight and both take two. ⚠ Nor is the callee-side arity floor the fixed count for a variadic function — the register save area stores the integer argument registers, so they are all 'used'",
     "variadic_scope": "this reads the prologue clang emitted for Sony's build, so it is a fact about that build rather than about the declared interface. A function variadic in a header that never touches its varargs could in principle compile without a save area; no instance was found and none was looked for"
    },
    "returned_values": {
@@ -358,12 +358,12 @@
    },
    "returns": [
     {
-     "assumes": "the run followed one path, and a return on another may write another width. \u26a0 A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it",
+     "assumes": "the run followed one path, and a return on another may write another width. ⚠ A width of an instruction, not of the return type, in either direction: a 32-bit write also returns a 64-bit value whose upper half is zero, and an int32_t may be returned by a 64-bit write whose upper half its caller ignores (a fixture compiled from tiny.c, ABI-18). Nothing here tells a signed value from an unsigned one or a pointer from an integer. Nor does it tell a return value from scratch: a void function that last used eax for something else shows that width too. import_value says rax holds another module's value, as a stack-protector check leaves it. The ret is the function's own only as far as the export's st_size bounds it",
      "at": "0x378",
      "bits": 32,
      "by": "instruction",
      "import_value": false,
-     "method": "sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took \u2014 an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])",
+     "method": "sigprobe run of the callee: at the ret that left the function, who last wrote rax, eax, ax or al on the path the run took — an instruction of the function's own code and the width of the register it wrote, or nothing since entry, or a call or syscall whose value was passed through (see reproduce[])",
      "ret_at": "0x37b",
      "source_bits": null,
      "task": "ABI-18",
@@ -371,7 +371,7 @@
     }
    ],
    "uses": {
-    "assumes": "the run followed one path, so an instruction it never reached is silence, not absence. \u26a0 The probe's report keeps no order between these, so which of them came first is not recorded here: the sites are sorted by address, which is not the order they ran in. A value arriving at a syscall unmoved is counted only where FreeBSD's table says the syscall reads that position, and even then the function itself may never have touched it",
+    "assumes": "the run followed one path, so an instruction it never reached is silence, not absence. ⚠ The probe's report keeps no order between these, so which of them came first is not recorded here: the sites are sorted by address, which is not the order they ran in. A value arriving at a syscall unmoved is counted only where FreeBSD's table says the syscall reads that position, and even then the function itself may never have touched it",
     "method": "sigprobe run of the callee: every instruction the run tied to an argument register's planted value. A read or a write through it as a pointer (the field's instruction), a move of it into another argument register before a call (the call), its arrival at a syscall (the syscall), the first instruction other than a move that read its value, in its own register or a copy a move made (ABI-130), and for a vector register the instruction that read it before anything wrote it",
     "sites": [
      {
@@ -402,7 +402,7 @@
     "task": "ABI-46"
    },
    "variadic": {
-    "method": "prologue read with probe-core's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 7 instruction(s) / 12 byte(s) of the function. \u26a0 The naive form \u2014 an %al test plus any movaps \u2014 calls creat and nanosleep variadic and is not this rule",
+    "method": "prologue read with atlas-probe's disassembler: `test al,al` present AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within the first 7 instruction(s) / 12 byte(s) of the function. ⚠ The naive form — an %al test plus any movaps — calls creat and nanosleep variadic and is not this rule",
     "task": "ABI-6",
     "value": false
    },
@@ -439,23 +439,23 @@
  "pins": [],
  "reproduce": [
   {
-   "command": "ps4-abi probe <image> <name>=<address> --sce --json --import-return placeholder",
+   "command": "atlas_probe::probe of <image> loaded by atlas_image::sce::load_spec, at <name>=<address>, import return placeholder",
    "name": "every arity, width, class, access and return below"
   },
   {
-   "command": "ps4-abi disasm <image> <address>, scanned by abi-core/src/variadic.rs and bounded by the export's st_size",
+   "command": "atlas_probe::disassemble of <image> at <address>, scanned by crates/atlas-measure/src/variadic.rs and bounded by the export's st_size",
    "name": "every variadic verdict below"
   },
   {
-   "command": "ps4-abi ingest --image <image> --library libSceTiny --import-return placeholder",
+   "command": "atlas-cli measure --image <image> --library libSceTiny --import-return placeholder",
    "name": "the whole file"
   }
  ],
- "schema": "ps4-abi/4",
+ "schema": "orbatlas/1",
  "structures": {
   "libSceTiny:E3Rp6g2v5Mw:arg1": {
    "access_extent": {
-    "assumes": "the object begins at the pointer the function was given, and every access the run made through it lies inside it, so this bounds the structure from below. \u26a0 Only from below: a read shows the object reaches that far, never where it ends, so this is never asserted as a size",
+    "assumes": "the object begins at the pointer the function was given, and every access the run made through it lies inside it, so this bounds the structure from below. ⚠ Only from below: a read shows the object reaches that far, never where it ends, so this is never asserted as a size",
     "bytes": 4,
     "method": "access extent of the accesses above: the highest offset any access reached, a read, a write or an execute, plus the width of that access. An extent, not a sizeof",
     "task": "ABI-151"
@@ -484,7 +484,7 @@
   },
   "libSceTiny:VjRLst+f8Po:arg2": {
    "access_extent": {
-    "assumes": "the object begins at the pointer the function was given, and every access the run made through it lies inside it, so this bounds the structure from below. \u26a0 Only from below: a read shows the object reaches that far, never where it ends, so this is never asserted as a size",
+    "assumes": "the object begins at the pointer the function was given, and every access the run made through it lies inside it, so this bounds the structure from below. ⚠ Only from below: a read shows the object reaches that far, never where it ends, so this is never asserted as a size",
     "bytes": 4,
     "method": "access extent of the accesses above: the highest offset any access reached, a read, a write or an execute, plus the width of that access. An extent, not a sizeof",
     "task": "ABI-151"
@@ -520,15 +520,15 @@
  },
  "tools": [
   {
-   "name": "ps4-abi",
-   "note": "every number in this file: probe-core runs each function, abi-core reads the SCE tables for the exports and their addresses, loops, aggregates and writes. The revision is the digest of those sources (abi-core/build.rs), not of a git tree",
-   "report_schema": "ps4-abi-probe/23",
-   "revision": "sha256:559afa7d3f0883c9d8c701d68ab98fb873e3a3332aacc5b243cfc9f7fc0a9159"
+   "name": "orbatlas",
+   "note": "every number in this file: atlas-probe runs each function, atlas-image reads the SCE tables for the exports and their addresses, atlas-measure loops, aggregates and writes. Each file records the digest of the sources that make its kind of fact and of the files it reads (crates/atlas-measure/build.rs), not of a git tree; the revision is its files' digests together",
+   "report_schema": "orbatlas-probe/1",
+   "revision": "sha256:89527f9ab57dbe0fb0cdf37d6b6b04d92312f28a8ffc8adf835bd37d86a9f9d6"
   },
   {
    "name": "x86jit",
-   "note": "the executor probe-core runs every function in",
-   "revision": "96fd5c6d53ad401eaecfc94c8748378d52bcbd1d"
+   "note": "the executor atlas-probe runs every function in",
+   "revision": "b752e922da8438336931fe128015aac76601179d"
   }
  ]
 }

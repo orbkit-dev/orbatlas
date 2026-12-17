@@ -4498,7 +4498,7 @@ checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 [[package]]
 name = "x86jit-core"
 version = "0.3.0"
-source = "git+https://github.com/mikolajmikolajczyk/x86jit?rev=96fd5c6d53ad401eaecfc94c8748378d52bcbd1d#96fd5c6d53ad401eaecfc94c8748378d52bcbd1d"
+source = "git+https://github.com/unemu-org/x86jit?rev=b752e922da8438336931fe128015aac76601179d#b752e922da8438336931fe128015aac76601179d"
 dependencies = [
  "iced-x86",
 ]

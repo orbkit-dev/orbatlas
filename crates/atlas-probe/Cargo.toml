@@ -14,7 +14,7 @@ description = "Recover a function's arity, argument classes and struct layouts b
 iced-x86 = "1"
 object = { version = "0.36", default-features = false, features = ["read", "elf", "std"] }
 serde_json = "1"
-x86jit-core = { git = "https://github.com/mikolajmikolajczyk/x86jit", rev = "96fd5c6d53ad401eaecfc94c8748378d52bcbd1d" }
+x86jit-core = { git = "https://github.com/unemu-org/x86jit", rev = "b752e922da8438336931fe128015aac76601179d" }
 
 [dev-dependencies]
 iced-x86 = { version = "1", features = ["code_asm"] }
