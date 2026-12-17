@@ -1495,6 +1495,13 @@ impl Atlas for App {
         self.submit(submission)
     }
 
+    fn preview_submit_function(
+        &self,
+        submission: atlas_api::SubmitFunction,
+    ) -> atlas_api::SubmitPreviewResult {
+        self.preview_submission(submission)
+    }
+
     fn result(
         &self,
         at: Revision,

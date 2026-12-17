@@ -1777,3 +1777,174 @@ fn public_parameters_and_structures_use_their_own_model_sources_with_repaired_co
         run(&mut app, Edit::Undo);
     }
 }
+
+fn project_files(
+    root: &std::path::Path,
+) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    fn walk(
+        root: &std::path::Path,
+        at: &std::path::Path,
+        files: &mut std::collections::BTreeMap<std::path::PathBuf, Vec<u8>>,
+    ) {
+        for entry in std::fs::read_dir(at).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_dir() {
+                walk(root, &entry.path(), files);
+            } else if entry.file_type().unwrap().is_file() {
+                files.insert(
+                    entry.path().strip_prefix(root).unwrap().to_path_buf(),
+                    std::fs::read(entry.path()).unwrap(),
+                );
+            }
+        }
+    }
+    let mut files = std::collections::BTreeMap::new();
+    walk(root, root, &mut files);
+    files
+}
+
+#[test]
+fn dry_run_previews_prototype_locals_and_same_gate_with_real_submit_and_save_controls() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = internal();
+    // A pending owner edit must survive both accepted and refused previews.
+    let mut existing = complete_internal(&app).remove(0);
+    let Edit::Label {
+        name,
+        prototype,
+        description,
+        ..
+    } = &mut existing
+    else {
+        unreachable!()
+    };
+    *name = "existing_worker".into();
+    *prototype = None;
+    *description = None;
+    run(&mut app, existing);
+    let at = app.revision();
+    let original_c = app.function_c(at, &function).unwrap();
+    let original_reading = app.reading(at, &function).unwrap();
+    let history = app.history(at).unwrap();
+    let files = project_files(&dir.join(tiny::REPO));
+    let mut label = complete_internal(&app).remove(0);
+    let Edit::Label {
+        prototype: Some(prototype),
+        ..
+    } = &mut label
+    else {
+        unreachable!()
+    };
+    prototype.returns = "int64_t".into();
+    prototype.params.push(Param {
+        name: "context".into(),
+        ty: "void *".into(),
+    });
+    let mut submission = SubmitFunction {
+        against: at,
+        function: function.clone(),
+        model: "synthetic/model".into(),
+        batch: Edit::Batch { edits: vec![label] },
+    };
+    let decompiled = app.built().1;
+    let preview = app.preview_submit_function(submission.clone()).unwrap();
+    let preview_decompilations = app.built().1 - decompiled;
+    assert!(
+        preview_decompilations > 0,
+        "the prototype change must recompile its C"
+    );
+    let keys = |reading: &Reading| {
+        reading
+            .items
+            .iter()
+            .map(|i| i.key.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_ne!(
+        keys(&preview.reading),
+        keys(&original_reading),
+        "prototype control must produce different reading keys"
+    );
+    assert!(
+        preview.reading.items.iter().any(|item| !item.settled()
+            && !original_reading.items.iter().any(|old| old.key == item.key)),
+        "the changed return prototype must introduce an open generated local, not only named parameters"
+    );
+    assert!(preview.reading.items.iter().any(|i| i.label == "input"));
+    assert!(
+        !original_reading.items.iter().any(|i| i.label == "input"),
+        "the parameter was unnamed before the prototype"
+    );
+    assert!(
+        preview.c.contains("input") && preview.c.contains("context"),
+        "{}",
+        preview.c
+    );
+    let decompiled = app.built().1;
+    assert_eq!(
+        app.submit_function(submission.clone()).unwrap_err(),
+        preview.refusal.clone().unwrap(),
+        "refused dry run is the real gate's exact structured refusal"
+    );
+    assert_eq!(
+        app.built().1 - decompiled,
+        preview_decompilations,
+        "returning preview C must add no decompilation to the ordinary gate"
+    );
+    assert_eq!(app.revision(), at);
+    assert_eq!(app.history(at).unwrap(), history);
+    assert_eq!(app.function_c(at, &function).unwrap(), original_c);
+    assert_eq!(app.reading(at, &function).unwrap(), original_reading);
+    assert_eq!(project_files(&dir.join(tiny::REPO)), files);
+
+    // Repair against the pending reading, including keys unavailable before the prototype.
+    let source = source(&app, &function);
+    let Edit::Batch { edits } = &mut submission.batch else {
+        unreachable!()
+    };
+    edits.extend(
+        preview
+            .reading
+            .items
+            .iter()
+            .filter(|i| !i.settled())
+            .map(|i| Edit::ReadingOpen {
+                function: function.clone(),
+                item: i.key.clone(),
+                reason: Some("Needs a synthetic caller".into()),
+                source: source.clone(),
+            }),
+    );
+    let accepted = app.preview_submit_function(submission.clone()).unwrap();
+    assert!(accepted.refusal.is_none(), "{:?}", accepted.refusal);
+    assert_eq!(keys(&accepted.reading), keys(&preview.reading));
+    assert_eq!(app.revision(), at);
+    assert_eq!(app.function_c(at, &function).unwrap(), original_c);
+    assert_eq!(app.reading(at, &function).unwrap(), original_reading);
+    assert_eq!(app.history(at).unwrap(), history);
+    assert_eq!(project_files(&dir.join(tiny::REPO)), files);
+    // Control: a real submission adopts the same pending C/reading and advances history.
+    app.submit_function(submission).unwrap();
+    assert_eq!(app.revision(), Revision(at.0 + 1));
+    assert_eq!(
+        app.reading(app.revision(), &function).unwrap(),
+        accepted.reading
+    );
+    let c = app.function_c(app.revision(), &function).unwrap();
+    assert_eq!(
+        atlas_app::api::code::model_c(&app, app.revision(), &c).unwrap(),
+        accepted.c
+    );
+    assert_eq!(
+        project_files(&dir.join(tiny::REPO)),
+        files,
+        "gate acceptance itself does not save"
+    );
+    run(&mut app, Edit::Save { confirmed: vec![] });
+    assert_ne!(
+        project_files(&dir.join(tiny::REPO)),
+        files,
+        "control: real Save must change working files"
+    );
+}

@@ -419,6 +419,25 @@ impl App {
             ));
         }
         let library = &function.library;
+        self.with_pending_trial(library, |app| {
+            let reqs = app.requests(edit)?;
+            if reqs.is_empty() || reqs.iter().any(|r| r.library() != *library) {
+                return Err(refused("a code trial changes only the function's library"));
+            }
+            for r in &reqs {
+                app.run(r)?;
+            }
+            app.c_of(function).map(|c| c.lines)
+        })
+    }
+
+    /// The GUI's pending-edit transaction, also used by submission previews and the gate.
+    /// Restore the reader, choices and view caches even when applying or reading refuses.
+    pub(crate) fn with_pending_trial<R>(
+        &self,
+        library: &str,
+        read: impl FnOnce(&Self) -> Result<R, Refusal>,
+    ) -> Result<R, Refusal> {
         let mut app = self;
         crate::workbench::Workbench::trial(
             &mut app,
@@ -430,20 +449,15 @@ impl App {
                         wb.code.as_ref().map(|c| c.trial_reader()),
                     ))
                 })?;
-                Ok((kept, app.preview.borrow_mut().kept(library)))
+                Ok((
+                    kept,
+                    app.preview.borrow_mut().kept(library),
+                    app.reads.borrow_mut().take(),
+                ))
             },
-            |app| {
-                let reqs = app.requests(edit)?;
-                if reqs.is_empty() || reqs.iter().any(|r| r.library() != *library) {
-                    return Err(refused("a code trial changes only the function's library"));
-                }
-                for r in &reqs {
-                    app.run(r)?;
-                }
-                Ok(())
-            },
-            |app| app.c_of(function).map(|c| c.lines),
-            |app, ((point, kept, reader), preview)| {
+            |_| Ok(()),
+            |app| read(app),
+            |app, ((point, kept, reader), preview, reads)| {
                 let restored = app.on(library, |wb| {
                     let restored = wb.session.back_to(point).map_err(refused);
                     if let (Some(code), Some(reader)) = (&wb.code, reader) {
@@ -455,6 +469,7 @@ impl App {
                     restored
                 });
                 app.preview.borrow_mut().put_back(preview);
+                *app.reads.borrow_mut() = reads;
                 restored
             },
         )

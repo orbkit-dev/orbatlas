@@ -6,12 +6,13 @@ use serde_json::{json, Value};
 pub(super) fn definition() -> Value {
     json!({
         "name":"submit_function",
-        "description":"Submit one function's whole sourced names/ and annotations/ batch, including ReadingOpen reasons for items left open. Calls the same Atlas gate as the GUI, then saves accepted edits to the current working tree. Never commits or sets ready. model is the model id, not MCP clientInfo. Every ModelReading source must name that model. Returns structured gate refusals unchanged, or applied choices, open items and the ordinary save report.",
+        "description":"Submit one function's whole sourced names/ and annotations/ batch, including ReadingOpen reasons for items left open. Calls the same Atlas gate as the GUI, then saves accepted edits to the current working tree. Never commits or sets ready. model is the model id, not MCP clientInfo. Every ModelReading source must name that model. Optional dry_run=true works without --rw: inspect the same gate, resulting function_c C and function_steps reading without applying or saving anything. Returns structured gate refusals unchanged, or applied choices, open items and the ordinary save report.",
         "inputSchema":{"type":"object","properties":{
             "library":{"type":"string","minLength":1},
             "function":{"type":"string","minLength":1,"description":"NID or fn_<address>, as returned by next_function/function_steps; optional image selects the measured binary."},
             "image":{"type":"string","minLength":1},
             "model":{"type":"string","minLength":1},
+            "dry_run":{"type":"boolean","default":false,"description":"Preview the batch through the ordinary gate; return resulting C and reading even on item refusals. Writes nothing; no --rw required."},
             "batch":{"type":"object","description":"Atlas Edit::Batch JSON. Each choice uses the ordinary API edit and its source; reading_open uses function, item, reason and source. Model evidence: {kind: model-reading, model, image, at, insn}. See docs/mcp.md for examples.",
                 "properties":{"edit":{"const":"batch"},"edits":{"type":"array","minItems":1,
                     "items":{"type":"object","properties":{"edit":{"type":"string"}},"required":["edit"]}}},
@@ -29,10 +30,17 @@ fn result(value: Value, is_error: bool) -> Value {
 impl Server<'_> {
     pub(super) fn submit(&mut self, args: &Value) -> RpcResult {
         for key in args.as_object().expect("validated object").keys() {
-            if !["library", "function", "image", "model", "batch"].contains(&key.as_str()) {
+            if !["library", "function", "image", "model", "batch", "dry_run"]
+                .contains(&key.as_str())
+            {
                 return Err(invalid(format!("Unknown argument: {key}")));
             }
         }
+        let dry_run = match args.get("dry_run") {
+            None => false,
+            Some(Value::Bool(value)) => *value,
+            Some(_) => return Err(invalid("dry_run needs a boolean")),
+        };
         let function = FunctionId {
             library: string(args, "library")?.into(),
             function: string(args, "function")?.into(),
@@ -44,14 +52,32 @@ impl Server<'_> {
         let model = string(args, "model")?.into();
         let batch: Edit = serde_json::from_value(args["batch"].clone())
             .map_err(|e| invalid(format!("batch needs Atlas Edit JSON: {e}")))?;
-        let Access::Write(atlas) = &mut self.atlas else {
-            return Err(invalid("submit_function requires atlas-cli mcp --rw"));
-        };
         let submission = SubmitFunction {
-            against: atlas.revision(),
+            against: self.atlas.revision(),
             function: function.clone(),
             model,
             batch: batch.clone(),
+        };
+        if dry_run {
+            return Ok(match self.atlas.preview_submit_function(submission) {
+                Ok(preview) => {
+                    let mut answer = preview
+                        .refusal
+                        .as_ref()
+                        .map_or_else(|| json!({"accepted":true}), |refusal| json!(refusal));
+                    answer["dry_run"] = json!(true);
+                    answer["c"] = json!(preview.c);
+                    answer["function_steps"] =
+                        super::function_steps_value(preview.steps.as_ref(), &preview.reading);
+                    result(answer, preview.refusal.is_some())
+                }
+                Err(refusal) => result(json!(refusal), true),
+            });
+        }
+        let Access::Write(atlas) = &mut self.atlas else {
+            return Err(invalid(
+                "submit_function requires atlas-cli mcp --rw unless dry_run is true",
+            ));
         };
         let applied = match atlas.submit_function(submission) {
             Ok(applied) => applied,

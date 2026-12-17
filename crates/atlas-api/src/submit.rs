@@ -55,3 +55,16 @@ impl From<Refusal> for SubmitRefusal {
 }
 
 pub type SubmitResult = Result<Applied, SubmitRefusal>;
+
+/// The gate and model-facing views of the pending batch. Nothing is adopted or saved.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubmitPreview {
+    /// None means the same batch would pass the ordinary submission gate.
+    pub refusal: Option<SubmitRefusal>,
+    /// Rendered by the same function as MCP function_c, while the trial is active.
+    pub c: String,
+    pub steps: Option<crate::Steps>,
+    pub reading: crate::Reading,
+}
+
+pub type SubmitPreviewResult = Result<SubmitPreview, SubmitRefusal>;

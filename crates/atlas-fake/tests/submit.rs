@@ -94,3 +94,53 @@ fn recorded_incomplete_and_ready_refusals_are_structured_atomic_and_stale_checke
         ));
     }
 }
+
+#[test]
+fn submission_previews_replay_without_changes_with_missing_answer_and_real_submit_controls() {
+    let recording = Fake::tiny().recording().clone();
+    assert_eq!(
+        recording.submission_previews.len(),
+        recording.submissions.len()
+    );
+    assert!(!recording.submission_previews.is_empty());
+    for (submission, answer) in &recording.submission_previews {
+        let mut fake = Fake::new(recording.clone());
+        let at = fake.revision();
+        let mut submission = submission.clone();
+        submission.against = at;
+        let before = fake.reading(at, &submission.function).unwrap();
+        assert_eq!(fake.preview_submit_function(submission.clone()), *answer);
+        assert_eq!(fake.revision(), at);
+        assert!(fake.history(at).unwrap().undo.is_empty());
+        assert_eq!(fake.reading(at, &submission.function).unwrap(), before);
+        let preview = answer.as_ref().unwrap();
+        let actual = fake.submit_function(submission.clone());
+        assert_eq!(actual.as_ref().err(), preview.refusal.as_ref());
+        if actual.is_ok() {
+            assert_ne!(fake.revision(), at);
+            assert_eq!(
+                fake.reading(fake.revision(), &submission.function).unwrap(),
+                preview.reading
+            );
+            let mut again = submission.clone();
+            again.against = fake.revision();
+            assert!(
+                fake.preview_submit_function(again).is_err(),
+                "recordings describe a fresh session only"
+            );
+        }
+        let mut less = recording.clone();
+        less.submission_previews.clear();
+        assert!(Fake::new(less)
+            .preview_submit_function(submission.clone())
+            .is_err());
+        let mut stale = submission.clone();
+        stale.against = Revision(999);
+        assert!(matches!(
+            Fake::new(recording.clone()).preview_submit_function(stale),
+            Err(SubmitRefusal::Request {
+                why: atlas_api::Refusal::Stale { .. }
+            })
+        ));
+    }
+}

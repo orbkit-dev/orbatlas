@@ -250,9 +250,11 @@ pub fn ask(q: &Questions, open: Open) -> Result<Recording, String> {
         let mut b = open()?;
         let mut ask = submission.clone();
         ask.against = b.revision();
+        let preview = b.preview_submit_function(ask.clone());
         let answer = b.submit_function(ask).map(|a| a.message);
         let mut key = submission.clone();
         key.against = atlas_api::Revision(0);
+        r.submission_previews.push((key.clone(), preview));
         r.submissions.push((key, answer));
     }
     // Reading is a domain computation: record its answer after edits instead of reconstructing it.

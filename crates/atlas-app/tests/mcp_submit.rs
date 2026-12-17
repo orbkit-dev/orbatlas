@@ -382,3 +382,66 @@ fn save_reports_a_changed_file_structurally_with_unmodified_file_control() {
         .contains("Describes a synthetic MCP submission."));
     assert!(app.unsaved(app.revision()).unwrap().is_empty());
 }
+
+#[test]
+fn dry_run_wire_keeps_files_revision_and_git_with_refusal_error_and_real_save_controls() {
+    let fixture = Fixture::new();
+    fixture.git(&["init"]);
+    fixture.git(&["add", "."]);
+    fixture.commit();
+    let head = fixture.git(&["rev-parse", "HEAD"]);
+    let index = std::fs::read(fixture.repo().join(".git/index")).unwrap();
+    let before = files(&fixture.repo());
+    let mut app = fixture.open();
+    let at = app.revision();
+    let submission = submission(&app);
+    let c = app.function_c(at, &submission.function).unwrap();
+    let reading = app.reading(at, &submission.function).unwrap();
+    for rw in [false, true] {
+        let preview = mcp::submit_tests::previewed(&mut app, &submission, rw);
+        assert_eq!(preview["isError"], false, "{preview}");
+        assert_eq!(preview["structuredContent"]["accepted"], true);
+        assert!(preview["structuredContent"]["c"].is_string());
+        assert!(preview["structuredContent"]["function_steps"]["names"].is_object());
+        assert!(preview["structuredContent"].get("applied").is_none());
+        let mut refused = submission.clone();
+        refused.batch = Edit::Batch {
+            edits: vec![Edit::Ready {
+                function: submission.function.clone(),
+                ready: true,
+            }],
+        };
+        let preview = mcp::submit_tests::previewed(&mut app, &refused, rw);
+        let real_refusal = app.submit_function(refused).unwrap_err();
+        let mut gate = preview["structuredContent"].clone();
+        for field in ["dry_run", "c", "function_steps"] {
+            gate.as_object_mut().unwrap().remove(field);
+        }
+        assert_eq!(gate, json!(real_refusal));
+        let mut missing = submission.clone();
+        missing.function.function = "fn_deadbeef".into();
+        let preview = mcp::submit_tests::previewed(&mut app, &missing, rw);
+        assert_eq!(
+            preview["structuredContent"],
+            json!(app.submit_function(missing).unwrap_err())
+        );
+        assert_eq!(app.revision(), at);
+        assert!(app.history(at).unwrap().undo.is_empty());
+        assert_eq!(app.function_c(at, &submission.function).unwrap(), c);
+        assert_eq!(app.reading(at, &submission.function).unwrap(), reading);
+        assert_eq!(files(&fixture.repo()), before);
+        assert_eq!(fixture.git(&["rev-parse", "HEAD"]), head);
+        assert_eq!(
+            std::fs::read(fixture.repo().join(".git/index")).unwrap(),
+            index
+        );
+    }
+    let applied = submitted(&mut app, &submission);
+    assert_eq!(applied["isError"], false, "{applied}");
+    assert_ne!(app.revision(), at);
+    assert_ne!(
+        files(&fixture.repo()),
+        before,
+        "control: applying over the same wire saves changes"
+    );
+}

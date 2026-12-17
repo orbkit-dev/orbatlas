@@ -1783,6 +1783,14 @@ pub trait Atlas: Send {
         }
         .into())
     }
+    /// Inspect the ordinary submission gate and pending C/reading without changing the session.
+    fn preview_submit_function(&self, _submission: SubmitFunction) -> SubmitPreviewResult {
+        Err(Refusal::Refused {
+            field: None,
+            why: "function submission previews unavailable".into(),
+        }
+        .into())
+    }
     // ATL-12, the long jobs.
     /// A job started against a revision, or refused naming the field of its form (`dump`,
     /// `platform`, `firmware`, `dir`, `id`, `library`). Starting one changes nothing: the revision

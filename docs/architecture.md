@@ -304,7 +304,7 @@ hashing queries have no function-image measurement.
 | --- | --- |
 | `function_c`, `function_asm` | Optional `image` stays in `FunctionId` through `function_c` or `listing`; the text cache retains the full identity. |
 | `function_steps` | Measured exports use names/ `steps` and `reading` in the identified image; internals and exports without measurements there have reading rows only. |
-| `submit_function` | Optional `image` stays in the submitted `FunctionId`; every edit retains its own full identity. The same API gate and Save apply. |
+| `submit_function` | Optional `image` stays in the submitted `FunctionId`; every edit retains its own full identity. Applying uses the API gate and Save; `dry_run` uses that gate's pending-edit preview and restores it. |
 | `xrefs` | Exactly one of function or address: full `FunctionId` goes to `call_sites`, or address and optional image to `call_sites_at`. Both use the GUI's call-site naming. |
 | `list_functions`, `next_function` | Image-aware API function lists and queue; `list_functions` accepts `view=internal` for internal starts. Answers retain each function's image; no separate image filter is needed. |
 | `types`, `globals` | Public layouts and base module state, respectively. |
@@ -938,8 +938,13 @@ nonempty `Edit::Batch`. atlas-app trials the ordinary edit requests, checks the 
 steps and `Atlas::reading`, then restores the trial, including its decompiler and progress caches.
 Acceptance adopts that exact validated trial snapshot: one revision and one Undo, without
 resolving layout keys or function identities a second time. The gate
-saves and commits nothing. MCP permissions, interactive saving and tool registration are a later
-slice; the describe coordinator owns commits.
+saves and commits nothing; the describe coordinator owns commits.
+`Atlas::preview_submit_function` runs this same gate inside the GUI's pending-edit
+transaction and returns its refusal, rendered model C and steps/reading from the
+trial. It restores choices, reader and view caches on every result, never adopts
+history or bumps the revision. MCP exposes it as `submit_function` with optional
+`dry_run: true`, also without `--rw`. The preview renders the C already read by the
+gate. Describe keeps a passing dry run in the tool conversation until a real submit.
 
 Submission reads its function's references and imported annotation context before taking its
 baseline. Differences compare document contents; a document registered later is compared with

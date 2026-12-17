@@ -35,3 +35,8 @@ subjects retain storage. code_details also retains warnings, banners, passed-alo
 arguments and zero-based C line-to-instruction links when present. Absent optional
 code_details fields mean no such metadata. reading.items and steps retain the exact
 keys, needs, states and open reasons; choice marks alone do not prove completeness.
+
+When a batch changes a prototype, use submit_function with dry_run: true to inspect
+its resulting C and function_steps reading keys. Name the final locals or leave
+explicit sourced reasons, then submit the corrected whole batch without dry_run.
+A preview writes nothing and does not finish this function.

@@ -162,9 +162,6 @@ impl<'a> Server<'a> {
 
     pub(crate) fn call(&mut self, p: &Value) -> RpcResult {
         let name = string(p, "name")?;
-        if name == "submit_function" && matches!(self.atlas, Access::Read(_)) {
-            return Err(invalid("submit_function requires atlas-cli mcp --rw"));
-        }
         let definitions = self.tools();
         let definition = definitions
             .iter()
@@ -398,9 +395,7 @@ impl<'a> Server<'a> {
 
     pub(crate) fn tools(&self) -> Vec<Value> {
         let mut list = tools();
-        if matches!(self.atlas, Access::Write(_)) {
-            list.push(submit::definition());
-        }
+        list.push(submit::definition());
         list
     }
 }
@@ -411,6 +406,10 @@ pub(crate) fn instructions(rules: &str) -> String {
 
 /// The same rows as the GUI with no viewer-specific jump or skipped steps.
 fn function_steps_text(steps: Option<&atlas_api::Steps>, reading: &atlas_api::Reading) -> String {
+    pretty(function_steps_value(steps, reading))
+}
+
+fn function_steps_value(steps: Option<&atlas_api::Steps>, reading: &atlas_api::Reading) -> Value {
     use atlas_api::{words, StepState};
     let names = steps.map(|steps| {
         let current = words::next_step(steps, |_| false);
@@ -446,10 +445,10 @@ fn function_steps_text(steps: Option<&atlas_api::Steps>, reading: &atlas_api::Re
             })
         })
         .collect();
-    pretty(json!({"function":reading.function,"names":names,"reading":{
+    json!({"function":reading.function,"names":names,"reading":{
         "image":reading.image,"address":reading.address,
         "title":words::reading_title(reading),"complete":reading.complete(),
-        "may_submit":reading.may_submit(),"items":items}}))
+        "may_submit":reading.may_submit(),"items":items}})
 }
 
 fn next_text(next: atlas_api::NextFunction) -> String {

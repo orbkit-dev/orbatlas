@@ -7,8 +7,42 @@ mod target;
 use super::*;
 use atlas_api::{StepState, SubmitFunction, SubmitIssue, SubmitItem, SubmitRefusal, SubmitResult};
 
+struct CheckedSubmission {
+    before: Edits,
+    after: Edits,
+    message: String,
+    items: Vec<SubmitIssue>,
+    preview: Option<atlas_api::SubmitPreview>,
+}
+
 impl App {
     pub(crate) fn submit(&mut self, submission: SubmitFunction) -> SubmitResult {
+        let checked = self.check_submission(submission, false)?;
+        if !checked.items.is_empty() {
+            return Err(SubmitRefusal::Items {
+                items: checked.items,
+            });
+        }
+        // Adopt the validated snapshot, without resolving the input batch a second time.
+        self.restore(checked.after.clone())?;
+        self.history
+            .edited(checked.before, checked.after, checked.message.clone());
+        Ok(self.applied(checked.message)?)
+    }
+
+    pub(crate) fn preview_submission(
+        &self,
+        submission: SubmitFunction,
+    ) -> atlas_api::SubmitPreviewResult {
+        let checked = self.check_submission(submission, true)?;
+        Ok(checked.preview.expect("preview requested"))
+    }
+
+    fn check_submission(
+        &self,
+        submission: SubmitFunction,
+        preview: bool,
+    ) -> Result<CheckedSubmission, SubmitRefusal> {
         self.at(submission.against)?;
         let SubmitFunction {
             against,
@@ -26,29 +60,20 @@ impl App {
         let library = &function.library;
         let targets_before = self.references_of(&function)?;
         let before = self.edits_of(library)?;
-        let (point, kept, reader) = self.on(library, |wb| {
-            Ok((
-                wb.session.trial_point(),
-                wb.kept(),
-                wb.code.as_ref().map(|c| c.trial_reader()),
-            ))
-        })?;
-        let preview = self.preview.borrow_mut().kept(library);
-        let reads = self.reads.borrow_mut().take();
-        let checked = (|| -> Result<(Vec<SubmitIssue>, Edits, String), Refusal> {
+        self.with_pending_trial(library, |app| {
             let mut issues = Vec::new();
             let (messages, mut target_hints) =
-                self.submit_edits(&function, &model, &batch, &mut Vec::new(), &mut issues)?;
+                app.submit_edits(&function, &model, &batch, &mut Vec::new(), &mut issues)?;
             // A newly created type may first be assigned to a local later in the batch.
-            self.submit_created_types(&function, &batch, &mut Vec::new(), &mut target_hints)?;
-            let has_public_measurement = self.on_edit_shown(&function, |wb, _| {
+            app.submit_created_types(&function, &batch, &mut Vec::new(), &mut target_hints)?;
+            let has_public_measurement = app.on_edit_shown(&function, |wb, _| {
                 Ok(wb.session.shown_measured().map_err(unread)?["functions"]
                     .get(&function.function)
                     .is_some())
             })?;
             if !function.function.starts_with("fn_") && has_public_measurement {
-                let steps = self.steps(against, &function)?;
-                let reasons = self.step_open_reasons(&function)?;
+                let steps = app.steps(against, &function)?;
+                let reasons = app.step_open_reasons(&function)?;
                 for step in steps.steps {
                     if step.kind == "ready" || step.state == StepState::Done {
                         continue;
@@ -75,7 +100,7 @@ impl App {
                     }
                 }
             }
-            let reading = self.reading_of(&function)?;
+            let reading = app.reading_of(&function)?;
             if !reading.may_submit() {
                 for item in &reading.items {
                     if !item.settled()
@@ -92,8 +117,8 @@ impl App {
                     }
                 }
             }
-            let targets_after = self.references_of(&function)?;
-            self.on_edit_shown(&function, |wb, _| {
+            let targets_after = app.references_of(&function)?;
+            app.on_edit_shown(&function, |wb, _| {
                 // Public provenance applies only where this image measures the public
                 // function. An annotation-only shared export never borrows the base's entry.
                 let selected = has_public_measurement
@@ -144,42 +169,47 @@ impl App {
                 }
                 Ok(())
             })?;
-            let after = self.edits_of(library)?;
-            self.submit_difference(
+            let after = app.edits_of(library)?;
+            app.submit_difference(
                 &function,
                 [&before, &after],
                 [&targets_before, &targets_after],
                 &mut issues,
             )?;
-            self.submit_sources(&function, &after, &mut issues)?;
+            app.submit_sources(&function, &after, &mut issues)?;
             // Legacy nested paths help clients repair a refused request. They never decide
             // acceptance: only request/source failures, completeness and the actual difference do.
             if !issues.is_empty() {
                 issues.extend(target_hints);
             }
-            Ok((issues, after, messages.join(" · ")))
-        })();
-        // A refused trial must also restore decompiler names and progress caches. Its revision
-        // never escaped into history, and nothing was saved to disk.
-        self.on(library, |wb| {
-            wb.session.back_to(point).map_err(refused)?;
-            if let (Some(code), Some(reader)) = (&wb.code, reader) {
-                code.restore_reader(reader);
-            }
-            wb.put_back(kept);
-            Ok(())
-        })?;
-        self.preview.borrow_mut().put_back(preview);
-        *self.reads.borrow_mut() = reads;
-        let (items, after, message) = checked?;
-        if !items.is_empty() {
-            return Err(SubmitRefusal::Items { items });
-        }
-        // The trial has already resolved and run the ordinary requests. Adopting its snapshot
-        // is the same restore used by Undo/Redo: never resolve the input batch a second time.
-        self.restore(after.clone())?;
-        self.history.edited(before, after, message.clone());
-        Ok(self.applied(message)?)
+            let preview = if preview {
+                let steps = if has_public_measurement && !function.function.starts_with("fn_") {
+                    Some(app.steps(against, &function)?)
+                } else {
+                    None
+                };
+                // reading_of above populated the C cache: this renders that same decompilation.
+                let c = app.c_of(&function)?;
+                Some(atlas_api::SubmitPreview {
+                    refusal: (!issues.is_empty()).then(|| SubmitRefusal::Items {
+                        items: issues.clone(),
+                    }),
+                    c: code::model_c(app, against, &c)?,
+                    steps,
+                    reading,
+                })
+            } else {
+                None
+            };
+            Ok(CheckedSubmission {
+                before,
+                after,
+                message: messages.join(" · "),
+                items: issues,
+                preview,
+            })
+        })
+        .map_err(Into::into)
     }
 
     fn submit_edits(

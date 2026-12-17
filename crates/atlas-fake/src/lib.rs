@@ -306,6 +306,8 @@ pub struct Recording {
         atlas_api::SubmitFunction,
         Result<String, atlas_api::SubmitRefusal>,
     )>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub submission_previews: Vec<(atlas_api::SubmitFunction, atlas_api::SubmitPreviewResult)>,
     /// Preconditions for the post-edit readings, captured after each edit's setup.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub readings_before: Vec<(Edit, Vec<atlas_api::Reading>)>,
@@ -2474,6 +2476,27 @@ impl Atlas for Fake {
             self.unsaved_edit(edit, &mut out)?;
         }
         Ok(out)
+    }
+
+    fn preview_submit_function(
+        &self,
+        mut submission: atlas_api::SubmitFunction,
+    ) -> atlas_api::SubmitPreviewResult {
+        self.at(submission.against)?;
+        submission.function.require_base_image()?;
+        submission.batch.require_base_image()?;
+        if !self.done.is_empty() || self.saved {
+            return Err(not_recorded("submission preview in this edited session".into()).into());
+        }
+        submission.against = Revision(0);
+        self.recording
+            .submission_previews
+            .iter()
+            .find(|(ask, _)| *ask == submission)
+            .map(|(_, answer)| answer.clone())
+            .ok_or_else(|| {
+                atlas_api::SubmitRefusal::from(not_recorded("preview_submit_function".into()))
+            })?
     }
 
     fn submit_function(

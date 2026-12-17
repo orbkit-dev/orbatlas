@@ -56,6 +56,12 @@ pub(crate) fn submitted(atlas: &mut dyn Atlas, submission: &SubmitFunction) -> V
     result.clone()
 }
 
+pub(crate) fn previewed(atlas: &mut dyn Atlas, submission: &SubmitFunction, rw: bool) -> Value {
+    let mut dry = call(submission);
+    dry["params"]["arguments"]["dry_run"] = json!(true);
+    wire(atlas, rw, vec![dry]).remove(0)["result"].clone()
+}
+
 fn recorded() -> SubmitFunction {
     Fake::tiny()
         .recording()
@@ -68,7 +74,7 @@ fn recorded() -> SubmitFunction {
 }
 
 #[test]
-fn writing_is_hidden_and_refused_without_rw_with_rw_and_removed_recording_controls() {
+fn writing_is_refused_without_rw_with_rw_and_removed_recording_controls() {
     let mut fake = Fake::tiny();
     let mut submission = recorded();
     submission.against = fake.revision();
@@ -79,7 +85,7 @@ fn writing_is_hidden_and_refused_without_rw_with_rw_and_removed_recording_contro
         .as_array()
         .unwrap()
         .iter()
-        .all(|t| t["name"] != "submit_function"));
+        .any(|t| t["name"] == "submit_function"));
     assert!(replies[1]["error"]["message"]
         .as_str()
         .unwrap()
@@ -176,6 +182,8 @@ fn malformed_submission_arguments_are_protocol_errors_with_valid_submission_cont
         ("library", json!(1)),
         ("batch", json!({"edit":"absent"})),
         ("extra", json!(true)),
+        ("dry_run", json!("true")),
+        ("dry_run", Value::Null),
     ] {
         let mut bad = valid.clone();
         bad["params"]["arguments"][key] = value;
@@ -189,4 +197,50 @@ fn malformed_submission_arguments_are_protocol_errors_with_valid_submission_cont
     assert_eq!(fake.revision(), at);
     // Control: restoring all four typed arguments reaches the gate and Save.
     assert_eq!(submitted(&mut fake, &request)["isError"], false);
+}
+
+#[test]
+fn dry_runs_work_without_rw_and_project_pending_c_and_reading_with_recording_controls() {
+    let recording = Fake::tiny().recording().clone();
+    assert!(!recording.submission_previews.is_empty());
+    for (submission, expected) in &recording.submission_previews {
+        let preview = expected.as_ref().unwrap();
+        let mut fake = Fake::new(recording.clone());
+        let at = fake.revision();
+        let before = fake.reading(at, &submission.function).unwrap();
+        let mut dry = call(submission);
+        dry["params"]["arguments"]["dry_run"] = json!(true);
+        let result = previewed(&mut fake, submission, false);
+        let answer = &result["structuredContent"];
+        assert_eq!(result["isError"], preview.refusal.is_some());
+        assert_eq!(answer["c"], preview.c);
+        assert_eq!(
+            answer["function_steps"],
+            serde_json::from_str::<Value>(&super::function_steps_text(
+                preview.steps.as_ref(),
+                &preview.reading
+            ))
+            .unwrap()
+        );
+        assert_eq!(answer.get("applied"), None);
+        assert_eq!(answer.get("save"), None);
+        if let Some(refusal) = &preview.refusal {
+            let mut gate = answer.clone();
+            for key in ["dry_run", "c", "function_steps"] {
+                gate.as_object_mut().unwrap().remove(key);
+            }
+            assert_eq!(gate, json!(refusal));
+            assert_eq!(submitted(&mut fake, submission)["structuredContent"], gate);
+        } else {
+            assert_eq!(answer["accepted"], true);
+        }
+        assert_eq!(fake.revision(), at);
+        assert_eq!(fake.reading(at, &submission.function).unwrap(), before);
+        assert!(fake.history(at).unwrap().undo.is_empty());
+        let mut less = recording.clone();
+        less.submission_previews.clear();
+        let missing = wire(&mut Fake::new(less), false, vec![dry]).remove(0);
+        assert_eq!(missing["result"]["isError"], true);
+        assert_ne!(missing["result"]["structuredContent"], *answer);
+    }
 }

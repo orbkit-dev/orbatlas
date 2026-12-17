@@ -656,3 +656,68 @@ fn documentation_reason(key: &str, internal: bool) {
         assert!(outcome.accepted, "{outcome:?}");
     }
 }
+
+#[test]
+fn accepted_dry_run_continues_to_real_submit_with_call_limit_control() {
+    for bound in [1, 2] {
+        let fixture = Fixture::new();
+        let (scope, id, good) = target(&fixture);
+        let real = submit(&fixture, &id, &good, "real-submit");
+        let mut dry = real.clone();
+        dry["id"] = json!("preview-submit");
+        let mut args: Value =
+            serde_json::from_str(dry["function"]["arguments"].as_str().unwrap()).unwrap();
+        args["dry_run"] = json!(true);
+        dry["function"]["arguments"] = json!(args.to_string());
+        let transport = Tools::new([
+            typed(&without_reasons(&good)),
+            calls(vec![dry]),
+            calls(vec![real]),
+        ]);
+        let (report, paths) = execute_configured(
+            &fixture,
+            &scope,
+            &transport,
+            None,
+            1.try_into().unwrap(),
+            Some(config(true, bound, 3)),
+        );
+        let outcome = report.escalated[0].outcome.as_ref().unwrap();
+        assert_eq!(outcome.tool_calls, bound);
+        assert_eq!(outcome.refusals, 0);
+        assert_eq!(report.accepted.len(), usize::from(bound == 2));
+        assert_eq!(
+            paths.iter().map(|p| commits(p)).sum::<usize>(),
+            usize::from(bound == 2)
+        );
+        let requests = transport.requests.borrow();
+        let definition = requests[1]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["function"]["name"] == "submit_function")
+            .unwrap();
+        assert_eq!(
+            definition["function"]["parameters"]["properties"]["dry_run"]["type"],
+            "boolean"
+        );
+        if bound == 1 {
+            assert_eq!(outcome.failure.as_deref(), Some("tool-call limit reached"));
+            for path in &paths {
+                assert!(git_at(path, &["diff", "fixture-base"]).is_empty());
+                assert!(git_at(path, &["status", "--porcelain"]).is_empty());
+            }
+        } else {
+            let message = requests[2]["messages"].as_array().unwrap().last().unwrap();
+            assert_eq!(message["tool_call_id"], "preview-submit");
+            let preview: Value =
+                serde_json::from_str(message["content"].as_str().unwrap()).unwrap();
+            assert_eq!(preview["dry_run"], true);
+            assert_eq!(preview["accepted"], true);
+            assert!(preview["c"].is_string());
+            assert!(preview["function_steps"]["reading"]["items"].is_array());
+            assert!(preview.get("applied").is_none());
+            assert!(outcome.accepted);
+        }
+    }
+}

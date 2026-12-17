@@ -254,6 +254,14 @@ journalled save and commit. Interactive `atlas-cli mcp --rw` continues to save a
 submissions itself. There is one submission implementation and one describe persistence
 path. Each model gets its own batch sessions and author identity.
 
+The same tool accepts optional `dry_run: true`, including without write permission.
+It returns the ordinary gate's acceptance or structured refusal, plus the pending
+`function_c` text in `c` and `function_steps` projection of the resulting reading.
+Preview prototype edits before naming their new locals, then submit the corrected
+whole batch with `dry_run` omitted or false. A dry run writes nothing and does not
+finish the function or trigger the coordinator's save/commit. It counts as a tool
+call; a refused preview counts toward the tool refusal limit.
+
 `--max-tool-calls N` defaults to **16**, enough for several inspection calls and a
 submission while bounding an unproductive model. It counts individual calls, including
 multiple calls in one assistant turn and refused calls. `--escalation-max-refusals N`
