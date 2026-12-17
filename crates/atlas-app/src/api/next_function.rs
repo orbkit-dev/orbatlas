@@ -117,7 +117,7 @@ impl App {
         let mut libraries: std::collections::BTreeSet<_> =
             project.libraries.into_iter().map(|l| l.library).collect();
         // Metadata identifies project libraries even when only another platform measures
-        // them. Their graphs are still opened solely when a selected-session call reaches them.
+        // them. Discovery opens their graphs only when a root's calls reach them in its context.
         let root = self.root_path();
         let sets = self.held.borrow().path("sets");
         for platform in atlas_shared::platforms::PLATFORMS {
@@ -145,6 +145,7 @@ impl App {
         if libraries.is_empty() && targets.is_none() {
             return Err(refused("next_function needs at least one library"));
         }
+        let project_libraries = libraries;
         let (selected_images, needed) = if let Some(targets) = targets {
             let project = self.project(self.revision())?;
             load_target_graphs(
@@ -174,7 +175,7 @@ impl App {
         };
         let mut returns = BTreeMap::<ReviewFunctionId, Vec<FunctionReturn>>::new();
         for (pr, id, comment) in returned {
-            if libraries.contains(&id.function.library) {
+            if project_libraries.contains(&id.function.library) {
                 returns
                     .entry(id)
                     .or_default()
@@ -189,6 +190,7 @@ impl App {
             .collect();
         let mut images = selected_images;
         let mut contexts = BTreeMap::new();
+        let mut returned_roots = BTreeMap::new();
         // Open every returned image at its recorded platform and firmware. This neither switches
         // the viewer nor borrows the viewer's measurement to validate an identity.
         let exact: std::collections::BTreeSet<_> = returns
@@ -196,6 +198,7 @@ impl App {
             .map(|id| (id.platform.clone(), id.firmware.clone()))
             .collect();
         for (platform, firmware) in exact {
+            let mut scoped_images = Vec::new();
             for library in &libraries {
                 let inputs = crate::launch::Inputs {
                     platform: Some(platform.clone()),
@@ -241,11 +244,87 @@ impl App {
                 let mut graphs = library_graphs_for(library, &wb, &scan_functions)?;
                 retain_target_starts(&mut wb, &mut graphs, &target_functions);
                 retain_returned_starts(&mut wb, &mut graphs, &additional);
-                images.extend(graphs);
+                scoped_images.extend(graphs);
                 contexts.insert(
                     (library.to_string(), platform.clone(), firmware.clone()),
                     wb,
                 );
+            }
+            if let Some(targets) = targets {
+                let selected = selected_contexts
+                    .iter()
+                    .any(|(_, p, f)| p == &platform && f == &firmware);
+                if selected {
+                    images.extend(scoped_images);
+                    continue;
+                }
+                // Preserve return admission in the target scope before letting a return
+                // introduce libraries unique to its own platform and firmware.
+                let scoped = queue_groups_selected(scoped_images.clone(), Some(targets));
+                let included: std::collections::BTreeSet<_> =
+                    scoped.iter().flatten().map(|f| f.id.clone()).collect();
+                let unavailable =
+                    take_not_answerable(&scoped_images, &scoped, &mut BTreeMap::new());
+                let roots: Vec<_> = returns
+                    .keys()
+                    .filter(|id| {
+                        id.platform == platform
+                            && id.firmware == firmware
+                            && (included.contains(*id)
+                                || targets.contains(&id.function)
+                                || unavailable.iter().any(|f| {
+                                    &f.id == *id
+                                        && (needed.contains(&id.function)
+                                            || included.iter().any(|i| i.function == id.function))
+                                }))
+                    })
+                    .map(|id| id.function.clone())
+                    .collect();
+                let (graphs, _) = load_target_graphs(
+                    project_libraries,
+                    &roots,
+                    &platform,
+                    &firmware,
+                    |library, additional| {
+                        let key = (library.to_string(), platform.clone(), firmware.clone());
+                        let wb = match contexts.entry(key) {
+                            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                            std::collections::btree_map::Entry::Vacant(entry) => {
+                                let inputs = crate::launch::Inputs {
+                                    platform: Some(platform.clone()),
+                                    firmware: Some(firmware.clone()),
+                                    ..self.held.borrow().inputs.clone()
+                                };
+                                entry.insert(
+                                    crate::launch::open_library(library, &inputs)
+                                        .map_err(refused)?,
+                                )
+                            }
+                        };
+                        let returned_functions: Vec<_> = returns
+                            .keys()
+                            .filter(|id| {
+                                id.function.library == library
+                                    && id.platform == platform
+                                    && id.firmware == firmware
+                            })
+                            .map(|id| id.function.clone())
+                            .collect();
+                        let scan_functions: Vec<_> = additional
+                            .iter()
+                            .chain(&returned_functions)
+                            .cloned()
+                            .collect();
+                        let mut graphs = library_graphs_for(library, wb, &scan_functions)?;
+                        retain_target_starts(wb, &mut graphs, additional);
+                        retain_returned_starts(wb, &mut graphs, &returned_functions);
+                        Ok(graphs)
+                    },
+                );
+                images.extend(graphs);
+                returned_roots.insert((platform, firmware), roots);
+            } else {
+                images.extend(scoped_images);
             }
         }
         // Validate every requested library, including misspellings beside valid returns. A
@@ -266,7 +345,7 @@ impl App {
             .collect();
         unavailable_images.sort();
         unavailable_images.dedup();
-        let mut groups = queue_groups_selected(images.clone(), targets);
+        let mut groups = queue_groups_rooted(images.clone(), targets, &returned_roots);
         // Unavailable callees have no answerable vertex. Attach their returns before
         // filtering unrelated work, then retain only reached unavailable items below.
         let mut not_answerable = take_not_answerable(&images, &groups, &mut returns);
@@ -694,15 +773,39 @@ fn queue_groups_selected(
     images: Vec<LibraryGraph>,
     targets: Option<&[FunctionId]>,
 ) -> Vec<Vec<NextFunctionItem>> {
+    queue_groups_rooted(images, targets, &BTreeMap::new())
+}
+
+fn queue_groups_rooted(
+    images: Vec<LibraryGraph>,
+    targets: Option<&[FunctionId]>,
+    returned_roots: &BTreeMap<(String, String), Vec<FunctionId>>,
+) -> Vec<Vec<NextFunctionItem>> {
     let QueueGraph {
         graph: combined,
         identities,
-        selectors,
+        mut selectors,
         ..
     } = queue_graph(&images, None);
     let groups = match targets {
         None => combined.groups(),
-        Some(targets) => target_groups(&combined, &selectors, targets),
+        Some(targets) => {
+            for ids in selectors.values_mut() {
+                ids.retain(|id| {
+                    returned_roots
+                        .get(&(id.platform.clone(), id.firmware.clone()))
+                        .map(Vec::as_slice)
+                        .unwrap_or(targets)
+                        .contains(&id.function)
+                });
+            }
+            let roots: Vec<_> = targets
+                .iter()
+                .chain(returned_roots.values().flatten())
+                .cloned()
+                .collect();
+            target_groups(&combined, &selectors, &roots)
+        }
     };
     groups
         .into_iter()

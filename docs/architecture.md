@@ -850,6 +850,8 @@ Shared callees appear once. Missing set exports are unavailable items, not fatal
 Ordinary targeted work comes from the selected session's targets and transitive callees.
 Other contexts contribute only their own in-scope returns and those returns' dependency
 closures, including whole SCCs; unrelated returns never introduce target copies there.
+Selected targets and surviving returned roots use the same dependency discovery over all
+project libraries, each at its own exact platform and firmware.
 The original library queries retain their whole-library ordering. The source App reads `review::returned` first, preserving each return's
 pull request, full platform/firmware function identity and owner comment, even for complete readings.
 Each return is validated on its recorded platform and firmware independently of the viewer's

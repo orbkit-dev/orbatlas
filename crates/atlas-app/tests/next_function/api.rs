@@ -551,6 +551,9 @@ mod alternate_images;
 #[path = "image_identity.rs"]
 mod image_identity;
 
+#[path = "returned_dependencies.rs"]
+mod returned_dependencies;
+
 #[test]
 fn alternate_vertices_keep_full_identities_and_cycles_with_controls() {
     let mut base = image("a", "ps4", "test");
