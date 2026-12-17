@@ -637,7 +637,7 @@ impl Held {
             .iter()
             .find(|f| &f.id == id)
             .ok_or("this review has no such function")?;
-        let change = ReviewChange {
+        let mut change = ReviewChange {
             id: function.changes.first().copied().unwrap_or(0),
             library: id.function.library.clone(),
             file: String::new(),
@@ -650,19 +650,13 @@ impl Held {
             choices: Vec::new(),
             sources: vec![],
         };
-        let mut detail = self.detail_of(&change);
-        detail.choices = function
+        change.choices = function
             .changes
             .iter()
             .filter_map(|id| self.made.review.changes.get(*id))
             .flat_map(|c| c.choices.clone())
             .collect();
-        // detail_of retains full after-C; line matching needs no second decompile.
-        detail.renamed = choices::locate(
-            &mut detail.choices,
-            detail.after_image.as_deref(),
-            &detail.after_c,
-        );
+        let detail = self.detail_of(&change);
         self.function_details
             .borrow_mut()
             .insert(id.clone(), detail.clone());
@@ -807,6 +801,7 @@ impl Held {
         let mut c_rows = Vec::new();
         let mut after_c = Vec::new();
         let mut after_image = None;
+        let mut after_subjects = Vec::new();
         let mut open_items = Vec::new();
         if let Some(f) = &change.function {
             let page = |side: &App| -> Option<String> {
@@ -842,6 +837,10 @@ impl Held {
                             .collect(),
                     );
                     if name == "pull request" {
+                        match side.review_choice_subjects(&c) {
+                            Ok(subjects) => after_subjects = subjects,
+                            Err(why) => notes.push(format!("the pull request's C subjects: {why}")),
+                        }
                         after_c = c.lines;
                         after_image = c.image;
                     }
@@ -893,7 +892,12 @@ impl Held {
             })
             .collect();
         let mut choices = change.choices.clone();
-        let renamed = choices::locate(&mut choices, after_image.as_deref(), &after_c);
+        let renamed = choices::locate(
+            &mut choices,
+            after_image.as_deref(),
+            &after_c,
+            &after_subjects,
+        );
         ReviewDetail {
             change: change.id,
             header,

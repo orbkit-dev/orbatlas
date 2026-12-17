@@ -73,6 +73,100 @@ fn token_kind(k: atlas_decomp::decomp::TokenKind) -> Result<TokenKind, String> {
     })
 }
 
+/// The code view's token subjects, shared with review's identity mapping.
+fn token_subject(
+    l: &crate::code::CLine,
+    t: &crate::code::CToken,
+    kind: TokenKind,
+) -> Option<Subject> {
+    if let Some(call) = t.passed.and_then(|_| l.call_of(t)) {
+        Some(Subject::Call { call })
+    } else if let Some(a) = t.global {
+        Some(Subject::Global { address: a })
+    } else if let Some((structure, offset)) = &t.field {
+        // ATL-23: a field is no local, whatever a local of its name is.
+        Some(Subject::Field {
+            structure: structure.clone(),
+            offset: *offset,
+        })
+    } else if let Some(s) = &t.local {
+        Some(Subject::Local {
+            storage: storage(s),
+        })
+    } else if t.temporary {
+        Some(Subject::Temporary)
+    } else if kind == TokenKind::Type && !t.text.trim().is_empty() {
+        Some(Subject::Type {
+            name: t.text.trim().to_string(),
+        })
+    } else if kind == TokenKind::Function {
+        l.call_of(t).map(|call| Subject::Call { call })
+    } else {
+        None
+    }
+}
+
+/// Additional declaration identities kept internally, without adding navigation actions to the API.
+#[derive(Clone, Debug)]
+pub(crate) enum CodeSubject {
+    Action(Subject),
+    Function,
+    Parameter(usize),
+}
+
+/// Resolve through the same token subjects as the code view. Parameters belong to the shown
+/// function and are indexed by their order in its declaration, never by a review choice's name.
+pub(crate) fn code_subjects(p: &crate::code::Pseudo) -> Vec<Vec<Option<CodeSubject>>> {
+    use atlas_decomp::decomp::TokenKind as K;
+    let header: Vec<_> = p
+        .lines
+        .iter()
+        .enumerate()
+        .flat_map(|(line, row)| {
+            row.tokens
+                .iter()
+                .enumerate()
+                .map(move |(token, t)| ((line, token), t))
+        })
+        .take_while(|(_, t)| t.text.trim() != "{")
+        .collect();
+    let declaration = header
+        .iter()
+        .find(|(_, t)| t.kind == K::Function && t.text == p.name)
+        .map(|(at, _)| *at);
+    let parameters: std::collections::BTreeMap<_, _> = header
+        .iter()
+        .filter(|(_, t)| t.kind == K::Parameter)
+        .enumerate()
+        .map(|(position, (_, t))| (t.text.as_str(), position))
+        .collect();
+    p.lines
+        .iter()
+        .enumerate()
+        .map(|(line, l)| {
+            l.tokens
+                .iter()
+                .enumerate()
+                .map(|(token, t)| {
+                    let kind = token_kind(t.kind).ok()?;
+                    token_subject(l, t, kind)
+                        .map(CodeSubject::Action)
+                        .or_else(|| match kind {
+                            TokenKind::Parameter => parameters
+                                .get(t.text.as_str())
+                                .copied()
+                                .map(CodeSubject::Parameter),
+                            TokenKind::Function if declaration == Some((line, token)) => {
+                                Some(CodeSubject::Function)
+                            }
+                            _ => None,
+                        })
+                })
+                .collect()
+        })
+        .collect()
+}
+
 /// A line of the C in atlas-api's types.
 fn c_line(
     l: &crate::code::CLine,
@@ -103,33 +197,7 @@ fn c_line(
     let mut tokens = Vec::new();
     for t in &l.tokens {
         let kind = token_kind(t.kind)?;
-        // A call's token is the call of the same name; a function passed by its address is the
-        // call passed by that address (ATL-25).
-        let subject = if let Some(call) = t.passed.and_then(|_| l.call_of(t)) {
-            Some(Subject::Call { call })
-        } else if let Some(a) = t.global {
-            Some(Subject::Global { address: a })
-        } else if let Some((structure, offset)) = &t.field {
-            // ATL-23: a field is no local, whatever a local of its name is.
-            Some(Subject::Field {
-                structure: structure.clone(),
-                offset: *offset,
-            })
-        } else if let Some(s) = &t.local {
-            Some(Subject::Local {
-                storage: storage(s),
-            })
-        } else if t.temporary {
-            Some(Subject::Temporary)
-        } else if kind == TokenKind::Type && !t.text.trim().is_empty() {
-            Some(Subject::Type {
-                name: t.text.trim().to_string(),
-            })
-        } else if kind == TokenKind::Function {
-            l.call_of(t).map(|call| Subject::Call { call })
-        } else {
-            None
-        };
+        let subject = token_subject(l, t, kind);
         tokens.push(Token {
             text: t.text.clone(),
             kind,

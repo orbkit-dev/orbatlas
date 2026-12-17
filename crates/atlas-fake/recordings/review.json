@@ -4414,7 +4414,8 @@
                       "entry": "0x860 RAX from 0x864 None",
                       "field": "at",
                       "kind": {
-                        "kind": "other"
+                        "kind": "local",
+                        "storage": "0x860 RAX from 0x864 None"
                       },
                       "before": null,
                       "after": "0x864",
@@ -4428,7 +4429,8 @@
                       "entry": "0x860 RAX from 0x864 None",
                       "field": "function",
                       "kind": {
-                        "kind": "other"
+                        "kind": "local",
+                        "storage": "0x860 RAX from 0x864 None"
                       },
                       "before": null,
                       "after": "0x860",
@@ -4469,7 +4471,8 @@
                       "entry": "0x860 RAX from 0x864 None",
                       "field": "register",
                       "kind": {
-                        "kind": "other"
+                        "kind": "local",
+                        "storage": "0x860 RAX from 0x864 None"
                       },
                       "before": null,
                       "after": "RAX",
@@ -6150,7 +6153,8 @@
                         "entry": "0x860 RAX from 0x864 None",
                         "field": "at",
                         "kind": {
-                          "kind": "other"
+                          "kind": "local",
+                          "storage": "0x860 RAX from 0x864 None"
                         },
                         "before": null,
                         "after": "0x864",
@@ -6169,7 +6173,8 @@
                         "entry": "0x860 RAX from 0x864 None",
                         "field": "function",
                         "kind": {
-                          "kind": "other"
+                          "kind": "local",
+                          "storage": "0x860 RAX from 0x864 None"
                         },
                         "before": null,
                         "after": "0x860",
@@ -6220,7 +6225,8 @@
                         "entry": "0x860 RAX from 0x864 None",
                         "field": "register",
                         "kind": {
-                          "kind": "other"
+                          "kind": "local",
+                          "storage": "0x860 RAX from 0x864 None"
                         },
                         "before": null,
                         "after": "RAX",
@@ -7658,7 +7664,8 @@
                         "entry": "0x860 RAX from 0x864 None",
                         "field": "at",
                         "kind": {
-                          "kind": "other"
+                          "kind": "local",
+                          "storage": "0x860 RAX from 0x864 None"
                         },
                         "before": null,
                         "after": "0x864",
@@ -7677,7 +7684,8 @@
                         "entry": "0x860 RAX from 0x864 None",
                         "field": "function",
                         "kind": {
-                          "kind": "other"
+                          "kind": "local",
+                          "storage": "0x860 RAX from 0x864 None"
                         },
                         "before": null,
                         "after": "0x860",
@@ -7728,7 +7736,8 @@
                         "entry": "0x860 RAX from 0x864 None",
                         "field": "register",
                         "kind": {
-                          "kind": "other"
+                          "kind": "local",
+                          "storage": "0x860 RAX from 0x864 None"
                         },
                         "before": null,
                         "after": "RAX",
@@ -10119,7 +10128,8 @@
                       "entry": "id:str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
                       "field": "id",
                       "kind": {
-                        "kind": "other"
+                        "kind": "structure",
+                        "id": "str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff"
                       },
                       "before": null,
                       "after": "str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
@@ -10539,7 +10549,8 @@
                         "entry": "id:str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
                         "field": "id",
                         "kind": {
-                          "kind": "other"
+                          "kind": "structure",
+                          "id": "str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff"
                         },
                         "before": null,
                         "after": "str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",

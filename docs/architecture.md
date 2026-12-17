@@ -844,7 +844,9 @@ personal-name exemption. Measured-shape loss warnings are not projected yet.
 Function detail retains current `reading_open` reasons and their evidence, marking whether each
 still matches an unresolved item. The complete `after_c` uses the ordinary `function_c` answer;
 choice identifier and evidence line indices refer to that answer, starting at zero. Identifier
-matches use whole C tokens; evidence matches instruction addresses in the same image only.
+matches reuse the code view's resolved token subjects: local storage, global address,
+structure/field identity, function address/NID and parameter position, never identifier spelling.
+Evidence matches instruction addresses in the same image only.
 `renamed` indexes the choices whose identifiers changed. No review decompiler path is added.
 A completed review clears the GUI's earlier progress and cancellation strips.
 

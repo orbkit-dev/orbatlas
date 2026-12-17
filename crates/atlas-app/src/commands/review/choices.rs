@@ -27,7 +27,7 @@ pub(crate) fn sources(entry: &Value, part: &str) -> Vec<ReviewChoiceSource> {
 }
 
 /// One row per value, with its own sources; unchanged choices remain visible too.
-pub(super) fn of(
+pub(crate) fn of(
     annotations: bool,
     section: &str,
     key: &str,
@@ -96,10 +96,7 @@ pub(super) fn of(
         let kind = match field {
             f if f == name_field && matches!(section, "functions" | "labels") => Kind::Name,
             "returns" if section == "functions" => Kind::Returns,
-            f if f == name_field || matches!(f, "type" | "size" | "count" | "kind") => {
-                identity.clone()
-            }
-            _ => Kind::Other,
+            _ => identity.clone(),
         };
         let part = match field {
             f if f == name_field && section == "structures" => "structure",
@@ -260,12 +257,98 @@ fn value_fields<'a>(
         .collect()
 }
 
-/// Match whole identifier tokens and instruction addresses in the C already read by review.
+/// The same local key used by the entry diff and resolved C subjects.
+pub(crate) fn local_key(
+    function: u64,
+    storage: &atlas_choices::annotations::Storage,
+    range: Option<(u64, u64)>,
+) -> String {
+    format!("{function:#x} {storage} {range:?}")
+}
+
+/// Identities projected from the code view, independent of displayed identifier spelling.
+#[derive(Clone, Debug)]
+pub(crate) enum IdentifierSubject {
+    Local(String),
+    Global(u64),
+    Structure(String),
+    Field {
+        structure: String,
+        offset: u64,
+        member: Option<String>,
+    },
+    Function {
+        address: Option<u64>,
+        nid: Option<String>,
+    },
+    Parameter {
+        address: u64,
+        nid: String,
+        position: usize,
+    },
+}
+
+impl IdentifierSubject {
+    fn matches(&self, choice: &ReviewChoice) -> bool {
+        let address = atlas_format::conventions::address;
+        let function = |at: Option<u64>, nid: Option<&str>| {
+            address(&choice.entry).is_some_and(|want| at == Some(want))
+                || nid.is_some_and(|nid| {
+                    // Public entry keys retain applicability beside the function's C name.
+                    let name = choice.entry.split(" (").next().unwrap_or(&choice.entry);
+                    atlas_shared::nid(name) == nid
+                })
+        };
+        match (self, &choice.kind) {
+            (Self::Local(key), Kind::Local { storage }) => key == storage,
+            (Self::Global(at), Kind::Global { address: key }) => address(key) == Some(*at),
+            (Self::Structure(id), Kind::Structure { id: key }) => id == key,
+            (
+                Self::Field {
+                    structure,
+                    offset,
+                    member,
+                },
+                Kind::Field {
+                    structure: key,
+                    offset: at,
+                },
+            ) => {
+                structure == key
+                    && (address(at).or_else(|| at.parse().ok()) == Some(*offset))
+                    && member.as_ref().is_none_or(|name| {
+                        choice
+                            .field
+                            .strip_prefix("fields.")
+                            .and_then(|s| s.rsplit_once('.'))
+                            .is_some_and(|(key, _)| key == name)
+                    })
+            }
+            (Self::Function { address, nid }, Kind::Name | Kind::Returns | Kind::Other) => {
+                // Other sections (for example bindings) have no function identifier.
+                (choice.kind != Kind::Other || choice.identifier.is_some())
+                    && function(*address, nid.as_deref())
+            }
+            (
+                Self::Parameter {
+                    address,
+                    nid,
+                    position,
+                },
+                Kind::Parameter { position: want },
+            ) => position == want && function(Some(*address), Some(nid)),
+            _ => false,
+        }
+    }
+}
+
+/// Match resolved symbol identities and instruction addresses in the C already read by review.
 /// A source in another image is preserved as evidence but cannot mark a line in this image.
-pub(super) fn locate(
+pub(crate) fn locate(
     choices: &mut [ReviewChoice],
     own_image: Option<&str>,
     lines: &[atlas_api::CodeLine],
+    subjects: &[Vec<IdentifierSubject>],
 ) -> Vec<atlas_api::ReviewIdentifier> {
     let mut renamed = Vec::new();
     for (index, choice) in choices.iter_mut().enumerate() {
@@ -297,19 +380,10 @@ pub(super) fn locate(
             })
             .collect();
         for (line, row) in lines.iter().enumerate() {
-            if choice.identifier.as_ref().is_some_and(|name| {
-                row.tokens.iter().any(|t| {
-                    t.text == *name
-                        && matches!(
-                            t.kind,
-                            atlas_api::TokenKind::Variable
-                                | atlas_api::TokenKind::Parameter
-                                | atlas_api::TokenKind::Global
-                                | atlas_api::TokenKind::Function
-                                | atlas_api::TokenKind::Type
-                        )
-                })
-            }) {
+            if subjects
+                .get(line)
+                .is_some_and(|row| row.iter().any(|subject| subject.matches(choice)))
+            {
                 choice.identifier_lines.push(line);
             }
             if row.addresses.iter().any(|at| evidence.contains(at)) {
@@ -869,14 +943,19 @@ mod tests {
             line("port_value_suffix", TokenKind::Variable, &[0x104]),
             line("port_value", TokenKind::Comment, &[0x108]),
         ];
+        let subjects = vec![
+            vec![IdentifierSubject::Local("0x100 stack -8".into())],
+            vec![],
+            vec![],
+        ];
         let mut mapped = choices.clone();
-        let renamed = locate(&mut mapped, Some("synthetic.sprx"), &lines);
+        let renamed = locate(&mut mapped, Some("synthetic.sprx"), &lines, &subjects);
         assert_eq!(renamed.len(), 1);
         assert_eq!(renamed[0].after, "port_value");
         assert_eq!(mapped[0].identifier_lines, [0]);
         assert_eq!(mapped[0].evidence_lines, [1]);
         let mut mapped = choices.clone();
-        locate(&mut mapped, Some("synthetic-other.sprx"), &lines);
+        locate(&mut mapped, Some("synthetic-other.sprx"), &lines, &subjects);
         assert!(
             mapped[0].evidence_lines.is_empty(),
             "another image cannot borrow the same address"
@@ -885,23 +964,208 @@ mod tests {
         stripped[1].addresses.clear();
         stripped[0].tokens.clear();
         let mut mapped = choices;
-        locate(&mut mapped, Some("synthetic.sprx"), &stripped);
+        locate(
+            &mut mapped,
+            Some("synthetic.sprx"),
+            &stripped,
+            &[vec![], vec![], vec![]],
+        );
         assert!(mapped[0].evidence_lines.is_empty());
         assert!(mapped[0].identifier_lines.is_empty());
         let mut unchanged = of(true, "locals", "0x100 stack -8", Some(&entry), Some(&entry));
-        assert!(locate(&mut unchanged, Some("synthetic.sprx"), &lines).is_empty());
+        assert!(locate(&mut unchanged, Some("synthetic.sprx"), &lines, &subjects).is_empty());
         // A local's function address and a binding's target are identities, not renamed names.
         let mut local = entry.clone();
         local["function"] = json!("0x100");
         let mut mapped = of(true, "locals", "0x100 stack -8", None, Some(&local));
-        let renamed = locate(&mut mapped, Some("synthetic.sprx"), &lines);
+        let renamed = locate(&mut mapped, Some("synthetic.sprx"), &lines, &subjects);
         assert_eq!(renamed.len(), 1);
         assert_eq!(mapped[renamed[0].choice].field, "name");
         local.as_object_mut().unwrap().remove("name");
         let mut mapped = of(true, "locals", "0x100 stack -8", None, Some(&local));
-        assert!(locate(&mut mapped, Some("synthetic.sprx"), &lines).is_empty());
+        assert!(locate(&mut mapped, Some("synthetic.sprx"), &lines, &subjects).is_empty());
         let binding = json!({"structure":"SceSynthetic","set":"SyntheticValues"});
         let mut mapped = of(false, "bindings", "synthetic-binding", None, Some(&binding));
-        assert!(locate(&mut mapped, Some("synthetic.sprx"), &lines).is_empty());
+        assert!(locate(&mut mapped, Some("synthetic.sprx"), &lines, &subjects).is_empty());
+    }
+
+    #[test]
+    fn same_spelling_choices_use_storage_address_structure_field_function_and_parameter_identity() {
+        let local = json!({"function":"0x100", "stack":"-0x8", "name":"count"});
+        let key = local_key(
+            0x100,
+            &atlas_choices::annotations::Storage::Stack { offset: -8 },
+            None,
+        );
+        let mut choices = of(true, "locals", &key, None, Some(&local));
+        choices.extend(of(
+            true,
+            "globals",
+            "0x200",
+            None,
+            Some(&json!({"at":"0x200", "name":"count"})),
+        ));
+        choices.extend(of(
+            true,
+            "structures",
+            "synthetic-id",
+            None,
+            Some(&json!({
+                "id":"synthetic-id", "name":"count", "fields":[{"offset":4,"name":"count"}]
+            })),
+        ));
+        choices.extend(of(true, "functions", "0x100", None, Some(&json!({
+            "address":"0x100", "name":"count", "returns":"int", "params":[{"name":"count","type":"int"}]
+        }))));
+        let subjects = vec![
+            vec![IdentifierSubject::Local(key)],
+            vec![IdentifierSubject::Global(0x200)],
+            vec![IdentifierSubject::Structure("synthetic-id".into())],
+            vec![IdentifierSubject::Field {
+                structure: "synthetic-id".into(),
+                offset: 4,
+                member: None,
+            }],
+            vec![IdentifierSubject::Function {
+                address: Some(0x100),
+                nid: None,
+            }],
+            vec![IdentifierSubject::Parameter {
+                address: 0x100,
+                nid: String::new(),
+                position: 0,
+            }],
+            // Same spelling, other storage, address, structure, field, function and parameter.
+            vec![IdentifierSubject::Local(local_key(
+                0x100,
+                &atlas_choices::annotations::Storage::Stack { offset: -16 },
+                None,
+            ))],
+            vec![IdentifierSubject::Global(0x208)],
+            vec![IdentifierSubject::Structure("other-id".into())],
+            vec![IdentifierSubject::Field {
+                structure: "other-id".into(),
+                offset: 4,
+                member: None,
+            }],
+            vec![IdentifierSubject::Field {
+                structure: "synthetic-id".into(),
+                offset: 8,
+                member: None,
+            }],
+            vec![IdentifierSubject::Function {
+                address: Some(0x300),
+                nid: None,
+            }],
+            vec![IdentifierSubject::Parameter {
+                address: 0x100,
+                nid: String::new(),
+                position: 1,
+            }],
+            vec![IdentifierSubject::Parameter {
+                address: 0x300,
+                nid: String::new(),
+                position: 0,
+            }],
+            vec![],
+        ];
+        let lines: Vec<_> = subjects
+            .iter()
+            .map(|_| line("count", TokenKind::Variable, &[]))
+            .collect();
+        let renamed = locate(&mut choices, Some("synthetic.sprx"), &lines, &subjects);
+        for choice in &choices {
+            let expected = match choice.kind {
+                Kind::Local { .. } => 0,
+                Kind::Global { .. } => 1,
+                Kind::Structure { .. } => 2,
+                Kind::Field { .. } => 3,
+                Kind::Name | Kind::Returns | Kind::Other => 4,
+                Kind::Parameter { .. } => 5,
+            };
+            assert_eq!(choice.identifier_lines, [expected], "{choice:?}");
+        }
+        assert_eq!(renamed.len(), 6);
+        // Renames retain the exact choice index even when all after spellings coincide.
+        for rename in renamed {
+            assert_eq!(choices[rename.choice].after.as_deref(), Some("count"));
+            assert_eq!(choices[rename.choice].identifier_lines.len(), 1);
+        }
+        let mut stripped = choices.clone();
+        locate(&mut stripped, Some("synthetic.sprx"), &lines, &[]);
+        assert!(stripped.iter().all(|c| c.identifier_lines.is_empty()));
+    }
+
+    #[test]
+    fn public_nids_and_union_members_keep_identity_with_same_spelling_controls() {
+        let mut choices = of(
+            false,
+            "functions",
+            "syntheticExport (when synthetic scope)",
+            None,
+            Some(&json!({"function":"syntheticExport", "params":[{"name":"count"}]})),
+        );
+        choices.extend(of(true, "structures", "synthetic-union", None, Some(&json!({"id":"synthetic-union", "name":"SyntheticUnion", "kind":"union", "fields":[{"name":"count","offset":0},{"name":"other","offset":0}]}))));
+        let subjects = vec![
+            vec![IdentifierSubject::Function {
+                address: None,
+                nid: Some(atlas_shared::nid("syntheticExport")),
+            }],
+            vec![IdentifierSubject::Function {
+                address: None,
+                nid: Some(atlas_shared::nid("otherExport")),
+            }],
+            vec![IdentifierSubject::Parameter {
+                address: 0x100,
+                nid: atlas_shared::nid("syntheticExport"),
+                position: 0,
+            }],
+            vec![IdentifierSubject::Parameter {
+                address: 0x100,
+                nid: atlas_shared::nid("otherExport"),
+                position: 0,
+            }],
+            vec![IdentifierSubject::Field {
+                structure: "synthetic-union".into(),
+                offset: 0,
+                member: Some("count".into()),
+            }],
+            vec![IdentifierSubject::Field {
+                structure: "synthetic-union".into(),
+                offset: 0,
+                member: Some("other".into()),
+            }],
+        ];
+        let lines: Vec<_> = subjects
+            .iter()
+            .map(|_| line("count", TokenKind::Variable, &[]))
+            .collect();
+        locate(&mut choices, None, &lines, &subjects);
+        let name = choices.iter().find(|c| c.kind == Kind::Name).unwrap();
+        assert_eq!(name.identifier_lines, [0]);
+        let parameter = choices.iter().find(|c| c.field == "params.0.name").unwrap();
+        assert_eq!(parameter.identifier_lines, [2]);
+        let field = choices
+            .iter()
+            .find(|c| c.field == "fields.count.name")
+            .unwrap();
+        assert_eq!(field.identifier_lines, [4]);
+        let other = choices
+            .iter()
+            .find(|c| c.field == "fields.other.name")
+            .unwrap();
+        assert_eq!(other.identifier_lines, [5]);
+        // A binding key can have the function's spelling without naming that function.
+        let mut binding = of(
+            false,
+            "bindings",
+            "syntheticExport",
+            None,
+            Some(&json!({
+                "structure":"SyntheticUnion", "set":"SyntheticValues"
+            })),
+        );
+        locate(&mut binding, None, &lines, &subjects);
+        assert!(binding.iter().all(|c| c.identifier_lines.is_empty()));
     }
 }

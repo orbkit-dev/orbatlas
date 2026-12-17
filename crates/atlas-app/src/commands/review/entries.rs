@@ -1035,7 +1035,7 @@ fn annotations(
         let place = atlas_choices::annotations::Storage::of(e.as_object()?).ok()?;
         let range = atlas_choices::annotations::Local::range_of(e.as_object()?);
         Some((
-            format!("{at:#x} {place} {range:?}"),
+            super::choices::local_key(at, &place, range),
             format!("{name} in {f} ({})", storage.join(", ")),
         ))
     };
