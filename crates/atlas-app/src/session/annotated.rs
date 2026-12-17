@@ -160,15 +160,33 @@ impl Session {
     /// `edit` tried on the current library's names and annotations, `read` over the session as it then is,
     /// and what `edit` changed put back (ps4-abi ABI-136.24): the files and the revision, so nothing of the
     /// trial is kept, saved or counted as unsaved. A refused edit never runs `read`;
-    /// `restore` runs after resolution, editing or reading fails, as well as after success.
+    /// `restore` runs after resolution, editing or reading fails or unwinds, as well as after success.
     pub(crate) fn trial<S, R, E>(
         state: &mut S,
         edit: impl FnOnce(&mut S) -> Result<(), E>,
         read: impl FnOnce(&mut S) -> Result<R, E>,
         restore: impl FnOnce(&mut S) -> Result<(), E>,
     ) -> Result<R, E> {
-        let out = edit(state).and_then(|()| read(state));
-        restore(state)?;
+        struct Rollback<'a, S, E, F: FnOnce(&mut S) -> Result<(), E>> {
+            state: &'a mut S,
+            restore: Option<F>,
+        }
+
+        impl<S, E, F: FnOnce(&mut S) -> Result<(), E>> Drop for Rollback<'_, S, E, F> {
+            fn drop(&mut self) {
+                if let Some(restore) = self.restore.take() {
+                    // There is no result to return while unwinding. Preserve the original panic.
+                    let _ = restore(self.state);
+                }
+            }
+        }
+
+        let mut rollback = Rollback {
+            state,
+            restore: Some(restore),
+        };
+        let out = edit(rollback.state).and_then(|()| read(rollback.state));
+        rollback.restore.take().expect("trial restore")(rollback.state)?;
         out
     }
 

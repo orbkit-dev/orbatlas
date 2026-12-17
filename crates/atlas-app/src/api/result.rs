@@ -12,6 +12,10 @@ use atlas_api::{DiffLine, Edit, EditPreview, FunctionId, FunctionResult, Refusal
 
 use super::{refused, App};
 
+#[cfg(test)]
+#[path = "../../tests/pending_trial/rollback.rs"]
+mod tests;
+
 /// The lines of a header or a page, as the result holds them.
 fn lines(text: &str) -> Vec<String> {
     text.lines().map(str::to_string).collect()
@@ -432,7 +436,7 @@ impl App {
     }
 
     /// The GUI's pending-edit transaction, also used by submission previews and the gate.
-    /// Restore the reader, choices and view caches even when applying or reading refuses.
+    /// Restore the reader, choices and view caches even when applying or reading refuses or panics.
     pub(crate) fn with_pending_trial<R>(
         &self,
         library: &str,
