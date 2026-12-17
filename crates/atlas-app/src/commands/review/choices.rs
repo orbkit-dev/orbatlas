@@ -87,50 +87,46 @@ pub(super) fn of(
     if section == "reading_open" {
         return out;
     }
-    for (field, part, kind) in [
-        (
-            name_field,
-            if section == "structures" {
-                "structure"
-            } else if !annotations && section == "functions" {
-                "function"
-            } else {
-                "name"
-            },
-            if section == "functions" {
-                Kind::Name
-            } else {
+    for field in value_fields(before, after) {
+        if matches!(field, "sources" | "params" | "fields")
+            || (section == "functions" && field == "arity")
+        {
+            continue;
+        }
+        let kind = match field {
+            f if f == name_field && matches!(section, "functions" | "labels") => Kind::Name,
+            "returns" if section == "functions" => Kind::Returns,
+            f if f == name_field || matches!(f, "type" | "size" | "count" | "kind") => {
                 identity.clone()
-            },
-        ),
-        (
-            "returns",
-            if annotations { "prototype" } else { "returns" },
-            Kind::Returns,
-        ),
-        ("type", "type", identity.clone()),
-        ("description", "doc", Kind::Other),
-        ("size", "size", identity),
-        ("doc", "doc", Kind::Other),
-        ("returns_doc", "returns_doc", Kind::Other),
-        ("errors", "errors", Kind::Other),
-        ("see_also", "see_also", Kind::Other),
-        ("freebsd_page", "freebsd_page", Kind::Other),
-        ("variadic", "prototype", Kind::Other),
-    ] {
+            }
+            _ => Kind::Other,
+        };
+        let part = match field {
+            f if f == name_field && section == "structures" => "structure",
+            "returns" if annotations => "prototype",
+            "description" => "doc",
+            _ => field,
+        };
+        let old = before.and_then(|e| e.get(field));
+        let new = after.and_then(|e| e.get(field));
         push(
             field,
             part,
             kind,
-            before.and_then(|e| e.get(field)),
-            after.and_then(|e| e.get(field)),
-            shown,
+            old,
+            new,
+            if new.is_some() { after } else { before }.unwrap_or(&Value::Null),
             identifier.clone(),
             format!("{key}:{field}"),
         );
     }
     for list in ["params", "fields"] {
-        let union = list == "fields" && shown["kind"] == "union";
+        // A kind change must keep every old union member, including coincident offsets.
+        let union = list == "fields"
+            && [before, after]
+                .into_iter()
+                .flatten()
+                .any(|entry| entry["kind"] == "union");
         let count = [before, after]
             .into_iter()
             .flatten()
@@ -165,17 +161,27 @@ pub(super) fn of(
                     offset: field_key(value, false),
                 }
             };
-            for field in ["name", "type", "doc", "description", "size"] {
+            for field in value_fields(old, new) {
+                if field == "sources" {
+                    continue;
+                }
                 let part = if annotations && list == "params" {
                     "prototype"
                 } else {
                     field
                 };
                 let provenance = if annotations && list == "params" {
-                    shown
+                    if new.and_then(|v| v.get(field)).is_some() {
+                        after
+                    } else {
+                        before
+                    }
+                } else if new.and_then(|v| v.get(field)).is_some() {
+                    new
                 } else {
-                    value
-                };
+                    old
+                }
+                .unwrap_or(&Value::Null);
                 push(
                     &format!("{list}.{item}.{field}"),
                     part,
@@ -209,6 +215,20 @@ pub(super) fn of(
         }
     }
     out
+}
+
+/// Keep every stored value visible, including optional shape and applicability fields.
+/// Sources are attached to their values separately by the caller.
+fn value_fields<'a>(
+    before: Option<&'a Value>,
+    after: Option<&'a Value>,
+) -> std::collections::BTreeSet<&'a str> {
+    [before, after]
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+        .flat_map(|entry| entry.keys().map(String::as_str))
+        .collect()
 }
 
 /// Match whole identifier tokens and instruction addresses in the C already read by review.
@@ -268,8 +288,8 @@ pub(super) fn locate(
             }
         }
         if (choice.field == "name"
-            || choice.field == "function"
-            || choice.field == "structure"
+            || (choice.field == "function" && choice.kind == Kind::Name)
+            || (choice.field == "structure" && matches!(choice.kind, Kind::Structure { .. }))
             || choice.field.ends_with(".name"))
             && choice.before != choice.after
         {
@@ -317,6 +337,177 @@ mod tests {
     fn model(parts: &[&str]) -> Value {
         json!({"kind":"model-reading", "model":"synthetic/model", "image":"synthetic.sprx",
             "at":"0x104", "insn":"mov eax, 7", "for":parts, "note":"kept verbatim"})
+    }
+
+    #[test]
+    fn shape_choices_keep_count_size_and_kind_with_unchanged_and_unrelated_evidence_controls() {
+        for (section, field, old_value, new_value, kind) in [
+            (
+                "globals",
+                "count",
+                json!(4),
+                json!(8),
+                Kind::Global {
+                    address: "0x200".into(),
+                },
+            ),
+            (
+                "globals",
+                "size",
+                json!(4),
+                json!(8),
+                Kind::Global {
+                    address: "0x200".into(),
+                },
+            ),
+            (
+                "structures",
+                "size",
+                json!(4),
+                json!(8),
+                Kind::Structure {
+                    id: "synthetic-structure".into(),
+                },
+            ),
+            (
+                "structures",
+                "kind",
+                json!("structure"),
+                json!("union"),
+                Kind::Structure {
+                    id: "synthetic-structure".into(),
+                },
+            ),
+        ] {
+            let source = model(&[field]);
+            let old = json!({"at":"0x200", "id":"synthetic-structure", "name":"same_name", "type":"SameType", field:old_value, "sources":[source]});
+            let mut new = old.clone();
+            new[field] = new_value.clone();
+            let inspect = |new: &Value| of(true, section, "synthetic-key", Some(&old), Some(new));
+            let rows = inspect(&new);
+            let changed: Vec<_> = rows.iter().filter(|r| r.before != r.after).collect();
+            assert_eq!(changed.len(), 1, "{section}.{field}: {rows:?}");
+            let row = changed[0];
+            assert_eq!(row.field, field);
+            assert_eq!(row.kind, kind);
+            assert_eq!(
+                row.before,
+                Some(
+                    old_value
+                        .as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| old_value.to_string())
+                )
+            );
+            assert_eq!(
+                row.after,
+                Some(
+                    new_value
+                        .as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| new_value.to_string())
+                )
+            );
+            assert_eq!(row.sources.len(), 1);
+            assert_eq!(row.sources[0].parts, vec![field]);
+            assert_eq!(
+                serde_json::from_str::<Value>(&row.sources[0].recorded).unwrap(),
+                source
+            );
+            assert_eq!(
+                row.sources[0].source,
+                serde_json::from_value(source.clone()).unwrap()
+            );
+            // Reverting just the shape value removes the only changed choice.
+            assert!(inspect(&old).iter().all(|r| r.before == r.after));
+            // Name/type evidence does not prove a count, extent or structure kind.
+            new["sources"] = json!([model(&["name", "type"])]);
+            assert!(inspect(&new)
+                .iter()
+                .find(|r| r.field == field)
+                .unwrap()
+                .sources
+                .is_empty());
+            // Removing a value keeps its old evidence, not the remaining name's evidence.
+            new.as_object_mut().unwrap().remove(field);
+            let rows = inspect(&new);
+            let row = rows.iter().find(|r| r.field == field).unwrap();
+            assert!(row.after.is_none());
+            assert_eq!(
+                serde_json::from_str::<Value>(&row.sources[0].recorded).unwrap(),
+                source
+            );
+        }
+    }
+
+    #[test]
+    fn optional_and_nested_values_remain_choices_with_removal_and_source_controls() {
+        let entry = json!({"function":"sceSynthetic", "note":"Synthetic note.","unsure":true,"ready":false,
+            "when":{"firmware":["0.00"]},"carry":[{"section":"description","paragraphs":[0]}],
+            "params":[{"name":"value","type":"int","note":"Parameter note.","unsure":true,
+                "doc":"Parameter prose.", "sources":[model(&["doc"])]}]});
+        let rows = of(false, "functions", "synthetic-nid", None, Some(&entry));
+        for field in [
+            "note",
+            "unsure",
+            "ready",
+            "when",
+            "carry",
+            "params.0.note",
+            "params.0.unsure",
+            "params.0.doc",
+        ] {
+            let row = rows.iter().find(|r| r.field == field).unwrap();
+            assert!(row.before.is_none() && row.after.is_some(), "{field}");
+            // Removing only this field removes its choice in an added entry.
+            let mut control = entry.clone();
+            let object = if let Some(nested) = field.strip_prefix("params.0.") {
+                (control["params"][0].as_object_mut().unwrap(), nested)
+            } else {
+                (control.as_object_mut().unwrap(), field)
+            };
+            object.0.remove(object.1);
+            assert!(
+                of(false, "functions", "synthetic-nid", None, Some(&control))
+                    .iter()
+                    .all(|r| r.field != field)
+            );
+        }
+        let mut after = entry.clone();
+        after["params"][0].as_object_mut().unwrap().remove("doc");
+        after["params"][0]["sources"] = json!([model(&["type"])]);
+        let removed = of(
+            false,
+            "functions",
+            "synthetic-nid",
+            Some(&entry),
+            Some(&after),
+        );
+        let doc = removed.iter().find(|r| r.field == "params.0.doc").unwrap();
+        assert_eq!(doc.sources[0].parts, vec!["doc"]);
+        assert!(doc.after.is_none());
+        let mut control = entry.clone();
+        control["params"][0]["sources"] = json!([]);
+        assert!(of(
+            false,
+            "functions",
+            "synthetic-nid",
+            Some(&control),
+            Some(&after)
+        )
+        .iter()
+        .find(|r| r.field == "params.0.doc")
+        .unwrap()
+        .sources
+        .is_empty());
+        // Legacy label names use the same name kind as internal annotation functions.
+        let label = json!({"address":"0x100","name":"read_port","sources":[model(&["name"])]});
+        let rows = of(false, "labels", "0x100", None, Some(&label));
+        assert_eq!(
+            rows.iter().find(|r| r.field == "name").unwrap().kind,
+            Kind::Name
+        );
+        assert!(of(false, "labels", "0x100", None, None).is_empty());
     }
 
     #[test]
@@ -477,7 +668,7 @@ mod tests {
             rows.iter()
                 .filter(|r| matches!(r.kind, Kind::Field { .. }))
                 .count(),
-            4
+            6
         );
         let field = rows
             .iter()
@@ -490,6 +681,31 @@ mod tests {
             serde_json::from_str::<Value>(&field.sources[0].recorded).unwrap(),
             source
         );
+        // Changing a union into a structure must not discard old same-offset members.
+        let mut structure = entry.clone();
+        structure.as_object_mut().unwrap().remove("kind");
+        structure["fields"][1]["offset"] = json!(4);
+        let changed = of(
+            true,
+            "structures",
+            "synthetic-structure",
+            Some(&entry),
+            Some(&structure),
+        );
+        let moved = changed
+            .iter()
+            .find(|r| r.field == "fields.bytes.offset")
+            .unwrap();
+        assert_eq!(moved.before.as_deref(), Some("0"));
+        assert_eq!(moved.after.as_deref(), Some("4"));
+        let unchanged = of(
+            true,
+            "structures",
+            "synthetic-structure",
+            Some(&entry),
+            Some(&entry),
+        );
+        assert!(unchanged.iter().all(|r| r.before == r.after));
         entry["fields"][0]
             .as_object_mut()
             .unwrap()
@@ -501,7 +717,7 @@ mod tests {
                 .iter()
                 .filter(|r| matches!(r.kind, Kind::Field { .. }))
                 .count(),
-            2
+            3
         );
     }
 
@@ -549,5 +765,18 @@ mod tests {
         assert!(mapped[0].identifier_lines.is_empty());
         let mut unchanged = of(true, "locals", "0x100 stack -8", Some(&entry), Some(&entry));
         assert!(locate(&mut unchanged, Some("synthetic.sprx"), &lines).is_empty());
+        // A local's function address and a binding's target are identities, not renamed names.
+        let mut local = entry.clone();
+        local["function"] = json!("0x100");
+        let mut mapped = of(true, "locals", "0x100 stack -8", None, Some(&local));
+        let renamed = locate(&mut mapped, Some("synthetic.sprx"), &lines);
+        assert_eq!(renamed.len(), 1);
+        assert_eq!(mapped[renamed[0].choice].field, "name");
+        local.as_object_mut().unwrap().remove("name");
+        let mut mapped = of(true, "locals", "0x100 stack -8", None, Some(&local));
+        assert!(locate(&mut mapped, Some("synthetic.sprx"), &lines).is_empty());
+        let binding = json!({"structure":"SceSynthetic","set":"SyntheticValues"});
+        let mut mapped = of(false, "bindings", "synthetic-binding", None, Some(&binding));
+        assert!(locate(&mut mapped, Some("synthetic.sprx"), &lines).is_empty());
     }
 }

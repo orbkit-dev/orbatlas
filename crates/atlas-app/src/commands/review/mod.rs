@@ -983,16 +983,20 @@ fn functions(
     }
     functions.retain(|id, f| !f.changes.is_empty() || model_ids.contains(id));
     for function in functions.values_mut() {
-        summarize(function, &changes.changes);
+        summarize(function, changes);
     }
     Ok(functions.into_values().collect())
 }
 
 /// Summaries count changed entries once and take only the subject function's own name.
-fn summarize(function: &mut atlas_api::ReviewFunction, changes: &[ReviewChange]) {
+fn summarize(function: &mut atlas_api::ReviewFunction, changes: &entries::Changes) {
     use atlas_api::{ChangeKind, ReviewChoiceKind};
-    for change in function.changes.iter().filter_map(|id| changes.get(*id)) {
-        let own = owner(change).as_ref() == Some(&function.id);
+    for change in function
+        .changes
+        .iter()
+        .filter_map(|id| changes.changes.get(*id))
+    {
+        let own = changes.owners(change).contains(&function.id);
         match change.kind {
             ChangeKind::Local => function.summary.locals += 1,
             ChangeKind::Global => function.summary.globals += 1,
@@ -1009,8 +1013,9 @@ fn summarize(function: &mut atlas_api::ReviewFunction, changes: &[ReviewChange])
                 }
                 function.summary.prototype |= choice.before != choice.after
                     && (choice.kind == ReviewChoiceKind::Returns
-                        || matches!(choice.kind, ReviewChoiceKind::Parameter { .. })
-                        || choice.field == "arity");
+                        || (matches!(choice.kind, ReviewChoiceKind::Parameter { .. })
+                            && matches!(choice.field.rsplit('.').next(), Some("name" | "type")))
+                        || matches!(choice.field.as_str(), "arity" | "variadic"));
             }
         }
     }
@@ -1186,6 +1191,196 @@ fn model_function(
 #[cfg(test)]
 mod function_tests {
     use super::*;
+    use serde_json::json;
+
+    fn summary_row(
+        id: atlas_api::ReviewFunctionId,
+        changes: &entries::Changes,
+    ) -> atlas_api::ReviewFunction {
+        atlas_api::ReviewFunction {
+            name: id.function.function.clone(),
+            id,
+            head: "synthetic-head".into(),
+            changes: changes.changes.iter().map(|c| c.id).collect(),
+            summary: Default::default(),
+            open_items: None,
+            mark: atlas_api::ReviewMark::Unread,
+            history: vec![],
+            model_run: None,
+            model_run_unreadable: false,
+        }
+    }
+
+    #[test]
+    fn shared_firmware_summaries_use_all_subject_owners_with_callee_and_scope_controls() {
+        let root = atlas_testkit::temp::TempDir::new().unwrap();
+        let library = "libSyntheticSummary";
+        let name = "sceSyntheticSummary";
+        let nid = atlas_shared::nid(name);
+        let base = "libSyntheticSummary.sprx";
+        let alternate = "libSyntheticSummary_sys.sprx";
+        for (dir, firmware, image) in [
+            ("ps4", "11.00", base),
+            ("ps4/firmware/10.00", "10.00", alternate),
+        ] {
+            atlas_format::layout::write(
+                &root.join("measured").join(dir).join(library),
+                &json!({"schema": atlas_format::schema::MEASURED, "library": library,
+                    "image": {"name":base,"source_path":base,"platform":"ps4","firmware":firmware},
+                    "other_images": {(alternate): {"name":alternate,"source_path":alternate,"platform":"ps4","firmware":firmware}},
+                    "functions": {(&nid): {"address":"0x100","only_in":image}}}),
+                atlas_format::layout::Family::Library, &atlas_format::layout::unmeasured, None,
+            ).unwrap();
+        }
+        let file = format!("names/{library}.yaml");
+        for dir in [root.join("before/names"), root.join("names")] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let before = json!({"library":library,"functions":[{"function":name,"returns":"void"}]});
+        std::fs::write(
+            root.join("before").join(&file),
+            atlas_choices::names::write(before.as_object().unwrap(), ""),
+        )
+        .unwrap();
+        for (returns, scope) in [("int", None), ("void", None), ("int", Some("10.00"))] {
+            let mut after = before.clone();
+            after["functions"][0]["returns"] = json!(returns);
+            if let Some(firmware) = scope {
+                after["functions"][0]["when"] = json!({"firmware":[firmware]});
+            }
+            std::fs::write(
+                root.join(&file),
+                atlas_choices::names::write(after.as_object().unwrap(), ""),
+            )
+            .unwrap();
+            let changes = entries::changes(
+                &root.join(if scope.is_some() { "absent" } else { "before" }),
+                &root,
+                &[atlas_api::ChangedFile {
+                    path: file.clone(),
+                    status: "M".into(),
+                }],
+                None,
+            );
+            assert!(changes.unreadable.is_empty(), "{:?}", changes.unreadable);
+            if scope.is_none() && returns == "int" {
+                let entry = changes
+                    .changes
+                    .iter()
+                    .find(|c| c.kind == atlas_api::ChangeKind::Function)
+                    .unwrap();
+                assert!(entry.owner.is_none(), "shared entries have no single owner");
+                assert_eq!(changes.owners(entry).len(), 2);
+            }
+            for firmware in ["10.00", "11.00"] {
+                let id = atlas_api::ReviewFunctionId {
+                    platform: "ps4".into(),
+                    firmware: firmware.into(),
+                    function: atlas_api::FunctionId {
+                        library: library.into(),
+                        function: nid.clone(),
+                        image: (firmware == "10.00").then(|| alternate.into()),
+                    },
+                };
+                let mut row = summary_row(id.clone(), &changes);
+                summarize(&mut row, &changes);
+                assert_eq!(
+                    row.summary.prototype,
+                    returns == "int" && scope.is_none_or(|s| s == firmware),
+                    "{firmware}, {returns}, {scope:?}"
+                );
+                assert_eq!(row.summary.name, scope == Some(firmware));
+                // A submission may own a callee entry, but its declaration is not the caller's.
+                let mut caller = id.clone();
+                caller.function.function = "synthetic-caller".into();
+                let mut row = summary_row(caller, &changes);
+                summarize(&mut row, &changes);
+                assert_eq!(row.summary, Default::default());
+                // Same export in an unrelated context must not acquire either flag.
+                for wrong in ["platform", "firmware", "image"] {
+                    let mut other = id.clone();
+                    match wrong {
+                        "platform" => other.platform = "ps5".into(),
+                        "firmware" => other.firmware = "0.00".into(),
+                        _ => other.function.image = Some("synthetic-other.sprx".into()),
+                    }
+                    let mut row = summary_row(other, &changes);
+                    summarize(&mut row, &changes);
+                    assert_eq!(row.summary, Default::default());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn prototype_flags_follow_signature_values_with_documentation_and_evidence_controls() {
+        let id = atlas_api::ReviewFunctionId {
+            platform: "ps4".into(),
+            firmware: "0.00".into(),
+            function: atlas_api::FunctionId::base("libSynthetic", "synthetic-nid"),
+        };
+        let old = json!({"function":"sceSynthetic", "returns":"int", "params":[{"name":"value","type":"int","doc":"Old parameter prose."}],
+            "arity":{"value":1}, "variadic":false, "doc":"Old prose.", "returns_doc":"Old return prose."});
+        for (path, value, prototype, name) in [
+            ("/params/0/doc", json!("New parameter prose."), false, false),
+            ("/doc", json!("New prose."), false, false),
+            ("/returns_doc", json!("New return prose."), false, false),
+            ("/params/0/name", json!("port"), true, false),
+            ("/params/0/type", json!("unsigned int"), true, false),
+            ("/params", json!([]), true, false),
+            ("/returns", json!("void"), true, false),
+            ("/arity/value", json!(2), true, false),
+            ("/variadic", json!(true), true, false),
+            ("/function", json!("sceSyntheticRenamed"), false, true),
+            (
+                "/params/0",
+                json!({"name":"value","type":"int","doc":"Old parameter prose.","sources":[{"kind":"reading","image":"synthetic.sprx","at":"0x100","for":["type"]}]}),
+                false,
+                false,
+            ),
+        ] {
+            let mut new = old.clone();
+            *new.pointer_mut(path).unwrap() = value;
+            for (after, expected) in [(&new, (prototype, name)), (&old, (false, false))] {
+                let change = ReviewChange {
+                    id: 0,
+                    library: "libSynthetic".into(),
+                    file: "names/libSynthetic.yaml".into(),
+                    kind: atlas_api::ChangeKind::Function,
+                    subject: "synthetic".into(),
+                    state: atlas_api::ChangeState::Changed,
+                    function: Some(id.function.clone()),
+                    owner: Some(id.clone()),
+                    fields: vec![],
+                    sources: vec![],
+                    choices: choices::of(
+                        false,
+                        "functions",
+                        "synthetic-nid",
+                        Some(&old),
+                        Some(after),
+                    ),
+                };
+                let mut changes = entries::Changes::default();
+                changes.changes.push(change);
+                let mut row = summary_row(id.clone(), &changes);
+                summarize(&mut row, &changes);
+                assert_eq!(
+                    (row.summary.prototype, row.summary.name),
+                    expected,
+                    "{path}: {after}"
+                );
+                assert_eq!(
+                    (
+                        row.summary.locals,
+                        row.summary.globals,
+                        row.summary.structures
+                    ),
+                    (0, 0, 0)
+                );
+            }
+        }
+    }
 
     #[test]
     fn rows_use_the_head_internal_name_and_count_entries_with_removed_choice_controls() {
@@ -1207,7 +1402,7 @@ mod function_tests {
             model_run: None,
             model_run_unreadable: false,
         };
-        let mut changes: Vec<_> = [
+        let change_rows: Vec<_> = [
             ChangeKind::InternalFunction,
             ChangeKind::Local,
             ChangeKind::Global,
@@ -1229,9 +1424,12 @@ mod function_tests {
             choices: vec![],
         })
         .collect();
+        let mut changes = entries::Changes::default();
+        changes.changes.extend(change_rows);
         let old = serde_json::json!({"name":"old_name","returns":"void","params":[]});
         let new = serde_json::json!({"name":"read_port","returns":"int","params":[{"name":"port_value","type":"int"}]});
-        changes[0].choices = choices::of(true, "functions", "0x100", Some(&old), Some(&new));
+        changes.changes[0].choices =
+            choices::of(true, "functions", "0x100", Some(&old), Some(&new));
         let mut function = row();
         summarize(&mut function, &changes);
         assert_eq!(function.name, "read_port");
@@ -1247,14 +1445,14 @@ mod function_tests {
             }
         );
         // Removing the actual function choices removes both flags and the chosen name.
-        changes[0].choices.clear();
+        changes.changes[0].choices.clear();
         let mut control = row();
         summarize(&mut control, &changes);
         assert_eq!(control.name, "fn_100");
         assert!(!control.summary.name && !control.summary.prototype);
         // Owned callee names cannot replace the submitted caller's name.
-        changes[0].choices = choices::of(true, "functions", "0x200", None, Some(&new));
-        changes[0].owner.as_mut().unwrap().function.function = "fn_200".into();
+        changes.changes[0].choices = choices::of(true, "functions", "0x200", None, Some(&new));
+        changes.changes[0].owner.as_mut().unwrap().function.function = "fn_200".into();
         let mut control = row();
         summarize(&mut control, &changes);
         assert_eq!(control.name, "fn_100");

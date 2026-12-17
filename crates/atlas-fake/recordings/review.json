@@ -4320,6 +4320,34 @@
                   "choices": [
                     {
                       "entry": "0x860 RAX from 0x864 None",
+                      "field": "at",
+                      "kind": {
+                        "kind": "other"
+                      },
+                      "before": null,
+                      "after": "0x864",
+                      "sources": [],
+                      "warnings": [],
+                      "identifier": "review_counter",
+                      "identifier_lines": [],
+                      "evidence_lines": []
+                    },
+                    {
+                      "entry": "0x860 RAX from 0x864 None",
+                      "field": "function",
+                      "kind": {
+                        "kind": "other"
+                      },
+                      "before": null,
+                      "after": "0x860",
+                      "sources": [],
+                      "warnings": [],
+                      "identifier": "review_counter",
+                      "identifier_lines": [],
+                      "evidence_lines": []
+                    },
+                    {
+                      "entry": "0x860 RAX from 0x864 None",
                       "field": "name",
                       "kind": {
                         "kind": "local",
@@ -4340,6 +4368,20 @@
                           "recorded": "{\"at\":\"0x860\",\"for\":[\"name\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                         }
                       ],
+                      "warnings": [],
+                      "identifier": "review_counter",
+                      "identifier_lines": [],
+                      "evidence_lines": []
+                    },
+                    {
+                      "entry": "0x860 RAX from 0x864 None",
+                      "field": "register",
+                      "kind": {
+                        "kind": "other"
+                      },
+                      "before": null,
+                      "after": "RAX",
+                      "sources": [],
                       "warnings": [],
                       "identifier": "review_counter",
                       "identifier_lines": [],
@@ -6014,6 +6056,44 @@
                     "choices": [
                       {
                         "entry": "0x860 RAX from 0x864 None",
+                        "field": "at",
+                        "kind": {
+                          "kind": "other"
+                        },
+                        "before": null,
+                        "after": "0x864",
+                        "sources": [],
+                        "warnings": [],
+                        "identifier": "review_counter",
+                        "identifier_lines": [
+                          5,
+                          10,
+                          11,
+                          12
+                        ],
+                        "evidence_lines": []
+                      },
+                      {
+                        "entry": "0x860 RAX from 0x864 None",
+                        "field": "function",
+                        "kind": {
+                          "kind": "other"
+                        },
+                        "before": null,
+                        "after": "0x860",
+                        "sources": [],
+                        "warnings": [],
+                        "identifier": "review_counter",
+                        "identifier_lines": [
+                          5,
+                          10,
+                          11,
+                          12
+                        ],
+                        "evidence_lines": []
+                      },
+                      {
+                        "entry": "0x860 RAX from 0x864 None",
                         "field": "name",
                         "kind": {
                           "kind": "local",
@@ -6034,6 +6114,25 @@
                             "recorded": "{\"at\":\"0x860\",\"for\":[\"name\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                           }
                         ],
+                        "warnings": [],
+                        "identifier": "review_counter",
+                        "identifier_lines": [
+                          5,
+                          10,
+                          11,
+                          12
+                        ],
+                        "evidence_lines": []
+                      },
+                      {
+                        "entry": "0x860 RAX from 0x864 None",
+                        "field": "register",
+                        "kind": {
+                          "kind": "other"
+                        },
+                        "before": null,
+                        "after": "RAX",
+                        "sources": [],
                         "warnings": [],
                         "identifier": "review_counter",
                         "identifier_lines": [
@@ -7184,7 +7283,7 @@
                     "after_image": "libSceTiny.sprx",
                     "renamed": [
                       {
-                        "choice": 0,
+                        "choice": 2,
                         "before": null,
                         "after": "review_counter"
                       }
@@ -7465,6 +7564,44 @@
                     "choices": [
                       {
                         "entry": "0x860 RAX from 0x864 None",
+                        "field": "at",
+                        "kind": {
+                          "kind": "other"
+                        },
+                        "before": null,
+                        "after": "0x864",
+                        "sources": [],
+                        "warnings": [],
+                        "identifier": "review_counter",
+                        "identifier_lines": [
+                          5,
+                          10,
+                          11,
+                          12
+                        ],
+                        "evidence_lines": []
+                      },
+                      {
+                        "entry": "0x860 RAX from 0x864 None",
+                        "field": "function",
+                        "kind": {
+                          "kind": "other"
+                        },
+                        "before": null,
+                        "after": "0x860",
+                        "sources": [],
+                        "warnings": [],
+                        "identifier": "review_counter",
+                        "identifier_lines": [
+                          5,
+                          10,
+                          11,
+                          12
+                        ],
+                        "evidence_lines": []
+                      },
+                      {
+                        "entry": "0x860 RAX from 0x864 None",
                         "field": "name",
                         "kind": {
                           "kind": "local",
@@ -7485,6 +7622,25 @@
                             "recorded": "{\"at\":\"0x860\",\"for\":[\"name\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                           }
                         ],
+                        "warnings": [],
+                        "identifier": "review_counter",
+                        "identifier_lines": [
+                          5,
+                          10,
+                          11,
+                          12
+                        ],
+                        "evidence_lines": []
+                      },
+                      {
+                        "entry": "0x860 RAX from 0x864 None",
+                        "field": "register",
+                        "kind": {
+                          "kind": "other"
+                        },
+                        "before": null,
+                        "after": "RAX",
+                        "sources": [],
                         "warnings": [],
                         "identifier": "review_counter",
                         "identifier_lines": [
@@ -8635,7 +8791,7 @@
                     "after_image": "libSceTiny.sprx",
                     "renamed": [
                       {
-                        "choice": 0,
+                        "choice": 2,
                         "before": null,
                         "after": "review_counter"
                       }
@@ -9869,6 +10025,20 @@
                   "choices": [
                     {
                       "entry": "id:str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
+                      "field": "id",
+                      "kind": {
+                        "kind": "other"
+                      },
+                      "before": null,
+                      "after": "str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
+                      "sources": [],
+                      "warnings": [],
+                      "identifier": "TinyCallerStateKeptAcrossEverySecondCall",
+                      "identifier_lines": [],
+                      "evidence_lines": []
+                    },
+                    {
+                      "entry": "id:str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
                       "field": "name",
                       "kind": {
                         "kind": "structure",
@@ -9940,6 +10110,38 @@
                     },
                     {
                       "entry": "id:str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
+                      "field": "fields.0.offset",
+                      "kind": {
+                        "kind": "field",
+                        "structure": "str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
+                        "offset": "0"
+                      },
+                      "before": null,
+                      "after": "0",
+                      "sources": [],
+                      "warnings": [],
+                      "identifier": "state",
+                      "identifier_lines": [],
+                      "evidence_lines": []
+                    },
+                    {
+                      "entry": "id:str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
+                      "field": "fields.0.size",
+                      "kind": {
+                        "kind": "field",
+                        "structure": "str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
+                        "offset": "0"
+                      },
+                      "before": null,
+                      "after": "8",
+                      "sources": [],
+                      "warnings": [],
+                      "identifier": "state",
+                      "identifier_lines": [],
+                      "evidence_lines": []
+                    },
+                    {
+                      "entry": "id:str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
                       "field": "fields.0.type",
                       "kind": {
                         "kind": "field",
@@ -9962,22 +10164,6 @@
                           "recorded": "{\"at\":\"0x0\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTinyCaller.sprx\",\"kind\":\"reading\"}"
                         }
                       ],
-                      "warnings": [],
-                      "identifier": "state",
-                      "identifier_lines": [],
-                      "evidence_lines": []
-                    },
-                    {
-                      "entry": "id:str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
-                      "field": "fields.0.size",
-                      "kind": {
-                        "kind": "field",
-                        "structure": "str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
-                        "offset": "0"
-                      },
-                      "before": null,
-                      "after": "8",
-                      "sources": [],
                       "warnings": [],
                       "identifier": "state",
                       "identifier_lines": [],
@@ -10259,6 +10445,20 @@
                     "choices": [
                       {
                         "entry": "id:str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
+                        "field": "id",
+                        "kind": {
+                          "kind": "other"
+                        },
+                        "before": null,
+                        "after": "str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
+                        "sources": [],
+                        "warnings": [],
+                        "identifier": "TinyCallerStateKeptAcrossEverySecondCall",
+                        "identifier_lines": [],
+                        "evidence_lines": []
+                      },
+                      {
+                        "entry": "id:str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
                         "field": "name",
                         "kind": {
                           "kind": "structure",
@@ -10330,6 +10530,38 @@
                       },
                       {
                         "entry": "id:str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
+                        "field": "fields.0.offset",
+                        "kind": {
+                          "kind": "field",
+                          "structure": "str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
+                          "offset": "0"
+                        },
+                        "before": null,
+                        "after": "0",
+                        "sources": [],
+                        "warnings": [],
+                        "identifier": "state",
+                        "identifier_lines": [],
+                        "evidence_lines": []
+                      },
+                      {
+                        "entry": "id:str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
+                        "field": "fields.0.size",
+                        "kind": {
+                          "kind": "field",
+                          "structure": "str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
+                          "offset": "0"
+                        },
+                        "before": null,
+                        "after": "8",
+                        "sources": [],
+                        "warnings": [],
+                        "identifier": "state",
+                        "identifier_lines": [],
+                        "evidence_lines": []
+                      },
+                      {
+                        "entry": "id:str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
                         "field": "fields.0.type",
                         "kind": {
                           "kind": "field",
@@ -10356,32 +10588,16 @@
                         "identifier": "state",
                         "identifier_lines": [],
                         "evidence_lines": []
-                      },
-                      {
-                        "entry": "id:str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
-                        "field": "fields.0.size",
-                        "kind": {
-                          "kind": "field",
-                          "structure": "str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff",
-                          "offset": "0"
-                        },
-                        "before": null,
-                        "after": "8",
-                        "sources": [],
-                        "warnings": [],
-                        "identifier": "state",
-                        "identifier_lines": [],
-                        "evidence_lines": []
                       }
                     ],
                     "renamed": [
                       {
-                        "choice": 0,
+                        "choice": 1,
                         "before": null,
                         "after": "TinyCallerStateKeptAcrossEverySecondCall"
                       },
                       {
-                        "choice": 2,
+                        "choice": 3,
                         "before": null,
                         "after": "state"
                       }
