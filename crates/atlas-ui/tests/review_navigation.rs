@@ -136,6 +136,51 @@ fn a_standalone_change_keeps_its_own_result_until_a_function_is_selected() {
 }
 
 #[test]
+fn owned_structure_header_remains_independently_selectable_beside_a_changed_prototype() {
+    for keep_structure_hunk in [true, false] {
+        let mut recording = Fake::review().recording().clone();
+        let mut review = recorded("pr/name");
+        let mut structure = review.review.changes[0].clone();
+        structure.id = 123;
+        structure.kind = atlas_api::ChangeKind::Structure;
+        structure.subject = "SyntheticContext".into();
+        structure.function = None;
+        let label = atlas_ui::views::review::row_label(&structure);
+        let mut detail = review.details[0].1.as_ref().unwrap().clone();
+        detail.header = if keep_structure_hunk {
+            vec![added("struct SyntheticContext { int flags; };")]
+        } else {
+            vec![]
+        };
+        review.details.push((structure.id, Ok(detail)));
+        let function = &mut review.functions.as_mut().unwrap()[0];
+        function.changes.push(structure.id);
+        function.summary.prototype = true;
+        let function_label = words::review_function_row(function);
+        review.review.changes.push(structure);
+        // The distant type definition is outside the function-name-filtered hunk.
+        review.function_details[0].1.as_mut().unwrap().header = vec![added(
+            "int synthetic_function(struct SyntheticContext *context);",
+        )];
+        recording.review = Some(review);
+        recording.pull_requests = Some(Ok(vec![]));
+        let mut h = over(recording, (1440.0, 1200.0));
+        click(&mut h, words::TAB_HEADER);
+        let prototype = "+ int synthetic_function(struct SyntheticContext *context);";
+        let definition = "+ struct SyntheticContext { int flags; };";
+        assert!(h.query_by_label(prototype).is_some());
+        assert!(h.query_by_label(definition).is_none());
+        click(&mut h, &label);
+        assert!(h.query_by_label(prototype).is_none());
+        // Control: removing the structure's own hunk removes only its definition.
+        assert_eq!(h.query_by_label(definition).is_some(), keep_structure_hunk);
+        click(&mut h, &function_label);
+        assert!(h.query_by_label(prototype).is_some());
+        assert!(h.query_by_label(definition).is_none());
+    }
+}
+
+#[test]
 fn local_annotation_functions_remain_reachable_without_hosted_discovery() {
     for (pr, missing) in [
         ("synthetic-local-branch", false),

@@ -39,7 +39,7 @@ fn group(kind: &ReviewChoiceKind) -> &'static str {
 }
 
 fn what(choice: &ReviewChoice) -> String {
-    match &choice.kind {
+    let field = match &choice.kind {
         ReviewChoiceKind::Parameter { position } => {
             format!("argument {} · {}", position + 1, choice.field)
         }
@@ -47,6 +47,11 @@ fn what(choice: &ReviewChoice) -> String {
         ReviewChoiceKind::Global { address } => format!("{address} · {}", choice.field),
         ReviewChoiceKind::Field { offset, .. } => format!("{offset} · {}", choice.field),
         _ => words::plain(&choice.field),
+    };
+    if choice.before == choice.after && choice.before_sources != choice.sources {
+        format!("{field} · source changed")
+    } else {
+        field
     }
 }
 
@@ -81,6 +86,47 @@ fn choice_evidence(choice: &ReviewChoice) -> String {
         )
     } else {
         said(&choice.sources)
+    }
+}
+
+/// Keep the original record reachable: the compact citation omits notes and flow evidence.
+fn choice_source_details(ui: &mut Ui, choice: &ReviewChoice, id: Id, label: &str) {
+    let t = Tokens::of(ui.ctx());
+    let open = ui
+        .ctx()
+        .data_mut(|data| *data.get_temp_mut_or_default::<bool>(id));
+    // Keep the reason heading's original line height so collapsed evidence does not displace C.
+    let arrow = if open { "▾" } else { "▸" };
+    let response = ui.add(
+        egui::Label::new(
+            RichText::new(format!("{arrow} {label}"))
+                .font(t.font(t.text.small))
+                .color(t.ink(Ink::Bright)),
+        )
+        .wrap()
+        .sense(egui::Sense::click()),
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::CollapsingHeader, true, open, label)
+    });
+    if response.clicked() {
+        ui.ctx().data_mut(|data| data.insert_temp(id, !open));
+        ui.ctx().request_repaint();
+    }
+    if open {
+        for (side, sources) in [
+            ("Before", &choice.before_sources),
+            ("After", &choice.sources),
+        ] {
+            small(ui, side, Ink::Bright);
+            if sources.is_empty() {
+                small(ui, words::REVIEW_NO_CHOICE_SOURCE, Ink::Muted);
+            }
+            for source in sources {
+                small(ui, &source.source.words(), Ink::Soft);
+                small(ui, &source.recorded, Ink::Muted);
+            }
+        }
     }
 }
 
@@ -312,6 +358,14 @@ impl ReviewView {
             self.tab = Tab::C;
             self.code_mode = CodeMode::After;
         }
+        if let Some(choice) = self.selected_choice.and_then(|i| detail.choices.get(i)) {
+            choice_source_details(
+                ui,
+                choice,
+                Id::new(("choice-sources", &self.marking, self.selected_choice)),
+                "Recorded sources",
+            );
+        }
     }
 
     fn open_items(&self, ui: &mut Ui, detail: &ReviewDetail) {
@@ -320,10 +374,11 @@ impl ReviewView {
             let ReviewChoiceKind::ReadingOpen { key } = &choice.kind else {
                 continue;
             };
-            small(
+            choice_source_details(
                 ui,
+                choice,
+                Id::new(("reason-sources", &self.marking, key)),
                 &format!("Reason change · {}", words::plain(key)),
-                Ink::Bright,
             );
             for (label, value, sources) in [
                 ("Before", &choice.before, &choice.before_sources),

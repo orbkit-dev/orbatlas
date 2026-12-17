@@ -491,11 +491,15 @@ impl ReviewView {
     fn changes(&mut self, ui: &mut Ui, atlas: &dyn Atlas, r: &Review) {
         let functions = atlas.review_functions(atlas.revision()).unwrap_or_default();
         let conflicted: Vec<&str> = conflicts(r).iter().map(|c| c.subject.as_str()).collect();
-        // Changes owned by a drawn function live in its card; other changes stay selectable.
+        // A function's header diff can omit distant type definitions. Keep API structures
+        // independently selectable even when their choices also belong to a function's card.
         let visible: Vec<_> = r
             .changes
             .iter()
-            .filter(|c| !functions.iter().any(|f| f.changes.contains(&c.id)))
+            .filter(|c| {
+                c.kind == atlas_api::ChangeKind::Structure
+                    || !functions.iter().any(|f| f.changes.contains(&c.id))
+            })
             .collect();
         let names: Vec<_> = functions
             .iter()
@@ -550,11 +554,7 @@ impl ReviewView {
                 Selection::Function(f.id.clone())
             } else {
                 let c = visible[i - functions.len()];
-                functions
-                    .iter()
-                    .find(|f| f.changes.contains(&c.id))
-                    .map(|f| Selection::Function(f.id.clone()))
-                    .unwrap_or(Selection::Change(c.id))
+                Selection::Change(c.id)
             });
         }
         small(ui, "J / K next / previous · N next unread", Ink::Muted);

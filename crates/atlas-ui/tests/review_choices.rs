@@ -762,6 +762,83 @@ fn source_only_replacements_show_before_and_after_evidence_with_missing_side_con
 }
 
 #[test]
+fn source_metadata_changes_are_marked_and_complete_records_expand_on_both_sides() {
+    for field in ["commit", "note", "flow"] {
+        for changed in [true, false] {
+            let mut recording = recording(true, false);
+            let detail = recording.review.as_mut().unwrap().function_details[0]
+                .1
+                .as_mut()
+                .unwrap();
+            detail.open_items.clear();
+            let choice = &mut detail.choices[0];
+            choice.before = choice.after.clone();
+            choice.warnings.clear();
+            let mut before_record = serde_json::json!({
+                "kind": "freebsd", "commit": "a".repeat(40),
+                "at": "synthetic/example.c:17", "for": ["name"],
+                "note": "earlier synthetic note"
+            });
+            if field == "flow" {
+                before_record = serde_json::json!({
+                    "kind": "argument-flow", "for": ["name"],
+                    "chain": "synthetic argument reaches a callee",
+                    "flow": {"callees": ["synthetic_before"], "named": "names"}
+                });
+            }
+            let mut after_record = before_record.clone();
+            if changed {
+                after_record[field] = match field {
+                    "commit" => serde_json::json!("b".repeat(40)),
+                    "note" => serde_json::json!("later synthetic note"),
+                    _ => serde_json::json!({"callees": ["synthetic_after"], "named": "names"}),
+                };
+            }
+            let source = |record: &serde_json::Value| ReviewChoiceSource {
+                source: if field == "flow" {
+                    Source::ArgumentFlow {
+                        chain: record["chain"].as_str().unwrap().into(),
+                    }
+                } else {
+                    Source::Freebsd {
+                        commit: record["commit"].as_str().unwrap().into(),
+                        file: "synthetic/example.c".into(),
+                        line: 17,
+                    }
+                },
+                parts: vec!["name".into()],
+                recorded: record.to_string(),
+            };
+            choice.before_sources = vec![source(&before_record)];
+            choice.sources = vec![source(&after_record)];
+            let mut h = over(recording, 1900.0);
+            // Same values and same short citation; each metadata field alone must mark a change.
+            assert_eq!(
+                h.query_all_by_label_contains("source changed")
+                    .next()
+                    .is_some(),
+                changed
+            );
+            assert!(h.query_by_label(&before_record.to_string()).is_none());
+            h.get_by_label("Review choice stack:-8 · name").click();
+            h.run_steps(4);
+            assert!(h.query_by_label(&before_record.to_string()).is_none());
+            h.get_by_label("Recorded sources").click();
+            h.run_steps(5);
+            for record in [&before_record, &after_record] {
+                assert!(h.query_all_by_label(&record.to_string()).next().is_some());
+                let citation = source(record).source.words();
+                assert!(h.query_all_by_label(&citation).next().is_some());
+            }
+            // Control: folding removes the complete records while keeping the choice visible.
+            h.get_by_label("Recorded sources").click();
+            h.run_steps(5);
+            assert!(h.query_by_label(&before_record.to_string()).is_none());
+        }
+    }
+}
+
+#[test]
 fn heading_uses_the_reviewed_functions_before_name_with_callee_and_missing_name_controls() {
     for own_before in [Some("old_caller"), None] {
         let mut recording = recording(true, false);
