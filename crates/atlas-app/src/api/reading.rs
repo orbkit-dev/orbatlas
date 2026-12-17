@@ -2,6 +2,7 @@
 use super::*;
 use atlas_api::{Reading, ReadingItem, ReadingNeed as Need, Subject, TokenKind};
 use atlas_choices::{annotations::Annotations, names};
+use atlas_decomp::{ghidra_facts::Prototype, listing::Jump};
 use serde_json::Map;
 
 fn chosen(name: &str) -> bool {
@@ -111,6 +112,27 @@ pub(super) fn reading(
         .session
         .function_entry(&function.function)
         .map(|i| &wb.session.list("functions")[i]);
+    // Read the exact prototype sent to decomp, with its names/ precedence and image scope.
+    // A second libc lookup could settle names that the displayed C never received.
+    let declared = if matches!(shown, Shown::Export(_) | Shown::InImage { end: None, .. }) {
+        wb.code
+            .as_ref()
+            .map(|code| {
+                code.function_at(
+                    &wb.session,
+                    measured,
+                    &Jump::Export {
+                        address: c.address,
+                        nids: vec![function.function.clone()],
+                    },
+                )
+            })
+            .transpose()
+            .map_err(refused)?
+            .flatten()
+    } else {
+        None
+    };
     let param_named = |name: &str| {
         entry.is_some_and(|e| {
             e["params"].as_array().into_iter().flatten().any(|p| {
@@ -136,6 +158,21 @@ pub(super) fn reading(
                             && atlas_choices::names::backed_parts("param", e).contains("name")
                     })
                 })
+        })
+    };
+    let named_label = |t: &atlas_api::Token, annotated: bool| {
+        let name = t.text.trim_start_matches('&');
+        if !chosen(name) {
+            return None;
+        }
+        if param_named(name) || annotated {
+            return Some(t.text.clone());
+        }
+        libc_parameter(declared.as_ref().map(|f| &f.prototype), t).map(|d| {
+            format!(
+                "{} (libc's `{}`, {} {})",
+                t.text, d.prototype, d.tree, d.page
+            )
         })
     };
     for line in &c.lines {
@@ -193,11 +230,11 @@ pub(super) fn reading(
                         || local_key(storage, None),
                         |l| local_key(&super::code::storage(&l.storage), l.range),
                     );
-                    let name = t.text.trim_start_matches('&');
-                    let named = chosen(name) && (param_named(name) || local.is_some());
+                    let label = named_label(t, local.is_some());
+                    let named = label.is_some();
                     put(
                         key,
-                        t.text.clone(),
+                        label.unwrap_or_else(|| t.text.clone()),
                         if named { vec![] } else { vec![Need::Name] },
                     );
                 }
@@ -210,15 +247,15 @@ pub(super) fn reading(
                     // Temporaries without storage still count; their generated spelling is
                     // the only identity the decompiler supplies. They may be left open explicitly.
                     let local = annotated_local(&t.text);
-                    let name = t.text.trim_start_matches('&');
-                    let named = chosen(name) && (param_named(name) || local.is_some());
+                    let label = named_label(t, local.is_some());
+                    let named = label.is_some();
                     let key = local.map_or_else(
                         || format!("variable:{}", t.text),
                         |l| local_key(&super::code::storage(&l.storage), l.range),
                     );
                     put(
                         key,
-                        t.text.clone(),
+                        label.unwrap_or_else(|| t.text.clone()),
                         if named { vec![] } else { vec![Need::Name] },
                     );
                 }
@@ -247,6 +284,22 @@ pub(super) fn reading(
         address: c.address,
         items: items.into_values().collect(),
     })
+}
+
+/// Only parameters of the function whose checked libc declaration supplied the C's names.
+fn libc_parameter<'a>(
+    prototype: Option<&'a Prototype>,
+    token: &atlas_api::Token,
+) -> Option<&'a atlas_decomp::ghidra_facts::LibcDeclaration> {
+    let Prototype::Libc { declaration, .. } = prototype? else {
+        return None;
+    };
+    (token.kind == TokenKind::Parameter
+        && declaration
+            .params
+            .iter()
+            .any(|(_, name)| name.as_deref() == Some(token.text.trim_start_matches('&'))))
+    .then_some(declaration)
 }
 
 fn put_function(
@@ -441,6 +494,65 @@ impl Workbench {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn libc_names_settle_only_matching_parameters_of_a_checked_libc_prototype() {
+        use atlas_decomp::ghidra_facts::LibcDeclaration;
+        let declaration = LibcDeclaration {
+            tree: "synthetic tree".into(),
+            page: "synthetic.2:1".into(),
+            returns: Some("int".into()),
+            params: vec![("int".into(), Some("control".into()))],
+            variadic: false,
+            prototype: "int synthetic(int control)".into(),
+        };
+        let prototype = Prototype::Libc {
+            line: String::new(),
+            declaration: declaration.clone(),
+            types: vec![],
+            substituted: vec![],
+        };
+        let mut token = atlas_api::Token {
+            text: "control".into(),
+            kind: TokenKind::Parameter,
+            subject: None,
+            value: None,
+            said: None,
+        };
+        assert_eq!(libc_parameter(Some(&prototype), &token), Some(&declaration));
+        // Controls: a local with the same spelling, another parameter, no declaration,
+        // and an internal function's prototype never acquire libc's source.
+        token.kind = TokenKind::Variable;
+        assert!(libc_parameter(Some(&prototype), &token).is_none());
+        token.kind = TokenKind::Parameter;
+        token.text = "another_name".into();
+        assert!(libc_parameter(Some(&prototype), &token).is_none());
+        token.text = "control".into();
+        assert!(libc_parameter(None, &token).is_none());
+        for prototype in [
+            Prototype::Guess {
+                why: "no checked declaration".into(),
+            },
+            Prototype::LibcUnchecked {
+                line: String::new(),
+                declaration: declaration.clone(),
+                library: "libSynthetic".into(),
+                types: vec![],
+                substituted: vec![],
+            },
+            Prototype::Ours {
+                from: atlas_decomp::ghidra_facts::From::Annotations,
+                line: String::new(),
+                declaration: atlas_decomp::ghidra_facts::Declared {
+                    text: "int internal(int control)".into(),
+                    signature: None,
+                },
+                substituted: vec![],
+            },
+        ] {
+            assert!(libc_parameter(Some(&prototype), &token).is_none());
+        }
+    }
 
     /// Across-platform trials and writes use the destination's firmware and restore the
     /// viewer. Control: the source firmware picks the other, backed variant. Without C,

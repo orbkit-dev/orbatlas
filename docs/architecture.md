@@ -724,6 +724,14 @@ keeps its missing choices and the explicit reason, if any, from annotations/ `re
 Decompiler spellings use the same recognizer as the site's leak check, rather than a second
 regular expression. Missing C is a refusal, never an empty complete reading.
 
+Parameter names are settled by backed names/ choices or an annotations/ prototype. For a
+libc-declared export, a parameter bearing its libc declaration's name is also settled: reading
+uses the `Prototype::Libc` retained in `Code::function_at`, the exact declaration sent to the
+decompiler, and states its prototype, tree and page in the reading label. The decompiler's
+names/ precedence applies, so a names/ parameter wins. No second libc lookup is made. A missing
+or disagreeing libc declaration settles nothing; local variables and internal functions gain no
+names from it. MCP `function_steps` and describe consume this same `Atlas::reading` answer.
+
 `Reading::complete` requires every item to be settled. `Reading::may_submit` is the common gate
 for a person or a model: every remaining open item must carry a nonempty explicit reason. A
 reason leaves `Reading::open` unchanged. The GUI draws this answer beside the export steps,

@@ -374,6 +374,8 @@ fn whole() -> Vec<FunctionId> {
         tiny::TINY_ERRNO,
         tiny::TINY_LONE,
         tiny::TINY_NO_ARGUMENTS,
+        // ATL-107.35: libc's parameter names and their reading source.
+        tiny::TINY_LIBC_PARAMS,
         tiny::TINY_STRING_NAMED,
         tiny::TINY_RESULT_VALUES,
         tiny::TINY_ERRORS,

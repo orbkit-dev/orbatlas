@@ -134,6 +134,12 @@ The non-code tools return pretty-printed API JSON, without inventing facts. The 
 unknowns and refusals remain visible; `types` lists API layouts, and `globals` lists measured ranges,
 rather than claiming a complete C type system or a complete inventory of variables.
 
+Reading parameter names are settled by backed names/ choices, annotations/ prototypes, or the
+checked libc declaration that supplied that export's C parameter names. The libc case states
+the declaration, tree and page in its reading label; names/ choices take precedence. It does
+not settle locals or internal functions. `function_steps` and describe use the same reading
+as the desktop, without looking up another declaration.
+
 `next_function` takes either `{"library":"libSceTiny"}` or
 `{"libraries":["libSceTiny","libSceTinyCaller"]}`. It first answers a function returned by the
 owner, with its unchanged comment and pull request. Then it answers pending functions bottom-up:

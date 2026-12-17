@@ -86,6 +86,130 @@ fn has(r: &Reading, key: &str, need: Need) -> bool {
 }
 
 #[test]
+fn libc_parameters_use_the_displayed_declaration_and_names_choices_win() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f(tiny::TINY_LIBC_PARAMS);
+    let c = app.function_c(app.revision(), &function).unwrap();
+    assert_eq!(
+        c.said.as_ref().map(|s| s.kind.as_str()),
+        Some("libc"),
+        "{:?}",
+        c.said
+    );
+    let parameters: Vec<_> = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .filter(|t| t.kind == atlas_api::TokenKind::Parameter)
+        .collect();
+    assert!(parameters.iter().any(|t| t.text == "scp"), "{c:?}");
+    let before = reading(&app, &function);
+    assert!(before.complete(), "{before:?}");
+    let item = before
+        .items
+        .iter()
+        .find(|i| i.label.starts_with("scp (libc's `"))
+        .expect("the parameter names its declaration as source");
+    assert!(item.settled(), "{item:?}");
+    assert!(item.label.contains("int sigreturn(void *scp)"), "{item:?}");
+    assert!(item.label.contains("sigreturn.2:"), "{item:?}");
+    // A names/ parameter replaces libc's spelling, and keeps its ordinary reading label.
+    let listing = app.listing(app.revision(), &function).unwrap();
+    run(
+        &mut app,
+        Edit::Batch {
+            edits: vec![
+                Edit::FunctionName {
+                    function: function.clone(),
+                    name: tiny::TINY_LIBC_PARAMS.into(),
+                },
+                Edit::Returns {
+                    function: function.clone(),
+                    ty: "int".into(),
+                    source: source(&listing, false),
+                    also: vec![],
+                },
+                Edit::Param {
+                    function: function.clone(),
+                    index: 0,
+                    part: Part::Type,
+                    text: "void *".into(),
+                    source: source(&listing, false),
+                    also: vec![],
+                },
+                Edit::Param {
+                    function: function.clone(),
+                    index: 0,
+                    part: Part::Name,
+                    text: "saved_context".into(),
+                    source: source(&listing, false),
+                    also: vec![],
+                },
+            ],
+        },
+    );
+    let chosen_c = app.function_c(app.revision(), &function).unwrap();
+    assert!(
+        chosen_c
+            .lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .any(|t| t.kind == atlas_api::TokenKind::Parameter && t.text == "saved_context"),
+        "{chosen_c:?}"
+    );
+    let named = reading(&app, &function);
+    assert!(
+        named
+            .items
+            .iter()
+            .any(|i| i.label == "saved_context" && i.settled()),
+        "{named:?}"
+    );
+    assert!(
+        !named
+            .items
+            .iter()
+            .any(|i| i.label.starts_with("scp (libc's")),
+        "{named:?}"
+    );
+    run(&mut app, Edit::Undo);
+    assert_eq!(reading(&app, &function), before);
+
+    // Control: remove only the synthetic libc page, keeping the same export and image.
+    let ordinary = f(tiny::TINY_MERGED);
+    let ordinary_before = reading(&app, &ordinary);
+    let internal = reading(&app, &f(tiny::TINY_ERRNO))
+        .items
+        .into_iter()
+        .find(|i| i.key.starts_with("function:"))
+        .unwrap();
+    let internal_id = FunctionId::base(
+        tiny::TINY,
+        format!("fn_{}", internal.key.trim_start_matches("function:0x")),
+    );
+    let internal_before = reading(&app, &internal_id);
+    std::fs::remove_file(dir.join("freebsd/lib/libc/sys/sigreturn.2")).unwrap();
+    let without = tiny::open(&dir, &support::settings()).unwrap();
+    let without_c = without.function_c(without.revision(), &function).unwrap();
+    assert_ne!(
+        without_c.said.as_ref().map(|s| s.kind.as_str()),
+        Some("libc")
+    );
+    let open = reading(&without, &function);
+    assert!(
+        open.items.iter().any(|i| i.needs.contains(&Need::Name)),
+        "{open:?}"
+    );
+    assert!(
+        !open.items.iter().any(|i| i.label.contains("libc's")),
+        "{open:?}"
+    );
+    assert_eq!(reading(&without, &ordinary), ordinary_before);
+    assert_eq!(reading(&without, &internal_id), internal_before);
+}
+
+#[test]
 fn locals_and_parameters_need_chosen_names_and_defaults_do_not_settle_them() {
     let dir = project();
     let mut app = tiny::open(&dir, &support::settings()).unwrap();

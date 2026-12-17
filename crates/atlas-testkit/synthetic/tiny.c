@@ -1340,6 +1340,14 @@ __asm__(".globl sceTinyErrnoCallee\n"
 	".set sceTinyDeviceInit, tiny_device_init\n");
 #endif
 
+#ifdef TINY_LIBC_PARAMS
+/* ATL-107.35: wholly synthetic code. The page, rather than this C spelling, names scp. */
+int32_t sigreturn(void *context)
+{
+	return *(volatile int32_t *)context;
+}
+#endif
+
 /* DT_INIT and DT_FINI: the loader calls these, and the SCE builder expects them to exist. */
 void _init(void) {}
 void _fini(void) {}

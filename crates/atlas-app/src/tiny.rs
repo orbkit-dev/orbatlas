@@ -167,6 +167,8 @@ pub const TINY_COPY_ERRNO_CALLEE: (u64, &str) = (0x600, "sceTinyErrnoCallee");
 pub const TINY_COPY_DEVICE_INIT: (u64, &str) = (0xba0, "sceTinyDeviceInit");
 /// An export of tiny.c without the sce prefix: a function linked by libc (ps4-abi decision-17).
 pub const TINY_LIBC: &str = "__error";
+/// A synthetic libc-declared export with a parameter, built-in types only (ATL-107.35).
+pub const TINY_LIBC_PARAMS: &str = "sigreturn";
 /// Another, whose page declares its first parameter `clockid_t clock_id`, and callers pass it
 /// constants no set names yet: the constants view's own case (ATL-15).
 pub const TINY_CLOCK: &str = "clock_gettime";
@@ -316,6 +318,7 @@ pub fn flags() -> (Vec<String>, Vec<&'static str>) {
             "-DTINY_MERGED_VALUES".into(),
             // ATL-15: clock_gettime, declared by a page as clockid_t's.
             "-DTINY_CLOCK_GETTIME".into(),
+            "-DTINY_LIBC_PARAMS".into(),
             // ATL-24: a function with the stack protector.
             "-DTINY_CANARY".into(),
             // ATL-25: a function passed by its address.
@@ -335,6 +338,7 @@ pub fn flags() -> (Vec<String>, Vec<&'static str>) {
         vec![
             TINY_MERGED,
             TINY_CLOCK,
+            TINY_LIBC_PARAMS,
             TINY_OBJECT,
             TINY_CANARY,
             TINY_GUARD,
@@ -619,6 +623,23 @@ The
 function of the synthetic test module returns where its error number is kept.
 "#;
 
+/// A page written for the synthetic export, never copied from a console or a manual.
+pub const TINY_LIBC_PARAMS_PAGE_TEXT: &str = r#".\" Written for orbatlas's reading fixture (ATL-107.35).
+.Dd December 17, 2026
+.Dt SIGRETURN 2
+.Os
+.Sh NAME
+.Nm sigreturn
+.Nd read a synthetic context value
+.Sh LIBRARY
+.Lb libc
+.Sh SYNOPSIS
+.Ft int
+.Fn sigreturn "void *scp"
+.Sh DESCRIPTION
+Read an integer from the synthetic context.
+"#;
+
 /// The page written for [`TINY_CLOCK`], ours as [`TINY_PAGE_TEXT`] is: its first parameter a
 /// typedef the pinned headers declare.
 pub const TINY_CLOCK_PAGE_TEXT: &str = r#".\" Written for orbatlas's recording (ATL-15); no text of FreeBSD's. Permission to redistribute this synthetic page is granted.
@@ -798,6 +819,7 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
     std::fs::write(pages.join("sceTinyTakesPath.2"), TINY_PAGE_TEXT).map_err(io("a page"))?;
     std::fs::write(pages.join("__error.2"), TINY_LIBC_PAGE_TEXT).map_err(io("a page"))?;
     std::fs::write(pages.join("clock_gettime.2"), TINY_CLOCK_PAGE_TEXT).map_err(io("a page"))?;
+    std::fs::write(pages.join("sigreturn.2"), TINY_LIBC_PARAMS_PAGE_TEXT).map_err(io("a page"))?;
     std::fs::write(
         pages.join(format!("{TINY_ERRNO_PAGE}.2")),
         TINY_ERRNO_PAGE_TEXT,
@@ -975,6 +997,7 @@ pub fn build(scratch: &Path, modules: &Modules, settings: &Settings) -> Result<(
         "names": {
             nid(TINY_FUNCTION): TINY_FUNCTION,
             nid(TINY_LIBC): TINY_LIBC,
+            nid(TINY_LIBC_PARAMS): TINY_LIBC_PARAMS,
             nid(TINY_CLOCK): TINY_CLOCK,
             nid(TINY_CANARY): TINY_CANARY,
             nid(TINY_PASSES): TINY_PASSES,

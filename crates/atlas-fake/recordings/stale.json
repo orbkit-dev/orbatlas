@@ -477,6 +477,13 @@
         "function": "a3MmBF4kTMI"
       },
       "a3MmBF4kTMI"
+    ],
+    [
+      {
+        "library": "libSceTiny",
+        "function": "mo0bFmWppIw"
+      },
+      "mo0bFmWppIw"
     ]
   ],
   "c": [],
@@ -522,12 +529,12 @@
         {
           "group": "ps4/firmware/11.00",
           "files": 6,
-          "bytes": 444968
+          "bytes": 445088
         },
         {
           "group": "ps5/firmware/7.00",
           "files": 2,
-          "bytes": 102892
+          "bytes": 102924
         }
       ]
     },
@@ -574,8 +581,8 @@
     "libraries": [
       {
         "library": "libSceTiny",
-        "entries": 90,
-        "mean_percent": 23.638147,
+        "entries": 91,
+        "mean_percent": 23.378387,
         "tally": {
           "groups": [
             [
@@ -600,7 +607,7 @@
             ],
             [
               "linked",
-              2
+              3
             ],
             [
               "system",
@@ -665,12 +672,12 @@
         {
           "group": "ps4/firmware/11.00",
           "files": 6,
-          "bytes": 444968
+          "bytes": 445088
         },
         {
           "group": "ps5/firmware/7.00",
           "files": 2,
-          "bytes": 102892
+          "bytes": 102924
         }
       ]
     }
@@ -680,7 +687,7 @@
       "dump": "../dump",
       "platform": "ps4",
       "files": 6,
-      "bytes": 444968,
+      "bytes": 445088,
       "notes": [
         "1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
         "5 of its 5 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
@@ -787,7 +794,7 @@
               "firmware": "9.00"
             },
             "lines": [
-              "<store>/ps4/firmware/9.00: 6 file(s), 444968 bytes copied and recorded in MANIFEST.tsv",
+              "<store>/ps4/firmware/9.00: 6 file(s), 445088 bytes copied and recorded in MANIFEST.tsv",
               "1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
               "5 of its 5 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
@@ -814,17 +821,17 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 6,
-                  "bytes": 444968
+                  "bytes": 445088
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 6,
-                  "bytes": 444968
+                  "bytes": 445088
                 },
                 {
                   "group": "ps5/firmware/7.00",
                   "files": 2,
-                  "bytes": 102892
+                  "bytes": 102924
                 }
               ]
             },
@@ -877,8 +884,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 90,
-                "mean_percent": 23.638147,
+                "entries": 91,
+                "mean_percent": 23.378387,
                 "tally": {
                   "groups": [
                     [
@@ -903,7 +910,7 @@
                     ],
                     [
                       "linked",
-                      2
+                      3
                     ],
                     [
                       "system",
@@ -1049,17 +1056,17 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 6,
-                  "bytes": 444968
+                  "bytes": 445088
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 6,
-                  "bytes": 444968
+                  "bytes": 445088
                 },
                 {
                   "group": "ps5/firmware/7.00",
                   "files": 2,
-                  "bytes": 102892
+                  "bytes": 102924
                 }
               ]
             },
@@ -1112,8 +1119,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 90,
-                "mean_percent": 23.638147,
+                "entries": 91,
+                "mean_percent": 23.378387,
                 "tally": {
                   "groups": [
                     [
@@ -1138,7 +1145,7 @@
                     ],
                     [
                       "linked",
-                      2
+                      3
                     ],
                     [
                       "system",
@@ -1270,17 +1277,17 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 6,
-                  "bytes": 444968
+                  "bytes": 445088
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 6,
-                  "bytes": 444968
+                  "bytes": 445088
                 },
                 {
                   "group": "ps5/firmware/7.00",
                   "files": 2,
-                  "bytes": 102892
+                  "bytes": 102924
                 }
               ]
             },
@@ -1334,8 +1341,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 90,
-                "mean_percent": 23.638147,
+                "entries": 91,
+                "mean_percent": 23.378387,
                 "tally": {
                   "groups": [
                     [
@@ -1360,7 +1367,7 @@
                     ],
                     [
                       "linked",
-                      2
+                      3
                     ],
                     [
                       "system",
@@ -1512,17 +1519,17 @@
                 {
                   "group": "ps4/firmware/11.00",
                   "files": 6,
-                  "bytes": 444968
+                  "bytes": 445088
                 },
                 {
                   "group": "ps4/firmware/9.00",
                   "files": 6,
-                  "bytes": 444968
+                  "bytes": 445088
                 },
                 {
                   "group": "ps5/firmware/7.00",
                   "files": 2,
-                  "bytes": 102892
+                  "bytes": 102924
                 }
               ]
             },
@@ -1566,8 +1573,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 90,
-                "mean_percent": 23.347141,
+                "entries": 91,
+                "mean_percent": 23.09058,
                 "tally": {
                   "groups": [
                     [
@@ -1592,7 +1599,7 @@
                     ],
                     [
                       "linked",
-                      2
+                      3
                     ],
                     [
                       "system",

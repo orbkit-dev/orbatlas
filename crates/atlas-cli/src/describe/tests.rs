@@ -8,6 +8,44 @@ mod platform;
 mod project;
 
 #[test]
+fn libc_parameter_reading_and_source_reach_describe_unchanged() {
+    let fake = Fake::tiny();
+    let id = fake
+        .recording()
+        .readings
+        .iter()
+        .find(|r| r.items.iter().any(|i| i.label.starts_with("scp (libc's `")))
+        .expect("libc export reading recorded")
+        .function
+        .clone();
+    let reading = fake.reading(fake.revision(), &id).unwrap();
+    let item = reading
+        .items
+        .iter()
+        .find(|i| i.label.starts_with("scp (libc's `"))
+        .expect("libc parameter source recorded");
+    assert!(item.settled());
+    let sent = serde_json::to_value(context(&fake, &id).unwrap()).unwrap();
+    assert_eq!(sent["reading"], json!(reading));
+    // Control: opening that same item in the API must remain open in the prompt.
+    let mut less = fake.recording().clone();
+    let r = less.readings.iter_mut().find(|r| r.function == id).unwrap();
+    r.items
+        .iter_mut()
+        .find(|i| i.key == item.key)
+        .unwrap()
+        .needs
+        .push(atlas_api::ReadingNeed::Name);
+    let open = serde_json::to_value(context(&Fake::new(less), &id).unwrap()).unwrap();
+    assert_ne!(open["reading"], sent["reading"]);
+    assert!(open["reading"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|i| i["key"] == item.key && i["needs"] == json!(["name"])));
+}
+
+#[test]
 fn caller_context_is_bounded_and_keeps_measurements_with_removal_controls() {
     let fake = Fake::tiny();
     let id = function(&fake, "sceTinyTakesPath");

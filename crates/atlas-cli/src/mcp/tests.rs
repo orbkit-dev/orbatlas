@@ -2,6 +2,60 @@ use super::*;
 use atlas_fake::Fake;
 
 #[test]
+fn function_steps_retains_libc_parameter_settlement_and_its_source() {
+    let fake = Fake::tiny();
+    let id = fake
+        .recording()
+        .readings
+        .iter()
+        .find(|r| r.items.iter().any(|i| i.label.starts_with("scp (libc's `")))
+        .expect("libc export reading recorded")
+        .function
+        .clone();
+    let reading = fake.reading(fake.revision(), &id).unwrap();
+    let item = reading
+        .items
+        .iter()
+        .find(|i| i.label.starts_with("scp (libc's `"))
+        .expect("libc parameter source recorded");
+    let args = json!({"library":id.library,"function":id.function});
+    let mut server = initialized(&fake);
+    let shown: Value =
+        serde_json::from_str(&collect(&mut server, "function_steps", args.clone())).unwrap();
+    let row = shown["reading"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["key"] == item.key)
+        .unwrap();
+    assert_eq!(row["label"], atlas_api::words::reading_label(item));
+    assert!(row["needs"].is_null());
+    // Control: the same query must show a name need when the API no longer settles it.
+    let mut less = fake.recording().clone();
+    less.readings
+        .iter_mut()
+        .find(|r| r.function == id)
+        .unwrap()
+        .items
+        .iter_mut()
+        .find(|i| i.key == item.key)
+        .unwrap()
+        .needs
+        .push(atlas_api::ReadingNeed::Name);
+    let less = Fake::new(less);
+    let mut server = initialized(&less);
+    let open: Value = serde_json::from_str(&collect(&mut server, "function_steps", args)).unwrap();
+    let row = open["reading"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["key"] == item.key)
+        .unwrap();
+    assert_eq!(row["needs"], "Needs a chosen name");
+    assert_ne!(shown, open);
+}
+
+#[test]
 fn function_c_maps_builtin_types_with_c_spelling_and_identifier_controls() {
     use atlas_api::{Token, TokenKind, TypeAt, TypeShape};
 

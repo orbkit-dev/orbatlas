@@ -207,3 +207,31 @@ fn object_choices_use_recorded_reading_transitions_and_require_their_preconditio
         assert!(less.reading(less.revision(), &r.function).is_err());
     }
 }
+
+#[test]
+fn libc_parameter_names_replay_the_recorded_settlement_and_declaration_source() {
+    let fake = Fake::tiny();
+    let expected = fake
+        .recording()
+        .readings
+        .iter()
+        .find(|r| r.items.iter().any(|i| i.label.starts_with("scp (libc's `")))
+        .expect("libc parameters recorded")
+        .clone();
+    let item = expected
+        .items
+        .iter()
+        .find(|i| i.label.starts_with("scp (libc's `"))
+        .unwrap();
+    assert!(item.settled());
+    assert!(item.label.contains("sigreturn.2:"));
+    assert_eq!(
+        fake.reading(fake.revision(), &expected.function).unwrap(),
+        expected
+    );
+    // Control: a missing recording is refused rather than inventing libc's answer.
+    let mut less = fake.recording().clone();
+    less.readings.retain(|r| r.function != expected.function);
+    let less = Fake::new(less);
+    assert!(less.reading(less.revision(), &expected.function).is_err());
+}
