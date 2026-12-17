@@ -930,7 +930,7 @@ impl ReviewView {
             None
         };
         let detail = match &function {
-            Some(function) => atlas.review_function_detail(atlas.revision(), &function.id),
+            Some(function) => atlas.review_function_after(atlas.revision(), &function.id),
             None => atlas.review_detail(atlas.revision(), change.id),
         };
         let d = match detail {

@@ -1502,6 +1502,42 @@ mod tests {
     }
 
     #[test]
+    fn source_only_replacements_keep_the_entry_row_with_unchanged_control() {
+        let old = serde_json::json!({"functions":[{"function":"syntheticExport","returns":"int",
+            "sources":[{"for":["returns"],"kind":"model-reading","model":"synthetic/model",
+                "image":"synthetic.sprx","at":"0x100","insn":"ret"}]}]})
+        .as_object()
+        .unwrap()
+        .clone();
+        let mut new = old.clone();
+        new["functions"][0]["sources"][0]["at"] = serde_json::json!("0x108");
+        for (after, changed) in [(&new, true), (&old, false)] {
+            let mut rows = Vec::new();
+            names(
+                "libSynthetic",
+                None,
+                &Addresses::default(),
+                ("names/libSynthetic.yaml", Some(&old), Some(after)),
+                &mut rows,
+                &mut BTreeMap::new(),
+                (&mut BTreeMap::new(), &mut Vec::new()),
+            );
+            assert_eq!(rows.len(), usize::from(changed));
+            if changed {
+                let choice = rows[0]
+                    .choices
+                    .iter()
+                    .find(|c| c.field == "returns")
+                    .unwrap();
+                assert_eq!(choice.before, choice.after);
+                assert_ne!(choice.before_sources, choice.sources);
+                assert_eq!(choice.before_sources.len(), 1);
+                assert_eq!(choice.sources.len(), 1);
+            }
+        }
+    }
+
+    #[test]
     fn an_entry_s_parts_and_its_sources_are_said_apart() {
         let entry = serde_json::json!({
             "function": "sceFoo",

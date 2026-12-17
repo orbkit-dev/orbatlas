@@ -84,7 +84,7 @@ pub(crate) type Unasked = (Option<&'static str>, String);
 pub(crate) struct Held {
     pub made: Made,
     details: RefCell<BTreeMap<usize, ReviewDetail>>,
-    function_details: RefCell<BTreeMap<atlas_api::ReviewFunctionId, ReviewDetail>>,
+    function_details: RefCell<BTreeMap<(atlas_api::ReviewFunctionId, bool), ReviewDetail>>,
 }
 
 impl Held {
@@ -619,7 +619,7 @@ impl Held {
             .changes
             .get(id)
             .ok_or_else(|| format!("the review has no change {id}"))?;
-        let d = self.detail_of(change);
+        let d = self.detail_of(change, true);
         self.details.borrow_mut().insert(id, d.clone());
         Ok(d)
     }
@@ -627,9 +627,28 @@ impl Held {
     pub fn function_detail(
         &self,
         id: &atlas_api::ReviewFunctionId,
+        align_c: bool,
     ) -> Result<ReviewDetail, String> {
-        if let Some(detail) = self.function_details.borrow().get(id) {
+        let key = (id.clone(), align_c);
+        if let Some(detail) = self.function_details.borrow().get(&key) {
             return Ok(detail.clone());
+        }
+        // A tab switch reuses the already opened function instead of decompiling it again.
+        let other = self
+            .function_details
+            .borrow()
+            .get(&(id.clone(), !align_c))
+            .cloned();
+        if let Some(detail) = other {
+            let detail = if align_c {
+                self.align_detail(detail)
+            } else {
+                detail.without_c_alignment()
+            };
+            self.function_details
+                .borrow_mut()
+                .insert(key, detail.clone());
+            return Ok(detail);
         }
         let function = self
             .made
@@ -656,14 +675,46 @@ impl Held {
             .filter_map(|id| self.made.review.changes.get(*id))
             .flat_map(|c| c.choices.clone())
             .collect();
-        let detail = self.detail_of(&change);
+        let detail = self.detail_of(&change, false);
         self.function_details
             .borrow_mut()
-            .insert(id.clone(), detail.clone());
+            .insert((id.clone(), false), detail.clone());
+        let detail = if align_c {
+            self.align_detail(detail)
+        } else {
+            detail
+        };
+        self.function_details
+            .borrow_mut()
+            .insert(key, detail.clone());
         Ok(detail)
     }
 
-    fn detail_of(&self, change: &ReviewChange) -> ReviewDetail {
+    fn align_detail(&self, mut detail: ReviewDetail) -> ReviewDetail {
+        let top = format!("{}/", self.made.head_dir.display());
+        let text = detail
+            .after_c
+            .iter()
+            .map(|line| {
+                line.tokens
+                    .iter()
+                    .map(|t| t.text.as_str())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+            .replace(&top, "");
+        let after: Vec<_> = text.lines().map(str::to_string).collect();
+        let (rows, fallback) = lines::c_alignment(&detail.before_c, &after);
+        detail.c = lines::c_diff(&rows);
+        detail.c_rows = rows;
+        if fallback {
+            detail.notes.push(lines::C_ALIGNMENT_FALLBACK.into());
+        }
+        detail
+    }
+
+    fn detail_of(&self, change: &ReviewChange, align_c: bool) -> ReviewDetail {
         let mut notes = Vec::new();
         let exact = change.owner.as_ref();
         let opened = exact
@@ -692,6 +743,8 @@ impl Held {
                     after_c: Vec::new(),
                     after_image: None,
                     renamed: Vec::new(),
+                    before_name: None,
+                    before_c: Vec::new(),
                     c_rows: vec![],
                     notes: vec![why],
                 }
@@ -716,6 +769,8 @@ impl Held {
                         after_c: Vec::new(),
                         after_image: None,
                         renamed: Vec::new(),
+                        before_name: None,
+                        before_c: Vec::new(),
                         c_rows: Vec::new(),
                         notes: vec![
                             "HEAD measures nothing on PS5: there is no before to show".into()
@@ -737,6 +792,8 @@ impl Held {
                 after_c: Vec::new(),
                 after_image: None,
                 renamed: Vec::new(),
+                before_name: None,
+                before_c: Vec::new(),
                 c_rows: Vec::new(),
                 notes: vec!["a set of functions is of no one library: no header of its own".into()],
             };
@@ -799,11 +856,17 @@ impl Held {
         let mut manual = Vec::new();
         let mut c = Vec::new();
         let mut c_rows = Vec::new();
+        let mut before_name = None;
+        let mut before_c = Vec::new();
         let mut after_c = Vec::new();
         let mut after_image = None;
         let mut after_subjects = Vec::new();
         let mut open_items = Vec::new();
         if let Some(f) = &change.function {
+            before_name = base
+                .review_function_name(f)
+                .ok()
+                .map(|name| name.unwrap_or_else(|| f.function.clone()));
             let page = |side: &App| -> Option<String> {
                 side.with_preview(|p, g| p.manuals(g, library))
                     .ok()?
@@ -870,9 +933,16 @@ impl Held {
                     .lines()
                     .map(str::to_string)
                     .collect::<Vec<_>>();
-                c_rows = lines::c_rows(&before_lines, &after_lines);
-                c = lines::c_diff(&c_rows);
-                if c.is_empty() && before.is_some() && after.is_some() {
+                if align_c {
+                    let (rows, fallback) = lines::c_alignment(&before_lines, &after_lines);
+                    c_rows = rows;
+                    c = lines::c_diff(&c_rows);
+                    if fallback {
+                        notes.push(lines::C_ALIGNMENT_FALLBACK.into());
+                    }
+                }
+                before_c = before_lines;
+                if before == after && before.is_some() {
                     notes.push("its C is the same on both sides".into());
                 }
             }
@@ -904,6 +974,8 @@ impl Held {
             manual,
             c,
             c_rows,
+            before_name,
+            before_c,
             choices,
             open_items,
             after_c,

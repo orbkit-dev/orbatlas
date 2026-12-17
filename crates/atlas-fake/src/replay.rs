@@ -538,10 +538,22 @@ pub fn ask_jobs(q: &Questions, open: Open) -> Result<Vec<JobAnswered>, String> {
                         .map(|c| (c.id, b.review_detail(at, c.id)))
                         .collect();
                     let functions = b.review_functions(at).unwrap_or_default();
+                    // Ask After first: recording also holds its unaligned projection to the
+                    // full answer, without teaching Fake a second review implementation.
                     let function_details = functions
                         .iter()
-                        .map(|f| (f.id.clone(), b.review_function_detail(at, &f.id)))
-                        .collect();
+                        .map(|f| {
+                            let after = b.review_function_after(at, &f.id);
+                            let detail = b.review_function_detail(at, &f.id);
+                            let expected = detail
+                                .clone()
+                                .map(atlas_api::ReviewDetail::without_c_alignment);
+                            if after != expected {
+                                return Err(format!("unaligned review differs for {:?}", f.id));
+                            }
+                            Ok((f.id.clone(), detail))
+                        })
+                        .collect::<Result<Vec<_>, String>>()?;
                     let mut marks = Vec::new();
                     if review.mine.is_none() {
                         for function in &functions {

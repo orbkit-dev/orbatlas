@@ -1124,6 +1124,18 @@
                           "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
                         }
                       ],
+                      "before_sources": [
+                        {
+                          "source": {
+                            "kind": "measurement",
+                            "fact": "the synthetic module's own source"
+                          },
+                          "parts": [
+                            "returns"
+                          ],
+                          "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
+                        }
+                      ],
                       "warnings": [],
                       "identifier": "sceTinyTakesPath",
                       "identifier_lines": [],
@@ -1166,6 +1178,20 @@
                           "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                         }
                       ],
+                      "before_sources": [
+                        {
+                          "source": {
+                            "kind": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x540"
+                          },
+                          "parts": [
+                            "name",
+                            "type"
+                          ],
+                          "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                        }
+                      ],
                       "warnings": [],
                       "identifier": "src",
                       "identifier_lines": [],
@@ -1181,6 +1207,20 @@
                       "before": "const char *",
                       "after": "const char *",
                       "sources": [
+                        {
+                          "source": {
+                            "kind": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x540"
+                          },
+                          "parts": [
+                            "name",
+                            "type"
+                          ],
+                          "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                        }
+                      ],
+                      "before_sources": [
                         {
                           "source": {
                             "kind": "reading",
@@ -1404,6 +1444,15 @@
                         "differs": false
                       }
                     ],
+                    "before_name": "sceTinyTakesPath",
+                    "before_c": [
+                      "int32_t sceTinyTakesPath(char *path)",
+                      "",
+                      "{",
+                      "  /* prototype: ours, from names/ */",
+                      "  return *path + 5;",
+                      "}"
+                    ],
                     "notes": [],
                     "choices": [
                       {
@@ -1437,6 +1486,18 @@
                         "before": "int32_t",
                         "after": "int32_t",
                         "sources": [
+                          {
+                            "source": {
+                              "kind": "measurement",
+                              "fact": "the synthetic module's own source"
+                            },
+                            "parts": [
+                              "returns"
+                            ],
+                            "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
+                          }
+                        ],
+                        "before_sources": [
                           {
                             "source": {
                               "kind": "measurement",
@@ -1506,6 +1567,20 @@
                             "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                           }
                         ],
+                        "before_sources": [
+                          {
+                            "source": {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x540"
+                            },
+                            "parts": [
+                              "name",
+                              "type"
+                            ],
+                            "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                          }
+                        ],
                         "warnings": [],
                         "identifier": "src",
                         "identifier_lines": [
@@ -1534,6 +1609,20 @@
                         "before": "const char *",
                         "after": "const char *",
                         "sources": [
+                          {
+                            "source": {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x540"
+                            },
+                            "parts": [
+                              "name",
+                              "type"
+                            ],
+                            "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                          }
+                        ],
+                        "before_sources": [
                           {
                             "source": {
                               "kind": "reading",
@@ -2042,6 +2131,15 @@
                         "differs": false
                       }
                     ],
+                    "before_name": "sceTinyTakesPath",
+                    "before_c": [
+                      "int32_t sceTinyTakesPath(char *path)",
+                      "",
+                      "{",
+                      "  /* prototype: ours, from names/ */",
+                      "  return *path + 5;",
+                      "}"
+                    ],
                     "notes": [],
                     "choices": [
                       {
@@ -2075,6 +2173,18 @@
                         "before": "int32_t",
                         "after": "int32_t",
                         "sources": [
+                          {
+                            "source": {
+                              "kind": "measurement",
+                              "fact": "the synthetic module's own source"
+                            },
+                            "parts": [
+                              "returns"
+                            ],
+                            "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
+                          }
+                        ],
+                        "before_sources": [
                           {
                             "source": {
                               "kind": "measurement",
@@ -2144,6 +2254,20 @@
                             "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                           }
                         ],
+                        "before_sources": [
+                          {
+                            "source": {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x540"
+                            },
+                            "parts": [
+                              "name",
+                              "type"
+                            ],
+                            "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                          }
+                        ],
                         "warnings": [],
                         "identifier": "src",
                         "identifier_lines": [
@@ -2172,6 +2296,20 @@
                         "before": "const char *",
                         "after": "const char *",
                         "sources": [
+                          {
+                            "source": {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x540"
+                            },
+                            "parts": [
+                              "name",
+                              "type"
+                            ],
+                            "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                          }
+                        ],
+                        "before_sources": [
                           {
                             "source": {
                               "kind": "reading",
@@ -2940,6 +3078,18 @@
                           "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
                         }
                       ],
+                      "before_sources": [
+                        {
+                          "source": {
+                            "kind": "measurement",
+                            "fact": "the synthetic module's own source"
+                          },
+                          "parts": [
+                            "returns"
+                          ],
+                          "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
+                        }
+                      ],
                       "warnings": [],
                       "identifier": "sceTinyTakesPath",
                       "identifier_lines": [],
@@ -2984,6 +3134,20 @@
                           "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"insn\":\"push   rbp\",\"kind\":\"model-reading\",\"model\":\"example/model\"}"
                         }
                       ],
+                      "before_sources": [
+                        {
+                          "source": {
+                            "kind": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x540"
+                          },
+                          "parts": [
+                            "name",
+                            "type"
+                          ],
+                          "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                        }
+                      ],
                       "warnings": [],
                       "identifier": "path",
                       "identifier_lines": [],
@@ -3012,6 +3176,20 @@
                             "type"
                           ],
                           "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"insn\":\"push   rbp\",\"kind\":\"model-reading\",\"model\":\"example/model\"}"
+                        }
+                      ],
+                      "before_sources": [
+                        {
+                          "source": {
+                            "kind": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x540"
+                          },
+                          "parts": [
+                            "name",
+                            "type"
+                          ],
+                          "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                         }
                       ],
                       "warnings": [],
@@ -3104,6 +3282,15 @@
                         "differs": false
                       }
                     ],
+                    "before_name": "sceTinyTakesPath",
+                    "before_c": [
+                      "int32_t sceTinyTakesPath(char *path)",
+                      "",
+                      "{",
+                      "  /* prototype: ours, from names/ */",
+                      "  return *path + 5;",
+                      "}"
+                    ],
                     "notes": [
                       "libSceTiny's headers are the same on both sides",
                       "its C is the same on both sides"
@@ -3140,6 +3327,18 @@
                         "before": "int32_t",
                         "after": "int32_t",
                         "sources": [
+                          {
+                            "source": {
+                              "kind": "measurement",
+                              "fact": "the synthetic module's own source"
+                            },
+                            "parts": [
+                              "returns"
+                            ],
+                            "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
+                          }
+                        ],
+                        "before_sources": [
                           {
                             "source": {
                               "kind": "measurement",
@@ -3211,6 +3410,20 @@
                             "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"insn\":\"push   rbp\",\"kind\":\"model-reading\",\"model\":\"example/model\"}"
                           }
                         ],
+                        "before_sources": [
+                          {
+                            "source": {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x540"
+                            },
+                            "parts": [
+                              "name",
+                              "type"
+                            ],
+                            "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                          }
+                        ],
                         "warnings": [],
                         "identifier": "path",
                         "identifier_lines": [
@@ -3252,6 +3465,20 @@
                               "type"
                             ],
                             "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"insn\":\"push   rbp\",\"kind\":\"model-reading\",\"model\":\"example/model\"}"
+                          }
+                        ],
+                        "before_sources": [
+                          {
+                            "source": {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x540"
+                            },
+                            "parts": [
+                              "name",
+                              "type"
+                            ],
+                            "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                           }
                         ],
                         "warnings": [],
@@ -3646,6 +3873,15 @@
                         "differs": false
                       }
                     ],
+                    "before_name": "sceTinyTakesPath",
+                    "before_c": [
+                      "int32_t sceTinyTakesPath(char *path)",
+                      "",
+                      "{",
+                      "  /* prototype: ours, from names/ */",
+                      "  return *path + 5;",
+                      "}"
+                    ],
                     "notes": [
                       "libSceTiny's headers are the same on both sides",
                       "its C is the same on both sides"
@@ -3682,6 +3918,18 @@
                         "before": "int32_t",
                         "after": "int32_t",
                         "sources": [
+                          {
+                            "source": {
+                              "kind": "measurement",
+                              "fact": "the synthetic module's own source"
+                            },
+                            "parts": [
+                              "returns"
+                            ],
+                            "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
+                          }
+                        ],
+                        "before_sources": [
                           {
                             "source": {
                               "kind": "measurement",
@@ -3753,6 +4001,20 @@
                             "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"insn\":\"push   rbp\",\"kind\":\"model-reading\",\"model\":\"example/model\"}"
                           }
                         ],
+                        "before_sources": [
+                          {
+                            "source": {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x540"
+                            },
+                            "parts": [
+                              "name",
+                              "type"
+                            ],
+                            "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                          }
+                        ],
                         "warnings": [],
                         "identifier": "path",
                         "identifier_lines": [
@@ -3794,6 +4056,20 @@
                               "type"
                             ],
                             "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"insn\":\"push   rbp\",\"kind\":\"model-reading\",\"model\":\"example/model\"}"
+                          }
+                        ],
+                        "before_sources": [
+                          {
+                            "source": {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x540"
+                            },
+                            "parts": [
+                              "name",
+                              "type"
+                            ],
+                            "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                           }
                         ],
                         "warnings": [],
@@ -4953,6 +5229,29 @@
                         "there": "}",
                         "differs": false
                       }
+                    ],
+                    "before_name": "VBbg0Nvry6I",
+                    "before_c": [
+                      "/* Ghidra's guess: decomp recovered the parameters of fn_600 from their own code (ABI-131) */",
+                      "int4 VBbg0Nvry6I(int4 param_1)",
+                      "",
+                      "{",
+                      "  int4 iVar1;",
+                      "  int4 *piVar2;",
+                      "  ",
+                      "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+                      "      */",
+                      "  iVar1 = fn_600(param_1);",
+                      "  if (-1 < iVar1) {",
+                      "    return iVar1 * 3;",
+                      "  }",
+                      "  piVar2 = __error();",
+                      "  iVar1 = *piVar2 + -0x7ffe0000;",
+                      "  if (*piVar2 == 0) {",
+                      "    iVar1 = 0;",
+                      "  }",
+                      "  return iVar1;",
+                      "}"
                     ],
                     "notes": [
                       "libSceTiny's headers are the same on both sides",
@@ -6353,6 +6652,29 @@
                         "there": "}",
                         "differs": false
                       }
+                    ],
+                    "before_name": "VBbg0Nvry6I",
+                    "before_c": [
+                      "/* Ghidra's guess: decomp recovered the parameters of fn_600 from their own code (ABI-131) */",
+                      "int4 VBbg0Nvry6I(int4 param_1)",
+                      "",
+                      "{",
+                      "  int4 iVar1;",
+                      "  int4 *piVar2;",
+                      "  ",
+                      "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+                      "      */",
+                      "  iVar1 = fn_600(param_1);",
+                      "  if (-1 < iVar1) {",
+                      "    return iVar1 * 3;",
+                      "  }",
+                      "  piVar2 = __error();",
+                      "  iVar1 = *piVar2 + -0x7ffe0000;",
+                      "  if (*piVar2 == 0) {",
+                      "    iVar1 = 0;",
+                      "  }",
+                      "  return iVar1;",
+                      "}"
                     ],
                     "notes": [
                       "libSceTiny's headers are the same on both sides",
@@ -7936,6 +8258,29 @@
                         "there": "}",
                         "differs": false
                       }
+                    ],
+                    "before_name": "VBbg0Nvry6I",
+                    "before_c": [
+                      "/* Ghidra's guess: decomp recovered the parameters of fn_600 from their own code (ABI-131) */",
+                      "int4 VBbg0Nvry6I(int4 param_1)",
+                      "",
+                      "{",
+                      "  int4 iVar1;",
+                      "  int4 *piVar2;",
+                      "  ",
+                      "  /* prototype: Ghidra's guess (not declared: no names entry, and no known name)",
+                      "      */",
+                      "  iVar1 = fn_600(param_1);",
+                      "  if (-1 < iVar1) {",
+                      "    return iVar1 * 3;",
+                      "  }",
+                      "  piVar2 = __error();",
+                      "  iVar1 = *piVar2 + -0x7ffe0000;",
+                      "  if (*piVar2 == 0) {",
+                      "    iVar1 = 0;",
+                      "  }",
+                      "  return iVar1;",
+                      "}"
                     ],
                     "notes": [
                       "libSceTiny's headers are the same on both sides",
@@ -11571,6 +11916,18 @@
                           "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
                         }
                       ],
+                      "before_sources": [
+                        {
+                          "source": {
+                            "kind": "measurement",
+                            "fact": "the synthetic module's own source"
+                          },
+                          "parts": [
+                            "returns"
+                          ],
+                          "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
+                        }
+                      ],
                       "warnings": [],
                       "identifier": "sceTinyTakesPath",
                       "identifier_lines": [],
@@ -11613,6 +11970,20 @@
                           "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                         }
                       ],
+                      "before_sources": [
+                        {
+                          "source": {
+                            "kind": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x540"
+                          },
+                          "parts": [
+                            "name",
+                            "type"
+                          ],
+                          "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                        }
+                      ],
                       "warnings": [],
                       "identifier": "from_path",
                       "identifier_lines": [],
@@ -11628,6 +11999,20 @@
                       "before": "const char *",
                       "after": "const char *",
                       "sources": [
+                        {
+                          "source": {
+                            "kind": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x540"
+                          },
+                          "parts": [
+                            "name",
+                            "type"
+                          ],
+                          "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                        }
+                      ],
+                      "before_sources": [
                         {
                           "source": {
                             "kind": "reading",
@@ -11928,6 +12313,15 @@
                         "differs": false
                       }
                     ],
+                    "before_name": "sceTinyTakesPath",
+                    "before_c": [
+                      "int32_t sceTinyTakesPath(char *path)",
+                      "",
+                      "{",
+                      "  /* prototype: ours, from names/ */",
+                      "  return *path + 5;",
+                      "}"
+                    ],
                     "notes": [],
                     "choices": [
                       {
@@ -11961,6 +12355,18 @@
                         "before": "int32_t",
                         "after": "int32_t",
                         "sources": [
+                          {
+                            "source": {
+                              "kind": "measurement",
+                              "fact": "the synthetic module's own source"
+                            },
+                            "parts": [
+                              "returns"
+                            ],
+                            "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
+                          }
+                        ],
+                        "before_sources": [
                           {
                             "source": {
                               "kind": "measurement",
@@ -12030,6 +12436,20 @@
                             "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                           }
                         ],
+                        "before_sources": [
+                          {
+                            "source": {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x540"
+                            },
+                            "parts": [
+                              "name",
+                              "type"
+                            ],
+                            "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                          }
+                        ],
                         "warnings": [],
                         "identifier": "from_path",
                         "identifier_lines": [
@@ -12058,6 +12478,20 @@
                         "before": "const char *",
                         "after": "const char *",
                         "sources": [
+                          {
+                            "source": {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x540"
+                            },
+                            "parts": [
+                              "name",
+                              "type"
+                            ],
+                            "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                          }
+                        ],
+                        "before_sources": [
                           {
                             "source": {
                               "kind": "reading",
@@ -12674,6 +13108,18 @@
                           "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
                         }
                       ],
+                      "before_sources": [
+                        {
+                          "source": {
+                            "kind": "measurement",
+                            "fact": "the synthetic module's own source"
+                          },
+                          "parts": [
+                            "returns"
+                          ],
+                          "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
+                        }
+                      ],
                       "warnings": [],
                       "identifier": "sceTinyTakesPath",
                       "identifier_lines": [],
@@ -12716,6 +13162,20 @@
                           "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                         }
                       ],
+                      "before_sources": [
+                        {
+                          "source": {
+                            "kind": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x540"
+                          },
+                          "parts": [
+                            "name",
+                            "type"
+                          ],
+                          "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                        }
+                      ],
                       "warnings": [],
                       "identifier": "from_path",
                       "identifier_lines": [],
@@ -12731,6 +13191,20 @@
                       "before": "const char *",
                       "after": "const char *",
                       "sources": [
+                        {
+                          "source": {
+                            "kind": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x540"
+                          },
+                          "parts": [
+                            "name",
+                            "type"
+                          ],
+                          "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                        }
+                      ],
+                      "before_sources": [
                         {
                           "source": {
                             "kind": "reading",
@@ -13038,6 +13512,15 @@
                         "differs": false
                       }
                     ],
+                    "before_name": "sceTinyTakesPath",
+                    "before_c": [
+                      "int32_t sceTinyTakesPath(char *path)",
+                      "",
+                      "{",
+                      "  /* prototype: ours, from names/ */",
+                      "  return *path + 5;",
+                      "}"
+                    ],
                     "notes": [],
                     "choices": [
                       {
@@ -13071,6 +13554,18 @@
                         "before": "int32_t",
                         "after": "int32_t",
                         "sources": [
+                          {
+                            "source": {
+                              "kind": "measurement",
+                              "fact": "the synthetic module's own source"
+                            },
+                            "parts": [
+                              "returns"
+                            ],
+                            "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
+                          }
+                        ],
+                        "before_sources": [
                           {
                             "source": {
                               "kind": "measurement",
@@ -13140,6 +13635,20 @@
                             "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                           }
                         ],
+                        "before_sources": [
+                          {
+                            "source": {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x540"
+                            },
+                            "parts": [
+                              "name",
+                              "type"
+                            ],
+                            "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                          }
+                        ],
                         "warnings": [],
                         "identifier": "from_path",
                         "identifier_lines": [
@@ -13168,6 +13677,20 @@
                         "before": "const char *",
                         "after": "const char *",
                         "sources": [
+                          {
+                            "source": {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x540"
+                            },
+                            "parts": [
+                              "name",
+                              "type"
+                            ],
+                            "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                          }
+                        ],
+                        "before_sources": [
                           {
                             "source": {
                               "kind": "reading",
@@ -13786,6 +14309,18 @@
                           "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
                         }
                       ],
+                      "before_sources": [
+                        {
+                          "source": {
+                            "kind": "measurement",
+                            "fact": "the synthetic module's own source"
+                          },
+                          "parts": [
+                            "returns"
+                          ],
+                          "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
+                        }
+                      ],
                       "warnings": [],
                       "identifier": "sceTinyTakesPath",
                       "identifier_lines": [],
@@ -13828,6 +14363,20 @@
                           "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                         }
                       ],
+                      "before_sources": [
+                        {
+                          "source": {
+                            "kind": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x540"
+                          },
+                          "parts": [
+                            "name",
+                            "type"
+                          ],
+                          "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                        }
+                      ],
                       "warnings": [],
                       "identifier": "from_path",
                       "identifier_lines": [],
@@ -13843,6 +14392,20 @@
                       "before": "const char *",
                       "after": "const char *",
                       "sources": [
+                        {
+                          "source": {
+                            "kind": "reading",
+                            "image": "libSceTiny.sprx",
+                            "at": "0x540"
+                          },
+                          "parts": [
+                            "name",
+                            "type"
+                          ],
+                          "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                        }
+                      ],
+                      "before_sources": [
                         {
                           "source": {
                             "kind": "reading",
@@ -14155,6 +14718,15 @@
                         "differs": false
                       }
                     ],
+                    "before_name": "sceTinyTakesPath",
+                    "before_c": [
+                      "int32_t sceTinyTakesPath(char *path)",
+                      "",
+                      "{",
+                      "  /* prototype: ours, from names/ */",
+                      "  return *path + 5;",
+                      "}"
+                    ],
                     "notes": [],
                     "choices": [
                       {
@@ -14188,6 +14760,18 @@
                         "before": "int32_t",
                         "after": "int32_t",
                         "sources": [
+                          {
+                            "source": {
+                              "kind": "measurement",
+                              "fact": "the synthetic module's own source"
+                            },
+                            "parts": [
+                              "returns"
+                            ],
+                            "recorded": "{\"fact\":\"the synthetic module's own source\",\"for\":[\"returns\"],\"kind\":\"measurement\"}"
+                          }
+                        ],
+                        "before_sources": [
                           {
                             "source": {
                               "kind": "measurement",
@@ -14257,6 +14841,20 @@
                             "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                           }
                         ],
+                        "before_sources": [
+                          {
+                            "source": {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x540"
+                            },
+                            "parts": [
+                              "name",
+                              "type"
+                            ],
+                            "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                          }
+                        ],
                         "warnings": [],
                         "identifier": "from_path",
                         "identifier_lines": [
@@ -14285,6 +14883,20 @@
                         "before": "const char *",
                         "after": "const char *",
                         "sources": [
+                          {
+                            "source": {
+                              "kind": "reading",
+                              "image": "libSceTiny.sprx",
+                              "at": "0x540"
+                            },
+                            "parts": [
+                              "name",
+                              "type"
+                            ],
+                            "recorded": "{\"at\":\"0x540\",\"for\":[\"name\",\"type\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
+                          }
+                        ],
+                        "before_sources": [
                           {
                             "source": {
                               "kind": "reading",

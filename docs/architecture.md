@@ -827,14 +827,23 @@ never discard a contradictory entry.
 whose image the original entry row could not navigate to. Names choices keep each field and its
 sources; annotations fold under the submitted function and open as its C before and after.
 `review::lines::c_rows` is the C alignment shared with `code_comparison`; the unified review C is
-made from those rows too. The UI opens complete after-C by default, using CodeView with the API's identity-bound line
-references; Before and Diff use the same c_rows alignment. Large textual changes are counted and
+made from those rows too. Identical bodies bypass alignment; common normalized ends are trimmed,
+and the remaining LCS table is capped at 262,144 usize cells (2 MiB of cells on a 64-bit host,
+plus row bookkeeping). Larger middles
+are displayed as removals followed by additions, retaining both texts; the comparison view says
+that this middle is shown as a replacement. Work and memory outside that cap are linear in the
+input and output sizes. The UI opens complete after-C by default through `review_function_after`,
+using CodeView with the API's identity-bound line references. This query retains the unaligned
+before text and the reviewed function's own base name, resolved by its full identity, without
+computing a C diff. Only Before and Diff request `review_function_detail`'s c_rows alignment;
+the two queries have separate cache entries. Large textual changes are counted and
 expandable, without claiming that the alignment classifies semantic changes or re-rendering.
 The grouped choice table takes plain view data and returns a selection. The decision bar stays
 outside the scrolling function card, and earlier decisions remain under Review history. Its decisions write the review session
 store, never names/, annotations/ or ready.
 The function card shows current open-item reasons and evidence separately from C. Each choice
-shows only its own sources, and explicitly says when it has none. J/K move between functions,
+shows both sides of its own evidence, including evidence-only replacements, and explicitly says
+when a side has none. J/K move between functions,
 N selects the next unread function, and O/R use mark_review, with no shortcuts while typing.
 
 Review rows retain their stable NID or `fn_<start>` identity beside the head's chosen name,

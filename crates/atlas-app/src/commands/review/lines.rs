@@ -6,22 +6,74 @@
 
 use atlas_api::{DiffKind, DiffLine};
 
-/// The one C alignment used by firmware comparisons and review, preserving the original text.
+/// At most 262,144 usize cells (2 MiB on 64-bit hosts), after trimming common ends.
+const C_CELLS: usize = 262_144;
+type Alignment = Vec<(Option<usize>, Option<usize>)>;
+pub(crate) const C_ALIGNMENT_FALLBACK: &str = atlas_api::words::REVIEW_ALIGNMENT_FALLBACK;
+
+/// The one bounded C alignment used by firmware comparisons and review.
 pub(crate) fn c_rows(before: &[String], after: &[String]) -> Vec<atlas_api::ComparedLine> {
+    c_alignment(before, after).0
+}
+
+pub(crate) fn c_alignment(
+    before: &[String],
+    after: &[String],
+) -> (Vec<atlas_api::ComparedLine>, bool) {
+    c_alignment_with(before, after, C_CELLS, atlas_decomp::compare::align)
+}
+
+fn c_alignment_with(
+    before: &[String],
+    after: &[String],
+    budget: usize,
+    align: impl FnOnce(&[String], &[String]) -> Alignment,
+) -> (Vec<atlas_api::ComparedLine>, bool) {
+    let row = |i: Option<usize>, j: Option<usize>| atlas_api::ComparedLine {
+        here: i.map(|i| before[i].clone()),
+        there: j.map(|j| after[j].clone()),
+        differs: i.is_none() || j.is_none(),
+    };
+    // Avoid even normalization for identical bodies.
+    if before == after {
+        return (
+            (0..before.len()).map(|i| row(Some(i), Some(i))).collect(),
+            false,
+        );
+    }
     let normalized = |lines: &[String]| {
         lines
             .iter()
             .map(|l| atlas_decomp::compare::normalized_c(l))
             .collect::<Vec<_>>()
     };
-    atlas_decomp::compare::align(&normalized(before), &normalized(after))
-        .into_iter()
-        .map(|(i, j)| atlas_api::ComparedLine {
-            here: i.map(|i| before[i].clone()),
-            there: j.map(|j| after[j].clone()),
-            differs: i.is_none() || j.is_none(),
-        })
-        .collect()
+    let (b, a) = (normalized(before), normalized(after));
+    let prefix = b.iter().zip(&a).take_while(|(b, a)| b == a).count();
+    let suffix = b[prefix..]
+        .iter()
+        .rev()
+        .zip(a[prefix..].iter().rev())
+        .take_while(|(b, a)| b == a)
+        .count();
+    let (b_end, a_end) = (b.len() - suffix, a.len() - suffix);
+    let (b_mid, a_mid) = (&b[prefix..b_end], &a[prefix..a_end]);
+    let fallback = !b_mid.is_empty()
+        && !a_mid.is_empty()
+        && (b_mid.len() + 1).saturating_mul(a_mid.len() + 1) > budget;
+    let mut rows: Vec<_> = (0..prefix).map(|i| row(Some(i), Some(i))).collect();
+    // Empty and oversized middles need only linear space and work. No LCS table is allocated.
+    if b_mid.is_empty() || a_mid.is_empty() || fallback {
+        rows.extend((prefix..b_end).map(|i| row(Some(i), None)));
+        rows.extend((prefix..a_end).map(|j| row(None, Some(j))));
+    } else {
+        rows.extend(
+            align(b_mid, a_mid)
+                .into_iter()
+                .map(|(i, j)| row(i.map(|i| i + prefix), j.map(|j| j + prefix))),
+        );
+    }
+    rows.extend((0..suffix).map(|i| row(Some(b_end + i), Some(a_end + i))));
+    (rows, fallback)
 }
 
 /// The aligned C in the unified result view. It shares the comparison's alignment, rather than
@@ -223,6 +275,72 @@ mod tests {
 
     fn unified(lines: &[DiffLine]) -> Vec<String> {
         lines.iter().map(DiffLine::unified).collect()
+    }
+
+    #[test]
+    fn large_c_alignment_is_bounded_with_identical_trimmed_and_uncapped_controls() {
+        let before: Vec<_> = (0..10_000)
+            .map(|i| format!("sample_value += {i};"))
+            .collect();
+        let start = std::time::Instant::now();
+        let never = |_: &[String], _: &[String]| -> Alignment {
+            panic!("identical or oversized bodies must not allocate an LCS table")
+        };
+        let (same, fallback) = c_alignment_with(&before, &before, C_CELLS, never);
+        assert!(!fallback);
+        assert_eq!(same.len(), 10_000);
+        assert!(same.iter().all(|r| r.here == r.there && !r.differs));
+        let bounded = |a: &[String], b: &[String]| {
+            assert!(
+                (a.len() + 1) * (b.len() + 1) <= C_CELLS,
+                "LCS exceeded its memory budget"
+            );
+            atlas_decomp::compare::align(a, b)
+        };
+        let mut after = before.clone();
+        after[5_000] = "sample_value = 42;".into();
+        let (trimmed, fallback) = c_alignment_with(&before, &after, C_CELLS, bounded);
+        assert!(!fallback);
+        assert_eq!(trimmed.iter().filter(|r| r.differs).count(), 2);
+        let after: Vec<_> = (0..10_000)
+            .map(|i| format!("other_value -= {i};"))
+            .collect();
+        let (replaced, fallback) = c_alignment_with(&before, &after, C_CELLS, never);
+        assert!(fallback);
+        assert_eq!(replaced.len(), 20_000);
+        assert_eq!(
+            replaced
+                .iter()
+                .filter_map(|r| r.here.as_ref())
+                .collect::<Vec<_>>(),
+            before.iter().collect::<Vec<_>>()
+        );
+        assert_eq!(
+            replaced
+                .iter()
+                .filter_map(|r| r.there.as_ref())
+                .collect::<Vec<_>>(),
+            after.iter().collect::<Vec<_>>()
+        );
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(2),
+            "synthetic 10,000-line answers must finish promptly"
+        );
+        // Removing the cap is caught before allocating a large table. 600 lines suffice for
+        // the control; never ask an uncontrolled algorithm to allocate the 10,000-line table.
+        assert!(std::panic::catch_unwind(|| {
+            c_alignment_with(&before[..600], &after[..600], usize::MAX, bounded)
+        })
+        .is_err());
+        // Exercise the production wrapper too. Without its budget, this small control
+        // computes a harmless 601 x 601 table and fails the fallback assertion.
+        let (production, fallback) = c_alignment(&before[..600], &after[..600]);
+        assert!(fallback);
+        assert_eq!(production.len(), 1_200);
+        // A genuine small edit still uses the normal aligner.
+        let (small, fallback) = c_alignment(&before[..3], &after[..3]);
+        assert!(!fallback);
+        assert_eq!(small.len(), 6);
     }
 
     #[test]

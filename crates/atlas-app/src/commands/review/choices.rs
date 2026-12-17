@@ -64,6 +64,7 @@ pub(crate) fn of(
                     kind: Kind,
                     old: Option<&Value>,
                     new: Option<&Value>,
+                    before_provenance: &Value,
                     provenance: &Value,
                     identifier: Option<String>,
                     issue_key: String| {
@@ -78,8 +79,8 @@ pub(crate) fn of(
         out.push(ReviewChoice {
             entry: key.into(), field: field.into(), kind,
             before: old.map(words), after: new.map(words),
-            sources: sources(provenance, part),
-            before_sources: Vec::new(),
+            sources: new.map(|_| sources(provenance, part)).unwrap_or_default(),
+            before_sources: old.map(|_| sources(before_provenance, part)).unwrap_or_default(),
             warnings: issues.iter().filter(|i| matches!(&i.item, atlas_api::SubmitItem::Choice { key } if key == &issue_key)).map(|i| i.why.clone()).collect(),
             identifier, identifier_lines: Vec::new(), identifier_tokens: Vec::new(), evidence_lines: Vec::new(),
         });
@@ -94,13 +95,11 @@ pub(crate) fn of(
             },
             before.and_then(|e| e.get("reason")),
             after.and_then(|e| e.get("reason")),
+            before.unwrap_or(&Value::Null),
             after.unwrap_or(&Value::Null),
             None,
             format!("{key}:reason"),
         );
-        if let Some(choice) = out.last_mut() {
-            choice.before_sources = before.map(|e| sources(e, "reason")).unwrap_or_default();
-        }
         return out;
     }
     for field in value_fields(before, after) {
@@ -128,7 +127,8 @@ pub(crate) fn of(
             kind,
             old,
             new,
-            if new.is_some() { after } else { before }.unwrap_or(&Value::Null),
+            before.unwrap_or(&Value::Null),
+            after.unwrap_or(&Value::Null),
             identifier.clone(),
             format!("{key}:{field}"),
         );
@@ -144,20 +144,25 @@ pub(crate) fn of(
         };
         let old = count(before);
         let new = count(after);
-        let entry = if new.is_some() { after } else { before }.unwrap_or(&Value::Null);
         // Public lists have no sources of their own: a chosen arity backs the count.
-        let (provenance, part) = if annotations {
-            (entry, "prototype")
+        let (old_entry, new_entry) = (
+            before.unwrap_or(&Value::Null),
+            after.unwrap_or(&Value::Null),
+        );
+        let (old_provenance, new_provenance) = if annotations {
+            (old_entry, new_entry)
         } else {
-            (&entry["arity"], "arity")
+            (&old_entry["arity"], &new_entry["arity"])
         };
+        let part = if annotations { "prototype" } else { "arity" };
         push(
             "params",
             part,
             Kind::Other,
             old.as_ref(),
             new.as_ref(),
-            provenance,
+            old_provenance,
+            new_provenance,
             identifier.clone(),
             format!("{key}:params"),
         );
@@ -212,25 +217,19 @@ pub(crate) fn of(
                 } else {
                     field
                 };
-                let provenance = if annotations && list == "params" {
-                    if new.and_then(|v| v.get(field)).is_some() {
-                        after
-                    } else {
-                        before
-                    }
-                } else if new.and_then(|v| v.get(field)).is_some() {
-                    new
+                let (before_provenance, provenance) = if annotations && list == "params" {
+                    (before, after)
                 } else {
-                    old
-                }
-                .unwrap_or(&Value::Null);
+                    (old, new)
+                };
                 push(
                     &format!("{list}.{item}.{field}"),
                     part,
                     kind.clone(),
                     old.and_then(|v| v.get(field)),
                     new.and_then(|v| v.get(field)),
-                    provenance,
+                    before_provenance.unwrap_or(&Value::Null),
+                    provenance.unwrap_or(&Value::Null),
                     value["name"].as_str().map(str::to_string),
                     format!("{key}:{list}[{item}]:{field}"),
                 );
@@ -240,7 +239,6 @@ pub(crate) fn of(
     if section == "functions" {
         let old = before.and_then(|e| e.get("arity"));
         let new = after.and_then(|e| e.get("arity"));
-        let value = new.or(old).unwrap_or(&Value::Null);
         if old.is_some() || new.is_some() {
             out.push(ReviewChoice {
                 entry: key.into(),
@@ -248,8 +246,8 @@ pub(crate) fn of(
                 kind: Kind::Other,
                 before: old.and_then(|v| v.get("value")).map(Value::to_string),
                 after: new.and_then(|v| v.get("value")).map(Value::to_string),
-                sources: sources(value, "arity"),
-                before_sources: Vec::new(),
+                sources: new.map(|v| sources(v, "arity")).unwrap_or_default(),
+                before_sources: old.map(|v| sources(v, "arity")).unwrap_or_default(),
                 warnings: Vec::new(),
                 identifier,
                 identifier_lines: Vec::new(),
@@ -470,6 +468,73 @@ mod tests {
     }
 
     #[test]
+    fn ordinary_choices_retain_both_evidence_sides_with_source_only_and_removal_controls() {
+        let old_source = model(&["name", "type", "prototype", "arity", "structure"]);
+        let mut new_source = old_source.clone();
+        new_source["at"] = json!("0x108");
+        new_source["insn"] = json!("mov eax, 9");
+        for annotations in [false, true] {
+            for section in ["functions", "locals", "globals", "structures"] {
+                let mut old = json!({"function":"synthetic_export", "name":"sample_name", "structure":"SampleType",
+                    "at":"0x200", "id":"synthetic-id", "type":"int", "returns":"int",
+                    "sources":[old_source], "arity":{"value":1,"sources":[old_source]},
+                    "params":[{"name":"sample_arg","type":"int","sources":[old_source]}],
+                    "fields":[{"offset":0,"name":"sample_field","type":"int","sources":[old_source]}]});
+                let mut new = json!({"function":"synthetic_export", "name":"sample_name", "structure":"SampleType",
+                    "at":"0x200", "id":"synthetic-id", "type":"int", "returns":"int",
+                    "sources":[new_source], "arity":{"value":1,"sources":[new_source]},
+                    "params":[{"name":"sample_arg","type":"int","sources":[new_source]}],
+                    "fields":[{"offset":0,"name":"sample_field","type":"int","sources":[new_source]}]});
+                // Arity belongs to functions; elsewhere it would be an opaque JSON value,
+                // whose nested evidence changes the value itself.
+                if section != "functions" {
+                    old.as_object_mut().unwrap().remove("arity");
+                    new.as_object_mut().unwrap().remove("arity");
+                }
+                let rows = of(
+                    annotations,
+                    section,
+                    "synthetic-key",
+                    Some(&old),
+                    Some(&new),
+                );
+                let changed: Vec<_> = rows
+                    .iter()
+                    .filter(|r| r.before_sources != r.sources)
+                    .collect();
+                assert!(!changed.is_empty(), "{annotations}/{section}");
+                for row in changed {
+                    assert_eq!(row.before, row.after, "only evidence changed: {row:?}");
+                    assert_eq!(
+                        serde_json::from_str::<Value>(&row.before_sources[0].recorded).unwrap(),
+                        old_source
+                    );
+                    assert_eq!(
+                        serde_json::from_str::<Value>(&row.sources[0].recorded).unwrap(),
+                        new_source
+                    );
+                }
+                // Reverting only the evidence removes every evidence replacement.
+                assert!(of(
+                    annotations,
+                    section,
+                    "synthetic-key",
+                    Some(&old),
+                    Some(&old)
+                )
+                .iter()
+                .all(|r| r.before_sources == r.sources));
+                let removed = of(annotations, section, "synthetic-key", Some(&old), None);
+                assert!(removed.iter().all(|r| r.sources.is_empty()));
+                assert!(removed.iter().any(|r| !r.before_sources.is_empty()));
+                let added = of(annotations, section, "synthetic-key", None, Some(&new));
+                assert!(added.iter().all(|r| r.before_sources.is_empty()));
+                assert!(added.iter().any(|r| !r.sources.is_empty()));
+            }
+        }
+    }
+
+    #[test]
     fn open_reason_changes_retain_each_sides_text_and_evidence_with_controls() {
         let old = json!({"function":"0x100", "item":"local:synthetic", "reason":"Needs a caller", "sources":[model(&["reason"])]});
         let mut new = old.clone();
@@ -555,15 +620,19 @@ mod tests {
                     .expect("parameter list choice");
                 assert_eq!((list.before.as_deref(), list.after.as_deref()), (old, new));
                 assert_eq!(list.kind, Kind::Other);
-                assert_eq!(list.sources.len(), 1);
-                assert_eq!(
-                    list.sources[0].source,
-                    serde_json::from_value(source.clone()).unwrap()
-                );
-                assert_eq!(
-                    serde_json::from_str::<Value>(&list.sources[0].recorded).unwrap(),
-                    source
-                );
+                for (value, sources) in [(old, &list.before_sources), (new, &list.sources)] {
+                    assert_eq!(sources.len(), usize::from(value.is_some()));
+                    if value.is_some() {
+                        assert_eq!(
+                            sources[0].source,
+                            serde_json::from_value(source.clone()).unwrap()
+                        );
+                        assert_eq!(
+                            serde_json::from_str::<Value>(&sources[0].recorded).unwrap(),
+                            source
+                        );
+                    }
+                }
             }
             // No list on either side makes no list choice.
             assert!(of(
@@ -590,10 +659,16 @@ mod tests {
                     .iter()
                     .find(|r| r.field == "params")
                     .unwrap()
-                    .sources
+                    .before_sources
                     .len(),
                 1
             );
+            assert!(removed
+                .iter()
+                .find(|r| r.field == "params")
+                .unwrap()
+                .sources
+                .is_empty());
             for evidence in [json!([]), json!([model(&["returns"])])] {
                 empty["sources"] = evidence.clone();
                 empty["arity"]["sources"] = evidence;
@@ -709,7 +784,7 @@ mod tests {
             let row = rows.iter().find(|r| r.field == field).unwrap();
             assert!(row.after.is_none());
             assert_eq!(
-                serde_json::from_str::<Value>(&row.sources[0].recorded).unwrap(),
+                serde_json::from_str::<Value>(&row.before_sources[0].recorded).unwrap(),
                 source
             );
         }
@@ -759,7 +834,8 @@ mod tests {
             Some(&after),
         );
         let doc = removed.iter().find(|r| r.field == "params.0.doc").unwrap();
-        assert_eq!(doc.sources[0].parts, vec!["doc"]);
+        assert_eq!(doc.before_sources[0].parts, vec!["doc"]);
+        assert!(doc.sources.is_empty());
         assert!(doc.after.is_none());
         let mut control = entry.clone();
         control["params"][0]["sources"] = json!([]);
@@ -773,7 +849,7 @@ mod tests {
         .iter()
         .find(|r| r.field == "params.0.doc")
         .unwrap()
-        .sources
+        .before_sources
         .is_empty());
         // Legacy label names use the same name kind as internal annotation functions.
         let label = json!({"address":"0x100","name":"read_port","sources":[model(&["name"])]});
@@ -907,7 +983,7 @@ mod tests {
         assert_eq!(field.before.as_deref(), Some("int"));
         assert_eq!(field.after, None);
         assert_eq!(
-            field.sources.len(),
+            field.before_sources.len(),
             1,
             "removed choices retain their previous evidence"
         );

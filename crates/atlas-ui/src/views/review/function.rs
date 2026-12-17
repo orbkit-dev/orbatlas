@@ -60,6 +60,30 @@ fn author(source: &Source) -> &str {
     }
 }
 
+fn choice_evidence(choice: &ReviewChoice) -> String {
+    let said = |sources: &[atlas_api::ReviewChoiceSource]| {
+        if sources.is_empty() {
+            words::REVIEW_NO_CHOICE_SOURCE.into()
+        } else {
+            sources
+                .iter()
+                .map(|s| words::source_said(&s.source))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+    };
+    // An unchanged citation backs both values; keep its row compact.
+    if choice.before.is_some() && choice.before_sources != choice.sources {
+        format!(
+            "Before: {}\nAfter: {}",
+            said(&choice.before_sources),
+            said(&choice.sources)
+        )
+    } else {
+        said(&choice.sources)
+    }
+}
+
 /// Token locations come from the API's identity resolver, including Token.subject and
 /// declaration identities. A line containing two same-spelled identities cannot conflate them.
 fn choice_at(
@@ -75,18 +99,25 @@ fn choice_at(
 }
 
 fn prototype(detail: &ReviewDetail, after: bool) -> Option<String> {
-    detail
-        .c_rows
-        .iter()
-        .filter_map(|row| {
-            if after {
-                row.there.as_ref()
-            } else {
-                row.here.as_ref()
-            }
-        })
-        .find(|line| line.contains('(') && !line.trim_start().starts_with(['/', '*']))
-        .cloned()
+    let declaration = |line: &str| line.contains('(') && !line.trim_start().starts_with(['/', '*']);
+    if after {
+        detail
+            .after_c
+            .iter()
+            .map(|line| {
+                line.tokens
+                    .iter()
+                    .map(|t| t.text.as_str())
+                    .collect::<String>()
+            })
+            .find(|line| declaration(line))
+    } else {
+        detail
+            .before_c
+            .iter()
+            .find(|line| declaration(line))
+            .cloned()
+    }
 }
 
 impl ReviewView {
@@ -162,16 +193,11 @@ impl ReviewView {
             self.expanded_diff = false;
             self.code_mode = CodeMode::After;
         }
-        let detail = atlas.review_function_detail(atlas.revision(), &function.id);
+        let detail = atlas.review_function_after(atlas.revision(), &function.id);
         let old_name = detail
             .as_ref()
             .ok()
-            .and_then(|d| {
-                d.choices
-                    .iter()
-                    .find(|c| c.kind == ReviewChoiceKind::Name && c.before.is_some())
-                    .and_then(|c| c.before.as_deref())
-            })
+            .and_then(|d| d.before_name.as_deref())
             .unwrap_or(&function.id.function.function);
         small(
             ui,
@@ -213,7 +239,7 @@ impl ReviewView {
                 self.choices(ui, &detail);
                 self.open_items(ui, &detail);
                 if self.tab == Tab::C {
-                    self.code(ui, function, &detail);
+                    self.code(ui, atlas, function, &detail);
                 }
                 for note in &detail.notes {
                     let t = Tokens::of(ui.ctx());
@@ -264,16 +290,7 @@ impl ReviewView {
                 what: what(choice),
                 before: choice.before.clone().unwrap_or("—".into()),
                 after: choice.after.clone().unwrap_or("—".into()),
-                evidence: if choice.sources.is_empty() {
-                    words::REVIEW_NO_CHOICE_SOURCE.into()
-                } else {
-                    choice
-                        .sources
-                        .iter()
-                        .map(|s| words::source_said(&s.source))
-                        .collect::<Vec<_>>()
-                        .join("\n")
-                },
+                evidence: choice_evidence(choice),
                 author: choice
                     .sources
                     .iter()
@@ -355,7 +372,13 @@ impl ReviewView {
         }
     }
 
-    fn code(&mut self, ui: &mut Ui, function: &ReviewFunction, detail: &ReviewDetail) {
+    fn code(
+        &mut self,
+        ui: &mut Ui,
+        atlas: &dyn Atlas,
+        function: &ReviewFunction,
+        detail: &ReviewDetail,
+    ) {
         ui.horizontal(|ui| {
             small(ui, "Code", Ink::Bright);
             for (label, mode) in [
@@ -368,6 +391,24 @@ impl ReviewView {
                 }
             }
         });
+        let compared;
+        let detail = if self.code_mode == CodeMode::After {
+            detail
+        } else {
+            compared = match atlas.review_function_detail(atlas.revision(), &function.id) {
+                Ok(detail) => detail,
+                Err(why) => {
+                    super::super::unread(ui, &why);
+                    return;
+                }
+            };
+            for note in &compared.notes {
+                if note == atlas_api::words::REVIEW_ALIGNMENT_FALLBACK {
+                    small(ui, note, Ink::Amber);
+                }
+            }
+            &compared
+        };
         match self.code_mode {
             CodeMode::Before => {
                 let lines = detail
@@ -559,7 +600,7 @@ impl ReviewView {
         let Some(function) = functions.iter().find(|f| self.function() == Some(&f.id)) else {
             return;
         };
-        let detail = match atlas.review_function_detail(atlas.revision(), &function.id) {
+        let detail = match atlas.review_function_after(atlas.revision(), &function.id) {
             Ok(detail) => detail,
             Err(why) => {
                 super::super::unread(ui, &why);

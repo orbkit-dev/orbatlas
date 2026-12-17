@@ -493,6 +493,12 @@ pub struct ReviewDetail {
     /// The same C, aligned by code_comparison's rule for a before/after view.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub c_rows: Vec<crate::ComparedLine>,
+    /// The reviewed function's own name on the base side, resolved by its full identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_name: Option<String>,
+    /// Complete before-C, independent of the optional alignment.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub before_c: Vec<String>,
     /// What could not be shown, and why.
     pub notes: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -506,6 +512,17 @@ pub struct ReviewDetail {
     pub after_image: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub renamed: Vec<ReviewIdentifier>,
+}
+
+impl ReviewDetail {
+    /// Project the recorded/detail answer into the After query without inventing evidence.
+    pub fn without_c_alignment(mut self) -> Self {
+        self.c.clear();
+        self.c_rows.clear();
+        self.notes
+            .retain(|n| n != crate::words::REVIEW_ALIGNMENT_FALLBACK);
+        self
+    }
 }
 
 /// One line of a difference.
@@ -583,7 +600,7 @@ pub struct ReviewChoice {
     pub before: Option<String>,
     pub after: Option<String>,
     pub sources: Vec<ReviewChoiceSource>,
-    /// Evidence of the previous value, kept independently when a reason is replaced or removed.
+    /// Evidence of the previous value, kept independently on replacements and removals.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub before_sources: Vec<ReviewChoiceSource>,
     pub warnings: Vec<String>,

@@ -1,4 +1,6 @@
 //! The approved review's interactions over invented API inputs, without a renderer or GPU.
+mod support;
+
 use atlas_api::{
     CodeLine, ComparedLine, ReviewChoice, ReviewChoiceKind, ReviewChoiceSource, ReviewMark, Source,
     Token, TokenKind,
@@ -691,4 +693,130 @@ fn removed_and_replaced_open_reasons_show_both_sides_evidence_beside_current_rea
                 .is_some());
         }
     }
+}
+
+#[test]
+fn after_never_requests_alignment_until_before_or_diff_is_selected() {
+    let (probe, _) = support::probe::Probe::new(Fake::new(recording(true, false)));
+    let order = probe.order.clone();
+    let mut app = AtlasUi::new(Box::new(probe));
+    app.show_tab(Tab::Review);
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1440.0, 1500.0))
+        .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+    h.run_steps(5);
+    assert!(order.lock().unwrap().contains(&"review_function_after"));
+    assert!(!order.lock().unwrap().contains(&"review_function_detail"));
+    assert!(h
+        .query_by_role_and_label(Role::Label, "sample_value")
+        .is_some());
+    // Controls: each comparison tab really asks the alignment query; reopening After does not.
+    for mode in [words::REVIEW_BEFORE, "Diff"] {
+        order.lock().unwrap().clear();
+        click(&mut h, mode);
+        // Diff may reuse Before's cached alignment; its rendered lines prove the same answer.
+        if mode == words::REVIEW_BEFORE {
+            assert!(order.lock().unwrap().contains(&"review_function_detail"));
+        }
+        assert!(h
+            .query_by_label(if mode == "Diff" {
+                "- old_value"
+            } else {
+                "old_value"
+            })
+            .is_some());
+        click(&mut h, words::REVIEW_AFTER);
+    }
+}
+
+#[test]
+fn source_only_replacements_show_before_and_after_evidence_with_missing_side_controls() {
+    for keep_before in [true, false] {
+        let mut recording = recording(true, false);
+        let detail = recording.review.as_mut().unwrap().function_details[0]
+            .1
+            .as_mut()
+            .unwrap();
+        let choice = &mut detail.choices[0];
+        choice.before = choice.after.clone();
+        let mut before = choice.sources[0].clone();
+        if let Source::ModelReading { at, insn, .. } = &mut before.source {
+            *at = "0x104".into();
+            *insn = "mov eax, 3".into();
+        }
+        choice.before_sources = if keep_before { vec![before] } else { vec![] };
+        let h = over(recording, 1500.0);
+        assert!(h.query_by_label("Review choice stack:-8 · name").is_some());
+        assert_eq!(
+            h.query_all_by_label_contains("0x104: mov eax, 3")
+                .next()
+                .is_some(),
+            keep_before
+        );
+        assert!(h.query_all_by_label_contains("After:").next().is_some());
+        assert!(h
+            .query_all_by_label_contains("0x128: mov eax, 7")
+            .next()
+            .is_some());
+    }
+}
+
+#[test]
+fn heading_uses_the_reviewed_functions_before_name_with_callee_and_missing_name_controls() {
+    for own_before in [Some("old_caller"), None] {
+        let mut recording = recording(true, false);
+        let detail = recording.review.as_mut().unwrap().function_details[0]
+            .1
+            .as_mut()
+            .unwrap();
+        detail.before_name = own_before.map(str::to_string);
+        let mut callee = detail.choices[0].clone();
+        callee.entry = "0x222".into();
+        callee.kind = ReviewChoiceKind::Name;
+        callee.before = Some("old_callee".into());
+        callee.after = Some("new_callee".into());
+        detail.choices.insert(0, callee);
+        let identity = recording
+            .review
+            .as_ref()
+            .unwrap()
+            .functions
+            .as_ref()
+            .unwrap()[0]
+            .id
+            .function
+            .function
+            .clone();
+        let h = over(recording, 1500.0);
+        let expected = format!("{} → read_sample", own_before.unwrap_or(&identity));
+        assert!(h.query_by_label(&expected).is_some());
+        assert!(h.query_by_label("old_callee → read_sample").is_none());
+        assert_eq!(
+            h.query_by_label("old_caller → read_sample").is_some(),
+            own_before.is_some()
+        );
+    }
+}
+
+#[test]
+fn oversized_comparison_shows_its_replacement_notice_only_in_comparison_modes() {
+    let mut recording = recording(true, false);
+    recording.review.as_mut().unwrap().function_details[0]
+        .1
+        .as_mut()
+        .unwrap()
+        .notes
+        .push(atlas_api::words::REVIEW_ALIGNMENT_FALLBACK.into());
+    let mut h = over(recording, 1500.0);
+    assert!(h
+        .query_by_label(atlas_api::words::REVIEW_ALIGNMENT_FALLBACK)
+        .is_none());
+    click(&mut h, "Diff");
+    assert!(h
+        .query_by_label(atlas_api::words::REVIEW_ALIGNMENT_FALLBACK)
+        .is_some());
+    click(&mut h, words::REVIEW_AFTER);
+    assert!(h
+        .query_by_label(atlas_api::words::REVIEW_ALIGNMENT_FALLBACK)
+        .is_none());
 }

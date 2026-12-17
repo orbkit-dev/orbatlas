@@ -1750,6 +1750,18 @@ pub trait Atlas: Send {
             why: "function review details unavailable".into(),
         })
     }
+    /// Complete after-C, choices and both sides' evidence, without computing a C alignment.
+    /// `c` and `c_rows` are empty; Before/Diff consumers request `review_function_detail`.
+    fn review_function_after(
+        &self,
+        _at: Revision,
+        _function: &ReviewFunctionId,
+    ) -> Result<ReviewDetail, Refusal> {
+        Err(Refusal::Refused {
+            field: None,
+            why: "function review after view unavailable".into(),
+        })
+    }
     /// Revalidate the current heads and marks, then merge through the PR service.
     fn merge_review(&mut self, _merge: MergeReview) -> Result<Applied, Refusal> {
         Err(Refusal::Refused {

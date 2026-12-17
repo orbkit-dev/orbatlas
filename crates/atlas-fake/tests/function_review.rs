@@ -326,3 +326,30 @@ fn review_choices_open_reasons_and_c_locations_replay_with_missing_detail_contro
         .review_function_detail(fake.revision(), &row.id)
         .is_err());
 }
+
+#[test]
+fn after_replays_the_unaligned_recorded_detail_with_missing_answer_control() {
+    let mut recording = Fake::review().recording().clone();
+    let review = recording
+        .jobs
+        .iter()
+        .find_map(|(_, j)| j.as_ref().ok()?.review.clone())
+        .unwrap();
+    let id = review.functions.as_ref().unwrap()[0].id.clone();
+    recording.review = Some(review);
+    let fake = Fake::new(recording.clone());
+    let after = fake.review_function_after(fake.revision(), &id).unwrap();
+    assert!(after.c.is_empty() && after.c_rows.is_empty());
+    let mut full = fake.review_function_detail(fake.revision(), &id).unwrap();
+    assert!(!full.c_rows.is_empty());
+    full.c.clear();
+    full.c_rows.clear();
+    full.notes
+        .retain(|n| n != atlas_api::words::REVIEW_ALIGNMENT_FALLBACK);
+    assert_eq!(after, full);
+    recording.review.as_mut().unwrap().function_details.clear();
+    let missing = Fake::new(recording);
+    assert!(missing
+        .review_function_after(missing.revision(), &id)
+        .is_err());
+}

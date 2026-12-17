@@ -257,3 +257,7 @@ pub fn take_reading(items: &[ReadingItem]) -> String {
             .join(", ")
     )
 }
+
+/// Large changed middles use a bounded replacement display, retaining both complete texts.
+pub const REVIEW_ALIGNMENT_FALLBACK: &str =
+    "Large C change: the changed middle is shown as a replacement; common ends are retained.";

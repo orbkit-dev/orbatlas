@@ -2416,6 +2416,31 @@ fn every_open_pull_request_lists_its_functions_and_marks_without_a_service_page_
 }
 
 #[test]
+fn after_detail_defers_alignment_and_keeps_both_texts_with_comparison_control() {
+    let _l = lock();
+    let (_, app) = reviewed(tiny::PR_ANNOTATIONS);
+    let id = app.review_functions(app.revision()).unwrap()[0].id.clone();
+    let after = app.review_function_after(app.revision(), &id).unwrap();
+    assert!(after.c_rows.is_empty() && after.c.is_empty());
+    assert!(!after.before_c.is_empty() && !after.after_c.is_empty());
+    assert!(!after.choices.is_empty());
+    // The full query at the same revision still computes alignment, in a separate cache entry.
+    let mut compared = app.review_function_detail(app.revision(), &id).unwrap();
+    assert!(!compared.c_rows.is_empty());
+    assert!(!compared.c.is_empty());
+    compared.c.clear();
+    compared.c_rows.clear();
+    assert_eq!(after, compared);
+    assert_eq!(
+        app.review_function_after(app.revision(), &id).unwrap(),
+        after
+    );
+    let mut missing = id;
+    missing.function.function = "fn_deadbeef".into();
+    assert!(app.review_function_after(app.revision(), &missing).is_err());
+}
+
+#[test]
 fn a_functions_annotations_open_as_its_c_before_and_after_through_the_entry_path() {
     let _l = lock();
     let (review, app) = reviewed(tiny::PR_ANNOTATIONS);
@@ -3214,6 +3239,24 @@ fn renaming_a_submitted_callee_clears_the_returned_queue_and_keeps_its_comment_i
     assert_eq!(functions.len(), 1);
     assert_eq!(functions[0].id.function, caller);
     assert_eq!(functions[0].head, first);
+    let detail = reviewer
+        .review_function_after(reviewer.revision(), &functions[0].id)
+        .unwrap();
+    assert_eq!(detail.before_name.as_deref(), Some(tiny::TINY_ERRNO));
+    assert!(detail
+        .choices
+        .iter()
+        .any(|c| c.kind == atlas_api::ReviewChoiceKind::Name
+            && c.after.as_deref() == Some("review_errno_callee")));
+    assert_ne!(detail.before_name.as_deref(), Some("review_errno_callee"));
+    let mut wrong = functions[0].id.clone();
+    wrong.function = callee.clone();
+    assert!(
+        reviewer
+            .review_function_after(reviewer.revision(), &wrong)
+            .is_err(),
+        "the owned callee is not the reviewed caller"
+    );
     let returned = ReviewMark::Returned {
         comment: "Recheck the callee name.".into(),
     };

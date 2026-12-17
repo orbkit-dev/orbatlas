@@ -1550,7 +1550,20 @@ impl Atlas for App {
         function: &atlas_api::ReviewFunctionId,
     ) -> Result<atlas_api::ReviewDetail, Refusal> {
         self.at(at)?;
-        self.reviewing()?.function_detail(function).map_err(missing)
+        self.reviewing()?
+            .function_detail(function, true)
+            .map_err(missing)
+    }
+
+    fn review_function_after(
+        &self,
+        at: Revision,
+        function: &atlas_api::ReviewFunctionId,
+    ) -> Result<atlas_api::ReviewDetail, Refusal> {
+        self.at(at)?;
+        self.reviewing()?
+            .function_detail(function, false)
+            .map_err(missing)
     }
 
     fn merge_review(&mut self, merge: atlas_api::MergeReview) -> Result<Applied, Refusal> {

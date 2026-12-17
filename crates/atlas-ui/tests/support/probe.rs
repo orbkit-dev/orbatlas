@@ -157,6 +157,7 @@ impl Atlas for Probe {
         field_type_size(at: Revision, s: &atlas_api::TypeSizeAt) -> Result<Option<u64>, Refusal>;
         review(at: Revision) -> Result<atlas_api::Review, Refusal>;
         review_functions(at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal>;
+        review_function_after(at: Revision, f: &atlas_api::ReviewFunctionId) -> Result<atlas_api::ReviewDetail, Refusal>;
         review_function_detail(at: Revision, f: &atlas_api::ReviewFunctionId) -> Result<atlas_api::ReviewDetail, Refusal>;
         review_detail(at: Revision, c: usize) -> Result<atlas_api::ReviewDetail, Refusal>;
         result(at: Revision, f: &FunctionId) -> Result<atlas_api::FunctionResult, Refusal>;

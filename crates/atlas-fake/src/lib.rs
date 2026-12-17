@@ -2318,6 +2318,16 @@ impl Atlas for Fake {
             })
     }
 
+    fn review_function_after(
+        &self,
+        at: Revision,
+        function: &atlas_api::ReviewFunctionId,
+    ) -> Result<atlas_api::ReviewDetail, Refusal> {
+        // A projection of the recorded detail, never a new diff or decompiler path.
+        self.review_function_detail(at, function)
+            .map(atlas_api::ReviewDetail::without_c_alignment)
+    }
+
     fn merge_review(
         &mut self,
         merge: atlas_api::MergeReview,
