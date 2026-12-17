@@ -120,6 +120,35 @@ pub(super) fn of(
             format!("{key}:{field}"),
         );
     }
+    if section == "functions" {
+        // An absent list leaves the declaration unspecified; an empty one declares (void).
+        // Compare counts separately so parameter prose/evidence edits do not change the prototype.
+        let count = |entry: Option<&Value>| {
+            entry?
+                .get("params")?
+                .as_array()
+                .map(|p| Value::from(p.len()))
+        };
+        let old = count(before);
+        let new = count(after);
+        let entry = if new.is_some() { after } else { before }.unwrap_or(&Value::Null);
+        // Public lists have no sources of their own: a chosen arity backs the count.
+        let (provenance, part) = if annotations {
+            (entry, "prototype")
+        } else {
+            (&entry["arity"], "arity")
+        };
+        push(
+            "params",
+            part,
+            Kind::Other,
+            old.as_ref(),
+            new.as_ref(),
+            provenance,
+            identifier.clone(),
+            format!("{key}:params"),
+        );
+    }
     for list in ["params", "fields"] {
         // A kind change must keep every old union member, including coincident offsets.
         let union = list == "fields"
@@ -337,6 +366,102 @@ mod tests {
     fn model(parts: &[&str]) -> Value {
         json!({"kind":"model-reading", "model":"synthetic/model", "image":"synthetic.sprx",
             "at":"0x104", "insn":"mov eax, 7", "for":parts, "note":"kept verbatim"})
+    }
+
+    #[test]
+    fn parameter_list_presence_and_count_keep_evidence_with_removal_and_unchanged_controls() {
+        for annotations in [false, true] {
+            let part = if annotations { "prototype" } else { "arity" };
+            let source = model(&[part]);
+            let mut absent = json!({"function":"sceSynthetic", "name":"read_port", "returns":"int",
+                "arity":{"value":0,"sources":[source]}, "sources":[source]});
+            let mut empty = absent.clone();
+            empty["params"] = json!([]);
+            let mut one = empty.clone();
+            one["params"] = json!([{"name":"port","type":"int"}]);
+            let mut two = one.clone();
+            two["params"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"name":"count","type":"int"}));
+            for (before, after, old, new) in [
+                (&absent, &empty, None, Some("0")),
+                (&empty, &absent, Some("0"), None),
+                (&empty, &empty, Some("0"), Some("0")),
+                (&absent, &one, None, Some("1")),
+                (&one, &empty, Some("1"), Some("0")),
+                (&one, &two, Some("1"), Some("2")),
+            ] {
+                let rows = of(
+                    annotations,
+                    "functions",
+                    "synthetic-key",
+                    Some(before),
+                    Some(after),
+                );
+                let list = rows
+                    .iter()
+                    .find(|r| r.field == "params")
+                    .expect("parameter list choice");
+                assert_eq!((list.before.as_deref(), list.after.as_deref()), (old, new));
+                assert_eq!(list.kind, Kind::Other);
+                assert_eq!(list.sources.len(), 1);
+                assert_eq!(
+                    list.sources[0].source,
+                    serde_json::from_value(source.clone()).unwrap()
+                );
+                assert_eq!(
+                    serde_json::from_str::<Value>(&list.sources[0].recorded).unwrap(),
+                    source
+                );
+            }
+            // No list on either side makes no list choice.
+            assert!(of(
+                annotations,
+                "functions",
+                "synthetic-key",
+                Some(&absent),
+                Some(&absent)
+            )
+            .iter()
+            .all(|r| r.field != "params"));
+            // A removed list keeps its previous evidence, not the remaining entry's evidence.
+            absent["sources"] = json!([model(&["returns"])]);
+            absent["arity"]["sources"] = json!([model(&["returns"])]);
+            let removed = of(
+                annotations,
+                "functions",
+                "synthetic-key",
+                Some(&empty),
+                Some(&absent),
+            );
+            assert_eq!(
+                removed
+                    .iter()
+                    .find(|r| r.field == "params")
+                    .unwrap()
+                    .sources
+                    .len(),
+                1
+            );
+            for evidence in [json!([]), json!([model(&["returns"])])] {
+                empty["sources"] = evidence.clone();
+                empty["arity"]["sources"] = evidence;
+                let rows = of(
+                    annotations,
+                    "functions",
+                    "synthetic-key",
+                    Some(&absent),
+                    Some(&empty),
+                );
+                assert!(rows
+                    .iter()
+                    .find(|r| r.field == "params")
+                    .unwrap()
+                    .sources
+                    .is_empty());
+            }
+        }
     }
 
     #[test]

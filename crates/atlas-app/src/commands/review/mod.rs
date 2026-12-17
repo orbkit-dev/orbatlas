@@ -1015,7 +1015,7 @@ fn summarize(function: &mut atlas_api::ReviewFunction, changes: &entries::Change
                     && (choice.kind == ReviewChoiceKind::Returns
                         || (matches!(choice.kind, ReviewChoiceKind::Parameter { .. })
                             && matches!(choice.field.rsplit('.').next(), Some("name" | "type")))
-                        || matches!(choice.field.as_str(), "arity" | "variadic"));
+                        || matches!(choice.field.as_str(), "params" | "arity" | "variadic"));
             }
         }
     }
@@ -1307,6 +1307,67 @@ mod function_tests {
                     let mut row = summary_row(other, &changes);
                     summarize(&mut row, &changes);
                     assert_eq!(row.summary, Default::default());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn parameter_list_presence_and_count_flag_prototypes_with_unchanged_controls() {
+        let id = atlas_api::ReviewFunctionId {
+            platform: "ps4".into(),
+            firmware: "0.00".into(),
+            function: atlas_api::FunctionId::base("libSynthetic", "synthetic-nid"),
+        };
+        for annotations in [false, true] {
+            let absent = json!({"function":"sceSynthetic", "name":"read_port", "returns":"int"});
+            let mut empty = absent.clone();
+            empty["params"] = json!([]);
+            let mut one = empty.clone();
+            one["params"] = json!([{"name":"port","type":"int"}]);
+            for (before, after, expected) in [
+                (&absent, &empty, true),
+                (&empty, &absent, true),
+                (&empty, &empty, false),
+                (&absent, &absent, false),
+                (&empty, &one, true),
+                (&one, &empty, true),
+                (&one, &one, false),
+            ] {
+                let mut changes = entries::Changes::default();
+                changes.changes.push(ReviewChange {
+                    id: 0,
+                    library: "libSynthetic".into(),
+                    file: "names/libSynthetic.yaml".into(),
+                    kind: if annotations {
+                        atlas_api::ChangeKind::InternalFunction
+                    } else {
+                        atlas_api::ChangeKind::Function
+                    },
+                    subject: "synthetic".into(),
+                    state: atlas_api::ChangeState::Changed,
+                    function: Some(id.function.clone()),
+                    owner: Some(id.clone()),
+                    fields: vec![],
+                    sources: vec![],
+                    choices: choices::of(
+                        annotations,
+                        "functions",
+                        "synthetic-nid",
+                        Some(before),
+                        Some(after),
+                    ),
+                });
+                let mut row = summary_row(id.clone(), &changes);
+                summarize(&mut row, &changes);
+                assert_eq!(row.summary.prototype, expected, "{before} -> {after}");
+                assert!(!row.summary.name);
+                // Removing the list choice must remove the empty-list change from the summary.
+                if before.get("params").is_none() || after.get("params").is_none() {
+                    changes.changes[0].choices.retain(|c| c.field != "params");
+                    let mut control = summary_row(id.clone(), &changes);
+                    summarize(&mut control, &changes);
+                    assert!(!control.summary.prototype);
                 }
             }
         }
