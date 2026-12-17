@@ -834,6 +834,20 @@ The annotation fold also shows each changed reading-open item and its reasons be
 those reasons are not part of C. Each names choice shows only the sources whose `for` covers it,
 and explicitly says when it has none.
 
+Review rows retain their stable NID or `fn_<start>` identity beside the head's chosen name,
+with a summary counting changed local, global and structure entries once and flagging name and
+prototype changes. The opened review also supplies the unresolved reading/form count; an
+unavailable reading leaves it unknown. `ReviewChange::choices` and `ReviewDetail::choices`
+project each stored value with its own sources and original source JSON, including model
+instruction quotations. Naming warnings reuse the submission gate's policy, including its
+personal-name exemption. Measured-shape loss warnings are not projected yet.
+Function detail retains current `reading_open` reasons and their evidence, marking whether each
+still matches an unresolved item. The complete `after_c` uses the ordinary `function_c` answer;
+choice identifier and evidence line indices refer to that answer, starting at zero. Identifier
+matches use whole C tokens; evidence matches instruction addresses in the same image only.
+`renamed` indexes the choices whose identifiers changed. No review decompiler path is added.
+A completed review clears the GUI's earlier progress and cancellation strips.
+
 `merge_review` re-reads the service's open request and the current per-function heads, and names
 every function still unread or returned. It refuses a moved reviewed head, a failed review check
 and a review with no functions. Only then does it call `PullRequests::merge` with the exact head;

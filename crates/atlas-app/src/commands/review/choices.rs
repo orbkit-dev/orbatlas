@@ -1,0 +1,553 @@
+//! Review projection of stored choices. The submission gate owns the naming policy.
+use atlas_api::{ReviewChoice, ReviewChoiceKind as Kind, ReviewChoiceSource, Source};
+use serde_json::Value;
+
+pub(crate) fn sources(entry: &Value, part: &str) -> Vec<ReviewChoiceSource> {
+    entry["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| {
+            let parts: Vec<String> = s["for"]
+                .as_array()?
+                .iter()
+                .filter_map(|p| p.as_str().map(str::to_string))
+                .collect();
+            parts.iter().any(|p| p == part).then(|| {
+                crate::api::constants::source(s)
+                    .ok()
+                    .map(|source| ReviewChoiceSource {
+                        source,
+                        parts,
+                        recorded: s.to_string(),
+                    })
+            })?
+        })
+        .collect()
+}
+
+/// One row per value, with its own sources; unchanged choices remain visible too.
+pub(super) fn of(
+    annotations: bool,
+    section: &str,
+    key: &str,
+    before: Option<&Value>,
+    after: Option<&Value>,
+) -> Vec<ReviewChoice> {
+    let mut issues = Vec::new();
+    if let Some(after) = after {
+        crate::api::submit::naming::check(annotations, section, before, after, key, &mut issues);
+    }
+    let mut out = Vec::new();
+    let shown = after.or(before).unwrap_or(&Value::Null);
+    let name_field = if !annotations && section == "functions" {
+        "function"
+    } else if !annotations && section == "structures" {
+        "structure"
+    } else {
+        "name"
+    };
+    let identity = match section {
+        "locals" => Kind::Local {
+            storage: key.into(),
+        },
+        "globals" => Kind::Global {
+            address: shown["at"].as_str().unwrap_or_default().into(),
+        },
+        "structures" => Kind::Structure {
+            id: shown["id"].as_str().unwrap_or(key).into(),
+        },
+        _ => Kind::Other,
+    };
+    let mut push = |field: &str,
+                    part: &str,
+                    kind: Kind,
+                    old: Option<&Value>,
+                    new: Option<&Value>,
+                    provenance: &Value,
+                    identifier: Option<String>,
+                    issue_key: String| {
+        if old.is_none() && new.is_none() {
+            return;
+        }
+        let words = |v: &Value| {
+            v.as_str()
+                .map(str::to_string)
+                .unwrap_or_else(|| v.to_string())
+        };
+        out.push(ReviewChoice {
+            entry: key.into(), field: field.into(), kind,
+            before: old.map(words), after: new.map(words),
+            sources: sources(provenance, part),
+            warnings: issues.iter().filter(|i| matches!(&i.item, atlas_api::SubmitItem::Choice { key } if key == &issue_key)).map(|i| i.why.clone()).collect(),
+            identifier, identifier_lines: Vec::new(), evidence_lines: Vec::new(),
+        });
+    };
+    let identifier = shown[name_field].as_str().map(str::to_string);
+    if section == "reading_open" {
+        return out;
+    }
+    for (field, part, kind) in [
+        (
+            name_field,
+            if section == "structures" {
+                "structure"
+            } else if !annotations && section == "functions" {
+                "function"
+            } else {
+                "name"
+            },
+            if section == "functions" {
+                Kind::Name
+            } else {
+                identity.clone()
+            },
+        ),
+        (
+            "returns",
+            if annotations { "prototype" } else { "returns" },
+            Kind::Returns,
+        ),
+        ("type", "type", identity.clone()),
+        ("description", "doc", Kind::Other),
+        ("size", "size", identity),
+        ("doc", "doc", Kind::Other),
+        ("returns_doc", "returns_doc", Kind::Other),
+        ("errors", "errors", Kind::Other),
+        ("see_also", "see_also", Kind::Other),
+        ("freebsd_page", "freebsd_page", Kind::Other),
+        ("variadic", "prototype", Kind::Other),
+    ] {
+        push(
+            field,
+            part,
+            kind,
+            before.and_then(|e| e.get(field)),
+            after.and_then(|e| e.get(field)),
+            shown,
+            identifier.clone(),
+            format!("{key}:{field}"),
+        );
+    }
+    for list in ["params", "fields"] {
+        let union = list == "fields" && shown["kind"] == "union";
+        let count = [before, after]
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e[list].as_array())
+            .map(Vec::len)
+            .max()
+            .unwrap_or(0);
+        // Fields are keyed by offset, so insertion/reordering cannot pair unrelated fields.
+        let mut keys = std::collections::BTreeSet::new();
+        if list == "fields" {
+            for entry in [before, after].into_iter().flatten() {
+                for field in entry[list].as_array().into_iter().flatten() {
+                    keys.insert(field_key(field, union));
+                }
+            }
+        } else {
+            keys.extend((0..count).map(|i| i.to_string()));
+        }
+        for item in keys {
+            let (old, new) = (
+                element(before, list, &item, union),
+                element(after, list, &item, union),
+            );
+            let value = new.or(old).unwrap_or(&Value::Null);
+            let kind = if list == "params" {
+                Kind::Parameter {
+                    position: item.parse().unwrap(),
+                }
+            } else {
+                Kind::Field {
+                    structure: shown["id"].as_str().unwrap_or(key).into(),
+                    offset: field_key(value, false),
+                }
+            };
+            for field in ["name", "type", "doc", "description", "size"] {
+                let part = if annotations && list == "params" {
+                    "prototype"
+                } else {
+                    field
+                };
+                let provenance = if annotations && list == "params" {
+                    shown
+                } else {
+                    value
+                };
+                push(
+                    &format!("{list}.{item}.{field}"),
+                    part,
+                    kind.clone(),
+                    old.and_then(|v| v.get(field)),
+                    new.and_then(|v| v.get(field)),
+                    provenance,
+                    value["name"].as_str().map(str::to_string),
+                    format!("{key}:{list}[{item}]:{field}"),
+                );
+            }
+        }
+    }
+    if section == "functions" {
+        let old = before.and_then(|e| e.get("arity"));
+        let new = after.and_then(|e| e.get("arity"));
+        let value = new.or(old).unwrap_or(&Value::Null);
+        if old.is_some() || new.is_some() {
+            out.push(ReviewChoice {
+                entry: key.into(),
+                field: "arity".into(),
+                kind: Kind::Other,
+                before: old.and_then(|v| v.get("value")).map(Value::to_string),
+                after: new.and_then(|v| v.get("value")).map(Value::to_string),
+                sources: sources(value, "arity"),
+                warnings: Vec::new(),
+                identifier,
+                identifier_lines: Vec::new(),
+                evidence_lines: Vec::new(),
+            });
+        }
+    }
+    out
+}
+
+/// Match whole identifier tokens and instruction addresses in the C already read by review.
+/// A source in another image is preserved as evidence but cannot mark a line in this image.
+pub(super) fn locate(
+    choices: &mut [ReviewChoice],
+    own_image: Option<&str>,
+    lines: &[atlas_api::CodeLine],
+) -> Vec<atlas_api::ReviewIdentifier> {
+    let mut renamed = Vec::new();
+    for (index, choice) in choices.iter_mut().enumerate() {
+        choice.identifier_lines.clear();
+        choice.evidence_lines.clear();
+        let evidence: Vec<_> = choice
+            .sources
+            .iter()
+            .filter_map(|s| match &s.source {
+                Source::ModelReading { image, at, .. }
+                | Source::Reading {
+                    corpus: None,
+                    image,
+                    at,
+                }
+                | Source::CallSite {
+                    corpus: None,
+                    image,
+                    at,
+                }
+                | Source::SonyString { image, at, .. }
+                    if own_image.is_some_and(|own| {
+                        crate::code::canonical_image(own) == crate::code::canonical_image(image)
+                    }) =>
+                {
+                    atlas_format::conventions::address(at)
+                }
+                _ => None,
+            })
+            .collect();
+        for (line, row) in lines.iter().enumerate() {
+            if choice.identifier.as_ref().is_some_and(|name| {
+                row.tokens.iter().any(|t| {
+                    t.text == *name
+                        && matches!(
+                            t.kind,
+                            atlas_api::TokenKind::Variable
+                                | atlas_api::TokenKind::Parameter
+                                | atlas_api::TokenKind::Global
+                                | atlas_api::TokenKind::Function
+                                | atlas_api::TokenKind::Type
+                        )
+                })
+            }) {
+                choice.identifier_lines.push(line);
+            }
+            if row.addresses.iter().any(|at| evidence.contains(at)) {
+                choice.evidence_lines.push(line);
+            }
+        }
+        if (choice.field == "name"
+            || choice.field == "function"
+            || choice.field == "structure"
+            || choice.field.ends_with(".name"))
+            && choice.before != choice.after
+        {
+            if let Some(after) = &choice.after {
+                renamed.push(atlas_api::ReviewIdentifier {
+                    choice: index,
+                    before: choice.before.clone(),
+                    after: after.clone(),
+                });
+            }
+        }
+    }
+    renamed
+}
+
+fn element<'a>(entry: Option<&'a Value>, list: &str, item: &str, union: bool) -> Option<&'a Value> {
+    let entry = entry?;
+    if list == "params" {
+        entry[list].get(item.parse::<usize>().ok()?)
+    } else {
+        entry[list]
+            .as_array()?
+            .iter()
+            .find(|f| field_key(f, union) == item)
+    }
+}
+
+fn field_key(field: &Value, union: bool) -> String {
+    let key = if union {
+        &field["name"]
+    } else {
+        &field["offset"]
+    };
+    key.as_str()
+        .map(str::to_string)
+        .unwrap_or_else(|| key.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use atlas_api::{CodeLine, Token, TokenKind};
+    use serde_json::json;
+
+    fn model(parts: &[&str]) -> Value {
+        json!({"kind":"model-reading", "model":"synthetic/model", "image":"synthetic.sprx",
+            "at":"0x104", "insn":"mov eax, 7", "for":parts, "note":"kept verbatim"})
+    }
+
+    #[test]
+    fn choices_keep_each_kind_and_exact_evidence_with_person_and_unrelated_part_controls() {
+        let source = model(&["name", "type", "prototype", "structure"]);
+        for (section, field, bad, good) in [
+            ("functions", "name", "readPort", "read_port"),
+            ("locals", "name", "portValue", "port_value"),
+            ("globals", "name", "portValue", "g_port_value"),
+            ("structures", "name", "port_value", "ScePortValue"),
+        ] {
+            let old = json!({field:good, "type":"int", "at":"0x200", "id":"synthetic-structure", "sources":[source]});
+            let mut new = old.clone();
+            new[field] = json!(bad);
+            let inspect =
+                |new: &Value| of(true, section, "synthetic-storage", Some(&old), Some(new));
+            let rows = inspect(&new);
+            let name = rows.iter().find(|r| r.field == field).unwrap();
+            assert_eq!(name.before.as_deref(), Some(good));
+            assert_eq!(name.after.as_deref(), Some(bad));
+            assert_eq!(
+                name.sources[0].source,
+                serde_json::from_value(source.clone()).unwrap()
+            );
+            assert_eq!(
+                serde_json::from_str::<Value>(&name.sources[0].recorded).unwrap(),
+                source
+            );
+            assert!(name.warnings[0].contains(&format!("use {good}")));
+            assert!(match (&name.kind, section) {
+                (Kind::Name, "functions") => true,
+                (Kind::Local { storage }, "locals") => storage == "synthetic-storage",
+                (Kind::Global { address }, "globals") => address == "0x200",
+                (Kind::Structure { id }, "structures") => id == "synthetic-structure",
+                _ => false,
+            });
+            // Same identifier from a person is outside the model policy.
+            new["sources"][0]["kind"] = json!("reading");
+            new["sources"][0].as_object_mut().unwrap().remove("model");
+            assert!(inspect(&new).iter().all(|r| r.warnings.is_empty()));
+            // A type citation does not back the identifier's name.
+            new["sources"][0] = model(&["type"]);
+            let rows = inspect(&new);
+            assert!(rows
+                .iter()
+                .find(|r| r.field == field)
+                .unwrap()
+                .sources
+                .is_empty());
+            assert!(rows.iter().all(|r| r.warnings.is_empty()));
+            new[field] = json!(good);
+            new["sources"][0] = source.clone();
+            assert!(inspect(&new).iter().all(|r| r.warnings.is_empty()));
+        }
+    }
+
+    #[test]
+    fn parameters_returns_fields_and_arity_use_their_own_sources_with_removal_controls() {
+        let source = model(&["prototype"]);
+        let internal = json!({"name":"read_port", "returns":"int", "params":[{"name":"portValue", "type":"int"}], "sources":[source]});
+        let rows = of(true, "functions", "0x100", None, Some(&internal));
+        assert_eq!(
+            rows.iter()
+                .find(|r| r.kind == Kind::Returns)
+                .unwrap()
+                .sources
+                .len(),
+            1
+        );
+        let param = rows.iter().find(|r| r.field == "params.0.name").unwrap();
+        assert_eq!(param.kind, Kind::Parameter { position: 0 });
+        assert!(param.warnings[0].contains("use port_value"));
+        assert!(rows
+            .iter()
+            .find(|r| r.kind == Kind::Name)
+            .unwrap()
+            .sources
+            .is_empty());
+        let public = json!({"function":"sceSynthetic", "returns":"int", "sources":[model(&["returns"])],
+            "arity":{"value":1,"sources":[model(&["arity"])]},
+            "params":[{"name":"port_value","type":"int","sources":[model(&["name"])]}]});
+        let rows = of(false, "functions", "synthetic-nid", None, Some(&public));
+        assert_eq!(
+            rows.iter()
+                .find(|r| r.field == "arity")
+                .unwrap()
+                .sources
+                .len(),
+            1
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|r| r.field == "params.0.name")
+                .unwrap()
+                .sources
+                .len(),
+            1
+        );
+        assert!(rows
+            .iter()
+            .find(|r| r.field == "params.0.type")
+            .unwrap()
+            .sources
+            .is_empty());
+        let structure = json!({"id":"synthetic-structure", "name":"ScePort", "sources":[model(&["structure"])],
+            "fields":[{"offset":8,"name":"value","type":"int","sources":[model(&["type"])]}]});
+        let rows = of(
+            true,
+            "structures",
+            "synthetic-structure",
+            Some(&structure),
+            None,
+        );
+        let field = rows.iter().find(|r| r.field == "fields.8.type").unwrap();
+        assert_eq!(
+            field.kind,
+            Kind::Field {
+                structure: "synthetic-structure".into(),
+                offset: "8".into()
+            }
+        );
+        assert_eq!(field.before.as_deref(), Some("int"));
+        assert_eq!(field.after, None);
+        assert_eq!(
+            field.sources.len(),
+            1,
+            "removed choices retain their previous evidence"
+        );
+        assert!(of(true, "structures", "synthetic-structure", None, None).is_empty());
+        let mut reordered = structure.clone();
+        reordered["fields"]
+            .as_array_mut()
+            .unwrap()
+            .insert(0, json!({"offset":0,"name":"first","type":"int"}));
+        let rows = of(
+            true,
+            "structures",
+            "synthetic-structure",
+            Some(&structure),
+            Some(&reordered),
+        );
+        let field = rows.iter().find(|r| r.field == "fields.8.name").unwrap();
+        assert_eq!(
+            field.before, field.after,
+            "inserting a field must not shift identity"
+        );
+    }
+
+    #[test]
+    fn freebsd_sources_and_union_members_survive_with_missing_source_and_member_controls() {
+        let source = json!({"kind":"freebsd", "commit":"synthetic-commit", "at":"sys/synthetic.h:42", "for":["type"]});
+        let mut entry = json!({"kind":"union","id":"synthetic-structure","name":"ScePort",
+            "fields":[{"offset":0,"name":"count","type":"int","sources":[source]}, {"offset":0,"name":"bytes","type":"char [4]"}]});
+        let inspect =
+            |entry: &Value| of(true, "structures", "synthetic-structure", None, Some(entry));
+        let rows = inspect(&entry);
+        assert_eq!(
+            rows.iter()
+                .filter(|r| matches!(r.kind, Kind::Field { .. }))
+                .count(),
+            4
+        );
+        let field = rows
+            .iter()
+            .find(|r| r.field == "fields.count.type")
+            .unwrap();
+        assert!(
+            matches!(&field.sources[0].source, Source::Freebsd { file, line:42, .. } if file == "sys/synthetic.h")
+        );
+        assert_eq!(
+            serde_json::from_str::<Value>(&field.sources[0].recorded).unwrap(),
+            source
+        );
+        entry["fields"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("sources");
+        assert!(inspect(&entry).iter().all(|r| r.sources.is_empty()));
+        entry["fields"].as_array_mut().unwrap().pop();
+        assert_eq!(
+            inspect(&entry)
+                .iter()
+                .filter(|r| matches!(r.kind, Kind::Field { .. }))
+                .count(),
+            2
+        );
+    }
+
+    fn line(text: &str, kind: TokenKind, addresses: &[u64]) -> CodeLine {
+        CodeLine {
+            tokens: vec![Token {
+                text: text.into(),
+                kind,
+                said: None,
+                subject: None,
+                value: None,
+            }],
+            calls: vec![],
+            addresses: addresses.into(),
+        }
+    }
+
+    #[test]
+    fn highlights_use_identifier_tokens_and_image_bound_addresses_with_controls() {
+        let entry = json!({"name":"port_value", "sources":[model(&["name"])]});
+        let choices = of(true, "locals", "0x100 stack -8", None, Some(&entry));
+        let lines = vec![
+            line("port_value", TokenKind::Variable, &[]),
+            line("port_value_suffix", TokenKind::Variable, &[0x104]),
+            line("port_value", TokenKind::Comment, &[0x108]),
+        ];
+        let mut mapped = choices.clone();
+        let renamed = locate(&mut mapped, Some("synthetic.sprx"), &lines);
+        assert_eq!(renamed.len(), 1);
+        assert_eq!(renamed[0].after, "port_value");
+        assert_eq!(mapped[0].identifier_lines, [0]);
+        assert_eq!(mapped[0].evidence_lines, [1]);
+        let mut mapped = choices.clone();
+        locate(&mut mapped, Some("synthetic-other.sprx"), &lines);
+        assert!(
+            mapped[0].evidence_lines.is_empty(),
+            "another image cannot borrow the same address"
+        );
+        let mut stripped = lines.clone();
+        stripped[1].addresses.clear();
+        stripped[0].tokens.clear();
+        let mut mapped = choices;
+        locate(&mut mapped, Some("synthetic.sprx"), &stripped);
+        assert!(mapped[0].evidence_lines.is_empty());
+        assert!(mapped[0].identifier_lines.is_empty());
+        let mut unchanged = of(true, "locals", "0x100 stack -8", Some(&entry), Some(&entry));
+        assert!(locate(&mut unchanged, Some("synthetic.sprx"), &lines).is_empty());
+    }
+}

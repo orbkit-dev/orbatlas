@@ -87,7 +87,7 @@ impl Style {
     }
 }
 
-pub(super) fn check(
+pub(crate) fn check(
     annotations: bool,
     section: &str,
     before: Option<&Value>,

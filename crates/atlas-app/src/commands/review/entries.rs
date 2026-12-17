@@ -711,6 +711,7 @@ fn compare(
             function: None,
             owner: None,
             fields,
+            choices: Vec::new(),
             sources: Vec::new(),
         });
     }
@@ -822,6 +823,15 @@ fn entry_change(
         owner: None,
         fields,
         sources: if now.is_some() { s_now } else { s_was },
+        choices: super::choices::of(
+            file.starts_with("annotations/"),
+            l.key,
+            &(l.keyed)(shown.entry)
+                .map(|(key, _)| key)
+                .unwrap_or_default(),
+            was.map(|e| e.entry),
+            now.map(|e| e.entry),
+        ),
     })
 }
 
@@ -1118,6 +1128,7 @@ fn set(
         function: None,
         owner: None,
         fields,
+        choices: Vec::new(),
         sources: if after.is_some() { a } else { b }
             .into_iter()
             .map(|(k, s)| format!("{k}: {s}"))

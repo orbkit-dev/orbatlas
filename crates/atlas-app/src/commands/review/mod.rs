@@ -12,6 +12,7 @@
 //! of it is built, and what is read of it is read by the readers the check reads.
 
 mod checks;
+pub(crate) mod choices;
 pub(crate) mod commit;
 mod entries;
 pub(crate) mod marks;
@@ -446,7 +447,7 @@ pub(crate) fn run(
             }
         }
     }
-    let functions = if working.is_none() {
+    let mut functions = if working.is_none() {
         functions(
             &ask.place.root,
             &cache,
@@ -457,6 +458,38 @@ pub(crate) fn run(
     } else {
         Vec::new()
     };
+    for function in &mut functions {
+        let id = &function.id;
+        let side = reading_heads
+            .entry((id.platform.clone(), id.firmware.clone()))
+            .or_insert_with(|| {
+                let on = Inputs {
+                    platform: Some(id.platform.clone()),
+                    firmware: (!id.firmware.is_empty()).then(|| id.firmware.clone()),
+                    ..inputs.clone()
+                };
+                open_side(&on, &sides.head_dir, &id.function.library, "head").ok()
+            });
+        if let Some(head) = side {
+            if let Ok(Some(name)) = head.review_function_name(&id.function) {
+                function.name = name;
+            }
+            function.open_items = head.reading(head.revision(), &id.function).ok().map(|r| {
+                r.open()
+                    + head
+                        .steps(head.revision(), &id.function)
+                        .ok()
+                        .map_or(0, |s| {
+                            s.steps
+                                .iter()
+                                .filter(|s| {
+                                    s.kind != "ready" && s.state != atlas_api::StepState::Done
+                                })
+                                .count()
+                        })
+            });
+        }
+    }
     let mut review = Review {
         pr,
         head: sides.head.clone(),
@@ -562,7 +595,7 @@ pub fn summary(r: &Review) -> String {
 }
 
 /// The C of `f` on a side, as lines of text; why not, where it has none.
-fn c_of(side: &App, f: &atlas_api::FunctionId) -> Result<Vec<String>, String> {
+fn c_of(side: &App, f: &atlas_api::FunctionId) -> Result<atlas_api::FunctionC, String> {
     let c = side.function_c(side.revision(), f).map_err(|r| match r {
         atlas_api::Refusal::NotFound { why } => format!(
             "not found in {}: {why}",
@@ -570,10 +603,7 @@ fn c_of(side: &App, f: &atlas_api::FunctionId) -> Result<Vec<String>, String> {
         ),
         other => other.to_string(),
     })?;
-    Ok(c.lines
-        .iter()
-        .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect::<String>())
-        .collect())
+    Ok(c)
 }
 
 impl Held {
@@ -617,9 +647,22 @@ impl Held {
             function: Some(id.function.clone()),
             owner: Some(id.clone()),
             fields: vec![],
+            choices: Vec::new(),
             sources: vec![],
         };
-        let detail = self.detail_of(&change);
+        let mut detail = self.detail_of(&change);
+        detail.choices = function
+            .changes
+            .iter()
+            .filter_map(|id| self.made.review.changes.get(*id))
+            .flat_map(|c| c.choices.clone())
+            .collect();
+        // detail_of retains full after-C; line matching needs no second decompile.
+        detail.renamed = choices::locate(
+            &mut detail.choices,
+            detail.after_image.as_deref(),
+            &detail.after_c,
+        );
         self.function_details
             .borrow_mut()
             .insert(id.clone(), detail.clone());
@@ -650,6 +693,11 @@ impl Held {
                     header: vec![],
                     manual: vec![],
                     c: vec![],
+                    choices: Vec::new(),
+                    open_items: Vec::new(),
+                    after_c: Vec::new(),
+                    after_image: None,
+                    renamed: Vec::new(),
                     c_rows: vec![],
                     notes: vec![why],
                 }
@@ -669,6 +717,11 @@ impl Held {
                         header: Vec::new(),
                         manual: Vec::new(),
                         c: Vec::new(),
+                        choices: Vec::new(),
+                        open_items: Vec::new(),
+                        after_c: Vec::new(),
+                        after_image: None,
+                        renamed: Vec::new(),
                         c_rows: Vec::new(),
                         notes: vec![
                             "HEAD measures nothing on PS5: there is no before to show".into()
@@ -685,6 +738,11 @@ impl Held {
                 header: Vec::new(),
                 manual: Vec::new(),
                 c: Vec::new(),
+                choices: Vec::new(),
+                open_items: Vec::new(),
+                after_c: Vec::new(),
+                after_image: None,
+                renamed: Vec::new(),
                 c_rows: Vec::new(),
                 notes: vec!["a set of functions is of no one library: no header of its own".into()],
             };
@@ -747,6 +805,9 @@ impl Held {
         let mut manual = Vec::new();
         let mut c = Vec::new();
         let mut c_rows = Vec::new();
+        let mut after_c = Vec::new();
+        let mut after_image = None;
+        let mut open_items = Vec::new();
         if let Some(f) = &change.function {
             let page = |side: &App| -> Option<String> {
                 side.with_preview(|p, g| p.manuals(g, library))
@@ -772,7 +833,20 @@ impl Held {
                 l.into_iter().map(|x| x.replace(&d, "")).collect()
             };
             let mut c_side = |side: &App, dir: &Path, name: &str| match c_of(side, f) {
-                Ok(l) => Some(shown(dir, l).join("\n")),
+                Ok(c) => {
+                    let text = shown(
+                        dir,
+                        c.lines
+                            .iter()
+                            .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect())
+                            .collect(),
+                    );
+                    if name == "pull request" {
+                        after_c = c.lines;
+                        after_image = c.image;
+                    }
+                    Some(text.join("\n"))
+                }
                 Err(e) => {
                     notes.push(format!("the {name}'s C: {e}"));
                     None
@@ -780,6 +854,10 @@ impl Held {
             };
             let before = c_side(base, &self.made.base_dir, "base");
             let after = c_side(head, &self.made.head_dir, "pull request");
+            match head.review_open_items(f) {
+                Ok(items) => open_items = items,
+                Err(why) => notes.push(format!("the pull request's open items: {why}")),
+            }
             if before.is_some() || after.is_some() {
                 let before_lines = before
                     .as_deref()
@@ -814,12 +892,19 @@ impl Held {
                     .fold(n, |n, d| n.replace(&format!("{}/", d.display()), ""))
             })
             .collect();
+        let mut choices = change.choices.clone();
+        let renamed = choices::locate(&mut choices, after_image.as_deref(), &after_c);
         ReviewDetail {
             change: change.id,
             header,
             manual,
             c,
             c_rows,
+            choices,
+            open_items,
+            after_c,
+            after_image,
+            renamed,
             notes,
         }
     }
@@ -898,13 +983,37 @@ fn functions(
     }
     functions.retain(|id, f| !f.changes.is_empty() || model_ids.contains(id));
     for function in functions.values_mut() {
-        if let Some(change) = changes.changes.iter().find(|c| {
-            changes.owners(c).contains(&function.id) && c.kind == atlas_api::ChangeKind::Function
-        }) {
-            function.name.clone_from(&change.subject);
-        }
+        summarize(function, &changes.changes);
     }
     Ok(functions.into_values().collect())
+}
+
+/// Summaries count changed entries once and take only the subject function's own name.
+fn summarize(function: &mut atlas_api::ReviewFunction, changes: &[ReviewChange]) {
+    use atlas_api::{ChangeKind, ReviewChoiceKind};
+    for change in function.changes.iter().filter_map(|id| changes.get(*id)) {
+        let own = owner(change).as_ref() == Some(&function.id);
+        match change.kind {
+            ChangeKind::Local => function.summary.locals += 1,
+            ChangeKind::Global => function.summary.globals += 1,
+            ChangeKind::Structure | ChangeKind::ImageStructure => function.summary.structures += 1,
+            _ => {}
+        }
+        if own {
+            for choice in &change.choices {
+                if choice.kind == ReviewChoiceKind::Name {
+                    if let Some(name) = &choice.after {
+                        function.name.clone_from(name);
+                    }
+                    function.summary.name |= choice.before != choice.after;
+                }
+                function.summary.prototype |= choice.before != choice.after
+                    && (choice.kind == ReviewChoiceKind::Returns
+                        || matches!(choice.kind, ReviewChoiceKind::Parameter { .. })
+                        || choice.field == "arity");
+            }
+        }
+    }
 }
 
 /// Both model submissions and ordinary corrections invalidate every affected function.
@@ -926,6 +1035,8 @@ fn advance_heads(
                 mark: atlas_api::ReviewMark::Unread,
                 history: vec![],
                 model_run: None,
+                summary: Default::default(),
+                open_items: None,
                 model_run_unreadable: false,
             });
     }
@@ -1077,6 +1188,83 @@ mod function_tests {
     use super::*;
 
     #[test]
+    fn rows_use_the_head_internal_name_and_count_entries_with_removed_choice_controls() {
+        use atlas_api::{ChangeKind, ReviewFunction, ReviewFunctionId, ReviewFunctionSummary};
+        let id = ReviewFunctionId {
+            platform: "ps4".into(),
+            firmware: "0.00".into(),
+            function: atlas_api::FunctionId::base("libSynthetic", "fn_100"),
+        };
+        let row = || ReviewFunction {
+            id: id.clone(),
+            name: "fn_100".into(),
+            head: "synthetic-head".into(),
+            changes: vec![0, 1, 2, 3],
+            summary: ReviewFunctionSummary::default(),
+            open_items: None,
+            mark: atlas_api::ReviewMark::Unread,
+            history: vec![],
+            model_run: None,
+            model_run_unreadable: false,
+        };
+        let mut changes: Vec<_> = [
+            ChangeKind::InternalFunction,
+            ChangeKind::Local,
+            ChangeKind::Global,
+            ChangeKind::ImageStructure,
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(index, kind)| ReviewChange {
+            id: index,
+            library: "libSynthetic".into(),
+            file: "annotations/ps4/0.00/libSynthetic.yaml".into(),
+            kind,
+            subject: "synthetic".into(),
+            state: atlas_api::ChangeState::Changed,
+            function: Some(id.function.clone()),
+            owner: Some(id.clone()),
+            fields: vec![],
+            sources: vec![],
+            choices: vec![],
+        })
+        .collect();
+        let old = serde_json::json!({"name":"old_name","returns":"void","params":[]});
+        let new = serde_json::json!({"name":"read_port","returns":"int","params":[{"name":"port_value","type":"int"}]});
+        changes[0].choices = choices::of(true, "functions", "0x100", Some(&old), Some(&new));
+        let mut function = row();
+        summarize(&mut function, &changes);
+        assert_eq!(function.name, "read_port");
+        assert_eq!(function.id.function.function, "fn_100");
+        assert_eq!(
+            function.summary,
+            ReviewFunctionSummary {
+                name: true,
+                prototype: true,
+                locals: 1,
+                globals: 1,
+                structures: 1
+            }
+        );
+        // Removing the actual function choices removes both flags and the chosen name.
+        changes[0].choices.clear();
+        let mut control = row();
+        summarize(&mut control, &changes);
+        assert_eq!(control.name, "fn_100");
+        assert!(!control.summary.name && !control.summary.prototype);
+        // Owned callee names cannot replace the submitted caller's name.
+        changes[0].choices = choices::of(true, "functions", "0x200", None, Some(&new));
+        changes[0].owner.as_mut().unwrap().function.function = "fn_200".into();
+        let mut control = row();
+        summarize(&mut control, &changes);
+        assert_eq!(control.name, "fn_100");
+        control = row();
+        control.changes = vec![0];
+        summarize(&mut control, &changes);
+        assert_eq!(control.summary, ReviewFunctionSummary::default());
+    }
+
+    #[test]
     fn legacy_model_context_requires_one_platform_with_mixed_documents_control() {
         let root = atlas_testkit::temp::TempDir::new().unwrap();
         let library = "libSynthetic";
@@ -1101,6 +1289,7 @@ mod function_tests {
             function: None,
             owner: None,
             fields: vec![],
+            choices: Vec::new(),
             sources: vec![],
         };
         let message = "data: libSynthetic synthetic-nid\n\nModel: synthetic/model";

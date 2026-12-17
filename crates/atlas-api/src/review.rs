@@ -96,6 +96,12 @@ pub struct ReviewFunction {
     pub id: ReviewFunctionId,
     #[serde(default)]
     pub name: String,
+    /// What this PR changes. The old fn_<start> or NID remains in id.function.function.
+    #[serde(default)]
+    pub summary: ReviewFunctionSummary,
+    /// None when the head's reading could not be opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_items: Option<usize>,
     pub head: String,
     /// Entry numbers in Review::changes, including annotations owned by this batch function.
     pub changes: Vec<usize>,
@@ -452,6 +458,9 @@ pub struct ReviewChange {
     pub fields: Vec<FieldChange>,
     /// The sources of the entry as the pull request leaves it (as it was, where it is removed).
     pub sources: Vec<String>,
+    /// Structured choices, retaining per-part evidence independently of display prose.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<ReviewChoice>,
 }
 
 /// One part of an entry, before and after; `None` where it is not there.
@@ -486,6 +495,17 @@ pub struct ReviewDetail {
     pub c_rows: Vec<crate::ComparedLine>,
     /// What could not be shown, and why.
     pub notes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<ReviewChoice>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open_items: Vec<ReviewOpenItem>,
+    /// Complete after-C from the ordinary function_c query. Line references below are zero based.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after_c: Vec<crate::CodeLine>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_image: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub renamed: Vec<ReviewIdentifier>,
 }
 
 /// One line of a difference.
@@ -518,6 +538,71 @@ impl DiffLine {
             DiffKind::Skipped => format!("@@ {}", self.text),
         }
     }
+}
+
+/// Counts are entries changed, rather than individual fields changed on an entry.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewFunctionSummary {
+    pub name: bool,
+    pub prototype: bool,
+    pub locals: usize,
+    pub globals: usize,
+    pub structures: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ReviewChoiceKind {
+    Name,
+    Returns,
+    Parameter { position: usize },
+    Local { storage: String },
+    Global { address: String },
+    Structure { id: String },
+    Field { structure: String, offset: String },
+    Other,
+}
+
+/// The stored source and its original `for` parts. Reading denotes a person's choice;
+/// ModelReading retains the choosing model, image, address and exact quoted instruction.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewChoiceSource {
+    pub source: crate::Source,
+    pub parts: Vec<String>,
+    /// Original source record as JSON, retaining optional notes and structured flow evidence.
+    pub recorded: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewChoice {
+    /// Entry identity in its file (address/storage or persistent structure id), never its name.
+    pub entry: String,
+    pub field: String,
+    pub kind: ReviewChoiceKind,
+    pub before: Option<String>,
+    pub after: Option<String>,
+    pub sources: Vec<ReviewChoiceSource>,
+    pub warnings: Vec<String>,
+    /// Identifier used by this choice in after-C, including a type-only choice's existing name.
+    pub identifier: Option<String>,
+    pub identifier_lines: Vec<usize>,
+    pub evidence_lines: Vec<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewOpenItem {
+    pub key: String,
+    pub reason: String,
+    pub sources: Vec<ReviewChoiceSource>,
+    /// None when the item cannot be matched to the head's reading or form steps.
+    pub open: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewIdentifier {
+    pub choice: usize,
+    pub before: Option<String>,
+    pub after: String,
 }
 
 #[cfg(test)]

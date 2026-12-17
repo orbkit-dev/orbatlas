@@ -37,7 +37,7 @@ fn family(v: &Value) -> Option<Family> {
 }
 
 /// A source as names/ records it for a set: a pick, a FreeBSD one with its `at` as `file:line`.
-fn source(v: &Value) -> Result<Source, String> {
+pub(crate) fn source(v: &Value) -> Result<Source, String> {
     if v["kind"] == "freebsd" && v["file"].is_null() {
         let at = v["at"].as_str().ok_or("a freebsd source with no at")?;
         let (file, line) = at.rsplit_once(':').ok_or("a freebsd at with no line")?;

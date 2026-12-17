@@ -256,3 +256,54 @@ fn a_name_review_finishes_without_waiting_for_the_pull_list_or_function_marks() 
     assert_eq!(fake.revision(), at);
     assert!(fake.review(at).is_err());
 }
+
+#[test]
+fn review_choices_open_reasons_and_c_locations_replay_with_missing_detail_control() {
+    let mut recording = Fake::review().recording().clone();
+    let review = recording
+        .jobs
+        .iter()
+        .find_map(|(job, answer)| {
+            matches!(job, atlas_api::Job::Review { pr } if pr == "pr/annotations")
+                .then(|| answer.as_ref().unwrap().review.clone().unwrap())
+        })
+        .unwrap();
+    recording.review = Some(review);
+    let fake = Fake::new(recording.clone());
+    let functions = fake.review_functions(fake.revision()).unwrap();
+    let row = &functions[0];
+    assert_eq!(row.summary.locals, 1);
+    assert!(row.open_items.is_some_and(|count| count > 0));
+    let detail = fake
+        .review_function_detail(fake.revision(), &row.id)
+        .unwrap();
+    let renamed = detail
+        .renamed
+        .iter()
+        .find(|r| r.after == "review_counter")
+        .unwrap();
+    let choice = &detail.choices[renamed.choice];
+    assert!(matches!(
+        choice.kind,
+        atlas_api::ReviewChoiceKind::Local { .. }
+    ));
+    assert!(!choice.identifier_lines.is_empty());
+    assert!(!choice.sources.is_empty());
+    assert!(choice
+        .identifier_lines
+        .iter()
+        .all(|&line| detail.after_c[line]
+            .tokens
+            .iter()
+            .any(|t| t.text == "review_counter")));
+    assert!(detail
+        .open_items
+        .iter()
+        .any(|item| item.open == Some(true) && !item.sources.is_empty()));
+    // The fake does not rebuild missing review material from its ordinary C or entry text.
+    recording.review.as_mut().unwrap().function_details.clear();
+    let fake = Fake::new(recording);
+    assert!(fake
+        .review_function_detail(fake.revision(), &row.id)
+        .is_err());
+}

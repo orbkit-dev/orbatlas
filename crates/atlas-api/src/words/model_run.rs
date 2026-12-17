@@ -100,6 +100,8 @@ mod tests {
                 escalations: vec![],
             }),
             model_run_unreadable: true,
+            summary: Default::default(),
+            open_items: None,
         };
         assert_eq!(
             review_model_run(&function),

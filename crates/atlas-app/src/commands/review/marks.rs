@@ -188,6 +188,8 @@ mod tests {
             mark: ReviewMark::Unread,
             history: vec![],
             model_run: None,
+            summary: Default::default(),
+            open_items: None,
             model_run_unreadable: false,
         }]
     }

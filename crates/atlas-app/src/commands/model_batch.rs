@@ -790,6 +790,7 @@ mod tests {
             function: None,
             owner: None,
             fields: vec![],
+            choices: Vec::new(),
             sources: vec![],
         };
         assert!(belongs_to(Path::new("."), &change, &function, None));

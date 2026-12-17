@@ -231,6 +231,7 @@ impl ReviewView {
                     ui.ctx().request_repaint();
                 } else {
                     let functions = functions.unwrap_or_default();
+                    jobs.opened_review(status);
                     self.of = Some((r.pr.clone(), r.head.clone()));
                     self.merge_asking = false;
                     self.merge_refusal = None;

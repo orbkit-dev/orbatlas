@@ -65,3 +65,114 @@ fn a_review_requested_over_the_fake_starts_and_ends_in_the_normal_window() {
         }
     }
 }
+
+#[test]
+fn completed_review_clears_stale_progress_and_cancellation_with_running_and_cancelled_controls() {
+    use atlas_api::Job;
+    for cancel in [false, true] {
+        let mut app = AtlasUi::new(Box::new(Fake::review().paced(20)));
+        app.show_tab(Tab::Review);
+        // This is the old status strip that used to outlive a different review.
+        app.status = Some(words::CANCELLED.into());
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1440.0, 900.0))
+            .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+        h.run_steps(3);
+        assert!(h.query_by_label(words::CANCELLED).is_some());
+        // Start through the ordinary job path, as the queue does.
+        let app = h.state_mut();
+        app.jobs.start(
+            app.atlas.as_mut(),
+            Job::Review {
+                pr: "pr/name".into(),
+            },
+            &mut app.status,
+        );
+        h.run_steps(3);
+        assert!(h.state().jobs.running());
+        assert!(h
+            .state()
+            .status
+            .as_ref()
+            .is_some_and(|s| s.contains("reviewing")));
+        assert!(h.query_all_by_label_contains("reviewing").next().is_some());
+        if cancel {
+            h.state_mut().jobs.cancel();
+        }
+        for _ in 0..400 {
+            h.run_steps(1);
+            if h.state().jobs.ended.is_some() {
+                break;
+            }
+        }
+        h.run_steps(4);
+        let ended = h.state().jobs.ended.as_ref().expect("the job ended");
+        if cancel {
+            // Control: a cancelled job still says so; it did not finish a review.
+            assert_eq!(ended.progress.state, JobState::Cancelled);
+            assert!(h
+                .query_all_by_label_contains(words::CANCELLED)
+                .next()
+                .is_some());
+        } else {
+            assert!(ended.finished.is_ok());
+            assert!(h.state().status.is_none());
+            assert!(h
+                .query_all_by_label_contains(words::CANCELLED)
+                .next()
+                .is_none());
+            assert!(h.query_all_by_label_contains("reviewing").next().is_none());
+            assert!(h
+                .query_all_by_label_contains(&words::reviewing("pr/name"))
+                .next()
+                .is_none());
+        }
+    }
+}
+
+#[test]
+fn a_new_review_result_replaces_an_older_cancelled_queue_row_with_absent_result_control() {
+    use atlas_api::{Job, JobProgress};
+    use atlas_ui::views::jobs::Ended;
+    for result in [false, true] {
+        let mut recording = Fake::review().recording().clone();
+        if result {
+            recording.review = recording.jobs.iter().find_map(|(job, answer)| {
+                matches!(job, Job::Review { pr } if pr == "pr/name")
+                    .then(|| answer.as_ref().unwrap().review.clone().unwrap())
+            });
+        }
+        let mut app = AtlasUi::new(Box::new(Fake::new(recording)));
+        app.show_tab(Tab::Review);
+        app.status = Some(format!("{}…", Job::ReviewChanges.words()));
+        app.jobs.ended = Some(Ended {
+            retry: None,
+            progress: JobProgress {
+                job: Job::ReviewChanges,
+                state: JobState::Cancelled,
+                done: 0,
+                total: None,
+                lines: vec![],
+            },
+            finished: Err("cancelled".into()),
+        });
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1440.0, 900.0))
+            .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+        h.run_steps(6);
+        assert_eq!(h.state().jobs.ended.is_none(), result);
+        assert_eq!(h.state().status.is_none(), result);
+        assert_eq!(
+            h.query_all_by_label_contains(words::CANCELLED)
+                .next()
+                .is_none(),
+            result
+        );
+        assert_eq!(
+            h.query_all_by_label_contains("reviewing what you changed")
+                .next()
+                .is_none(),
+            result
+        );
+    }
+}

@@ -367,6 +367,7 @@ mod tests {
                     after: a.map(str::to_string),
                 })
                 .collect(),
+            choices: Vec::new(),
             sources: Vec::new(),
         }
     }

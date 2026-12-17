@@ -916,8 +916,28 @@ fn review_keeps_a_models_reading_distinct_from_a_persons() {
         .contains("model-reading"));
     assert!(change.sources.iter().any(|s| s.contains(&model)));
     assert!(review.summary.contains(&model));
+    let function_row = app.review_functions(app.revision()).unwrap().remove(0);
+    let detail = app
+        .review_function_detail(app.revision(), &function_row.id)
+        .unwrap();
+    let choice = detail
+        .choices
+        .iter()
+        .find(|c| {
+            c.sources
+                .iter()
+                .any(|s| matches!(s.source, atlas_api::Source::ModelReading { .. }))
+        })
+        .unwrap();
+    assert!(choice.sources.iter().any(|s| matches!(&s.source, atlas_api::Source::ModelReading { model, insn: quote, .. } if model == "example/model" && quote == &insn)));
     // Control: a person's renamed parameter has no model attribution.
     let (person, _) = reviewed(tiny::PR_NAME);
+    assert!(person
+        .changes
+        .iter()
+        .flat_map(|c| &c.choices)
+        .flat_map(|c| &c.sources)
+        .all(|s| !matches!(s.source, atlas_api::Source::ModelReading { .. })));
     assert!(!person
         .changes
         .iter()
@@ -1957,6 +1977,23 @@ fn retained_reason_counts_only_while_unresolved(platform: &str, names_only: bool
     // Control: a reason without the choice still counts, even when review accepts the files.
     let open = mine_reviewed(&mut app);
     assert_eq!(open.open_reading_items(), 1, "{open:?}");
+    let detail_reason = |review: &Review, app: &atlas_app::api::App| {
+        let change = review
+            .changes
+            .iter()
+            .find(|c| c.function.as_ref() == Some(&function))?;
+        app.review_detail(app.revision(), change.id)
+            .unwrap()
+            .open_items
+            .into_iter()
+            .find(|i| i.key == key)
+    };
+    if platform == "ps4" {
+        let item = detail_reason(&open, &app).expect("the detail retains the unresolved reason");
+        assert_eq!(item.open, Some(true));
+        assert!(!item.sources.is_empty());
+    }
+
     if names_only {
         assert_eq!(open.files.len(), 1, "{open:?}");
         assert!(open.files[0].path.starts_with("names/"));
@@ -2013,6 +2050,12 @@ fn retained_reason_counts_only_while_unresolved(platform: &str, names_only: bool
         .expect("the settled reason remains listed in the review");
     assert!(retained.settled() && retained.left_open.is_some());
     assert_eq!(settled.open_reading_items(), 0, "{settled:?}");
+    if platform == "ps4" {
+        // Control: settling the local keeps the reason and evidence, but clears its open flag.
+        let item = detail_reason(&settled, &app).expect("the detail retains the settled reason");
+        assert_eq!(item.open, Some(false));
+        assert!(!item.sources.is_empty());
+    }
 }
 
 fn review_sources(annotations: bool, corpus: bool) {
@@ -2390,6 +2433,29 @@ fn a_functions_annotations_open_as_its_c_before_and_after_through_the_entry_path
     let detail = app
         .review_function_detail(app.revision(), &function.id)
         .unwrap();
+    assert_eq!(function.summary.locals, 1);
+    assert!(function.open_items.is_some_and(|count| count > 0));
+    let renamed = detail
+        .renamed
+        .iter()
+        .find(|r| r.after == "review_counter")
+        .unwrap();
+    let choice = &detail.choices[renamed.choice];
+    assert!(matches!(
+        choice.kind,
+        atlas_api::ReviewChoiceKind::Local { .. }
+    ));
+    assert!(!choice.identifier_lines.is_empty());
+    for &line in &choice.identifier_lines {
+        assert!(detail.after_c[line]
+            .tokens
+            .iter()
+            .any(|t| t.text == "review_counter"));
+    }
+    assert!(!choice.sources.is_empty());
+    assert!(detail.open_items.iter().any(|i| i.open == Some(true)
+        && i.reason == "A caller is needed to explain this item."
+        && !i.sources.is_empty()));
     let mut alternate = function.id.clone();
     alternate.function.image = Some("alternate-synthetic.sprx".into());
     let why = app

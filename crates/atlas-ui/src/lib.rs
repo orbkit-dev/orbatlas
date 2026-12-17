@@ -1924,6 +1924,20 @@ impl AtlasUi {
         }
         // ATL-51: a review finished is shown.
         if std::mem::take(&mut self.jobs.reviewed) {
+            // Progress belongs to the job row. Neither an earlier cancellation nor the
+            // start message describes the completed review now being opened.
+            self.status = None;
+            self.say_status();
+            if self.refused.as_ref().is_some_and(|r| r.tab == Tab::Review) {
+                self.refused = None;
+            }
+            if self
+                .confirmation
+                .as_ref()
+                .is_some_and(|c| c.tab == Tab::Review && !c.undo)
+            {
+                self.confirmation = None;
+            }
             self.show_tab(Tab::Review);
             ctx.request_repaint();
         }

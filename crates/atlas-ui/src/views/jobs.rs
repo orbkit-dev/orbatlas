@@ -222,6 +222,32 @@ impl JobsView {
         self.ended = None;
     }
 
+    /// A newly opened review supersedes an earlier failed review row. A cancellation
+    /// under the currently open review remains visible until another result is opened.
+    pub(crate) fn opened_review(&mut self, status: &mut Option<String>) {
+        if !self.running()
+            && self.progress().is_some_and(|p| {
+                matches!(p.job, Job::Review { .. } | Job::ReviewChanges)
+                    && status.as_deref() == Some(&format!("{}…", p.job.words()))
+            })
+        {
+            *status = None;
+        }
+        if self.ended.as_ref().is_some_and(|e| {
+            matches!(e.progress.job, Job::Review { .. } | Job::ReviewChanges)
+                && (e.finished.is_err() || !matches!(e.progress.state, JobState::Succeeded { .. }))
+        }) {
+            self.ended = None;
+        }
+        if self
+            .refused
+            .as_ref()
+            .is_some_and(|(job, _)| matches!(job, Job::Review { .. } | Job::ReviewChanges))
+        {
+            self.refused = None;
+        }
+    }
+
     /// Read every frame: the running job's progress, and once it has ended, it finished (applied,
     /// or why nothing changed); while it runs, a repaint asked for.
     pub fn poll(&mut self, ctx: &egui::Context, atlas: &mut dyn Atlas) {
@@ -308,5 +334,47 @@ impl JobsView {
             .as_ref()
             .filter(|(f, _)| f.as_deref() == field)
             .map(|(_, why)| crate::words::plain(why))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opening_a_new_review_clears_old_cancelled_rows_with_unrelated_job_control() {
+        for job in [
+            Job::ReviewChanges,
+            Job::Review {
+                pr: "synthetic-pr".into(),
+            },
+            Job::Regenerate,
+        ] {
+            let is_review = matches!(job, Job::ReviewChanges | Job::Review { .. });
+            let mut view = JobsView {
+                ended: Some(Ended {
+                    retry: None,
+                    progress: JobProgress {
+                        job: job.clone(),
+                        state: JobState::Cancelled,
+                        done: 0,
+                        total: None,
+                        lines: vec![],
+                    },
+                    finished: Err("cancelled".into()),
+                }),
+                refused: Some((job, "synthetic refusal".into())),
+                ..Default::default()
+            };
+            // Control: an actual cancellation is shown until a new review is opened.
+            assert!(
+                matches!(view.of(|_| true), Some(Shown::Failed(why)) if why == crate::words::CANCELLED)
+            );
+            let mut status = Some(format!("{}…", view.progress().unwrap().job.words()));
+            view.opened_review(&mut status);
+            assert_eq!(status.is_none(), is_review);
+            assert_eq!(view.ended.is_none(), is_review);
+            assert_eq!(view.refused.is_none(), is_review);
+        }
     }
 }

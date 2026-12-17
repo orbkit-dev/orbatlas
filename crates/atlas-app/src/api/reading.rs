@@ -54,6 +54,74 @@ impl App {
         })
     }
 
+    pub(crate) fn review_function_name(
+        &self,
+        function: &FunctionId,
+    ) -> Result<Option<String>, Refusal> {
+        self.on_shown_function(function, |wb, shown| {
+            if function.function.starts_with("fn_") {
+                let measured = shown.measured(&wb.session).map_err(unread)?;
+                let address = wb.shown_address(shown).map_err(unread)?;
+                Ok(wb
+                    .session
+                    .annotations_for(measured)
+                    .transpose()
+                    .map_err(unread)?
+                    .and_then(|a| a.labels.get(&address).cloned()))
+            } else {
+                Ok(wb
+                    .session
+                    .function_entry_of(&function.function)
+                    .map(|e| e.function))
+            }
+        })
+    }
+
+    /// Review reads reasons from the same exact-image annotation document as reading().
+    pub(crate) fn review_open_items(
+        &self,
+        function: &FunctionId,
+    ) -> Result<Vec<atlas_api::ReviewOpenItem>, Refusal> {
+        let reading = self.reading_of(function).ok();
+        let steps = self.steps(self.revision(), function).ok();
+        self.on_shown_function(function, |wb, shown| {
+            let measured = shown.measured(&wb.session).map_err(unread)?;
+            let address = wb.shown_address(shown).map_err(unread)?;
+            let file = wb.session.read_annotations_file(measured).map_err(unread)?;
+            Ok(file
+                .as_deref()
+                .into_iter()
+                .flat_map(|f| f.list("reading_open"))
+                .filter(|e| {
+                    e["function"]
+                        .as_str()
+                        .and_then(atlas_format::conventions::address)
+                        == Some(address)
+                })
+                .filter_map(|e| {
+                    let key = e["item"].as_str()?;
+                    let open = reading
+                        .as_ref()
+                        .and_then(|r| r.items.iter().find(|i| i.key == key).map(|i| !i.settled()))
+                        .or_else(|| {
+                            steps
+                                .as_ref()?
+                                .steps
+                                .iter()
+                                .find(|s| atlas_api::words::step_key(s) == key)
+                                .map(|s| s.state != atlas_api::StepState::Done)
+                        });
+                    Some(atlas_api::ReviewOpenItem {
+                        key: key.into(),
+                        reason: e["reason"].as_str()?.into(),
+                        sources: crate::commands::review::choices::sources(e, "reason"),
+                        open,
+                    })
+                })
+                .collect())
+        })
+    }
+
     pub(crate) fn reading_of(&self, function: &FunctionId) -> Result<Reading, Refusal> {
         self.on_shown_function(function, |wb, shown| reading(wb, shown, function))
     }
