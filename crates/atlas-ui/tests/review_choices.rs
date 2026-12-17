@@ -1,0 +1,490 @@
+//! The approved review's interactions over invented API inputs, without a renderer or GPU.
+use atlas_api::{
+    CodeLine, ComparedLine, ReviewChoice, ReviewChoiceKind, ReviewChoiceSource, ReviewMark, Source,
+    Token, TokenKind,
+};
+use atlas_fake::{Fake, Recording};
+use atlas_ui::{words, AtlasUi, Tab};
+use egui::{accesskit::Role, Key};
+use egui_kittest::{kittest::Queryable, Harness};
+
+fn recording(with_choices: bool, long: bool) -> Recording {
+    let mut recording = Fake::review().recording().clone();
+    let mut review = recording
+        .jobs
+        .iter()
+        .find_map(|(job, answer)| {
+            matches!(job, atlas_api::Job::Review { pr } if pr == "pr/name")
+                .then(|| answer.as_ref().unwrap().review.clone().unwrap())
+        })
+        .unwrap();
+    let function = &mut review.functions.as_mut().unwrap()[0];
+    function.name = "read_sample".into();
+    function.summary.name = true;
+    function.summary.prototype = true;
+    function.summary.locals = 2;
+    function.open_items = Some(1);
+    function.head = "synthetic-reviewed-head".into();
+    let mut second = function.clone();
+    second.id.function.function = "fn_222".into();
+    second.name = "next_sample".into();
+    second.mark = ReviewMark::Ok;
+    review.functions.as_mut().unwrap().push(second.clone());
+    let mut third = second.clone();
+    third.id.function.function = "fn_333".into();
+    third.name = "unread_sample".into();
+    third.mark = ReviewMark::Unread;
+    review.functions.as_mut().unwrap().push(third.clone());
+    let detail = review.function_details[0].1.as_mut().unwrap();
+    let source = ReviewChoiceSource {
+        source: Source::ModelReading {
+            model: "example/reviewer".into(),
+            image: "synthetic.sprx".into(),
+            at: "0x128".into(),
+            insn: "mov eax, 7".into(),
+        },
+        parts: vec!["name".into()],
+        recorded: "{}".into(),
+    };
+    detail.choices = if with_choices {
+        vec![ReviewChoice {
+            entry: "stack:-8".into(),
+            field: "name".into(),
+            kind: ReviewChoiceKind::Local {
+                storage: "stack -8".into(),
+            },
+            before: Some("old_value".into()),
+            after: Some("sample_value".into()),
+            sources: vec![source.clone()],
+            warnings: vec!["breaks snake_case; use sample_value".into()],
+            identifier: Some("sample_value".into()),
+            identifier_lines: vec![1],
+            evidence_lines: vec![if long { 90 } else { 2 }],
+        }]
+    } else {
+        vec![]
+    };
+    detail.open_items = if with_choices {
+        vec![atlas_api::ReviewOpenItem {
+            key: "documentation".into(),
+            reason: "Documentation pass comes later.".into(),
+            sources: vec![source],
+            open: Some(true),
+        }]
+    } else {
+        vec![]
+    };
+    detail.renamed = if with_choices {
+        vec![atlas_api::ReviewIdentifier {
+            choice: 0,
+            before: Some("old_value".into()),
+            after: "sample_value".into(),
+        }]
+    } else {
+        vec![]
+    };
+    detail.after_c = (0..if long { 100 } else { 4 })
+        .map(|i| CodeLine {
+            tokens: vec![Token {
+                text: match i {
+                    0 => "int read_sample(void)".into(),
+                    1 => "sample_value".into(),
+                    2 => "return 7;".into(),
+                    _ => format!("/* synthetic line {i} */"),
+                },
+                kind: if i == 1 {
+                    TokenKind::Variable
+                } else {
+                    TokenKind::Syntax
+                },
+                said: None,
+                subject: None,
+                value: None,
+            }],
+            calls: vec![],
+            addresses: vec![0x120 + i as u64],
+        })
+        .collect();
+    detail.c_rows = detail
+        .after_c
+        .iter()
+        .enumerate()
+        .map(|(i, line)| ComparedLine {
+            here: Some(if i == 1 {
+                "old_value".into()
+            } else if i > 2 && long {
+                format!("/* old synthetic line {i} */")
+            } else {
+                line.tokens[0].text.clone()
+            }),
+            there: Some(line.tokens[0].text.clone()),
+            differs: i == 1 || i > 2 && long,
+        })
+        .collect();
+    let detail = detail.clone();
+    review
+        .function_details
+        .push((second.id, Ok(detail.clone())));
+    review.function_details.push((third.id, Ok(detail)));
+    for function in review.functions.as_ref().unwrap() {
+        for mark in [
+            ReviewMark::Ok,
+            ReviewMark::Unread,
+            ReviewMark::Returned {
+                comment: "Please explain.".into(),
+            },
+        ] {
+            review.marks.push((
+                atlas_api::MarkReview {
+                    against: atlas_api::Revision(0),
+                    pr: review.review.pr.clone(),
+                    function: function.id.clone(),
+                    head: function.head.clone(),
+                    mark,
+                },
+                Ok("decision kept".into()),
+            ));
+        }
+    }
+    recording.review = Some(review);
+    recording.pull_requests = Some(Ok(vec![]));
+    recording
+}
+
+fn over(recording: Recording, height: f32) -> Harness<'static, AtlasUi> {
+    let mut app = AtlasUi::new(Box::new(Fake::new(recording)));
+    app.show_tab(Tab::Review);
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1440.0, height))
+        .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+    h.run_steps(5);
+    h
+}
+fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
+    h.get_by_role_and_label(Role::Button, label).click();
+    h.run_steps(4);
+}
+
+#[test]
+fn new_names_progress_sources_warnings_and_open_reasons_have_missing_data_controls() {
+    for present in [true, false] {
+        let h = over(recording(present, false), 1500.0);
+        assert!(h.query_by_label("1 ok · 0 returned · 2 unread").is_some());
+        assert!(h
+            .query_all_by_label_contains("2 locals · 1 open")
+            .next()
+            .is_some());
+        assert!(h
+            .query_all_by_label_contains("→ read_sample")
+            .next()
+            .is_some());
+        for text in [
+            "0x128: mov eax, 7",
+            "example/reviewer",
+            "breaks snake_case",
+            "Documentation pass comes later.",
+        ] {
+            assert_eq!(
+                h.query_all_by_label_contains(text).next().is_some(),
+                present,
+                "{text}"
+            );
+        }
+        assert!(h
+            .query_by_label(&format!("Naming rule · {} warnings", usize::from(present)))
+            .is_some());
+        // Control removes only the structured choices/reasons; no source or warning is invented.
+        assert_eq!(
+            h.query_by_label("No structured choices recorded for this function.")
+                .is_some(),
+            !present
+        );
+    }
+}
+
+#[test]
+fn choice_selection_scrolls_to_evidence_and_code_identifier_returns_to_its_row() {
+    let mut h = over(recording(true, true), 900.0);
+    assert!(h.query_by_label("Evidence for selected choice").is_none());
+    h.get_by_label("Review choice stack:-8 · name").click();
+    h.run_steps(5);
+    assert!(h.query_by_label("Evidence for selected choice").is_some());
+    // The chosen evidence is line 91, far outside the initial code viewport. Removing the
+    // supplied line reference is the control: selecting still works but cannot mark evidence.
+    let mut missing = recording(true, true);
+    missing.review.as_mut().unwrap().function_details[0]
+        .1
+        .as_mut()
+        .unwrap()
+        .choices[0]
+        .evidence_lines
+        .clear();
+    let mut control = over(missing, 900.0);
+    control
+        .get_by_label("Review choice stack:-8 · name")
+        .click();
+    control.run_steps(5);
+    assert!(control
+        .query_by_label("Evidence for selected choice")
+        .is_none());
+    // A short card exposes the identifier. Clicking its code token returns to the choice.
+    let mut h = over(recording(true, false), 1500.0);
+    h.get_by_role_and_label(Role::Label, "sample_value").click();
+    h.run_steps(5);
+    let choice = h.get_by_label("Review choice stack:-8 · name");
+    assert!(choice.rect().top() >= 0.0);
+    assert!(h.query_by_label("Evidence for selected choice").is_some());
+}
+
+#[test]
+fn before_after_and_folded_diff_use_the_api_alignment_with_expansion_control() {
+    let mut h = over(recording(true, false), 1500.0);
+    assert!(h
+        .query_by_role_and_label(Role::Label, "sample_value")
+        .is_some());
+    click(&mut h, words::REVIEW_BEFORE);
+    assert!(h.query_by_label("old_value").is_some());
+    assert!(h
+        .query_by_role_and_label(Role::Label, "sample_value")
+        .is_none());
+    click(&mut h, "Diff");
+    assert!(h.query_by_label("- old_value").is_some());
+    assert!(h.query_by_label("+ sample_value").is_some());
+    // Control: unchanged API-aligned C is omitted, not printed as a changed line.
+    assert!(h.query_by_label("+ int read_sample(void)").is_none());
+    let mut h = over(recording(true, true), 1500.0);
+    click(&mut h, "Diff");
+    assert!(h
+        .query_by_label_contains("196 changed C lines folded")
+        .is_some());
+    assert!(h.query_by_label("- old_value").is_none());
+    click(
+        &mut h,
+        "Show 196 changed C lines · may include decompiler re-rendering",
+    );
+    assert!(h.query_by_label("- old_value").is_some());
+}
+
+#[test]
+fn decisions_stay_on_screen_and_navigation_skips_read_functions_without_typing_shortcuts() {
+    let mut h = over(recording(true, true), 900.0);
+    let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1440.0, 900.0));
+    for label in [
+        words::REVIEW_COMMENT,
+        words::REVIEW_OK,
+        words::REVIEW_RETURN,
+        words::REVIEW_NEXT,
+    ] {
+        let rect = h.get_by_label(label).rect();
+        assert!(window.contains_rect(rect), "{label}: {rect:?}");
+        // Control: pushing the same bar below a long function violates visible containment.
+        assert!(!window.contains_rect(rect.translate(egui::vec2(0.0, 900.0))));
+    }
+    h.key_press(Key::J);
+    h.run_steps(4);
+    assert!(h.query_by_label("next_sample · ok").is_some());
+    h.key_press(Key::K);
+    h.run_steps(4);
+    assert!(h.query_by_label("read_sample · unread").is_some());
+    h.key_press(Key::N);
+    h.run_steps(4);
+    assert!(h.query_by_label("unread_sample · unread").is_some());
+    h.get_by_role_and_label(Role::TextInput, words::REVIEW_COMMENT)
+        .click();
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, words::REVIEW_COMMENT)
+        .type_text("jkonr");
+    h.run_steps(4);
+    assert!(h.query_by_label("unread_sample · unread").is_some());
+    assert_eq!(
+        h.get_by_role_and_label(Role::TextInput, words::REVIEW_COMMENT)
+            .value()
+            .as_deref(),
+        Some("jkonr")
+    );
+}
+
+#[test]
+fn ok_and_return_keys_use_existing_commands_and_empty_returns_are_refused() {
+    let mut h = over(recording(true, false), 900.0);
+    h.key_press(Key::R);
+    h.run_steps(4);
+    assert!(h
+        .query_by_label("Add a comment before returning this function.")
+        .is_some());
+    assert_eq!(
+        h.state()
+            .atlas
+            .review_functions(h.state().atlas.revision())
+            .unwrap()[0]
+            .mark,
+        ReviewMark::Unread
+    );
+    h.get_by_label("Review choice stack:-8 · name").click();
+    h.run_steps(3);
+    h.key_press(Key::O);
+    h.run_steps(4);
+    assert_eq!(
+        h.state()
+            .atlas
+            .review_functions(h.state().atlas.revision())
+            .unwrap()[0]
+            .mark,
+        ReviewMark::Ok
+    );
+    h.get_by_role_and_label(Role::TextInput, words::REVIEW_COMMENT)
+        .click();
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, words::REVIEW_COMMENT)
+        .type_text("Please explain.");
+    h.run_steps(3);
+    click(&mut h, words::REVIEW_RETURN);
+    assert_eq!(
+        h.state()
+            .atlas
+            .review_functions(h.state().atlas.revision())
+            .unwrap()[0]
+            .mark,
+        ReviewMark::Returned {
+            comment: "Please explain.".into()
+        }
+    );
+    // Control removes the recorded command answer; the same UI must surface its refusal.
+    let mut missing = recording(true, false);
+    missing.review.as_mut().unwrap().marks.clear();
+    let mut control = over(missing, 900.0);
+    control.key_press(Key::O);
+    control.run_steps(4);
+    assert_eq!(
+        control
+            .state()
+            .atlas
+            .review_functions(control.state().atlas.revision())
+            .unwrap()[0]
+            .mark,
+        ReviewMark::Unread
+    );
+    assert!(control
+        .query_all_by_label_contains("not recorded: this function review")
+        .next()
+        .is_some());
+}
+
+fn underlined(shape: &egui::epaint::Shape, value: &str) -> bool {
+    match shape {
+        egui::epaint::Shape::Text(text) => {
+            text.galley.text() == value
+                && text
+                    .galley
+                    .job
+                    .sections
+                    .iter()
+                    .any(|s| s.format.underline.width > 0.0)
+        }
+        egui::epaint::Shape::Vec(shapes) => shapes.iter().any(|s| underlined(s, value)),
+        _ => false,
+    }
+}
+
+#[test]
+fn renamed_identifiers_are_underlined_only_when_the_api_marks_them_renamed() {
+    for renamed in [true, false] {
+        let mut recording = recording(true, false);
+        if !renamed {
+            recording.review.as_mut().unwrap().function_details[0]
+                .1
+                .as_mut()
+                .unwrap()
+                .renamed
+                .clear();
+        }
+        let h = over(recording, 1500.0);
+        assert_eq!(
+            h.output()
+                .shapes
+                .iter()
+                .any(|s| underlined(&s.shape, "sample_value")),
+            renamed
+        );
+    }
+}
+
+#[test]
+fn callers_calls_and_global_accesses_have_missing_context_controls() {
+    for present in [true, false] {
+        let mut recording = recording(true, false);
+        let review = recording.review.as_mut().unwrap();
+        let function = review.functions.as_ref().unwrap()[0].id.function.clone();
+        let detail = review.function_details[0].1.as_mut().unwrap();
+        if present {
+            detail.after_c[2].calls.push(atlas_api::Call {
+                name: "synthetic_callee".into(),
+                said: None,
+                target: None,
+                passed: false,
+            });
+            detail.after_c[2].tokens.push(Token {
+                text: "g_synthetic_state".into(),
+                kind: TokenKind::Global,
+                said: None,
+                subject: None,
+                value: None,
+            });
+        }
+        recording.code_views.call_sites.clear();
+        recording.code_views.summaries.clear();
+        if present {
+            let mut sites = Fake::tiny()
+                .recording()
+                .code_views
+                .call_sites
+                .iter()
+                .filter_map(|(_, r)| r.as_ref().ok())
+                .find(|s| s.count() > 0)
+                .unwrap()
+                .clone();
+            sites.function = function.clone();
+            for group in &mut sites.groups {
+                for site in &mut group.sites {
+                    site.caller = Some(("synthetic_caller".into(), 0x200));
+                }
+            }
+            recording
+                .code_views
+                .call_sites
+                .push((function.clone(), Ok(sites)));
+            recording.code_views.summaries.push((
+                function.clone(),
+                Ok(atlas_api::Summary {
+                    function,
+                    demangled: None,
+                    direct: None,
+                    same: None,
+                    sections: vec![atlas_api::SummarySection {
+                        kind: atlas_api::SummaryKind::Writes,
+                        title: "writes".into(),
+                        entries: vec![atlas_api::SummaryEntry {
+                            text: "synthetic measured global".into(),
+                            detail: "4 bytes".into(),
+                            line: None,
+                            function: None,
+                        }],
+                    }],
+                }),
+            ));
+        }
+        let h = over(recording, 1500.0);
+        for value in [
+            "synthetic_caller",
+            "synthetic_callee",
+            "g_synthetic_state",
+            "synthetic measured global",
+        ] {
+            assert_eq!(
+                h.query_all_by_label_contains(value).next().is_some(),
+                present,
+                "{value}"
+            );
+        }
+    }
+}

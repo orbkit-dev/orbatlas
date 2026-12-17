@@ -827,12 +827,15 @@ never discard a contradictory entry.
 whose image the original entry row could not navigate to. Names choices keep each field and its
 sources; annotations fold under the submitted function and open as its C before and after.
 `review::lines::c_rows` is the C alignment shared with `code_comparison`; the unified review C is
-made from those rows too. The UI uses the existing CodeCompare block, with Before and After
-columns, and keeps earlier decisions under Review history. Its decisions write the review session
+made from those rows too. The UI opens complete after-C by default, using CodeView with the API's identity-bound line
+references; Before and Diff use the same c_rows alignment. Large textual changes are counted and
+expandable, without claiming that the alignment classifies semantic changes or re-rendering.
+The grouped choice table takes plain view data and returns a selection. The decision bar stays
+outside the scrolling function card, and earlier decisions remain under Review history. Its decisions write the review session
 store, never names/, annotations/ or ready.
-The annotation fold also shows each changed reading-open item and its reasons before and after;
-those reasons are not part of C. Each names choice shows only the sources whose `for` covers it,
-and explicitly says when it has none.
+The function card shows current open-item reasons and evidence separately from C. Each choice
+shows only its own sources, and explicitly says when it has none. J/K move between functions,
+N selects the next unread function, and O/R use mark_review, with no shortcuts while typing.
 
 Review rows retain their stable NID or `fn_<start>` identity beside the head's chosen name,
 with a summary counting changed local, global and structure entries once and flagging name and

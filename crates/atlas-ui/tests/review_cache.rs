@@ -233,6 +233,17 @@ fn switching_reviews_keeps_the_requested_function_until_its_delayed_list_arrives
         .into_iter()
         .map(|(function, text)| {
             let mut detail = detail.clone();
+            detail.after_c = vec![atlas_api::CodeLine {
+                tokens: vec![atlas_api::Token {
+                    text: text.into(),
+                    kind: atlas_api::TokenKind::Syntax,
+                    said: None,
+                    subject: None,
+                    value: None,
+                }],
+                calls: vec![],
+                addresses: vec![],
+            }];
             detail.c_rows = vec![atlas_api::ComparedLine {
                 here: None,
                 there: Some(text.into()),
@@ -313,8 +324,7 @@ fn switching_reviews_keeps_the_requested_function_until_its_delayed_list_arrives
                 .is_some(),
             explicit
         );
-        h.get_by_role_and_label(Role::Button, &words::reading_changes(&selected.name))
-            .click();
+        // Complete after-C is visible directly for the selected function.
         let text = if explicit {
             "requested function C"
         } else {

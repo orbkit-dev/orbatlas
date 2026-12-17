@@ -1,9 +1,9 @@
 # Reviewing a pull request
 
 Changes to the data come as pull requests. orbatlas reviews one for you: it shows what the pull
-request changes, entry by entry, and checks it here, on your machine, with your store. You then
-take the whole pull request or leave it. The review is a summary for you: nothing is sent to
-GitHub or anywhere else, and the top bar says so (*read only: nothing is run, nothing is sent*).
+request changes, entry by entry, and checks it here, on your machine, with your store. You review each function, return it with a comment or mark it OK, then merge the batch when
+every function and check passes. Reading a review changes no data files. Merging is an explicit
+action with a confirmation.
 
 What a pull request holds is data. orbatlas reads it with the same readers the check uses and checks
 it with its own code. It never runs anything from the pull request: no script, no hook, no build.
@@ -65,30 +65,52 @@ the NID it hashes to, the three things that may be true and the fix of each (all
 summary you copy); **show the checker's own message** gives the check's own words. An accepted one
 says there is **nothing for you to fix**, with the sources its changes keep.
 
-## What it changes
+## Reviewing one function
 
-In the queue, under the pull request, its changes are listed by what they do to a function, a
-structure or a constant, not by the lines of the YAML file: each entry's name, its library, the
-file it is in and what it does (`names · argument 1 renamed: path → src`, `annotations ps4 11.00 ·
-global added`, `names · added · not in the measurements`). The base and the head it is held to are
-named above them. A file the pull request adds or removes whole is one row of its own (*a new
-file*), followed by what it holds; a file's own keys (`schema`, `library`, `image`) are no entries,
-and are said only where they change (*the file's schema: … → …*). A name too long for the column
-is cut short, the whole of it shown when you point at it, and its library goes under it.
+The pull request card on the left counts **ok**, **returned** and **unread** functions and shows
+how many checks pass. Each function row uses its new name, with the old function identity below
+it, the changed name/prototype and counts of locals, globals and structures. Its open count is
+unknown when the reading could not be opened. The status dot also has a written status.
+Click a function, or use **J / K** for next / previous and **N** for next unread.
+Changes that do not belong to a listed function remain selectable in the same queue.
 
-![A change: what it does to the C, as the lines that differ](img/review-change.png)
+![A function review: choices and evidence, code, and the decision bar](img/review-change.png)
 
-Click a change to show what it does to the result, in the middle:
+The centre shows the old and new names, the function's image and commit, and the choosing model
+with any earlier models it was escalated from. Where C is available, the prototype before and
+after is shown too. **Choices** groups the function name and return, arguments, locals, globals
+and structures. Each row keeps its before and after values, its own sources and author. A model's
+source includes its image, instruction address and quoted instruction; a person's source is
+identified separately. A choice with no source says so. Supplied naming warnings and suggestions
+sit beside the after value. Measured-shape warnings are not available yet.
 
-- **Header**: the library's headers as each side generates them, the lines that differ;
-- **Manual page**: the function's manual page, shown as the source the page is built from;
-- **C**: the function's C as decomp gives it with each side's annotations, the lines that differ.
+Click a choice to select it and show its identifier and evidence line in the code. **Left open**
+keeps the recorded reasons and their evidence in the function card, including whether each reason
+still belongs to an open item. Acceptance keeps those items open.
 
-Each is shown as a difference: a line the pull request removes starts with `-`, one it adds with
-`+`, and the lines around each change are shown as they are; a line naming how many are left out
-marks what is skipped. When a part is the same on both sides, a note says so. A line longer than
-the view scrolls sideways. Where the generator stops writing the library, the middle shows instead
-what the pull request adds and the files it would stop being written.
+**C** opens **After** by default: the complete C from the pull request, with renamed identifiers
+underlined and evidence lines marked. Click a linked identifier to return to its choice.
+**Before** shows the base C. **Diff** uses the existing before/after alignment and omits unchanged
+lines. Large changed sections are folded with a line count and a button to show them. These may
+include the decompiler's re-rendering after a type change; the current comparison does not prove
+which lines changed in meaning. Every changed line remains available by expanding the fold.
+A long line scrolls sideways. Missing C says why it could not be shown.
+
+**Header** and **Manual page** remain available above the card, showing the generated result as a
+difference. Files or entries with no function use those result views directly. When generation
+fails, the result names what the pull request adds and what would stop being generated.
+
+The decision bar stays at the bottom of the centre while the function scrolls. **Mark ok (O)**
+keeps an OK for this function at this commit. **Return with comment (R)** requires a nonempty
+comment for the model. **Next unread (N)** moves on without changing a decision. **Mark unread**
+removes the current decision. Shortcuts do not run while typing in a field. Earlier decisions
+remain under **Review history**. Once every function is OK and the checks pass, **Merge pull
+request** asks for confirmation before accepting the batch.
+
+On the right, the verdict and checks are followed by the naming-warning count, **Who calls it**,
+**It calls**, and **Globals it touches**. Callers and measured global accesses are labelled as
+measurements in your project; outgoing calls and changed global choices come from the PR's after
+C and choices. Missing context is reported rather than inferred.
 
 # Reviewing what you changed, and committing it
 

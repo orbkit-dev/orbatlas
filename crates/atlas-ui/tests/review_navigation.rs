@@ -30,7 +30,10 @@ fn over(recording: Recording, size: (f32, f32)) -> Harness<'static, AtlasUi> {
 }
 
 fn click(h: &mut Harness<'_, AtlasUi>, label: &str) {
-    h.get_by_role_and_label(Role::Button, label).click();
+    h.query_all_by_role_and_label(Role::Button, label)
+        .last()
+        .unwrap()
+        .click();
     h.run_steps(5);
 }
 
@@ -75,6 +78,7 @@ fn opening_a_request_defaults_once_and_an_explicit_function_click_is_kept() {
             }
         }
         h.run_steps(5);
+        click(&mut h, words::TAB_HEADER);
         assert!(h.state().jobs.ended.as_ref().unwrap().finished.is_ok());
         assert_eq!(
             h.query_by_label("+ second function result").is_some(),
@@ -111,6 +115,7 @@ fn a_standalone_change_keeps_its_own_result_until_a_function_is_selected() {
     recording.review = Some(review);
     recording.pull_requests = Some(Ok(vec![]));
     let mut h = over(recording, (1440.0, 900.0));
+    click(&mut h, words::TAB_HEADER);
     // Opening defaults to the first function. The standalone result is a different request.
     assert!(h.query_by_label("+ function result").is_some());
     assert!(h.query_by_label("+ struct SyntheticStructure;").is_none());
@@ -198,7 +203,7 @@ fn local_annotation_functions_remain_reachable_without_hosted_discovery() {
         }
         assert!(h.query_by_label(&annotation_label).is_none());
         click(&mut h, &words::review_function_row(&second));
-        click(&mut h, &words::reading_changes(&second.name));
+        click(&mut h, "Diff");
         assert!(h.query_by_label_contains("second function C").is_some());
         click(&mut h, words::REVIEW_OK);
         let functions = h
@@ -232,6 +237,7 @@ fn unified_review_c_draws_each_before_line_above_its_after_line() {
     recording.pull_requests = Some(Ok(vec![]));
     let mut h = over(recording, (1440.0, 900.0));
     click(&mut h, words::TAB_C);
+    click(&mut h, "Diff");
     for (before, after) in [
         (
             "int32_t sceTinyTakesPath(char *path)",
@@ -253,7 +259,7 @@ fn the_opened_reviews_changes_and_base_to_head_are_visible_before_hosted_request
     let mut recording = Fake::review().recording().clone();
     let review = recorded("pr/name");
     let base_head = words::base_head(&review.review.base, &review.review.head);
-    let change = atlas_ui::views::review::row_label(&review.review.changes[0]);
+    let change = words::review_function_row(&review.functions.as_ref().unwrap()[0]);
     recording.review = Some(review);
     let mut h = over(recording, (1440.0, 900.0));
     let discovery = h.get_by_label(words::OPEN_PULL_REQUESTS).rect();
@@ -262,7 +268,7 @@ fn the_opened_reviews_changes_and_base_to_head_are_visible_before_hosted_request
         |rect: egui::Rect| window.contains_rect(rect) && rect.bottom() < discovery.top();
     for label in [words::WHAT_IT_CHANGES, &base_head, &change] {
         assert!(
-            visible_before_discovery(h.get_by_label(label).rect()),
+            visible_before_discovery(h.query_all_by_label(label).next().unwrap().rect()),
             "{label} is below discovery or outside the normal window"
         );
     }

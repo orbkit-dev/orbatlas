@@ -977,6 +977,54 @@ pub fn review_fold(label: &str, open: bool) -> String {
     format!("{} {label}", if open { "▾" } else { "▸" })
 }
 
+/// The reviewed head's changes and unresolved work, beside its stable old identity.
+pub fn review_function_summary(f: &atlas_api::ReviewFunction) -> String {
+    let mut changes = Vec::new();
+    if f.summary.name {
+        changes.push("name".to_string());
+    }
+    if f.summary.prototype {
+        changes.push("prototype".to_string());
+    }
+    for (count, label) in [
+        (f.summary.locals, "locals"),
+        (f.summary.globals, "globals"),
+        (f.summary.structures, "structures"),
+    ] {
+        if count > 0 {
+            changes.push(format!("{count} {label}"));
+        }
+    }
+    let open = f
+        .open_items
+        .map_or("open count unavailable".into(), |n| format!("{n} open"));
+    format!(
+        "← {} · {}\n{} · {} · ● {}",
+        f.id.function.function,
+        review_function_note(f),
+        changes.join(" · "),
+        open,
+        review_mark(&f.mark)
+    )
+}
+
+pub const REVIEW_NEXT: &str = "Next unread";
+
+pub fn review_progress(functions: &[atlas_api::ReviewFunction]) -> String {
+    let ok = functions
+        .iter()
+        .filter(|f| f.mark == atlas_api::ReviewMark::Ok)
+        .count();
+    let returned = functions
+        .iter()
+        .filter(|f| matches!(f.mark, atlas_api::ReviewMark::Returned { .. }))
+        .count();
+    format!(
+        "{ok} ok · {returned} returned · {} unread",
+        functions.len() - ok - returned
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

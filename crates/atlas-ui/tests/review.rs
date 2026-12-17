@@ -14,7 +14,16 @@ use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
-use support::{harness_sized, has};
+use support::has;
+
+// Behaviour tests need no renderer; only the snapshot case below opts into wgpu.
+fn harness_sized(app: AtlasUi, size: (f32, f32)) -> Harness<'static, AtlasUi> {
+    let mut h = Harness::builder()
+        .with_size(size)
+        .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+    h.run_steps(2);
+    h
+}
 
 /// The review project's recording over tiny's views, the window showing Review.
 fn over() -> Harness<'static, AtlasUi> {
@@ -22,6 +31,10 @@ fn over() -> Harness<'static, AtlasUi> {
 }
 
 fn over_recording(v: atlas_fake::Recording) -> Harness<'static, AtlasUi> {
+    over_recording_rendered(v, false)
+}
+
+fn over_recording_rendered(v: atlas_fake::Recording, gpu: bool) -> Harness<'static, AtlasUi> {
     let mut r = Fake::tiny().recording().clone();
     r.project = v.project;
     r.jobs = v.jobs;
@@ -29,7 +42,11 @@ fn over_recording(v: atlas_fake::Recording) -> Harness<'static, AtlasUi> {
     let mut app = AtlasUi::new(Box::new(Fake::new(r).paced(4)));
     app.show_tab(Tab::Review);
     // Tall enough that the result column's cards are in view whole: what is clicked is seen.
-    let mut h = harness_sized(app, (1440.0, 1500.0));
+    let mut h = if gpu {
+        support::harness_sized(app, (1440.0, 1500.0))
+    } else {
+        harness_sized(app, (1440.0, 1500.0))
+    };
     h.run_steps(2);
     h
 }
@@ -116,14 +133,14 @@ fn a_pull_request_reviewed_shows_its_verdict_checks_and_changes() {
     assert!(has(&h, words::ACCEPT), "no verdict");
     assert!(has(&h, "5 of 5 pass"));
     assert!(has(&h, "✓ Conflicts: nothing conflicts with a measurement"));
-    assert!(
-        has(
-            &h,
-            "function sceTinyTakesPath (changed) in names/libSceTiny.yaml"
-        ),
-        "no change row"
-    );
-    assert!(has(&h, "names · argument 1 renamed: path → src"));
+    let function = h
+        .state()
+        .atlas
+        .review_functions(h.state().atlas.revision())
+        .unwrap()[0]
+        .clone();
+    assert!(has(&h, &words::review_function_row(&function)));
+    assert!(any_contains(&h, "prototype"));
     assert!(has(&h, words::NOTHING_TO_FIX));
     // A pull request that adds a conflict is rejected, and says why and how to fix it.
     assert!(matches!(
@@ -142,7 +159,7 @@ fn a_pull_request_reviewed_shows_its_verdict_checks_and_changes() {
         assert!(has(&h, fix), "{fix}");
     }
     assert!(has(&h, "- include/orbis/libSceTiny.h"), "the files lost");
-    assert!(has(&h, "names · added · not in the measurements"));
+    assert!(any_contains(&h, "unmeasured"));
     // The checker's own words, one click away.
     assert!(!any_contains(&h, "Either the name is misspelled"));
     button(&mut h, words::CHECKER_OWN);
@@ -153,17 +170,19 @@ fn a_pull_request_reviewed_shows_its_verdict_checks_and_changes() {
 fn a_change_s_header_manual_page_and_c_are_shown_as_what_changes() {
     let mut h = over();
     review(&mut h, "pr/name");
-    // The header first: the declaration's line removed and added.
+    button(&mut h, words::TAB_HEADER);
+    // The generated declaration's line removed and added.
     assert!(has(&h, "- int32_t sceTinyTakesPath(const char *path);"));
     assert!(has(&h, "+ int32_t sceTinyTakesPath(const char *src);"));
     assert!(has(&h, &words::diff_note("include/orbis/libSceTiny.h", 1)));
     // Control: the C is not shown until it is asked for.
     assert!(!has(&h, "- int32_t sceTinyTakesPath(char *path)"));
     button(&mut h, words::TAB_C);
+    button(&mut h, "Diff");
     assert!(has(&h, "- int32_t sceTinyTakesPath(char *path)"));
     assert!(has(&h, "+ int32_t sceTinyTakesPath(char *src)"));
     assert!(has(&h, "+   return *src + 5;"));
-    assert!(has(&h, "  {"), "a line the same is not shown as the same");
+    assert!(!has(&h, "  {"), "unchanged aligned lines stay out of Diff");
     button(&mut h, words::TAB_MANUAL);
     assert!(any_contains(
         &h,
@@ -402,10 +421,13 @@ fn new_files_are_a_row_each_with_no_id_clash_and_a_long_name_clear_of_its_librar
     // Control: a name's review has no row of a file.
     review(&mut h, "pr/name");
     assert!(!any_contains(&h, "a new file"));
-    assert!(has(
-        &h,
-        "function sceTinyTakesPath (changed) in names/libSceTiny.yaml"
-    ));
+    let function = h
+        .state()
+        .atlas
+        .review_functions(h.state().atlas.revision())
+        .unwrap()[0]
+        .clone();
+    assert!(has(&h, &words::review_function_row(&function)));
 }
 
 #[test]
@@ -421,10 +443,7 @@ fn review_shows_a_models_instruction_apart_from_a_persons_source() {
         review(&mut h, "pr/model-reading"),
         JobState::Succeeded { .. }
     ));
-    assert!(any_contains(
-        &h,
-        &support::model_reading_label("sceTinyTakesPath")
-    ));
+    assert!(any_contains(&h, "model example/model read libSceTiny.sprx"));
 }
 
 #[test]
@@ -468,10 +487,7 @@ fn every_open_pull_request_and_its_function_decision_are_in_the_queue() {
 fn names_show_each_choice_and_its_source_and_a_returned_comment_survives_reopening() {
     let mut h = over();
     review(&mut h, "pr/model-reading");
-    assert!(any_contains(
-        &h,
-        &support::model_reading_label("sceTinyTakesPath")
-    ));
+    assert!(any_contains(&h, "model example/model read libSceTiny.sprx"));
     // A blank return is unavailable, and a decision does not set the function ready.
     assert!(h
         .get_by_role_and_label(Role::Button, words::REVIEW_RETURN)
@@ -519,7 +535,7 @@ fn committed_model_and_escalation_are_shown_with_model_only_control_and_snapshot
                 }
             }
         }
-        let mut h = over_recording(recording);
+        let mut h = over_recording_rendered(recording, true);
         review(&mut h, "pr/model-reading");
         assert_eq!(has(&h, "Chosen by example/model"), state != "unknown");
         assert_eq!(has(&h, "Choosing model unknown"), state == "unknown");
@@ -530,10 +546,7 @@ fn committed_model_and_escalation_are_shown_with_model_only_control_and_snapshot
         ] {
             assert_eq!(has(&h, line), escalated, "{line}");
         }
-        assert!(any_contains(
-            &h,
-            &support::model_reading_label("sceTinyTakesPath")
-        ));
+        assert!(any_contains(&h, "model example/model read libSceTiny.sprx"));
         shots.push((
             state.into(),
             support::images::png(&h.render().expect("GPU renders review")),
@@ -558,23 +571,14 @@ fn committed_model_and_escalation_are_shown_with_model_only_control_and_snapshot
 }
 
 #[test]
-fn annotations_are_collapsed_per_function_and_open_as_aligned_c() {
+fn annotations_are_shown_as_choices_and_complete_after_c() {
     let mut h = over();
     review(&mut h, "pr/annotations");
-    let function = h
-        .state()
-        .atlas
-        .review_functions(h.state().atlas.revision())
-        .unwrap()[0]
-        .clone();
-    let label = words::reading_changes(&function.name);
-    assert!(has(&h, &label));
-    // Control: the C is not drawn while its function's annotations are collapsed.
-    assert!(!has(&h, atlas_ui::blocks::code_compare::LABEL));
-    h.get_by_label(&label).click();
-    h.run_steps(3);
-    assert!(has(&h, atlas_ui::blocks::code_compare::LABEL));
     assert!(any_contains(&h, "review_counter"));
+    assert!(any_contains(&h, "After this pull request"));
+    button(&mut h, words::TAB_HEADER);
+    // Control: choosing the header removes the after-C reader.
+    assert!(!any_contains(&h, "After this pull request"));
 }
 
 #[test]
@@ -659,66 +663,35 @@ fn refresh_and_reopening_review_reask_the_external_list_without_a_local_edit() {
 }
 
 #[test]
-fn reading_open_items_show_added_changed_and_removed_reasons_inside_the_annotations_fold() {
-    use atlas_api::{ChangeKind, ChangeState, Job};
-    for (before, after) in [
-        (None, Some("A caller is needed to explain this item.")),
-        (Some("The first reason"), Some("The corrected reason")),
-        (Some("The removed reason"), None),
-    ] {
+fn open_reasons_are_in_the_function_card_with_missing_reason_control() {
+    for present in [true, false] {
         let mut recording = Fake::review().recording().clone();
         let record = recording
             .jobs
             .iter_mut()
             .find_map(|(job, answer)| {
-                matches!(job, Job::Review { pr } if pr == "pr/annotations")
+                matches!(job, atlas_api::Job::Review { pr } if pr == "pr/annotations")
                     .then(|| answer.as_mut().unwrap().review.as_mut().unwrap())
             })
             .unwrap();
-        let entry = record
-            .review
-            .changes
-            .iter_mut()
-            .find(|c| c.kind == ChangeKind::ReadingOpen)
-            .unwrap();
-        let subject = words::plain(&entry.subject);
-        entry.state = if before.is_none() {
-            ChangeState::Added
-        } else if after.is_none() {
-            ChangeState::Removed
-        } else {
-            ChangeState::Changed
-        };
-        let field = entry
-            .fields
-            .iter_mut()
-            .find(|f| f.field == "reason")
-            .unwrap();
-        field.before = before.map(str::to_string);
-        field.after = after.map(str::to_string);
-        let reason = words::review_choice(field);
-        let mut app = AtlasUi::new(Box::new(Fake::new(recording)));
-        app.show_tab(Tab::Review);
-        let mut h = harness_sized(app, (1440.0, 1800.0));
+        for (_, detail) in &mut record.function_details {
+            detail.as_mut().unwrap().open_items = if present {
+                vec![atlas_api::ReviewOpenItem {
+                    key: "documentation".into(),
+                    reason: "Synthetic reason to defer documentation.".into(),
+                    sources: vec![],
+                    open: Some(true),
+                }]
+            } else {
+                vec![]
+            };
+        }
+        let mut h = over_recording(recording);
         review(&mut h, "pr/annotations");
-        assert!(
-            !has(&h, &reason),
-            "collapsed reasons must stay inside their function fold"
+        assert_eq!(
+            any_contains(&h, "Synthetic reason to defer documentation."),
+            present
         );
-        let function = h
-            .state()
-            .atlas
-            .review_functions(h.state().atlas.revision())
-            .unwrap()[0]
-            .clone();
-        let fold = words::reading_changes(&function.name);
-        button(&mut h, &fold);
-        assert!(has(&h, &subject));
-        assert!(has(&h, &reason));
-        assert!(has(&h, atlas_ui::blocks::code_compare::LABEL));
-        // Control: collapsing again removes the reason alongside C.
-        button(&mut h, &fold);
-        assert!(!has(&h, &reason));
     }
 }
 
@@ -727,12 +700,8 @@ fn choice_sources_do_not_borrow_another_fields_provenance_and_the_comment_label_
     let mut h = over();
     review(&mut h, "pr/contradiction");
     assert!(has(&h, words::REVIEW_NO_CHOICE_SOURCE));
-    let source =
-        words::review_source_words("returns: measurement the synthetic module's own source");
-    assert_eq!(
-        h.query_all_by_role_and_label(Role::Label, &source).count(),
-        1
-    );
+    let source = "the synthetic module's own source";
+    assert_eq!(h.query_all_by_label_contains(source).count(), 1);
     let input = h
         .get_by_role_and_label(Role::TextInput, words::REVIEW_COMMENT)
         .rect();
@@ -768,8 +737,8 @@ fn choice_sources_do_not_borrow_another_fields_provenance_and_the_comment_label_
     assert!(!fits(
         label.translate(egui::vec2(input.left() - label.left(), 0.0))
     ));
-    review(&mut h, "pr/name");
-    assert!(!has(&h, words::REVIEW_NO_CHOICE_SOURCE));
+    review(&mut h, "pr/model-reading");
+    assert!(any_contains(&h, "model example/model read libSceTiny.sprx"));
 }
 
 #[test]
@@ -867,10 +836,10 @@ fn the_review_result_switch_keeps_a_visible_button_named_c_above_the_choices() {
         label.translate(comment.left_top() - label.left_top())
     ));
     button(&mut h, words::TAB_C);
-    assert!(any_contains(&h, "The decompiled C of"));
+    assert!(any_contains(&h, "After this pull request"));
     // Control: the Header button selects a different result, removing the C result's label.
     button(&mut h, words::TAB_HEADER);
-    assert!(!any_contains(&h, "The decompiled C of"));
+    assert!(!any_contains(&h, "After this pull request"));
 }
 
 #[test]
@@ -911,6 +880,17 @@ fn function_results_share_the_selected_image_for_names_annotations_and_all_tabs(
         exact.header = vec![line("selected image header")];
         exact.manual = vec![line("selected image manual")];
         exact.c = vec![line("selected image C")];
+        exact.after_c = vec![atlas_api::CodeLine {
+            tokens: vec![atlas_api::Token {
+                text: "selected image C".into(),
+                kind: atlas_api::TokenKind::Syntax,
+                said: None,
+                subject: None,
+                value: None,
+            }],
+            calls: vec![],
+            addresses: vec![],
+        }];
         exact.c_rows = vec![atlas_api::ComparedLine {
             here: None,
             there: Some("selected image C".into()),
@@ -949,10 +929,7 @@ fn function_results_share_the_selected_image_for_names_annotations_and_all_tabs(
                 );
                 assert!(!any_contains(&h, "wrong image"));
             }
-            if annotations {
-                button(&mut h, &words::reading_changes(&function.name));
-                assert_eq!(any_contains(&h, "selected image C"), !missing);
-            }
+
             // Control: an absent exact-image answer refuses rather than using the entry answer.
             if missing {
                 assert!(any_contains(

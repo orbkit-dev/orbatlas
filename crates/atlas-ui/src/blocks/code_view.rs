@@ -55,6 +55,10 @@ pub enum Look {
     /// Changed by the last edit, or will change if the pending one is applied, on a line that
     /// keeps its shape: the token alone is marked.
     Changed,
+    /// A renamed identifier in a review, underlined even without pointer hover.
+    Renamed,
+    /// A renamed identifier whose choice is selected.
+    RenamedSelected,
 }
 
 /// What a line is marked as (the boards' line colours).
@@ -623,11 +627,12 @@ impl<'a> CodeView<'a> {
                             (c.bright, egui::Color32::TRANSPARENT)
                         }
                         Look::Plain => (colour, egui::Color32::TRANSPARENT),
-                        Look::Selected => (c.bright, c.teal_fill),
+                        Look::Selected | Look::RenamedSelected => (c.bright, c.teal_fill),
                         Look::Menu | Look::Range => (colour, c.teal_fill),
                         Look::Found | Look::Brace => (c.bright, c.found),
                         Look::FoundCurrent => (c.sunken, c.amber),
                         Look::Changed => (colour, c.mark_changed),
+                        Look::Renamed => (colour, egui::Color32::TRANSPARENT),
                     };
                     job.append(
                         tok.text,
@@ -636,6 +641,12 @@ impl<'a> CodeView<'a> {
                             font_id: t.font(t.text.code),
                             color: colour,
                             background,
+                            underline: if matches!(tok.look, Look::Renamed | Look::RenamedSelected)
+                            {
+                                egui::Stroke::new(1.0, c.teal)
+                            } else {
+                                egui::Stroke::NONE
+                            },
                             ..Default::default()
                         },
                     );

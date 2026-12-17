@@ -7,6 +7,8 @@
 //! with what it found, and why it fails or that nothing is left to fix. Copy the summary puts the
 //! verdict and a note per change on the clipboard: nothing is sent anywhere.
 
+mod function;
+
 use egui::{Id, RichText, Ui};
 
 use atlas_api::{
@@ -29,14 +31,14 @@ pub const COPIED: &str = "copied the review's summary";
 /// Which of a change's three results the material shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
-    #[default]
     Header,
     Manual,
+    #[default]
     C,
 }
 
 /// Exactly one subject is selected in the opened review.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Selection {
     Function(atlas_api::ReviewFunctionId),
     Change(usize),
@@ -55,7 +57,12 @@ pub struct ReviewView {
     of: Option<(String, String)>,
     merge_asking: bool,
     merge_refusal: Option<String>,
-    expanded_c: std::collections::BTreeSet<(String, atlas_api::ReviewFunctionId)>,
+    code_mode: function::CodeMode,
+    selected_choice: Option<usize>,
+    jump_code: bool,
+    jump_choice: bool,
+    expanded_diff: bool,
+    shortcut: Option<egui::Key>,
     expanded_history: std::collections::BTreeSet<(String, atlas_api::ReviewFunctionId)>,
     pub tab: Tab,
     /// The pull request asked for, in place in the queue.
@@ -242,6 +249,11 @@ impl ReviewView {
                         .map(|(_, id)| Selection::Function(id))
                         .or_else(|| functions.first().map(|f| Selection::Function(f.id.clone())))
                         .or_else(|| r.changes.first().map(|c| Selection::Change(c.id)));
+                    self.tab = if r.mine.is_some() {
+                        Tab::Header
+                    } else {
+                        Tab::C
+                    };
                     self.own = false;
                     self.edited.clear();
                 }
@@ -257,37 +269,51 @@ impl ReviewView {
                     });
             });
         }
+        self.shortcuts(ui, atlas, review.as_ref());
         crate::blocks::shell::column(ui, cols.material, |ui| {
-            if let Some(review) = &review {
-                let annotation_only = review.mine.is_none()
-                    && atlas
-                        .review_functions(atlas.revision())
-                        .ok()
-                        .and_then(|functions| {
-                            functions
-                                .iter()
-                                .find(|f| self.function() == Some(&f.id))
-                                .map(|f| {
-                                    f.changes.iter().all(|id| {
-                                        review.changes.iter().any(|c| {
-                                            c.id == *id && c.file.starts_with("annotations/")
-                                        })
-                                    })
-                                })
-                        })
-                        .unwrap_or(false);
-                if !annotation_only {
+            let function = review.as_ref().filter(|r| r.mine.is_none()).and_then(|_| {
+                atlas
+                    .review_functions(atlas.revision())
+                    .ok()?
+                    .into_iter()
+                    .find(|f| self.function() == Some(&f.id))
+            });
+            let mut content = ui.max_rect();
+            let footer = function
+                .as_ref()
+                .filter(|_| review.as_ref().is_some_and(|r| !r.merged))
+                .map(|_| {
+                    let height = Tokens::of(ui.ctx()).space.control * 3.0
+                        + Tokens::of(ui.ctx()).space.section * 3.0;
+                    let footer = egui::Rect::from_min_max(
+                        egui::pos2(
+                            content.left(),
+                            (content.bottom() - height).max(content.top()),
+                        ),
+                        content.max,
+                    );
+                    content.max.y = footer.top();
+                    footer
+                });
+            ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
+                if let Some(review) = &review {
                     self.material_heading(ui, review);
                 }
-            }
-            egui::ScrollArea::vertical()
-                .id_salt("review-material")
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    if !self.function_material(ui, atlas, review.as_ref()) {
-                        self.material(ui, atlas, review.as_ref());
-                    }
+                egui::ScrollArea::vertical()
+                    .id_salt(("review-material", &self.selection))
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        if !self.function_material(ui, atlas, review.as_ref()) {
+                            self.material(ui, atlas, review.as_ref());
+                        }
+                    });
+            });
+            if let (Some(rect), Some(function), Some(review)) = (footer, function, &review) {
+                ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                    ui.separator();
+                    self.decision(ui, atlas, review, &function);
                 });
+            }
         });
         if let (Some(rect), Some(r)) = (cols.result, &review) {
             crate::blocks::shell::column(ui, rect, |ui| {
@@ -355,6 +381,22 @@ impl ReviewView {
             sections[0].note = Some(words::NO_REVIEW.into());
         }
         ItemList::new(&sections).show(ui);
+        if let Some(r) = review {
+            let functions = atlas.review_functions(atlas.revision()).unwrap_or_default();
+            small(ui, &words::review_progress(&functions), Ink::Soft);
+            small(
+                ui,
+                &format!(
+                    "{} of {} checks pass",
+                    r.checks
+                        .iter()
+                        .filter(|c| c.outcome == Outcome::Pass)
+                        .count(),
+                    r.checks.len()
+                ),
+                Ink::Muted,
+            );
+        }
         // The review running, or how it ended, in its row.
         match jobs.of(reviewing) {
             Some(Shown::Running { line, .. }) => {
@@ -449,14 +491,11 @@ impl ReviewView {
     fn changes(&mut self, ui: &mut Ui, atlas: &dyn Atlas, r: &Review) {
         let functions = atlas.review_functions(atlas.revision()).unwrap_or_default();
         let conflicted: Vec<&str> = conflicts(r).iter().map(|c| c.subject.as_str()).collect();
-        // Only fold annotations whose function selector is actually drawn here.
+        // Changes owned by a drawn function live in its card; other changes stay selectable.
         let visible: Vec<_> = r
             .changes
             .iter()
-            .filter(|c| {
-                !c.file.starts_with("annotations/")
-                    || !functions.iter().any(|f| f.changes.contains(&c.id))
-            })
+            .filter(|c| !functions.iter().any(|f| f.changes.contains(&c.id)))
             .collect();
         let names: Vec<_> = functions
             .iter()
@@ -467,7 +506,7 @@ impl ReviewView {
             .zip(&names)
             .map(|(f, name)| ListItem {
                 title: name,
-                note: words::review_function_note(f),
+                note: words::review_function_summary(f),
                 ink: match f.mark {
                     atlas_api::ReviewMark::Ok => Ink::Green,
                     atlas_api::ReviewMark::Returned { .. } => Ink::RedSoft,
@@ -518,7 +557,7 @@ impl ReviewView {
                     .unwrap_or(Selection::Change(c.id))
             });
         }
-        small(ui, words::BY_WHAT_IT_DOES, Ink::Muted);
+        small(ui, "J / K next / previous · N next unread", Ink::Muted);
     }
 
     fn pull_requests(
@@ -571,7 +610,7 @@ impl ReviewView {
                 }];
                 items.extend(pull.functions.iter().zip(&names).map(|(f, name)| ListItem {
                     title: name,
-                    note: words::review_function_note(f),
+                    note: words::review_function_summary(f),
                     ink: match f.mark {
                         atlas_api::ReviewMark::Ok => Ink::Green,
                         atlas_api::ReviewMark::Returned { .. } => Ink::RedSoft,
@@ -676,135 +715,6 @@ impl ReviewView {
         }
     }
 
-    fn function_material(
-        &mut self,
-        ui: &mut Ui,
-        atlas: &mut dyn Atlas,
-        review: Option<&Review>,
-    ) -> bool {
-        let Some(review) = review.filter(|r| r.mine.is_none()) else {
-            return false;
-        };
-        let functions = match atlas.review_functions(atlas.revision()) {
-            Ok(functions) => functions,
-            Err(_) => return false,
-        };
-        let Some(function) = self
-            .function()
-            .and_then(|id| functions.iter().find(|f| &f.id == id))
-        else {
-            return false;
-        };
-        let key = (
-            review.pr.clone(),
-            function.id.clone(),
-            function.head.clone(),
-        );
-        if self.marking.as_ref() != Some(&key) {
-            self.marking = Some(key);
-            self.comment = match &function.mark {
-                atlas_api::ReviewMark::Returned { comment } => comment.clone(),
-                _ => String::new(),
-            };
-            self.mark_refusal = None;
-        }
-        small(
-            ui,
-            &words::function_decision(&function.name, &function.mark),
-            Ink::Bright,
-        );
-        small(ui, &words::review_function_image(&function.id), Ink::Muted);
-        for line in words::review_model_run(function) {
-            small(ui, &line, Ink::Muted);
-        }
-        if review.merged {
-            small(ui, words::MERGED_REVIEW, Ink::Green);
-        } else {
-            self.decision(ui, atlas, review, function);
-        }
-        let entries: Vec<_> = function
-            .changes
-            .iter()
-            .filter_map(|id| review.changes.iter().find(|c| c.id == *id))
-            .collect();
-        for entry in entries.iter().filter(|c| c.file.starts_with("names/")) {
-            for field in &entry.fields {
-                let sources = words::review_choice_sources(&field.field, &entry.sources);
-                let title = words::review_choice(field);
-                let mut card = InfoCard::new(CardLook::Plain).title(&title, false);
-                if field.field != "sources" && sources.is_empty() {
-                    card = card.part(CardPart::Text(words::REVIEW_NO_CHOICE_SOURCE, Ink::Muted));
-                }
-                for source in &sources {
-                    card = card.part(CardPart::Text(source, Ink::Muted));
-                }
-                card.show(ui);
-            }
-        }
-        let key = (review.pr.clone(), function.id.clone());
-        if entries.iter().any(|c| c.file.starts_with("annotations/"))
-            && fold(
-                ui,
-                &mut self.expanded_c,
-                key.clone(),
-                &words::reading_changes(&function.name),
-            )
-        {
-            match atlas.review_function_detail(atlas.revision(), &function.id) {
-                Ok(detail) => {
-                    let lines: Vec<_> = detail
-                        .c_rows
-                        .iter()
-                        .map(|line| crate::blocks::CompareLine {
-                            here: line.here.as_deref(),
-                            there: line.there.as_deref(),
-                            differs: line.differs,
-                        })
-                        .collect();
-                    crate::blocks::CodeCompare::new(
-                        words::REVIEW_C,
-                        Ink::Soft,
-                        &lines,
-                        words::REVIEW_BEFORE,
-                        words::REVIEW_AFTER,
-                    )
-                    .side_by_side(true)
-                    .show(ui);
-                    for note in &detail.notes {
-                        small(ui, &words::plain(note), Ink::Muted);
-                    }
-                }
-                Err(why) => {
-                    small(ui, &words::refusal(&why), Ink::Muted);
-                }
-            }
-            for entry in entries
-                .iter()
-                .filter(|c| c.file.starts_with("annotations/"))
-            {
-                if entry.kind == atlas_api::ChangeKind::ReadingOpen {
-                    InfoCard::new(CardLook::Plain)
-                        .title(&words::plain(&entry.subject), false)
-                        .show(ui);
-                    for field in &entry.fields {
-                        small(ui, &words::review_choice(field), Ink::Soft);
-                    }
-                }
-                for source in &entry.sources {
-                    small(ui, &words::review_source_words(source), Ink::Muted);
-                }
-            }
-        }
-        if !function.history.is_empty()
-            && fold(ui, &mut self.expanded_history, key, words::REVIEW_DECISIONS)
-        {
-            for decision in &function.history {
-                small(ui, &words::review_history(decision), Ink::Muted);
-            }
-        }
-        entries.iter().all(|c| c.file.starts_with("annotations/"))
-    }
-
     fn decision(
         &mut self,
         ui: &mut Ui,
@@ -830,7 +740,7 @@ impl ReviewView {
         )
         .label_width(label_width)
         .show(ui);
-        let mut returning = false;
+        let mut returning = self.shortcut == Some(egui::Key::R);
         match out.action {
             Some(FieldAction::Edited(text)) => self.comment = text,
             Some(FieldAction::Submitted(text)) => {
@@ -839,10 +749,14 @@ impl ReviewView {
             }
             _ => {}
         }
-        let mut mark = None;
+        let mut mark = (self.shortcut == Some(egui::Key::O)).then_some(atlas_api::ReviewMark::Ok);
         ui.horizontal_wrapped(|ui| {
             if ui
-                .add(Button::new(words::REVIEW_OK, ButtonKind::Primary).small())
+                .add(
+                    Button::new("Mark ok (O)", ButtonKind::Primary)
+                        .named(words::REVIEW_OK)
+                        .small(),
+                )
                 .clicked()
             {
                 mark = Some(atlas_api::ReviewMark::Ok);
@@ -850,7 +764,9 @@ impl ReviewView {
             returning |= ui
                 .add_enabled(
                     !self.comment.trim().is_empty(),
-                    Button::new(words::REVIEW_RETURN, ButtonKind::Secondary).small(),
+                    Button::new("Return with comment (R)", ButtonKind::Secondary)
+                        .named(words::REVIEW_RETURN)
+                        .small(),
                 )
                 .clicked();
             if ui
@@ -860,6 +776,22 @@ impl ReviewView {
                 mark = Some(atlas_api::ReviewMark::Unread);
             }
         });
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add(
+                    Button::new("Next unread (N)", ButtonKind::Secondary)
+                        .named(words::REVIEW_NEXT)
+                        .small(),
+                )
+                .clicked()
+            {
+                self.next_function(atlas, true, true);
+            }
+            small(ui, "O ok · R return · N next unread", Ink::Muted);
+        });
+        if returning && self.comment.trim().is_empty() {
+            self.mark_refusal = Some("Add a comment before returning this function.".into());
+        }
         if returning && !self.comment.trim().is_empty() {
             mark = Some(atlas_api::ReviewMark::Returned {
                 comment: self.comment.clone(),
@@ -1144,6 +1076,7 @@ impl ReviewView {
             self.merge(ui, atlas, r);
             self.pull_verdict(ui, r, status);
         }
+        self.function_context(ui, atlas, r);
         if accept {
             if open > 0 {
                 return;

@@ -25,6 +25,7 @@
 pub mod byte_map;
 pub mod check_list;
 pub mod choice_cards;
+pub mod choice_table;
 pub mod code_compare;
 pub mod code_view;
 pub mod compare_list;
