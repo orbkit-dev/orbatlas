@@ -210,6 +210,10 @@ pub struct CToken {
     /// and for a value decomp keeps nowhere a name can be keyed by.
     #[serde(with = "crate::wire::storage_opt")]
     pub local: Option<Storage>,
+    /// The named stack range selected by the display resolver, including on its declaration.
+    /// Kept separately from storage because several ranges may reuse one slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_range: Option<(u64, u64)>,
     /// The local this token names is one decomp keeps in its temporary space (`print
     /// map`'s `u`), with no register or stack slot to key a person's name by.
     pub temporary: bool,
@@ -258,6 +262,7 @@ impl CToken {
             text,
             said,
             local: None,
+            local_range: None,
             temporary: false,
             global: None,
             person: false,

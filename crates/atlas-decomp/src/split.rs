@@ -889,6 +889,7 @@ fn show_ranges(p: &mut Pseudo, ranges: &[&Local]) {
             };
             t.person = true;
             t.display = Some(range_words(r, &slot));
+            t.local_range = r.range;
             if !array && element {
                 line.tokens.drain(j + 1..j + 4);
             }
@@ -918,6 +919,7 @@ fn show_ranges(p: &mut Pseudo, ranges: &[&Local]) {
             .push(CToken::plain(TokenKind::Syntax, " ".into(), None));
         let mut var = CToken::plain(TokenKind::Variable, r.name.clone(), None);
         var.local = Some(r.storage);
+        var.local_range = r.range;
         var.person = true;
         var.display = Some(range_words(r, &slot));
         line.tokens.push(var);

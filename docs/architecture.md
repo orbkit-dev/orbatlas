@@ -850,10 +850,12 @@ side's own evidence, including removed reasons, beside the current reasons. Proj
 access context is unavailable when the viewer's platform or firmware differs from the reviewed
 function; queries otherwise retain its complete function/image identity. The complete `after_c` uses the ordinary `function_c` answer;
 choice identifier and evidence line indices refer to that answer, starting at zero. Identifier
-matches reuse the code view's resolved token subjects: local storage, global address,
+matches reuse the code view's resolved token subjects: local storage and the display-selected
+stack range, global address,
 structure/field identity, function address/NID and parameter position, never identifier spelling.
 Token locations retain those resolved identities within each line too, so a field and a local
-with the same spelling on one line have separate links and highlights. Evidence matches
+with the same spelling on one line have separate links and highlights. A field token keeps its
+resolved structure/field identity alongside global-address navigation. Evidence matches
 instruction addresses in the same image only.
 `renamed` indexes the choices whose identifiers changed. No review decompiler path is added.
 A completed review clears the GUI's earlier progress and cancellation strips.

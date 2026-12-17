@@ -706,11 +706,9 @@ fn code_ink(kind: atlas_api::TokenKind) -> CodeInk {
 mod tests {
     use super::*;
 
-    #[test]
-    fn same_spelling_on_one_line_keeps_token_identity_and_type_selection() {
+    fn detail() -> ReviewDetail {
         let fake = atlas_fake::Fake::review();
-        let mut detail = fake
-            .recording()
+        fake.recording()
             .jobs
             .iter()
             .find_map(|(_, answer)| {
@@ -726,7 +724,12 @@ mod tests {
                     .ok()
             })
             .unwrap()
-            .clone();
+            .clone()
+    }
+
+    #[test]
+    fn same_spelling_on_one_line_keeps_token_identity_and_type_selection() {
+        let mut detail = detail();
         let mut choice = detail.choices[0].clone();
         choice.identifier = Some("synthetic_value".into());
         choice.identifier_lines = vec![2];
@@ -751,5 +754,58 @@ mod tests {
             choice.identifier_tokens.clear();
         }
         assert_eq!(choice_at(&detail, 2, 1, Some(1)), None);
+    }
+
+    #[test]
+    fn split_local_tokens_select_only_their_own_range() {
+        let mut detail = detail();
+        let mut first = detail.choices[0].clone();
+        first.kind = ReviewChoiceKind::Local {
+            storage: "0x100 stack -0x8 Some((272, 276))".into(),
+        };
+        first.identifier_tokens = vec![(1, 0), (3, 0)];
+        let mut second = first.clone();
+        second.kind = ReviewChoiceKind::Local {
+            storage: "0x100 stack -0x8 Some((304, 308))".into(),
+        };
+        second.identifier_tokens = vec![(2, 0), (4, 0)];
+        detail.choices = vec![first, second];
+        assert_eq!(choice_at(&detail, 1, 0, Some(1)), Some(0));
+        assert_eq!(choice_at(&detail, 3, 0, Some(1)), Some(0));
+        assert_eq!(choice_at(&detail, 2, 0, Some(0)), Some(1));
+        assert_eq!(choice_at(&detail, 4, 0, Some(0)), Some(1));
+        // Control: keep both range identities, removing only the second's resolved locations.
+        detail.choices[1].identifier_tokens.clear();
+        assert_eq!(choice_at(&detail, 2, 0, Some(1)), None);
+        assert_eq!(choice_at(&detail, 4, 0, Some(1)), None);
+    }
+
+    #[test]
+    fn global_navigation_does_not_hide_a_review_fields_token_locations() {
+        let mut detail = detail();
+        detail.after_c = vec![atlas_api::CodeLine {
+            tokens: vec![atlas_api::Token {
+                text: "member".into(),
+                kind: atlas_api::TokenKind::Variable,
+                said: None,
+                subject: Some(atlas_api::Subject::Global { address: 0x204 }),
+                value: None,
+            }],
+            calls: vec![],
+            addresses: vec![],
+        }];
+        let mut field = detail.choices[0].clone();
+        field.kind = ReviewChoiceKind::Field {
+            structure: "synthetic-context".into(),
+            offset: "4".into(),
+        };
+        field.identifier = Some("member".into());
+        field.identifier_lines = vec![0];
+        field.identifier_tokens = vec![(0, 0)];
+        detail.choices = vec![field];
+        assert_eq!(choice_at(&detail, 0, 0, None), Some(0));
+        // Control: a matching spelling, line and global navigation alone cannot locate a field.
+        detail.choices[0].identifier_tokens.clear();
+        assert_eq!(choice_at(&detail, 0, 0, None), None);
     }
 }

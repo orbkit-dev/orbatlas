@@ -19,6 +19,7 @@ fn token(text: &str) -> CToken {
             register: Register::named("RDI").expect("RDI"),
             at: 0x1010,
         }),
+        local_range: None,
         temporary: false,
         global: Some(0x2000),
         person: true,

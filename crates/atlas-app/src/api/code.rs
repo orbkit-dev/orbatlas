@@ -110,13 +110,17 @@ fn token_subject(
 #[derive(Clone, Debug)]
 pub(crate) enum CodeSubject {
     Action(Subject),
+    Local {
+        storage: Storage,
+        range: Option<(u64, u64)>,
+    },
     Function,
     Parameter(usize),
 }
 
 /// Resolve through the same token subjects as the code view. Parameters belong to the shown
 /// function and are indexed by their order in its declaration, never by a review choice's name.
-pub(crate) fn code_subjects(p: &crate::code::Pseudo) -> Vec<Vec<Option<CodeSubject>>> {
+pub(crate) fn code_subjects(p: &crate::code::Pseudo) -> Vec<Vec<Vec<CodeSubject>>> {
     use atlas_decomp::decomp::TokenKind as K;
     let header: Vec<_> = p
         .lines
@@ -148,9 +152,19 @@ pub(crate) fn code_subjects(p: &crate::code::Pseudo) -> Vec<Vec<Option<CodeSubje
                 .iter()
                 .enumerate()
                 .map(|(token, t)| {
-                    let kind = token_kind(t.kind).ok()?;
-                    token_subject(l, t, kind)
-                        .map(CodeSubject::Action)
+                    let Ok(kind) = token_kind(t.kind) else {
+                        return Vec::new();
+                    };
+                    let subject = token_subject(l, t, kind);
+                    let field_is_action = matches!(subject, Some(Subject::Field { .. }));
+                    let mut identities: Vec<_> = subject
+                        .map(|subject| match subject {
+                            Subject::Local { storage } => CodeSubject::Local {
+                                storage,
+                                range: t.local_range,
+                            },
+                            subject => CodeSubject::Action(subject),
+                        })
                         .or_else(|| match kind {
                             TokenKind::Parameter => parameters
                                 .get(t.text.as_str())
@@ -161,6 +175,19 @@ pub(crate) fn code_subjects(p: &crate::code::Pseudo) -> Vec<Vec<Option<CodeSubje
                             }
                             _ => None,
                         })
+                        .into_iter()
+                        .collect();
+                    // A field of a global still navigates to its address. Keep its resolved
+                    // field identity as well, so review can locate either choice.
+                    if !field_is_action {
+                        if let Some((structure, offset)) = &t.field {
+                            identities.push(CodeSubject::Action(Subject::Field {
+                                structure: structure.clone(),
+                                offset: *offset,
+                            }));
+                        }
+                    }
+                    identities
                 })
                 .collect()
         })

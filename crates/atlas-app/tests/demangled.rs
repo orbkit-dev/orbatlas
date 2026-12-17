@@ -129,6 +129,7 @@ fn c_and_assembly_keep_mangled_symbols() {
             text: symbol.into(),
             said: None,
             local: None,
+            local_range: None,
             temporary: false,
             global: None,
             person: false,
