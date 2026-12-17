@@ -88,7 +88,7 @@ fn the_project_shows_its_sets_libraries_result_and_files() {
     for l in ["libSceTiny", "libSceTinyCaller", "libSceTinyOuter"] {
         assert!(has(&h, &format!("Open {l}")), "no Open {l}");
     }
-    assert!(has(&h, "68"), "libSceTiny's functions are not counted");
+    assert!(has(&h, "69"), "libSceTiny's functions are not counted");
     assert!(has(&h, "Work on tiny"));
     assert!(has(&h, &words::header_path("libSceTiny")));
     assert!(has(&h, words::PREVIEW_IN_BROWSER));

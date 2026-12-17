@@ -118,7 +118,7 @@ fn unresolved_hover_keeps_state_source_and_arguments_without_following_with_cont
             assert!(!drawn.contains("click: follow it"));
             if view == View::C {
                 assert!(drawn.contains("at this call"), "{drawn}");
-                assert!(drawn.contains("0x2164"), "{drawn}");
+                assert!(drawn.contains("0x21a4"), "{drawn}");
                 // The row is drawn twice: once in C and again in the card.
                 assert!(h.query_all_by_label("mode").count() >= 2);
             }

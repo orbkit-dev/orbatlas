@@ -38,14 +38,20 @@ fn group(kind: &ReviewChoiceKind) -> &'static str {
     }
 }
 
+/// The part of an entry a choice sets, in plain words: the last segment of its field path
+/// (`params.0.name` is the argument's `name`; the position is said before it).
+fn part(field: &str) -> String {
+    words::plain(field.rsplit('.').next().unwrap_or(field))
+}
+
 fn what(choice: &ReviewChoice) -> String {
     let field = match &choice.kind {
         ReviewChoiceKind::Parameter { position } => {
-            format!("argument {} · {}", position + 1, choice.field)
+            format!("argument {} · {}", position + 1, part(&choice.field))
         }
-        ReviewChoiceKind::Local { storage } => format!("{storage} · {}", choice.field),
-        ReviewChoiceKind::Global { address } => format!("{address} · {}", choice.field),
-        ReviewChoiceKind::Field { offset, .. } => format!("{offset} · {}", choice.field),
+        ReviewChoiceKind::Local { storage } => format!("{storage} · {}", part(&choice.field)),
+        ReviewChoiceKind::Global { address } => format!("{address} · {}", part(&choice.field)),
+        ReviewChoiceKind::Field { offset, .. } => format!("{offset} · {}", part(&choice.field)),
         _ => words::plain(&choice.field),
     };
     if choice.before == choice.after && choice.before_sources != choice.sources {
