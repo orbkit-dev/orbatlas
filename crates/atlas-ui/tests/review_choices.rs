@@ -56,9 +56,11 @@ fn recording(with_choices: bool, long: bool) -> Recording {
             before: Some("old_value".into()),
             after: Some("sample_value".into()),
             sources: vec![source.clone()],
+            before_sources: vec![],
             warnings: vec!["breaks snake_case; use sample_value".into()],
             identifier: Some("sample_value".into()),
             identifier_lines: vec![1],
+            identifier_tokens: vec![(1, 0)],
             evidence_lines: vec![if long { 90 } else { 2 }],
         }]
     } else {
@@ -411,7 +413,12 @@ fn renamed_identifiers_are_underlined_only_when_the_api_marks_them_renamed() {
 
 #[test]
 fn callers_calls_and_global_accesses_have_missing_context_controls() {
-    for present in [true, false] {
+    for (present, scope) in [
+        (true, "matching"),
+        (false, "matching"),
+        (true, "platform"),
+        (true, "firmware"),
+    ] {
         let mut recording = recording(true, false);
         let review = recording.review.as_mut().unwrap();
         let function = review.functions.as_ref().unwrap()[0].id.function.clone();
@@ -473,6 +480,12 @@ fn callers_calls_and_global_accesses_have_missing_context_controls() {
                 }),
             ));
         }
+        let project = recording.project.as_mut().unwrap();
+        match scope {
+            "platform" => project.platform = "ps5".into(),
+            "firmware" => project.firmware = Some("synthetic-other-firmware".into()),
+            _ => {}
+        }
         let h = over(recording, 1500.0);
         for value in [
             "synthetic_caller",
@@ -482,9 +495,200 @@ fn callers_calls_and_global_accesses_have_missing_context_controls() {
         ] {
             assert_eq!(
                 h.query_all_by_label_contains(value).next().is_some(),
-                present,
-                "{value}"
+                present
+                    && (scope == "matching"
+                        || matches!(value, "synthetic_callee" | "g_synthetic_state")),
+                "{value} in {scope}"
             );
+        }
+        assert_eq!(
+            h.query_by_label_contains("Measured callers unavailable:")
+                .is_some(),
+            scope != "matching"
+        );
+        assert_eq!(
+            h.query_by_label_contains("Measured accesses unavailable:")
+                .is_some(),
+            scope != "matching"
+        );
+    }
+}
+
+fn styled_tokens(shape: &egui::epaint::Shape, value: &str, selected: bool) -> usize {
+    match shape {
+        egui::epaint::Shape::Text(text) => text
+            .galley
+            .job
+            .sections
+            .iter()
+            .filter(|section| {
+                &text.galley.job.text[section.byte_range.start.0..section.byte_range.end.0] == value
+                    && if selected {
+                        section.format.background != egui::Color32::TRANSPARENT
+                    } else {
+                        section.format.underline.width > 0.0
+                    }
+            })
+            .count(),
+        egui::epaint::Shape::Vec(shapes) => shapes
+            .iter()
+            .map(|s| styled_tokens(s, value, selected))
+            .sum(),
+        _ => 0,
+    }
+}
+
+#[test]
+fn same_line_field_and_local_link_and_highlight_only_their_resolved_tokens() {
+    for identities in [true, false] {
+        let mut recording = recording(true, false);
+        let detail = recording.review.as_mut().unwrap().function_details[0]
+            .1
+            .as_mut()
+            .unwrap();
+        let local = &mut detail.choices[0];
+        local.identifier = Some("value".into());
+        local.after = Some("value".into());
+        // Both identities occur on line 1; only token 3 belongs to this local.
+        local.identifier_tokens = if identities { vec![(1, 3)] } else { vec![] };
+        let mut field = local.clone();
+        field.entry = "synthetic-structure".into();
+        field.kind = ReviewChoiceKind::Field {
+            structure: "synthetic-structure".into(),
+            offset: "4".into(),
+        };
+        field.before = field.after.clone();
+        field.identifier_tokens = if identities { vec![(1, 1)] } else { vec![] };
+        field.evidence_lines.clear();
+        field.sources.clear();
+        detail.choices.push(field);
+        detail.renamed[0].after = "value".into();
+        detail.after_c[1].tokens = [
+            ("ctx->", None),
+            (
+                "value",
+                Some(atlas_api::Subject::Field {
+                    structure: "Synthetic".into(),
+                    offset: 4,
+                }),
+            ),
+            (" = ", None),
+            (
+                "value",
+                Some(atlas_api::Subject::Local {
+                    storage: atlas_api::Storage::Stack {
+                        offset: "-0x8".into(),
+                    },
+                }),
+            ),
+            (";", None),
+        ]
+        .into_iter()
+        .map(|(text, subject)| Token {
+            text: text.into(),
+            kind: TokenKind::Variable,
+            said: None,
+            subject,
+            value: None,
+        })
+        .collect();
+        let mut h = over(recording, 1700.0);
+        assert_eq!(
+            h.output()
+                .shapes
+                .iter()
+                .map(|s| styled_tokens(&s.shape, "value", false))
+                .sum::<usize>(),
+            usize::from(identities)
+        );
+        h.get_by_label("Review choice stack:-8 · name").click();
+        h.run_steps(4);
+        assert!(h.query_by_label("Evidence for selected choice").is_some());
+        assert_eq!(
+            h.output()
+                .shapes
+                .iter()
+                .map(|s| styled_tokens(&s.shape, "value", true))
+                .sum::<usize>(),
+            usize::from(identities)
+        );
+        // Clicking the same-spelled field must select its own row, even with a preferred local.
+        h.get_all_by_role_and_label(Role::Label, "value")
+            .next()
+            .unwrap()
+            .click();
+        h.run_steps(4);
+        assert_eq!(
+            h.query_by_label("Evidence for selected choice").is_some(),
+            !identities
+        );
+        h.get_all_by_role_and_label(Role::Label, "value")
+            .nth(1)
+            .unwrap()
+            .click();
+        h.run_steps(4);
+        assert!(h.query_by_label("Evidence for selected choice").is_some());
+    }
+}
+
+#[test]
+fn removed_and_replaced_open_reasons_show_both_sides_evidence_beside_current_reasons() {
+    for (removed, evidence) in [(true, true), (false, true), (false, false)] {
+        let mut recording = recording(true, false);
+        let detail = recording.review.as_mut().unwrap().function_details[0]
+            .1
+            .as_mut()
+            .unwrap();
+        let mut reason = detail.choices[0].clone();
+        reason.kind = ReviewChoiceKind::ReadingOpen {
+            key: "documentation".into(),
+        };
+        reason.field = "reason".into();
+        reason.before = Some("Earlier reason needs review".into());
+        reason.after = (!removed).then(|| "Replacement reason needs review".into());
+        reason.sources[0].parts = vec!["reason".into()];
+        reason.before_sources = reason.sources.clone();
+        if let Source::ModelReading { model, .. } = &mut reason.before_sources[0].source {
+            *model = "example/previous-reviewer".into();
+        }
+        if removed {
+            reason.sources.clear();
+            detail.open_items.clear();
+        } else {
+            detail.open_items[0].reason = reason.after.clone().unwrap();
+        }
+        if !evidence {
+            reason.before_sources.clear();
+            reason.sources.clear();
+            detail.open_items[0].sources.clear();
+        }
+        detail.choices = vec![reason];
+        let h = over(recording, 1900.0);
+        assert!(h
+            .query_by_label("Before: Earlier reason needs review")
+            .is_some());
+        assert!(h
+            .query_by_label(if removed {
+                "After: No reason recorded."
+            } else {
+                "After: Replacement reason needs review"
+            })
+            .is_some());
+        assert_eq!(
+            h.query_by_label_contains("example/previous-reviewer")
+                .is_some(),
+            evidence
+        );
+        assert_eq!(
+            h.query_all_by_label_contains("example/reviewer")
+                .next()
+                .is_some(),
+            evidence && !removed
+        );
+        if !removed {
+            assert!(h
+                .query_by_label_contains("open: Replacement reason needs review")
+                .is_some());
         }
     }
 }

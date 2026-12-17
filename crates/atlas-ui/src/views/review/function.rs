@@ -33,6 +33,7 @@ fn group(kind: &ReviewChoiceKind) -> &'static str {
         ReviewChoiceKind::Local { .. } => "Locals",
         ReviewChoiceKind::Global { .. } => "Globals",
         ReviewChoiceKind::Structure { .. } | ReviewChoiceKind::Field { .. } => "Structures",
+        ReviewChoiceKind::ReadingOpen { .. } => "Left open",
         ReviewChoiceKind::Other => "Other choices",
     }
 }
@@ -59,24 +60,15 @@ fn author(source: &Source) -> &str {
     }
 }
 
-/// Both the spelling and the identity-bound API line must match. A same-spelled local elsewhere
-/// must never acquire a link to this choice.
+/// Token locations come from the API's identity resolver, including Token.subject and
+/// declaration identities. A line containing two same-spelled identities cannot conflate them.
 fn choice_at(
     detail: &ReviewDetail,
     line: usize,
-    token: &atlas_api::Token,
+    token: usize,
     preferred: Option<usize>,
 ) -> Option<usize> {
-    if matches!(
-        token.kind,
-        atlas_api::TokenKind::Comment | atlas_api::TokenKind::Constant
-    ) {
-        return None;
-    }
-    let matches = |choice: &ReviewChoice| {
-        choice.identifier.as_deref() == Some(token.text.as_str())
-            && choice.identifier_lines.contains(&line)
-    };
+    let matches = |choice: &ReviewChoice| choice.identifier_tokens.contains(&(line, token));
     preferred
         .filter(|i| detail.choices.get(*i).is_some_and(matches))
         .or_else(|| detail.choices.iter().position(matches))
@@ -307,6 +299,38 @@ impl ReviewView {
 
     fn open_items(&self, ui: &mut Ui, detail: &ReviewDetail) {
         small(ui, "Left open", Ink::Bright);
+        for choice in &detail.choices {
+            let ReviewChoiceKind::ReadingOpen { key } = &choice.kind else {
+                continue;
+            };
+            small(
+                ui,
+                &format!("Reason change · {}", words::plain(key)),
+                Ink::Bright,
+            );
+            for (label, value, sources) in [
+                ("Before", &choice.before, &choice.before_sources),
+                ("After", &choice.after, &choice.sources),
+            ] {
+                small(
+                    ui,
+                    &format!(
+                        "{label}: {}",
+                        value
+                            .as_deref()
+                            .map(words::plain)
+                            .unwrap_or_else(|| "No reason recorded.".into())
+                    ),
+                    Ink::Soft,
+                );
+                if value.is_some() && sources.is_empty() {
+                    small(ui, "No source recorded.", Ink::Muted);
+                }
+                for source in sources {
+                    small(ui, &words::source_said(&source.source), Ink::Muted);
+                }
+            }
+        }
         if detail.open_items.is_empty() {
             small(ui, "No open reasons recorded.", Ink::Muted);
         }
@@ -395,13 +419,14 @@ impl ReviewView {
                         tokens: detail.after_c[line]
                             .tokens
                             .iter()
-                            .map(|token| {
-                                let choice = choice_at(detail, line, token, self.selected_choice);
-                                let renamed = choice.is_some_and(|index| {
+                            .enumerate()
+                            .map(|(token_index, token)| {
+                                let choice =
+                                    choice_at(detail, line, token_index, self.selected_choice);
+                                let renamed = choice.is_some_and(|_| {
                                     detail.renamed.iter().any(|r| {
                                         detail.choices.get(r.choice).is_some_and(|c| {
-                                            c.identifier == detail.choices[index].identifier
-                                                && c.identifier_lines.contains(&line)
+                                            c.identifier_tokens.contains(&(line, token_index))
                                         })
                                     })
                                 });
@@ -447,12 +472,7 @@ impl ReviewView {
                     self.jump_code = false;
                 }
                 if let Some((line, token)) = out.clicked {
-                    if let Some(choice) = choice_at(
-                        detail,
-                        line,
-                        &detail.after_c[line].tokens[token],
-                        self.selected_choice,
-                    ) {
+                    if let Some(choice) = choice_at(detail, line, token, self.selected_choice) {
                         self.selected_choice = Some(choice);
                         self.jump_choice = true;
                     }
@@ -560,30 +580,38 @@ impl ReviewView {
         // These are the existing project's measured xrefs, explicitly labelled. Review's C and
         // outgoing calls above come from the PR head; no extra decompiler path is introduced.
         small(ui, "Measured callers in your project", Ink::Muted);
-        match atlas.call_sites(atlas.revision(), &function.id.function) {
-            Ok(sites) => {
-                for group in &sites.groups {
-                    for site in &group.sites {
-                        let name = site
-                            .caller
-                            .as_ref()
-                            .map(|(name, _)| name.as_str())
-                            .unwrap_or("caller not identified");
-                        small(
-                            ui,
-                            &format!("{name} · {} · {:#x}", site.image, site.at),
-                            Ink::Soft,
-                        );
+        let same_session = atlas.project(atlas.revision()).is_ok_and(|project| {
+            project.platform == function.id.platform
+                && project.firmware.as_deref() == Some(function.id.firmware.as_str())
+        });
+        if same_session {
+            match atlas.call_sites(atlas.revision(), &function.id.function) {
+                Ok(sites) => {
+                    for group in &sites.groups {
+                        for site in &group.sites {
+                            let name = site
+                                .caller
+                                .as_ref()
+                                .map(|(name, _)| name.as_str())
+                                .unwrap_or("caller not identified");
+                            small(
+                                ui,
+                                &format!("{name} · {} · {:#x}", site.image, site.at),
+                                Ink::Soft,
+                            );
+                        }
+                    }
+                    if sites.count() == 0 {
+                        small(ui, "No recorded callers.", Ink::Muted);
+                    }
+                    for problem in &sites.problems {
+                        small(ui, &words::plain(problem), Ink::Muted);
                     }
                 }
-                if sites.count() == 0 {
-                    small(ui, "No recorded callers.", Ink::Muted);
-                }
-                for problem in &sites.problems {
-                    small(ui, &words::plain(problem), Ink::Muted);
-                }
+                Err(why) => small(ui, &words::refusal(&why), Ink::Muted),
             }
-            Err(why) => small(ui, &words::refusal(&why), Ink::Muted),
+        } else {
+            small(ui, "Measured callers unavailable: project platform or firmware differs from this review.", Ink::Muted);
         }
         small(ui, "It calls", Ink::Bright);
         let calls: std::collections::BTreeSet<_> = detail
@@ -610,34 +638,38 @@ impl ReviewView {
             small(ui, name, Ink::Soft);
         }
 
-        match atlas.summary(atlas.revision(), &function.id.function) {
-            Ok(summary) => {
-                small(ui, "Measured accesses in your project", Ink::Muted);
-                let mut count = 0;
-                for section in summary.sections.iter().filter(|s| {
-                    matches!(
-                        s.kind,
-                        atlas_api::SummaryKind::Reads | atlas_api::SummaryKind::Writes
-                    )
-                }) {
-                    for entry in &section.entries {
-                        small(
-                            ui,
-                            &format!(
-                                "{} · {}",
-                                words::plain(&entry.text),
-                                words::plain(&entry.detail)
-                            ),
-                            Ink::Soft,
-                        );
-                        count += 1;
+        if same_session {
+            match atlas.summary(atlas.revision(), &function.id.function) {
+                Ok(summary) => {
+                    small(ui, "Measured accesses in your project", Ink::Muted);
+                    let mut count = 0;
+                    for section in summary.sections.iter().filter(|s| {
+                        matches!(
+                            s.kind,
+                            atlas_api::SummaryKind::Reads | atlas_api::SummaryKind::Writes
+                        )
+                    }) {
+                        for entry in &section.entries {
+                            small(
+                                ui,
+                                &format!(
+                                    "{} · {}",
+                                    words::plain(&entry.text),
+                                    words::plain(&entry.detail)
+                                ),
+                                Ink::Soft,
+                            );
+                            count += 1;
+                        }
+                    }
+                    if count == 0 {
+                        small(ui, "No recorded global accesses.", Ink::Muted);
                     }
                 }
-                if count == 0 {
-                    small(ui, "No recorded global accesses.", Ink::Muted);
-                }
+                Err(why) => small(ui, &words::refusal(&why), Ink::Muted),
             }
-            Err(why) => small(ui, &words::refusal(&why), Ink::Muted),
+        } else {
+            small(ui, "Measured accesses unavailable: project platform or firmware differs from this review.", Ink::Muted);
         }
         for choice in detail
             .choices
@@ -675,7 +707,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn same_spelling_on_another_identity_line_is_not_linked_and_type_selection_is_kept() {
+    fn same_spelling_on_one_line_keeps_token_identity_and_type_selection() {
         let fake = atlas_fake::Fake::review();
         let mut detail = fake
             .recording()
@@ -698,21 +730,26 @@ mod tests {
         let mut choice = detail.choices[0].clone();
         choice.identifier = Some("synthetic_value".into());
         choice.identifier_lines = vec![2];
+        choice.identifier_tokens = vec![(2, 1)];
         let mut type_choice = choice.clone();
         type_choice.field = "type".into();
         detail.choices = vec![choice, type_choice];
-        let mut token = atlas_api::Token {
-            text: "synthetic_value".into(),
-            kind: atlas_api::TokenKind::Variable,
-            said: None,
-            subject: None,
-            value: None,
+        let mut field = detail.choices[0].clone();
+        field.kind = ReviewChoiceKind::Field {
+            structure: "synthetic-id".into(),
+            offset: "4".into(),
         };
-        assert_eq!(choice_at(&detail, 2, &token, None), Some(0));
-        assert_eq!(choice_at(&detail, 2, &token, Some(1)), Some(1));
-        // Control: equal spelling alone cannot link a different identity's line or a comment.
-        assert_eq!(choice_at(&detail, 3, &token, Some(1)), None);
-        token.kind = atlas_api::TokenKind::Comment;
-        assert_eq!(choice_at(&detail, 2, &token, None), None);
+        field.identifier_tokens = vec![(2, 0)];
+        detail.choices.push(field);
+        assert_eq!(choice_at(&detail, 2, 1, None), Some(0));
+        assert_eq!(choice_at(&detail, 2, 1, Some(1)), Some(1));
+        // Same line and spelling, different resolved field/local identities.
+        assert_eq!(choice_at(&detail, 2, 0, Some(1)), Some(2));
+        assert_eq!(choice_at(&detail, 3, 1, Some(1)), None);
+        // Control: keep spelling and line membership but take away the resolved token identity.
+        for choice in &mut detail.choices {
+            choice.identifier_tokens.clear();
+        }
+        assert_eq!(choice_at(&detail, 2, 1, Some(1)), None);
     }
 }

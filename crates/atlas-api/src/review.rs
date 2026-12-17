@@ -560,6 +560,7 @@ pub enum ReviewChoiceKind {
     Global { address: String },
     Structure { id: String },
     Field { structure: String, offset: String },
+    ReadingOpen { key: String },
     Other,
 }
 
@@ -582,10 +583,17 @@ pub struct ReviewChoice {
     pub before: Option<String>,
     pub after: Option<String>,
     pub sources: Vec<ReviewChoiceSource>,
+    /// Evidence of the previous value, kept independently when a reason is replaced or removed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub before_sources: Vec<ReviewChoiceSource>,
     pub warnings: Vec<String>,
     /// Identifier used by this choice in after-C, including a type-only choice's existing name.
     pub identifier: Option<String>,
     pub identifier_lines: Vec<usize>,
+    /// (line, token) in after_c, resolved by the code view's token subjects, never spelling.
+    /// Also retains the code resolver's declaration and parameter identities.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub identifier_tokens: Vec<(usize, usize)>,
     pub evidence_lines: Vec<usize>,
 }
 

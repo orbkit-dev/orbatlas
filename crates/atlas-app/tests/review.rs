@@ -2446,6 +2446,25 @@ fn a_functions_annotations_open_as_its_c_before_and_after_through_the_entry_path
         atlas_api::ReviewChoiceKind::Local { .. }
     ));
     assert!(!choice.identifier_lines.is_empty());
+    assert!(!choice.identifier_tokens.is_empty());
+    for &(line, token) in &choice.identifier_tokens {
+        assert!(matches!(
+            detail.after_c[line].tokens[token].subject,
+            Some(atlas_api::Subject::Local { .. })
+        ));
+    }
+    let reason = detail
+        .choices
+        .iter()
+        .find(|c| matches!(c.kind, atlas_api::ReviewChoiceKind::ReadingOpen { .. }))
+        .unwrap();
+    assert!(reason.before.is_none());
+    assert_eq!(
+        reason.after.as_deref(),
+        Some("A caller is needed to explain this item.")
+    );
+    assert!(!reason.sources.is_empty());
+
     for &line in &choice.identifier_lines {
         assert!(detail.after_c[line]
             .tokens

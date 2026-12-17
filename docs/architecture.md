@@ -845,11 +845,16 @@ project each stored value with its own sources and original source JSON, includi
 instruction quotations. Naming warnings reuse the submission gate's policy, including its
 personal-name exemption. Measured-shape loss warnings are not projected yet.
 Function detail retains current `reading_open` reasons and their evidence, marking whether each
-still matches an unresolved item. The complete `after_c` uses the ordinary `function_c` answer;
+still matches an unresolved item. Reason changes also retain the before and after text and each
+side's own evidence, including removed reasons, beside the current reasons. Project caller and
+access context is unavailable when the viewer's platform or firmware differs from the reviewed
+function; queries otherwise retain its complete function/image identity. The complete `after_c` uses the ordinary `function_c` answer;
 choice identifier and evidence line indices refer to that answer, starting at zero. Identifier
 matches reuse the code view's resolved token subjects: local storage, global address,
 structure/field identity, function address/NID and parameter position, never identifier spelling.
-Evidence matches instruction addresses in the same image only.
+Token locations retain those resolved identities within each line too, so a field and a local
+with the same spelling on one line have separate links and highlights. Evidence matches
+instruction addresses in the same image only.
 `renamed` indexes the choices whose identifiers changed. No review decompiler path is added.
 A completed review clears the GUI's earlier progress and cancellation strips.
 

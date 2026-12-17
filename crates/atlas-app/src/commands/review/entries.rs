@@ -1571,6 +1571,15 @@ mod tests {
             (&mut BTreeMap::new(), &mut Vec::new()),
         );
         assert_eq!(removed[0].state, ChangeState::Removed);
+        let reason = removed[0]
+            .choices
+            .iter()
+            .find(|c| c.field == "reason")
+            .unwrap();
+        assert_eq!(reason.before.as_deref(), Some("Needs a caller"));
+        assert!(reason.after.is_none());
+        assert_eq!(reason.before_sources.len(), 1);
+        assert!(reason.sources.is_empty());
         let mut control = Vec::new();
         annotations(
             "libX",

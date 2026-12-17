@@ -288,6 +288,25 @@ fn review_choices_open_reasons_and_c_locations_replay_with_missing_detail_contro
         atlas_api::ReviewChoiceKind::Local { .. }
     ));
     assert!(!choice.identifier_lines.is_empty());
+    assert!(!choice.identifier_tokens.is_empty());
+    for &(line, token) in &choice.identifier_tokens {
+        assert!(matches!(
+            detail.after_c[line].tokens[token].subject,
+            Some(atlas_api::Subject::Local { .. })
+        ));
+    }
+    let reason = detail
+        .choices
+        .iter()
+        .find(|c| matches!(c.kind, atlas_api::ReviewChoiceKind::ReadingOpen { .. }))
+        .unwrap();
+    assert!(reason.before.is_none());
+    assert_eq!(
+        reason.after.as_deref(),
+        Some("A caller is needed to explain this item.")
+    );
+    assert!(!reason.sources.is_empty());
+
     assert!(!choice.sources.is_empty());
     assert!(choice
         .identifier_lines

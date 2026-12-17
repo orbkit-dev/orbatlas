@@ -7,7 +7,7 @@ impl App {
     pub(crate) fn review_choice_subjects(
         &self,
         c: &FunctionC,
-    ) -> Result<Vec<Vec<IdentifierSubject>>, Refusal> {
+    ) -> Result<Vec<Vec<Vec<IdentifierSubject>>>, Refusal> {
         self.on_shown_function(&c.function, |wb, shown| {
             let p = wb.decompile(shown).map_err(unread)?;
             let measured = shown.measured(&wb.session).map_err(unread)?;
@@ -77,7 +77,7 @@ fn identifier_subjects(
     p: &crate::code::Pseudo,
     locals: &[Value],
     structures: &BTreeMap<String, (String, bool)>,
-) -> Vec<Vec<IdentifierSubject>> {
+) -> Vec<Vec<Vec<IdentifierSubject>>> {
     let subjects = code::code_subjects(p);
     subjects
         .iter()
@@ -85,7 +85,7 @@ fn identifier_subjects(
         .map(|(line, row)| {
             row.iter()
                 .enumerate()
-                .flat_map(|(token, subject)| {
+                .map(|(token, subject)| {
                     let mut out = Vec::new();
                     match subject {
                         Some(code::CodeSubject::Action(Subject::Local { storage })) => {
@@ -242,6 +242,11 @@ mod tests {
             values: vec![],
             folds: vec![],
         };
+        // The field and local have the same spelling on one assignment line.
+        p.lines.push(row(vec![
+            p.lines[2].tokens[2].clone(),
+            p.lines[1].tokens[0].clone(),
+        ]));
         let function = FunctionId::base("libSynthetic", "fn_100");
         let locals = vec![json!({"function":"0x100", "stack":"-0x8", "name":"count"})];
         let mut choices = choices::of(
@@ -270,7 +275,8 @@ mod tests {
                 matches!(c.kind, atlas_api::ReviewChoiceKind::Local { .. }) && c.field == "name"
             })
             .unwrap();
-        assert_eq!(local_choice.identifier_lines, [1]);
+        assert_eq!(local_choice.identifier_lines, [1, 8]);
+        assert_eq!(local_choice.identifier_tokens, [(1, 0), (8, 1)]);
         let global_choice = choices
             .iter()
             .find(|c| {
@@ -285,7 +291,8 @@ mod tests {
                     && c.field.ends_with(".name")
             })
             .unwrap();
-        assert_eq!(field_choice.identifier_lines, [2]);
+        assert_eq!(field_choice.identifier_lines, [2, 8]);
+        assert_eq!(field_choice.identifier_tokens, [(2, 2), (8, 0)]);
         let function_choice = choices
             .iter()
             .find(|c| c.kind == atlas_api::ReviewChoiceKind::Name)
@@ -304,6 +311,7 @@ mod tests {
         assert_eq!(param(1).identifier_lines, [0]);
         // Control: keep the exact C spelling but remove its resolved storage.
         p.lines[1].tokens[0].local = None;
+        p.lines[8].tokens[1].local = None;
         let c = code::function_c(&function, &p).unwrap();
         let subjects = identifier_subjects(&c, &p, &locals, &structures);
         choices::locate(&mut choices, None, &c.lines, &subjects);

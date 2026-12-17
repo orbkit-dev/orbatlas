@@ -79,12 +79,28 @@ pub(crate) fn of(
             entry: key.into(), field: field.into(), kind,
             before: old.map(words), after: new.map(words),
             sources: sources(provenance, part),
+            before_sources: Vec::new(),
             warnings: issues.iter().filter(|i| matches!(&i.item, atlas_api::SubmitItem::Choice { key } if key == &issue_key)).map(|i| i.why.clone()).collect(),
-            identifier, identifier_lines: Vec::new(), evidence_lines: Vec::new(),
+            identifier, identifier_lines: Vec::new(), identifier_tokens: Vec::new(), evidence_lines: Vec::new(),
         });
     };
     let identifier = shown[name_field].as_str().map(str::to_string);
     if section == "reading_open" {
+        push(
+            "reason",
+            "reason",
+            Kind::ReadingOpen {
+                key: shown["item"].as_str().unwrap_or_default().into(),
+            },
+            before.and_then(|e| e.get("reason")),
+            after.and_then(|e| e.get("reason")),
+            after.unwrap_or(&Value::Null),
+            None,
+            format!("{key}:reason"),
+        );
+        if let Some(choice) = out.last_mut() {
+            choice.before_sources = before.map(|e| sources(e, "reason")).unwrap_or_default();
+        }
         return out;
     }
     for field in value_fields(before, after) {
@@ -233,9 +249,11 @@ pub(crate) fn of(
                 before: old.and_then(|v| v.get("value")).map(Value::to_string),
                 after: new.and_then(|v| v.get("value")).map(Value::to_string),
                 sources: sources(value, "arity"),
+                before_sources: Vec::new(),
                 warnings: Vec::new(),
                 identifier,
                 identifier_lines: Vec::new(),
+                identifier_tokens: Vec::new(),
                 evidence_lines: Vec::new(),
             });
         }
@@ -348,11 +366,12 @@ pub(crate) fn locate(
     choices: &mut [ReviewChoice],
     own_image: Option<&str>,
     lines: &[atlas_api::CodeLine],
-    subjects: &[Vec<IdentifierSubject>],
+    subjects: &[Vec<Vec<IdentifierSubject>>],
 ) -> Vec<atlas_api::ReviewIdentifier> {
     let mut renamed = Vec::new();
     for (index, choice) in choices.iter_mut().enumerate() {
         choice.identifier_lines.clear();
+        choice.identifier_tokens.clear();
         choice.evidence_lines.clear();
         let evidence: Vec<_> = choice
             .sources
@@ -380,11 +399,19 @@ pub(crate) fn locate(
             })
             .collect();
         for (line, row) in lines.iter().enumerate() {
-            if subjects
-                .get(line)
-                .is_some_and(|row| row.iter().any(|subject| subject.matches(choice)))
-            {
-                choice.identifier_lines.push(line);
+            if let Some(tokens) = subjects.get(line) {
+                for (token, subjects) in tokens.iter().enumerate() {
+                    if subjects.iter().any(|subject| subject.matches(choice)) {
+                        choice.identifier_tokens.push((line, token));
+                    }
+                }
+                if choice
+                    .identifier_tokens
+                    .last()
+                    .is_some_and(|(l, _)| *l == line)
+                {
+                    choice.identifier_lines.push(line);
+                }
             }
             if row.addresses.iter().any(|at| evidence.contains(at)) {
                 choice.evidence_lines.push(line);
@@ -440,6 +467,55 @@ mod tests {
     fn model(parts: &[&str]) -> Value {
         json!({"kind":"model-reading", "model":"synthetic/model", "image":"synthetic.sprx",
             "at":"0x104", "insn":"mov eax, 7", "for":parts, "note":"kept verbatim"})
+    }
+
+    #[test]
+    fn open_reason_changes_retain_each_sides_text_and_evidence_with_controls() {
+        let old = json!({"function":"0x100", "item":"local:synthetic", "reason":"Needs a caller", "sources":[model(&["reason"])]});
+        let mut new = old.clone();
+        new["reason"] = json!("Needs a type");
+        new["sources"][0]["at"] = json!("0x108");
+        for after in [Some(&new), None] {
+            let rows = of(
+                true,
+                "reading_open",
+                "0x100 local:synthetic",
+                Some(&old),
+                after,
+            );
+            assert_eq!(rows.len(), 1);
+            let reason = &rows[0];
+            assert_eq!(
+                reason.kind,
+                Kind::ReadingOpen {
+                    key: "local:synthetic".into()
+                }
+            );
+            assert_eq!(reason.before.as_deref(), Some("Needs a caller"));
+            assert_eq!(reason.after.as_deref(), after.map(|_| "Needs a type"));
+            assert_eq!(
+                reason.before_sources[0].source,
+                serde_json::from_value(model(&["reason"])).unwrap()
+            );
+            assert_eq!(reason.sources.len(), usize::from(after.is_some()));
+            if after.is_some() {
+                assert_ne!(reason.sources, reason.before_sources);
+            }
+        }
+        // Controls: removing old evidence cannot borrow the new evidence; no reason on either
+        // side produces no row, and a wrong source part cannot count as reason evidence.
+        let mut unsourced = old.clone();
+        unsourced["sources"] = json!([model(&["name"])]);
+        let rows = of(
+            true,
+            "reading_open",
+            "synthetic",
+            Some(&unsourced),
+            Some(&new),
+        );
+        assert!(rows[0].before_sources.is_empty());
+        assert_eq!(rows[0].sources.len(), 1);
+        assert!(of(true, "reading_open", "synthetic", None, None).is_empty());
     }
 
     #[test]
@@ -949,6 +1025,7 @@ mod tests {
             vec![],
         ];
         let mut mapped = choices.clone();
+        let subjects: Vec<_> = subjects.into_iter().map(|row| vec![row]).collect();
         let renamed = locate(&mut mapped, Some("synthetic.sprx"), &lines, &subjects);
         assert_eq!(renamed.len(), 1);
         assert_eq!(renamed[0].after, "port_value");
@@ -1069,6 +1146,7 @@ mod tests {
             }],
             vec![],
         ];
+        let subjects: Vec<_> = subjects.into_iter().map(|row| vec![row]).collect();
         let lines: Vec<_> = subjects
             .iter()
             .map(|_| line("count", TokenKind::Variable, &[]))
@@ -1082,6 +1160,7 @@ mod tests {
                 Kind::Field { .. } => 3,
                 Kind::Name | Kind::Returns | Kind::Other => 4,
                 Kind::Parameter { .. } => 5,
+                Kind::ReadingOpen { .. } => unreachable!(),
             };
             assert_eq!(choice.identifier_lines, [expected], "{choice:?}");
         }
@@ -1136,6 +1215,7 @@ mod tests {
                 member: Some("other".into()),
             }],
         ];
+        let subjects: Vec<_> = subjects.into_iter().map(|row| vec![row]).collect();
         let lines: Vec<_> = subjects
             .iter()
             .map(|_| line("count", TokenKind::Variable, &[]))
