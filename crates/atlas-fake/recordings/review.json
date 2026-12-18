@@ -6779,6 +6779,7 @@
                             "recorded": "{\"at\":\"0x860\",\"for\":[\"name\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                           }
                         ],
+                        "guess": "iVar1",
                         "warnings": [],
                         "identifier": "review_counter",
                         "identifier_lines": [
@@ -8412,6 +8413,7 @@
                             "recorded": "{\"at\":\"0x860\",\"for\":[\"name\"],\"image\":\"libSceTiny.sprx\",\"kind\":\"reading\"}"
                           }
                         ],
+                        "guess": "iVar1",
                         "warnings": [],
                         "identifier": "review_counter",
                         "identifier_lines": [

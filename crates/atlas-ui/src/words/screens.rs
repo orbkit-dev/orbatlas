@@ -526,6 +526,8 @@ pub const REVIEW_HINT: &str = "a number, a branch or commit, or a clone's path";
 pub const NO_REVIEW: &str = "No pull request is under review.";
 pub const NO_REVIEW_NOTE: &str = "Choose a pull request on the left. It is read and checked apart from your working tree. Merge accepts the batch after every function is ok.";
 pub const WHAT_IT_CHANGES: &str = "What it changes";
+/// A pull request's functions, in Review's queue (board `ReviewFunction`).
+pub const REVIEW_FUNCTIONS: &str = "The pull request's functions";
 pub const BY_WHAT_IT_DOES: &str = "Changes are listed by what they do to a function, a structure or a constant, not by the lines of the YAML file.";
 pub const WHAT_IT_DOES: &str = "What it does to the result";
 pub const TAB_HEADER: &str = "Header";

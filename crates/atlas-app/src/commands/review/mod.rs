@@ -861,6 +861,8 @@ impl Held {
         let mut after_c = Vec::new();
         let mut after_image = None;
         let mut after_subjects = Vec::new();
+        let mut before_code = Vec::new();
+        let mut before_subjects = Vec::new();
         let mut open_items = Vec::new();
         if let Some(f) = &change.function {
             before_name = base
@@ -906,6 +908,12 @@ impl Held {
                         }
                         after_c = c.lines;
                         after_image = c.image;
+                    } else {
+                        match side.review_base_subjects(&c) {
+                            Ok(subjects) => before_subjects = subjects,
+                            Err(why) => notes.push(format!("the base's C subjects: {why}")),
+                        }
+                        before_code = c.lines;
                     }
                     Some(text.join("\n"))
                 }
@@ -968,6 +976,7 @@ impl Held {
             &after_c,
             &after_subjects,
         );
+        choices::guess(&mut choices, &before_code, &before_subjects);
         ReviewDetail {
             change: change.id,
             header,

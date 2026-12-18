@@ -1343,7 +1343,363 @@ fn s_quit() -> H {
 /// `pr` reviewed from the palette's Review a pull request…, which asks for it in Review's queue; its
 /// review runs in its row there (ATL-55.10).
 fn reviewed(pr: &str) -> H {
-    let mut h = window(reviews(), Some(named("sceTinyTakesPath")));
+    reviewed_over(reviews(), pr)
+}
+
+/// pr/name's function given the shape of a function a model describes (board `ReviewFunction`),
+/// every value invented: an internal function first named by the pull request, its arguments,
+/// locals and globals beside the base decompiler's guesses, entry-internal fields the table
+/// leaves out, a naming warning, reasons left open, and complete C longer than the column.
+fn described(review: &mut atlas_fake::ReviewRecord) {
+    use atlas_api::{
+        CodeLine, ComparedLine, ModelRun, ReviewChoice, ReviewChoiceKind as K, ReviewChoiceSource,
+        ReviewOpenItem, Source, Token, TokenKind,
+    };
+    let functions = review.functions.as_mut().expect("pr/name's functions");
+    let function = &mut functions[0];
+    let was = function.id.clone();
+    function.id.function.function = "fn_3f0".into();
+    function.name = "read_sample_state".into();
+    function.summary.name = true;
+    function.summary.prototype = true;
+    function.summary.locals = 3;
+    function.summary.globals = 2;
+    function.open_items = Some(3);
+    function.model_run = Some(ModelRun {
+        model: "example/model".into(),
+        escalations: vec![],
+    });
+    let id = function.id.clone();
+    let (_, detail) = review
+        .function_details
+        .iter_mut()
+        .find(|(f, _)| *f == was)
+        .expect("pr/name's function detail");
+    let detail = detail.as_mut().expect("its detail");
+    let model = |at: &str, insn: &str| ReviewChoiceSource {
+        source: Source::ModelReading {
+            model: "example/model".into(),
+            image: "libSceTiny.sprx".into(),
+            at: at.into(),
+            insn: insn.into(),
+        },
+        parts: vec!["name".into()],
+        recorded: "{}".into(),
+    };
+    let person = ReviewChoiceSource {
+        source: Source::Reading {
+            corpus: None,
+            image: "libSceTiny.sprx".into(),
+            at: "0x3f0".into(),
+        },
+        parts: vec!["name".into()],
+        recorded: "{}".into(),
+    };
+    let choice = |entry: &str,
+                  field: &str,
+                  kind: K,
+                  after: &str,
+                  guess: Option<&str>,
+                  source: Option<ReviewChoiceSource>| ReviewChoice {
+        entry: entry.into(),
+        field: field.into(),
+        kind,
+        before: None,
+        after: Some(after.into()),
+        sources: source.into_iter().collect(),
+        before_sources: vec![],
+        guess: guess.map(str::to_string),
+        warnings: vec![],
+        identifier: None,
+        identifier_lines: vec![],
+        identifier_tokens: vec![],
+        evidence_lines: vec![],
+    };
+    let param = |p| K::Parameter { position: p };
+    let local = |s: &str| K::Local {
+        storage: format!("0x3f0 {s} None"),
+    };
+    let global = |a: &str| K::Global { address: a.into() };
+    let mut choices = vec![
+        choice(
+            "0x3f0",
+            "name",
+            K::Name,
+            "read_sample_state",
+            Some("fn_3f0"),
+            Some(person),
+        ),
+        choice("0x3f0", "address", K::Other, "0x3f0", None, None),
+        choice(
+            "0x3f0",
+            "returns",
+            K::Returns,
+            "int32_t",
+            Some("int32_t"),
+            Some(model("0x3f0", "push rbp")),
+        ),
+        choice(
+            "0x3f0",
+            "params.0.name",
+            param(0),
+            "port",
+            Some("param_1"),
+            Some(model("0x3f4", "mov r14d, edi")),
+        ),
+        choice(
+            "0x3f0",
+            "params.0.type",
+            param(0),
+            "uint8_t",
+            Some("uint8_t"),
+            Some(model("0x3f4", "mov r14d, edi")),
+        ),
+        choice(
+            "0x3f0",
+            "params.1.name",
+            param(1),
+            "data",
+            Some("param_2"),
+            Some(model("0x3f7", "mov rbx, rsi")),
+        ),
+        choice(
+            "0x3f0",
+            "params.1.type",
+            param(1),
+            "void *",
+            Some("xunknown1 (*) [32]"),
+            Some(model("0x3f7", "mov rbx, rsi")),
+        ),
+        choice("0x3f0", "params", K::Other, "2", None, None),
+    ];
+    for (storage, name, ty, guess, guess_ty, at, insn) in [
+        (
+            "RAX from 0x4ca",
+            "status",
+            "int32_t",
+            "iVar2",
+            "int",
+            "0x4ca",
+            "call 0x600",
+        ),
+        (
+            "stack -0xf4",
+            "out_value",
+            "uint32_t",
+            "uStack_f4",
+            "undefined4",
+            "0x41c",
+            "mov dword ptr [rbp-0xf4], 0",
+        ),
+        (
+            "stack -0xd0",
+            "raw_time",
+            "uint64_t",
+            "uStack_d0",
+            "undefined8",
+            "0x523",
+            "mov rax, qword ptr [rbp-0xd0]",
+        ),
+    ] {
+        let key = format!("0x3f0 {storage} None");
+        choices.push(choice(
+            &key,
+            "function",
+            local(storage),
+            "0x3f0",
+            None,
+            None,
+        ));
+        choices.push(choice(
+            &key,
+            "name",
+            local(storage),
+            name,
+            Some(guess),
+            Some(model(at, insn)),
+        ));
+        choices.push(choice(
+            &key,
+            "type",
+            local(storage),
+            ty,
+            Some(guess_ty),
+            Some(model(at, insn)),
+        ));
+    }
+    for (at, name, guess, insn, warning) in [
+        (
+            "0x10038",
+            "g_sampleReady",
+            "DAT_00010038",
+            "cmp dword ptr [0x10038], 0",
+            Some("breaks g_snake_case; use g_sample_ready"),
+        ),
+        (
+            "0x1003c",
+            "g_sample_fd",
+            "DAT_0001003c",
+            "mov edi, dword ptr [0x1003c]",
+            None,
+        ),
+    ] {
+        choices.push(choice(at, "at", global(at), at, None, None));
+        let mut named = choice(
+            at,
+            "name",
+            global(at),
+            name,
+            Some(guess),
+            Some(model(at, insn)),
+        );
+        named.warnings = warning.into_iter().map(str::to_string).collect();
+        choices.push(named);
+        choices.push(choice(
+            at,
+            "type",
+            global(at),
+            "int32_t",
+            None,
+            Some(model(at, insn)),
+        ));
+    }
+    let body = [
+        "int32_t read_sample_state(uint8_t port, void *data)",
+        "",
+        "{",
+        "  int32_t status;",
+        "  uint32_t out_value;",
+        "  uint64_t raw_time;",
+        "",
+        "  out_value = 0;",
+        "  if (g_sampleReady == 0) {",
+        "    sample_init();",
+        "  }",
+        "  if (data == NULL) {",
+        "    return -1;",
+        "  }",
+        "  status = -2;",
+        "  if (port < 4) {",
+    ];
+    let mut text: Vec<String> = body.iter().map(|l| l.to_string()).collect();
+    for i in 0..30 {
+        text.push(format!(
+            "    ((uint8_t *)data)[{i}] = (uint8_t)(raw_time >> {});",
+            i % 8
+        ));
+    }
+    text.extend(
+        [
+            "    status = sample_read(g_sample_fd, &out_value, &raw_time);",
+            "  }",
+            "  return status;",
+            "}",
+        ]
+        .map(str::to_string),
+    );
+    let at_line = |needle: &str| text.iter().position(|l| l.contains(needle));
+    detail.after_c = text
+        .iter()
+        .enumerate()
+        .map(|(i, line)| CodeLine {
+            tokens: vec![Token {
+                text: line.clone(),
+                kind: if i == 0 {
+                    TokenKind::Type
+                } else {
+                    TokenKind::Syntax
+                },
+                said: None,
+                subject: None,
+                value: None,
+            }],
+            calls: vec![],
+            addresses: vec![],
+        })
+        .collect();
+    for choice in &mut choices {
+        let needle = choice.after.clone().unwrap_or_default();
+        if last_is_name(&choice.field) {
+            if let Some(line) = at_line(&needle) {
+                choice.identifier_lines = vec![line];
+                choice.evidence_lines = vec![line];
+            }
+        }
+    }
+    detail.before_name = Some("fn_3f0".into());
+    detail.before_c = vec!["int32_t fn_3f0(uint8_t param_1, xunknown1 (*param_2) [32])".into()];
+    detail.c_rows = text
+        .iter()
+        .map(|line| ComparedLine {
+            here: Some(line.clone()),
+            there: Some(line.clone()),
+            differs: false,
+        })
+        .collect();
+    detail.choices = choices;
+    detail.renamed = vec![];
+    let reason = |at: &str, insn: &str| vec![model(at, insn)];
+    detail.open_items = vec![
+        ReviewOpenItem {
+            key: "documentation".into(),
+            reason: "A documentation pass comes later.".into(),
+            sources: vec![],
+            open: Some(true),
+        },
+        ReviewOpenItem {
+            key: "local:axVar4".into(),
+            reason: "A vector temporary without register or stack storage.".into(),
+            sources: reason("0x454", "vxorps xmm0, xmm0, xmm0"),
+            open: Some(true),
+        },
+        ReviewOpenItem {
+            key: "local:pcVar1".into(),
+            reason: "An unreachable trap temporary after the stack check.".into(),
+            sources: reason("0x568", "call 0x700"),
+            open: Some(true),
+        },
+    ];
+    detail.notes.clear();
+    for (f, _) in &mut review.function_details {
+        if *f == was {
+            *f = id.clone();
+        }
+    }
+}
+
+/// Whether a choice's field is an entry's name.
+fn last_is_name(field: &str) -> bool {
+    field.rsplit('.').next() == Some("name")
+}
+
+/// Board `ReviewFunction` over [`described`]: the heading, the compact choices and what is left
+/// open, the result below them.
+fn s_review_function() -> H {
+    let v = Fake::review().recording().clone();
+    let mut r = Fake::tiny().recording().clone();
+    r.recorded_from = v.recorded_from;
+    r.project = v.project;
+    r.pull_requests = v.pull_requests;
+    r.jobs = v.jobs;
+    for (job, answer) in &mut r.jobs {
+        if matches!(job, atlas_api::Job::Review { pr } if pr == "pr/name") {
+            described(answer.as_mut().unwrap().review.as_mut().unwrap());
+        }
+    }
+    reviewed_over(Fake::new(r), "pr/name")
+}
+
+/// One local's row selected: the C, scrolled to, fills the column, its evidence line marked.
+fn s_review_function_code() -> H {
+    let mut h = s_review_function();
+    h.get_by_label("Review choice 0x3f0 stack -0xf4 None · name")
+        .click();
+    h.run_steps(6);
+    h
+}
+
+fn reviewed_over(fake: Fake, pr: &str) -> H {
+    let mut h = window(fake, Some(named("sceTinyTakesPath")));
     support::command(&mut h, "Review a pull request…");
     type_into(&mut h, atlas_ui::words::REVIEW_FIELD, pr);
     button(&mut h, atlas_ui::words::REVIEW_START);
@@ -1541,6 +1897,8 @@ const SHOTS: &[(&str, Make)] = &[
     ("global-field-of", s_global_field_of),
     ("review", s_review),
     ("review-change", s_review_change),
+    ("review-function", s_review_function),
+    ("review-function-code", s_review_function_code),
     ("review-mine", s_review_mine),
     ("review-committed", s_review_committed),
     ("unsaved", s_unsaved),

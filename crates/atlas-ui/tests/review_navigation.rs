@@ -234,7 +234,7 @@ fn local_annotation_functions_remain_reachable_without_hosted_discovery() {
             why: "synthetic hosted discovery unavailable".into(),
         }));
         let mut h = over(recording, (1440.0, 900.0));
-        assert!(h.query_by_label(words::WHAT_IT_CHANGES).is_some());
+        assert!(h.query_by_label(words::REVIEW_FUNCTIONS).is_some());
         assert!(h.query_by_label(&base_head).is_some());
         if missing {
             // Control: an annotation without a drawn owner stays a standalone selectable row.
@@ -311,20 +311,20 @@ fn the_opened_reviews_changes_and_base_to_head_are_visible_before_hosted_request
     let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1440.0, 900.0));
     let visible_before_discovery =
         |rect: egui::Rect| window.contains_rect(rect) && rect.bottom() < discovery.top();
-    for label in [words::WHAT_IT_CHANGES, &base_head, &change] {
+    for label in [words::REVIEW_FUNCTIONS, &base_head, &change] {
         assert!(
             visible_before_discovery(h.query_all_by_label(label).next().unwrap().rect()),
             "{label} is below discovery or outside the normal window"
         );
     }
     // Control: placing the opened list below discovery violates the same visible-order check.
-    let own = h.get_by_label(words::WHAT_IT_CHANGES).rect();
+    let own = h.get_by_label(words::REVIEW_FUNCTIONS).rect();
     assert!(!visible_before_discovery(
         own.translate(egui::vec2(0.0, discovery.bottom()))
     ));
     h.state_mut().show_tab(Tab::Project);
     h.run_steps(3);
-    assert!(h.query_by_label(words::WHAT_IT_CHANGES).is_none());
+    assert!(h.query_by_label(words::REVIEW_FUNCTIONS).is_none());
 }
 
 fn texts(

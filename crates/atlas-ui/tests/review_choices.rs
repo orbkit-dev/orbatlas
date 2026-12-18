@@ -59,6 +59,7 @@ fn recording(with_choices: bool, long: bool) -> Recording {
             after: Some("sample_value".into()),
             sources: vec![source.clone()],
             before_sources: vec![],
+            guess: None,
             warnings: vec!["breaks snake_case; use sample_value".into()],
             identifier: Some("sample_value".into()),
             identifier_lines: vec![1],
@@ -209,10 +210,21 @@ fn new_names_progress_sources_warnings_and_open_reasons_have_missing_data_contro
 #[test]
 fn choice_selection_scrolls_to_evidence_and_code_identifier_returns_to_its_row() {
     let mut h = over(recording(true, true), 900.0);
+    // Lines of the C seen whole in the window.
+    let seen = |h: &Harness<'_, AtlasUi>| {
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1440.0, 900.0));
+        h.query_all_by_label_contains("/* synthetic line ")
+            .filter(|n| window.contains_rect(n.rect()))
+            .count()
+    };
+    // Control: under the sections, at first, the pane is mostly out of the window.
+    assert!(seen(&h) < 25, "{}", seen(&h));
     assert!(h.query_by_label("Evidence for selected choice").is_none());
     h.get_by_label("Review choice stack:-8 · name").click();
     h.run_steps(5);
     assert!(h.query_by_label("Evidence for selected choice").is_some());
+    // Scrolled to, the C fills the column (board `ReviewFunction`), not a few lines' box.
+    assert!(seen(&h) >= 25, "{}", seen(&h));
     // The chosen evidence is line 91, far outside the initial code viewport. Removing the
     // supplied line reference is the control: selecting still works but cannot mark evidence.
     let mut missing = recording(true, true);
@@ -246,8 +258,10 @@ fn before_after_and_folded_diff_use_the_api_alignment_with_expansion_control() {
     assert!(h
         .query_by_role_and_label(Role::Label, "sample_value")
         .is_some());
+    // Control: After shows no base line; the table's Before cell is not one.
+    assert!(h.query_by_label("  old_value").is_none());
     click(&mut h, words::REVIEW_BEFORE);
-    assert!(h.query_by_label("old_value").is_some());
+    assert!(h.query_by_label("  old_value").is_some());
     assert!(h
         .query_by_role_and_label(Role::Label, "sample_value")
         .is_none());
@@ -666,16 +680,21 @@ fn removed_and_replaced_open_reasons_show_both_sides_evidence_beside_current_rea
         }
         detail.choices = vec![reason];
         let h = over(recording, 1900.0);
-        assert!(h
-            .query_by_label("Before: Earlier reason needs review")
-            .is_some());
-        assert!(h
-            .query_by_label(if removed {
-                "After: No reason recorded."
-            } else {
-                "After: Replacement reason needs review"
-            })
-            .is_some());
+        // Left open is one list: a replaced reason is its item's line with what it was, a removed
+        // one a line of its own, no longer open, with what it was.
+        if removed {
+            assert!(h
+                .query_by_label_contains(
+                    "documentation · no longer open: Earlier reason needs review"
+                )
+                .is_some());
+            assert!(h.query_by_label_contains("Before: ").is_none());
+        } else {
+            assert!(h
+                .query_by_label_contains("Before: Earlier reason needs review")
+                .is_some());
+            assert!(h.query_by_label_contains("no longer open").is_none());
+        }
         assert_eq!(
             h.query_by_label_contains("example/previous-reviewer")
                 .is_some(),
@@ -722,7 +741,7 @@ fn after_never_requests_alignment_until_before_or_diff_is_selected() {
             .query_by_label(if mode == "Diff" {
                 "- old_value"
             } else {
-                "old_value"
+                "  old_value"
             })
             .is_some());
         click(&mut h, words::REVIEW_AFTER);

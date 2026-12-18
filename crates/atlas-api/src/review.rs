@@ -603,6 +603,11 @@ pub struct ReviewChoice {
     /// Evidence of the previous value, kept independently on replacements and removals.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub before_sources: Vec<ReviewChoiceSource>,
+    /// The base image's decompiler reading of this value where the base files store none: the
+    /// function's own fn_… name, a parameter's param_N or declared type, a local's name or
+    /// declared type. Never a stored choice; None where the base C shows no such token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guess: Option<String>,
     pub warnings: Vec<String>,
     /// Identifier used by this choice in after-C, including a type-only choice's existing name.
     pub identifier: Option<String>,

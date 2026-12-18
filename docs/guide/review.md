@@ -67,50 +67,69 @@ says there is **nothing for you to fix**, with the sources its changes keep.
 
 ## Reviewing one function
 
-The pull request card on the left counts **ok**, **returned** and **unread** functions and shows
-how many checks pass. Each function row uses its new name, with the old function identity below
-it, the changed name/prototype and counts of locals, globals and structures. Its open count is
-unknown when the reading could not be opened. The status dot also has a written status.
-Click a function, or use **J / K** for next / previous and **N** for next unread.
-Changes that do not belong to a listed function remain selectable in the same queue.
+The pull request card on the left says what the pull request is, its images, files and functions,
+and how far the review has got: a bar and coloured counts of **ok**, **returned** and **unread**
+functions, then whether every check passes. Under **Functions** each row has its decision's dot
+and its new name, the old function identity and image below it, what it changes (name, prototype,
+counts of locals, globals and structures) and how many items it leaves open. The open count is
+unknown when the reading could not be opened. Click a function, or use **J / K** for next /
+previous and **N** for next unread. Changes that do not belong to a listed function are listed
+under **Not tied to one function**.
 
-![A function review: choices and evidence, code, and the decision bar](img/review-change.png)
+![A function review: the heading, the choices, what is left open, the C, and the decision bar](img/review-function.png)
 
-The centre shows the old and new names, the function's image and commit, and the choosing model
-with any earlier models it was escalated from. Where C is available, the prototype before and
-after is shown too. **Choices** groups the function name and return, arguments, locals, globals
-and structures. Each row keeps its before and after values, its own sources and author. A model's
-source includes its image, instruction address and quoted instruction; a person's source is
-identified separately. A choice with no source says so. Supplied naming warnings and suggestions
-sit beside the after value. Measured-shape warnings are not available yet.
+The heading shows the old name struck through and the new one, then one line of where the
+function is (its library, image, whether it is exported, an internal function's address) and who
+chose its name and the rest, as chips. The commit and the choosing model, with any earlier models
+it was escalated from, come next: the model is named here once. Where C is available, the
+prototype before and after are on their red and green rows.
 
-Click a choice to select it and show its identifier and evidence line in the code. **Left open**
-keeps the recorded reasons and their evidence in the function card, including whether each reason
-still belongs to an open item. Acceptance keeps those items open.
+**Choices** is one table: the function's name, return and arguments, then locals, globals and
+structures. An argument's, a local's or a global's name and type share one row, as its declaration
+before and after. **Before** is the base's stored value; where the base stores none it is the base
+decompiler's guess (its `fn_` name, `param_N`, the type it declares), in a fainter colour. Fields
+that only key an entry (its address, the function a local is of, the parameter count its argument
+rows already show) are not listed. The evidence column gives each source's address and
+instruction; its whole words, the model and the image included, are on hover. **By** says whether
+a model, you, a measurement or FreeBSD chose it. A choice with no source says so. Supplied naming
+warnings and suggestions sit under the after value. Measured-shape warnings are not available yet.
 
-**C** opens **After** by default: the complete C from the pull request, with renamed identifiers
-underlined and evidence lines marked. Click a linked identifier to return to its choice.
-**Before** shows the base C. **Diff** uses the existing before/after alignment and omits unchanged
-lines. Large changed sections are folded with a line count and a button to show them. These may
-include the decompiler's re-rendering after a type change; the current comparison does not prove
-which lines changed in meaning. Every changed line remains available by expanding the fold.
-A long line scrolls sideways. Missing C says why it could not be shown.
+![A function review over tiny's pull request](img/review-change.png)
 
-**Header** and **Manual page** remain available above the card, showing the generated result as a
-difference. Files or entries with no function use those result views directly. When generation
-fails, the result names what the pull request adds and what would stop being generated.
+Click a choice to select it and show its identifier and evidence line in the code; **Recorded
+sources** under the table shows its sources as recorded. The C, scrolled to, fills the column.
 
-The decision bar stays at the bottom of the centre while the function scrolls. **Mark ok (O)**
-keeps an OK for this function at this commit. **Return with comment (R)** requires a nonempty
-comment for the model. **Next unread (N)** moves on without changing a decision. **Mark unread**
-removes the current decision. Shortcuts do not run while typing in a field. Earlier decisions
-remain under **Review history**. Once every function is OK and the checks pass, **Merge pull
-request** asks for confirmation before accepting the batch.
+![A local's row selected: the C fills the column, its evidence line marked](img/review-function-code.png)
 
-On the right, the verdict and checks are followed by the naming-warning count, **Who calls it**,
-**It calls**, and **Globals it touches**. Callers and measured global accesses are labelled as
-measurements in your project; outgoing calls and changed global choices come from the PR's after
-C and choices. Missing context is reported rather than inferred.
+**Left open** is one list: each item, its reason and the address and instruction it was read at;
+a reason the pull request changed says what it was. Acceptance keeps those items open.
+
+The result comes after the function's own sections. **C** opens **After** by default: the complete
+C from the pull request, in a pane that fills the rest of the column (scrolled to, the whole
+column) and scrolls by itself, with renamed identifiers underlined and evidence lines marked.
+Click a linked identifier to return to its choice. **Before** shows the base C. **Diff** uses the
+existing before/after alignment and omits unchanged lines. Large changed sections are folded with
+a line count and a button to show them. These may include the decompiler's re-rendering after a
+type change; the current comparison does not prove which lines changed in meaning. Every changed
+line remains available by expanding the fold. A long line scrolls sideways. Missing C says why it
+could not be shown.
+
+**Header** and **Manual page**, beside **C**, show the generated result as a difference. Files or
+entries with no function use those result views directly, above them. When generation fails, the
+result names what the pull request adds and what would stop being generated.
+
+The decision bar is one row at the bottom of the centre while the function scrolls: the comment
+for the model, **Mark ok (O)**, which keeps an OK for this function at this commit, **Return
+(R)**, which returns it with the comment and needs one, **Unread**, which removes the current
+decision, and **Next unread (N)**, which moves on without changing a decision. Shortcuts do not run
+while typing in a field. Earlier decisions remain under **Review history**. Once every function is
+OK and the checks pass, **Merge pull request** asks for confirmation before accepting the batch.
+
+On the right, the verdict box holds the checks, each with its mark, and the naming rule's warnings
+for the function open, then merging and **Copy the summary**. **Who calls it**, **It calls** and
+**Globals it touches** follow. Callers and measured global accesses are labelled as measurements
+in your project; outgoing calls and the globals' choices come from the PR's after C and choices.
+Missing context is reported rather than inferred.
 
 # Reviewing what you changed, and committing it
 

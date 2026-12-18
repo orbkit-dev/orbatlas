@@ -728,14 +728,17 @@ fn choice_sources_do_not_borrow_another_fields_provenance_and_the_comment_label_
     }
     assert_eq!(painted.len(), 1);
     let (label, clip) = painted[0];
-    let fits = |label: egui::Rect| clip.contains_rect(label) && label.right() < input.left();
+    // The board's bar is one row: the words are the empty field's placeholder, whole inside it.
+    let fits = |label: egui::Rect| {
+        clip.contains_rect(label) && input.contains_rect(label) && label.left() > input.left()
+    };
     assert!(
         fits(label),
-        "comment label {label:?} overlaps or is clipped by {clip:?}, input {input:?}"
+        "comment placeholder {label:?} is clipped by {clip:?} or leaves the input {input:?}"
     );
-    // Control: the former zero-width label column lets the label overlap the input.
+    // Control: words running past the field's end are cut by it.
     assert!(!fits(
-        label.translate(egui::vec2(input.left() - label.left(), 0.0))
+        label.translate(egui::vec2(input.right() - label.center().x, 0.0))
     ));
     review(&mut h, "pr/model-reading");
     assert!(any_contains(&h, "model example/model read libSceTiny.sprx"));

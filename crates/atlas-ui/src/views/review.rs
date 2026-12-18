@@ -60,6 +60,9 @@ pub struct ReviewView {
     code_mode: function::CodeMode,
     selected_choice: Option<usize>,
     jump_code: bool,
+    /// Frames the column has been scrolling to the code box; its rows follow once it shows the
+    /// box whole (or after a few frames, whatever the column shows).
+    jump_waited: u8,
     jump_choice: bool,
     expanded_diff: bool,
     shortcut: Option<egui::Key>,
@@ -205,6 +208,118 @@ fn fold(
     expanded.contains(&key)
 }
 
+/// A function of the pull request in the queue (board `ReviewFunction`): its decision's dot and
+/// its new name, the old name and the image under it, then what it changes and how many items
+/// it leaves open. Found by [`words::review_function_row`]; whether it was clicked.
+fn function_row(ui: &mut Ui, f: &atlas_api::ReviewFunction, selected: bool) -> bool {
+    let t = Tokens::of(ui.ctx());
+    let c = &t.colour;
+    let dot = match f.mark {
+        atlas_api::ReviewMark::Ok => c.green,
+        atlas_api::ReviewMark::Returned { .. } => c.amber,
+        atlas_api::ReviewMark::Unread => c.blue,
+    };
+    let mut frame = egui::Frame::new();
+    if selected {
+        frame = frame.fill(c.teal_fill);
+    }
+    let r = frame
+        .corner_radius(f32::from(t.radius.control))
+        .inner_margin(egui::Margin::symmetric(9, 6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = t.space.tight;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = t.space.small;
+                let (at, _) = ui.allocate_exact_size(egui::vec2(8.0, 14.0), egui::Sense::hover());
+                ui.painter().circle_filled(at.center(), 3.5, dot);
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(words::entry(&f.name, &f.id.function, false))
+                            .font(t.bold_in(ui.ctx(), t.text.body))
+                            .color(c.bright),
+                    )
+                    .truncate(),
+                );
+            });
+            let indent = |ui: &mut Ui, text: &str, colour| {
+                ui.horizontal(|ui| {
+                    ui.add_space(14.0);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(text).font(t.font(t.text.small)).color(colour),
+                        )
+                        .wrap(),
+                    );
+                });
+            };
+            indent(
+                ui,
+                &format!(
+                    "← {} · {}",
+                    f.id.function.function,
+                    words::review_function_image(&f.id)
+                ),
+                c.muted,
+            );
+            let mut changes = Vec::new();
+            if f.summary.name {
+                changes.push("name".to_string());
+            }
+            if f.summary.prototype {
+                changes.push("prototype".to_string());
+            }
+            for (count, label) in [
+                (f.summary.locals, "locals"),
+                (f.summary.globals, "globals"),
+                (f.summary.structures, "structures"),
+            ] {
+                if count > 0 {
+                    changes.push(format!("{count} {label}"));
+                }
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(14.0);
+                ui.spacing_mut().item_spacing.x = t.space.small;
+                let (open, colour) = match f.open_items {
+                    Some(0) => ("nothing open".to_string(), c.muted),
+                    Some(n) => (format!("{n} open"), c.amber),
+                    None => ("open count unavailable".to_string(), c.muted),
+                };
+                // One line, so it reads (and is found) as what it changes and what it leaves open.
+                let font = t.font(t.text.small);
+                let mut job = egui::text::LayoutJob::default();
+                let mut put = |text: &str, colour| {
+                    job.append(text, 0.0, egui::TextFormat::simple(font.clone(), colour));
+                };
+                if !changes.is_empty() {
+                    put(&changes.join(" · "), c.soft);
+                    put(" · ", c.soft);
+                }
+                put(&open, colour);
+                ui.add(egui::Label::new(job).wrap());
+            });
+        })
+        .response;
+    if selected {
+        crate::atoms::border(
+            ui.painter(),
+            r.rect,
+            t.radius.control,
+            c.teal_line,
+            crate::theme::Line::Solid,
+        );
+    }
+    let label = words::review_function_row(f);
+    let r = ui.interact(
+        r.rect,
+        ui.id().with(("review-function", &f.id)),
+        egui::Sense::click(),
+    );
+    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, &label));
+    r.clicked()
+}
+
 impl ReviewView {
     /// Opening Review and its Refresh action both revalidate external state through the cache.
     pub(crate) fn revalidate(&mut self, visible: bool) -> bool {
@@ -279,12 +394,18 @@ impl ReviewView {
                     .find(|f| self.function() == Some(&f.id))
             });
             let mut content = ui.max_rect();
+            // The action bar: one row stuck to the column's foot, and a refusal over it.
             let footer = function
                 .as_ref()
                 .filter(|_| review.as_ref().is_some_and(|r| !r.merged))
                 .map(|_| {
-                    let height = Tokens::of(ui.ctx()).space.control * 3.0
-                        + Tokens::of(ui.ctx()).space.section * 3.0;
+                    let t = Tokens::of(ui.ctx());
+                    let refusal = if self.mark_refusal.is_some() {
+                        t.space.control + t.space.small
+                    } else {
+                        0.0
+                    };
+                    let height = t.space.control + t.space.section + refusal;
                     let footer = egui::Rect::from_min_max(
                         egui::pos2(
                             content.left(),
@@ -296,7 +417,8 @@ impl ReviewView {
                     footer
                 });
             ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
-                if let Some(review) = &review {
+                // A function's result switch is below its own sections (board `ReviewFunction`).
+                if let Some(review) = review.as_ref().filter(|_| function.is_none()) {
                     self.material_heading(ui, review);
                 }
                 egui::ScrollArea::vertical()
@@ -380,22 +502,11 @@ impl ReviewView {
         if review.is_none() {
             sections[0].note = Some(words::NO_REVIEW.into());
         }
-        ItemList::new(&sections).show(ui);
-        if let Some(r) = review {
-            let functions = atlas.review_functions(atlas.revision()).unwrap_or_default();
-            small(ui, &words::review_progress(&functions), Ink::Soft);
-            small(
-                ui,
-                &format!(
-                    "{} of {} checks pass",
-                    r.checks
-                        .iter()
-                        .filter(|c| c.outcome == Outcome::Pass)
-                        .count(),
-                    r.checks.len()
-                ),
-                Ink::Muted,
-            );
+        match review.filter(|r| r.mine.is_none()) {
+            Some(r) => self.pull_card(ui, atlas, r, failing),
+            None => {
+                ItemList::new(&sections).show(ui);
+            }
         }
         // The review running, or how it ended, in its row.
         match jobs.of(reviewing) {
@@ -425,6 +536,15 @@ impl ReviewView {
                 JobRow::new(&why, RowLook::Failed).show(ui);
             }
             _ => {}
+        }
+        if let Some(r) = review {
+            if let Some(m) = mine {
+                small(ui, &words::unsaved_out(m.unsaved.len()), Ink::Soft);
+                for edit in &m.unsaved {
+                    small(ui, &format!("· {}", words::plain(edit)), Ink::Muted);
+                }
+            }
+            self.changes(ui, atlas, r);
         }
         if self.asking
             || jobs
@@ -468,15 +588,6 @@ impl ReviewView {
         if let Some(why) = jobs.refused_of(|j| matches!(j, Job::ReviewChanges)) {
             crate::blocks::Refused::new(why).show(ui);
         }
-        if let Some(r) = review {
-            if let Some(m) = mine {
-                small(ui, &words::unsaved_out(m.unsaved.len()), Ink::Soft);
-                for edit in &m.unsaved {
-                    small(ui, &format!("· {}", words::plain(edit)), Ink::Muted);
-                }
-            }
-            self.changes(ui, atlas, r);
-        }
         // Discovery adds other requests; the opened review's own subjects are always above it.
         self.pull_requests(ui, atlas, jobs, review, status);
     }
@@ -501,6 +612,73 @@ impl ReviewView {
                     || !functions.iter().any(|f| f.changes.contains(&c.id))
             })
             .collect();
+        let open = self.selection.clone();
+        let change_items = || -> Vec<ListItem<'_>> {
+            visible
+                .iter()
+                .map(|c| ListItem {
+                    title: &c.subject,
+                    note: words::change_row_note(c, &conflicted),
+                    ink: if conflicted.contains(&c.subject.as_str()) {
+                        Ink::RedSoft
+                    } else {
+                        Ink::Soft
+                    },
+                    aside: Some(&c.library),
+                    selected: open == Some(Selection::Change(c.id)),
+                    label: row_label(c),
+                })
+                .collect()
+        };
+        if r.mine.is_none() {
+            // Board `ReviewFunction`: the functions, each with its decision's dot, then what is
+            // of no one function.
+            let t = Tokens::of(ui.ctx());
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = t.space.tight;
+                function::section_named(
+                    ui,
+                    "Functions",
+                    &functions.len().to_string(),
+                    words::REVIEW_FUNCTIONS,
+                );
+                for f in &functions {
+                    let selected = self.function() == Some(&f.id);
+                    if function_row(ui, f, selected) {
+                        self.selection = Some(Selection::Function(f.id.clone()));
+                    }
+                }
+                small(ui, "J / K next / previous · N next unread", Ink::Muted);
+            });
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = t.space.tight;
+                function::section(ui, "Not tied to one function", "");
+                if visible.is_empty() {
+                    small(
+                        ui,
+                        "nothing: every change belongs to a function above",
+                        Ink::Muted,
+                    );
+                    return;
+                }
+                let sections = [ListSection {
+                    title: "",
+                    count: None,
+                    note: None,
+                    items: change_items(),
+                    more: None,
+                }];
+                if let Some((_, i)) = ui
+                    .push_id(("opened-review-changes", &r.pr), |ui| {
+                        ItemList::new(&sections).show(ui)
+                    })
+                    .inner
+                {
+                    self.selection = Some(Selection::Change(visible[i].id));
+                }
+            });
+            return;
+        }
         let names: Vec<_> = functions
             .iter()
             .map(|f| words::entry(&f.name, &f.id.function, false))
@@ -521,26 +699,11 @@ impl ReviewView {
                 label: words::review_function_row(f),
             })
             .collect();
-        items.extend(visible.iter().map(|c| ListItem {
-            title: &c.subject,
-            note: words::change_row_note(c, &conflicted),
-            ink: if conflicted.contains(&c.subject.as_str()) {
-                Ink::RedSoft
-            } else {
-                Ink::Soft
-            },
-            aside: Some(&c.library),
-            selected: self.selection == Some(Selection::Change(c.id)),
-            label: row_label(c),
-        }));
+        items.extend(change_items());
         let sections = [ListSection {
             title: words::WHAT_IT_CHANGES,
             count: Some(r.changes.len()),
-            note: Some(if r.mine.is_some() {
-                words::head_mine(&r.base)
-            } else {
-                words::base_head(&r.base, &r.head)
-            }),
+            note: Some(words::head_mine(&r.base)),
             items,
             more: None,
         }];
@@ -557,7 +720,148 @@ impl ReviewView {
                 Selection::Change(c.id)
             });
         }
-        small(ui, "J / K next / previous · N next unread", Ink::Muted);
+    }
+
+    /// The pull request's card (board `ReviewFunction`): what it is, how far the review has got
+    /// as a bar and three coloured counts, and whether every check passes.
+    fn pull_card(&self, ui: &mut Ui, atlas: &dyn Atlas, r: &Review, failing: usize) {
+        let t = Tokens::of(ui.ctx());
+        let c = &t.colour;
+        let functions = atlas.review_functions(atlas.revision()).unwrap_or_default();
+        let title = atlas
+            .pull_requests(atlas.revision())
+            .ok()
+            .and_then(|pulls| {
+                pulls
+                    .into_iter()
+                    .find(|p| p.pull_request.pr == r.pr)
+                    .map(|p| p.pull_request.title)
+            })
+            .filter(|title| !title.is_empty());
+        let models: Vec<String> = {
+            let mut out: Vec<String> = Vec::new();
+            for f in &functions {
+                if let Some(run) = &f.model_run {
+                    if !out.contains(&run.model) {
+                        out.push(run.model.clone());
+                    }
+                }
+            }
+            out
+        };
+        let images: Vec<String> = {
+            let mut out: Vec<String> = Vec::new();
+            for f in &functions {
+                let image = words::review_function_image(&f.id);
+                if !out.contains(&image) {
+                    out.push(image);
+                }
+            }
+            out
+        };
+        let (ok, returned) = (
+            functions
+                .iter()
+                .filter(|f| f.mark == atlas_api::ReviewMark::Ok)
+                .count(),
+            functions
+                .iter()
+                .filter(|f| matches!(f.mark, atlas_api::ReviewMark::Returned { .. }))
+                .count(),
+        );
+        let unread = functions.len() - ok - returned;
+        let r_ = egui::Frame::new()
+            .fill(c.raised)
+            .stroke(egui::Stroke::new(1.0, c.line_strong))
+            .corner_radius(f32::from(t.radius.card))
+            .inner_margin(egui::Margin::same(10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 4.0;
+                let mut heading = r.pr.clone();
+                if let Some(title) = &title {
+                    heading.push_str(&format!(" · {title}"));
+                }
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(heading)
+                            .font(t.bold_in(ui.ctx(), t.text.body))
+                            .color(c.bright),
+                    )
+                    .wrap(),
+                );
+                let mut what = images.clone();
+                what.push(match r.files.len() {
+                    1 => "1 file".into(),
+                    n => format!("{n} files"),
+                });
+                what.push(match functions.len() {
+                    1 => "1 function".into(),
+                    n => format!("{n} functions"),
+                });
+                if !models.is_empty() {
+                    what.push(format!("by {}", models.join(", ")));
+                }
+                small(ui, &what.join(" · "), Ink::Soft);
+                small(ui, &words::base_head(&r.base, &r.head), Ink::Muted);
+                // The bar: ok, returned and unread in their colours.
+                let (bar, _) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), 5.0),
+                    egui::Sense::hover(),
+                );
+                ui.painter().rect_filled(bar, 2.0, c.line);
+                let total = functions.len().max(1) as f32;
+                let mut x = bar.left();
+                for (n, colour) in [(ok, c.green), (returned, c.amber), (unread, c.blue)] {
+                    let w = bar.width() * n as f32 / total;
+                    if w > 0.0 {
+                        ui.painter().rect_filled(
+                            egui::Rect::from_x_y_ranges(x..=x + w, bar.y_range()),
+                            2.0,
+                            colour,
+                        );
+                    }
+                    x += w;
+                }
+                let font = t.font(t.text.small);
+                let mut job = egui::text::LayoutJob::default();
+                for (i, (n, word, colour)) in [
+                    (ok, "ok", c.green),
+                    (returned, "returned", c.amber),
+                    (unread, "unread", c.blue),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    if i > 0 {
+                        job.append("  ", 0.0, egui::TextFormat::simple(font.clone(), c.soft));
+                    }
+                    job.append("● ", 0.0, egui::TextFormat::simple(font.clone(), colour));
+                    job.append(
+                        &format!("{n} {word}"),
+                        0.0,
+                        egui::TextFormat::simple(font.clone(), c.soft),
+                    );
+                }
+                let progress = words::review_progress(&functions);
+                ui.add(egui::Label::new(job).wrap()).widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &progress)
+                });
+                let accept = matches!(r.verdict, Verdict::Accept);
+                let (mark, ink) = if accept {
+                    ("✓", Ink::Green)
+                } else {
+                    ("✗", Ink::RedSoft)
+                };
+                small(
+                    ui,
+                    &format!("{mark} {}", words::review_note(accept, failing)),
+                    ink,
+                );
+            })
+            .response;
+        let label = format!("pull request {}", r.pr);
+        r_.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &label));
     }
 
     fn pull_requests(
@@ -715,6 +1019,8 @@ impl ReviewView {
         }
     }
 
+    /// The action bar (board `ReviewFunction`), one row at the column's foot: the comment for the
+    /// model, Mark ok, Return with comment, Mark unread and Next unread, each with its key.
     fn decision(
         &mut self,
         ui: &mut Ui,
@@ -723,72 +1029,76 @@ impl ReviewView {
         function: &atlas_api::ReviewFunction,
     ) {
         let t = Tokens::of(ui.ctx());
-        let label_width = ui.fonts_mut(|fonts| {
-            fonts
-                .layout_no_wrap(
-                    words::REVIEW_COMMENT.into(),
-                    t.font(t.text.body),
-                    t.colour.muted,
-                )
-                .size()
-                .x
-        });
-        let out = Field::new(
-            Id::new(("review-comment", &review.pr, &function.id, &function.head)),
-            words::REVIEW_COMMENT,
-            &self.comment,
-        )
-        .label_width(label_width)
-        .show(ui);
+        let buttons: [(&str, &str, ButtonKind); 4] = [
+            ("Mark ok (O)", words::REVIEW_OK, ButtonKind::Primary),
+            ("Return (R)", words::REVIEW_RETURN, ButtonKind::Secondary),
+            ("Unread", words::REVIEW_UNREAD, ButtonKind::Secondary),
+            ("Next unread (N)", words::REVIEW_NEXT, ButtonKind::Secondary),
+        ];
+        let spacing = t.space.gap;
+        let widths: f32 = buttons
+            .iter()
+            .map(|(shown, _, _)| {
+                ui.fonts_mut(|f| {
+                    f.layout_no_wrap(shown.to_string(), t.font(t.text.body), t.colour.fg)
+                        .size()
+                        .x
+                }) + 2.0 * t.space.button_small.x
+                    + spacing
+                    + 2.0
+            })
+            .sum();
         let mut returning = self.shortcut == Some(egui::Key::R);
-        match out.action {
-            Some(FieldAction::Edited(text)) => self.comment = text,
-            Some(FieldAction::Submitted(text)) => {
-                self.comment = text;
-                returning = true;
-            }
-            _ => {}
-        }
         let mut mark = (self.shortcut == Some(egui::Key::O)).then_some(atlas_api::ReviewMark::Ok);
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add(
-                    Button::new("Mark ok (O)", ButtonKind::Primary)
-                        .named(words::REVIEW_OK)
-                        .small(),
-                )
-                .clicked()
-            {
-                mark = Some(atlas_api::ReviewMark::Ok);
+        let mut next = false;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = spacing;
+            let width = (ui.available_width() - widths - spacing).max(120.0);
+            let out = Field::new(
+                Id::new(("review-comment", &review.pr, &function.id, &function.head)),
+                "",
+                &self.comment,
+            )
+            .accessible(Some(words::REVIEW_COMMENT))
+            .label_width(0.0)
+            .width(width)
+            .show(ui);
+            if self.comment.is_empty() && !out.input.has_focus() {
+                ui.painter()
+                    .with_clip_rect(out.input.rect.shrink(2.0))
+                    .text(
+                        out.input.rect.left_center() + egui::vec2(t.space.input.x, 0.0),
+                        egui::Align2::LEFT_CENTER,
+                        words::REVIEW_COMMENT,
+                        t.font(t.text.small),
+                        t.colour.muted,
+                    );
             }
-            returning |= ui
-                .add_enabled(
-                    !self.comment.trim().is_empty(),
-                    Button::new("Return with comment (R)", ButtonKind::Secondary)
-                        .named(words::REVIEW_RETURN)
-                        .small(),
-                )
-                .clicked();
-            if ui
-                .add(Button::new(words::REVIEW_UNREAD, ButtonKind::Secondary).small())
-                .clicked()
-            {
-                mark = Some(atlas_api::ReviewMark::Unread);
+            match out.action {
+                Some(FieldAction::Edited(text)) => self.comment = text,
+                Some(FieldAction::Submitted(text)) => {
+                    self.comment = text;
+                    returning = true;
+                }
+                _ => {}
+            }
+            for (i, (shown, name, kind)) in buttons.iter().enumerate() {
+                let enabled = i != 1 || !self.comment.trim().is_empty();
+                let clicked = ui
+                    .add_enabled(enabled, Button::new(shown, *kind).named(name).small())
+                    .clicked();
+                match (i, clicked) {
+                    (0, true) => mark = Some(atlas_api::ReviewMark::Ok),
+                    (1, true) => returning = true,
+                    (2, true) => mark = Some(atlas_api::ReviewMark::Unread),
+                    (3, true) => next = true,
+                    _ => {}
+                }
             }
         });
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add(
-                    Button::new("Next unread (N)", ButtonKind::Secondary)
-                        .named(words::REVIEW_NEXT)
-                        .small(),
-                )
-                .clicked()
-            {
-                self.next_function(atlas, true, true);
-            }
-            small(ui, "O ok · R return · N next unread", Ink::Muted);
-        });
+        if next {
+            self.next_function(atlas, true, true);
+        }
         if returning && self.comment.trim().is_empty() {
             self.mark_refusal = Some("Add a comment before returning this function.".into());
         }
@@ -1044,7 +1354,8 @@ impl ReviewView {
         }
     }
 
-    /// The result: the verdict, the checks, why it fails or that nothing is left to fix.
+    /// The result: the verdict with its checks, the function's context, why it fails or that
+    /// nothing is left to fix.
     fn verdict(
         &mut self,
         ui: &mut Ui,
@@ -1057,26 +1368,31 @@ impl ReviewView {
         ui.spacing_mut().item_spacing.y = t.space.section;
         let accept = matches!(r.verdict, Verdict::Accept);
         let open = r.open_reading_items();
-        if open > 0 {
-            InfoCard::new(CardLook::Partial)
-                .title(&format!("{open} reading items remain open"), false)
-                .part(CardPart::Text(
-                    "Their reasons are listed in the changes. Acceptance keeps them open.",
-                    Ink::Muted,
-                ))
-                .label("Open reading items")
-                .show(ui);
-        }
+        let open_card = |ui: &mut Ui| {
+            if open > 0 {
+                InfoCard::new(CardLook::Partial)
+                    .title(&format!("{open} reading items remain open"), false)
+                    .part(CardPart::Text(
+                        "Their reasons are listed in the changes. Acceptance keeps them open.",
+                        Ink::Muted,
+                    ))
+                    .label("Open reading items")
+                    .show(ui);
+            }
+        };
         if let Some(m) = &r.mine {
+            open_card(ui);
             self.mine(ui, r, m, atlas, jobs, status);
             if accept {
                 return;
             }
         } else {
-            self.merge(ui, atlas, r);
-            self.pull_verdict(ui, r, status);
+            self.pull_verdict(ui, r, atlas, status);
         }
         self.function_context(ui, atlas, r);
+        if r.mine.is_none() {
+            open_card(ui);
+        }
         if accept {
             if open > 0 {
                 return;
@@ -1307,8 +1623,18 @@ impl ReviewView {
         }
     }
 
-    /// A pull request's verdict, Copy the summary and its checks.
-    fn pull_verdict(&mut self, ui: &mut Ui, r: &Review, status: &mut Option<String>) {
+    /// A pull request's verdict (board `ReviewFunction`'s Accept box): the verdict and how many
+    /// checks pass, what it changes, each check with its mark and what it found, the naming rule
+    /// for the function open, merging, and Copy the summary.
+    fn pull_verdict(
+        &mut self,
+        ui: &mut Ui,
+        r: &Review,
+        atlas: &mut dyn Atlas,
+        status: &mut Option<String>,
+    ) {
+        let t = Tokens::of(ui.ctx());
+        let c = &t.colour;
         let accept = matches!(r.verdict, Verdict::Accept);
         let (rows, count) = Self::rows(r);
         let conflicted = conflicts(r);
@@ -1323,28 +1649,110 @@ impl ReviewView {
                 !refused.is_empty(),
             )
         };
-        let (look, ink, title) = if accept {
-            (CardLook::Good, Ink::Green, words::ACCEPT)
+        // The naming rule's warnings on the function open, from its choices.
+        let warnings = self.function().and_then(|id| {
+            atlas
+                .review_function_after(atlas.revision(), id)
+                .ok()
+                .map(|d| d.choices.iter().map(|c| c.warnings.len()).sum::<usize>())
+        });
+        let (fill, line, ink, title) = if accept {
+            (c.green_fill, c.green_line, c.green, words::ACCEPT)
         } else {
-            (CardLook::Bad, Ink::RedSoft, words::REJECT)
+            (c.red_fill, c.red_line, c.red_soft, words::REJECT)
         };
-        let out = InfoCard::new(look)
-            .head(words::VERDICT, ink)
-            .state(&count, Ink::Muted)
-            .title(title, true)
-            .part(CardPart::Text(&text, Ink::Fg))
-            .primary(
-                words::COPY_SUMMARY,
-                ButtonKind::Primary,
-                Some(words::COPY_NOTE),
-            )
-            .label(words::VERDICT)
-            .show(ui);
-        if out.primary {
+        let mut copy = false;
+        let card = egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, line))
+            .corner_radius(f32::from(t.radius.card))
+            .inner_margin(egui::Margin::same(t.space.card as i8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = t.space.small;
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = t.space.gap;
+                    ui.label(
+                        RichText::new(title)
+                            .font(t.bold_in(ui.ctx(), t.text.heading))
+                            .color(ink),
+                    );
+                    small(ui, &count, Ink::Muted);
+                    if let Some(n) = warnings.filter(|n| *n > 0) {
+                        let w = if n == 1 { "warning" } else { "warnings" };
+                        small(ui, &format!("· {n} {w}"), Ink::Amber);
+                    }
+                });
+                ui.add(
+                    egui::Label::new(RichText::new(&text).font(t.font(t.text.small)).color(c.fg))
+                        .wrap(),
+                );
+                ui.add_space(t.space.tight);
+                let check = |ui: &mut Ui, mark: &str, colour, said: &str, words: &str| {
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = t.space.small;
+                        let (at, _) =
+                            ui.allocate_exact_size(egui::vec2(12.0, 14.0), egui::Sense::hover());
+                        ui.painter().text(
+                            at.left_top(),
+                            egui::Align2::LEFT_TOP,
+                            mark,
+                            t.font(t.text.small),
+                            colour,
+                        );
+                        let words = words.to_string();
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(said).font(t.font(t.text.small)).color(c.soft),
+                            )
+                            .wrap(),
+                        )
+                        .widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &words)
+                        });
+                    });
+                };
+                for row in &rows {
+                    let (mark, colour) = if row.pass {
+                        ("✓", c.green)
+                    } else {
+                        ("✗", c.red)
+                    };
+                    check(
+                        ui,
+                        mark,
+                        colour,
+                        &format!("{} · {}", row.label, row.note),
+                        &format!("{mark} {}: {}", row.label, row.note),
+                    );
+                }
+                if let Some(n) = warnings {
+                    let said = format!("Naming rule · {n} warnings");
+                    let (mark, colour) = if n > 0 {
+                        ("!", c.amber)
+                    } else {
+                        ("✓", c.green)
+                    };
+                    check(ui, mark, colour, &said, &said);
+                }
+                ui.add_space(t.space.tight);
+                self.merge(ui, atlas, r);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = t.space.gap;
+                    copy = ui
+                        .add(Button::new(words::COPY_SUMMARY, ButtonKind::Secondary).small())
+                        .clicked();
+                    small(ui, words::COPY_NOTE, Ink::Muted);
+                });
+            })
+            .response;
+        card.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Label, true, words::VERDICT)
+        });
+        if copy {
             ui.ctx().copy_text(r.summary.clone());
             *status = Some(COPIED.into());
         }
-        CheckList::new(words::CHECKS, &rows).show(ui);
     }
 
     /// Why it fails: its first conflict, or the first check that fails, with the checker's own

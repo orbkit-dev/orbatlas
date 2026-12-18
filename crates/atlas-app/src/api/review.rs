@@ -68,6 +68,50 @@ impl App {
             Ok(identifier_subjects(c, &p, locals, &structures))
         })
     }
+
+    /// The base side's subjects for review's decompiler guesses: those of
+    /// `review_choice_subjects`, and every local by its own storage as well, whether the base's
+    /// annotations name it or not (a local named first by the pull request has no base entry,
+    /// but the same storage).
+    pub(crate) fn review_base_subjects(
+        &self,
+        c: &FunctionC,
+    ) -> Result<Vec<Vec<Vec<IdentifierSubject>>>, Refusal> {
+        let mut subjects = self.review_choice_subjects(c)?;
+        self.on_shown_function(&c.function, |wb, shown| {
+            let p = wb.decompile(shown).map_err(unread)?;
+            every_local(c, &p, &mut subjects);
+            Ok(())
+        })?;
+        Ok(subjects)
+    }
+}
+
+/// A local token no annotation entry names keeps its storage's key, as the entry would key it.
+fn every_local(
+    c: &FunctionC,
+    p: &crate::code::Pseudo,
+    subjects: &mut [Vec<Vec<IdentifierSubject>>],
+) {
+    for (line, row) in code::code_subjects(p).iter().enumerate() {
+        for (token, found) in row.iter().enumerate() {
+            let Some(out) = subjects.get_mut(line).and_then(|l| l.get_mut(token)) else {
+                continue;
+            };
+            if out.iter().any(|s| matches!(s, IdentifierSubject::Local(_))) {
+                continue;
+            }
+            for subject in found {
+                if let code::CodeSubject::Local { storage, range } = subject {
+                    if let Ok(place) = code::storage_of(storage) {
+                        out.push(IdentifierSubject::Local(
+                            crate::commands::review::choices::local_key(c.address, &place, *range),
+                        ));
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn identifier_subjects(
@@ -488,5 +532,154 @@ mod tests {
         locate(&p, &mut choices);
         assert!(field_choice(&choices).identifier_lines.is_empty());
         assert!(field_choice(&choices).identifier_tokens.is_empty());
+    }
+
+    /// The Before column's decompiler guesses come from the base side's C by resolved identity:
+    /// the function's own name, its return type, each parameter's name and declared type, a
+    /// local's name and declared type, a global's name. The controls take the identities away
+    /// (no guess, though every spelling stays), keep a stored value (it is the before, not a
+    /// guess), and give a local only a statement to be found in (no type from it).
+    #[test]
+    fn base_decompiler_guesses_follow_resolved_identities_with_controls() {
+        let storage = Storage::Stack { offset: -0x10 };
+        let mut local = token("uVar3", K::Variable);
+        local.local = Some(storage);
+        let mut global = token("DAT_00000200", K::Global);
+        global.global = Some(0x200);
+        let p = |local: crate::code::CToken, declared: bool| crate::code::Pseudo {
+            name: "fn_100".into(),
+            address: 0x100,
+            said: crate::code::Said::Guess("synthetic fixture".into()),
+            lines: vec![
+                row(vec![
+                    token("int32_t", K::Type),
+                    token(" ", K::Syntax),
+                    token("fn_100", K::Function),
+                    token("(", K::Syntax),
+                    token("uint8_t", K::Type),
+                    token(" ", K::Syntax),
+                    token("param_1", K::Parameter),
+                    token(",", K::Syntax),
+                    token("xunknown1", K::Type),
+                    token(" (*", K::Syntax),
+                    token("param_2", K::Parameter),
+                    token(") [32]", K::Syntax),
+                    token(")", K::Syntax),
+                ]),
+                row(vec![token("{", K::Syntax)]),
+                if declared {
+                    row(vec![
+                        token("  ", K::Syntax),
+                        token("uint32_t", K::Type),
+                        token(" ", K::Syntax),
+                        local.clone(),
+                        token(";", K::Syntax),
+                    ])
+                } else {
+                    row(vec![token("  ", K::Syntax)])
+                },
+                row(vec![
+                    token("  ", K::Syntax),
+                    local,
+                    token(" = ", K::Syntax),
+                    global.clone(),
+                    token(";", K::Syntax),
+                ]),
+            ],
+            warnings: vec![],
+            annotations: vec![],
+            values: vec![],
+            folds: vec![],
+        };
+        let function = FunctionId::base("libSynthetic", "fn_100");
+        let key = choices::local_key(0x100, &storage, None);
+        let made = || {
+            let mut choices = choices::of(
+                true,
+                "functions",
+                "0x100",
+                None,
+                Some(
+                    &json!({"address":"0x100", "name":"read_port", "returns":"int",
+                    "params":[{"name":"port","type":"uint8_t"}, {"name":"data","type":"void *"}]}),
+                ),
+            );
+            choices.extend(choices::of(
+                true,
+                "locals",
+                &key,
+                None,
+                Some(&json!({"function":"0x100", "stack":"-0x10", "name":"status", "type":"int"})),
+            ));
+            choices.extend(choices::of(
+                true,
+                "globals",
+                "0x200",
+                None,
+                Some(&json!({"at":"0x200", "name":"g_ready", "size":4})),
+            ));
+            choices
+        };
+        let guessed = |p: &crate::code::Pseudo, choices: &mut Vec<atlas_api::ReviewChoice>| {
+            let c = code::function_c(&function, p).unwrap();
+            // The base's annotations name no local: its storage alone keys it.
+            let mut subjects = identifier_subjects(&c, p, &[], &BTreeMap::new());
+            every_local(&c, p, &mut subjects);
+            choices::guess(choices, &c.lines, &subjects);
+            let of = |field: &str, kind: fn(&atlas_api::ReviewChoiceKind) -> bool| {
+                choices
+                    .iter()
+                    .find(|c| c.field == field && kind(&c.kind))
+                    .and_then(|c| c.guess.clone())
+            };
+            [
+                of("name", |k| *k == atlas_api::ReviewChoiceKind::Name),
+                of("returns", |k| *k == atlas_api::ReviewChoiceKind::Returns),
+                of("params.0.name", |_| true),
+                of("params.0.type", |_| true),
+                of("params.1.name", |_| true),
+                of("params.1.type", |_| true),
+                of("name", |k| {
+                    matches!(k, atlas_api::ReviewChoiceKind::Local { .. })
+                }),
+                of("type", |k| {
+                    matches!(k, atlas_api::ReviewChoiceKind::Local { .. })
+                }),
+                of("name", |k| {
+                    matches!(k, atlas_api::ReviewChoiceKind::Global { .. })
+                }),
+            ]
+        };
+        let mut choices = made();
+        let s = |v: &str| Some(v.to_string());
+        assert_eq!(
+            guessed(&p(local.clone(), true), &mut choices),
+            [
+                s("fn_100"),
+                s("int32_t"),
+                s("param_1"),
+                s("uint8_t"),
+                s("param_2"),
+                s("xunknown1 (*) [32]"),
+                s("uVar3"),
+                s("uint32_t"),
+                s("DAT_00000200"),
+            ]
+        );
+        // Control: the local found only in a statement keeps its name, never a type from it.
+        let found = guessed(&p(local.clone(), false), &mut choices);
+        assert_eq!((found[6].clone(), found[7].clone()), (s("uVar3"), None));
+        // Control: without its storage the same spelling is not the local's.
+        let mut unresolved = local.clone();
+        unresolved.local = None;
+        let found = guessed(&p(unresolved, true), &mut choices);
+        assert_eq!((found[6].clone(), found[7].clone()), (None, None));
+        // Control: a value the base's files store is the before itself, not a guess.
+        for choice in &mut choices {
+            choice.before = Some("stored".into());
+        }
+        assert!(guessed(&p(local, true), &mut choices)
+            .iter()
+            .all(Option::is_none));
     }
 }

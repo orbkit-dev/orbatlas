@@ -81,6 +81,7 @@ pub(crate) fn of(
             before: old.map(words), after: new.map(words),
             sources: new.map(|_| sources(provenance, part)).unwrap_or_default(),
             before_sources: old.map(|_| sources(before_provenance, part)).unwrap_or_default(),
+            guess: None,
             warnings: issues.iter().filter(|i| matches!(&i.item, atlas_api::SubmitItem::Choice { key } if key == &issue_key)).map(|i| i.why.clone()).collect(),
             identifier, identifier_lines: Vec::new(), identifier_tokens: Vec::new(), evidence_lines: Vec::new(),
         });
@@ -248,6 +249,7 @@ pub(crate) fn of(
                 after: new.and_then(|v| v.get("value")).map(Value::to_string),
                 sources: new.map(|v| sources(v, "arity")).unwrap_or_default(),
                 before_sources: old.map(|v| sources(v, "arity")).unwrap_or_default(),
+                guess: None,
                 warnings: Vec::new(),
                 identifier,
                 identifier_lines: Vec::new(),
@@ -431,6 +433,98 @@ pub(crate) fn locate(
         }
     }
     renamed
+}
+
+/// The base image's decompiler reading of each value its files store none of, so the review's
+/// Before says what the person saw before the change (`fn_3f0`, `param_1`, `uint8_t`). Found
+/// through the same resolved token identities as `locate` in the base side's C, never by
+/// spelling: a name is its first token; the return type is what precedes the function's own
+/// name in its declaration; a parameter's type is its declaration in the prototype without the
+/// name; a local's type is its declaration line without the name. Anything else has no guess.
+pub(crate) fn guess(
+    choices: &mut [ReviewChoice],
+    lines: &[atlas_api::CodeLine],
+    subjects: &[Vec<Vec<IdentifierSubject>>],
+) {
+    for choice in choices.iter_mut() {
+        choice.guess = None;
+        if choice.before.is_some() || choice.after.is_none() {
+            continue;
+        }
+        let first = subjects.iter().enumerate().find_map(|(line, row)| {
+            row.iter()
+                .position(|found| found.iter().any(|s| s.matches(choice)))
+                .map(|token| (line, token))
+        });
+        let Some((row, token)) = first.and_then(|(l, t)| Some((lines.get(l)?, t))) else {
+            continue;
+        };
+        let Some(spelled) = row.tokens.get(token) else {
+            continue;
+        };
+        let whole: String = row.tokens.iter().map(|t| t.text.as_str()).collect();
+        let start: usize = row.tokens[..token].iter().map(|t| t.text.len()).sum();
+        let end = start + spelled.text.len();
+        let field = choice.field.rsplit('.').next().unwrap_or(&choice.field);
+        choice.guess = match (&choice.kind, field) {
+            (Kind::Returns, _) => Some(squeeze(&whole[..start]))
+                .filter(|s| !s.is_empty() && s.chars().all(declarator)),
+            (Kind::Name, _) | (_, "name") => {
+                Some(spelled.text.trim().to_string()).filter(|s| !s.is_empty())
+            }
+            (Kind::Parameter { .. }, "type") => parameter_type(&whole, start, end),
+            (Kind::Local { .. }, "type") => local_type(&whole, start, end),
+            _ => None,
+        };
+    }
+}
+
+/// Characters a C declaration's type is spelled with, short of its brackets.
+fn declarator(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '_' | ' ' | '*')
+}
+
+fn squeeze(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A parameter's declaration between its list's separators, the name at `start..end` left out:
+/// `xunknown1 (*param_1) [32]` is of type `xunknown1 (*) [32]`.
+fn parameter_type(line: &str, start: usize, end: usize) -> Option<String> {
+    let mut depth = 0usize;
+    let mut depths = Vec::with_capacity(line.len());
+    for c in line.bytes() {
+        depths.push(depth);
+        match c {
+            b'(' => depth += 1,
+            b')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    let bytes = line.as_bytes();
+    let open = (0..start)
+        .rev()
+        .find(|&i| (bytes[i] == b',' && depths[i] == 1) || (bytes[i] == b'(' && depths[i] == 0))?;
+    let close =
+        (end..line.len()).find(|&i| (bytes[i] == b',' || bytes[i] == b')') && depths[i] == 1)?;
+    let ty = squeeze(&format!("{}{}", &line[open + 1..start], &line[end..close]));
+    (!ty.is_empty()).then_some(ty)
+}
+
+/// A local's declaration line, `uint32_t uVar3;` or `undefined1 (*pauVar2) [16];`, the name at
+/// `start..end` left out. A line that is a statement rather than a declaration has no type.
+fn local_type(line: &str, start: usize, end: usize) -> Option<String> {
+    let before = line[..start].trim();
+    let after = line[end..].trim();
+    let head = before.strip_suffix("(*").unwrap_or(before);
+    let declares = !head.trim().is_empty()
+        && head.chars().all(declarator)
+        && after.ends_with(';')
+        && after
+            .chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, ')' | '[' | ']' | ' ' | ';' | 'x'));
+    let gap = if before.ends_with("(*") { "" } else { " " };
+    declares.then(|| squeeze(&format!("{before}{gap}{}", after.trim_end_matches(';'))))
 }
 
 fn element<'a>(entry: Option<&'a Value>, list: &str, item: &str, union: bool) -> Option<&'a Value> {

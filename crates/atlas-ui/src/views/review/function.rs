@@ -1,16 +1,22 @@
-//! The function review: choices retain their API identities and line references. No C spelling
-//! is used to discover another occurrence of a choice, and no data is inferred from the board.
+//! The function review (board `ReviewFunction`): its heading (the old name struck through, the
+//! new one, one line of where it is and who named it, the prototype before and after), its
+//! choices as one compact table, what is left open as one list, and the result (the C, the
+//! header, the manual page) in a pane that fills the column. Choices retain their API identities
+//! and line references: no C spelling is used to discover another occurrence of a choice, and
+//! no data is inferred from the board.
 
 use atlas_api::{
     Atlas, Review, ReviewChoice, ReviewChoiceKind, ReviewDetail, ReviewFunction, Source,
 };
+use egui::text::LayoutJob;
 use egui::{Id, Key, RichText, Ui};
 
-use super::{diff, fold, lines_box, small, ReviewView, Selection, Tab};
-use crate::atoms::{Button, ButtonKind, Mark};
+use super::{diff, lines_box, small, ReviewView, Selection, Tab};
+use crate::atoms::{Button, ButtonKind, Mark, Tag};
+use crate::blocks::choice_table::{ChoiceRow, ChoiceTable, Evidence};
 use crate::blocks::code_view::{CodeToken, Ink as CodeInk, Look, Mark as CodeMark, Row, RowKind};
 use crate::blocks::CodeView;
-use crate::theme::{Ink, Tokens};
+use crate::theme::{Ink, SourceKind, Tokens, Tone};
 use crate::words;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -21,53 +27,140 @@ pub(super) enum CodeMode {
     Diff,
 }
 
+/// What the Before column says where only the base's decompiler has a value.
+pub(super) const GUESS: &str = "not named yet: the decompiler's guess on the base";
+
+/// The C pane's frame and margins around its rows.
+const PANE_FRAME: f32 = 16.0;
+
 /// One table selection, using the entry identity rather than its new spelling.
 fn choice_label(choice: &ReviewChoice) -> String {
     format!("Review choice {} · {}", choice.entry, choice.field)
 }
 
-fn group(kind: &ReviewChoiceKind) -> &'static str {
-    match kind {
-        ReviewChoiceKind::Name | ReviewChoiceKind::Returns => "Function",
-        ReviewChoiceKind::Parameter { .. } => "Parameters",
-        ReviewChoiceKind::Local { .. } => "Locals",
-        ReviewChoiceKind::Global { .. } => "Globals",
-        ReviewChoiceKind::Structure { .. } | ReviewChoiceKind::Field { .. } => "Structures",
-        ReviewChoiceKind::ReadingOpen { .. } => "Left open",
-        ReviewChoiceKind::Other => "Other choices",
-    }
+/// The last segment of a choice's field path (`params.0.name` sets the argument's `name`).
+fn last(field: &str) -> &str {
+    field.rsplit('.').next().unwrap_or(field)
 }
 
-/// The part of an entry a choice sets, in plain words: the last segment of its field path
-/// (`params.0.name` is the argument's `name`; the position is said before it).
+/// The part of an entry a choice sets, in plain words.
 fn part(field: &str) -> String {
-    words::plain(field.rsplit('.').next().unwrap_or(field))
+    words::plain(last(field))
 }
 
-fn what(choice: &ReviewChoice) -> String {
-    let field = match &choice.kind {
-        ReviewChoiceKind::Parameter { position } => {
-            format!("argument {} · {}", position + 1, part(&choice.field))
+/// A field that only keys its entry (where it is, which function it is of, how many parameters
+/// its own rows already list): not a choice of the person's, so not a row.
+pub(super) fn internal(choice: &ReviewChoice, all: &[ReviewChoice]) -> bool {
+    let field = last(&choice.field);
+    match &choice.kind {
+        ReviewChoiceKind::Local { .. } => {
+            matches!(
+                field,
+                "function" | "register" | "at" | "stack" | "from" | "to"
+            )
         }
-        ReviewChoiceKind::Local { storage } => format!("{storage} · {}", part(&choice.field)),
-        ReviewChoiceKind::Global { address } => format!("{address} · {}", part(&choice.field)),
-        ReviewChoiceKind::Field { offset, .. } => format!("{offset} · {}", part(&choice.field)),
-        _ => words::plain(&choice.field),
-    };
-    if choice.before == choice.after && choice.before_sources != choice.sources {
-        format!("{field} · source changed")
-    } else {
-        field
+        ReviewChoiceKind::Global { .. } => field == "at",
+        ReviewChoiceKind::Structure { .. } => field == "id",
+        ReviewChoiceKind::Field { .. } => field == "offset",
+        ReviewChoiceKind::Other => match choice.field.as_str() {
+            "address" => true,
+            // An empty list (void) against none says what no parameter row says: keep it.
+            "params" => {
+                choice.before == choice.after
+                    || all.iter().any(|c| {
+                        c.entry == choice.entry
+                            && matches!(c.kind, ReviewChoiceKind::Parameter { .. })
+                    })
+            }
+            _ => false,
+        },
+        _ => false,
     }
 }
 
-fn author(source: &Source) -> &str {
+/// A local's storage as its key says it, without the function it is of: `stack -0xf4`,
+/// `RAX from 0x4ca`, a range as `· 0x110–0x114`.
+fn storage(key: &str) -> String {
+    let mut words: Vec<&str> = key.split(' ').collect();
+    if words.first().is_some_and(|w| w.starts_with("0x")) && words.len() > 1 {
+        words.remove(0);
+    }
+    let text = words.join(" ");
+    if let Some(head) = text.strip_suffix(" None") {
+        return head.to_string();
+    }
+    if let Some((head, range)) = text.split_once(" Some((") {
+        let numbers: Vec<u64> = range
+            .trim_end_matches("))")
+            .split(", ")
+            .filter_map(|n| n.parse().ok())
+            .collect();
+        if let [from, to] = numbers[..] {
+            return format!("{head} · {from:#x}–{to:#x}");
+        }
+        return head.to_string();
+    }
+    text
+}
+
+/// The group a choice's row is listed under, in the board's order.
+fn group(kind: &ReviewChoiceKind) -> (usize, &'static str) {
+    match kind {
+        ReviewChoiceKind::Name
+        | ReviewChoiceKind::Returns
+        | ReviewChoiceKind::Parameter { .. }
+        | ReviewChoiceKind::Other => (0, "Function"),
+        ReviewChoiceKind::Local { .. } => (1, "Locals"),
+        ReviewChoiceKind::Global { .. } => (2, "Globals"),
+        ReviewChoiceKind::Structure { .. } | ReviewChoiceKind::Field { .. } => (3, "Structures"),
+        ReviewChoiceKind::ReadingOpen { .. } => (4, "Left open"),
+    }
+}
+
+/// Who a source is: the board's chip.
+fn kind(source: &Source) -> SourceKind {
     match source {
-        Source::ModelReading { model, .. } => model,
-        Source::Reading { .. } => "person",
-        Source::Measurement { .. } => "measured",
-        Source::Freebsd { .. } => "FreeBSD",
-        _ => "source recorded",
+        Source::ModelReading { .. } => SourceKind::Model,
+        Source::Freebsd { .. } => SourceKind::Freebsd,
+        Source::Measurement { .. } | Source::ConsoleRun { .. } | Source::SonyName { .. } => {
+            SourceKind::Measured
+        }
+        _ => SourceKind::You,
+    }
+}
+
+/// Who a source is, by name: the model's, else the chip's words.
+fn author(source: &Source) -> String {
+    match source {
+        Source::ModelReading { model, .. } => model.clone(),
+        other => kind(other).words().to_string(),
+    }
+}
+
+/// A source as the table's evidence column sets it: where it was read, and what.
+fn evidence(source: &Source) -> Evidence {
+    let squeeze = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    match source {
+        Source::ModelReading { at, insn, .. } => Evidence {
+            at: at.clone(),
+            text: squeeze(insn),
+        },
+        Source::Reading { image, at, .. } => Evidence {
+            at: at.clone(),
+            text: image.clone(),
+        },
+        Source::CallSite { image, at, .. } => Evidence {
+            at: at.clone(),
+            text: format!("a call in {image}"),
+        },
+        Source::SonyString { at, text, .. } => Evidence {
+            at: at.clone(),
+            text: format!("string {text}"),
+        },
+        other => Evidence {
+            at: String::new(),
+            text: words::source_said(other),
+        },
     }
 }
 
@@ -83,7 +176,7 @@ fn choice_evidence(choice: &ReviewChoice) -> String {
                 .join("\n")
         }
     };
-    // An unchanged citation backs both values; keep its row compact.
+    // An unchanged citation backs both values; keep its words compact.
     if choice.before.is_some() && choice.before_sources != choice.sources {
         format!(
             "Before: {}\nAfter: {}",
@@ -95,19 +188,205 @@ fn choice_evidence(choice: &ReviewChoice) -> String {
     }
 }
 
+/// A declaration of `name` of type `ty`, as C spells it: `void *data`, `uint32_t req[2]`,
+/// `xunknown1 (*param_1) [32]`.
+pub(super) fn declared(ty: Option<&str>, name: Option<&str>) -> Option<String> {
+    match (ty, name) {
+        (Some(ty), Some(name)) => Some(if ty.contains("(*)") {
+            ty.replacen("(*)", &format!("(*{name})"), 1)
+        } else if ty.ends_with('*') {
+            format!("{ty}{name}")
+        } else if let Some(at) = ty.find('[') {
+            format!("{} {name}{}", ty[..at].trim_end(), &ty[at..])
+        } else {
+            format!("{ty} {name}")
+        }),
+        (Some(one), None) | (None, Some(one)) => Some(one.to_string()),
+        (None, None) => None,
+    }
+}
+
+/// The table's rows: an entry's name and type as one row (an argument, a local, a global, a
+/// field), every other choice its own, the entry-internal fields left out. Each row keeps the
+/// indices of the choices it shows, its first the one a selection selects.
+pub(super) fn rows(detail: &ReviewDetail) -> (Vec<ChoiceRow>, Vec<Vec<usize>>) {
+    let choices = &detail.choices;
+    let mut members: Vec<Vec<usize>> = Vec::new();
+    let pairs = |kind: &ReviewChoiceKind| {
+        matches!(
+            kind,
+            ReviewChoiceKind::Parameter { .. }
+                | ReviewChoiceKind::Local { .. }
+                | ReviewChoiceKind::Global { .. }
+                | ReviewChoiceKind::Field { .. }
+        )
+    };
+    for (i, choice) in choices.iter().enumerate() {
+        if internal(choice, choices) || matches!(choice.kind, ReviewChoiceKind::ReadingOpen { .. })
+        {
+            continue;
+        }
+        let field = last(&choice.field);
+        let paired = pairs(&choice.kind) && matches!(field, "name" | "type");
+        let prefix = choice.field.strip_suffix(field).unwrap_or_default();
+        let with = paired.then(|| {
+            members.iter_mut().find(|m| {
+                let first = &choices[m[0]];
+                let first_field = last(&first.field);
+                first.entry == choice.entry
+                    && first.kind == choice.kind
+                    && matches!(first_field, "name" | "type")
+                    && first_field != field
+                    && first.field.strip_suffix(first_field).unwrap_or_default() == prefix
+            })
+        });
+        match with.flatten() {
+            Some(m) => {
+                // The name first: it is what a selection marks in the code.
+                if field == "name" {
+                    m.insert(0, i);
+                } else {
+                    m.push(i);
+                }
+            }
+            None => members.push(vec![i]),
+        }
+    }
+    members.sort_by_key(|m| group(&choices[m[0]].kind).0);
+    let counts = |g: usize| {
+        members
+            .iter()
+            .filter(|m| group(&choices[m[0]].kind).0 == g)
+            .count()
+    };
+    let rows = members
+        .iter()
+        .map(|m| {
+            let first = &choices[m[0]];
+            let (g, title) = group(&first.kind);
+            let n = counts(g);
+            let of = |want: &str| {
+                m.iter()
+                    .map(|i| &choices[*i])
+                    .find(|c| m.len() > 1 && last(&c.field) == want)
+            };
+            let (name, ty) = (of("name"), of("type"));
+            let field = part(&first.field);
+            let mut what = match &first.kind {
+                ReviewChoiceKind::Name => "name".to_string(),
+                ReviewChoiceKind::Returns => "returns".to_string(),
+                ReviewChoiceKind::Parameter { position } if m.len() > 1 => {
+                    format!("argument {}", position + 1)
+                }
+                ReviewChoiceKind::Parameter { position } => {
+                    format!("argument {} · {field}", position + 1)
+                }
+                ReviewChoiceKind::Local { storage: key } if m.len() > 1 => storage(key),
+                ReviewChoiceKind::Local { storage: key } => format!("{} · {field}", storage(key)),
+                ReviewChoiceKind::Global { address } if m.len() > 1 => address.clone(),
+                ReviewChoiceKind::Global { address } => format!("{address} · {field}"),
+                ReviewChoiceKind::Field { offset, .. } if m.len() > 1 => format!("field {offset}"),
+                ReviewChoiceKind::Field { offset, .. } => format!("field {offset} · {field}"),
+                ReviewChoiceKind::Structure { .. } => format!("structure · {field}"),
+                _ => words::plain(&first.field),
+            };
+            let all = || m.iter().map(|i| &choices[*i]);
+            if all().all(|c| c.before == c.after) && all().any(|c| c.before_sources != c.sources) {
+                what.push_str(" · source changed");
+            }
+            let stored = all().any(|c| c.before.is_some());
+            let side = |c: Option<&ReviewChoice>, before: bool| {
+                c.and_then(|c| {
+                    if before {
+                        c.before.clone().or_else(|| c.guess.clone())
+                    } else {
+                        c.after.clone()
+                    }
+                })
+            };
+            let (before, after) = if m.len() > 1 {
+                (
+                    declared(side(ty, true).as_deref(), side(name, true).as_deref()),
+                    declared(side(ty, false).as_deref(), side(name, false).as_deref()),
+                )
+            } else {
+                let before = side(Some(first), true).or_else(|| {
+                    (first.kind == ReviewChoiceKind::Name)
+                        .then(|| detail.before_name.clone())
+                        .flatten()
+                });
+                (before, side(Some(first), false))
+            };
+            let guessed = !stored && before.is_some();
+            let mut cited = Vec::new();
+            let mut by = Vec::new();
+            let mut authors = Vec::new();
+            for c in all() {
+                let sources = if c.after.is_some() {
+                    &c.sources
+                } else {
+                    &c.before_sources
+                };
+                for s in sources {
+                    let e = evidence(&s.source);
+                    if !cited.contains(&e) {
+                        cited.push(e);
+                    }
+                    let k = kind(&s.source);
+                    if !by.contains(&k) {
+                        by.push(k);
+                    }
+                    let a = author(&s.source);
+                    if !authors.contains(&a) {
+                        authors.push(a);
+                    }
+                }
+            }
+            let mut said: Vec<String> = Vec::new();
+            for c in all() {
+                let words = choice_evidence(c);
+                if !said.contains(&words) {
+                    said.push(words);
+                }
+            }
+            let mut warnings: Vec<String> = Vec::new();
+            for w in all().flat_map(|c| &c.warnings) {
+                let w = words::plain(w);
+                if !warnings.contains(&w) {
+                    warnings.push(w);
+                }
+            }
+            ChoiceRow {
+                label: choice_label(first),
+                group: format!("{title} · {n}"),
+                what,
+                before: before.unwrap_or_else(|| "—".into()),
+                before_ink: if stored { Ink::Soft } else { Ink::Muted },
+                before_hover: guessed.then(|| GUESS.to_string()),
+                after: after.unwrap_or_else(|| "removed".into()),
+                warnings,
+                evidence: cited,
+                evidence_words: said.join("\n"),
+                by,
+                by_hover: authors.join(", "),
+            }
+        })
+        .collect();
+    (rows, members)
+}
+
 /// Keep the original record reachable: the compact citation omits notes and flow evidence.
 fn choice_source_details(ui: &mut Ui, choice: &ReviewChoice, id: Id, label: &str) {
     let t = Tokens::of(ui.ctx());
     let open = ui
         .ctx()
         .data_mut(|data| *data.get_temp_mut_or_default::<bool>(id));
-    // Keep the reason heading's original line height so collapsed evidence does not displace C.
     let arrow = if open { "▾" } else { "▸" };
     let response = ui.add(
         egui::Label::new(
             RichText::new(format!("{arrow} {label}"))
                 .font(t.font(t.text.small))
-                .color(t.ink(Ink::Bright)),
+                .color(t.ink(Ink::Muted)),
         )
         .wrap()
         .sense(egui::Sense::click()),
@@ -172,6 +451,41 @@ fn prototype(detail: &ReviewDetail, after: bool) -> Option<String> {
     }
 }
 
+/// A section's title in small capitals, and a muted note beside it.
+pub(super) fn section(ui: &mut Ui, title: &str, note: &str) {
+    section_named(ui, title, note, title);
+}
+
+/// [`section`], found by `label` where its title alone is a word used elsewhere too.
+pub(super) fn section_named(ui: &mut Ui, title: &str, note: &str, label: &str) {
+    let t = Tokens::of(ui.ctx());
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = t.space.gap;
+        // Drawn in small capitals, found by its words as written.
+        let r = ui.label(
+            RichText::new(title.to_uppercase())
+                .font(t.bold_in(ui.ctx(), t.text.group))
+                .color(t.colour.soft),
+        );
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, label));
+        if !note.is_empty() {
+            ui.label(
+                RichText::new(note)
+                    .font(t.font(t.text.small))
+                    .color(t.colour.muted),
+            );
+        }
+    });
+}
+
+/// An internal function's address, from its `fn_<start>` identity; none for an export's NID.
+fn internal_address(function: &ReviewFunction) -> Option<String> {
+    let start = function.id.function.function.strip_prefix("fn_")?;
+    u64::from_str_radix(start, 16)
+        .ok()
+        .map(|at| format!("{at:#x}"))
+}
+
 impl ReviewView {
     pub(super) fn shortcuts(&mut self, ui: &Ui, atlas: &dyn Atlas, review: Option<&Review>) {
         self.shortcut = None;
@@ -214,6 +528,8 @@ impl ReviewView {
         }
     }
 
+    /// The selected function's material, whole: its heading, choices, what is left open and the
+    /// result below them. False where no function of a pull request is selected.
     pub(super) fn function_material(
         &mut self,
         ui: &mut Ui,
@@ -241,72 +557,31 @@ impl ReviewView {
             self.mark_refusal = None;
             self.selected_choice = None;
             self.jump_code = false;
+            self.jump_waited = 0;
             self.jump_choice = false;
             self.expanded_diff = false;
             self.code_mode = CodeMode::After;
         }
+        let t = Tokens::of(ui.ctx());
         let detail = atlas.review_function_after(atlas.revision(), &function.id);
-        let old_name = detail
-            .as_ref()
-            .ok()
-            .and_then(|d| d.before_name.as_deref())
-            .unwrap_or(&function.id.function.function);
-        small(
-            ui,
-            &format!("{} → {}", old_name, function.name),
-            Ink::Bright,
-        );
-        small(
-            ui,
-            &words::function_decision(&function.name, &function.mark),
-            Ink::Soft,
-        );
-        small(
-            ui,
-            &format!(
-                "{} · {} · commit {}",
-                function.id.function.library,
-                words::review_function_image(&function.id),
-                function.head.chars().take(12).collect::<String>()
-            ),
-            Ink::Muted,
-        );
-        for line in words::review_model_run(function) {
-            small(ui, &line, Ink::Muted);
-        }
-        if review.merged {
-            small(ui, words::MERGED_REVIEW, Ink::Green);
-        }
-        match detail {
+        ui.spacing_mut().item_spacing.y = t.space.small;
+        self.heading(ui, review, function, detail.as_ref().ok());
+        let rule = |ui: &mut Ui| {
+            ui.add_space(t.space.small);
+            ui.separator();
+            ui.add_space(t.space.small);
+        };
+        match &detail {
             Ok(detail) => {
-                for (after, label) in [(false, "Prototype before"), (true, "Prototype after")] {
-                    if let Some(prototype) = prototype(&detail, after) {
-                        small(
-                            ui,
-                            &format!("{label}: {prototype}"),
-                            if after { Ink::Green } else { Ink::Muted },
-                        );
-                    }
-                }
-                self.choices(ui, &detail);
-                self.open_items(ui, &detail);
-                if self.tab == Tab::C {
-                    self.code(ui, atlas, function, &detail);
-                }
-                for note in &detail.notes {
-                    let t = Tokens::of(ui.ctx());
-                    ui.label(
-                        RichText::new(words::plain(note.lines().next().unwrap_or(note)))
-                            .font(t.font(t.text.small))
-                            .color(t.colour.muted),
-                    )
-                    .on_hover_text(words::plain(note));
-                }
+                rule(ui);
+                self.choices(ui, detail);
+                rule(ui);
+                self.open_items(ui, detail);
             }
-            Err(why) => super::super::unread(ui, &why),
+            Err(why) => super::super::unread(ui, why),
         }
         if !function.history.is_empty()
-            && fold(
+            && super::fold(
                 ui,
                 &mut self.expanded_history,
                 (review.pr.clone(), function.id.clone()),
@@ -317,14 +592,180 @@ impl ReviewView {
                 small(ui, &words::review_history(decision), Ink::Muted);
             }
         }
-        self.tab == Tab::C && super::gone(review).1.is_empty()
+        rule(ui);
+        // The result comes after the function's own sections, so it never pushes them down.
+        let stops = !super::gone(review).1.is_empty();
+        self.result_switch(ui, review, stops);
+        match &detail {
+            Ok(detail) if self.tab == Tab::C && !stops => self.code(ui, atlas, function, detail),
+            _ => self.material(ui, atlas, Some(review)),
+        }
+        // What could not be shown, under the result it is about (the header's and the manual
+        // page's own say it where their difference is empty).
+        if let Some(detail) = detail.as_ref().ok().filter(|_| self.tab == Tab::C || stops) {
+            for note in &detail.notes {
+                ui.label(
+                    RichText::new(words::plain(note.lines().next().unwrap_or(note)))
+                        .font(t.font(t.text.small))
+                        .color(t.colour.muted),
+                )
+                .on_hover_text(words::plain(note));
+            }
+        }
+        true
+    }
+
+    /// The heading: the old name struck through and the new one, one line of where the function
+    /// is and who chose its name and the rest, the commit and the model, and the prototype before
+    /// and after on their tinted rows.
+    fn heading(
+        &self,
+        ui: &mut Ui,
+        review: &Review,
+        function: &ReviewFunction,
+        detail: Option<&ReviewDetail>,
+    ) {
+        let t = Tokens::of(ui.ctx());
+        let c = &t.colour;
+        let old = detail
+            .and_then(|d| d.before_name.as_deref())
+            .unwrap_or(&function.id.function.function);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = t.space.gap;
+            let mut job = LayoutJob::default();
+            if old != function.name {
+                let mut struck = egui::TextFormat::simple(t.font(t.text.heading), c.muted);
+                struck.strikethrough = egui::Stroke::new(1.0, c.muted);
+                job.append(old, 0.0, struck);
+                job.append(
+                    " → ",
+                    0.0,
+                    egui::TextFormat::simple(t.font(t.text.heading), c.muted),
+                );
+            }
+            job.append(
+                &function.name,
+                0.0,
+                egui::TextFormat::simple(t.bold_in(ui.ctx(), t.text.heading), c.bright),
+            );
+            ui.add(egui::Label::new(job).wrap());
+            let (mark, tone) = match &function.mark {
+                atlas_api::ReviewMark::Ok => ("ok", Tone::Green),
+                atlas_api::ReviewMark::Returned { .. } => ("returned", Tone::Amber),
+                atlas_api::ReviewMark::Unread => ("unread", Tone::Blue),
+            };
+            let decision = words::function_decision(&function.name, &function.mark);
+            ui.add(Tag::new(mark, tone)).widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &decision)
+            });
+        });
+        // Where it is, and who chose what.
+        let mut place = vec![
+            function.id.function.library.clone(),
+            words::review_function_image(&function.id),
+        ];
+        match internal_address(function) {
+            Some(at) => place.push(format!("{at} · internal (not exported)")),
+            None => place.push("exported".into()),
+        }
+        let choices = detail.map_or(&[][..], |d| d.choices.as_slice());
+        let kinds = |name: bool| {
+            let mut out: Vec<SourceKind> = Vec::new();
+            for choice in choices.iter().filter(|c| {
+                (c.kind == ReviewChoiceKind::Name) == name
+                    && !internal(c, choices)
+                    && c.after.is_some()
+            }) {
+                for s in &choice.sources {
+                    let k = kind(&s.source);
+                    if !out.contains(&k) {
+                        out.push(k);
+                    }
+                }
+            }
+            out
+        };
+        let (named, rest) = (kinds(true), kinds(false));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = t.space.small;
+            small(ui, &place.join(" · "), Ink::Soft);
+            for (title, chips) in [("name:", &named), ("rest:", &rest)] {
+                if chips.is_empty() {
+                    continue;
+                }
+                small(ui, title, Ink::Muted);
+                for k in chips.iter() {
+                    ui.add(Tag::source(*k));
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = t.space.small;
+            small(
+                ui,
+                &format!(
+                    "commit {}",
+                    function.head.chars().take(12).collect::<String>()
+                ),
+                Ink::Muted,
+            );
+            for line in words::review_model_run(function) {
+                small(ui, "·", Ink::Muted);
+                small(ui, &line, Ink::Muted);
+            }
+        });
+        if review.merged {
+            small(ui, words::MERGED_REVIEW, Ink::Green);
+        }
+        let Some(detail) = detail else {
+            return;
+        };
+        for (after, label, fill, ink) in [
+            (false, "before", c.red_fill, Ink::Muted),
+            (true, "after", c.green_fill, Ink::Bright),
+        ] {
+            let Some(prototype) = prototype(detail, after) else {
+                continue;
+            };
+            egui::Frame::new()
+                .fill(fill)
+                .corner_radius(f32::from(t.radius.control))
+                .inner_margin(egui::Margin::symmetric(8, 3))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = t.space.gap;
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(44.0, 14.0), egui::Sense::hover());
+                        ui.painter().text(
+                            rect.left_top(),
+                            egui::Align2::LEFT_TOP,
+                            label,
+                            t.font(t.text.small),
+                            c.muted,
+                        );
+                        let words = format!("Prototype {label}: {prototype}");
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(prototype.trim())
+                                    .font(t.font(t.text.small))
+                                    .color(t.ink(ink)),
+                            )
+                            .wrap(),
+                        )
+                        .widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &words)
+                        });
+                    });
+                });
+        }
     }
 
     fn choices(&mut self, ui: &mut Ui, detail: &ReviewDetail) {
-        small(
+        section(
             ui,
-            "Choices · select a row to read its evidence in the code",
-            Ink::Bright,
+            "Choices",
+            "select a row: its evidence line in the code below",
         );
         if detail.choices.is_empty() {
             small(
@@ -332,34 +773,23 @@ impl ReviewView {
                 "No structured choices recorded for this function.",
                 Ink::Muted,
             );
+            return;
         }
-        let rows: Vec<_> = detail
-            .choices
-            .iter()
-            .map(|choice| crate::blocks::choice_table::ChoiceRow {
-                label: choice_label(choice),
-                group: group(&choice.kind),
-                what: what(choice),
-                before: choice.before.clone().unwrap_or("—".into()),
-                after: choice.after.clone().unwrap_or("—".into()),
-                evidence: choice_evidence(choice),
-                author: choice
-                    .sources
-                    .iter()
-                    .map(|s| author(&s.source))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-                warnings: choice.warnings.iter().map(|w| words::plain(w)).collect(),
-            })
-            .collect();
-        let scroll = self.jump_choice.then_some(self.selected_choice).flatten();
+        let (rows, members) = rows(detail);
+        let row_of = |choice: Option<usize>| {
+            choice.and_then(|i| members.iter().position(|m| m.contains(&i)))
+        };
+        let scroll = self
+            .jump_choice
+            .then(|| row_of(self.selected_choice))
+            .flatten();
         self.jump_choice = false;
-        if let Some(index) = crate::blocks::choice_table::ChoiceTable::new(&rows)
-            .selected(self.selected_choice)
+        if let Some(row) = ChoiceTable::new(&rows)
+            .selected(row_of(self.selected_choice))
             .scroll_to(scroll)
             .show(ui, Id::new(("review-choices", &self.marking)))
         {
-            self.selected_choice = Some(index);
+            self.selected_choice = members.get(row).map(|m| m[0]);
             self.jump_code = true;
             self.tab = Tab::C;
             self.code_mode = CodeMode::After;
@@ -374,74 +804,160 @@ impl ReviewView {
         }
     }
 
+    /// What is left open, as one list: each item, its reason and where the reason was read. A
+    /// reason the pull request changed says what it was; one it removed says it is no longer open.
     fn open_items(&self, ui: &mut Ui, detail: &ReviewDetail) {
-        small(ui, "Left open", Ink::Bright);
-        for choice in &detail.choices {
-            let ReviewChoiceKind::ReadingOpen { key } = &choice.kind else {
-                continue;
-            };
-            choice_source_details(
-                ui,
-                choice,
-                Id::new(("reason-sources", &self.marking, key)),
-                &format!("Reason change · {}", words::plain(key)),
-            );
-            for (label, value, sources) in [
-                ("Before", &choice.before, &choice.before_sources),
-                ("After", &choice.after, &choice.sources),
-            ] {
-                small(
-                    ui,
-                    &format!(
-                        "{label}: {}",
-                        value
-                            .as_deref()
-                            .map(words::plain)
-                            .unwrap_or_else(|| "No reason recorded.".into())
-                    ),
-                    Ink::Soft,
-                );
-                if value.is_some() && sources.is_empty() {
-                    small(ui, "No source recorded.", Ink::Muted);
-                }
-                for source in sources {
-                    small(ui, &words::source_said(&source.source), Ink::Muted);
-                }
-            }
-        }
-        if detail.open_items.is_empty() {
+        let t = Tokens::of(ui.ctx());
+        let c = &t.colour;
+        let changed: Vec<&ReviewChoice> = detail
+            .choices
+            .iter()
+            .filter(|c| matches!(c.kind, ReviewChoiceKind::ReadingOpen { .. }))
+            .collect();
+        let key_of = |choice: &ReviewChoice| match &choice.kind {
+            ReviewChoiceKind::ReadingOpen { key } => key.clone(),
+            _ => String::new(),
+        };
+        let gone: Vec<&&ReviewChoice> = changed
+            .iter()
+            .filter(|ch| !detail.open_items.iter().any(|i| i.key == key_of(ch)))
+            .collect();
+        let count = detail.open_items.len();
+        section(
+            ui,
+            "Left open",
+            &if count == 0 {
+                String::new()
+            } else {
+                format!("{count} · the reasons given")
+            },
+        );
+        if detail.open_items.is_empty() && gone.is_empty() {
             small(ui, "No open reasons recorded.", Ink::Muted);
+            return;
         }
+        let small_font = t.font(t.text.small);
+        let format = |colour| egui::TextFormat::simple(small_font.clone(), colour);
+        let line = |ui: &mut Ui,
+                    key: &str,
+                    reason: &str,
+                    state: Option<&str>,
+                    was: Option<&str>,
+                    sources: &[atlas_api::ReviewChoiceSource],
+                    before_sources: &[atlas_api::ReviewChoiceSource]| {
+            let mut job = LayoutJob::default();
+            job.append("• ", 0.0, format(c.muted));
+            job.append(&words::plain(key), 0.0, format(c.amber));
+            job.append(" · ", 0.0, format(c.muted));
+            job.append(&words::plain(reason), 0.0, format(c.fg));
+            if let Some(state) = state {
+                job.append(&format!(" · {state}"), 0.0, format(c.muted));
+            }
+            for s in sources {
+                let e = evidence(&s.source);
+                job.append(" · ", 0.0, format(c.muted));
+                if !e.at.is_empty() {
+                    job.append(&e.at, 0.0, format(c.teal));
+                    job.append(" ", 0.0, format(c.soft));
+                }
+                job.append(&e.text, 0.0, format(c.soft));
+            }
+            if let Some(was) = was {
+                job.append(
+                    &format!(" · was: {}", words::plain(was)),
+                    0.0,
+                    format(c.muted),
+                );
+            }
+            job.wrap.max_width = ui.available_width();
+            let mut said: Vec<String> = vec![format!(
+                "{} · {}: {}",
+                words::plain(key),
+                state.unwrap_or("open"),
+                words::plain(reason)
+            )];
+            if let Some(was) = was {
+                said.push(format!("Before: {}", words::plain(was)));
+                said.extend(before_sources.iter().map(|s| words::source_said(&s.source)));
+            }
+            said.extend(sources.iter().map(|s| words::source_said(&s.source)));
+            let said = said.join("\n");
+            let r = ui.add(egui::Label::new(job));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &said));
+            r.on_hover_text(&said);
+        };
         for item in &detail.open_items {
             let state = match item.open {
-                Some(true) => "open",
-                Some(false) => "resolved",
-                None => "status unavailable",
+                Some(true) => None,
+                Some(false) => Some("resolved"),
+                None => Some("status unavailable"),
             };
-            small(
+            let reason_change = changed
+                .iter()
+                .find(|ch| key_of(ch) == item.key && ch.before.is_some() && ch.before != ch.after);
+            line(
                 ui,
-                &format!(
-                    "{} · {state}: {}",
-                    words::plain(&item.key),
-                    words::plain(&item.reason)
-                ),
-                Ink::Soft,
+                &item.key,
+                &item.reason,
+                state,
+                reason_change.and_then(|ch| ch.before.as_deref()),
+                &item.sources,
+                reason_change.map_or(&[][..], |ch| ch.before_sources.as_slice()),
             );
-            for source in &item.sources {
-                small(ui, &words::source_said(&source.source), Ink::Muted);
-            }
+        }
+        // A reason the pull request takes away: what it was, with what backed it then.
+        for choice in gone {
+            line(
+                ui,
+                &key_of(choice),
+                choice
+                    .before
+                    .as_deref()
+                    .or(choice.after.as_deref())
+                    .unwrap_or(""),
+                Some("no longer open"),
+                None,
+                &choice.before_sources,
+                &[],
+            );
         }
     }
 
-    fn code(
-        &mut self,
-        ui: &mut Ui,
-        atlas: &dyn Atlas,
-        function: &ReviewFunction,
-        detail: &ReviewDetail,
-    ) {
-        ui.horizontal(|ui| {
-            small(ui, "Code", Ink::Bright);
+    /// The result's switch, below the function's own sections: the header, the manual page or
+    /// the C, and for the C, after, before or the difference.
+    fn result_switch(&mut self, ui: &mut Ui, r: &Review, stops: bool) {
+        let t = Tokens::of(ui.ctx());
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.label(
+                RichText::new("RESULT")
+                    .font(t.bold_in(ui.ctx(), t.text.group))
+                    .color(t.colour.soft),
+            );
+            ui.label(
+                RichText::new(words::result_sub(stops, super::changed(r)))
+                    .font(t.font(t.text.small))
+                    .color(t.colour.muted),
+            );
+            if stops {
+                return;
+            }
+            ui.add_space(t.space.gap);
+            for (w, k) in [
+                (words::TAB_C, Tab::C),
+                (words::TAB_HEADER, Tab::Header),
+                (words::TAB_MANUAL, Tab::Manual),
+            ] {
+                if crate::blocks::shell::choice(ui, w, self.tab == k).clicked() {
+                    self.tab = k;
+                }
+            }
+            if self.tab != Tab::C {
+                return;
+            }
+            ui.add_space(t.space.gap);
+            ui.label(RichText::new("│").color(t.colour.line));
+            ui.add_space(t.space.gap);
             for (label, mode) in [
                 (words::REVIEW_AFTER, CodeMode::After),
                 (words::REVIEW_BEFORE, CodeMode::Before),
@@ -452,6 +968,28 @@ impl ReviewView {
                 }
             }
         });
+    }
+
+    /// The code pane's height: the rest of the column where that is room enough to read, else
+    /// the column's whole height, so scrolled to it fills the column; never more than the code.
+    fn pane_height(ui: &Ui, rows: usize) -> f32 {
+        let t = Tokens::of(ui.ctx());
+        let viewport = ui.clip_rect();
+        let line = CodeView::line_height(&t);
+        let content = rows as f32 * line + 24.0;
+        let rest = viewport.bottom() - ui.cursor().top() - t.space.gap - PANE_FRAME;
+        let whole = viewport.height() - 2.0 * t.space.section - PANE_FRAME;
+        let room = if rest >= 12.0 * line { rest } else { whole };
+        room.min(content).max(4.0 * line)
+    }
+
+    fn code(
+        &mut self,
+        ui: &mut Ui,
+        atlas: &dyn Atlas,
+        function: &ReviewFunction,
+        detail: &ReviewDetail,
+    ) {
         let compared;
         let detail = if self.code_mode == CodeMode::After {
             detail
@@ -485,7 +1023,7 @@ impl ReviewView {
             }
             CodeMode::Diff => self.semantic_diff(ui, detail),
             CodeMode::After => {
-                small(ui, "After this pull request · renamed identifiers underlined · evidence lines marked", Ink::Muted);
+                small(ui, "After this pull request · renamed identifiers underlined · evidence lines marked · click a name for its row", Ink::Muted);
                 let selected = self.selected_choice.and_then(|i| detail.choices.get(i));
                 let scroll = self
                     .jump_code
@@ -502,76 +1040,116 @@ impl ReviewView {
                     .map(|l| l.tokens.iter().map(|t| t.text.chars().count()).sum())
                     .max()
                     .unwrap_or(0);
-                let out = CodeView::new(
-                    Id::new(("review-after", &function.id, &function.head)),
-                    &kinds,
-                    columns,
-                )
-                .max_height(Some(320.0))
-                .scroll_to(scroll)
-                .show(ui, |line| {
-                    let evidence = selected.is_some_and(|c| c.evidence_lines.contains(&line));
-                    let any_evidence = detail
-                        .choices
-                        .iter()
-                        .any(|c| c.evidence_lines.contains(&line));
-                    let identifier = selected.is_some_and(|c| c.identifier_lines.contains(&line));
-                    Row::Line {
-                        number: line + 1,
-                        tokens: detail.after_c[line]
-                            .tokens
-                            .iter()
-                            .enumerate()
-                            .map(|(token_index, token)| {
-                                let choice =
-                                    choice_at(detail, line, token_index, self.selected_choice);
-                                let renamed = choice.is_some_and(|_| {
-                                    detail.renamed.iter().any(|r| {
-                                        detail.choices.get(r.choice).is_some_and(|c| {
-                                            c.identifier_tokens.contains(&(line, token_index))
+                let height = Self::pane_height(ui, detail.after_c.len());
+                // A row is centred in what the column shows of the box: scroll the column to the box
+                // first, and the box to its row once the column shows it whole.
+                let clip = ui.clip_rect();
+                let top = ui.cursor().top();
+                let fits =
+                    top >= clip.top() - 1.0 && top + height + PANE_FRAME <= clip.bottom() + 1.0;
+                let rows_now = fits || self.jump_waited >= 3;
+                let scroll = scroll.filter(|_| rows_now);
+                // Its own room: in the column's scroll area the box would otherwise shrink to what
+                // is left on screen under the sections, a few lines.
+                let out = ui
+                    .allocate_ui_with_layout(
+                        egui::vec2(ui.available_width(), height + PANE_FRAME),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            CodeView::new(
+                                Id::new(("review-after", &function.id, &function.head)),
+                                &kinds,
+                                columns,
+                            )
+                            .max_height(Some(height))
+                            .scroll_to(scroll)
+                            .show(ui, |line| {
+                                let evidence =
+                                    selected.is_some_and(|c| c.evidence_lines.contains(&line));
+                                let any_evidence = detail
+                                    .choices
+                                    .iter()
+                                    .any(|c| c.evidence_lines.contains(&line));
+                                let identifier =
+                                    selected.is_some_and(|c| c.identifier_lines.contains(&line));
+                                Row::Line {
+                                    number: line + 1,
+                                    tokens: detail.after_c[line]
+                                        .tokens
+                                        .iter()
+                                        .enumerate()
+                                        .map(|(token_index, token)| {
+                                            let choice = choice_at(
+                                                detail,
+                                                line,
+                                                token_index,
+                                                self.selected_choice,
+                                            );
+                                            let renamed = choice.is_some_and(|_| {
+                                                detail.renamed.iter().any(|r| {
+                                                    detail.choices.get(r.choice).is_some_and(|c| {
+                                                        c.identifier_tokens
+                                                            .contains(&(line, token_index))
+                                                    })
+                                                })
+                                            });
+                                            CodeToken {
+                                                text: &token.text,
+                                                ink: code_ink(token.kind),
+                                                look: if choice.is_some()
+                                                    && choice == self.selected_choice
+                                                    && renamed
+                                                {
+                                                    Look::RenamedSelected
+                                                } else if choice.is_some()
+                                                    && choice == self.selected_choice
+                                                {
+                                                    Look::Selected
+                                                } else if renamed {
+                                                    Look::Renamed
+                                                } else {
+                                                    Look::Plain
+                                                },
+                                                link: choice.is_some(),
+                                            }
                                         })
-                                    })
-                                });
-                                CodeToken {
-                                    text: &token.text,
-                                    ink: code_ink(token.kind),
-                                    look: if choice.is_some()
-                                        && choice == self.selected_choice
-                                        && renamed
-                                    {
-                                        Look::RenamedSelected
-                                    } else if choice.is_some() && choice == self.selected_choice {
-                                        Look::Selected
-                                    } else if renamed {
-                                        Look::Renamed
+                                        .collect(),
+                                    mark: if evidence {
+                                        CodeMark::Linked
+                                    } else if identifier {
+                                        CodeMark::Step
+                                    } else if any_evidence {
+                                        CodeMark::Uses
                                     } else {
-                                        Look::Plain
+                                        CodeMark::None
                                     },
-                                    link: choice.is_some(),
+                                    tag: if evidence {
+                                        Some("Evidence for selected choice".into())
+                                    } else {
+                                        any_evidence.then(|| "Recorded evidence".into())
+                                    },
                                 }
                             })
-                            .collect(),
-                        mark: if evidence {
-                            CodeMark::Linked
-                        } else if identifier {
-                            CodeMark::Step
-                        } else if any_evidence {
-                            CodeMark::Uses
-                        } else {
-                            CodeMark::None
                         },
-                        tag: if evidence {
-                            Some("Evidence for selected choice".into())
-                        } else {
-                            any_evidence.then(|| "Recorded evidence".into())
-                        },
-                    }
-                });
+                    )
+                    .inner;
                 if self.jump_code {
-                    // Bring the code box into the outer card's viewport as well as scrolling its
-                    // own virtual rows. Clicking back on an identifier returns to its table row.
-                    ui.scroll_to_rect(out.area, Some(egui::Align::Center));
-                    self.jump_code = false;
+                    // Bring the code box into the outer column's viewport as well as scrolling
+                    // its own virtual rows. Clicking back on an identifier returns to its row.
+                    if !fits {
+                        ui.scroll_to_rect_animation(
+                            out.area,
+                            Some(egui::Align::Center),
+                            egui::style::ScrollAnimation::none(),
+                        );
+                    }
+                    if rows_now {
+                        self.jump_code = false;
+                        self.jump_waited = 0;
+                    } else {
+                        self.jump_waited += 1;
+                        ui.ctx().request_repaint();
+                    }
                 }
                 if let Some((line, token)) = out.clicked {
                     if let Some(choice) = choice_at(detail, line, token, self.selected_choice) {
@@ -656,6 +1234,9 @@ impl ReviewView {
         lines_box(ui, &lines, None, "review-diff");
     }
 
+    /// The function's context, in the result column under the verdict: who calls it, what it
+    /// calls and the globals it touches, from what the app already has; what is not there says
+    /// so rather than guessing.
     pub(super) fn function_context(&self, ui: &mut Ui, atlas: &dyn Atlas, _review: &Review) {
         let functions = atlas.review_functions(atlas.revision()).unwrap_or_default();
         let Some(function) = functions.iter().find(|f| self.function() == Some(&f.id)) else {
@@ -668,20 +1249,32 @@ impl ReviewView {
                 return;
             }
         };
-        let warnings = detail
-            .choices
-            .iter()
-            .map(|c| c.warnings.len())
-            .sum::<usize>();
-        small(
-            ui,
-            &format!("Naming rule · {warnings} warnings"),
-            if warnings > 0 { Ink::Amber } else { Ink::Muted },
-        );
-        small(ui, "Who calls it", Ink::Bright);
+        ui.spacing_mut().item_spacing.y = Tokens::of(ui.ctx()).space.small;
+        let t = Tokens::of(ui.ctx());
+        let entry = |ui: &mut Ui, name: &str, aside: &str| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = t.space.small;
+                ui.label(
+                    RichText::new(name)
+                        .font(t.font(t.text.small))
+                        .color(t.colour.bright),
+                );
+                if !aside.is_empty() {
+                    ui.label(
+                        RichText::new(aside)
+                            .font(t.font(t.text.small))
+                            .color(t.colour.muted),
+                    );
+                }
+            });
+        };
+        let rule = |ui: &mut Ui| {
+            ui.add_space(t.space.small);
+            ui.separator();
+        };
+        section(ui, "Who calls it", "measured callers in your project");
         // These are the existing project's measured xrefs, explicitly labelled. Review's C and
-        // outgoing calls above come from the PR head; no extra decompiler path is introduced.
-        small(ui, "Measured callers in your project", Ink::Muted);
+        // outgoing calls below come from the PR head; no extra decompiler path is introduced.
         let same_session = atlas.project(atlas.revision()).is_ok_and(|project| {
             project.platform == function.id.platform
                 && project.firmware.as_deref() == Some(function.id.firmware.as_str())
@@ -689,19 +1282,30 @@ impl ReviewView {
         if same_session {
             match atlas.call_sites(atlas.revision(), &function.id.function) {
                 Ok(sites) => {
+                    let mut callers: Vec<(String, String, usize)> = Vec::new();
                     for group in &sites.groups {
                         for site in &group.sites {
                             let name = site
                                 .caller
                                 .as_ref()
-                                .map(|(name, _)| name.as_str())
-                                .unwrap_or("caller not identified");
-                            small(
-                                ui,
-                                &format!("{name} · {} · {:#x}", site.image, site.at),
-                                Ink::Soft,
-                            );
+                                .map(|(name, _)| name.clone())
+                                .unwrap_or_else(|| "caller not identified".into());
+                            match callers
+                                .iter_mut()
+                                .find(|(n, image, _)| *n == name && *image == site.image)
+                            {
+                                Some(caller) => caller.2 += 1,
+                                None => callers.push((name, site.image.clone(), 1)),
+                            }
                         }
+                    }
+                    for (name, image, n) in &callers {
+                        let sites = if *n == 1 {
+                            "1 site".to_string()
+                        } else {
+                            format!("{n} sites")
+                        };
+                        entry(ui, name, &format!("{image} · {sites}"));
                     }
                     if sites.count() == 0 {
                         small(ui, "No recorded callers.", Ink::Muted);
@@ -715,31 +1319,72 @@ impl ReviewView {
         } else {
             small(ui, "Measured callers unavailable: project platform or firmware differs from this review.", Ink::Muted);
         }
-        small(ui, "It calls", Ink::Bright);
-        let calls: std::collections::BTreeSet<_> = detail
-            .after_c
-            .iter()
-            .flat_map(|l| &l.calls)
-            .map(|c| c.name.as_str())
-            .collect();
-        for name in &calls {
-            small(ui, name, Ink::Soft);
+        rule(ui);
+        section(ui, "It calls", "");
+        let mut calls: Vec<(&str, String)> = Vec::new();
+        for call in detail.after_c.iter().flat_map(|l| &l.calls) {
+            if !calls.iter().any(|(name, _)| *name == call.name) {
+                let of = call
+                    .target
+                    .as_ref()
+                    .map(|f| f.library.clone())
+                    .unwrap_or_default();
+                calls.push((&call.name, of));
+            }
+        }
+        calls.sort();
+        for (name, of) in &calls {
+            entry(ui, name, of);
         }
         if calls.is_empty() {
             small(ui, "No calls in the available after C.", Ink::Muted);
         }
-        small(ui, "Globals it touches", Ink::Bright);
-        let globals: std::collections::BTreeSet<_> = detail
-            .after_c
-            .iter()
-            .flat_map(|l| &l.tokens)
-            .filter(|t| t.kind == atlas_api::TokenKind::Global)
-            .map(|t| t.text.as_str())
-            .collect();
-        for name in globals {
-            small(ui, name, Ink::Soft);
+        rule(ui);
+        section(ui, "Globals it touches", "");
+        // A global the pull request names is found by its resolved token positions, never by
+        // its spelling; its address and type come from its choices.
+        let mut globals: Vec<(String, String)> = Vec::new();
+        for (line, row) in detail.after_c.iter().enumerate() {
+            for (index, token) in row.tokens.iter().enumerate() {
+                if token.kind != atlas_api::TokenKind::Global
+                    || globals.iter().any(|(name, _)| *name == token.text)
+                {
+                    continue;
+                }
+                let named: Vec<&ReviewChoice> = detail
+                    .choices
+                    .iter()
+                    .filter(|c| {
+                        matches!(c.kind, ReviewChoiceKind::Global { .. })
+                            && c.identifier_tokens.contains(&(line, index))
+                    })
+                    .collect();
+                let mut aside = Vec::new();
+                if let Some(ReviewChoiceKind::Global { address }) = named.first().map(|c| &c.kind) {
+                    aside.push(address.clone());
+                }
+                if let Some(ty) = named
+                    .iter()
+                    .find(|c| last(&c.field) == "type")
+                    .and_then(|c| c.after.clone())
+                {
+                    aside.push(ty);
+                }
+                if named
+                    .iter()
+                    .any(|c| last(&c.field) == "name" && c.before.is_none())
+                {
+                    aside.push("new".into());
+                }
+                globals.push((token.text.clone(), aside.join(" · ")));
+            }
         }
-
+        for (name, aside) in &globals {
+            entry(ui, name, aside);
+        }
+        if globals.is_empty() {
+            small(ui, "No globals in the available after C.", Ink::Muted);
+        }
         if same_session {
             match atlas.summary(atlas.revision(), &function.id.function) {
                 Ok(summary) => {
@@ -772,21 +1417,6 @@ impl ReviewView {
             }
         } else {
             small(ui, "Measured accesses unavailable: project platform or firmware differs from this review.", Ink::Muted);
-        }
-        for choice in detail
-            .choices
-            .iter()
-            .filter(|c| matches!(c.kind, ReviewChoiceKind::Global { .. }))
-        {
-            small(
-                ui,
-                &format!(
-                    "{} → {}",
-                    choice.entry,
-                    choice.after.as_deref().unwrap_or("removed")
-                ),
-                Ink::Soft,
-            );
         }
     }
 }
@@ -909,5 +1539,59 @@ mod tests {
         // Control: a matching spelling, line and global navigation alone cannot locate a field.
         detail.choices[0].identifier_tokens.clear();
         assert_eq!(choice_at(&detail, 0, 0, None), None);
+    }
+
+    /// A local's name and type, and the entry-internal fields the base files key it by.
+    fn local(detail: &ReviewDetail) -> Vec<ReviewChoice> {
+        let storage = "0x100 stack -0x8 None".to_string();
+        let kind = ReviewChoiceKind::Local {
+            storage: storage.clone(),
+        };
+        let choice = |field: &str, after: &str, guess: Option<&str>| {
+            let mut c = detail.choices[0].clone();
+            c.entry = storage.clone();
+            c.field = field.into();
+            c.kind = kind.clone();
+            c.before = None;
+            c.after = Some(after.into());
+            c.guess = guess.map(str::to_string);
+            c
+        };
+        vec![
+            choice("function", "0x100", None),
+            choice("stack", "-0x8", None),
+            choice("name", "sample_count", Some("uStack_8")),
+            choice("type", "uint32_t", Some("undefined4")),
+        ]
+    }
+
+    #[test]
+    fn entry_internal_fields_are_not_rows_and_a_base_guess_is_the_before() {
+        let mut detail = detail();
+        detail.choices = local(&detail);
+        let (rows, members) = rows(&detail);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(members, vec![vec![2, 3]]);
+        assert_eq!(rows[0].what, "stack -0x8");
+        assert_eq!(rows[0].before, "undefined4 uStack_8");
+        assert_eq!(rows[0].after, "uint32_t sample_count");
+        assert_eq!(rows[0].before_hover.as_deref(), Some(GUESS));
+        // Control: the same fields of an argument are its own choices, listed beside the local.
+        let mut shown = detail.clone();
+        for c in &mut shown.choices[..2] {
+            c.kind = ReviewChoiceKind::Parameter { position: 0 };
+        }
+        assert_eq!(rows_of(&shown), 3);
+        // Control: without the base's guess the before is empty.
+        for c in &mut detail.choices {
+            c.guess = None;
+        }
+        let (rows, _) = super::rows(&detail);
+        assert_eq!(rows[0].before, "—");
+        assert!(rows[0].before_hover.is_none());
+    }
+
+    fn rows_of(detail: &ReviewDetail) -> usize {
+        rows(detail).0.len()
     }
 }
