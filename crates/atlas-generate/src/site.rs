@@ -1760,9 +1760,7 @@ fn is_address(token: &str) -> bool {
 }
 
 fn is_register(token: &str) -> bool {
-    let t = token
-        .trim_matches(|c: char| !c.is_alphanumeric())
-        .to_ascii_lowercase();
+    let t = token.to_ascii_lowercase();
     REGISTERS.contains(&t.as_str())
         || (t.starts_with('r')
             && t[1..]
@@ -1774,25 +1772,181 @@ fn is_register(token: &str) -> bool {
             .is_some_and(|n| n.parse::<u8>().is_ok())
 }
 
-fn is_operand(tokens: &[&str], mnemonic: &str) -> bool {
-    let Some((token, rest)) = tokens.split_first() else {
-        return false;
+fn operand_number(word: &str) -> bool {
+    let word = word.trim_start_matches(['+', '-']);
+    word.strip_prefix("0x")
+        .or_else(|| word.strip_prefix("0X"))
+        .is_some_and(is_hex)
+        || (!word.is_empty() && word.chars().all(|c| c.is_ascii_digit()))
+}
+
+fn operand_space(chars: &mut std::iter::Peekable<impl Iterator<Item = char>>) {
+    while chars.peek().is_some_and(|c| c.is_whitespace()) {
+        chars.next();
+    }
+}
+
+fn operand_word(chars: &mut std::iter::Peekable<impl Iterator<Item = char>>) -> String {
+    let mut word = String::new();
+    while chars
+        .peek()
+        .is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_')
+    {
+        word.push(chars.next().unwrap());
+    }
+    word
+}
+
+/// Punctuation can close a quoted listing or end a prose sentence, but cannot turn `100%`
+/// into an operand. Commas are handled separately by the operand-list grammar.
+fn operand_end(c: char) -> bool {
+    c.is_whitespace()
+        || [
+            ',', ';', '.', ':', ')', ']', '}', '!', '?', '"', '\'', '`', '“', '”', '‘', '’', '…',
+            '。',
+        ]
+        .contains(&c)
+}
+
+/// Parse one operand, returning register/memory evidence and an explicit AT&T syntax marker.
+/// Plain numbers alone cannot distinguish Intel immediates from AT&T absolute addresses.
+fn listing_operand(
+    chars: &mut std::iter::Peekable<impl Iterator<Item = char>>,
+    att: bool,
+) -> Option<(bool, bool)> {
+    operand_space(chars);
+    let mut explicit_att = false;
+    if att && chars.peek() == Some(&'*') {
+        chars.next();
+        explicit_att = true;
+    }
+    let sigil = match chars.peek() {
+        Some('%' | '$') if att => chars.next(),
+        _ => None,
     };
-    let first = token.split(',').next().unwrap_or(token);
-    let t = first.trim_end_matches(|c: char| !c.is_alphanumeric());
-    is_register(t)
-        || token.starts_with('[')
-        || matches!(t, "qword" | "dword" | "word" | "byte" | "xmmword")
-        // A bare number can be an AT&T absolute-memory source: the following register or
-        // memory operand's % sigil distinguishes it from prose such as
-        // "Returns 0x80020001 or 0x80020002." Check the adjacent operand, including a
-        // comma without whitespace, rather than unrelated text later in the page.
-        // Calls, branches and pushes also take an immediate without another operand.
-        || (t.strip_prefix("0x").is_some_and(is_hex)
-            && (matches!(mnemonic, "call" | "push")
-                || mnemonic.starts_with('j')
-                || token.contains('%')
-                || rest.first().is_some_and(|t| t.contains('%'))))
+    explicit_att |= sigil.is_some();
+    let sign = matches!(chars.peek(), Some('+' | '-'));
+    if sign {
+        chars.next();
+    }
+    let word = operand_word(chars);
+    let register = !sign && is_register(&word);
+    let number = operand_number(&word);
+    let data = if sigil == Some('%') {
+        register.then_some(true)?
+    } else if sigil == Some('$') {
+        number.then_some(false)?
+    } else if !att
+        && !sign
+        && matches!(
+            word.to_ascii_lowercase().as_str(),
+            "qword" | "dword" | "word" | "byte" | "xmmword"
+        )
+    {
+        // Retain abbreviated size-only memory operands, just as a lone `[` is retained below.
+        operand_space(chars);
+        if matches!(chars.peek(), Some('p' | 'P')) {
+            operand_word(chars)
+                .eq_ignore_ascii_case("ptr")
+                .then_some(())?;
+            operand_space(chars);
+        }
+        if chars.peek() == Some(&'[') {
+            listing_operand(chars, false)?;
+        }
+        true
+    } else if !att && word.is_empty() && !sign && chars.peek() == Some(&'[') {
+        chars.next();
+        operand_space(chars);
+        // A bare opening bracket was already recognized as a truncated memory operand.
+        if chars.peek().is_none_or(|c| operand_end(*c)) {
+            return Some((true, false));
+        }
+        loop {
+            operand_space(chars);
+            if matches!(chars.peek(), Some('+' | '-')) {
+                chars.next();
+                operand_space(chars);
+            }
+            let term = operand_word(chars);
+            // Inside brackets an identifier is a memory symbol, rather than a bare prose word.
+            (!term.is_empty()).then_some(())?;
+            operand_space(chars);
+            if chars.peek() == Some(&'*') {
+                chars.next();
+                operand_space(chars);
+                let scale = operand_word(chars);
+                (is_register(&term) && matches!(scale.as_str(), "1" | "2" | "4" | "8"))
+                    .then_some(())?;
+                operand_space(chars);
+            }
+            match chars.peek() {
+                Some(']') => {
+                    chars.next();
+                    break;
+                }
+                Some('+' | '-') => {}
+                _ => return None,
+            }
+        }
+        true
+    } else if att && chars.peek() == Some(&'(') {
+        explicit_att = true;
+        chars.next();
+        // disp(base,index,scale): the commas here belong to memory, not the operand list.
+        for field in 0..3 {
+            operand_space(chars);
+            if field < 2 && chars.peek() == Some(&'%') {
+                chars.next();
+                is_register(&operand_word(chars)).then_some(())?;
+            } else if field == 2 {
+                matches!(operand_word(chars).as_str(), "1" | "2" | "4" | "8").then_some(())?;
+            } else if field == 1 || chars.peek() != Some(&',') {
+                return None;
+            }
+            operand_space(chars);
+            match chars.next() {
+                Some(')') => break,
+                Some(',') if field < 2 => {}
+                _ => return None,
+            }
+        }
+        true
+    } else if !att && register {
+        true
+    } else {
+        number.then_some(att)?
+    };
+    chars
+        .peek()
+        .is_none_or(|c| operand_end(*c))
+        .then_some((data, explicit_att))
+}
+
+/// Operands form a comma-separated list in one syntax. Prose or sentence punctuation ends
+/// the candidate; only already parsed operands may establish that it was a listing.
+fn is_operand_list(tokens: &[&str], mnemonic: &str) -> bool {
+    [false, true].into_iter().any(|att| {
+        let mut chars = tokens
+            .iter()
+            .flat_map(|t| t.chars().chain(std::iter::once(' ')))
+            .peekable();
+        let mut has_data = false;
+        let mut explicit_att = false;
+        let mut count = 0;
+        while let Some((data, explicit)) = listing_operand(&mut chars, att) {
+            has_data |= data;
+            explicit_att |= explicit;
+            count += 1;
+            operand_space(&mut chars);
+            if chars.next() != Some(',') {
+                break;
+            }
+        }
+        // Keep the existing direct call/branch/push target shapes as well as data operands.
+        (has_data && (!att || explicit_att))
+            || (count > 0 && (matches!(mnemonic, "call" | "push") || mnemonic.starts_with('j')))
+    })
 }
 
 /// A listing's instruction line: an address, perhaps its bytes, a mnemonic and an operand.
@@ -1814,7 +1968,7 @@ fn disassembly(tokens: &[&str]) -> Option<String> {
         if !MNEMONICS.contains(&m.as_str()) {
             continue;
         }
-        if BARE.contains(&m.as_str()) || is_operand(&tokens[j + 1..], &m) {
+        if BARE.contains(&m.as_str()) || is_operand_list(&tokens[j + 1..], &m) {
             return Some(tokens[i..(j + 2).min(tokens.len())].join(" "));
         }
     }

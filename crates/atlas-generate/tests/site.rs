@@ -776,12 +776,92 @@ fn mnemonic_words_between_values_are_not_listing_operands() {
     }
 }
 
-/// The real returns_doc publication route accepts value alternatives with either sentence ending.
+/// Only comma-separated operands in one syntax can turn numeric alternatives into a listing.
+/// Each passing fragment is paired with a register/memory syntax control that must refuse.
+#[test]
+fn operand_lists_end_at_prose_with_comma_and_syntax_controls() {
+    let forbidden = site::Forbidden::default();
+    let found = |operands: &str| {
+        site::leaks(
+            &[(
+                "a.html".into(),
+                format!("0x149e0 mov {operands}").into_bytes(),
+            )]
+            .into(),
+            &forbidden,
+        )
+    };
+    for (prose, listing) in [
+        ("0x1200 %rax", "0x1200, %rax"),
+        ("0x1200 (%rax)", "0x1200, (%rax)"),
+        ("0x1200, 100%", "0x1200, %rax"),
+        ("0x1200, %output", "0x1200, %rax"),
+        ("0x1200. %rax", "0x1200, %rax"),
+        ("0x1200; (%rax)", "0x1200, (%rax)"),
+        ("0x1200, failures", "0x1200, 16(%rax, %rcx, 4)"),
+        ("$4, output", "$4, -16(%rax,%rcx,4)"),
+        ("$4, rax", "$4, %rax"),
+        ("0x1200, [100%]", "0x1200, [rbp+rcx*4-0x10]"),
+    ] {
+        assert!(found(prose).is_empty(), "{prose}");
+        assert!(
+            found(listing).iter().any(|l| l.kind == site::DISASSEMBLY),
+            "listing control: {listing}"
+        );
+    }
+}
+
+/// A valid operand prefix remains a listing when prose follows it. Address and mnemonic
+/// removal controls distinguish the parsed instruction from ordinary instruction prose.
+#[test]
+fn operand_list_prefixes_refuse_with_address_and_mnemonic_removal_controls() {
+    let forbidden = site::Forbidden::default();
+    let found = |text: &str| {
+        site::leaks(
+            &[("a.html".into(), text.as_bytes().to_vec())].into(),
+            &forbidden,
+        )
+    };
+    for operands in [
+        "rax, 0x1200. 100% of failures leave output unchanged.",
+        "%rax, %rcx; 100% of failures leave output unchanged.",
+        "qword ptr [rbp + rcx * 4 - 16], rax",
+        "QWORD PTR [ rbp + output_slot ], rax",
+        "[rbp + 8], 4",
+        "[output_slot], 4",
+        "$4, 0x1200",
+        "$4, (,%rcx,8)",
+        "16(%rax, %rcx, 4), %rdx",
+        "-16(%rax), %rdx",
+        "output_slot(%rax), %rdx",
+        "rax, output unchanged",
+        "%rax, 100% of failures",
+    ] {
+        let listing = format!("0x149e0 mov {operands}");
+        assert!(
+            found(&listing).iter().any(|l| l.kind == site::DISASSEMBLY),
+            "{listing}"
+        );
+        assert!(found(&format!("mov {operands}")).is_empty(), "{listing}");
+        assert!(
+            found(&format!("0x149e0 instruction {operands}")).is_empty(),
+            "{listing}"
+        );
+    }
+}
+
+/// The real returns_doc publication route accepts value alternatives and subsequent percentage
+/// prose with either sentence ending.
 /// Control: the same documentation containing a listing still refuses through the build gate.
 #[test]
 fn return_value_alternatives_publish_with_listing_controls() {
-    for punctuation in [".", ";"] {
-        let prose = format!("Returns 0x80020001 or 0x80020002{punctuation}");
+    for (punctuation, continuation) in [
+        (".", ""),
+        (";", ""),
+        (".", " 100% of failures leave the output unchanged."),
+        (";", " 100% of failures leave the output unchanged."),
+    ] {
+        let prose = format!("Returns 0x80020001 or 0x80020002{punctuation}{continuation}");
         for doc in [&prose, "0x149e0: or eax, 0x80020002;"] {
             let (_scratch, paths) = scratch(
                 "return-alternatives",
