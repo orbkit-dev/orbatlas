@@ -283,6 +283,74 @@ fn definitions_sharing_a_name_are_declared_once() {
     assert_eq!(4, c.matches("fn_be0(value,").count(), "{c}");
 }
 
+#[test]
+fn display_only_register_name_keeps_its_definition_identity_with_omission_control() {
+    let plain = read(REGISTER, Vec::new());
+    let panel = panel_of(&plain, REGISTER, &plain.values[0].variable);
+    let definition = panel
+        .definitions
+        .iter()
+        .find(|d| {
+            d.key.is_some()
+                && !plain
+                    .lines
+                    .iter()
+                    .flat_map(|l| &l.tokens)
+                    .any(|t| t.address.is_some() && t.local == d.key)
+        })
+        .expect("a definition absent from the merged local's storage");
+    let storage = definition.key.unwrap();
+    let given = given(
+        Some(Ok(Annotations {
+            locals: of(REGISTER, vec![local(storage, "display_value", None, None)]),
+            ..Default::default()
+        })),
+        None,
+        &Facts::default(),
+    );
+    let image = Image::read(built().raw.clone()).unwrap();
+    let effects = effects::of(&image, export(REGISTER)).unwrap();
+    // Keep decomp's merged C: the display must resolve the requested definition itself.
+    let mut shown = plain.clone();
+    split::show(&mut shown, Some(&effects), &Facts::default(), &given);
+    let named: Vec<_> = shown
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .filter(|t| t.text == "display_value")
+        .collect();
+    assert!(
+        named.iter().any(|t| t.address.is_some()),
+        "{}",
+        text(&shown)
+    );
+    assert!(
+        named.iter().any(|t| t.address.is_none()),
+        "{}",
+        text(&shown)
+    );
+    assert!(
+        named
+            .iter()
+            .all(|t| t.local == Some(storage) && t.local_range.is_none() && t.display.is_some()),
+        "{named:?}"
+    );
+
+    let mut control = plain;
+    split::show(
+        &mut control,
+        Some(&effects),
+        &Facts::default(),
+        &Default::default(),
+    );
+    assert!(!text(&control).contains("display_value"));
+    assert!(!control
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .any(|t| { t.address.is_some() && t.local == Some(storage) }));
+}
+
 /// Criteria 4 and 6 on a stack slot whose address is passed to calls: its panel lists two ranges,
 /// a size ioctl writes (_IOR, 8 bytes: uint64_t) and a mode written as 4 bytes, each with its
 /// address span, the calls it is passed to beside. Named, each range's tokens show its name by

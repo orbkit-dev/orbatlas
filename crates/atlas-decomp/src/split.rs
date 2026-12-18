@@ -1006,6 +1006,9 @@ fn show_unkept(p: &mut Pseudo, e: &Effects, facts: &Facts, given: &Given) {
             t.text.clone_from(&person);
             t.person = true;
             t.display = Some(words.clone());
+            // The displayed definition owns this name, rather than the merged local
+            // decomp printed. Keep that choice identity for editors and submission.
+            t.local = Some(r.storage);
         }
         // Declared as the variable it was printed as, where nothing declares the name yet.
         let declared = p.lines.iter().any(|l| {
@@ -1032,7 +1035,7 @@ fn show_unkept(p: &mut Pseudo, e: &Effects, facts: &Facts, given: &Given) {
                     t.text.clone_from(&person);
                     t.person = true;
                     t.display = Some(words.clone());
-                    t.local = None;
+                    t.local = Some(r.storage);
                 }
             }
             line.tokens.push(CToken::plain(

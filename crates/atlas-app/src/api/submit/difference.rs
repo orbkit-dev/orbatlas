@@ -231,7 +231,8 @@ fn local_effect(c: &atlas_decomp::c::Pseudo, entry: &Value) -> Option<String> {
             && t.address.is_some()
             && t.person
             && t.text.trim_start_matches('&') == name
-            && ((t.local == Some(storage) && t.local_range == range) || t.display.is_some())
+            && t.local == Some(storage)
+            && t.local_range == range
     });
     if used {
         return None;
@@ -423,6 +424,143 @@ mod registration_tests;
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn display_only_register_use_proves_only_its_own_choice_with_declaration_control() {
+        use atlas_decomp::c::{CLine, CToken, Pseudo, Said};
+        use atlas_decomp::decomp::TokenKind;
+
+        let entry =
+            |at| json!({"function":"0x100", "register":"RAX", "at":at, "name":"shared_value"});
+        let own = entry("0x110");
+        let other = entry("0x120");
+        let mut token = CToken {
+            kind: TokenKind::Variable,
+            text: "shared_value".into(),
+            said: None,
+            local: None,
+            local_range: None,
+            temporary: false,
+            global: None,
+            person: false,
+            value: None,
+            address: Some(0x130),
+            field: None,
+            passed: None,
+            reading: None,
+            display: None,
+        };
+        token.person = true;
+        token.local =
+            Some(atlas_choices::annotations::Storage::of(own.as_object().unwrap()).unwrap());
+        token.display = Some("synthetic display-only definition".into());
+        let mut c = Pseudo {
+            address: 0x100,
+            name: "synthetic".into(),
+            said: Said::Guess("synthetic fixture".into()),
+            lines: vec![CLine {
+                tokens: vec![token],
+                ..Default::default()
+            }],
+            warnings: vec![],
+            annotations: vec![],
+            values: vec![],
+            folds: vec![],
+        };
+        assert!(local_effect(&c, &own).is_none());
+        assert!(local_effect(&c, &other).is_some());
+        // The text and display marker alone prove neither identity nor a use.
+        c.lines[0].tokens[0].local = None;
+        assert!(local_effect(&c, &own).is_some());
+        c.lines[0].tokens[0].local =
+            Some(atlas_choices::annotations::Storage::of(own.as_object().unwrap()).unwrap());
+        c.lines[0].tokens[0].address = None;
+        assert!(local_effect(&c, &own).is_some());
+    }
+
+    #[test]
+    fn shared_stack_range_name_requires_uses_of_each_range_with_both_used_control() {
+        use atlas_choices::annotations::{Local, Storage};
+        use atlas_decomp::c::{CLine, Given, Pseudo, Said};
+        use atlas_decomp::decomp::TokenKind;
+
+        let storage = Storage::Stack { offset: -8 };
+        let entries = [(0x110, 0x114), (0x130, 0x134)].map(|(from, to)| {
+            json!({"function":"0x100", "stack":"-0x8", "from":format!("{from:#x}"),
+                "to":format!("{to:#x}"), "name":"shared_value", "type":"uint64_t"})
+        });
+        let given = Given {
+            ranges: entries
+                .iter()
+                .map(|entry| Local {
+                    function: 0x100,
+                    storage,
+                    name: "shared_value".into(),
+                    ty: Some("uint64_t".into()),
+                    range: Local::range_of(entry.as_object().unwrap()),
+                })
+                .collect(),
+            ..Default::default()
+        };
+        // Build decomp's slot declaration and uses, then let the real range resolver
+        // select identities. A later declaration has no printed use in the bad case.
+        for both_used in [false, true] {
+            let mut c = Pseudo {
+                address: 0x100,
+                name: "synthetic".into(),
+                said: Said::Guess("synthetic fixture".into()),
+                lines: [None, Some(0x110)]
+                    .into_iter()
+                    .chain(both_used.then_some(Some(0x130)))
+                    .map(|address| CLine {
+                        tokens: vec![atlas_decomp::c::CToken {
+                            kind: TokenKind::Variable,
+                            text: "slot".into(),
+                            said: None,
+                            local: Some(storage),
+                            local_range: None,
+                            temporary: false,
+                            global: None,
+                            person: false,
+                            value: None,
+                            address,
+                            field: None,
+                            passed: None,
+                            reading: None,
+                            display: None,
+                        }],
+                        ..Default::default()
+                    })
+                    .collect(),
+                warnings: vec![],
+                annotations: vec![],
+                values: vec![],
+                folds: vec![],
+            };
+            atlas_decomp::split::show(
+                &mut c,
+                None,
+                &atlas_decomp::ghidra_facts::Facts::default(),
+                &given,
+            );
+            for entry in &entries {
+                let range = Local::range_of(entry.as_object().unwrap());
+                assert!(
+                    c.lines.iter().flat_map(|l| &l.tokens).any(|t| {
+                        t.text == "shared_value" && t.local_range == range && t.address.is_none()
+                    }),
+                    "each range has a declaration"
+                );
+            }
+            assert!(local_effect(&c, &entries[0]).is_none());
+            if both_used {
+                assert!(local_effect(&c, &entries[1]).is_none());
+            } else {
+                assert!(local_effect(&c, &entries[1])
+                    .is_some_and(|why| why.contains("no effect on the C")));
+            }
+        }
+    }
 
     #[test]
     fn difference_covers_added_changed_removed_entries_with_reordering_control() {

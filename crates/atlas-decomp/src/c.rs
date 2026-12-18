@@ -207,7 +207,8 @@ pub struct CToken {
     pub said: Option<Said>,
     /// Where decomp keeps the local this token names, which is what keys a person's name for it
     /// (ps4-abi decision-38): a register from its first write, or a stack slot. `None` for any other token,
-    /// and for a value decomp keeps nowhere a name can be keyed by.
+    /// and for a value decomp keeps nowhere a name can be keyed by. A display-only
+    /// register name retains the named definition's storage instead of the merged local's.
     #[serde(with = "crate::wire::storage_opt")]
     pub local: Option<Storage>,
     /// The named stack range selected by the display resolver, including on its declaration.
