@@ -362,10 +362,10 @@ impl<'a> Server<'a> {
                 })
                 .map_err(|e| e.to_string()),
             "assembly_range" => {
-                let address = parse_address(string(args, "address")?)?;
+                let address = address(args, "address")?;
                 let end = args
                     .get("end")
-                    .map(|_| string(args, "end").and_then(parse_address))
+                    .map(|_| self::address(args, "end"))
                     .transpose()?;
                 if args.get("count").is_some() && end.is_some() {
                     return Err(invalid("give count or end, not both"));
@@ -554,14 +554,6 @@ fn number(args: &Value, name: &str, default: usize) -> Result<usize, (i32, Strin
             .filter(|n| *n > 0)
             .ok_or_else(|| invalid(format!("{name} needs a positive integer"))),
     }
-}
-
-fn parse_address(address: &str) -> Result<u64, (i32, String)> {
-    match address.strip_prefix("0x") {
-        Some(hex) => u64::from_str_radix(hex, 16),
-        None => address.parse(),
-    }
-    .map_err(|_| invalid("address needs a decimal or 0x hexadecimal u64 string"))
 }
 
 fn tools() -> Vec<Value> {
