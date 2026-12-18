@@ -247,6 +247,7 @@ fn save_and_take_verify_hand_edited_sources_and_leave_refused_changes_unwritten(
     invented["insn"] = json!("invented instruction");
     for (source, code) in [
         (interior_source, "address-not-instruction"),
+        (f.source("fnNoArgs", true), "reading-outside-function"),
         (invented, "reading-instruction-mismatch"),
     ] {
         // A hand-edited file and its repaired control, through both save and take.
@@ -339,7 +340,9 @@ fn annotation_save_verifies_sources_before_writing() {
         "{:#x}",
         starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap()[0] + 1
     ));
-    for bad in [invented, interior] {
+    let mut unrelated = f.source("fnNoArgs", true);
+    unrelated["for"] = json!(["doc"]);
+    for bad in [invented, interior, unrelated] {
         for (source, accepted) in [(bad, false), (good.clone(), true)] {
             let mut session = f.workbench().session.with_images(f.root.clone(), None);
             let path = session.annotations_path(&f.measured).unwrap();
@@ -390,7 +393,7 @@ fn reading_open_file_sources_keep_instruction_scope_and_data_rules() {
         for (broken, code) in [
             (invented.clone(), Some("reading-instruction-mismatch")),
             (interior.clone(), Some("address-not-instruction")),
-            (unrelated.clone(), None),
+            (unrelated.clone(), Some("reading-outside-function")),
             (bytes.clone(), data_fault),
         ] {
             // Repair only the citation: each control retains the same reason and owner.
@@ -557,20 +560,51 @@ fn take_checks_accompanying_structure_evidence_by_name_and_rolls_back() {
 }
 
 #[test]
-fn models_may_read_any_instruction_in_the_same_image() {
+fn models_may_read_the_function_and_direct_callees_but_not_unrelated_or_transitive_ones() {
     let f = Fixture::new();
     for name in ["sceTinySdkViaCallee", "sceTinySdkGatedCallee"] {
         f.check("sceTinySdkViaCallee", &f.source(name, true), true, "");
     }
     for name in ["sceTinyTakesPath", "sceKernelGetCompiledSdkVersion"] {
-        f.check("sceTinySdkViaCallee", &f.source(name, true), true, "");
-        let mut bad = f.source(name, true);
-        bad["insn"] = json!("invented instruction");
-        f.check("sceTinySdkViaCallee", &bad, false, "insn");
+        f.check("sceTinySdkViaCallee", &f.source(name, true), false, "at");
         // Same address and instruction, now describing the function containing it.
         f.check(name, &f.source(name, true), true, "");
         f.check("sceTinySdkViaCallee", &f.source(name, false), true, "");
     }
+}
+
+#[test]
+fn exports_without_unwind_bounds_keep_model_scope_and_the_original_refusal() {
+    let f = Fixture::with_flags(
+        "ps4",
+        &["-fno-asynchronous-unwind-tables", "-fno-unwind-tables"],
+    );
+    let raw = std::fs::read(f.root.join("ps4/firmware/test/libSceTiny.sprx")).unwrap();
+    assert!(atlas_image::callsites::Image::parse(&raw)
+        .unwrap()
+        .functions()
+        .is_empty());
+    let own = "sceTinySdkViaCallee";
+    let unrelated = f.source("sceTinyTakesPath", true);
+    let checked = f
+        .workbench()
+        .check_source(&nid(own), "doc", &[], unrelated.as_object().unwrap())
+        .unwrap();
+    let refused = checked.refused.unwrap();
+    let start = f.image.export_address(&nid(own)).unwrap();
+    assert_eq!(refused.field.as_deref(), Some("at"));
+    assert_eq!(
+        refused.message,
+        format!(
+            "{} is outside function {start:#x} and its direct callees",
+            unrelated["at"].as_str().unwrap()
+        )
+    );
+    // Controls retain the same export listing and quotation, changing only its subject
+    // or the model restriction; direct callees still pass without unwind bounds.
+    f.check("sceTinyTakesPath", &unrelated, true, "");
+    f.check(own, &f.source("sceTinyTakesPath", false), true, "");
+    f.check(own, &f.source("sceTinySdkGatedCallee", true), true, "");
 }
 
 #[test]
@@ -1809,7 +1843,7 @@ fn data_readings_accept_bytes_or_instruction_starts_and_refuse_interiors_or_unma
 }
 
 #[test]
-fn a_models_code_reading_of_data_keeps_instruction_and_quotation_checks() {
+fn a_models_code_reading_of_data_keeps_instruction_and_scope_checks() {
     use atlas_app::workbench::Shown;
     let f = Fixture::new();
     let shown = Shown::Export(nid("sceTinySdkViaCallee"));
@@ -1825,7 +1859,7 @@ fn a_models_code_reading_of_data_keeps_instruction_and_quotation_checks() {
     broken["insn"] = json!("nop");
     check(&broken, false);
     check(&good, true);
-    check(&f.source("sceTinyTakesPath", true), true);
+    check(&f.source("sceTinyTakesPath", true), false);
     check(&good, true);
 }
 
@@ -2086,7 +2120,7 @@ fn atlas_api_refuses_overflowing_reading_addresses_in_preview_and_edit() {
 }
 
 #[test]
-fn function_bindings_preview_and_edit_accept_other_functions_in_the_image() {
+fn function_bindings_preview_and_edit_keep_the_models_function_and_callee_scope() {
     use atlas_api::{BindTarget, FunctionId};
     let f = Fixture::new();
     let function = FunctionId::base("libSceTiny", nid("sceTinySdkViaCallee"));
@@ -2099,9 +2133,9 @@ fn function_bindings_preview_and_edit_accept_other_functions_in_the_image() {
     ] {
         for (name, accepted) in [
             ("sceTinySdkViaCallee", true),
-            ("sceTinyTakesPath", true),
+            ("sceTinyTakesPath", false),
             ("sceTinySdkGatedCallee", true),
-            ("sceKernelGetCompiledSdkVersion", true),
+            ("sceKernelGetCompiledSdkVersion", false),
             ("sceTinySdkViaCallee", true),
         ] {
             let source = f.source(name, true);
@@ -2112,8 +2146,8 @@ fn function_bindings_preview_and_edit_accept_other_functions_in_the_image() {
             assert_eq!(faults.is_empty(), accepted, "{faults:?}");
             check_binding(&f, target.clone(), source, accepted);
         }
-        // A person uses the same instruction rule.
-        check_binding(&f, target, f.source("sceTinyTakesPath", true), true);
+        // A person keeps the instruction rule without the model's scope restriction.
+        check_binding(&f, target, f.source("sceTinyTakesPath", false), true);
     }
 }
 

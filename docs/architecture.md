@@ -992,8 +992,10 @@ Refusals distinguish request failures (including stale revisions and missing fun
 from a list of items. Each item retains a step kind and position, reading key, choice key or
 nested edit path, the GUI's shared words, and its reason. Refused sources retain their source too.
 Every explicit model source must name the submitted model; the existing workbench evidence check
-holds it to its image, instruction start and quotation. Evidence may cite any decoded start
-in that image, including shared tails outside measured functions and indirectly reached code. A model cannot
+holds it to its image, instruction start, function scope and quotation. Model evidence must
+lie in the described function or a direct callee, except that decoded instruction starts
+outside every measured function and export listing in that image are also accepted (shared
+tails). Other functions retain the `reading-outside-function` refusal. A model cannot
 change ready through direct, nested or copied entries.
 
 Open form steps and unsourced choices block; steps waiting for a measurement or console run do

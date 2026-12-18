@@ -148,10 +148,12 @@ measured function/export start, saying where that function begins. Read that sta
 to continue into the function. Normal line pagination also applies.
 
 For example: `{"library":"libSceTiny","address":"0x123","count":16}`.
-Model evidence may cite any decoded instruction start in its bound image, including shared
-stubs and indirectly reached functions. Image ownership and exact instruction quotations
-remain checked by the ordinary edit, submission, save and review gate. A listing is a pure
-read, not a per-session grant of evidence permission. `function_asm` still needs a function
+Model evidence must cite the described function or one of its direct callees, or a decoded
+instruction start outside every measured function and export listing in its bound image
+(such as a shared tail stub). Other functions refuse with `reading-outside-function`:
+`<address> is outside function <own> and its direct callees`. Image ownership and exact
+instruction quotations remain checked by the ordinary edit, submission, save and review gate.
+A listing is a pure read, not a per-session grant of evidence permission. `function_asm` still needs a function
 identity; address-form `xrefs` still needs a containing function and refuses a shared stub.
 
 Reading parameter names are settled by backed names/ choices, annotations/ prototypes, or the
@@ -333,9 +335,9 @@ function's name/prototype/description uses `Edit::Label`, with the same sourced 
 the desktop. The edit variants and their wire fields are defined by
 [`atlas_api::Edit`](../crates/atlas-api/src/lib.rs) (the serialized tag is `edit`, in snake_case).
 Model sources carry `kind: "model-reading"`, `model`, `image`, `at` and `insn`. Evidence must
-pass the ordinary instruction/image/quotation checks. Quoted and listed instructions
-share one renderer that collapses whitespace runs and trims the ends; operand
-spelling and instruction-start addresses must still match. A model cannot set or change ready,
+pass the ordinary instruction, image, function scope and quotation checks described above.
+Quoted and listed instructions share one renderer that collapses whitespace runs and trims
+the ends; operand spelling and instruction-start addresses must still match. A model cannot set or change ready,
 including through nested or copied entries.
 
 The result has the same JSON in `structuredContent` and in a text content block, without

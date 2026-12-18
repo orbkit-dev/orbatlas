@@ -925,7 +925,7 @@ fn first_submission_loads_clean_imported_annotations_with_outside_edit_control()
 }
 
 #[test]
-fn unchanged_shared_global_keeps_its_subject_with_new_quotation_control() {
+fn unchanged_shared_global_keeps_its_subject_with_new_out_of_scope_source_control() {
     let dir = project();
     let mut app = tiny::open(&dir, &support::settings()).unwrap();
     let setter = f("sceTinyStateSet");
@@ -964,25 +964,21 @@ fn unchanged_shared_global_keeps_its_subject_with_new_quotation_control() {
     );
     run(&mut app, Edit::Undo);
 
-    // Control: a changed global still needs the exact instruction quotation, even when
-    // that instruction belongs to another function in the same bound image.
-    let mut broken = evidence.clone();
-    if let Source::ModelReading { insn, .. } = &mut broken {
-        *insn = "invented instruction".into();
-    }
+    // Control: supplying that same evidence for a changed global goes through the editor's
+    // submission scope. The setter is outside the getter and its callees.
     let mut changed = edits.clone();
-    changed.push(global(getter.clone(), "g_changed_state", broken.clone()));
+    changed.push(global(getter.clone(), "g_changed_state", evidence.clone()));
     let revision = app.revision();
     let found = issues(submit(&mut app, &getter, changed));
     assert!(
         found
             .iter()
-            .any(|issue| issue.source.as_ref() == Some(&broken) && issue.why.contains("listing")),
+            .any(|issue| issue.source.as_ref() == Some(&evidence) && issue.why.contains("outside")),
         "{found:?}"
     );
     assert_eq!(app.revision(), revision);
     assert_eq!(app.image_structures(revision, &getter).unwrap(), before);
-    // Repair the quotation with the setter's evidence, leaving its type source in place.
+    // Repair the supplied source for the rename, leaving the type and its setter evidence.
     // This also exercises persisted evidence in the difference checker for a changed entry.
     let mut repaired = edits;
     repaired.push(Edit::GlobalScalar {
@@ -991,7 +987,7 @@ fn unchanged_shared_global_keeps_its_subject_with_new_quotation_control() {
         size: 4,
         part: Part::Name,
         text: "g_changed_state".into(),
-        source: evidence.clone(),
+        source: source(&app, &getter),
     });
     submit(&mut app, &getter, repaired).unwrap();
     run(&mut app, Edit::Save { confirmed: vec![] });
@@ -1008,9 +1004,7 @@ fn unchanged_shared_global_keeps_its_subject_with_new_quotation_control() {
         .find(|entry| entry["at"] == format!("{at:#x}"))
         .unwrap();
     assert!(global["sources"].as_array().unwrap().iter().any(|source| {
-        source["for"]
-            .as_array()
-            .is_some_and(|parts| parts.contains(&serde_json::json!("type")))
+        source["for"] == serde_json::json!(["type"])
             && serde_json::from_value::<Source>(source.clone()).unwrap() == evidence
     }));
 }
@@ -1360,7 +1354,7 @@ fn measured_field_submission_uses_the_binding_even_when_c_does_not_name_the_type
 }
 
 #[test]
-fn object_data_evidence_accepts_same_image_instructions_with_address_and_quote_controls() {
+fn object_data_evidence_passes_with_unmapped_and_unrelated_evidence_controls() {
     let dir = project();
     let mut app = tiny::open(&dir, &support::settings()).unwrap();
     let function = f(tiny::TINY_OBJECT_READER);
@@ -1382,7 +1376,7 @@ fn object_data_evidence_accepts_same_image_instructions_with_address_and_quote_c
         structure: None,
         source,
     };
-    // Controls: data must name mapped bytes; code must quote the actual instruction.
+    // Control: data evidence must still name mapped bytes; code evidence must belong to scope.
     for broken in [
         {
             let mut broken = data.clone();
@@ -1391,13 +1385,7 @@ fn object_data_evidence_accepts_same_image_instructions_with_address_and_quote_c
             }
             broken
         },
-        {
-            let mut broken = source(&app, &internal());
-            if let Source::ModelReading { insn, .. } = &mut broken {
-                *insn = "invented instruction".into();
-            }
-            broken
-        },
+        source(&app, &internal()),
     ] {
         let mut edits = reasons(&app, &function, true);
         edits.push(object(broken.clone()));
@@ -1410,20 +1398,18 @@ fn object_data_evidence_accepts_same_image_instructions_with_address_and_quote_c
         assert_eq!(app.revision(), revision);
         assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
     }
-    for evidence in [data, source(&app, &internal())] {
-        let mut edits = reasons(&app, &function, true);
-        edits.push(object(evidence));
-        submit(&mut app, &function, edits).unwrap();
-        assert!(app
-            .function_c(app.revision(), &function)
-            .unwrap()
-            .lines
-            .iter()
-            .flat_map(|l| &l.tokens)
-            .any(|t| t.text.contains("synthetic_counter")));
-        run(&mut app, Edit::Undo);
-        assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
-    }
+    let mut edits = reasons(&app, &function, true);
+    edits.push(object(data));
+    submit(&mut app, &function, edits).unwrap();
+    assert!(app
+        .function_c(app.revision(), &function)
+        .unwrap()
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .any(|t| t.text.contains("synthetic_counter")));
+    run(&mut app, Edit::Undo);
+    assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
 }
 
 #[test]

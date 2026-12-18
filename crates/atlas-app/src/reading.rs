@@ -139,6 +139,26 @@ impl Evidence {
         self.calls.iter().filter(move |site| site.target == start)
     }
 
+    /// Ownership is independent of the alignment anchor used for an unowned range.
+    fn function_start(&self, image: &Image, naming: &Naming, address: u64) -> Option<u64> {
+        if let Some(&(start, _)) = self
+            .functions
+            .iter()
+            .rev()
+            .find(|&&(s, e)| s <= address && address < e)
+        {
+            return Some(start);
+        }
+        for (&start, nids) in image.exports().range(..=address).rev() {
+            if listing::list_export(image, &nids[0], naming)
+                .is_ok_and(|lines| lines.iter().any(|line| line.address == Some(address)))
+            {
+                return Some(start);
+            }
+        }
+        None
+    }
+
     pub(crate) fn lines(
         &self,
         image: &Image,
@@ -268,11 +288,45 @@ impl Evidence {
             );
         };
         if source["kind"] == "model-reading" {
-            if let Err(why) = described {
-                return refused("reading-outside-function", "at", why);
+            let described = match described {
+                Ok(address) => address,
+                Err(why) => return refused("reading-outside-function", "at", why),
+            };
+            // Only code outside every measured function and export listing gains the
+            // shared-tail exception. Owned instructions retain the original model scope.
+            if let (Some(own), Some(start)) =
+                (described, self.function_start(image, naming, address))
+            {
+                let own_lines = self
+                    .lines(image, naming, own)
+                    .ok()
+                    .flatten()
+                    .map(|(_, l)| l)
+                    .unwrap_or_default();
+                let starts: BTreeSet<_> = self
+                    .functions
+                    .iter()
+                    .map(|f| f.0)
+                    .chain(image.exports().keys().copied())
+                    .collect();
+                let direct = self.calls.iter().any(|c| {
+                    let caller = c
+                        .function
+                        .map(|f| f.0)
+                        .or_else(|| starts.range(..=c.at).next_back().copied());
+                    c.class != callsites::Class::Ref
+                        && c.target == start
+                        && caller == Some(own)
+                        && own_lines.iter().any(|line| line.address == Some(c.at))
+                });
+                if start != own && !direct {
+                    return refused(
+                        "reading-outside-function",
+                        "at",
+                        format!("{address:#x} is outside function {own:#x} and its direct callees"),
+                    );
+                }
             }
-            // Evidence may cite any decoded start in this image, including shared tails
-            // and functions reached indirectly. Image and exact quotation checks still apply.
             let printed = normalize_instruction(&instruction(line));
             let quoted = source["insn"].as_str().map(normalize_instruction);
             // Bounded ranges use stable target spellings rather than window-local labels.
