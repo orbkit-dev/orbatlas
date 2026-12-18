@@ -1,6 +1,8 @@
 //! The model gate over synthetic modules only. Each refusal is paired with a repaired control.
 #[path = "submit/local_copies.rs"]
 mod local_copies;
+#[path = "submit/prototype_types.rs"]
+mod prototype_types;
 #[path = "submit/readonly.rs"]
 mod readonly;
 mod support;
@@ -20,9 +22,25 @@ fn project_with_fixtures(
     loops: bool,
     divisor: bool,
 ) -> atlas_testkit::temp::TempDir {
+    project_with_types(readonly, loops, divisor, false)
+}
+fn project_with_types(
+    readonly: bool,
+    loops: bool,
+    divisor: bool,
+    types: bool,
+) -> atlas_testkit::temp::TempDir {
     let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let out = dir.join("build");
     let (mut flags, mut also) = tiny::flags();
+    if types {
+        flags.push("-DTINY_PROTOTYPE_TYPES".into());
+        also.extend([
+            "sceTinyPrototypePid",
+            "sceTinyPrototypeOffset",
+            "sceTinyPrototypeInfo",
+        ]);
+    }
     if readonly {
         flags.push("-DTINY_READONLY_GLOBAL".into());
         also.push("sceTinyReadsReadonly");
@@ -1750,11 +1768,23 @@ fn public_parameters_and_structures_use_their_own_model_sources_with_repaired_co
                     function: function.clone(),
                     name: tiny::TINY_LAYOUT_FUNCTION.into(),
                 },
+                Edit::Arity {
+                    function: function.clone(),
+                    arity: 1,
+                    source: cited.clone(),
+                    also: vec![],
+                },
+                Edit::Returns {
+                    function: function.clone(),
+                    ty: "int32_t".into(),
+                    source: cited.clone(),
+                    also: vec![],
+                },
                 Edit::Param {
                     function: function.clone(),
                     index: 0,
                     part: Part::Type,
-                    text: "struct TinyObject *".into(),
+                    text: "void *".into(),
                     source: cited,
                     also: vec![],
                 },

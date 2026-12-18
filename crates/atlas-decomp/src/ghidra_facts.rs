@@ -656,7 +656,10 @@ mod tests {
         assert_eq!(Ok(("void **".into(), true)), mapped("struct stat **"));
         assert_eq!(Ok(("void *".into(), true)), mapped("void *(*)(void *)"));
         assert_eq!(Ok(("int4 *".into(), true)), mapped("int[2]"));
-        assert!(mapped("off_t").is_err());
+        assert_eq!(Ok(("off_t".into(), false)), mapped("off_t"));
+        assert_eq!(Ok(("pid_t".into(), false)), mapped("pid_t"));
+        assert_eq!(Ok(("mode_t".into(), false)), mapped("mode_t"));
+        assert!(mapped("synthetic_missing_t").is_err());
         assert!(mapped("struct stat").is_err());
         assert!(mapped("enum mode").is_err());
     }
@@ -672,7 +675,7 @@ mod tests {
             line("int munmap(void *addr, size_t len);")
         );
         assert_eq!(
-            Some("parse line extern void syscall *sys_foo(xunknown8 pos);".into()),
+            Some("parse line extern void syscall *sys_foo(off_t pos);".into()),
             line("void *foo(off_t pos);")
         );
         assert_eq!(
@@ -680,7 +683,7 @@ mod tests {
             line("void sys_exit(int rval);")
         );
         assert_eq!(
-            Some("parse line extern xunknown8 syscall sys_getpid(void);".into()),
+            Some("parse line extern pid_t syscall sys_getpid(void);".into()),
             line("pid_t getpid(void);")
         );
     }

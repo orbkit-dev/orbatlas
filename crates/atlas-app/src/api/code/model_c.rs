@@ -10,7 +10,7 @@ use atlas_choices::constant_sets::respell_many;
 // The CLI decompiler's SleighArchitecture::buildTypegrp in pinned sleigh_arch.cc.
 // Only widths with an accepted, equivalent C spelling are substituted. In particular,
 // float10/16 and code have no such spelling. undefinedN are legacy display aliases.
-const TYPES: &[(&str, &str)] = &[
+pub(in crate::api) const TYPES: &[(&str, &str)] = &[
     ("int1", "int8_t"),
     ("int2", "int16_t"),
     ("int4", "int32_t"),

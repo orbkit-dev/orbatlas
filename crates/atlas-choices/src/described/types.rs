@@ -31,7 +31,8 @@ pub const CORE: &[&str] = &[
     "wchar4",
 ];
 
-/// C spellings whose width is fixed on LP64, and decomp's name for each.
+/// C spellings on this LP64 target, and decomp's name for each. POSIX widths follow
+/// the pinned FreeBSD `sys/sys/_types.h`, rather than the build host's typedefs.
 pub const SCALARS: &[(&str, &str)] = &[
     ("void", "void"),
     ("bool", "bool"),
@@ -54,15 +55,18 @@ pub const SCALARS: &[(&str, &str)] = &[
     ("signed", "int4"),
     ("signed int", "int4"),
     ("int32_t", "int4"),
+    ("pid_t", "int4"),
     ("unsigned", "uint4"),
     ("unsigned int", "uint4"),
     ("uint32_t", "uint4"),
+    ("mode_t", "uint2"),
     ("u_int", "uint4"),
     ("long", "int8"),
     ("long int", "int8"),
     ("long long", "int8"),
     ("int64_t", "int8"),
     ("ssize_t", "int8"),
+    ("off_t", "int8"),
     ("intptr_t", "int8"),
     ("ptrdiff_t", "int8"),
     ("unsigned long", "uint8"),
@@ -91,7 +95,7 @@ pub fn words(spelling: &str) -> String {
         .join(" ")
 }
 
-/// C's fixed-width and size typedefs, which decomp is told under their own names, each a typedef
+/// C's fixed-width, size and POSIX typedefs, told under their own names, each a typedef
 /// of its core type ([`kept_typedefs`], ps4-abi ABI-166): the C reads `size_t len`, not `uint8 len`.
 pub const KEPT: &[&str] = &[
     "int8_t",
@@ -107,6 +111,9 @@ pub const KEPT: &[&str] = &[
     "intptr_t",
     "uintptr_t",
     "ptrdiff_t",
+    "pid_t",
+    "off_t",
+    "mode_t",
 ];
 
 /// The commands that give decomp each [`KEPT`] typedef, sent before any type names one.
@@ -257,5 +264,47 @@ mod array_tests {
             local_type("uint32_t", &structs).unwrap()
         );
         assert!(local_type(&format!("uint32_t [{}][2]", u64::MAX), &structs).is_err());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn posix_typedefs_keep_their_target_types_with_core_and_unknown_controls() {
+        let structs = BTreeSet::new();
+        for (name, core) in [
+            ("pid_t", "int4"),
+            ("off_t", "int8"),
+            ("ssize_t", "int8"),
+            ("mode_t", "uint2"),
+        ] {
+            assert_eq!(kept_core(name), Some(core));
+            assert!(kept_typedefs().contains(&format!("parse line typedef {core} {name};")));
+            assert_eq!(decomp_type(name, &structs).unwrap().text, name);
+            // Removing name preservation exposes the underlying signedness and width.
+            assert_eq!(decomp_type_as(name, &structs, false).unwrap().text, core);
+        }
+        assert!(decomp_type("synthetic_unknown_t", &structs).is_err());
+        assert!(kept_core("synthetic_unknown_t").is_none());
+        let described = kept_described();
+        for name in ["pid_t", "off_t", "mode_t"] {
+            assert!(described
+                .iter()
+                .find(|ty| ty.name == name)
+                .unwrap()
+                .from
+                .contains("pinned FreeBSD"));
+        }
+        // The new target-specific provenance does not replace C's fixed-width provenance.
+        assert_eq!(
+            described
+                .iter()
+                .find(|ty| ty.name == "int32_t")
+                .unwrap()
+                .from,
+            KEPT_FROM
+        );
     }
 }

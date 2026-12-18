@@ -64,6 +64,7 @@ fn source(app: &App, function: &FunctionId) -> Source {
 fn edits(app: &App, f: &FunctionId) -> Vec<Edit> {
     let source = source(app, f);
     let internal = f.function.starts_with("fn_");
+    let pair = f.function == atlas_shared::nid("sceTinyStoresPair");
     let mut edits = if internal {
         vec![Edit::Label {
             function: f.clone(),
@@ -77,7 +78,12 @@ fn edits(app: &App, f: &FunctionId) -> Vec<Edit> {
         vec![
             Edit::FunctionName {
                 function: f.clone(),
-                name: "sceTinySdkViaCallee".into(),
+                name: if pair {
+                    "sceTinyStoresPair"
+                } else {
+                    "sceTinySdkViaCallee"
+                }
+                .into(),
             },
             Edit::Doc {
                 function: f.clone(),
@@ -92,11 +98,44 @@ fn edits(app: &App, f: &FunctionId) -> Vec<Edit> {
                 source: source.clone(),
                 also: vec![],
             },
+            // This image test submits a usable prototype, rather than a return
+            // choice whose unspecified argument list keeps it out of the C.
+            Edit::Arity {
+                function: f.clone(),
+                arity: if pair { 2 } else { 0 },
+                source: source.clone(),
+                also: vec![],
+            },
         ]
     };
-    let mut keys: Vec<_> = app
-        .reading(app.revision(), f)
-        .unwrap()
+    if pair {
+        for (index, name) in ["first", "second"].into_iter().enumerate() {
+            for (part, text) in [(Part::Type, "uint64_t"), (Part::Name, name)] {
+                edits.push(Edit::Param {
+                    function: f.clone(),
+                    index,
+                    part,
+                    text: text.into(),
+                    source: source.clone(),
+                    also: vec![],
+                });
+            }
+        }
+    }
+    // A real prototype can change which locals exist. Leave open the pending C's
+    // reading, as an MCP client does after previewing a signature change.
+    let preview = app
+        .preview_submit_function(SubmitFunction {
+            against: app.revision(),
+            function: f.clone(),
+            model: MODEL.into(),
+            batch: Edit::Batch {
+                edits: edits.clone(),
+            },
+        })
+        .unwrap();
+    let mut keys: Vec<_> = preview
+        .reading
         .items
         .into_iter()
         .filter(|i| !i.settled())
@@ -104,10 +143,10 @@ fn edits(app: &App, f: &FunctionId) -> Vec<Edit> {
         .collect();
     if !internal {
         keys.extend(
-            app.steps(app.revision(), f)
-                .unwrap()
+            preview
                 .steps
                 .into_iter()
+                .flat_map(|steps| steps.steps)
                 .filter(|s| {
                     s.form
                         && s.state != StepState::Done

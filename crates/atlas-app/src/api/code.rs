@@ -12,6 +12,7 @@ use atlas_decomp::ghidra_facts::{Described, Shape};
 use atlas_decomp::listing::{Jump, SpanKind};
 
 mod model_c;
+pub(super) use model_c::TYPES as MODEL_C_TYPES;
 pub use model_c::{model_c, model_c_line, model_c_type_names};
 
 /// A local's storage as atlas-api names it: the register and the address that writes it, or the

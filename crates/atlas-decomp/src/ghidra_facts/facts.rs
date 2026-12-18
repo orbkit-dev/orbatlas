@@ -48,11 +48,11 @@ pub fn facts_with(
         written,
         declarations,
         libc,
-        &BTreeMap::new(),
+        &atlas_choices::annotations::Annotations::default(),
     )
 }
 
-/// As [`facts_with`], with a person's prototype of each unexported function of `prototypes`, from
+/// As [`facts_with`], with a person's prototypes and structure types from `annotations`, from
 /// the image's annotations/ (ATL-39, decision-38): what decomp is told of it, as of an export by
 /// its names/ declaration, so its own C and its callers' show its parameters' names and types.
 pub fn facts_annotated(
@@ -62,7 +62,7 @@ pub fn facts_annotated(
     written: &BinaryImage,
     declarations: &dyn Declarations,
     libc: &Libc,
-    prototypes: &BTreeMap<u64, Annotated>,
+    annotations: &atlas_choices::annotations::Annotations,
 ) -> Facts {
     let symbols = ghidra_image::symbols(image, naming);
     let mut out = Facts::default();
@@ -88,7 +88,15 @@ pub fn facts_annotated(
     }
     out.structures = told.structures.clone();
     out.sized = told.sized.clone();
-    let structs = told.structs.clone();
+    // Image types are laid before function commands by the decompiler session, including
+    // types introduced later in the same edit batch. Recognize only layouts we can send.
+    let image_names = told_names(annotations);
+    let mut structs = told.structs.clone();
+    for structure in &annotations.structures {
+        if image_structure_command(structure, &image_names, &out).is_ok() {
+            structs.insert(image_names[&structure.name].clone());
+        }
+    }
 
     // Prototypes, for every function the XML names.
     let (nids_at, code, ambiguous) = addressed(image, written, &symbols);
@@ -137,12 +145,19 @@ pub fn facts_annotated(
             continue;
         }
         // ATL-39: an unexported function a person gave a prototype in annotations/.
-        if let Some(p) = prototypes
+        if let Some(p) = annotations
+            .prototypes
             .get(at)
             .filter(|_| !image.exports().contains_key(at))
         {
-            let prototype =
-                annotated_prototype(p, name, &structs, &carrier.enums, &mut sent, &mut out);
+            let prototype = annotated_prototype(
+                p,
+                name,
+                (&structs, &image_names),
+                &carrier.enums,
+                &mut sent,
+                &mut out,
+            );
             out.functions.insert(
                 *at,
                 Function {
@@ -240,7 +255,7 @@ pub fn facts_annotated(
 fn annotated_prototype(
     p: &Annotated,
     name: &str,
-    structs: &BTreeSet<String>,
+    (structs, image_names): (&BTreeSet<String>, &BTreeMap<String, String>),
     enums: &Enums,
     sent: &mut BTreeSet<String>,
     out: &mut Facts,
@@ -258,7 +273,15 @@ fn annotated_prototype(
             variadic: false,
         }),
     };
-    match prototype_line(&declaration, name, structs, enums) {
+    // Keep the source declaration for provenance; only the command uses decomp's type names.
+    let mut mapped = declaration.clone();
+    if let Some(signature) = &mut mapped.signature {
+        signature.returns = told_spelling(&signature.returns, image_names);
+        for (ty, _) in signature.params.iter_mut().flatten() {
+            *ty = told_spelling(ty, image_names);
+        }
+    }
+    match prototype_line(&mapped, name, structs, enums) {
         Ok((line, substituted)) => {
             send(sent, out, [line.clone()]);
             Prototype::Ours {

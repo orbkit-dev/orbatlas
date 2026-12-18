@@ -102,6 +102,37 @@ impl App {
                         });
                     }
                     if let Some(entry) = change.after {
+                        if same_image
+                            && change.section == "functions"
+                            && scope_refusal(function, &change, targets, same_image).is_none()
+                            && ["returns", "params"].iter().any(|part| {
+                                change.before.and_then(|e| e.get(*part)) != entry.get(*part)
+                            })
+                        {
+                            let mut target = function.clone();
+                            target.function = if annotations {
+                                format!(
+                                    "fn_{:x}",
+                                    entry["address"]
+                                        .as_str()
+                                        .and_then(atlas_format::conventions::address)
+                                        .ok_or_else(|| unread("prototype has no address".into()))?
+                                )
+                            } else {
+                                atlas_shared::nid(entry["function"].as_str().unwrap_or(""))
+                            };
+                            let target = wb.shown_function(&target).map_err(unread)?;
+                            let c = wb.decompile(&target).map_err(unread)?;
+                            let annotations = wb
+                                .session
+                                .shown_file()
+                                .map(|file| file.annotations())
+                                .transpose()
+                                .map_err(unread)?
+                                .unwrap_or_default();
+                            let told = atlas_decomp::ghidra_facts::told_names(&annotations);
+                            prototype::check(&c, entry, &key, &label, &told, issues);
+                        }
                         if annotations && same_image && change.section == "locals" {
                             let c = wb.decompile(shown).map_err(unread)?;
                             if let Some(why) = local_effect(&c, entry) {

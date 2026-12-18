@@ -104,7 +104,7 @@ pub enum Source {
     Opaque,
     /// The constant set `set`, bound in names/ (ps4-abi decision-41).
     Set { set: String },
-    /// C's fixed-width typedef ([`KEPT`]).
+    /// A target typedef preserved by name ([`KEPT`]).
     Kept,
     /// One of decomp's own types.
     Core,
@@ -122,6 +122,9 @@ pub struct Described {
 /// Where each [`KEPT`] typedef comes from.
 pub const KEPT_FROM: &str =
     "C's fixed-width typedef, told decomp under its own name as its core type (ABI-166)";
+
+const POSIX_KEPT_FROM: &str = "the target's POSIX typedef, from pinned FreeBSD sys/sys/_types.h, \
+    told decomp under its own name as its core type";
 
 /// Where decomp's own types come from.
 pub const CORE_FROM: &str = "decomp's own type: nothing we told it, and nothing more is known";
@@ -200,7 +203,12 @@ pub fn kept_described() -> Vec<Described> {
                 shape: Shape::Typedef {
                     to: kept_core(n)?.to_string(),
                 },
-                from: KEPT_FROM.into(),
+                from: if matches!(*n, "pid_t" | "off_t" | "mode_t") {
+                    POSIX_KEPT_FROM
+                } else {
+                    KEPT_FROM
+                }
+                .into(),
                 source: Source::Kept,
             })
         })

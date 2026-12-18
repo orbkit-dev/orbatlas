@@ -1596,10 +1596,10 @@ impl Code {
                 families: &families,
             };
             // ATL-39: a person's prototype of each unexported function, this image's only.
-            let prototypes = match session.annotations_for(measured) {
-                Some(Ok(a)) => a.prototypes,
-                _ => BTreeMap::new(),
-            };
+            let annotations = session
+                .annotations_for(measured)
+                .and_then(Result::ok)
+                .unwrap_or_default();
             let mut facts = ghidra_facts::facts_annotated(
                 image,
                 naming,
@@ -1607,7 +1607,7 @@ impl Code {
                 &written,
                 &crate::generator::Generated,
                 &libc,
-                &prototypes,
+                &annotations,
             );
             // ATL-16: the data objects it exports and imports, named by their NIDs.
             let objects = data_objects(session, opened, naming, &written, &parts);

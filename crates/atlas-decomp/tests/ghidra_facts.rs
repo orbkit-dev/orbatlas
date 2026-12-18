@@ -414,6 +414,45 @@ fn a_prototype_and_a_structure_from_names_change_the_output_and_a_wrong_one_chan
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Each POSIX spelling survives the native parser, not just command generation.
+/// Removing the signature command leaves the same image and typedefs but loses the types.
+#[test]
+fn posix_prototypes_reach_native_c_with_signature_command_removed_controls() {
+    let g = ghidra();
+    let dir = scratch("posix-prototypes");
+    for (name, returns, params, expected) in [
+        ("fnNoArgs", "pid_t", json!([]), "pid_t fnNoArgs(void)"),
+        (
+            "fnFixedTwoNoVa",
+            "off_t",
+            json!([
+                {"type":"off_t", "name":"offset"},
+                {"type":"mode_t", "name":"mode"}
+            ]),
+            "off_t fnFixedTwoNoVa(off_t offset,mode_t mode)",
+        ),
+    ] {
+        let doc = json!({"functions":[{"function":name,"returns":returns,"params":params}]});
+        let (xml, facts) = tiny_facts(&[Library {
+            measured: &tiny().measured,
+            names: doc.as_object().unwrap(),
+        }]);
+        let c = run(&g, &dir, &xml, &facts.commands, &[name]);
+        assert!(c[name].contains(expected), "{}", c[name]);
+        let control: Vec<_> = facts
+            .commands
+            .iter()
+            .filter(|command| {
+                !(command.starts_with("parse line extern ")
+                    && command.contains(&format!("{name}(")))
+            })
+            .cloned()
+            .collect();
+        let without = run(&g, &dir, &xml, &control, &[name]);
+        assert!(!without[name].contains(expected), "{}", without[name]);
+    }
+}
+
 /// A layout decomp's natural alignment would move is not sent, and one without a size or a field is
 /// not either: the controls on the structure's own checks.
 #[test]
@@ -643,7 +682,7 @@ fn the_syscall_fixup_changes_the_output_and_without_it_the_numbers_are_summed() 
     // The control on the check every run makes: commands decomp cannot take are reported.
     let mut bad = f.commands.clone();
     bad.push("option noreturn sceTinyNotThere".into());
-    bad.push("parse line extern int4 sceTinySyscalls(off_t x);".into());
+    bad.push("parse line extern int4 sceTinySyscalls(synthetic_missing_t x);".into());
     bad.push("fixup callother void syscall() { tgt:8 = RAX +; }".into());
     let text = decomp(&g, &dir, &xml, &bad, &["sceTinySyscalls"]);
     let no = refused(&text);

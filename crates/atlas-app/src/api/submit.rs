@@ -2,6 +2,7 @@
 //! validate its complete state difference, then adopt that exact state as one history entry.
 mod difference;
 pub(crate) mod naming;
+mod prototype;
 mod target;
 
 use super::*;

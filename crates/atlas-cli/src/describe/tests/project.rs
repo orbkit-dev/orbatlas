@@ -19,7 +19,7 @@ fn put(bytes: &mut [u8], at: usize, value: &[u8]) {
 
 /// Two exports of `mov eax, edi; ret` at 0x1000 and an unexported copy at 0x1010.
 /// The program headers carry the loader tables and two unwind bounds; no input is copied.
-fn module() -> Vec<u8> {
+fn module(nids: [&str; 2]) -> Vec<u8> {
     let mut bytes = vec![0; 0x2500];
     put(&mut bytes, 0, b"\x7fELF\x02\x01\x01\x09");
     put(&mut bytes, 0x10, &0xfe18u16.to_le_bytes());
@@ -54,7 +54,7 @@ fn module() -> Vec<u8> {
         put(&mut bytes, start, &[0x89, 0xf8, 0xc3]);
     }
     let mut strings = format!("\0{LIBRARY}\0").into_bytes();
-    for (i, nid) in NIDS.iter().enumerate() {
+    for (i, nid) in nids.iter().enumerate() {
         let at = 0x2180 + (i + 1) * 24;
         put(&mut bytes, at, &(strings.len() as u32).to_le_bytes());
         strings.extend_from_slice(format!("{nid}#A#A\0").as_bytes());
@@ -109,6 +109,16 @@ fn fixture(
     atlas_app::commands::Locator,
     atlas_app::settings::Settings,
 ) {
+    fixture_with_nids(NIDS)
+}
+
+fn fixture_with_nids(
+    nids: [&str; 2],
+) -> (
+    Scratch,
+    atlas_app::commands::Locator,
+    atlas_app::settings::Settings,
+) {
     let scratch = Scratch(fixture_temp::TempDir::new().expect("fixture directory"));
     let root = scratch.0.join("project");
     std::fs::create_dir_all(&root).unwrap();
@@ -133,7 +143,7 @@ fn fixture(
     );
     let title = scratch.0.join("title");
     std::fs::create_dir_all(&title).unwrap();
-    std::fs::write(title.join("eboot.bin"), module()).unwrap();
+    std::fs::write(title.join("eboot.bin"), module(nids)).unwrap();
     assert_eq!(
         store(
             &StoreCommand::AddCallers {
@@ -148,7 +158,7 @@ fn fixture(
     );
     let image = scratch.0.join("dump/system/common/lib/libInvented.sprx");
     std::fs::create_dir_all(image.parent().unwrap()).unwrap();
-    std::fs::write(&image, module()).unwrap();
+    std::fs::write(&image, module(nids)).unwrap();
     assert_eq!(
         store(
             &StoreCommand::AddFirmware {
@@ -405,12 +415,16 @@ fn signature_fixture(
 }
 
 fn signature_fixture_with_params(
-    name: &str,
+    _name: &str,
     integers: u64,
     vectors: u64,
     prepopulate: bool,
 ) -> (Scratch, atlas_app::api::App, FunctionId) {
-    let (scratch, locator, settings) = fixture(name);
+    // The chosen name must identify an actual export in the byte-built image.
+    // Rekeying only measured/ would leave decomp with a different binary NID,
+    // so the prototype would never reach its C despite the synthetic bounds.
+    let nid = atlas_testkit::nid("sceInventedFunction");
+    let (scratch, locator, settings) = fixture_with_nids([&nid, NIDS[1]]);
     let root = scratch.0.join("project");
     let open = || {
         atlas_app::commands::project::open_read_only(&root, &locator, Ok(settings.clone()))
@@ -428,7 +442,7 @@ fn signature_fixture_with_params(
         let path = measured.join(format!("{kind}.json"));
         let mut doc: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         if let Some(functions) = doc.get_mut("functions").and_then(Value::as_object_mut) {
-            if let Some(mut record) = functions.remove(NIDS[0]) {
+            if let Some(record) = functions.get_mut(&function.function) {
                 if kind == "core" {
                     // Bound text uses the file's existing method ids. Only the counts change.
                     for (key, count) in [
@@ -442,7 +456,6 @@ fn signature_fixture_with_params(
                     }
                     record["nid"] = json!(function.function);
                 }
-                functions.insert(function.function.clone(), record);
             }
         }
         std::fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();

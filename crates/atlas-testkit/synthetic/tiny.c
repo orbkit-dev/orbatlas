@@ -1509,3 +1509,34 @@ int32_t sceTinyArrayBytes(void)
 	return tiny_array_bytes[0] + tiny_array_bytes[32] + tiny_array_bytes[151];
 }
 #endif
+
+#ifdef TINY_PROTOTYPE_TYPES
+/* Prototype propagation fixtures. The normal module and recordings keep their layout. */
+struct TinyPrototypeInfo { uint64_t value; };
+static struct TinyPrototypeInfo tiny_prototype_info = {37};
+static __attribute__((noinline)) int32_t tiny_prototype_pid(void)
+{
+	int32_t value = 37;
+	__asm__ volatile("" : "+r"(value));
+	return value;
+}
+static __attribute__((noinline)) int64_t tiny_prototype_offset(int64_t offset)
+{
+	__asm__ volatile("" : "+r"(offset));
+	return offset;
+}
+static __attribute__((noinline)) struct TinyPrototypeInfo *tiny_prototype_get_info(void)
+{
+	struct TinyPrototypeInfo *info = &tiny_prototype_info;
+	__asm__ volatile("" : "+r"(info)); /* preserve the returned address in this function */
+	return info;
+}
+int32_t sceTinyPrototypePid(void) { return tiny_prototype_pid() + 1; }
+int64_t sceTinyPrototypeOffset(int64_t offset) { return tiny_prototype_offset(offset) + 1; }
+struct TinyPrototypeInfo *sceTinyPrototypeInfo(void)
+{
+	struct TinyPrototypeInfo *info = tiny_prototype_get_info();
+	__asm__ volatile("" : "+r"(info)); /* keep a call the test can follow */
+	return info;
+}
+#endif
