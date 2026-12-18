@@ -512,6 +512,8 @@ fn authored_notes_are_separate_publication_inputs() {
         "000149e0\t55\tpush\trbp;",
         "(149e0: push rbp)",
         "`149e0 push rbp`",
+        "0x149e0 mov qword ptr fs:[0], rax",
+        "0x149e0 mov qword ptr gs:[0], rax",
     ] {
         let (_scratch, paths) = scratch(
             "notes",
@@ -585,6 +587,32 @@ fn listing_shapes_are_refused_with_address_and_mnemonic_removal_controls() {
                     ("mov", "[rbp]"),
                     ("mov", "["),
                     ("mov", "qword"),
+                    ("mov", "qword ptr fs:[0], rax"),
+                    ("mov", "qword ptr gs:[0], rax"),
+                    ("mov", "fs:[0x28], rax"),
+                    ("mov", "gs:[rax + rcx * 4 - 16], rax"),
+                    ("mov", "BYTE PTR FS:[rbp+8], 1"),
+                    ("mov", "word gs:[rcx*2], ax"),
+                    ("mov", "dword ptr fs:[4*rcx+rbp-16], eax"),
+                    ("movaps", "xmmword ptr gs:[rax+rcx*8], xmm0"),
+                    ("vmovaps", "ymmword ptr fs:[rax+8*rcx], ymm1"),
+                    ("vmovaps", "zmmword ptr gs:[rax+rcx*8], zmm0"),
+                    ("vmovaps", "zmm0, zmmword ptr fs:[rax+rcx*8]"),
+                    ("mov", "fs:[rax*0x4], rax"),
+                    ("mov", "qword ptr gs:[0X8*rcx], rax"),
+                    ("mov", "[fs:0], rax"),
+                    ("mov", "[gs:rax+rcx*4], rax"),
+                    ("mov", "qword ptr [fs:0], rax"),
+                    ("mov", "fs:0x28, rax"),
+                    ("mov", "FS:0X28, rax"),
+                    ("mov", "fs:-0x10, rax"),
+                    ("mov", "qword ptr gs:0x28, rax"),
+                    ("mov", "fs:output_slot, rax"),
+                    ("mov", "cs:[0x28], rax"),
+                    ("mov", "ds:[rax], rax"),
+                    ("mov", "es:[rcx*2], rax"),
+                    ("mov", "ss:[rbp-8], rax"),
+                    ("mov", "QWORD PTR GS : [ rax + 4 * rcx - 16 ], rax"),
                     ("ret", ""),
                 ] {
                     let instruction = if operand.is_empty() {
@@ -802,6 +830,10 @@ fn operand_lists_end_at_prose_with_comma_and_syntax_controls() {
         ("$4, output", "$4, -16(%rax,%rcx,4)"),
         ("$4, rax", "$4, %rax"),
         ("0x1200, [100%]", "0x1200, [rbp+rcx*4-0x10]"),
+        ("0x1200, fs:[100%]", "0x1200, fs:[rax]"),
+        ("0x1200, qword ptr gs:100%", "0x1200, qword ptr gs:[output]"),
+        ("0x1200, fs:[rax*3]", "0x1200, fs:[rax*4]"),
+        ("0x1200, gs:[3*rax]", "0x1200, gs:[4*rax]"),
     ] {
         assert!(found(prose).is_empty(), "{prose}");
         assert!(
@@ -884,6 +916,121 @@ fn return_value_alternatives_publish_with_listing_controls() {
                 let visible = site::visible(&text(&files, path));
                 let flat = visible.split_whitespace().collect::<Vec<_>>().join(" ");
                 assert!(flat.contains(&prose), "{flat}");
+            } else {
+                let refused = result.expect_err("listing control refused");
+                assert!(
+                    refused.contains(&format!("{path}: disassembly:")),
+                    "{refused}"
+                );
+            }
+        }
+    }
+}
+
+/// Decimal numbers alone do not turn push/call/branch words into listings. Controls supply
+/// an explicit hexadecimal target, AT&T immediate syntax or an instruction-byte column.
+#[test]
+fn decimal_direct_targets_need_listing_evidence_with_controls() {
+    let forbidden = site::Forbidden::default();
+    let found = |text: &str| {
+        site::leaks(
+            &[("a.html".into(), text.as_bytes().to_vec())].into(),
+            &forbidden,
+        )
+    };
+    for mnemonic in ["push", "call", "jmp", "je", "jne"] {
+        for number in ["0", "1", "16", "-1", "+16"] {
+            for punctuation in ["", ".", ";"] {
+                let instruction = format!("{mnemonic} {number}{punctuation}");
+                assert!(
+                    found(&format!("1024 {instruction}")).is_empty(),
+                    "{instruction}"
+                );
+                for listing in [
+                    format!("1024 {mnemonic} 0x1{punctuation}"),
+                    format!("1024 {mnemonic} ${number}{punctuation}"),
+                    format!("1024 6a 01 {instruction}"),
+                ] {
+                    assert!(
+                        found(&listing).iter().any(|l| l.kind == site::DISASSEMBLY),
+                        "listing control: {listing}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Authored English with numbers around mnemonic words publishes through the actual doc route.
+/// Each sentence has a replacement listing that the same build gate must refuse.
+#[test]
+fn numeric_instruction_words_publish_with_listing_controls() {
+    for (prose, listing) in [
+        (
+            "At depth 1024 push 1 item onto the queue.",
+            "0x149e0 push 0x1",
+        ),
+        (
+            "For batches of 2048 push 16 items onto the queue.",
+            "0x149e0 push 0x10",
+        ),
+        (
+            "At depth 1024: push 1 item onto the queue.",
+            "0x149e0 push $1",
+        ),
+        (
+            "At depth 1024 push +1 as the increment.",
+            "0x149e0 push 0x1",
+        ),
+        (
+            "At depth 1024 push 100% of the pending items.",
+            "0x149e0 push rax",
+        ),
+        (
+            "At depth 4096 push -1 as the sentinel.",
+            "0x149e0 6a ff push -1",
+        ),
+        (
+            "After frame 2026 call 2 handlers in order.",
+            "0x149e0 call 0x1200",
+        ),
+        ("At step 1024 pop 1 item off the queue.", "0x149e0 pop rax"),
+        ("At offset 4096 add 1 to the count.", "0x149e0 add eax, 1"),
+        (
+            "At index 4096 test 2 entries before continuing.",
+            "0x149e0 test eax, 2",
+        ),
+        (
+            "For widths of 1024 and 2048 bytes, preserve alignment.",
+            "0x149e0 and eax, 2048",
+        ),
+        (
+            "When flags equal 1024 or 2048 preserve the output.",
+            "0x149e0 or eax, 2048",
+        ),
+    ] {
+        for doc in [prose, listing] {
+            let (_scratch, paths) = scratch(
+                "numeric-instruction-words",
+                &|names| {
+                    let function = entry(names, "sceImeOpen");
+                    function["doc"] = json!(doc);
+                    function["sources"].as_array_mut().unwrap().push(json!({
+                        "for": ["doc"], "kind": "reading",
+                        "image": "libSceIme.sprx", "at": "0x1000"
+                    }));
+                },
+                "",
+            );
+            let site = reader::site(&paths, support::pinned()).unwrap();
+            let forbidden = site::Forbidden::load(&site, &[]).unwrap();
+            let result = site::build(&site, &mandoc(), Some(&forbidden));
+            let path = "libSceIme/sceImeOpen.html";
+            if doc == prose {
+                let files = result.expect("numeric instruction prose publishes");
+                let visible = site::visible(&text(&files, path));
+                let flat = visible.split_whitespace().collect::<Vec<_>>().join(" ");
+                assert!(flat.contains(prose), "{flat}");
             } else {
                 let refused = result.expect_err("listing control refused");
                 assert!(
