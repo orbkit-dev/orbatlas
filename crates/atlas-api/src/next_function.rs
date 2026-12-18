@@ -16,6 +16,8 @@ pub enum NextFunctionSelection {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NextFunction {
+    /// Counts for this selection, including the group in `functions`.
+    pub counts: NextFunctionCounts,
     /// One answerable recursion group. All three lists empty means “nothing left”.
     pub functions: Vec<NextFunctionItem>,
     /// Returned work whose image identity the app cannot read, write and open consistently.
@@ -24,6 +26,34 @@ pub struct NextFunction {
     /// Images whose functions could not be enumerated. Other images still contribute work.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unavailable_images: Vec<crate::UnavailableImage>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NextFunctionCounts {
+    /// Exact unreturned functions not satisfying `Reading::may_submit`, or null when
+    /// candidates beyond the next group have not been read. Unavailable functions are excluded.
+    pub pending: Option<usize>,
+    /// Upper bound on pending functions: includes unread candidates beyond the next group.
+    /// Returned functions are counted separately, even when their reading is incomplete.
+    pub pending_candidates: usize,
+    /// Functions with current owner returns, counted once regardless of PR/comment count.
+    /// Includes returned `not_answerable` items.
+    pub returned: usize,
+    /// Enumerated identities in scope, including settled and unavailable functions.
+    /// Images that could not be enumerated contribute no guessed functions. The run cursor
+    /// excludes attempted graph identities; unavailable diagnostics remain included.
+    pub total: usize,
+}
+
+impl Default for NextFunctionCounts {
+    fn default() -> Self {
+        Self {
+            pending: Some(0),
+            pending_candidates: 0,
+            returned: 0,
+            total: 0,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

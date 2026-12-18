@@ -176,6 +176,15 @@ every open item has a nonblank reason or every item is settled. Its callers can 
 The function comes back only when the owner returns it in review with a comment; returned
 work stays first. Library targets still include every internal function. Set entries absent
 from the selected platform or firmware appear in `skipped` without stopping available work.
+The shared queue answer carries `counts`: `pending_candidates` is the number of unreturned
+functions not yet ruled out by this query, and `returned` counts returned identities once,
+including unavailable returns. Their sum is an upper bound on remaining work. `pending` is
+exact when known and `null` when later candidates would need their C read; candidates may
+already be settled or unavailable. `total` counts enumerated identities, including settled
+and unavailable items, with no guess for unenumerable images. These counts cover a set's
+closure or the whole requested library, including the answered group. The run cursor removes
+attempted graph identities from counts, retaining unavailable diagnostics. Exhaustion leaves
+zero pending candidates; unavailable returns can remain as diagnostics.
 The queue loads only libraries reached from those targets at that session's platform and
 firmware. A reached library unavailable there keeps its concrete reason in `skipped`;
 an unrelated library measured only at another firmware does not block the run.

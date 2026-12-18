@@ -925,6 +925,43 @@ fn xrefs_and_queue_summary_keep_project_export_names_and_nids_with_address_contr
 }
 
 #[test]
+fn queue_counts_reach_mcp_with_changed_recording_control() {
+    let fake = Fake::tiny();
+    let mut recording = fake.recording().clone();
+    let libraries = vec!["libSceTiny".into()];
+    let expected = fake.next_function(fake.revision(), &libraries).unwrap();
+    let ask = |fake: &Fake| {
+        serde_json::from_str::<Value>(&collect(
+            &mut initialized(fake),
+            "next_function",
+            json!({"library":"libSceTiny"}),
+        ))
+        .unwrap()["counts"]
+            .clone()
+    };
+    let counts = ask(&fake);
+    assert_eq!(counts, json!(expected.counts));
+    assert!(counts["pending_candidates"].as_u64().unwrap() > 0);
+    assert!(counts["total"].as_u64().unwrap() >= counts["pending_candidates"].as_u64().unwrap());
+    assert!(
+        counts["pending"].is_null(),
+        "the recorded queue has unread candidates"
+    );
+    // Control: MCP must carry the API counts rather than count just its answered group.
+    let mut changed = expected;
+    changed.counts = atlas_api::NextFunctionCounts {
+        pending: Some(0),
+        pending_candidates: 0,
+        returned: 7,
+        total: 11,
+    };
+    recording.next_functions = vec![(libraries, Ok(changed.clone()))];
+    let altered = ask(&Fake::new(recording));
+    assert_eq!(altered, json!(changed.counts));
+    assert_ne!(altered, counts);
+}
+
+#[test]
 fn an_empty_queue_says_nothing_left_with_nonempty_control() {
     assert_eq!(
         next_text(atlas_api::NextFunction::default()),

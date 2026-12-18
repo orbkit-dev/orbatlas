@@ -81754,6 +81754,12 @@
       ],
       {
         "Ok": {
+          "counts": {
+            "pending": null,
+            "pending_candidates": 85,
+            "returned": 0,
+            "total": 85
+          },
           "functions": [
             {
               "id": {
@@ -81797,6 +81803,12 @@
       ],
       {
         "Ok": {
+          "counts": {
+            "pending": null,
+            "pending_candidates": 8,
+            "returned": 0,
+            "total": 8
+          },
           "functions": [
             {
               "id": {
@@ -81846,6 +81858,12 @@
       ],
       {
         "Ok": {
+          "counts": {
+            "pending": null,
+            "pending_candidates": 93,
+            "returned": 0,
+            "total": 93
+          },
           "functions": [
             {
               "id": {
@@ -81920,6 +81938,12 @@
       ],
       {
         "Ok": {
+          "counts": {
+            "pending": null,
+            "pending_candidates": 84,
+            "returned": 0,
+            "total": 84
+          },
           "functions": [
             {
               "id": {
@@ -81988,6 +82012,12 @@
       ],
       {
         "Ok": {
+          "counts": {
+            "pending": null,
+            "pending_candidates": 7,
+            "returned": 0,
+            "total": 7
+          },
           "functions": [
             {
               "id": {
@@ -82035,6 +82065,12 @@
       ],
       {
         "Ok": {
+          "counts": {
+            "pending": null,
+            "pending_candidates": 92,
+            "returned": 0,
+            "total": 92
+          },
           "functions": [
             {
               "id": {
@@ -82074,6 +82110,12 @@
       ],
       {
         "Ok": {
+          "counts": {
+            "pending": null,
+            "pending_candidates": 2,
+            "returned": 0,
+            "total": 3
+          },
           "functions": [
             {
               "id": {
@@ -82214,6 +82256,12 @@
       ],
       {
         "Ok": {
+          "counts": {
+            "pending": 1,
+            "pending_candidates": 1,
+            "returned": 0,
+            "total": 2
+          },
           "functions": [
             {
               "id": {
@@ -82348,6 +82396,12 @@
       ],
       {
         "Ok": {
+          "counts": {
+            "pending": null,
+            "pending_candidates": 35,
+            "returned": 0,
+            "total": 35
+          },
           "functions": [
             {
               "id": {
@@ -82556,6 +82610,12 @@
       ],
       {
         "Ok": {
+          "counts": {
+            "pending": null,
+            "pending_candidates": 34,
+            "returned": 0,
+            "total": 34
+          },
           "functions": [
             {
               "id": {

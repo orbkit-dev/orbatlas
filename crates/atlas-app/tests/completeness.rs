@@ -765,14 +765,22 @@ fn next_function_uses_tinys_internal_leaves_and_keeps_identity_after_a_name_choi
         .iter()
         .all(|f| f.id.function.library == tiny::TINY_CALLER));
     let set = vec![tiny::TINY_CALLER.into(), tiny::TINY.into()];
-    assert_eq!(app.next_function(app.revision(), &set).unwrap(), caller);
+    let combined = app.next_function(app.revision(), &set).unwrap();
+    assert_eq!(combined.functions, caller.functions);
+    assert_eq!(combined.not_answerable, caller.not_answerable);
+    assert_eq!(combined.unavailable_images, caller.unavailable_images);
+    assert_eq!(
+        combined.counts.total,
+        first.counts.total + caller.counts.total,
+        "the wider selection counts both libraries while preserving its first group"
+    );
     assert_eq!(
         app.next_function(
             app.revision(),
             &[tiny::TINY.into(), tiny::TINY_CALLER.into()]
         )
         .unwrap(),
-        caller
+        combined
     );
     let function = &first.functions[0].id.function;
     assert!(

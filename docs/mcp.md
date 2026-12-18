@@ -173,6 +173,20 @@ then advance. Unknown libraries refuse. The describe harness calls this query be
 asking it repeatedly
 without settling or justifying the current function's open items returns the same work.
 
+API answers and nonempty MCP answers include `counts` for the whole selection, including the group being answered:
+`pending_candidates` counts unreturned functions not yet proved eligible for submission by
+this query; `returned` counts functions with owner returns, once per identity even across
+multiple PRs, including unavailable returns. Their sum bounds the remaining work from above.
+`pending` is the exact unreturned, answerable count when known, otherwise `null`: the queue
+does not read every later function's C just to count it. Thus `pending_candidates` can include
+already settled or unavailable functions beyond the next group. `total` counts enumerated
+identities, including settled and unavailable items; unenumerable images contribute no guess.
+Counts cover the selected closure for sets/functions and the whole requested libraries for
+library selectors. An exhausted queue has zero pending candidates (diagnostic returns may
+remain). The describe run cursor excludes attempted graph identities from counts; unavailable
+diagnostics stay included. MCP retains its `nothing left` text on ordinary exhaustion;
+the corresponding API answer has zero pending counts. Counts change no scheduling or recursion-group rules.
+
 For consumer work, pass `{"set":"mesa"}` (also `{"set":"sets/mesa.list"}`), or an ordered
 explicit list: `{"functions":[{"library":"libSceTiny","function":"<NID>"}]}`. Each identity
 may include `image`, resolved exactly as for `function_c`: an explicit base-image name selects

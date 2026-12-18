@@ -952,6 +952,14 @@ export component. The queue skips a component when every member's `Atlas::readin
 has a nonblank reason. Its callers can then advance. Only an owner review return with a comment
 brings that work back first. Library, set and functions selectors, MCP and describe share this
 rule; missing C cannot prove submission eligibility.
+Queue answers count identities in the same scheduling pass without reading C past the next
+group. `counts.pending_candidates` is an upper bound on unreturned pending work: later
+candidates have not yet been proved eligible or unavailable. `counts.pending` is exact when
+all unreturned candidates have been considered, otherwise null. `counts.returned` counts
+returned identities once, including unavailable returns. `counts.total` counts enumerated
+identities, including settled and unavailable functions, without guessing missing image sizes.
+Counts include the answered group and follow the same selection and attempted-identity cursor;
+unavailable diagnostics remain included independently of that cursor.
 An empty answer without unavailable items is ordinary exhaustion (MCP says `nothing left`), while an unknown library refuses.
 The query changes no choices or ready flags. Fake queue answers are recorded by `cargo xtask record`
 and invalidated after edits, so a fake never implements its own scheduler or shows stale work.

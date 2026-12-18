@@ -458,6 +458,12 @@ impl App {
             let shown = wb.shown_function(&id.function).map_err(missing)?;
             super::reading::reading(wb, &shown, &id.function)
         });
+        // Graph-level failures have no scheduler vertex. Reading failures were counted
+        // during scheduling already; retain the existing diagnostics without double counting.
+        for item in &not_answerable {
+            next.counts.total += 1;
+            next.counts.returned += usize::from(!item.returned.is_empty());
+        }
         not_answerable.append(&mut next.not_answerable);
         not_answerable.sort_by(|a, b| a.id.cmp(&b.id));
         next.not_answerable = not_answerable;
@@ -1095,36 +1101,50 @@ fn next_answerable(
     groups: Vec<Vec<NextFunctionItem>>,
     mut reading: impl FnMut(&ReviewFunctionId) -> Result<atlas_api::Reading, Refusal>,
 ) -> NextFunction {
-    let mut unavailable = Vec::new();
+    let mut next = NextFunction::default();
     for group in groups {
+        let consider = next.functions.is_empty();
         let mut reads = BTreeMap::new();
         let mut readable = Vec::new();
         for item in group {
+            next.counts.total += 1;
+            let returned = !item.returned.is_empty();
+            next.counts.returned += usize::from(returned);
+            if !consider {
+                // Count the rest in this same pass, without decompiling their C merely
+                // for a count. An unread candidate may already satisfy may_submit.
+                if !returned {
+                    next.counts.pending_candidates += 1;
+                    next.counts.pending = None;
+                }
+                continue;
+            }
             match reading(&item.id) {
                 Ok(read) => {
+                    if !returned && !read.may_submit() {
+                        next.counts.pending_candidates += 1;
+                        if let Some(pending) = &mut next.counts.pending {
+                            *pending += 1;
+                        }
+                    }
                     reads.insert(item.id.clone(), read);
                     readable.push(item);
                 }
-                Err(why) => unavailable.push(atlas_api::NextFunctionUnavailable {
-                    id: item.id,
-                    returned: item.returned,
-                    reason: why.to_string(),
-                }),
+                Err(why) => next
+                    .not_answerable
+                    .push(atlas_api::NextFunctionUnavailable {
+                        id: item.id,
+                        returned: item.returned,
+                        reason: why.to_string(),
+                    }),
             }
         }
         if readable.is_empty() {
             continue;
         }
-        let mut next = next_pending(vec![readable], |id| Ok(reads[id].clone()));
-        if !next.functions.is_empty() {
-            next.not_answerable = unavailable;
-            return next;
-        }
+        next.functions = next_pending(vec![readable], |id| Ok(reads[id].clone())).functions;
     }
-    NextFunction {
-        not_answerable: unavailable,
-        ..Default::default()
-    }
+    next
 }
 
 fn next_pending(

@@ -116,6 +116,7 @@ fn reached_unavailable_returns_keep_metadata_with_whole_library_and_restored_bin
     assert_eq!(expected.returned, metadata);
     assert!(expected.reason.contains("libSceTiny.sprx"), "{expected:?}");
     assert!(whole.not_answerable.iter().any(|f| f.id == unrelated));
+    assert_eq!(whole.counts.returned, 2);
     let selected = app
         .next_function_run(
             &libraries,
@@ -130,6 +131,10 @@ fn reached_unavailable_returns_keep_metadata_with_whole_library_and_restored_bin
     );
     assert!(!selected.not_answerable.iter().any(|f| f.id == unrelated));
     assert!(!selected.functions.iter().any(|f| f.id == id));
+    assert_eq!(
+        selected.counts.returned, 1,
+        "unrelated returns are outside the selected count"
+    );
     assert!(selected.functions.iter().any(|f| f.id.function == target));
     // Restoring the binary moves the same return to answerable work with its metadata.
     std::fs::write(&binary, saved).unwrap();
@@ -139,6 +144,10 @@ fn reached_unavailable_returns_keep_metadata_with_whole_library_and_restored_bin
     assert!(restored.not_answerable.is_empty(), "{restored:?}");
     let item = restored.functions.iter().find(|f| f.id == id).unwrap();
     assert_eq!(item.returned, metadata);
+    assert_eq!(
+        restored.counts.returned, selected.counts.returned,
+        "restoring C moves the return without counting it twice"
+    );
     assert!(!restored.functions.iter().any(|f| f.id == unrelated));
 }
 
@@ -370,13 +379,19 @@ fn returns_use_their_own_platform_and_firmware_and_unknown_libraries_refuse_with
         .any(|f| f.id == id && f.returned[0].comment == "Explain the pointer"));
     // A requested unreturned library must be read at the return's version as well, so
     // cross-library recursion can retain its members even while PS4 is selected.
-    assert_eq!(
-        app.next_function_returned(
+    let wider = app
+        .next_function_returned(
             &[crate::tiny::TINY.into(), crate::tiny::TINY_CALLER.into()],
-            returned.clone()
+            returned.clone(),
         )
-        .unwrap(),
-        next
+        .unwrap();
+    assert_eq!(wider.functions, next.functions);
+    assert_eq!(wider.not_answerable, next.not_answerable);
+    assert_eq!(wider.unavailable_images, next.unavailable_images);
+    assert_eq!(wider.counts.returned, next.counts.returned);
+    assert!(
+        wider.counts.total > next.counts.total,
+        "control: adding an unreturned library changes the count, preserving returned-first work"
     );
     assert_eq!(app.held.borrow().inputs.platform(), "ps4");
     // Controls: taking away the returned identity, or substituting the viewer's platform,
@@ -866,6 +881,124 @@ fn returned_contexts_keep_only_return_roots_dependencies_and_cycles_with_control
             "control: the second return admits its missing import too"
         );
     }
+}
+
+#[test]
+fn counts_bound_unread_work_without_extra_c_and_count_scc_members_with_controls() {
+    let mut cycle = image("a", "ps4", "test");
+    cycle.3.edges.insert(1, [2].into());
+    let groups = queue_groups(vec![cycle, image("b", "ps4", "test")]);
+    let first = groups[0].clone();
+    let mut reads = Vec::new();
+    let answer = next_answerable(groups.clone(), |id| {
+        reads.push(id.clone());
+        Ok(atlas_api::Reading {
+            function: id.function.clone(),
+            image: "synthetic.sprx".into(),
+            address: 1,
+            items: vec![atlas_api::ReadingItem {
+                key: "variable:value".into(),
+                label: "value".into(),
+                needs: vec![atlas_api::ReadingNeed::Name],
+                left_open: None,
+            }],
+        })
+    });
+    assert_eq!(answer.functions, first);
+    assert_eq!(
+        reads,
+        first.iter().map(|f| f.id.clone()).collect::<Vec<_>>()
+    );
+    assert_eq!(answer.counts.total, 4);
+    assert_eq!(answer.counts.pending_candidates, 4);
+    assert_eq!(
+        answer.counts.pending, None,
+        "unread C cannot prove an exact count"
+    );
+    assert_eq!(answer.counts.returned, 0);
+
+    // Control: making every reading eligible exhausts the queue and proves exact zero.
+    let complete = next_answerable(groups.clone(), |id| {
+        Ok(atlas_api::Reading {
+            function: id.function.clone(),
+            image: "synthetic.sprx".into(),
+            address: 1,
+            items: Vec::new(),
+        })
+    });
+    assert!(complete.functions.is_empty());
+    assert_eq!(complete.counts.pending, Some(0));
+    assert_eq!(complete.counts.pending_candidates, 0);
+    assert_eq!(complete.counts.total, 4);
+
+    // Control: unavailable C is counted in total but never as proven pending work.
+    let unavailable = next_answerable(groups, |_| Err(refused("synthetic missing C")));
+    assert_eq!(unavailable.not_answerable.len(), 4);
+    assert_eq!(unavailable.counts, complete.counts);
+
+    // Dropping the selector above counts both libraries. A repeated target still
+    // contributes its two-function closure only once, without the unrelated library.
+    let target = FunctionId::base("a", "nid");
+    let scoped = next_answerable(
+        queue_groups_selected(
+            vec![image("a", "ps4", "test"), image("b", "ps4", "test")],
+            Some(&[target.clone(), target]),
+        ),
+        |_| Err(refused("synthetic missing C")),
+    );
+    assert_eq!(scoped.counts.total, 2);
+    assert_eq!(scoped.not_answerable.len(), 2);
+    assert_eq!(scoped.counts.pending, Some(0));
+    assert!(scoped.counts.total < unavailable.counts.total);
+
+    // A settled member of an answered recursion group is not pending. Multiple owner
+    // comments still count one returned identity, including when its C is unavailable.
+    let mut groups = queue_groups(vec![image("a", "ps4", "test")]);
+    let returned = groups[0][0].id.clone();
+    attach_returns(
+        &mut groups,
+        [(
+            returned,
+            vec![
+                FunctionReturn {
+                    pr: "synthetic/1".into(),
+                    comment: "Recheck".into(),
+                },
+                FunctionReturn {
+                    pr: "synthetic/2".into(),
+                    comment: "Explain".into(),
+                },
+            ],
+        )]
+        .into(),
+    )
+    .unwrap();
+    let unavailable = next_answerable(groups.clone(), |_| Err(refused("synthetic missing C")));
+    assert_eq!(unavailable.counts.returned, 1);
+    let mut cycle = vec![groups.into_iter().flatten().collect()];
+    let mixed = next_answerable(cycle.clone(), |id| {
+        Ok(atlas_api::Reading {
+            function: id.function.clone(),
+            image: "synthetic.sprx".into(),
+            address: 1,
+            items: Vec::new(),
+        })
+    });
+    assert_eq!(mixed.functions.len(), 2);
+    assert_eq!(mixed.counts.pending_candidates, 0);
+    assert_eq!(mixed.counts.pending, Some(0));
+    assert_eq!(mixed.counts.returned, 1);
+    cycle[0][0].returned.clear();
+    let removed = next_answerable(cycle, |id| {
+        Ok(atlas_api::Reading {
+            function: id.function.clone(),
+            image: "synthetic.sprx".into(),
+            address: 1,
+            items: Vec::new(),
+        })
+    });
+    assert!(removed.functions.is_empty());
+    assert_eq!(removed.counts.returned, 0);
 }
 
 #[test]

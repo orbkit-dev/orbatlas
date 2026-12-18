@@ -395,6 +395,186 @@ fn colliding_internal_addresses_keep_separate_images_with_dropped_identity_contr
 }
 
 #[test]
+fn selection_counts_follow_submission_undo_and_return_with_controls() {
+    use atlas_api::{Command, Edit, NextFunctionCounts, Source, StepState, SubmitFunction};
+    let fixture = Fixture::build("selection-counts", true, true);
+    std::fs::create_dir_all(fixture.root.join("sets")).unwrap();
+    for directory in ["system", "system_ex"] {
+        std::fs::create_dir_all(fixture.root.join("external/ps4libdoc").join(directory)).unwrap();
+    }
+    std::fs::write(
+        fixture.root.join("external/ps4libdoc/known-names.json"),
+        "{\"names\":{}}",
+    )
+    .unwrap();
+    std::fs::write(
+        fixture.root.join("sets/counts.list"),
+        format!(
+            "schema {}\n{LIBRARY}:fnBumps  synthetic binary export\n",
+            atlas_choices::sets::SCHEMA,
+        ),
+    )
+    .unwrap();
+    let function = FunctionId::base(LIBRARY, atlas_shared::nid("fnBumps"));
+    let libraries = vec![LIBRARY.into()];
+    for selection in [
+        NextFunctionSelection::Libraries(libraries.clone()),
+        NextFunctionSelection::Set("counts".into()),
+        NextFunctionSelection::Functions(vec![function.clone()]),
+    ] {
+        let mut app = fixture.open();
+        // The run cursor isolates one known pending function while still exercising each
+        // real selector and its graph. Attempting it too controls the selection's total.
+        let attempted: Vec<_> = queue_groups(fixture.graphs(&app))
+            .into_iter()
+            .flatten()
+            .map(|f| f.id)
+            .filter(|id| id.function != function)
+            .collect();
+        let query = |app: &App| app.next_function_selection(&selection, &attempted).unwrap();
+        let before = query(&app);
+        assert_eq!(before.functions.len(), 1, "{selection:?}: {before:?}");
+        assert_eq!(
+            before.counts,
+            NextFunctionCounts {
+                pending: Some(1),
+                pending_candidates: 1,
+                returned: 0,
+                total: 1,
+            }
+        );
+        let all_attempted: Vec<_> = attempted
+            .iter()
+            .cloned()
+            .chain(std::iter::once(before.functions[0].id.clone()))
+            .collect();
+        assert_eq!(
+            app.next_function_selection(&selection, &all_attempted)
+                .unwrap()
+                .counts,
+            NextFunctionCounts::default(),
+            "control: attempting the last identity removes it from counts"
+        );
+        let listing = app.listing(app.revision(), &function).unwrap();
+        let line = listing
+            .lines
+            .iter()
+            .find(|line| line.address.is_some())
+            .unwrap();
+        let source = Source::ModelReading {
+            model: "synthetic/model".into(),
+            image: listing.image.clone().unwrap(),
+            at: format!("{:#x}", line.address.unwrap()),
+            insn: crate::reading::instruction_text(
+                line.address,
+                line.note_at,
+                line.line.tokens.iter().map(|t| t.text.as_str()),
+            ),
+        };
+        let mut keys: Vec<_> = app
+            .reading(app.revision(), &function)
+            .unwrap()
+            .items
+            .into_iter()
+            .filter(|i| !i.settled())
+            .map(|i| i.key)
+            .collect();
+        keys.extend(
+            app.steps(app.revision(), &function)
+                .unwrap()
+                .steps
+                .into_iter()
+                .filter(|s| {
+                    s.form
+                        && s.state != StepState::Done
+                        && s.state != StepState::Waiting
+                        && s.kind != "ready"
+                })
+                .map(|s| atlas_api::words::step_key(&s)),
+        );
+        let edits = keys
+            .into_iter()
+            .map(|item| Edit::ReadingOpen {
+                function: function.clone(),
+                item,
+                reason: Some("Needs synthetic caller evidence".into()),
+                source: source.clone(),
+            })
+            .collect();
+        app.submit_function(SubmitFunction {
+            against: app.revision(),
+            function: function.clone(),
+            model: "synthetic/model".into(),
+            batch: Edit::Batch { edits },
+        })
+        .unwrap();
+        assert!(app.reading(app.revision(), &function).unwrap().may_submit());
+        let done = query(&app);
+        assert!(done.functions.is_empty());
+        assert_eq!(done.counts.pending, Some(0));
+        assert_eq!(
+            done.counts.pending_candidates + 1,
+            before.counts.pending_candidates
+        );
+        assert_eq!(done.counts.total, before.counts.total);
+
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Undo,
+        })
+        .unwrap();
+        assert_eq!(
+            query(&app),
+            before,
+            "control: taking away the submission restores pending work"
+        );
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Redo,
+        })
+        .unwrap();
+        assert_eq!(query(&app), done);
+
+        // Inject the review reader's synthetic return at its ordinary queue boundary.
+        let id = before.functions[0].id.clone();
+        let targets = match &selection {
+            NextFunctionSelection::Libraries(_) => None,
+            _ => Some(std::slice::from_ref(&function)),
+        };
+        let returned = app
+            .next_function_run(
+                &libraries,
+                vec![
+                    (
+                        "synthetic/pull-1".into(),
+                        id.clone(),
+                        "Explain the counter".into(),
+                    ),
+                    (
+                        "synthetic/pull-2".into(),
+                        id.clone(),
+                        "Recheck the counter".into(),
+                    ),
+                ],
+                &attempted,
+                targets,
+            )
+            .unwrap();
+        assert_eq!(returned.functions[0].id, id);
+        assert_eq!(returned.counts.returned, done.counts.returned + 1);
+        assert_eq!(returned.counts.pending, Some(0));
+        assert_eq!(returned.counts.pending_candidates, 0);
+        assert_eq!(returned.counts.total, done.counts.total);
+        assert_eq!(
+            app.next_function_run(&libraries, vec![], &attempted, targets)
+                .unwrap(),
+            done,
+            "control: removing the returns restores zero remaining work"
+        );
+    }
+}
+
+#[test]
 fn model_edit_of_base_function_completes_reading_and_advances_queue_with_other_image_control() {
     use atlas_api::{Command, Edit, Source};
     let fixture = Fixture::build("base-model-edit", false, true);
