@@ -663446,7 +663446,7 @@
             },
             {
               "kind": "added",
-              "text": "*\tsource of the doc: model-reading example/model libSceTiny.sprx 0x540 push rbp"
+              "text": "*\tsource of the doc: model-reading example/model libSceTiny.sprx 0x540"
             },
             {
               "kind": "same",
@@ -663564,7 +663564,7 @@
               ".It",
               "source of the returns: measurement the synthetic module's own source",
               ".It",
-              "source of the doc: model-reading example/model libSceTiny.sprx 0x540 push rbp",
+              "source of the doc: model-reading example/model libSceTiny.sprx 0x540",
               ".It",
               "param 0 (path): source of the name and type: reading libSceTiny.sprx 0x540",
               ".El"
@@ -663668,7 +663668,7 @@
               "",
               "*\tsource of the returns: measurement the synthetic module's own source",
               "",
-              "*\tsource of the doc: model-reading example/model libSceTiny.sprx 0x540 push rbp",
+              "*\tsource of the doc: model-reading example/model libSceTiny.sprx 0x540",
               "",
               "*\tparam 0 (path): source of the name and type: reading libSceTiny.sprx 0x540",
               "",

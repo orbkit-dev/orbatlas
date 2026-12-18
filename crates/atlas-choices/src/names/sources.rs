@@ -52,7 +52,7 @@ pub(super) const SOURCE_KEYS: &[&str] = &[
 /// (`<store>/<platform>/callers/<id>`), its image a path below the corpus's root.
 pub const CORPUS_KINDS: &[&str] = &["reading", "call-site"];
 
-/// Each source on `entry` as a line a header's reader can follow: what it backs, its kind, and where
+/// Each source on `entry` in full for local evidence: what it backs, its kind, and where
 /// to look (ps4-abi decision-18). A person's `freebsd_page` is among them: it chooses the header's `.Nd`
 /// block (ps4-abi decision-40's amendment).
 pub fn describe_sources(entry: &Value) -> Vec<String> {
@@ -64,9 +64,28 @@ pub fn describe_sources(entry: &Value) -> Vec<String> {
         .collect()
 }
 
-/// One source as [`describe_sources`] writes it: what it backs, then every key its kind requires,
-/// whole.
+/// Each source as published text, without a model's instruction quotation.
+pub fn describe_published_sources(entry: &Value) -> Vec<String> {
+    entry["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(describe_published_source)
+        .collect()
+}
+
+/// One source in full for local evidence, including a model's instruction quotation.
 pub fn describe_source(s: &Value) -> String {
+    source_description(s, false)
+}
+
+/// One source for headers, manuals and the site (decision-34): model, image and address remain,
+/// while the instruction quotation stays in the data and local evidence only.
+pub fn describe_published_source(s: &Value) -> String {
+    source_description(s, true)
+}
+
+fn source_description(s: &Value, published: bool) -> String {
     let parts: Vec<&str> = s["for"]
         .as_array()
         .into_iter()
@@ -80,6 +99,7 @@ pub fn describe_source(s: &Value) -> String {
         .map_or(&[][..], |(_, keys)| *keys);
     let detail: Vec<String> = keys
         .iter()
+        .filter(|&&key| !(published && kind == "model-reading" && key == "insn"))
         .filter_map(|k| s[*k].as_str())
         .map(str::to_string)
         .collect();

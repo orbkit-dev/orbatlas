@@ -826,7 +826,7 @@ pub(super) fn function_provenance(
                         which would claim there are none."
                 .into(),
         ));
-        for s in names::describe_sources(entry) {
+        for s in names::describe_published_sources(entry) {
             lines.extend(w(format!("source of the {s}")));
         }
         return Ok(Provenance {
@@ -853,7 +853,7 @@ pub(super) fn function_provenance(
         "⚠ Every parameter name and type below, and the return type, are choices from \
          {names_path}. Nothing here measures a name or a return type."
     )));
-    for s in names::describe_sources(entry) {
+    for s in names::describe_published_sources(entry) {
         lines.extend(w(format!("source of the {s}")));
     }
     for (i, param) in params.iter().enumerate() {
@@ -865,7 +865,7 @@ pub(super) fn function_provenance(
             marks.push(note.to_string());
         }
         marks.extend(
-            names::describe_sources(param)
+            names::describe_published_sources(param)
                 .into_iter()
                 .map(|s| format!("source of the {s}")),
         );
@@ -885,7 +885,7 @@ pub(super) fn function_provenance(
              choice (decision-39); the bounds above stay the measurement.",
             names::bounds_phrase(record)
         )));
-        for s in names::describe_sources(&entry["arity"]) {
+        for s in names::describe_published_sources(&entry["arity"]) {
             lines.extend(w(format!("source of the {s}")));
         }
         if let Some(what) = list_bounds(entry, record, sizes) {

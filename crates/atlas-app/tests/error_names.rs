@@ -753,7 +753,10 @@ fn a_models_error_name_is_reused_with_the_model_provenance() {
     assert!(matches!(&proposals[0].edit, Edit::ErrorName { source: kept, .. } if kept == &source));
     let (header, _) = generated(&app, &mode);
     assert!(
-        header.contains("model-reading example/model libSceTiny.sprx") && header.contains(&insn),
+        header.contains(&format!(
+            "model-reading example/model libSceTiny.sprx {:#x}",
+            line.address.unwrap()
+        )) && !header.contains(&insn),
         "{header}"
     );
     app.function_c(app.revision(), &mode)

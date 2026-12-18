@@ -159,7 +159,7 @@ fn structure_parts(
         "⚠ Every field name and every type below is a choice from {names_path}, not a \
          measurement. A field spelled uint8_t[N] is a run of bytes nobody has measured a type for."
     ));
-    for s in names::describe_sources(entry) {
+    for s in names::describe_published_sources(entry) {
         evidence.push(format!("source of the {s}"));
     }
     lines.push(format!("struct {name} {{"));
@@ -254,7 +254,7 @@ pub(super) fn field_lines(
             notes.push(note.to_string());
         }
         notes.extend(
-            names::describe_sources(field)
+            names::describe_published_sources(field)
                 .into_iter()
                 .map(|s| format!("source of the {s}")),
         );

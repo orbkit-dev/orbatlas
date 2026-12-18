@@ -388,6 +388,138 @@ const HOST: &str = "/Users/planted/ps4-abi-store/ps4/firmware/11.00/libSceIme.sp
 const KLOG: &str = "09:41:07.512 <118>run.begin hello abcdef0123456789";
 const HEADER_HOST: &str = "\n/* /home/planted/.cache/ps4-abi-modules/11.00 */\n";
 
+/// Model readings publish their identity at every declaration source, with the quotation
+/// retained in the input. Controls restore each full source to its evidence page: decision-34
+/// must refuse it. Headers retain ATL-34's evidence links instead of duplicating that evidence.
+#[test]
+fn model_readings_publish_identity_without_disassembly() {
+    let source = |part: &[&str], model: &str, at: &str| {
+        json!({
+            "for": part, "kind": "model-reading", "model": model,
+            "image": "libSceIme.sprx", "at": at, "insn": "mov eax, 1"
+        })
+    };
+    let sources = [
+        source(&["returns"], "synthetic/function", "0x1010"),
+        source(&["name", "type"], "synthetic/parameter", "0x1020"),
+        source(&["arity"], "synthetic/arity", "0x1030"),
+        source(&["structure"], "synthetic/structure", "0x1040"),
+        source(&["name", "type"], "synthetic/field", "0x1050"),
+        source(&["returns"], "synthetic/unspecified", "0x1060"),
+    ];
+    let (scratch, paths) = scratch(
+        "model-readings",
+        &|doc| {
+            let init = entry(doc, "sceImeParamInit");
+            init["sources"] = json!([sources[0]]);
+            init["params"][0]["sources"] = json!([sources[1]]);
+            init["arity"] = json!({"value": 1, "sources": [sources[2]]});
+            doc["structures"][0]["sources"] = json!([sources[3]]);
+            doc["structures"][0]["fields"][0]["sources"] = json!([sources[4]]);
+            entry(doc, "sceImeClose")["sources"] = json!([sources[5]]);
+        },
+        "",
+    );
+    let site = reader::site(&paths, support::pinned()).expect("model sources generate");
+    let forbidden = site::Forbidden::load(&site, &[]).expect("forbidden");
+    let files = site::build(&site, &mandoc(), Some(&forbidden)).expect("the site publishes");
+    let header = text(&files, "include/orbis/libSceIme.h");
+    assert!(header.contains("libSceIme/sceImeParamInit.html#evidence"));
+    assert!(header.contains("types/SceImeParam.html#evidence"));
+    for (i, source) in sources.iter().enumerate() {
+        let page = if (3..=4).contains(&i) {
+            "types/SceImeParam.html"
+        } else if i == 5 {
+            "libSceIme/sceImeClose.html"
+        } else {
+            "libSceIme/sceImeParamInit.html"
+        };
+        let published = atlas_choices::names::describe_published_source(source);
+        let html = site::visible(&text(&files, page));
+        let details = ["model", "image", "at"].map(|key| source[key].as_str().unwrap());
+        let has_identity = |text: &str| details.iter().all(|detail| text.contains(detail));
+        assert!(has_identity(&html), "{page}: {html}");
+        for detail in details {
+            assert!(!has_identity(&html.replace(detail, "")), "{page}: {detail}");
+        }
+        assert!(html.contains(&published), "{page}: {published}");
+        // Function, parameter and arity evidence also appears in the manual's EVIDENCE.
+        if i < 3 || i == 5 {
+            let name = if i == 5 {
+                "sceImeClose"
+            } else {
+                "sceImeParamInit"
+            };
+            let man = text(&files, &format!("man/orbis/man3/{name}.3"));
+            assert!(
+                man.split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .contains(&published),
+                "{man}"
+            );
+            assert!(!man.contains("mov eax, 1"));
+        }
+        // Restore exactly what the old shared formatter wrote, through the real build gate.
+        let mut restored = site.clone();
+        let evidence = if (3..=4).contains(&i) {
+            &mut restored
+                .types
+                .iter_mut()
+                .find(|t| t.name == "SceImeParam")
+                .unwrap()
+                .evidence
+        } else {
+            &mut restored
+                .functions
+                .iter_mut()
+                .find(|f| f.url == page)
+                .unwrap()
+                .evidence
+        };
+        evidence.push(atlas_choices::names::describe_source(source));
+        let refused =
+            site::build(&restored, &mandoc(), Some(&forbidden)).expect_err("quotation refused");
+        assert!(
+            refused.contains(&format!("{page}: disassembly:")),
+            "{refused}"
+        );
+    }
+    for (path, bytes) in &files {
+        if path.ends_with(".html") || path.ends_with(".h") || path.ends_with(".3") {
+            assert!(
+                !String::from_utf8_lossy(bytes).contains("mov eax, 1"),
+                "{path}"
+            );
+        }
+    }
+    let stored = std::fs::read_to_string(scratch.0.join("names/libSceIme.yaml")).unwrap();
+    assert_eq!(
+        stored.matches("\"insn\": \"mov eax, 1\"").count(),
+        sources.len()
+    );
+}
+
+/// Authored notes are a separate route into published evidence; source projection does not
+/// scrub that prose. Control: the same synthetic pages without these notes contain no listing.
+#[test]
+fn authored_notes_are_separate_publication_inputs() {
+    let (_scratch, paths) = scratch(
+        "notes",
+        &|doc| {
+            entry(doc, "sceImeParamInit")["params"][0]["note"] = json!(LISTING);
+            doc["structures"][0]["fields"][0]["note"] = json!(LISTING);
+        },
+        "",
+    );
+    let site = reader::site(&paths, support::pinned()).unwrap();
+    let files = site::render(&site, &mandoc()).unwrap();
+    for path in ["libSceIme/sceImeParamInit.html", "types/SceImeParam.html"] {
+        assert!(site::visible(&text(&files, path)).contains(LISTING));
+        assert!(!site::visible(&text(&synthetic().1, path)).contains(LISTING));
+    }
+}
+
 /// AC #2: every forbidden kind, planted in the inputs the generator reads — a names file's prose,
 /// which the manual page carries, and a header offered to download — is refused, each named. The
 /// control is the same generator without the filter: every planted text is in its files.

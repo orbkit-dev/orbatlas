@@ -2803,6 +2803,55 @@ fn model_reading_is_written_read_and_requires_address_and_instruction() {
     }
 }
 
+/// Publishing omits only a model's quotation; local evidence and stored sources keep it.
+/// Controls remove each retained detail, restore the quotation, and use a person's reading.
+#[test]
+fn published_model_sources_keep_identity_without_the_instruction() {
+    let source = json!({"for": ["name", "type"], "key": "synthetic:arg0",
+        "kind": "model-reading", "model": "synthetic/model", "image": "synthetic.sprx",
+        "at": "0x1040", "insn": "mov eax, 1", "note": "local note"});
+    let expected =
+        "name and type of synthetic:arg0: model-reading synthetic/model synthetic.sprx 0x1040";
+    assert_eq!(names::describe_published_source(&source), expected);
+    assert_eq!(
+        names::describe_source(&source),
+        format!("{expected} mov eax, 1")
+    );
+    let entry = json!({"sources": [source.clone()]});
+    assert_eq!(names::describe_published_sources(&entry), [expected]);
+    assert_eq!(
+        names::describe_sources(&entry),
+        [format!("{expected} mov eax, 1")]
+    );
+    for key in ["for", "key", "model", "image", "at"] {
+        let mut missing = source.clone();
+        missing.as_object_mut().unwrap().remove(key);
+        assert_ne!(
+            names::describe_published_source(&missing),
+            expected,
+            "{key}"
+        );
+    }
+    let mut unquoted = source.clone();
+    unquoted.as_object_mut().unwrap().remove("insn");
+    assert_eq!(names::describe_source(&unquoted), expected);
+    assert_ne!(
+        names::describe_source(&source),
+        names::describe_source(&unquoted)
+    );
+    assert_eq!(names::describe_published_source(&unquoted), expected);
+    let person = json!({"for": ["type"], "kind": "reading", "image": "synthetic.sprx",
+        "at": "0x1040", "corpus": "synthetic-corpus"});
+    assert_eq!(
+        names::describe_source(&person),
+        "type: reading synthetic.sprx 0x1040 in corpus synthetic-corpus"
+    );
+    assert_eq!(
+        names::describe_published_source(&person),
+        names::describe_source(&person)
+    );
+}
+
 #[test]
 fn a_models_reading_can_back_prose_and_chosen_arity() {
     for (what, part, entry) in [

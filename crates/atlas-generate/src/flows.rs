@@ -461,7 +461,7 @@ fn function_param_names(view: &View, sources: &Sources, callee: &str, j: usize) 
     if let Some(entry) = function_entry(view.names, callee) {
         let param = &entry["params"][j];
         let sourced = |part: &str| {
-            names::describe_sources(param)
+            names::describe_published_sources(param)
                 .into_iter()
                 .find(|s| s.split(':').next().is_some_and(|f| f.contains(part)))
         };

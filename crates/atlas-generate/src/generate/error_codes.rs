@@ -40,7 +40,7 @@ pub fn error_codes_section(functions: &[&Value], names_path: &str) -> Vec<String
                         .as_array()
                         .is_some_and(|parts| parts.iter().any(|p| p == "name"))
                 })
-                .map(names::describe_source)
+                .map(names::describe_published_source)
                 .collect::<Vec<_>>()
                 .join("; ");
             let code = codes

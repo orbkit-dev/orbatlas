@@ -57,7 +57,7 @@ pub fn object_line(
         .as_array()
         .into_iter()
         .flatten()
-        .map(names::describe_source)
+        .map(names::describe_published_source)
         .collect();
     Ok(format!(
         "extern {}; /* {nid}, {size} bytes (measured: {library}/core.json objects.{nid}); \

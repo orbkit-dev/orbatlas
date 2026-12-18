@@ -709,3 +709,83 @@ fn a_headers_evidence_changes_with_its_entry() {
     assert!(!has_type(&after, "int32_t"));
     assert!(!has_type(&before, "uint32_t"));
 }
+
+/// The app matches the generated header while local citations and header evidence retain
+/// the model's quotation. Control: the same edit with a person's reading keeps the header
+/// identical and removes the model quotation from local evidence.
+#[test]
+fn model_citations_keep_quotes_while_header_spans_match_published_text() {
+    let mut app = open();
+    let function = f(tiny::TINY_PAGE);
+    let listing = app.listing(app.revision(), &function).unwrap();
+    let line = listing.lines.iter().find(|l| l.address.is_some()).unwrap();
+    let insn: String = line.line.tokens[1..line.note_at.unwrap_or(line.line.tokens.len())]
+        .iter()
+        .map(|t| t.text.as_str())
+        .collect();
+    let image = listing.image.unwrap();
+    let at = format!("{:#x}", line.address.unwrap());
+    let edit = |source| Edit::Param {
+        function: function.clone(),
+        index: 0,
+        part: Part::Name,
+        text: "model_path".into(),
+        source,
+        also: vec![],
+    };
+    app.command(Command {
+        against: app.revision(),
+        edit: edit(atlas_api::Source::ModelReading {
+            model: "synthetic/header-reader".into(),
+            image: image.clone(),
+            at: at.clone(),
+            insn: insn.clone(),
+        }),
+    })
+    .unwrap();
+    let local = app.declaration(app.revision(), &function).unwrap();
+    let cited = local
+        .sources
+        .iter()
+        .find(|s| s.kind == "model-reading")
+        .unwrap();
+    assert!(cited.text.contains(&insn) && cited.label.contains(&insn));
+    let header = app.header(app.revision(), tiny::TINY).unwrap();
+    let declaration = header
+        .declarations
+        .iter()
+        .find(|d| d.function.as_ref() == Some(&function))
+        .unwrap();
+    assert!(declaration.evidence.iter().any(|e| e.precise.contains(&insn)
+        && matches!(&e.source, Some(atlas_api::By::ModelReading { insn: quote, .. }) if quote == &insn)));
+    let lines: Vec<_> = header.files[0].text.lines().map(str::to_string).collect();
+    let block = shown_block(&app, &function).unwrap();
+    assert_eq!(lines[declaration.first..declaration.end], block);
+    let mut missing = lines.clone();
+    missing.remove(declaration.first);
+    assert_ne!(
+        missing.get(declaration.first..declaration.end),
+        Some(block.as_slice())
+    );
+    let result = app.result(app.revision(), &function).unwrap();
+    assert!(result.manual.join("\n").contains("synthetic/header-reader"));
+    assert!(!result.manual.join("\n").contains(&insn));
+    app.command(Command {
+        against: app.revision(),
+        edit: edit(atlas_api::Source::Reading {
+            corpus: None,
+            image,
+            at,
+        }),
+    })
+    .unwrap();
+    let person = app.declaration(app.revision(), &function).unwrap();
+    assert!(person
+        .sources
+        .iter()
+        .all(|s| s.kind != "model-reading" && !s.text.contains(&insn)));
+    assert_eq!(
+        app.header(app.revision(), tiny::TINY).unwrap().files,
+        header.files
+    );
+}

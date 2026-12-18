@@ -204,7 +204,7 @@ fn set_lines(set: &Set, names_doc: &Map<String, Value>, names_path: &str) -> Vec
             .as_array()
             .into_iter()
             .flatten()
-            .map(names::describe_source)
+            .map(names::describe_published_source)
             .collect();
         out.push(format!(
             "#define {:width$} {:value_width$} /* values[{i}] -- {} */",

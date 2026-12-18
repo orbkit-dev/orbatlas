@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! A source of names/ or annotations/ as a front end shows it (ps4-abi ABI-136.16): a short label read at a
-//! glance, derived from the source's own fields, beside the whole of it as `ps4-abi generate`
-//! writes it ([`atlas_choices::names::describe_source`]), so nothing of the source is lost. The one place
+//! glance, derived from the source's own fields, beside its whole local description
+//! ([`atlas_choices::names::describe_source`]), including model instruction quotations. The one place
 //! a source's label is made: serve serialises it, and no front end builds one.
 
 use atlas_external::Tree;
