@@ -1462,3 +1462,41 @@ __asm__(".pushsection .text\n"
         ".size sceTinyLocalLoops, .-sceTinyLocalLoops\n"
         ".popsection\n");
 #endif
+
+#ifdef TINY_LOCAL_DIVISOR
+/* One signed global load, used at both widths. Ghidra merges the rounded result
+ * with the divisor; naming that result requires a split before naming R11.
+ * Assembly preserves this shape; the standard module excludes this fixture. */
+static int32_t tiny_local_divisor __attribute__((used)) = 4096;
+__asm__(".pushsection .text\n"
+        ".globl sceTinyLocalDivisor\n"
+        ".type sceTinyLocalDivisor, @function\n"
+        "sceTinyLocalDivisor:\n"
+        ".cfi_startproc\n"
+        "mov %rsi, %r10\n"
+        "movslq tiny_local_divisor(%rip), %r11\n"
+        "mov %rdi, %rax\n"
+        "or %r11, %rax\n"
+        "shr $32, %rax\n"
+        "jnz 1f\n"
+        "mov %edi, %eax\n"
+        "xor %edx, %edx\n"
+        "div %r11d\n"
+        "jmp 2f\n"
+        "1:\n"
+        "mov %rdi, %rax\n"
+        "xor %edx, %edx\n"
+        "div %r11\n"
+        "2:\n"
+        "mov %rax, %rsi\n"
+        "inc %rsi\n"
+        "imul %r11, %rsi\n"
+        "test %rdx, %rdx\n"
+        "cmovz %rdi, %rsi\n"
+        "mov %rsi, (%r10)\n"
+        "mov %rsi, %rax\n"
+        "ret\n"
+        ".cfi_endproc\n"
+        ".size sceTinyLocalDivisor, .-sceTinyLocalDivisor\n"
+        ".popsection\n");
+#endif

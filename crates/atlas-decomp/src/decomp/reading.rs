@@ -33,7 +33,15 @@ pub(super) fn apply(
     deadline: Deadline,
 ) -> Result<(bool, BTreeMap<String, String>), Failure> {
     let (mut ran, mut refused) = (false, BTreeMap::new());
-    for r in renames {
+    // `type varnode` invalidates generated symbols in the current map. Apply
+    // every map-based rename first; the remaining splits use register/usepoint
+    // identities and do not depend on those transient symbol names.
+    let mapped = |r: &&Rename| locals.iter().any(|e| e.storage == Some(r.storage));
+    for r in renames
+        .iter()
+        .filter(mapped)
+        .chain(renames.iter().filter(|r| !mapped(r)))
+    {
         let mut commands = Vec::new();
         match locals.iter().find(|e| e.storage == Some(r.storage)) {
             Some(e) => {

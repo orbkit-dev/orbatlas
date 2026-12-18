@@ -438,6 +438,110 @@ fn rename(storage: Storage, name: &str, ty: Option<&str>) -> Rename {
     }
 }
 
+/// Splitting the rounded result invalidates the divisor's generated symbol. Apply
+/// the map-based divisor name before that split, regardless of request order.
+#[test]
+fn sign_extended_global_divisor_name_reaches_c_with_omission_control() {
+    let dir = atlas_testkit::temp::TempDir::new().unwrap();
+    let name = "sceTinyLocalDivisor";
+    let module = atlas_testkit::sce::build_exporting(
+        &dir,
+        &[
+            "-DTINY_LOCAL_DIVISOR",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &[name],
+    )
+    .unwrap();
+    let raw = std::fs::read(module).unwrap();
+    let image = Image::read(raw.clone()).unwrap();
+    let at = atlas_image::sce::SceImage::parse(&raw)
+        .unwrap()
+        .exports
+        .iter()
+        .find(|e| e.nid == nid(name))
+        .unwrap()
+        .address;
+    let load = image
+        .decode(at, 128)
+        .unwrap()
+        .into_iter()
+        .find(|i| i.mnemonic() == iced_x86::Mnemonic::Movsxd)
+        .unwrap()
+        .ip();
+    let storage = Storage::Register {
+        register: Register::named("R11").unwrap(),
+        at: load,
+    };
+    let sha = sha256(&raw);
+    let read = |renames| {
+        let mut d = Decompiler::new(ghidra());
+        d.open_annotated(
+            &sha,
+            binary_image(&image, &Naming::default()),
+            vec![],
+            BTreeSet::new(),
+            Annotated {
+                renames: BTreeMap::from([(at, renames)]),
+                laid: vec![],
+            },
+        );
+        d.decompile(&sha, at).unwrap()
+    };
+    let plain = read(vec![]);
+    let rounded = plain
+        .values
+        .iter()
+        .find_map(|v| {
+            let s @ Storage::Register { register, .. } = v.storage? else {
+                return None;
+            };
+            (register == Register::named("RSI").unwrap()).then_some(s)
+        })
+        .unwrap();
+    let named = read(vec![
+        rename(rounded, "rounded_size", Some("uint8")),
+        rename(storage, "block_size", Some("uint8")),
+    ]);
+    assert!(
+        named.renamed.contains("block_size"),
+        "{}\n{:?}\n{:?}",
+        named.c,
+        named.locals,
+        named.unapplied
+    );
+    assert!(named
+        .tokens
+        .iter()
+        .any(|t| t.text == "block_size" && t.varref.is_some()));
+    assert!(named.renamed.contains("rounded_size"), "{}", named.c);
+    assert!(named.retyped.contains("block_size"));
+    assert!(named.unapplied.is_empty(), "{:?}", named.unapplied);
+    assert!(named
+        .locals
+        .iter()
+        .any(|e| e.name == "block_size" && e.storage == Some(storage)));
+    // Omit only the divisor choice; the same split still applies and the same
+    // register key remains mapped to a generated name used in the C.
+    let omitted = read(vec![rename(rounded, "rounded_size", Some("uint8"))]);
+    let generated = omitted
+        .locals
+        .iter()
+        .find(|e| e.storage == Some(storage))
+        .unwrap();
+    assert!(generated.name.starts_with("uVar"), "{generated:?}");
+    assert!(omitted
+        .tokens
+        .iter()
+        .any(|t| t.text == generated.name && t.varref.is_some()));
+    assert!(!omitted.c.contains("block_size"));
+    assert!(omitted.renamed.contains("rounded_size"));
+    // The divisor alone was always nameable, including its sign-extended load.
+    let alone = read(vec![rename(storage, "block_size", Some("uint8"))]);
+    assert!(alone.renamed.contains("block_size"));
+}
+
 /// ps4-abi ABI-156 criterion 1. The control: with no name, decomp merges the call's result and the error
 /// code into one variable, and lists its two values, each keyed by RAX and its usepoint. A name
 /// for the whole variable is renamed and isolated, so it no longer spreads onto the error code;

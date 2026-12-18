@@ -129,6 +129,78 @@ fn assert_names(c: &str) {
     }
 }
 
+/// A split invalidates generated symbols used by later stored choices. The divisor
+/// retains its exact register key through trial, submission, save and reopening.
+#[test]
+fn sign_extended_divisor_after_split_reaches_saved_c_and_reading_with_omission_control() {
+    let dir = project_with_fixtures(false, false, true);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f("sceTinyLocalDivisor");
+    let original = app.function_c(app.revision(), &function).unwrap();
+    let divisor = first_register(&original, "R11");
+    let rounded = original
+        .values
+        .iter()
+        .find_map(|v| match &v.storage {
+            Some(s @ Storage::Register { register, .. }) if register == "RSI" => Some(s.clone()),
+            _ => None,
+        })
+        .expect("a merged rounded value which needs type varnode");
+    let split = Edit::SplitLocal {
+        function: function.clone(),
+        parts: vec![SplitPart {
+            storage: rounded,
+            range: None,
+            name: "rounded_size".into(),
+            ty: Some("uint64_t".into()),
+        }],
+        source: source(&app, &function),
+    };
+    let edit = local(&app, &function, divisor.clone(), "block_size", "uint64_t");
+    let request = submission(&app, &function, vec![split.clone(), edit.clone()]);
+    let preview = app.preview_submit_function(request.clone()).unwrap();
+    assert!(preview.refusal.is_none(), "{:?}", preview.refusal);
+    assert!(preview.c.matches("block_size").count() > 2, "{}", preview.c);
+    assert!(
+        preview.c.matches("rounded_size").count() > 2,
+        "{}",
+        preview.c
+    );
+    assert!(preview
+        .reading
+        .items
+        .iter()
+        .any(|i| i.key == key(&divisor) && i.settled()));
+    assert_eq!(app.function_c(app.revision(), &function).unwrap(), original);
+
+    // Omit only the divisor's name: keep the preceding split and its invalidation.
+    let control = app
+        .preview_submit_function(submission(&app, &function, vec![split]))
+        .unwrap();
+    assert!(!control.c.contains("block_size"));
+    assert!(control
+        .reading
+        .items
+        .iter()
+        .any(|i| i.key == key(&divisor) && !i.settled()));
+
+    app.submit_function(request).unwrap();
+    run(&mut app, Edit::Save { confirmed: vec![] });
+    let reopened = tiny::open(&dir, &support::settings()).unwrap();
+    let saved = reopened.function_c(reopened.revision(), &function).unwrap();
+    assert!(
+        text(&saved.lines).matches("block_size").count() > 2,
+        "{}",
+        text(&saved.lines)
+    );
+    assert!(reopened
+        .reading(reopened.revision(), &function)
+        .unwrap()
+        .items
+        .iter()
+        .any(|i| i.key == key(&divisor) && i.settled()));
+}
+
 #[test]
 fn split_loop_copies_reach_local_trial_submission_and_saved_c_with_omission_control() {
     let dir = project_with_flags(false, true);

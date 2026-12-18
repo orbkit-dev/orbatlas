@@ -13,6 +13,13 @@ fn project_with_readonly(readonly: bool) -> atlas_testkit::temp::TempDir {
     project_with_flags(readonly, false)
 }
 fn project_with_flags(readonly: bool, loops: bool) -> atlas_testkit::temp::TempDir {
+    project_with_fixtures(readonly, loops, false)
+}
+fn project_with_fixtures(
+    readonly: bool,
+    loops: bool,
+    divisor: bool,
+) -> atlas_testkit::temp::TempDir {
     let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let out = dir.join("build");
     let (mut flags, mut also) = tiny::flags();
@@ -23,6 +30,10 @@ fn project_with_flags(readonly: bool, loops: bool) -> atlas_testkit::temp::TempD
     if loops {
         flags.push("-DTINY_LOCAL_LOOPS".into());
         also.push("sceTinyLocalLoops");
+    }
+    if divisor {
+        flags.push("-DTINY_LOCAL_DIVISOR".into());
+        also.push("sceTinyLocalDivisor");
     }
     let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
     let apart = out.join("unmeasured");
