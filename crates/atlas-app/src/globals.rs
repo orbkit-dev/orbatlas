@@ -699,7 +699,34 @@ impl Session {
         }
         let read = self
             .shown_file()
-            .map(|f| f.annotations())
+            .map(|f| {
+                let read = f.annotations()?;
+                // The decompiler's tolerant reader drops malformed globals, including instances
+                // of deleted/malformed structures. Such a drop cannot prove absence: without a
+                // resolved size (or address) we cannot even exclude this address from its range.
+                let entries = match f.doc.get("globals") {
+                    None => 0,
+                    Some(Value::Array(entries)) => entries.len(),
+                    Some(_) => return Err("global annotations must be a list".into()),
+                };
+                // Dropped fields can shrink an inferred structure's extent too.
+                let fields_resolve = f.doc.get("structures").and_then(Value::as_array)
+                    .into_iter().flatten().all(|entry| match entry.get("fields") {
+                        None => true,
+                        Some(Value::Array(fields)) => read.structures.iter()
+                            .find(|s| Some(s.name.as_str()) == entry["name"].as_str())
+                            .is_some_and(|s| s.fields.len() == fields.len()),
+                        Some(_) => false,
+                    });
+                if entries != read.globals.len() || read.globals.iter().any(|g| g.size == 0)
+                    || !fields_resolve {
+                    return Err(format!(
+                        "{}: unresolved global annotation: repair its name, address, size or structure",
+                        f.path.as_path().display()
+                    ));
+                }
+                Ok(read)
+            })
             .transpose()
             .map_err(Refusal)?;
         let laid = read.as_ref().and_then(|a| a.global_at(address).cloned());
@@ -1228,6 +1255,174 @@ impl Session {
 mod proposal_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn unresolved_globals_refuse_absence_with_repaired_controls() {
+        use atlas_choices::annotations as core;
+
+        let dir = atlas_testkit::temp::TempDir::new().unwrap();
+        for platform in ["ps4", "ps5"] {
+            let measured = json!({
+                "library": "libSynthetic",
+                "image": {"platform": platform, "firmware": "1.00",
+                    "source_path": "/libSynthetic.sprx", "sha256": "0".repeat(64)},
+                "functions": {}, "globals": {}
+            });
+            let mut session = Session::from_parts(
+                crate::NamesPath::new(dir.join("names/libSynthetic.yaml")).unwrap(),
+                measured,
+                None,
+            )
+            .unwrap()
+            .with_annotations(&dir.join("annotations"))
+            .unwrap();
+            let mut good = session.shown_annotations().unwrap().doc.clone();
+            good.insert(
+                "globals".into(),
+                json!([{
+                    "name": "g_synthetic", "at": "0x1234", "type": "struct Synthetic"
+                }]),
+            );
+            good.insert("structures".into(), json!([{
+                "id": format!("str_{}", "1".repeat(64)), "name": "Synthetic", "size": 8, "fields": []
+            }]));
+            let mut cases = Vec::new();
+            // Every fallible component in resolve(): identity, structure lookup, count,
+            // multiplication and scalar size. These documents can all pass the file reader.
+            for (key, values) in [
+                ("name", vec![None, Some(json!(7))]),
+                ("at", vec![None, Some(json!(7)), Some(json!("invalid"))]),
+                ("type", vec![Some(json!(7)), Some(json!("Deleted"))]),
+                (
+                    "count",
+                    vec![
+                        Some(json!(0)),
+                        Some(json!(-1)),
+                        Some(json!("2")),
+                        Some(json!(u64::MAX)),
+                    ],
+                ),
+                ("structure", vec![Some(json!("Synthetic"))]),
+                (
+                    "size",
+                    vec![Some(json!(0)), Some(json!(-1)), Some(json!("8"))],
+                ),
+            ] {
+                for value in values {
+                    let mut broken = good.clone();
+                    let entry = broken["globals"][0].as_object_mut().unwrap();
+                    match value {
+                        Some(value) => {
+                            entry.insert(key.into(), value);
+                        }
+                        None => {
+                            entry.remove(key);
+                        }
+                    }
+                    cases.push((format!("global {key}: {entry:?}"), broken));
+                }
+            }
+            for key in ["name", "size"] {
+                for value in [None, Some(json!(0)), Some(json!("invalid"))] {
+                    let mut broken = good.clone();
+                    let entry = broken["structures"][0].as_object_mut().unwrap();
+                    match value {
+                        Some(value) => {
+                            entry.insert(key.into(), value);
+                        }
+                        None => {
+                            entry.remove(key);
+                        }
+                    }
+                    cases.push((format!("structure {key}: {entry:?}"), broken));
+                }
+            }
+            // Missing IDs fail in read; present, non-string IDs reach the tolerant reader.
+            for id in [json!(null), json!(7)] {
+                let mut broken = good.clone();
+                broken["structures"][0]["id"] = id;
+                cases.push(("non-string structure id".into(), broken));
+            }
+            let mut deleted = good.clone();
+            deleted.insert("structures".into(), json!([]));
+            cases.push(("deleted structure".into(), deleted));
+            let mut no_size = good.clone();
+            no_size["globals"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("type");
+            cases.push(("scalar without size".into(), no_size));
+            for (key, values) in [
+                ("offset", vec![None, Some(json!("0")), Some(json!(-1))]),
+                ("size", vec![None, Some(json!("8")), Some(json!(0))]),
+                ("name", vec![None, Some(json!(7))]),
+            ] {
+                for value in values {
+                    let mut broken = good.clone();
+                    let entry = &mut broken["structures"][0];
+                    entry.as_object_mut().unwrap().remove("size");
+                    // Keep the first field valid: losing only the second shortens the
+                    // inferred extent to four bytes rather than making it zero.
+                    entry["fields"] = json!([
+                        {"offset": 0, "size": 4, "name": "prefix"},
+                        {"offset": 4, "size": 4, "name": "value"}
+                    ]);
+                    let field = entry["fields"][1].as_object_mut().unwrap();
+                    match value {
+                        Some(value) => {
+                            field.insert(key.into(), value);
+                        }
+                        None => {
+                            field.remove(key);
+                        }
+                    }
+                    cases.push((format!("field {key}: {field:?}"), broken));
+                }
+            }
+            let mut fields_not_a_list = good.clone();
+            fields_not_a_list["structures"][0]["fields"] = json!(null);
+            cases.push(("malformed fields section".into(), fields_not_a_list));
+            for globals in [json!(null), json!([null])] {
+                let mut broken = good.clone();
+                broken.insert("globals".into(), globals);
+                cases.push(("malformed globals section/entry".into(), broken));
+            }
+            for (case, broken) in cases {
+                // Exercise what can actually arrive through read, including migration.
+                let text = broken
+                    .iter()
+                    .map(|(key, value)| format!("{key}: {value}\n"))
+                    .collect::<String>();
+                session.shown_annotations().unwrap().doc = core::read(&text).unwrap();
+                for address in [0x1234, 0x1237] {
+                    let why = session.global_proposal_if_accessed(address).unwrap_err();
+                    assert!(
+                        why.0.contains("global annotation"),
+                        "{platform} {case}: {why:?}"
+                    );
+                    assert_eq!(session.global_proposal(address).unwrap_err().0, why.0);
+                }
+                // Repair the same document. No measured access is needed for a laid global,
+                // including a lookup inside it rather than only at its first byte.
+                session.shown_annotations().unwrap().doc = good.clone();
+                for address in [0x1234, 0x1237] {
+                    let proposal = session
+                        .global_proposal_if_accessed(address)
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(proposal.structure.as_deref(), Some("Synthetic"));
+                    assert_eq!(proposal.start, 0x1234);
+                    assert_eq!(proposal.size, 8);
+                    assert_eq!(session.global_proposal(address).unwrap(), proposal);
+                }
+                session.shown_annotations().unwrap().doc.remove("globals");
+                assert!(session
+                    .global_proposal_if_accessed(0x1234)
+                    .unwrap()
+                    .is_none());
+            }
+        }
+    }
 
     #[test]
     fn absent_proposal_preserves_annotation_failures_with_repaired_control() {

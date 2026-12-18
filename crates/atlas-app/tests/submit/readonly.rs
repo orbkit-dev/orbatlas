@@ -284,3 +284,89 @@ fn readonly_global_ps4_missing_measurement_still_refuses_with_repaired_control()
 fn readonly_global_ps5_missing_measurement_still_refuses_with_repaired_control() {
     missing_measurement("ps5");
 }
+
+fn missing_structure(platform: &str) {
+    use atlas_choices::annotations as core;
+    use serde_json::json;
+
+    let (_dir, root, app, function) = fixture(platform);
+    let edits = reasons(&app, &function, false);
+    let reading = app.reading(app.revision(), &function).unwrap();
+    let item = reading
+        .items
+        .iter()
+        .find(|i| i.key.starts_with("global:"))
+        .unwrap();
+    let at = item.key.strip_prefix("global:").unwrap();
+    let firmware = if platform == "ps4" { "11.00" } else { "7.00" };
+    let path = root.join(tiny::REPO).join(format!(
+        "annotations/{platform}/{firmware}/{}.yaml",
+        tiny::TINY
+    ));
+    let text = if path.exists() {
+        std::fs::read_to_string(&path).unwrap()
+    } else {
+        // PS5 starts without choices. Bind its new document to its own measured image.
+        let measured = atlas_format::layout::read_library(
+            &root
+                .join(tiny::REPO)
+                .join(format!("measured/{platform}/{}", tiny::TINY)),
+        )
+        .unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        core::write(
+            &core::empty(
+                tiny::TINY,
+                measured["image"]["source_path"].as_str().unwrap(),
+                measured["image"]["sha256"].as_str().unwrap(),
+            ),
+            "",
+        )
+    };
+    let mut doc = core::read(&text).unwrap();
+    doc.entry("globals")
+        .or_insert(json!([]))
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "name": "g_synthetic_constant", "at": at, "type": "struct SyntheticDeleted"
+        }));
+    // Its image binding is untouched. Only the structure the laid instance needs is missing.
+    std::fs::write(&path, core::write(&doc, &core::preamble(&text))).unwrap();
+    let mut broken = open(&root, platform);
+    let revision = broken.revision();
+    let history = broken.history(revision).unwrap();
+    for refusal in [
+        preview(&broken, &function, edits.clone()).unwrap_err(),
+        submit(&mut broken, &function, edits.clone()).unwrap_err(),
+    ] {
+        assert!(matches!(refusal, SubmitRefusal::Request { why }
+            if why.to_string().contains("unresolved global annotation")));
+    }
+    assert_eq!(broken.revision(), revision);
+    assert_eq!(broken.history(revision).unwrap(), history);
+    // Removing only the planted instance restores the original typed absence and makes the
+    // identical reason-only request pass preview and real submission again.
+    doc.get_mut("globals")
+        .unwrap()
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    std::fs::write(&path, core::write(&doc, &core::preamble(&text))).unwrap();
+    let mut repaired = open(&root, platform);
+    assert!(preview(&repaired, &function, edits.clone())
+        .unwrap()
+        .refusal
+        .is_none());
+    submit(&mut repaired, &function, edits).unwrap();
+}
+
+#[test]
+fn readonly_global_ps4_missing_structure_refuses_with_repaired_control() {
+    missing_structure("ps4");
+}
+
+#[test]
+fn readonly_global_ps5_missing_structure_refuses_with_repaired_control() {
+    missing_structure("ps5");
+}
