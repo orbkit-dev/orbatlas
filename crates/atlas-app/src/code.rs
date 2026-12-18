@@ -702,7 +702,140 @@ impl Code {
         end: u64,
     ) -> Result<Vec<Line>, String> {
         self.with_image_of(session, measured, Vec::new(), |image, naming| {
-            listing::list_range(image, start, end, naming)
+            Self::range_lines_in(image, naming, start, end, None)
+        })
+    }
+
+    fn range_lines_in(
+        image: &Image,
+        naming: &Naming,
+        start: u64,
+        end: u64,
+        count: Option<usize>,
+    ) -> Result<Vec<Line>, String> {
+        match count {
+            Some(count) => listing::list_range_prefix(image, start, end, naming, count),
+            None => listing::list_range(image, start, end, naming),
+        }
+    }
+
+    /// The ordinary range listing, after validating alignment independently of the request.
+    pub fn assembly_range(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        range: &atlas_api::AssemblyRange,
+    ) -> Result<atlas_api::AssemblyListing, String> {
+        if range.count.is_some() && range.end.is_some() {
+            return Err("give count or end, not both".into());
+        }
+        if range.count == Some(0) || range.end.is_some_and(|end| end <= range.address) {
+            return Err("count must be positive and end must follow address".into());
+        }
+        let count = range
+            .count
+            .unwrap_or(if range.end.is_some() { 200 } else { 64 })
+            .min(200) as usize;
+        self.with_opened_of(session, measured, Vec::new(), |opened, naming| {
+            let segment = opened
+                .image
+                .module()
+                .segment_at(range.address)
+                .map_err(|_| format!("{:#x} lies outside the image", range.address))?;
+            if !segment.executable
+                || opened
+                    .evidence
+                    .lines(&opened.image, naming, range.address)?
+                    .is_none_or(|(_, lines)| {
+                        !lines.iter().any(|line| line.address == Some(range.address))
+                    })
+            {
+                return Err(format!(
+                    "{:#x} starts no instruction in the image's listing",
+                    range.address
+                ));
+            }
+            let image_end = segment.vaddr.saturating_add(segment.memsz);
+            let following = opened
+                .functions
+                .iter()
+                .map(|f| f.0)
+                .chain(opened.image.exports().keys().copied())
+                .filter(|&start| start > range.address)
+                .min();
+            let end = image_end
+                .min(range.end.unwrap_or(u64::MAX))
+                .min(following.unwrap_or(u64::MAX));
+            let raw =
+                Self::range_lines_in(&opened.image, naming, range.address, end, Some(count + 1))?;
+            let mut export_owners = BTreeMap::new();
+            if opened.bounds(range.address).is_none() {
+                for (&start, nids) in opened.image.exports().range(..=range.address).rev() {
+                    if let Ok(export) = listing::list_export(&opened.image, &nids[0], naming) {
+                        if export
+                            .iter()
+                            .any(|line| line.address == Some(range.address))
+                        {
+                            export_owners.extend(
+                                export
+                                    .iter()
+                                    .filter_map(|line| line.address.map(|at| (at, start))),
+                            );
+                            break;
+                        }
+                    }
+                }
+            }
+            let mut lines: Vec<_> = raw
+                .iter()
+                .filter_map(|line| {
+                    Some(atlas_api::AssemblyLine {
+                        address: line.address?,
+                        instruction: crate::reading::instruction(line),
+                        function_start: opened
+                            .bounds(line.address?)
+                            .map(|f| f.0)
+                            .or_else(|| export_owners.get(&line.address?).copied()),
+                    })
+                })
+                .collect();
+            let (next_address, note) = if lines.len() > count {
+                let next = lines[count].address;
+                lines.truncate(count);
+                (
+                    Some(next),
+                    format!("cut after {count} instructions; continue at {next:#x}"),
+                )
+            } else if following == Some(end) {
+                (
+                    Some(end),
+                    format!(
+                        "stopped before function begins at {end:#x} (or before undecodable bytes)"
+                    ),
+                )
+            } else if end == image_end {
+                (
+                    None,
+                    format!(
+                        "stopped by executable segment end {end:#x} (or before undecodable bytes)"
+                    ),
+                )
+            } else {
+                (
+                    None,
+                    format!("stopped at exclusive end {end:#x} or before undecodable bytes"),
+                )
+            };
+            Ok(atlas_api::AssemblyListing {
+                library: range.library.clone(),
+                image: measured["image"]["name"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .into(),
+                lines,
+                note,
+                next_address,
+            })
         })
     }
 

@@ -940,6 +940,8 @@ impl Fake {
         self.recording.selected_function_runs.clear();
         // Function display names can change. No post-edit data-xref snapshot was recorded.
         self.recording.code_views.data_xrefs.clear();
+        // Range quotations include current names. An edit has no recorded reformatting.
+        self.recording.code_views.assembly_ranges.clear();
         // A reason changes no choices. Applying its independently recorded snapshot here
         // would undo choices made by earlier commands.
         if !matches!(edit, Edit::ReadingOpen { .. } | Edit::Batch { .. }) {
@@ -2007,6 +2009,15 @@ impl Atlas for Fake {
         self.at(at)?;
         function.require_base_image()?;
         self.recording.code_views.listing(function)
+    }
+
+    fn assembly_range(
+        &self,
+        at: Revision,
+        range: &atlas_api::AssemblyRange,
+    ) -> Result<atlas_api::AssemblyListing, Refusal> {
+        self.at(at)?;
+        self.recording.code_views.assembly_range(range)
     }
 
     fn listing_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {

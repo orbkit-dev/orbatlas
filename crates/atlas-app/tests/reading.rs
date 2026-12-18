@@ -28,13 +28,18 @@ impl Fixture {
     }
 
     fn on(platform: &str) -> Self {
+        Self::with_flags(platform, &[])
+    }
+
+    fn with_flags(platform: &str, extra: &[&str]) -> Self {
         let temp = atlas_testkit::temp::TempDir::new().unwrap();
         let root = temp.path().to_path_buf();
-        let flags = &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+        let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+        let flags: Vec<_> = flags.iter().copied().chain(extra.iter().copied()).collect();
         let path = if platform == "ps5" {
-            atlas_testkit::sce::build_ps5(&root.join("build"), flags)
+            atlas_testkit::sce::build_ps5(&root.join("build"), &flags)
         } else {
-            atlas_testkit::sce::build(&root.join("build"), flags)
+            atlas_testkit::sce::build(&root.join("build"), &flags)
         }
         .unwrap();
         let raw = std::fs::read(path).unwrap();
@@ -242,7 +247,6 @@ fn save_and_take_verify_hand_edited_sources_and_leave_refused_changes_unwritten(
     invented["insn"] = json!("invented instruction");
     for (source, code) in [
         (interior_source, "address-not-instruction"),
-        (f.source("fnNoArgs", true), "reading-outside-function"),
         (invented, "reading-instruction-mismatch"),
     ] {
         // A hand-edited file and its repaired control, through both save and take.
@@ -335,9 +339,7 @@ fn annotation_save_verifies_sources_before_writing() {
         "{:#x}",
         starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap()[0] + 1
     ));
-    let mut unrelated = f.source("fnNoArgs", true);
-    unrelated["for"] = json!(["doc"]);
-    for bad in [invented, interior, unrelated] {
+    for bad in [invented, interior] {
         for (source, accepted) in [(bad, false), (good.clone(), true)] {
             let mut session = f.workbench().session.with_images(f.root.clone(), None);
             let path = session.annotations_path(&f.measured).unwrap();
@@ -388,7 +390,7 @@ fn reading_open_file_sources_keep_instruction_scope_and_data_rules() {
         for (broken, code) in [
             (invented.clone(), Some("reading-instruction-mismatch")),
             (interior.clone(), Some("address-not-instruction")),
-            (unrelated.clone(), Some("reading-outside-function")),
+            (unrelated.clone(), None),
             (bytes.clone(), data_fault),
         ] {
             // Repair only the citation: each control retains the same reason and owner.
@@ -555,13 +557,16 @@ fn take_checks_accompanying_structure_evidence_by_name_and_rolls_back() {
 }
 
 #[test]
-fn models_may_read_the_function_and_direct_callees_but_not_unrelated_or_transitive_ones() {
+fn models_may_read_any_instruction_in_the_same_image() {
     let f = Fixture::new();
     for name in ["sceTinySdkViaCallee", "sceTinySdkGatedCallee"] {
         f.check("sceTinySdkViaCallee", &f.source(name, true), true, "");
     }
     for name in ["sceTinyTakesPath", "sceKernelGetCompiledSdkVersion"] {
-        f.check("sceTinySdkViaCallee", &f.source(name, true), false, "at");
+        f.check("sceTinySdkViaCallee", &f.source(name, true), true, "");
+        let mut bad = f.source(name, true);
+        bad["insn"] = json!("invented instruction");
+        f.check("sceTinySdkViaCallee", &bad, false, "insn");
         // Same address and instruction, now describing the function containing it.
         f.check(name, &f.source(name, true), true, "");
         f.check("sceTinySdkViaCallee", &f.source(name, false), true, "");
@@ -1804,7 +1809,7 @@ fn data_readings_accept_bytes_or_instruction_starts_and_refuse_interiors_or_unma
 }
 
 #[test]
-fn a_models_code_reading_of_data_keeps_instruction_and_scope_checks() {
+fn a_models_code_reading_of_data_keeps_instruction_and_quotation_checks() {
     use atlas_app::workbench::Shown;
     let f = Fixture::new();
     let shown = Shown::Export(nid("sceTinySdkViaCallee"));
@@ -1820,7 +1825,7 @@ fn a_models_code_reading_of_data_keeps_instruction_and_scope_checks() {
     broken["insn"] = json!("nop");
     check(&broken, false);
     check(&good, true);
-    check(&f.source("sceTinyTakesPath", true), false);
+    check(&f.source("sceTinyTakesPath", true), true);
     check(&good, true);
 }
 
@@ -2081,7 +2086,7 @@ fn atlas_api_refuses_overflowing_reading_addresses_in_preview_and_edit() {
 }
 
 #[test]
-fn function_bindings_preview_and_edit_keep_the_models_function_and_callee_scope() {
+fn function_bindings_preview_and_edit_accept_other_functions_in_the_image() {
     use atlas_api::{BindTarget, FunctionId};
     let f = Fixture::new();
     let function = FunctionId::base("libSceTiny", nid("sceTinySdkViaCallee"));
@@ -2094,9 +2099,9 @@ fn function_bindings_preview_and_edit_keep_the_models_function_and_callee_scope(
     ] {
         for (name, accepted) in [
             ("sceTinySdkViaCallee", true),
-            ("sceTinyTakesPath", false),
+            ("sceTinyTakesPath", true),
             ("sceTinySdkGatedCallee", true),
-            ("sceKernelGetCompiledSdkVersion", false),
+            ("sceKernelGetCompiledSdkVersion", true),
             ("sceTinySdkViaCallee", true),
         ] {
             let source = f.source(name, true);
@@ -2107,8 +2112,8 @@ fn function_bindings_preview_and_edit_keep_the_models_function_and_callee_scope(
             assert_eq!(faults.is_empty(), accepted, "{faults:?}");
             check_binding(&f, target.clone(), source, accepted);
         }
-        // A person keeps the instruction rule without the model's scope restriction.
-        check_binding(&f, target, f.source("sceTinyTakesPath", false), true);
+        // A person uses the same instruction rule.
+        check_binding(&f, target, f.source("sceTinyTakesPath", true), true);
     }
 }
 
@@ -2159,4 +2164,190 @@ fn field_bindings_preview_edit_and_file_check_accept_data_and_refuse_interiors()
             );
         }
     }
+}
+
+#[test]
+fn outside_stub_listing_and_evidence_share_alignment_bounds_and_quotes() {
+    use atlas_api::AssemblyRange;
+    for platform in ["ps4", "ps5"] {
+        let f = Fixture::with_flags(platform, &["-DTINY_OUTSIDE_CODE"]);
+        let path = f
+            .root
+            .join(format!("{platform}/firmware/test/libSceTiny.sprx"));
+        let (stub, following) = atlas_app::tiny::outside_stub(&path).unwrap();
+        assert!(!f.image.exports().contains_key(&stub));
+        let raw = std::fs::read(path).unwrap();
+        let parsed = atlas_image::callsites::Image::parse(&raw).unwrap();
+        assert!(!parsed
+            .functions()
+            .iter()
+            .any(|&(s, e)| s <= stub && stub < e));
+        let wb = f.workbench();
+        let code = wb.code.as_ref().unwrap();
+        let mut range = AssemblyRange {
+            library: "libSceTiny".into(),
+            image: None,
+            address: stub,
+            count: Some(2),
+            end: None,
+        };
+        let ask = |range: &AssemblyRange| code.assembly_range(&wb.session, &f.measured, range);
+        let shown = ask(&range).unwrap();
+        assert_eq!(shown.lines.len(), 2);
+        assert_eq!(shown.lines[0].address, stub);
+        assert!(reading::normalize_instruction(&shown.lines[0].instruction).starts_with("mov eax,"));
+        assert!(shown.lines.iter().all(|l| l.function_start.is_none()));
+        assert_eq!(shown.next_address, Some(stub + 6));
+        assert!(shown.note.contains("cut after 2 instructions"));
+        let mut source = f.source("sceTinyTakesPath", true);
+        source["at"] = json!(format!("{stub:#x}"));
+        source["insn"] = json!(shown.lines[0].instruction);
+        f.check("sceTinyTakesPath", &source, true, "");
+        for address in [stub + 1, u64::MAX] {
+            range.address = address;
+            assert!(ask(&range).is_err(), "{address:#x}");
+            let mut bad = source.clone();
+            bad["at"] = json!(format!("{address:#x}"));
+            f.check("sceTinyTakesPath", &bad, false, "at");
+        }
+        let mut bad = source.clone();
+        bad["insn"] = json!("mov eax, 1");
+        f.check("sceTinyTakesPath", &bad, false, "insn");
+        f.check("sceTinyTakesPath", &source, true, "");
+        range.address = stub + 8; // the conditional branch following test eax,eax
+        range.count = Some(1);
+        let branch = ask(&range).unwrap();
+        assert!(branch.lines[0].instruction.starts_with("jne "));
+        let mut branch_source = source.clone();
+        branch_source["at"] = json!(format!("{:#x}", range.address));
+        branch_source["insn"] = json!(branch.lines[0].instruction);
+        f.check("sceTinyTakesPath", &branch_source, true, "");
+        range.count = Some(200);
+        assert_eq!(
+            ask(&range).unwrap().lines[0],
+            branch.lines[0],
+            "target spelling survives a larger window"
+        );
+        range.address = stub;
+        range.count = None;
+        let default = ask(&range).unwrap();
+        assert_eq!(default.lines.len(), 64);
+        assert!(default.note.contains("cut after 64"));
+        range.count = Some(u32::MAX);
+        let capped = ask(&range).unwrap();
+        assert_eq!(capped.lines.len(), 200);
+        assert!(capped.note.contains("cut after 200"));
+        // Control: narrowing the range removes the capped tail and exposes its boundary.
+        range.count = None;
+        range.end = Some(stub + 5);
+        let narrow = ask(&range).unwrap();
+        assert_eq!(narrow.lines.len(), 1);
+        assert_eq!(narrow.lines[0], shown.lines[0]);
+        range.end = Some(stub + 6);
+        assert_eq!(ask(&range).unwrap().lines, shown.lines);
+        range.address = following - 2;
+        range.end = Some(u64::MAX);
+        let boundary = ask(&range).unwrap();
+        assert_eq!(boundary.lines.len(), 2);
+        assert!(boundary
+            .lines
+            .iter()
+            .all(|l| l.address < following && l.function_start.is_none()));
+        assert!(boundary
+            .note
+            .contains(&format!("function begins at {following:#x}")));
+        // Starting explicitly at the following function labels its ownership.
+        range.address = following;
+        range.count = Some(1);
+        range.end = None;
+        assert_eq!(
+            ask(&range).unwrap().lines[0].function_start,
+            Some(following)
+        );
+        let segment = f
+            .image
+            .module()
+            .segments
+            .iter()
+            .find(|s| s.executable)
+            .unwrap();
+        let segment_end = segment.vaddr + segment.memsz;
+        let mut tail_start = parsed.functions().iter().map(|f| f.1).max().unwrap();
+        let tail_last = loop {
+            let tail = listing::list_range_prefix(
+                &f.image,
+                tail_start,
+                segment_end,
+                &Default::default(),
+                4000,
+            )
+            .unwrap();
+            let addresses: Vec<_> = tail.iter().filter_map(|line| line.address).collect();
+            let last = *addresses
+                .last()
+                .expect("synthetic segment has decoded tail padding");
+            if addresses.len() < 4000 {
+                break last;
+            }
+            tail_start = last;
+        };
+        range.address = tail_last;
+        range.count = None;
+        range.end = Some(u64::MAX);
+        let tail = ask(&range).unwrap();
+        assert_eq!(tail.lines.len(), 1);
+        assert!(tail.lines.iter().all(|l| l.address < segment_end));
+        assert!(tail.note.contains(&format!("segment end {segment_end:#x}")));
+        assert_eq!(tail.next_address, None);
+        // Control: the first byte beyond this executable segment is not a code start.
+        range.address = segment_end;
+        assert!(ask(&range).is_err());
+        range.address = following;
+        range.end = None;
+        range.count = Some(0);
+        assert!(ask(&range).is_err());
+        range.count = Some(1);
+        range.end = Some(following + 1);
+        assert!(ask(&range).is_err());
+        range.count = None;
+        range.end = Some(following);
+        assert!(ask(&range).is_err());
+    }
+}
+
+#[test]
+fn bounded_range_quotes_of_measured_local_branches_pass_the_gate() {
+    let f = Fixture::new();
+    let wb = f.workbench();
+    let canonical = f.lines("sceTinySdkGatedCallee");
+    let line = canonical
+        .iter()
+        .find(|line| line.address.is_some() && reading::instruction(line).contains(".L"))
+        .expect("synthetic function has a branch to a local label");
+    let address = line.address.unwrap();
+    let range = atlas_api::AssemblyRange {
+        library: "libSceTiny".into(),
+        image: None,
+        address,
+        count: Some(1),
+        end: None,
+    };
+    let shown = wb
+        .code
+        .as_ref()
+        .unwrap()
+        .assembly_range(&wb.session, &f.measured, &range)
+        .unwrap();
+    assert!(
+        !shown.lines[0].instruction.contains(".L"),
+        "bounded ranges spell targets independently of their window"
+    );
+    let mut source = f.source("sceTinySdkViaCallee", true);
+    source["at"] = json!(format!("{address:#x}"));
+    source["insn"] = json!(shown.lines[0].instruction);
+    f.check("sceTinySdkViaCallee", &source, true, "");
+    source["insn"] = json!("jne 0xffffffffffffffffh");
+    f.check("sceTinySdkViaCallee", &source, false, "insn");
+    source["insn"] = json!(reading::instruction(line));
+    f.check("sceTinySdkViaCallee", &source, true, "");
 }

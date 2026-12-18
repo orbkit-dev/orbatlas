@@ -8,7 +8,7 @@ use crate::reading::ReadingAbout;
 
 impl Workbench {
     /// A source held to its image, as `check` holds it: ATL-84's corpus lookup and the
-    /// shared instruction-start rule for people and models, with model scope and quotation.
+    /// shared instruction-start rule for people and models, with image binding and model quotation.
     /// `None` when it holds or when its kind needs no image check.
     pub(crate) fn source_refusal(
         &self,

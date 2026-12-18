@@ -659,7 +659,14 @@ fn stdio_round_trip_negotiates_and_recovers_from_protocol_errors() {
     assert_eq!(replies[1]["id"], "early");
     assert_eq!(replies[1]["error"]["code"], -32000);
     assert_eq!(replies[2]["result"]["protocolVersion"], VERSION);
-    assert_eq!(replies[3]["result"]["tools"].as_array().unwrap().len(), 9);
+    assert_eq!(replies[3]["result"]["tools"].as_array().unwrap().len(), 10);
+    assert!(replies[3]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(
+            |tool| tool["name"] == "assembly_range" && tool["annotations"]["readOnlyHint"] == true
+        ));
     assert_eq!(replies[4]["error"]["code"], -32601);
     assert_eq!(replies[5]["error"]["code"], -32602);
     assert_eq!(replies[6]["result"], json!({}));
@@ -1290,4 +1297,147 @@ fn image_loops_keep_mcp_rows_with_both_present_and_each_binary_removed_controls(
     assert_ne!(next_text(next.clone()), "nothing left");
     next.unavailable_images.clear();
     assert_eq!(next_text(next), "nothing left");
+}
+
+#[test]
+fn assembly_range_reads_shared_tails_and_refuses_interiors_or_wrong_images() {
+    use atlas_app::{settings::Settings, tiny};
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let base = atlas_testkit::sce::build_copy_as(
+        &root.join("base"),
+        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+        &["fnNoArgs"],
+        tiny::TINY,
+    )
+    .unwrap();
+    let alternate = atlas_testkit::sce::build_copy_as(
+        &root.join("alternate"),
+        &[
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+            "-DTINY_OUTSIDE_CODE",
+        ],
+        &["fnBumps"],
+        tiny::TINY,
+    )
+    .unwrap();
+    let (stub, following) = tiny::outside_stub(&alternate).unwrap();
+    assert!(
+        tiny::outside_stub(&base).is_err(),
+        "control removes the shared tail"
+    );
+    let fixture =
+        tiny::image_reads(&root, &base, &alternate, &Settings::located().unwrap()).unwrap();
+    let at = fixture.app.revision();
+    let mut server = initialized(&fixture.app);
+    let args = json!({"library":tiny::TINY,"image":"libSceTiny_sys.sprx","address":format!("{stub:#x}"),"count":2});
+    let shown = collect(&mut server, "assembly_range", args.clone());
+    assert!(shown.contains("Image: libSceTiny_sys.sprx"), "{shown}");
+    assert!(
+        atlas_app::reading::normalize_instruction(&shown).contains(&format!("{stub:#x} mov eax,")),
+        "{shown}"
+    );
+    assert_eq!(shown.matches("outside any function").count(), 2);
+    assert!(shown.contains("cut after 2 instructions"));
+    let mut decimal = args.clone();
+    decimal["address"] = json!(stub.to_string());
+    assert_eq!(collect(&mut server, "assembly_range", decimal), shown);
+    for address in [stub + 1, u64::MAX] {
+        let mut bad = args.clone();
+        bad["address"] = json!(format!("{address:#x}"));
+        assert_eq!(
+            server
+                .call(&json!({"name":"assembly_range","arguments":bad}))
+                .unwrap()["isError"],
+            true
+        );
+    }
+    let mut capped = args.clone();
+    capped["count"] = json!(u32::MAX);
+    let page = server
+        .call(&json!({"name":"assembly_range","arguments":capped}))
+        .unwrap();
+    assert_eq!(page["isError"], false);
+    assert!(
+        page["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("cut after 200 instructions"),
+        "the cut note must be visible on the first page"
+    );
+    assert_eq!(page["_meta"]["next_line"], 201);
+    let mut missing = args.clone();
+    missing["image"] = json!("missing.sprx");
+    assert_eq!(
+        server
+            .call(&json!({"name":"assembly_range","arguments":missing}))
+            .unwrap()["isError"],
+        true
+    );
+    for bad in [
+        json!({"library":tiny::TINY,"address":"0x10000000000000000"}),
+        json!({"library":tiny::TINY,"address":"-1"}),
+        json!({"library":tiny::TINY,"address":stub}),
+        json!({"library":tiny::TINY,"address":"0x1","count":0}),
+        json!({"library":tiny::TINY,"address":"0x1","count":1,"end":"0x2"}),
+    ] {
+        assert!(server
+            .call(&json!({"name":"assembly_range","arguments":bad}))
+            .is_err());
+    }
+    let boundary = collect(
+        &mut server,
+        "assembly_range",
+        json!({
+            "library":tiny::TINY,"image":"libSceTiny_sys.sprx","address":format!("{:#x}", following - 1),"end":u64::MAX.to_string()
+        }),
+    );
+    assert!(boundary.contains(&format!("function begins at {following:#x}")));
+    // Existing function-based readers keep their ownership requirement.
+    for (tool, selector) in [
+        ("xrefs", json!({"address":format!("{stub:#x}")})),
+        ("function_asm", json!({"function":format!("fn_{stub:x}")})),
+    ] {
+        let mut args = selector.as_object().unwrap().clone();
+        args.insert("library".into(), json!(tiny::TINY));
+        args.insert("image".into(), json!("libSceTiny_sys.sprx"));
+        assert_eq!(
+            server.call(&json!({"name":tool,"arguments":args})).unwrap()["isError"],
+            true
+        );
+    }
+    assert_eq!(fixture.app.revision(), at);
+    assert!(fixture.app.unsaved(at).unwrap().files.is_empty());
+}
+
+#[test]
+fn assembly_range_renders_recorded_answers_with_a_removed_recording_control() {
+    let fake = Fake::tiny();
+    let (range, answer) = fake
+        .recording()
+        .code_views
+        .assembly_ranges
+        .iter()
+        .find(|(_, answer)| answer.is_ok())
+        .expect("assembly range recorded");
+    let expected = answer.as_ref().unwrap();
+    let args = json!({"library":range.library,"address":range.address.to_string(),"count":range.count.unwrap()});
+    let mut server = initialized(&fake);
+    let shown = collect(&mut server, "assembly_range", args.clone());
+    assert!(shown.contains(&format!("Image: {}", expected.image)));
+    assert!(shown.contains(&expected.note));
+    for line in &expected.lines {
+        assert!(shown.contains(&format!("{:#x}  {}", line.address, line.instruction)));
+    }
+    let mut recording = fake.recording().clone();
+    recording.code_views.assembly_ranges.clear();
+    let missing = Fake::new(recording);
+    let mut server = initialized(&missing);
+    assert_eq!(
+        server
+            .call(&json!({"name":"assembly_range","arguments":args}))
+            .unwrap()["isError"],
+        true
+    );
+    assert_eq!(fake.revision(), missing.revision());
 }

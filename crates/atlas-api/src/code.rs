@@ -3,6 +3,37 @@
 
 use serde::{Deserialize, Serialize};
 
+/// A read in the selected session's library image, independent of function ownership.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AssemblyRange {
+    pub library: String,
+    pub image: Option<String>,
+    pub address: u64,
+    /// Default 64, capped at 200 instructions. Mutually exclusive with `end`.
+    pub count: Option<u32>,
+    /// Exclusive address bound; output remains capped at 200 instructions.
+    pub end: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AssemblyLine {
+    pub address: u64,
+    /// The ordinary listing's instruction renderer, suitable for a model-reading quote.
+    pub instruction: String,
+    /// The measured function containing this instruction; None means outside any function.
+    pub function_start: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AssemblyListing {
+    pub library: String,
+    pub image: String,
+    pub lines: Vec<AssemblyLine>,
+    /// Why the listing stopped, including any limit or following function boundary.
+    pub note: String,
+    pub next_address: Option<u64>,
+}
+
 use crate::{CodeLine, FunctionId, LocalId, SourceLine, Storage};
 
 /// The two readings of a function the code view shows.

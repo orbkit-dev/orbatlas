@@ -925,7 +925,7 @@ fn first_submission_loads_clean_imported_annotations_with_outside_edit_control()
 }
 
 #[test]
-fn unchanged_shared_global_keeps_its_subject_with_new_out_of_scope_source_control() {
+fn unchanged_shared_global_keeps_its_subject_with_new_quotation_control() {
     let dir = project();
     let mut app = tiny::open(&dir, &support::settings()).unwrap();
     let setter = f("sceTinyStateSet");
@@ -964,21 +964,25 @@ fn unchanged_shared_global_keeps_its_subject_with_new_out_of_scope_source_contro
     );
     run(&mut app, Edit::Undo);
 
-    // Control: supplying that same evidence for a changed global goes through the editor's
-    // submission scope. The setter is outside the getter and its callees.
+    // Control: a changed global still needs the exact instruction quotation, even when
+    // that instruction belongs to another function in the same bound image.
+    let mut broken = evidence.clone();
+    if let Source::ModelReading { insn, .. } = &mut broken {
+        *insn = "invented instruction".into();
+    }
     let mut changed = edits.clone();
-    changed.push(global(getter.clone(), "g_changed_state", evidence.clone()));
+    changed.push(global(getter.clone(), "g_changed_state", broken.clone()));
     let revision = app.revision();
     let found = issues(submit(&mut app, &getter, changed));
     assert!(
         found
             .iter()
-            .any(|issue| issue.source.as_ref() == Some(&evidence) && issue.why.contains("outside")),
+            .any(|issue| issue.source.as_ref() == Some(&broken) && issue.why.contains("listing")),
         "{found:?}"
     );
     assert_eq!(app.revision(), revision);
     assert_eq!(app.image_structures(revision, &getter).unwrap(), before);
-    // Repair the supplied source for the rename, leaving the type and its setter evidence.
+    // Repair the quotation with the setter's evidence, leaving its type source in place.
     // This also exercises persisted evidence in the difference checker for a changed entry.
     let mut repaired = edits;
     repaired.push(Edit::GlobalScalar {
@@ -987,7 +991,7 @@ fn unchanged_shared_global_keeps_its_subject_with_new_out_of_scope_source_contro
         size: 4,
         part: Part::Name,
         text: "g_changed_state".into(),
-        source: source(&app, &getter),
+        source: evidence.clone(),
     });
     submit(&mut app, &getter, repaired).unwrap();
     run(&mut app, Edit::Save { confirmed: vec![] });
@@ -1004,7 +1008,9 @@ fn unchanged_shared_global_keeps_its_subject_with_new_out_of_scope_source_contro
         .find(|entry| entry["at"] == format!("{at:#x}"))
         .unwrap();
     assert!(global["sources"].as_array().unwrap().iter().any(|source| {
-        source["for"] == serde_json::json!(["type"])
+        source["for"]
+            .as_array()
+            .is_some_and(|parts| parts.contains(&serde_json::json!("type")))
             && serde_json::from_value::<Source>(source.clone()).unwrap() == evidence
     }));
 }
@@ -1354,7 +1360,7 @@ fn measured_field_submission_uses_the_binding_even_when_c_does_not_name_the_type
 }
 
 #[test]
-fn object_data_evidence_passes_with_unmapped_and_unrelated_evidence_controls() {
+fn object_data_evidence_accepts_same_image_instructions_with_address_and_quote_controls() {
     let dir = project();
     let mut app = tiny::open(&dir, &support::settings()).unwrap();
     let function = f(tiny::TINY_OBJECT_READER);
@@ -1376,7 +1382,7 @@ fn object_data_evidence_passes_with_unmapped_and_unrelated_evidence_controls() {
         structure: None,
         source,
     };
-    // Control: data evidence must still name mapped bytes; code evidence must belong to scope.
+    // Controls: data must name mapped bytes; code must quote the actual instruction.
     for broken in [
         {
             let mut broken = data.clone();
@@ -1385,7 +1391,13 @@ fn object_data_evidence_passes_with_unmapped_and_unrelated_evidence_controls() {
             }
             broken
         },
-        source(&app, &internal()),
+        {
+            let mut broken = source(&app, &internal());
+            if let Source::ModelReading { insn, .. } = &mut broken {
+                *insn = "invented instruction".into();
+            }
+            broken
+        },
     ] {
         let mut edits = reasons(&app, &function, true);
         edits.push(object(broken.clone()));
@@ -1398,18 +1410,20 @@ fn object_data_evidence_passes_with_unmapped_and_unrelated_evidence_controls() {
         assert_eq!(app.revision(), revision);
         assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
     }
-    let mut edits = reasons(&app, &function, true);
-    edits.push(object(data));
-    submit(&mut app, &function, edits).unwrap();
-    assert!(app
-        .function_c(app.revision(), &function)
-        .unwrap()
-        .lines
-        .iter()
-        .flat_map(|l| &l.tokens)
-        .any(|t| t.text.contains("synthetic_counter")));
-    run(&mut app, Edit::Undo);
-    assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
+    for evidence in [data, source(&app, &internal())] {
+        let mut edits = reasons(&app, &function, true);
+        edits.push(object(evidence));
+        submit(&mut app, &function, edits).unwrap();
+        assert!(app
+            .function_c(app.revision(), &function)
+            .unwrap()
+            .lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .any(|t| t.text.contains("synthetic_counter")));
+        run(&mut app, Edit::Undo);
+        assert!(app.unsaved(app.revision()).unwrap().files.is_empty());
+    }
 }
 
 #[test]
@@ -1947,4 +1961,108 @@ fn dry_run_previews_prototype_locals_and_same_gate_with_real_submit_and_save_con
         files,
         "control: real Save must change working files"
     );
+}
+
+#[test]
+fn shared_tail_model_evidence_passes_submit_with_address_image_and_quote_controls() {
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let base = atlas_testkit::sce::build_copy_as(
+        &root.join("base"),
+        &[
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+            "-DTINY_OUTSIDE_CODE",
+        ],
+        &["fnNoArgs"],
+        tiny::TINY,
+    )
+    .unwrap();
+    let alternate = atlas_testkit::sce::build_copy_as(
+        &root.join("alternate"),
+        &[
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+            "-DTINY_SDK_REACH",
+        ],
+        &["fnBumps"],
+        tiny::TINY,
+    )
+    .unwrap();
+    let (stub, _) = tiny::outside_stub(&base).unwrap();
+    let fixture = tiny::image_reads(&root, &base, &alternate, &support::settings()).unwrap();
+    let mut app = fixture.app;
+    let function = fixture.base;
+    let listing = app
+        .assembly_range(
+            app.revision(),
+            &AssemblyRange {
+                library: tiny::TINY.into(),
+                image: None,
+                address: stub,
+                count: Some(1),
+                end: None,
+            },
+        )
+        .unwrap();
+    let source = Source::ModelReading {
+        model: "synthetic/model".into(),
+        image: listing.image,
+        at: format!("{stub:#x}"),
+        insn: listing.lines[0].instruction.clone(),
+    };
+    let at = app.revision();
+    let mut edits = reasons(&app, &function, true);
+    assert!(!edits.is_empty());
+    for edit in &mut edits {
+        let Edit::ReadingOpen {
+            source: replace, ..
+        } = edit
+        else {
+            unreachable!()
+        };
+        *replace = source.clone();
+    }
+    let good = SubmitFunction {
+        against: at,
+        function: function.clone(),
+        model: "synthetic/model".into(),
+        batch: Edit::Batch { edits },
+    };
+    assert!(app
+        .preview_submit_function(good.clone())
+        .unwrap()
+        .refusal
+        .is_none());
+    for broken in ["interior", "outside", "image", "quote"] {
+        let mut bad = good.clone();
+        let Edit::Batch { edits } = &mut bad.batch else {
+            unreachable!()
+        };
+        let Edit::ReadingOpen {
+            source:
+                Source::ModelReading {
+                    image,
+                    at: address,
+                    insn,
+                    ..
+                },
+            ..
+        } = &mut edits[0]
+        else {
+            unreachable!()
+        };
+        match broken {
+            "interior" => *address = format!("{:#x}", stub + 1),
+            "outside" => *address = format!("{:#x}", u64::MAX),
+            "image" => *image = "libSceTiny_sys.sprx".into(),
+            _ => *insn = "mov eax, 1".into(),
+        }
+        let preview = app.preview_submit_function(bad.clone()).unwrap();
+        let refused = app.submit_function(bad).expect_err(broken);
+        assert_eq!(preview.refusal, Some(refused), "{broken}");
+        assert_eq!(app.revision(), at);
+        assert!(app.unsaved(at).unwrap().files.is_empty());
+    }
+    assert!(app.submit_function(good).is_ok());
+    assert_ne!(app.revision(), at);
 }

@@ -139,28 +139,76 @@ impl Evidence {
         self.calls.iter().filter(move |site| site.target == start)
     }
 
-    fn lines(
+    pub(crate) fn lines(
         &self,
         image: &Image,
         naming: &Naming,
         address: u64,
     ) -> Result<Option<(u64, Vec<Line>)>, String> {
-        if let Some(&(start, end)) = self
+        let bounds = self
             .functions
             .iter()
             .rev()
-            .find(|&&(s, e)| s <= address && address < e)
-        {
-            return listing::list_range(image, start, end, naming)
-                .map(|lines| Some((start, lines)));
+            .find(|&&(start, end)| start <= address && address < end)
+            .copied();
+        if let Some((start, end)) = bounds {
+            if let Ok(lines) = listing::list_range(image, start, end, naming) {
+                if lines.iter().any(|line| line.address == Some(address)) {
+                    return Ok(Some((start, lines)));
+                }
+            }
         }
         // Images without unwind bounds still have the listing of each export. Decode from
         // its established start, never from the address supplied by the reading.
-        for (&start, nids) in image.exports().range(..=address).rev() {
-            let lines = listing::list_export(image, &nids[0], naming)?;
-            if lines.iter().any(|l| l.address == Some(address)) {
-                return Ok(Some((start, lines)));
+        if bounds.is_none() {
+            for (&start, nids) in image.exports().range(..=address).rev() {
+                if let Ok(lines) = listing::list_export(image, &nids[0], naming) {
+                    if lines.iter().any(|line| line.address == Some(address)) {
+                        return Ok(Some((start, lines)));
+                    }
+                }
             }
+        }
+        // A shared tail stub may belong to no unwind range or export. Decode from an
+        // established boundary, never from the proposed address, using the listing's path.
+        let segment = image
+            .module()
+            .segment_at(address)
+            .map_err(|e| e.to_string())?;
+        if !segment.executable {
+            return Ok(None);
+        }
+        let mut anchor = bounds.map(|f| f.0).unwrap_or_else(|| {
+            self.functions
+                .iter()
+                .map(|f| f.1)
+                .chain(image.exports().keys().copied())
+                .filter(|&at| segment.vaddr <= at && at <= address)
+                .max()
+                .unwrap_or(segment.vaddr)
+        });
+        let end = bounds.map(|f| f.1).unwrap_or_else(|| {
+            self.functions
+                .iter()
+                .map(|f| f.0)
+                .chain(image.exports().keys().copied())
+                .filter(|&at| at > address)
+                .min()
+                .unwrap_or(segment.vaddr.saturating_add(segment.memsz))
+                .min(segment.vaddr.saturating_add(segment.memsz))
+        });
+        loop {
+            let lines = listing::list_range_prefix(image, anchor, end, naming, 513)?;
+            if lines.iter().any(|line| line.address == Some(address)) {
+                return Ok(Some((anchor, lines)));
+            }
+            let Some(next) = lines.iter().filter_map(|line| line.address).next_back() else {
+                break;
+            };
+            if next <= anchor || next > address {
+                break;
+            }
+            anchor = next;
         }
         Ok(None)
     }
@@ -205,7 +253,7 @@ impl Evidence {
             Ok(found) => found,
             Err(why) => return refused("address-not-instruction", "at", why),
         };
-        let Some((start, lines)) = found else {
+        let Some((_, lines)) = found else {
             return refused(
                 "address-not-instruction",
                 "at",
@@ -220,43 +268,37 @@ impl Evidence {
             );
         };
         if source["kind"] == "model-reading" {
-            let described = match described {
-                Ok(address) => address,
-                Err(why) => return refused("reading-outside-function", "at", why),
-            };
-            if let Some(own) = described {
-                let own_lines = self
-                    .lines(image, naming, own)
-                    .ok()
-                    .flatten()
-                    .map(|(_, l)| l)
-                    .unwrap_or_default();
-                let starts: BTreeSet<_> = self
-                    .functions
-                    .iter()
-                    .map(|f| f.0)
-                    .chain(image.exports().keys().copied())
-                    .collect();
-                let direct = self.calls.iter().any(|c| {
-                    let caller = c
-                        .function
-                        .map(|f| f.0)
-                        .or_else(|| starts.range(..=c.at).next_back().copied());
-                    c.class != callsites::Class::Ref
-                        && c.target == start
-                        && caller == Some(own)
-                        && own_lines.iter().any(|line| line.address == Some(c.at))
-                });
-                if start != own && !direct {
-                    return refused(
-                        "reading-outside-function",
-                        "at",
-                        format!("{address:#x} is outside function {own:#x} and its direct callees"),
-                    );
-                }
+            if let Err(why) = described {
+                return refused("reading-outside-function", "at", why);
             }
+            // Evidence may cite any decoded start in this image, including shared tails
+            // and functions reached indirectly. Image and exact quotation checks still apply.
             let printed = normalize_instruction(&instruction(line));
-            if source["insn"].as_str().map(normalize_instruction).as_ref() != Some(&printed) {
+            let quoted = source["insn"].as_str().map(normalize_instruction);
+            // Bounded ranges use stable target spellings rather than window-local labels.
+            // Alignment was established above; this formats that same verified instruction.
+            let range_printed = if quoted.as_ref() != Some(&printed) {
+                let end = image
+                    .module()
+                    .segment_at(address)
+                    .map(|s| s.vaddr.saturating_add(s.memsz))
+                    .unwrap_or(address);
+                listing::list_range_prefix(image, address, end, naming, 1)
+                    .ok()
+                    .and_then(|lines| {
+                        lines
+                            .iter()
+                            .find(|line| line.address == Some(address))
+                            .map(|line| normalize_instruction(&instruction(line)))
+                    })
+            } else {
+                None
+            };
+            if quoted.as_ref() != Some(&printed)
+                && quoted
+                    .as_ref()
+                    .is_none_or(|q| range_printed.as_ref() != Some(q))
+            {
                 return refused(
                     "reading-instruction-mismatch",
                     "insn",

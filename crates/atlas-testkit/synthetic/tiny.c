@@ -1351,3 +1351,36 @@ int32_t sigreturn(void *context)
 /* DT_INIT and DT_FINI: the loader calls these, and the SCE builder expects them to exist. */
 void _init(void) {}
 void _fini(void) {}
+
+#ifdef TINY_OUTSIDE_CODE
+/* A register-indirect tail to shared code with no unwind function of its own.
+ * The marker is deliberately ours, so tests locate it without any console address. */
+__asm__(
+    ".text\n"
+    ".p2align 4\n"
+    ".type tiny_outside_wrapper,@function\n"
+    "tiny_outside_wrapper:\n"
+    ".cfi_startproc\n"
+    "leaq .Ltiny_outside_stub(%rip), %rdx\n"
+    "jmp *%rdx\n"
+    ".cfi_endproc\n"
+    ".size tiny_outside_wrapper, .-tiny_outside_wrapper\n"
+    ".Ltiny_outside_stub:\n"
+    "movl $0x13572468, %eax\n"
+    "ret\n"
+    "testl %eax, %eax\n"
+    "jne .Ltiny_outside_exit\n"
+    ".rept 1040\n"
+    "nop\n"
+    ".endr\n"
+    ".Ltiny_outside_exit:\n"
+    "ret\n"
+    ".type tiny_after_stub,@function\n"
+    "tiny_after_stub:\n"
+    ".cfi_startproc\n"
+    "xorl %eax, %eax\n"
+    "ret\n"
+    ".cfi_endproc\n"
+    ".size tiny_after_stub, .-tiny_after_stub\n"
+);
+#endif

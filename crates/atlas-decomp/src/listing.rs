@@ -421,6 +421,20 @@ pub fn list_range(
     list_to(image, &key, &measured, naming, Some(end))
 }
 
+/// A bounded prefix of the same range listing, stopping before undecodable bytes.
+/// The caller establishes `start`; this never searches for a new alignment after bad bytes.
+pub fn list_range_prefix(
+    image: &Image,
+    start: u64,
+    end: u64,
+    naming: &Naming,
+    count: usize,
+) -> Result<Vec<Line>, String> {
+    let key = format!("fn_{start:x}");
+    let measured = serde_json::json!({"functions": {&key: {"address": format!("{start:#x}")}}});
+    list_to_count(image, &key, &measured, naming, Some(end), Some(count))
+}
+
 /// The listing of the function the image exports as `nid`, found by its own export table: the code
 /// of a library nothing measures (ps4-abi ABI-136.22), so no mark of a measurement is drawn.
 pub fn list_export(image: &Image, nid: &str, naming: &Naming) -> Result<Vec<Line>, String> {
@@ -464,12 +478,26 @@ pub(crate) fn decode_range(
     start: u64,
     end: u64,
 ) -> Result<Vec<Instruction>, String> {
+    decode_range_count(image, start, end, None)
+}
+
+fn decode_range_count(
+    image: &Image,
+    start: u64,
+    end: u64,
+    prefix: Option<usize>,
+) -> Result<Vec<Instruction>, String> {
+    let count = prefix.unwrap_or(LIMIT).min(LIMIT);
+    let end = end.min(start.saturating_add(count as u64 * 15));
     let bytes = range_bytes(image, start, end)?;
     let mut decoder = iced_x86::Decoder::with_ip(64, &bytes, start, iced_x86::DecoderOptions::NONE);
     let mut out = Vec::new();
-    while decoder.can_decode() && out.len() < LIMIT {
+    while decoder.can_decode() && out.len() < count {
         let insn = decoder.decode();
         if insn.is_invalid() {
+            if prefix.is_some() {
+                break;
+            }
             return Err(format!("{:#x}: not an instruction", insn.ip()));
         }
         out.push(insn);
@@ -484,10 +512,21 @@ fn list_to(
     naming: &Naming,
     end: Option<u64>,
 ) -> Result<Vec<Line>, String> {
+    list_to_count(image, nid, measured, naming, end, None)
+}
+
+fn list_to_count(
+    image: &Image,
+    nid: &str,
+    measured: &Value,
+    naming: &Naming,
+    end: Option<u64>,
+    prefix: Option<usize>,
+) -> Result<Vec<Line>, String> {
     let record = measured["functions"][nid].function();
     let address = at(&record.address).ok_or_else(|| format!("{nid}: no measured address"))?;
     let insns = match end {
-        Some(end) => decode_range(image, address, end)?,
+        Some(end) => decode_range_count(image, address, end, prefix)?,
         None => image
             .decode(address, LIMIT)
             .map_err(|e| format!("{nid} at {address:#x}: {e}"))?,
@@ -506,7 +545,9 @@ fn list_to(
     let mut symbols = symbols(image, naming);
     let mut locals = BTreeSet::new();
     for insn in &insns {
-        if let Some(t) = direct_target(insn).filter(|t| (start..end).contains(t)) {
+        if let Some(t) =
+            direct_target(insn).filter(|t| prefix.is_none() && (start..end).contains(t))
+        {
             if starts.contains(&t) && t != start {
                 locals.insert(t);
             }

@@ -2079,16 +2079,18 @@ fn review_sources(annotations: bool, corpus: bool) {
     let broken_sources = if corpus {
         vec!["address-not-instruction"]
     } else {
-        vec![
-            "address-not-instruction",
-            "reading-outside-function",
-            "reading-instruction-mismatch",
-        ]
+        vec!["address-not-instruction", "reading-instruction-mismatch"]
     };
     for broken in broken_sources {
         for accepted in [false, true] {
             let mut app = open();
-            let mut source = source_at(&app, &function);
+            let citation_function = if broken == "reading-instruction-mismatch" {
+                // The quote may come from another function in the same bound image.
+                atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_ERRNO))
+            } else {
+                function.clone()
+            };
+            let mut source = source_at(&app, &citation_function);
             if !accepted {
                 match broken {
                     "address-not-instruction" => {
@@ -2100,15 +2102,6 @@ fn review_sources(annotations: bool, corpus: bool) {
                             .collect();
                         let at = starts.windows(2).find(|p| p[1] > p[0] + 1).unwrap()[0] + 1;
                         source["at"] = json!(format!("{at:#x}"));
-                    }
-                    "reading-outside-function" => {
-                        source = source_at(
-                            &app,
-                            &atlas_api::FunctionId::base(
-                                tiny::TINY,
-                                atlas_shared::nid(tiny::TINY_ERRNO),
-                            ),
-                        )
                     }
                     _ => source["insn"] = json!("invented instruction"),
                 }

@@ -109312,6 +109312,71 @@
     }
   ],
   "code_views": {
+    "assembly_ranges": [
+      [
+        {
+          "library": "libSceTiny",
+          "image": null,
+          "address": 1553,
+          "count": 2,
+          "end": null
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "image": "libSceTiny.sprx",
+            "lines": [
+              {
+                "address": 1553,
+                "instruction": "mov    rbp, rsp",
+                "function_start": 1552
+              },
+              {
+                "address": 1556,
+                "instruction": "lea    eax, [rdi+rdi*2]",
+                "function_start": 1552
+              }
+            ],
+            "note": "cut after 2 instructions; continue at 0x617",
+            "next_address": 1559
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "image": null,
+          "address": 1554,
+          "count": 2,
+          "end": null
+        },
+        {
+          "Err": {
+            "refused": {
+              "field": null,
+              "why": "0x612 starts no instruction in the image's listing"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "image": null,
+          "address": 18446744073709551615,
+          "count": 2,
+          "end": null
+        },
+        {
+          "Err": {
+            "refused": {
+              "field": null,
+              "why": "0xffffffffffffffff lies outside the image"
+            }
+          }
+        }
+      ]
+    ],
     "listings": [
       [
         {
@@ -236025,6 +236090,71 @@
           }
         ],
         "code_views": {
+          "assembly_ranges": [
+            [
+              {
+                "library": "libSceTiny",
+                "image": null,
+                "address": 1553,
+                "count": 2,
+                "end": null
+              },
+              {
+                "Ok": {
+                  "library": "libSceTiny",
+                  "image": "libSceTiny.sprx",
+                  "lines": [
+                    {
+                      "address": 1553,
+                      "instruction": "mov    rbp, rsp",
+                      "function_start": 1552
+                    },
+                    {
+                      "address": 1556,
+                      "instruction": "lea    eax, [rdi+rdi*2]",
+                      "function_start": 1552
+                    }
+                  ],
+                  "note": "cut after 2 instructions; continue at 0x617",
+                  "next_address": 1559
+                }
+              }
+            ],
+            [
+              {
+                "library": "libSceTiny",
+                "image": null,
+                "address": 1554,
+                "count": 2,
+                "end": null
+              },
+              {
+                "Err": {
+                  "refused": {
+                    "field": null,
+                    "why": "0x612 starts no instruction in the image's listing"
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "library": "libSceTiny",
+                "image": null,
+                "address": 18446744073709551615,
+                "count": 2,
+                "end": null
+              },
+              {
+                "Err": {
+                  "refused": {
+                    "field": null,
+                    "why": "0xffffffffffffffff lies outside the image"
+                  }
+                }
+              }
+            ]
+          ],
           "listings": [
             [
               {

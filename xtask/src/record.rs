@@ -1086,6 +1086,25 @@ pub fn found(
         progress: true,
         ..Questions::default()
     };
+    if let Some(function) = plan.whole.first() {
+        let listing = a.listing(at, function).map_err(|e| e.to_string())?;
+        let addresses: Vec<_> = listing
+            .lines
+            .iter()
+            .filter_map(|line| line.address)
+            .collect();
+        if let Some(pair) = addresses.windows(2).find(|p| p[1] > p[0] + 1) {
+            for address in [pair[0], pair[0] + 1, u64::MAX] {
+                q.assembly_ranges.push(atlas_api::AssemblyRange {
+                    library: function.library.clone(),
+                    image: function.image.clone(),
+                    address,
+                    count: Some(2),
+                    end: None,
+                });
+            }
+        }
+    }
     q.next_functions = vec![
         vec![tiny::TINY.into()],
         vec![tiny::TINY_CALLER.into()],

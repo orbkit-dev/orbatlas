@@ -361,6 +361,52 @@ impl<'a> Server<'a> {
                         .join("\n")
                 })
                 .map_err(|e| e.to_string()),
+            "assembly_range" => {
+                let address = parse_address(string(args, "address")?)?;
+                let end = args
+                    .get("end")
+                    .map(|_| string(args, "end").and_then(parse_address))
+                    .transpose()?;
+                if args.get("count").is_some() && end.is_some() {
+                    return Err(invalid("give count or end, not both"));
+                }
+                let count = args
+                    .get("count")
+                    .map(|value| {
+                        value
+                            .as_u64()
+                            .filter(|n| *n > 0)
+                            .and_then(|n| u32::try_from(n).ok())
+                            .ok_or_else(|| invalid("count needs a positive u32 integer"))
+                    })
+                    .transpose()?;
+                self.atlas
+                    .assembly_range(
+                        at,
+                        &atlas_api::AssemblyRange {
+                            library: library.into(),
+                            image: args["image"].as_str().map(str::to_string),
+                            address,
+                            count,
+                            end,
+                        },
+                    )
+                    .map(|listing| {
+                        let mut text = format!("Image: {}\n{}\n", listing.image, listing.note);
+                        for line in listing.lines {
+                            let owner = line
+                                .function_start
+                                .map(|start| format!("function {start:#x}"))
+                                .unwrap_or_else(|| "outside any function".into());
+                            text.push_str(&format!(
+                                "{:#x}  {} ; {}\n",
+                                line.address, line.instruction, owner
+                            ));
+                        }
+                        text
+                    })
+                    .map_err(|e| e.to_string())
+            }
             "xrefs" => {
                 if args["data"] == true {
                     if args.get("function").is_some() {
@@ -510,12 +556,21 @@ fn number(args: &Value, name: &str, default: usize) -> Result<usize, (i32, Strin
     }
 }
 
+fn parse_address(address: &str) -> Result<u64, (i32, String)> {
+    match address.strip_prefix("0x") {
+        Some(hex) => u64::from_str_radix(hex, 16),
+        None => address.parse(),
+    }
+    .map_err(|_| invalid("address needs a decimal or 0x hexadecimal u64 string"))
+}
+
 fn tools() -> Vec<Value> {
     let mut list: Vec<Value> = [
         ("list_functions", "Atlas function list with image identities, filtered by library and optional query. view=internal lists internal functions. Returns API JSON.", vec!["library"], vec!["query", "view"]),
         ("function_c", "Decompiled C with built-in integer types in C spelling, cached for this session. function is a NID or fn_<address> from the API.", vec!["library", "function"], vec!["image"]),
         ("function_steps", "The GUI's names/ step rows and reading items, projected from Atlas steps and reading at one revision. function is a NID or fn_<address>; internal functions have reading items only.", vec!["library", "function"], vec!["image"]),
         ("function_asm", "Assembly tokens with their instruction addresses. function is a NID or fn_<address>.", vec!["library", "function"], vec!["image"]),
+        ("assembly_range", "Bounded assembly from a decoded instruction start, including shared stubs outside functions. address/end are decimal or 0x hex strings; optional count defaults to 64 and is capped at 200 (end is exclusive and uses that cap). Stops before a following function and at the executable segment end. Every instruction states its function or outside any function.", vec!["library", "address"], vec!["image", "end"]),
         ("xrefs", "Incoming call sites by function or containing address. With data: true, measured global accesses overlapping [address, address+size), with kind, width, function and image; size is a positive decimal or 0x hexadecimal string. Data mode excludes function. limit defaults to 100 (1..1000), with total and truncation note. Returns API JSON and measured analysis limits.", vec!["library"], vec!["function", "address", "image", "data", "size", "limit"]),
         ("types", "API structure layouts of a library, including their evidence. Returns API JSON.", vec!["library"], vec![]),
         ("globals", "Measured module-state candidate ranges of a library. Returns API JSON.", vec!["library"], vec![]),
@@ -526,6 +581,9 @@ fn tools() -> Vec<Value> {
         properties.insert("end_line".into(), json!({"type":"integer","minimum":1,"description":"Last line, inclusive; default start_line + 199. At most 200 lines per call."}));
         let mut tool = json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},
             "annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}});
+        if name == "assembly_range" {
+            tool["inputSchema"]["properties"]["count"] = json!({"type":"integer","minimum":1,"description":"Instruction count; default 64, capped at 200. Mutually exclusive with end."});
+        }
         if name == "xrefs" {
             tool["inputSchema"]["properties"]["data"] = json!({"type":"boolean"});
             tool["inputSchema"]["properties"]["limit"] = json!({"type":"integer","minimum":1,"maximum":atlas_api::MAX_DATA_XREFS});

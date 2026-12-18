@@ -19,6 +19,11 @@ pub struct CodeViews {
     /// The description left by each recorded label edit; the fake never invents its sources.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub descriptions: Vec<(Edit, Option<atlas_api::Description>)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assembly_ranges: Vec<(
+        atlas_api::AssemblyRange,
+        Result<atlas_api::AssemblyListing, Refusal>,
+    )>,
     pub listings: Vec<(FunctionId, Result<Listing, Refusal>)>,
     pub listing_cards: Vec<(CallAt, Result<CallCard, Refusal>)>,
     pub listing_menus: Vec<(TokenAt, Result<TokenMenu, Refusal>)>,
@@ -103,6 +108,16 @@ impl CodeViews {
     ) -> Result<atlas_api::DataXrefs, Refusal> {
         find(&self.data_xrefs, ask, || "data cross-references".into())
     }
+
+    pub fn assembly_range(
+        &self,
+        range: &atlas_api::AssemblyRange,
+    ) -> Result<atlas_api::AssemblyListing, Refusal> {
+        find(&self.assembly_ranges, range, || {
+            format!("assembly range at {:#x}", range.address)
+        })
+    }
+
     pub fn listing(&self, f: &FunctionId) -> Result<Listing, Refusal> {
         find(&self.listings, f, || {
             format!("the listing of {}", f.function)

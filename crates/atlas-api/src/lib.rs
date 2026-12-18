@@ -1621,6 +1621,21 @@ pub trait Atlas: Send {
     fn unsaved(&self, at: Revision) -> Result<Unsaved, Refusal>;
     // ATL-2.4, the code view.
     fn listing(&self, at: Revision, function: &FunctionId) -> Result<Listing, Refusal>;
+    /// Bounded assembly from a decoded instruction start, including code outside functions.
+    fn assembly_range(
+        &self,
+        at: Revision,
+        range: &AssemblyRange,
+    ) -> Result<AssemblyListing, Refusal> {
+        if at != self.revision() {
+            return Err(Refusal::Stale {
+                now: self.revision(),
+            });
+        }
+        Err(Refusal::NotFound {
+            why: format!("assembly range of {} unavailable", range.library),
+        })
+    }
     /// The card of the call line `call.line` of the listing makes (`call.call` is 0).
     fn listing_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal>;
     fn listing_menu(&self, at: Revision, token: &TokenAt) -> Result<TokenMenu, Refusal>;

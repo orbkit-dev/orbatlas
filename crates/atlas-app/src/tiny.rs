@@ -33,6 +33,32 @@ pub struct ImageReads {
     pub internal: FunctionId,
 }
 
+/// Locate the deliberately unowned tail in a `TINY_OUTSIDE_CODE` build.
+/// The bytes are the marker chosen in synthetic/tiny.c, never an address from a console.
+pub fn outside_stub(path: &Path) -> Result<(u64, u64), String> {
+    let raw = std::fs::read(path).map_err(|e| e.to_string())?;
+    let image = atlas_image::image::Image::read(atlas_image::sce::unwrap_self(raw)?)?;
+    let marker = [0xb8, 0x68, 0x24, 0x57, 0x13, 0xc3];
+    let start = image
+        .module()
+        .segments
+        .iter()
+        .filter(|s| s.executable)
+        .find_map(|s| {
+            s.data
+                .windows(marker.len())
+                .position(|bytes| bytes == marker)
+                .map(|offset| s.vaddr + offset as u64)
+        })
+        .ok_or("synthetic tail marker missing")?;
+    let following = image
+        .unexported_starts()
+        .filter(|&at| at > start)
+        .min()
+        .ok_or("synthetic following function missing")?;
+    Ok((start, following))
+}
+
 /// Add a caller-built import module to an image-read fixture without another domain path.
 pub fn image_import_caller(root: &Path, binary: &Path, settings: &Settings) -> Result<App, String> {
     let path = root.join("store/ps4/firmware/11.00/system/common/lib/libSceTinyCaller.sprx");

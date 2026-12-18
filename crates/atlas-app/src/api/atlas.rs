@@ -880,6 +880,27 @@ impl Atlas for App {
         Ok(l)
     }
 
+    fn assembly_range(
+        &self,
+        at: Revision,
+        range: &atlas_api::AssemblyRange,
+    ) -> Result<atlas_api::AssemblyListing, Refusal> {
+        self.at(at)?;
+        self.on(&range.library, |wb| {
+            let id = FunctionId {
+                library: range.library.clone(),
+                function: String::new(),
+                image: range.image.clone(),
+            };
+            let measured = wb.function_measured(&id).map_err(refused)?;
+            wb.code
+                .as_ref()
+                .ok_or_else(|| refused(Workbench::NO_CODE))?
+                .assembly_range(&wb.session, &measured, range)
+                .map_err(refused)
+        })
+    }
+
     fn listing_card(&self, at: Revision, call: &CallAt) -> Result<CallCard, Refusal> {
         self.at(at)?;
         let f = &call.function;

@@ -306,6 +306,7 @@ hashing queries have no function-image measurement.
 | `function_c`, `function_asm` | Optional `image` stays in `FunctionId` through `function_c` or `listing`; the text cache retains the full identity. |
 | `function_steps` | Measured exports use names/ `steps` and `reading` in the identified image; internals and exports without measurements there have reading rows only. |
 | `submit_function` | Optional `image` stays in the submitted `FunctionId`; every edit retains its own full identity. Applying uses the API gate and Save; `dry_run` uses that gate's pending-edit preview and restores it. |
+| `assembly_range` | A bounded instruction range in the session's library image, through the ordinary range listing and evidence alignment check. Lines retain function ownership or explicitly say outside any function; following function starts are reported boundaries. |
 | `xrefs` | Full `FunctionId` goes to `call_sites`, or address and optional image to `call_sites_at`. With `data: true`, address, size and limit go to `data_xrefs`, named by Module state's shared function naming. Data mode excludes function. |
 | `list_functions`, `next_function` | Image-aware API function lists and queue; `list_functions` accepts `view=internal` for internal starts. Answers retain each function's image; no separate image filter is needed. |
 | `types`, `globals` | Public layouts and base module state, respectively. |
@@ -991,7 +992,8 @@ Refusals distinguish request failures (including stale revisions and missing fun
 from a list of items. Each item retains a step kind and position, reading key, choice key or
 nested edit path, the GUI's shared words, and its reason. Refused sources retain their source too.
 Every explicit model source must name the submitted model; the existing workbench evidence check
-holds it to its image, instruction start, function/callee scope and quotation. A model cannot
+holds it to its image, instruction start and quotation. Evidence may cite any decoded start
+in that image, including shared tails outside measured functions and indirectly reached code. A model cannot
 change ready through direct, nested or copied entries.
 
 Open form steps and unsourced choices block; steps waiting for a measurement or console run do

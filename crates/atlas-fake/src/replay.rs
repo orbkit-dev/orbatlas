@@ -60,6 +60,7 @@ pub struct Questions {
     /// ATL-59.26: the firmware dumps read, by directory.
     pub dumps: Vec<String>,
     pub function_pages: Vec<FunctionId>,
+    pub assembly_ranges: Vec<atlas_api::AssemblyRange>,
     pub listings: Vec<FunctionId>,
     pub listing_cards: Vec<CallAt>,
     pub listing_menus: Vec<TokenAt>,
@@ -187,6 +188,7 @@ impl Questions {
                 .iter()
                 .map(|p| p.function.clone())
                 .collect(),
+            assembly_ranges: keys(&c.assembly_ranges),
             listings: keys(&c.listings),
             listing_cards: keys(&c.listing_cards),
             listing_menus: keys(&c.listing_menus),
@@ -862,6 +864,9 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
         }
     }
     let c = &mut r.code_views;
+    for k in &q.assembly_ranges {
+        c.assembly_ranges.push((k.clone(), a.assembly_range(at, k)));
+    }
     for k in &q.listings {
         c.listings.push((k.clone(), a.listing(at, k)));
     }

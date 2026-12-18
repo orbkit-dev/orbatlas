@@ -134250,7 +134250,7 @@
       {
         "Err": {
           "not_found": {
-            "why": "a local whose source names no line of annotations/"
+            "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
           }
         }
       }
@@ -367711,6 +367711,71 @@
     }
   ],
   "code_views": {
+    "assembly_ranges": [
+      [
+        {
+          "library": "libSceTiny",
+          "image": null,
+          "address": 1361,
+          "count": 2,
+          "end": null
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "image": "libSceTiny.sprx",
+            "lines": [
+              {
+                "address": 1361,
+                "instruction": "mov    rbp, rsp",
+                "function_start": 1360
+              },
+              {
+                "address": 1364,
+                "instruction": "push   rbx",
+                "function_start": 1360
+              }
+            ],
+            "note": "cut after 2 instructions; continue at 0x555",
+            "next_address": 1365
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "image": null,
+          "address": 1362,
+          "count": 2,
+          "end": null
+        },
+        {
+          "Err": {
+            "refused": {
+              "field": null,
+              "why": "0x552 starts no instruction in the image's listing"
+            }
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "image": null,
+          "address": 18446744073709551615,
+          "count": 2,
+          "end": null
+        },
+        {
+          "Err": {
+            "refused": {
+              "field": null,
+              "why": "0xffffffffffffffff lies outside the image"
+            }
+          }
+        }
+      ]
+    ],
     "listings": [
       [
         {

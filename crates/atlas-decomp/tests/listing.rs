@@ -653,3 +653,36 @@ fn a_ranges_bytes_are_the_images_from_its_start_cut_at_its_end() {
     let ours = listing::range_bytes(&image, start, end).expect("its range");
     assert_ne!(ours, theirs);
 }
+
+#[test]
+fn bounded_range_reuses_listing_and_stops_before_a_split_instruction() {
+    let image = image();
+    let start = address(&image, "fnThreeArgs");
+    let whole = listing::list_export(&image, &nid("fnThreeArgs"), &Naming::default()).unwrap();
+    let addresses: Vec<_> = whole.iter().filter_map(|line| line.address).collect();
+    let end = addresses.last().unwrap() + 1; // the final ret is one byte
+    let short = listing::list_range_prefix(&image, start, end, &Naming::default(), 2).unwrap();
+    assert_eq!(
+        short.iter().filter_map(|l| l.address).collect::<Vec<_>>(),
+        addresses[..2]
+    );
+    let empty = listing::list_range_prefix(&image, start, end, &Naming::default(), 0).unwrap();
+    assert!(
+        !empty.iter().any(|line| line.address.is_some()),
+        "control removes the instruction budget"
+    );
+    let pair = addresses.windows(2).find(|p| p[1] > p[0] + 1).unwrap();
+    let split = pair[1] - 1;
+    assert!(listing::list_range(&image, start, split, &Naming::default()).is_err());
+    let prefix = listing::list_range_prefix(&image, start, split, &Naming::default(), 200).unwrap();
+    assert!(prefix
+        .iter()
+        .filter_map(|line| line.address)
+        .all(|at| at < pair[0]));
+    let repaired =
+        listing::list_range_prefix(&image, start, pair[1], &Naming::default(), 200).unwrap();
+    assert!(
+        repaired.iter().any(|line| line.address == Some(pair[0])),
+        "control restores the complete instruction bytes"
+    );
+}

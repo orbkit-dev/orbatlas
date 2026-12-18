@@ -122,6 +122,7 @@ and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
 | `function_c` | `function` | `function_c`: C lines with Ghidra built-in integer types in accepted C spelling |
 | `function_steps` | `function` | `steps` and `reading`: the GUI's names/ step rows and reading items, using its shared text functions |
 | `function_asm` | `function` | `listing`: unchanged line tokens, including their instruction addresses |
+| `assembly_range` | `address`, optional `image`, `count` or `end` | `assembly_range`: bounded assembly, including shared code outside every measured function |
 | `xrefs` | exactly one of `function` or `address`, optional `image`; data mode: `data: true`, `address`, `size`, optional `limit` | `call_sites` / `call_sites_at` for callers; `data_xrefs` for measured global accesses overlapping a data range |
 | `types` | none | `layouts`: API structure layouts and evidence |
 | `globals` | none | `module_state`: measured candidate ranges of global data |
@@ -132,6 +133,26 @@ display name. `address` is a string, either decimal or `0x` hexadecimal, preserv
 The non-code tools return pretty-printed API JSON, without inventing facts. The API's limits,
 unknowns and refusals remain visible; `types` lists API layouts, and `globals` lists measured ranges,
 rather than claiming a complete C type system or a complete inventory of variables.
+
+`assembly_range` reads the session's platform and firmware and the library's base image,
+or the optional measured `image`. `address` must be a decoded instruction start; an
+instruction interior, non-executable data, unmapped address or unknown image refuses.
+Alignment is established independently of the requested address using the ordinary listing
+path, so bytes in the middle of an instruction cannot be reinterpreted as a new start.
+`count` defaults to 64 instructions and is capped at 200. Alternatively, `end` is an
+exclusive decimal or `0x` hexadecimal address string, with the same 200-instruction cap.
+Supplying both refuses. The reply names its image, marks every instruction with its measured
+function start or `outside any function`, and says when it is cut and where to continue.
+It stops at the executable segment's end, before undecodable bytes, or before the next
+measured function/export start, saying where that function begins. Read that start explicitly
+to continue into the function. Normal line pagination also applies.
+
+For example: `{"library":"libSceTiny","address":"0x123","count":16}`.
+Model evidence may cite any decoded instruction start in its bound image, including shared
+stubs and indirectly reached functions. Image ownership and exact instruction quotations
+remain checked by the ordinary edit, submission, save and review gate. A listing is a pure
+read, not a per-session grant of evidence permission. `function_asm` still needs a function
+identity; address-form `xrefs` still needs a containing function and refuses a shared stub.
 
 Reading parameter names are settled by backed names/ choices, annotations/ prototypes, or the
 checked libc declaration that supplied that export's C parameter names. The libc case states
@@ -312,7 +333,7 @@ function's name/prototype/description uses `Edit::Label`, with the same sourced 
 the desktop. The edit variants and their wire fields are defined by
 [`atlas_api::Edit`](../crates/atlas-api/src/lib.rs) (the serialized tag is `edit`, in snake_case).
 Model sources carry `kind: "model-reading"`, `model`, `image`, `at` and `insn`. Evidence must
-pass the ordinary instruction/image/function checks. Quoted and listed instructions
+pass the ordinary instruction/image/quotation checks. Quoted and listed instructions
 share one renderer that collapses whitespace runs and trims the ends; operand
 spelling and instruction-start addresses must still match. A model cannot set or change ready,
 including through nested or copied entries.
