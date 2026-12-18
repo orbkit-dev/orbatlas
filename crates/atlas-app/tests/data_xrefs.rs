@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 //! Synthetic measured accesses, with removed facts and changed ranges as controls.
-use atlas_api::{Atlas, DataXrefsAsk, Refusal, Revision, TouchKind};
+use atlas_api::{Atlas, DataXrefsAsk, FunctionId, Refusal, Revision, TouchKind};
 use atlas_app::{api::App, launch::Inputs, settings::Settings, tiny, NamesPath, Session};
 use serde_json::{json, Value};
 
@@ -38,6 +38,143 @@ fn session(root: &std::path::Path, measured: &Value) -> Session {
         None,
     )
     .unwrap()
+}
+
+const FOREIGN_OWNER: &str = "libSyntheticOwner";
+const FOREIGN_NAME: &str = "sceSyntheticOwnerRead";
+
+fn foreign_project(root: &std::path::Path) -> Value {
+    let mut scan = measured();
+    scan["schema"] = json!("orbatlas/1");
+    let nid = atlas_shared::nid(FOREIGN_NAME);
+    scan["globals"]["functions"]["0x1000"] = json!([format!("{FOREIGN_OWNER}:{nid}")]);
+    scan["globals"]["not_established"] = json!({"undecoded":["0x1000 at 0x1007"]});
+    let mut owner = measured();
+    owner["schema"] = json!("orbatlas/1");
+    owner["library"] = json!(FOREIGN_OWNER);
+    owner["image"]["name"] = json!("libSyntheticOwner.sprx");
+    owner["image"]["source_path"] = json!("libSyntheticOwner.sprx");
+    owner["functions"] = json!({nid:{"address":"0x9000"}});
+    for doc in [&scan, &owner] {
+        atlas_format::layout::write(
+            &root
+                .join("measured/ps4")
+                .join(doc["library"].as_str().unwrap()),
+            doc,
+            atlas_format::layout::Family::Library,
+            &|_| "0".repeat(64),
+            None,
+        )
+        .unwrap();
+    }
+    scan
+}
+
+fn open_project(root: &std::path::Path) -> App {
+    let mut inputs = Inputs::new(root, root.join("store"), Settings::located().unwrap());
+    inputs.pinned_pages = false;
+    App::opened(inputs, None, None, "synthetic foreign global accesses").unwrap()
+}
+
+#[test]
+fn foreign_export_retains_the_scanned_image_with_different_owner_base_control() {
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let scan = foreign_project(&root);
+    let app = open_project(&root);
+    let at = app.revision();
+    let answer = app.data_xrefs(at, &ask()).unwrap();
+    let expected = FunctionId::in_image(
+        FOREIGN_OWNER,
+        atlas_shared::nid(FOREIGN_NAME),
+        "libSceTiny.sprx",
+    );
+    assert_eq!(
+        answer.accesses[0].function.as_ref().unwrap().function,
+        expected
+    );
+    // This owner's omitted image would mean a different binary and a different start.
+    let owner = atlas_format::layout::read(&root.join("measured/ps4"), FOREIGN_OWNER).unwrap();
+    assert_ne!(owner["image"]["name"], scan["image"]["name"]);
+    assert_eq!(
+        owner["functions"][atlas_shared::nid(FOREIGN_NAME)]["address"],
+        "0x9000"
+    );
+    let detail = app.range_detail(at, tiny::TINY, 0x8000, 0x8010).unwrap();
+    assert_eq!(detail.users[0], expected);
+    let touches = app.touches(at, tiny::TINY, 0x8000).unwrap();
+    assert_eq!(touches.functions[0].function, expected);
+    assert_eq!(touches.undecoded[0], expected);
+    // Taking away foreign ownership restores the ordinary base identity.
+    let s = Session::open(
+        NamesPath::new(root.join("names/libSceTiny.yaml")).unwrap(),
+        &root.join("measured/ps4/libSceTiny"),
+    )
+    .unwrap();
+    let mut local = scan.clone();
+    local["globals"]["functions"]["0x1000"] = json!([format!(
+        "{}:{}",
+        tiny::TINY,
+        atlas_shared::nid(FOREIGN_NAME)
+    )]);
+    assert_eq!(
+        s.data_xrefs(&local, &ask()).unwrap().accesses[0]
+            .function
+            .as_ref()
+            .unwrap()
+            .function,
+        FunctionId::base(tiny::TINY, atlas_shared::nid(FOREIGN_NAME))
+    );
+}
+
+#[test]
+fn foreign_export_uses_owners_selected_firmware_name_with_removed_owner_name_control() {
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    foreign_project(&root);
+    let path = root.join(format!("names/{FOREIGN_OWNER}.yaml"));
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let write_names = |firmware: &str| {
+        std::fs::write(
+            &path,
+            format!(
+                "schema: {}\nlibrary: {}\nfunctions:\n- function: {}\n  when: {}\n",
+                json!("orbatlas-names/1"),
+                json!(FOREIGN_OWNER),
+                json!(FOREIGN_NAME),
+                json!({"firmware":[firmware]})
+            ),
+        )
+        .unwrap();
+    };
+    let check = |expected: &str| {
+        let app = open_project(&root);
+        let at = app.revision();
+        assert_eq!(
+            app.data_xrefs(at, &ask()).unwrap().accesses[0]
+                .function
+                .as_ref()
+                .unwrap()
+                .name,
+            expected
+        );
+        assert_eq!(
+            app.range_detail(at, tiny::TINY, 0x8000, 0x8010)
+                .unwrap()
+                .accesses[0]
+                .function,
+            expected
+        );
+        assert_eq!(
+            app.touches(at, tiny::TINY, 0x8000).unwrap().functions[0].name,
+            expected
+        );
+    };
+    write_names("11.00");
+    check(FOREIGN_NAME);
+    // A name outside the selected firmware does not leak into this image's access list.
+    write_names("9.00");
+    check(&atlas_shared::nid(FOREIGN_NAME));
+    std::fs::remove_file(path).unwrap();
+    check(&atlas_shared::nid(FOREIGN_NAME));
 }
 
 #[test]

@@ -308,10 +308,7 @@ impl Atlas for App {
             by_at.sort_by_key(|a| a.at);
             let mut users: Vec<FunctionId> = Vec::new();
             for a in by_at {
-                let id = FunctionId::base(
-                    library.to_string(),
-                    s.function_start_id(measured, a.function),
-                );
+                let id = s.function_start_identity(measured, library, a.function, false);
                 if !users.contains(&id) {
                     users.push(id);
                 }

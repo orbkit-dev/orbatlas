@@ -183,26 +183,15 @@ impl Session {
             let function = entry["function"]
                 .as_str()
                 .and_then(parse_address)
-                .map(|start| {
-                    let key = format!("{start:#x}");
-                    let owner = globals["functions"][&key][0]
-                        .as_str()
-                        .and_then(|export| export.split_once(':'));
-                    let mut id = atlas_api::FunctionId::base(
-                        owner.map_or(ask.library.as_str(), |(library, _)| library),
-                        self.function_start_id(measured, start),
-                    );
-                    id.image = ask.image.as_ref().map(|_| {
-                        measured["image"]["name"]
-                            .as_str()
-                            .unwrap_or_default()
-                            .to_string()
-                    });
-                    atlas_api::DataXrefFunction {
-                        function: id,
+                .map(|start| atlas_api::DataXrefFunction {
+                    function: self.function_start_identity(
+                        measured,
+                        &ask.library,
                         start,
-                        name: self.function_start_name(measured, start),
-                    }
+                        ask.image.is_some(),
+                    ),
+                    start,
+                    name: self.function_start_name(measured, start),
                 });
             let kind = atlas_api::TouchKind::of_measured(
                 entry["access"].as_str().unwrap_or("not recorded"),
@@ -509,7 +498,35 @@ impl Session {
         let export = measured["globals"]["functions"][&key][0]
             .as_str()
             .and_then(|e| e.split_once(':'))
-            .map(|(_, nid)| crate::findings::function_name(self, nid));
+            .map(|(library, nid)| {
+                if library == self.library() {
+                    return crate::findings::function_name(self, nid);
+                }
+                self.with_library(library, |lib| {
+                    let firmware = &self.selection().firmware;
+                    let complete = std::iter::once(&lib.measured)
+                        .chain(lib.older.iter().map(|(_, m)| m))
+                        .find(|m| m["image"]["firmware"] == *firmware)?;
+                    let arm = self
+                        .selection()
+                        .arm
+                        .filter(|a| {
+                            atlas_generate::versions::arms(&complete["functions"][nid]).contains(a)
+                        })
+                        .unwrap_or_else(|| {
+                            atlas_choices::scopes::declared_arm(Some(complete), Some(nid))
+                        });
+                    let (names, _) =
+                        atlas_choices::scopes::resolve(&lib.names, firmware, &|_, _| arm);
+                    atlas_choices::entries::Names::functions_of(&names)
+                        .into_iter()
+                        .find(|e| e.nid() == nid)
+                        .map(|e| e.function)
+                        .or_else(|| lib.known.get(nid).map(|k| k.name.clone()))
+                })
+                .flatten()
+                .unwrap_or_else(|| nid.to_string())
+            });
         export
             .or_else(|| self.labels_of(measured).get(&start).cloned())
             .unwrap_or_else(|| format!("fn_{start:x}"))
@@ -524,6 +541,27 @@ impl Session {
             .and_then(|e| e.split_once(':'))
             .map(|(_, nid)| nid.to_string())
             .unwrap_or_else(|| format!("fn_{start:x}"))
+    }
+
+    /// A scan's recorded export owner and image, shared by data xrefs and Module state.
+    /// Changing libraries must not reinterpret this address in the owner's base image.
+    pub(crate) fn function_start_identity(
+        &self,
+        measured: &Value,
+        library: &str,
+        start: u64,
+        explicit_image: bool,
+    ) -> atlas_api::FunctionId {
+        let key = format!("{start:#x}");
+        let owner = measured["globals"]["functions"][&key][0]
+            .as_str()
+            .and_then(|e| e.split_once(':'))
+            .map_or(library, |(owner, _)| owner);
+        let mut id = atlas_api::FunctionId::base(owner, self.function_start_id(measured, start));
+        if explicit_image || owner != library {
+            id.image = measured["image"]["name"].as_str().map(str::to_string);
+        }
+        id
     }
 
     /// ATL-59.10: every function of `library` (the image shown) whose code touches the global at
@@ -582,10 +620,8 @@ impl Session {
                 None => {
                     starts.push(a.function);
                     functions.push(atlas_api::Toucher {
-                        function: atlas_api::FunctionId::base(
-                            library.to_string(),
-                            self.function_start_id(measured, a.function),
-                        ),
+                        function: self
+                            .function_start_identity(measured, library, a.function, false),
                         name: a.name.clone(),
                         touches: vec![touch],
                     });
@@ -599,10 +635,7 @@ impl Session {
             .flatten()
             .filter_map(|u| {
                 let f = u.as_str()?.split_whitespace().next()?;
-                Some(atlas_api::FunctionId::base(
-                    library.to_string(),
-                    self.function_start_id(measured, parse_address(f)?),
-                ))
+                Some(self.function_start_identity(measured, library, parse_address(f)?, false))
             })
             .collect();
         Ok(atlas_api::Touches {
