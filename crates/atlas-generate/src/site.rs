@@ -1774,17 +1774,25 @@ fn is_register(token: &str) -> bool {
             .is_some_and(|n| n.parse::<u8>().is_ok())
 }
 
-fn is_operand(token: &str, mnemonic: &str) -> bool {
-    let t = token.trim_end_matches(|c: char| !c.is_alphanumeric());
+fn is_operand(tokens: &[&str], mnemonic: &str) -> bool {
+    let Some((token, rest)) = tokens.split_first() else {
+        return false;
+    };
+    let first = token.split(',').next().unwrap_or(token);
+    let t = first.trim_end_matches(|c: char| !c.is_alphanumeric());
     is_register(t)
         || token.starts_with('[')
         || matches!(t, "qword" | "dword" | "word" | "byte" | "xmmword")
-        // In listing order, arithmetic and logical instructions start with a register or
-        // memory destination. Treating an immediate as their first operand mistakes prose
-        // such as "Returns 0x80020001 or 0x80020002." for a listing. Calls, branches and
-        // pushes do take an immediate first, so their address-only listings still count.
-        || ((matches!(mnemonic, "call" | "push") || mnemonic.starts_with('j'))
-            && t.strip_prefix("0x").is_some_and(is_hex))
+        // A bare number can be an AT&T absolute-memory source: the following register or
+        // memory operand's % sigil distinguishes it from prose such as
+        // "Returns 0x80020001 or 0x80020002." Check the adjacent operand, including a
+        // comma without whitespace, rather than unrelated text later in the page.
+        // Calls, branches and pushes also take an immediate without another operand.
+        || (t.strip_prefix("0x").is_some_and(is_hex)
+            && (matches!(mnemonic, "call" | "push")
+                || mnemonic.starts_with('j')
+                || token.contains('%')
+                || rest.first().is_some_and(|t| t.contains('%'))))
 }
 
 /// A listing's instruction line: an address, perhaps its bytes, a mnemonic and an operand.
@@ -1806,7 +1814,7 @@ fn disassembly(tokens: &[&str]) -> Option<String> {
         if !MNEMONICS.contains(&m.as_str()) {
             continue;
         }
-        if BARE.contains(&m.as_str()) || tokens.get(j + 1).is_some_and(|t| is_operand(t, &m)) {
+        if BARE.contains(&m.as_str()) || is_operand(&tokens[j + 1..], &m) {
             return Some(tokens[i..(j + 2).min(tokens.len())].join(" "));
         }
     }
