@@ -91,6 +91,27 @@ pub fn image_reads(
     alternate: &Path,
     settings: &Settings,
 ) -> Result<ImageReads, String> {
+    image_reads_with_options(root, base, alternate, settings, false)
+}
+
+/// The image-read fixture with a fresh global scan owned by the alternate image.
+/// Submission needs that measurement even when all referenced globals are left open.
+pub fn image_reads_with_globals(
+    root: &Path,
+    base: &Path,
+    alternate: &Path,
+    settings: &Settings,
+) -> Result<ImageReads, String> {
+    image_reads_with_options(root, base, alternate, settings, true)
+}
+
+fn image_reads_with_options(
+    root: &Path,
+    base: &Path,
+    alternate: &Path,
+    settings: &Settings,
+    globals: bool,
+) -> Result<ImageReads, String> {
     const OTHER: &str = "libSceTiny_sys.sprx";
     let modules = root.join("store/ps4/firmware/11.00/system/common/lib");
     std::fs::create_dir_all(&modules).map_err(|e| e.to_string())?;
@@ -98,7 +119,7 @@ pub fn image_reads(
     let other_path = modules.join(OTHER);
     std::fs::copy(base, &base_path).map_err(|e| e.to_string())?;
     std::fs::copy(alternate, &other_path).map_err(|e| e.to_string())?;
-    let measured = atlas_measure::ingest::ingest(
+    let mut measured = atlas_measure::ingest::ingest(
         &base_path,
         &atlas_measure::ingest::Options {
             library: TINY.into(),
@@ -107,6 +128,18 @@ pub fn image_reads(
         },
     )
     .map_err(|e| format!("{e:?}"))?;
+    if globals {
+        let alternate = atlas_measure::ingest::ingest(
+            &other_path,
+            &atlas_measure::ingest::Options {
+                library: TINY.into(),
+                ..Default::default()
+            },
+        )
+        .map_err(|e| format!("{e:?}"))?;
+        measured["globals"] = alternate["globals"].clone();
+        measured["globals"]["only_in"] = OTHER.into();
+    }
     atlas_format::layout::write(
         &root.join("measured/ps4").join(TINY),
         &measured,

@@ -1,17 +1,28 @@
 //! The model gate over synthetic modules only. Each refusal is paired with a repaired control.
+#[path = "submit/readonly.rs"]
+mod readonly;
 mod support;
 use atlas_api::*;
 use atlas_app::{api::App, tiny};
 fn project() -> atlas_testkit::temp::TempDir {
+    project_with_readonly(false)
+}
+fn project_with_readonly(readonly: bool) -> atlas_testkit::temp::TempDir {
     let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let out = dir.join("build");
-    let (flags, also) = tiny::flags();
+    let (mut flags, mut also) = tiny::flags();
+    if readonly {
+        flags.push("-DTINY_READONLY_GLOBAL".into());
+        also.push("sceTinyReadsReadonly");
+    }
     let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
     let apart = out.join("unmeasured");
     let modules = tiny::Modules {
         copy: None,
         shells: Vec::new(),
-        ps5: None,
+        ps5: readonly.then(|| {
+            support::sce_module::build_ps5_exporting(&out.join("ps5"), &flags, &also).unwrap()
+        }),
         tiny: support::sce_module::build_exporting(&out, &flags, &also).unwrap(),
         caller: support::sce_module::build_caller(&out).unwrap(),
         unmeasured: support::sce_module::build_exporting_as(

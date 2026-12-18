@@ -15,16 +15,13 @@ impl App {
                 .collect::<BTreeSet<_>>();
             // A token can address a field inside an existing global. The global editor resolves
             // it to its instance/range start; use that resolution rather than trusting edit.at.
-            let proposals = if shown.measured(&wb.session).map_err(unread)?["globals"].is_null() {
-                // Missing measurements cannot supply an editable global proposal, but do not
-                // prevent naming the function or its locals. Global edits still use the domain gate.
-                Vec::new()
-            } else {
-                globals
-                    .iter()
-                    .map(|at| wb.global_at(shown, *at).map_err(unread))
-                    .collect::<Result<Vec<_>, _>>()?
-            };
+            let proposals = globals
+                .iter()
+                .map(|at| wb.global_at_if_accessed(shown, *at).map_err(unread))
+                .collect::<Result<Vec<_>, _>>()?
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>();
             let mut locals = std::collections::HashSet::new();
             let mut values = std::collections::HashSet::new();
             for (line, row) in c.lines.iter().enumerate() {

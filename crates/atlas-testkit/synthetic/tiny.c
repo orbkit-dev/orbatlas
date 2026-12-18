@@ -1384,3 +1384,23 @@ __asm__(
     ".size tiny_after_stub, .-tiny_after_stub\n"
 );
 #endif
+
+#ifdef TINY_READONLY_GLOBAL
+/* A RIP-relative load from read-only data, absent from the writable-global scan.
+ * Inline assembly prevents constant folding without making the data writable. */
+typedef int64_t tiny_readonly_vector __attribute__((vector_size(16)));
+static const tiny_readonly_vector tiny_readonly_value = {0x13572468, 0x24681357};
+extern void sceTinyTouchReadonlyInput(int32_t *input);
+static __attribute__((noinline)) int32_t tiny_readonly_worker(int32_t input)
+{
+	int32_t local = input;
+	sceTinyTouchReadonlyInput(&local);
+	tiny_readonly_vector value = {local, local};
+	__asm__ volatile("vpaddq %1, %0, %0" : "+x"(value) : "m"(tiny_readonly_value));
+	return sceTinyHelper((int32_t)(value[0] ^ value[1]));
+}
+int32_t sceTinyReadsReadonly(int32_t input)
+{
+	return tiny_readonly_worker(input);
+}
+#endif

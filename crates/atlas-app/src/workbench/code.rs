@@ -321,16 +321,30 @@ impl Workbench {
         shown: &Shown,
         address: u64,
     ) -> Result<crate::globals::Proposal, String> {
+        self.global_at_if_accessed(shown, address)?
+            .ok_or_else(|| crate::globals::no_proposal(address).0)
+    }
+
+    /// Preserve absence separately from failures while resolving references for submission.
+    pub(crate) fn global_at_if_accessed(
+        &self,
+        shown: &Shown,
+        address: u64,
+    ) -> Result<Option<crate::globals::Proposal>, String> {
         // ATL-16: an object the image exports or imports, named in names/ by its NID.
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
         let object = code.object_at(&self.session, shown.measured(&self.session)?, address)?;
-        let mut proposal = match object {
+        let Some(mut proposal) = match object {
             Some(o) => self
                 .session
                 .object_proposal(address, crate::globals::ObjectInfo::of(&o))
+                .map(Some)
                 .map_err(|e| e.0),
-            None => code.global_proposal(&self.session, address),
-        }?;
+            None => code.global_proposal_if_accessed(&self.session, address),
+        }?
+        else {
+            return Ok(None);
+        };
         if proposal.object.as_ref().is_some_and(|o| !o.imported) {
             if let Ok(mut global) = code.global_proposal(&self.session, address) {
                 if !global.pointer.is_empty() {
@@ -339,7 +353,7 @@ impl Workbench {
                 }
             }
         }
-        Ok(proposal)
+        Ok(Some(proposal))
     }
 
     /// Each access to the guard an instruction of its function's stack protector makes labelled so

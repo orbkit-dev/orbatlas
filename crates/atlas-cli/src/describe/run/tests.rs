@@ -1679,7 +1679,9 @@ fn describe_image_functions(shared: bool) {
         tiny::TINY,
     )
     .unwrap();
-    let images = tiny::image_reads(fixture.dir.path(), &base, &other, &fixture.settings).unwrap();
+    let images =
+        tiny::image_reads_with_globals(fixture.dir.path(), &base, &other, &fixture.settings)
+            .unwrap();
     let root = fixture.dir.path().join(tiny::REPO);
     let measured = root.join("measured/ps4").join(tiny::TINY);
     std::fs::remove_dir_all(&measured).unwrap();

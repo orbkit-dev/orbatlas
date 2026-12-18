@@ -328,7 +328,11 @@ or explicit reasons for **all** other open items before submitting:
 
 Use the exact reading `key` returned by `function_steps` for `item`; names/ form steps use
 `step:<kind>` or `step:<kind>:<position>` (argument positions start at zero). A reason permits an
-item to remain open; it never supplies a choice or excuses an unsourced choice. A public
+item to remain open; it never supplies a choice or excuses an unsourced choice. A read-only global
+constant with no measured access and no annotation stays in the reading and may be left open
+with a reason. It does not block unrelated function edits; editing that global still refuses
+with its own layout-evidence check. Missing global measurements, unreadable data and broken
+annotations still refuse the submission. A public
 description uses `{"edit":"doc","function":{"library":"...","function":"..."},
 "param":null,"text":"...","source":{...}}`; a local uses `Edit::Local`, and an internal
 function's name/prototype/description uses `Edit::Label`, with the same sourced API fields as

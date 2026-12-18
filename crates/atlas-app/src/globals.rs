@@ -12,6 +12,13 @@ use serde_json::Value;
 
 use crate::{refuse, Refusal, Session};
 
+/// The editor's refusal for an address with no layout evidence.
+pub(crate) fn no_proposal(address: u64) -> Refusal {
+    Refusal(format!(
+        "no measured access touches {address:#x} (ABI-152): nothing to lay a structure over"
+    ))
+}
+
 /// One measured access to an address of a range, as a person reads it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Access {
@@ -672,6 +679,16 @@ impl Session {
     /// What selecting `address` of the image shown's data proposes: see [`Proposal`]. Refused
     /// where the measurement records no access to it (ps4-abi ABI-152).
     pub fn global_proposal(&self, address: u64) -> Result<Proposal, Refusal> {
+        self.global_proposal_if_accessed(address)?
+            .ok_or_else(|| no_proposal(address))
+    }
+
+    /// No proposal only when neither a measured access nor an annotation covers the address.
+    /// Missing measurements and unreadable annotations remain failures.
+    pub(crate) fn global_proposal_if_accessed(
+        &self,
+        address: u64,
+    ) -> Result<Option<Proposal>, Refusal> {
         let measured = self.shown_measured().map_err(Refusal)?;
         let globals = &measured["globals"];
         if !globals.is_object() {
@@ -680,7 +697,11 @@ impl Session {
                 measured["library"].as_str().unwrap_or("?")
             ));
         }
-        let read = self.shown_file().and_then(|f| f.annotations().ok());
+        let read = self
+            .shown_file()
+            .map(|f| f.annotations())
+            .transpose()
+            .map_err(Refusal)?;
         let laid = read.as_ref().and_then(|a| a.global_at(address).cloned());
         let structures = read
             .map(|a| {
@@ -692,10 +713,7 @@ impl Session {
             .unwrap_or_default();
         let own = accesses_touching(globals, address, address + 1);
         if own.is_empty() && laid.is_none() {
-            return refuse(format!(
-                "no measured access touches {address:#x} (ABI-152): nothing to lay a structure \
-                 over"
-            ));
+            return Ok(None);
         }
         let (start, end, from) = match (&laid, candidate(globals, address)) {
             (Some(g), _) => (
@@ -751,7 +769,7 @@ impl Session {
             (None, Some(w)) => (inside, w),
             (None, None) => (inside, 1),
         };
-        Ok(Proposal {
+        Ok(Some(Proposal {
             address,
             start,
             size: end - start,
@@ -778,7 +796,7 @@ impl Session {
             object: None,
             names: Vec::new(),
             pointer: Vec::new(),
-        })
+        }))
     }
 
     /// What selecting a data object exported or imported at `address` proposes (ATL-16): its
@@ -1203,5 +1221,61 @@ impl Session {
         let path = format!("names/{}.yaml", self.library());
         let sizes = atlas_choices::names::structure_sizes(names, self.measured());
         atlas_generate::generate::object_line(entry, self.measured(), &sizes, &path, i)
+    }
+}
+
+#[cfg(test)]
+mod proposal_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn absent_proposal_preserves_annotation_failures_with_repaired_control() {
+        let dir = atlas_testkit::temp::TempDir::new().unwrap();
+        for platform in ["ps4", "ps5"] {
+            let measured = json!({
+                "library": "libSynthetic",
+                "image": {"platform": platform, "firmware": "1.00",
+                    "source_path": "/libSynthetic.sprx", "sha256": "0".repeat(64)},
+                "functions": {}, "globals": {}
+            });
+            let mut session = Session::from_parts(
+                crate::NamesPath::new(dir.join("names/libSynthetic.yaml")).unwrap(),
+                measured,
+                None,
+            )
+            .unwrap()
+            .with_annotations(&dir.join("annotations"))
+            .unwrap();
+            assert!(session
+                .global_proposal_if_accessed(0x1234)
+                .unwrap()
+                .is_none());
+            assert!(session
+                .global_proposal(0x1234)
+                .unwrap_err()
+                .0
+                .contains("no measured access touches"));
+            // A broken binding is a failure even at an address without access or annotation.
+            session
+                .shown_annotations()
+                .unwrap()
+                .doc
+                .get_mut("image")
+                .unwrap()["sha256"] = json!("1".repeat(64));
+            let why = session.global_proposal_if_accessed(0x1234).unwrap_err();
+            assert!(why.0.contains("is not this image's"), "{why:?}");
+            assert_eq!(session.global_proposal(0x1234).unwrap_err().0, why.0);
+            session
+                .shown_annotations()
+                .unwrap()
+                .doc
+                .get_mut("image")
+                .unwrap()["sha256"] = json!("0".repeat(64));
+            assert!(session
+                .global_proposal_if_accessed(0x1234)
+                .unwrap()
+                .is_none());
+        }
     }
 }

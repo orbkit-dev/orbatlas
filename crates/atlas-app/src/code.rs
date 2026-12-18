@@ -2057,7 +2057,21 @@ impl Code {
         session: &Session,
         address: u64,
     ) -> Result<crate::globals::Proposal, String> {
-        let mut p = session.global_proposal(address).map_err(|r| r.0)?;
+        self.global_proposal_if_accessed(session, address)?
+            .ok_or_else(|| crate::globals::no_proposal(address).0)
+    }
+
+    pub(crate) fn global_proposal_if_accessed(
+        &self,
+        session: &Session,
+        address: u64,
+    ) -> Result<Option<crate::globals::Proposal>, String> {
+        let Some(mut p) = session
+            .global_proposal_if_accessed(address)
+            .map_err(|r| r.0)?
+        else {
+            return Ok(None);
+        };
         let accesses = self.pointer_accesses(session)?;
         p.pointer = accesses
             .iter()
@@ -2065,7 +2079,7 @@ impl Code {
             .cloned()
             .collect();
         if p.instance.is_some() || p.scalar.is_some() {
-            return Ok(p);
+            return Ok(Some(p));
         }
         if !p.pointer.is_empty() {
             p.start = address;
@@ -2086,7 +2100,7 @@ impl Code {
                 }
             }
             if (start, end) == original {
-                return Ok(p);
+                return Ok(Some(p));
             }
             let own = session.accesses_in(session.shown_measured()?, start, end);
             let addresses: BTreeSet<_> = own.iter().map(|a| a.address).collect();
@@ -2112,7 +2126,7 @@ impl Code {
             p.start,
             p.start.saturating_add(p.size),
         );
-        Ok(p)
+        Ok(Some(p))
     }
 
     /// Runtime walk over the measured global cross-references, shared with field proposals.
