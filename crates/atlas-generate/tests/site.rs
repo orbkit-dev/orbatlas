@@ -564,6 +564,16 @@ fn listing_shapes_are_refused_with_address_and_mnemonic_removal_controls() {
                     ("movaps", "xmm0"),
                     ("vmovaps", "ymm1"),
                     ("call", "0x1200"),
+                    ("push", "0x1200"),
+                    ("jmp", "0x1200"),
+                    ("je", "0x1200"),
+                    ("or", "rax, 0x1200"),
+                    ("and", "[rbp], rax"),
+                    ("not", "rax"),
+                    ("test", "eax, eax"),
+                    ("add", "rax, 0x1200"),
+                    ("sub", "rax, 0x1200"),
+                    ("xor", "eax, eax"),
                     ("mov", "[rbp]"),
                     ("mov", "["),
                     ("mov", "qword"),
@@ -727,6 +737,74 @@ fn what_the_site_legitimately_says_is_no_leak() {
     let found = site::leaks(&planted, &forbidden);
     assert_eq!(1, found.len(), "{found:?}");
     assert_eq!(site::DISASSEMBLY, found[0].kind);
+}
+
+/// English mnemonics between values are prose, not instructions with an immediate destination.
+/// Control: replacing that destination with a register makes a planted listing.
+#[test]
+fn mnemonic_words_between_values_are_not_listing_operands() {
+    let forbidden = site::Forbidden::default();
+    for mnemonic in [
+        "or", "and", "not", "test", "add", "sub", "xor", "neg", "mul", "div", "inc", "dec", "pop",
+    ] {
+        for punctuation in ["", ".", ";"] {
+            let leaks = |operand: &str| {
+                site::leaks(
+                    &[(
+                        "a.html".into(),
+                        format!("Returns 0x80020001 {mnemonic} {operand}{punctuation}")
+                            .into_bytes(),
+                    )]
+                    .into(),
+                    &forbidden,
+                )
+            };
+            assert!(leaks("0x80020002").is_empty(), "{mnemonic}{punctuation}");
+            assert!(
+                leaks("rax").iter().any(|l| l.kind == site::DISASSEMBLY),
+                "register control: {mnemonic}{punctuation}"
+            );
+        }
+    }
+}
+
+/// The real returns_doc publication route accepts value alternatives with either sentence ending.
+/// Control: the same documentation containing a listing still refuses through the build gate.
+#[test]
+fn return_value_alternatives_publish_with_listing_controls() {
+    for punctuation in [".", ";"] {
+        let prose = format!("Returns 0x80020001 or 0x80020002{punctuation}");
+        for doc in [&prose, "0x149e0: or eax, 0x80020002;"] {
+            let (_scratch, paths) = scratch(
+                "return-alternatives",
+                &|names| {
+                    let function = entry(names, "sceImeOpen");
+                    function["returns_doc"] = json!(doc);
+                    function["sources"].as_array_mut().unwrap().push(json!({
+                        "for": ["returns_doc"], "kind": "reading",
+                        "image": "libSceIme.sprx", "at": "0x1000"
+                    }));
+                },
+                "",
+            );
+            let site = reader::site(&paths, support::pinned()).unwrap();
+            let forbidden = site::Forbidden::load(&site, &[]).unwrap();
+            let result = site::build(&site, &mandoc(), Some(&forbidden));
+            let path = "libSceIme/sceImeOpen.html";
+            if doc == prose {
+                let files = result.expect("return alternatives publish");
+                let visible = site::visible(&text(&files, path));
+                let flat = visible.split_whitespace().collect::<Vec<_>>().join(" ");
+                assert!(flat.contains(&prose), "{flat}");
+            } else {
+                let refused = result.expect_err("listing control refused");
+                assert!(
+                    refused.contains(&format!("{path}: disassembly:")),
+                    "{refused}"
+                );
+            }
+        }
+    }
 }
 
 /// decision-29 point 1: a string the kernel summary publishes because it was read from a console
