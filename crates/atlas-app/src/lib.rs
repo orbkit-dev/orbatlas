@@ -1357,7 +1357,7 @@ fn pointee(ty: &str) -> Option<String> {
 }
 
 /// The type of parameter `j` of the function `nid` in a names document, where a source backs it, and
-/// that source described.
+/// that source described for publication in an argument-flow chain.
 fn typed_param(names: &Map<String, Value>, nid: &str, j: usize) -> Option<(String, String)> {
     let entry = names["functions"].as_array()?.iter().find(|e| {
         e["function"]
@@ -1366,7 +1366,7 @@ fn typed_param(names: &Map<String, Value>, nid: &str, j: usize) -> Option<(Strin
     })?;
     let param = &entry["params"][j];
     let ty = param["type"].as_str()?;
-    let whence = names::describe_sources(param)
+    let whence = names::describe_published_sources(param)
         .into_iter()
         .find(|s| s.split(':').next().is_some_and(|f| f.contains("type")))?;
     Some((ty.to_string(), whence))

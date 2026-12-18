@@ -211,6 +211,113 @@ fn a_layout_and_its_fields_are_named_from_where_their_contents_go() {
     assert_eq!(Vec::<String>::new(), structure_faults(&wb));
 }
 
+/// A chain is itself published prose. Direct, internal and import proposals must persist the
+/// same source projection the generator uses, while old free-text chains remain readable.
+#[test]
+fn structure_chains_store_published_sources_and_read_legacy_chains() {
+    let dir = Scratch::new("published-chains");
+    let measured = measured(&dir.0);
+    let mut names = session(&dir.0, measured.clone()).names().clone();
+    let parameter = &mut names["functions"][2]["params"][0];
+    let source = json!({
+        "for": ["name", "type"], "kind": "model-reading", "model": "synthetic/model",
+        "image": "tiny.oelf", "at": "0x250", "insn": "mov eax, 1"
+    });
+    parameter["sources"] = json!([source]);
+    let local = atlas_choices::names::describe_source(&source);
+    let published = atlas_choices::names::describe_published_source(&source);
+    assert!(local.contains("mov eax, 1"));
+    assert!(!published.contains("mov eax, 1"));
+    assert_ne!(local, published);
+    let open = |doc: Value, names: &serde_json::Map<String, Value>| {
+        Session::from_parts(
+            NamesPath::new(dir.0.join("names/libSceTiny.yaml")).unwrap(),
+            doc,
+            Some(&atlas_choices::names::write(names, "")),
+        )
+        .unwrap()
+        .with_tools(support::tools().clone())
+    };
+    for route in ["direct", "internal", "import"] {
+        let mut doc = measured.clone();
+        let layout = if route == "direct" {
+            key("sceTinyPassesField")
+        } else {
+            let function = nid("sceTinyPassesFieldComputed");
+            doc["functions"][&function]["flows"]["edges"] = json!([{
+                "position": 0, "moved": true, "bits": 64, "callee_position": 0,
+                "to": route, "nids": [nid("sceTinyPassesField")],
+                "nid": nid("sceTinyPassesField"), "library": "libSceTiny", "at": "0x300"
+            }]);
+            key("sceTinyPassesFieldComputed")
+        };
+        // Give the publication fixture an explicit extent, so the generator emits evidence
+        // rather than the opaque declaration used for a layout without a measured size.
+        doc["structures"][&layout]["write_extent"] = json!({
+            "bytes": 24, "method": "synthetic publication fixture", "assumes": "a test",
+            "task": "ATL-107.42"
+        });
+        let mut s = open(doc.clone(), &names);
+        let proposals = s.structure_proposals(&layout);
+        let (name, proposal) = proposals
+            .iter()
+            .find(|(n, _)| n == "SceTinyObject")
+            .unwrap();
+        let chain = proposal["chain"].as_str().unwrap();
+        assert!(chain.contains(&published), "{route}: {chain}");
+        assert!(!chain.contains("mov eax, 1"), "{route}: {chain}");
+        s.take_structure_name(&layout, name, proposal.clone())
+            .unwrap();
+        let rendered = s.render();
+        let reopened = Session::from_parts(
+            NamesPath::new(dir.0.join("names/libSceTiny.yaml")).unwrap(),
+            doc.clone(),
+            Some(&rendered),
+        )
+        .unwrap();
+        assert_eq!(
+            reopened.names()["functions"][2]["params"][0]["sources"][0],
+            source
+        );
+        let entry = &reopened.names()["structures"][reopened.structure_entry(&layout).unwrap()];
+        assert_eq!(&entry["sources"][0], proposal);
+        let evidence =
+            atlas_generate::generate::structure_evidence(entry, &doc, "names/libSceTiny.yaml")
+                .unwrap()
+                .join("\n");
+        assert!(
+            evidence.contains(chain) && evidence.contains(&published),
+            "{evidence}"
+        );
+        assert!(!evidence.contains("mov eax, 1"));
+        // Control: removing the type's evidence removes every route's proposal.
+        let mut unsourced = names.clone();
+        unsourced["functions"][2]["params"][0]["sources"] = json!([]);
+        assert!(open(doc.clone(), &unsourced)
+            .structure_proposals(&layout)
+            .is_empty());
+
+        // Legacy chains are arbitrary prose, not a new schema or a migration requirement.
+        let mut legacy = proposal.clone();
+        legacy["chain"] = json!(chain.replace(&published, &local));
+        s.set_source(&layout, Sourced::Structure, legacy.clone())
+            .unwrap();
+        let rendered = s.render();
+        let reopened = Session::from_parts(
+            NamesPath::new(dir.0.join("names/libSceTiny.yaml")).unwrap(),
+            doc,
+            Some(&rendered),
+        )
+        .unwrap();
+        let entry = &reopened.names()["structures"][reopened.structure_entry(&layout).unwrap()];
+        assert_eq!(entry["sources"][0], legacy);
+        assert!(entry["sources"][0]["chain"]
+            .as_str()
+            .unwrap()
+            .contains("mov eax, 1"));
+    }
+}
+
 /// The controls. The layout of sceTinyPassesFieldComputed, whose fields reach nothing unchanged and
 /// whose parameter names/ does not type, is proposed no name and no `void *`. The same field of
 /// sceTinyPassesField is no `void *` when its callee's parameter is not measured a pointer, nor when

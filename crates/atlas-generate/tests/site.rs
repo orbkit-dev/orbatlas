@@ -504,19 +504,98 @@ fn model_readings_publish_identity_without_disassembly() {
 /// scrub that prose. Control: the same synthetic pages without these notes contain no listing.
 #[test]
 fn authored_notes_are_separate_publication_inputs() {
-    let (_scratch, paths) = scratch(
-        "notes",
-        &|doc| {
-            entry(doc, "sceImeParamInit")["params"][0]["note"] = json!(LISTING);
-            doc["structures"][0]["fields"][0]["note"] = json!(LISTING);
-        },
-        "",
-    );
-    let site = reader::site(&paths, support::pinned()).unwrap();
-    let files = site::render(&site, &mandoc()).unwrap();
-    for path in ["libSceIme/sceImeParamInit.html", "types/SceImeParam.html"] {
-        assert!(site::visible(&text(&files, path)).contains(LISTING));
-        assert!(!site::visible(&text(&synthetic().1, path)).contains(LISTING));
+    for note in [
+        LISTING,
+        "149e0  push  rbp;",
+        "0x149e0: push rbp.",
+        "0X149E0:\tPUSH\tRBP",
+        "000149e0\t55\tpush\trbp;",
+        "(149e0: push rbp)",
+        "`149e0 push rbp`",
+    ] {
+        let (_scratch, paths) = scratch(
+            "notes",
+            &|doc| {
+                entry(doc, "sceImeParamInit")["params"][0]["note"] = json!(note);
+                doc["structures"][0]["fields"][0]["note"] = json!(note);
+            },
+            "",
+        );
+        let site = reader::site(&paths, support::pinned()).unwrap();
+        let forbidden = site::Forbidden::load(&site, &[]).unwrap();
+        let refused = site::build(&site, &mandoc(), Some(&forbidden)).expect_err("notes refused");
+        // Control for each planted shape: removing the filter publishes it through both routes.
+        let files = site::build(&site, &mandoc(), None).unwrap();
+        let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+        for path in ["libSceIme/sceImeParamInit.html", "types/SceImeParam.html"] {
+            assert!(
+                refused.contains(&format!("{path}: disassembly:")),
+                "{note}: {refused}"
+            );
+            assert!(flat(&site::visible(&text(&files, path))).contains(&flat(note)));
+            assert!(!flat(&site::visible(&text(&synthetic().1, path))).contains(&flat(note)));
+        }
+    }
+}
+
+/// Punctuation and whitespace cannot hide a listing. Each shape has controls removing its
+/// address or mnemonic, so instruction prose without a listing still passes decision-34.
+#[test]
+fn listing_shapes_are_refused_with_address_and_mnemonic_removal_controls() {
+    let forbidden = site::Forbidden::default();
+    let found = |text: &str| {
+        site::leaks(
+            &[("a.html".into(), text.as_bytes().to_vec())].into(),
+            &forbidden,
+        )
+    };
+    for address in [
+        "149e0", "149e0:", "0x149e0", "0x149e0:", "0X149E0:", "000149e0", "(149e0:",
+    ] {
+        for space in [" ", "  ", "\t", " \t "] {
+            for punctuation in [
+                "", ",", ";", ".", ":", ")", "\"", "'", "`", "]", "}", "!", "?", "”", "’", "…",
+                "。",
+            ] {
+                for (mnemonic, operand) in [
+                    ("push", "rbp"),
+                    ("'PUSH'", "%RBP"),
+                    ("pop", "r8d"),
+                    ("movaps", "xmm0"),
+                    ("vmovaps", "ymm1"),
+                    ("call", "0x1200"),
+                    ("mov", "[rbp]"),
+                    ("mov", "["),
+                    ("mov", "qword"),
+                    ("ret", ""),
+                ] {
+                    let instruction = if operand.is_empty() {
+                        format!("{mnemonic}{punctuation}")
+                    } else {
+                        format!("{mnemonic}{space}{operand}{punctuation}")
+                    };
+                    for bytes in ["", "55 "] {
+                        let listing = format!("{address}{space}{bytes}{instruction}");
+                        let leaks = found(&listing);
+                        assert!(
+                            leaks.iter().any(|l| l.kind == site::DISASSEMBLY),
+                            "{listing:?}: {leaks:?}"
+                        );
+                        assert!(
+                            found(&format!("{bytes}{instruction}")).is_empty(),
+                            "address removed: {listing:?}"
+                        );
+                        assert!(
+                            found(&format!(
+                                "{address}{space}{bytes}instruction{space}{operand}{punctuation}"
+                            ))
+                            .is_empty(),
+                            "mnemonic removed: {listing:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -634,7 +713,8 @@ fn what_the_site_legitimately_says_is_no_leak() {
     let fine = "the errno-wrapper template: push rbp; mov rbp,rsp; test eax,eax; js to a call of \
                 the errno function, lea ecx,[rax-0x7ffe0000]. libSceHttp.sprx:fn_19e30:0x19e89 at \
                 0x149e0. sha256 b3e13917da66a8d0c3 /system/common/lib/libkernel.sprx ended at \
-                09:41:02.517 with done. FreeBSD's munmap(2), 1024 and 2048 bytes. undefined behaviour";
+                09:41:02.517 with done. FreeBSD's munmap(2), 1024 and 2048 bytes. undefined behaviour. \
+                SDK choices (ja 0x05000000 at 0x402 in 0x300; jb 0x04000000 at 0x420 in 0x300)";
     let files: BTreeMap<String, Vec<u8>> =
         [("a.html".to_string(), fine.as_bytes().to_vec())].into();
     assert_eq!(Vec::<site::Leak>::new(), site::leaks(&files, &forbidden));

@@ -1746,17 +1746,23 @@ fn is_hex(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
-/// An instruction's address as a listing prints it: `0x149e0`, or bare `149e0` with a digit in it.
+/// A listing address (`0x149e0` or bare `149e0` with a digit), optionally quoted or colon-delimited.
 fn is_address(token: &str) -> bool {
-    let t = token.trim_end_matches(':');
-    match t.strip_prefix("0x") {
+    // A semicolon separates prose clauses, not an address from its instruction. In particular,
+    // an SDK gate's "in <function>; <branch> <bound>" is no listing address column.
+    let t = token.trim_matches([
+        ':', '(', ')', '[', ']', '{', '}', '"', '\'', '`', '“', '”', '‘', '’',
+    ]);
+    match t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
         Some(h) => h.len() >= 3 && is_hex(h),
         None => t.len() >= 4 && is_hex(t) && t.chars().any(|c| c.is_ascii_digit()),
     }
 }
 
 fn is_register(token: &str) -> bool {
-    let t = token.trim_end_matches(',').to_ascii_lowercase();
+    let t = token
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_ascii_lowercase();
     REGISTERS.contains(&t.as_str())
         || (t.starts_with('r')
             && t[1..]
@@ -1769,9 +1775,9 @@ fn is_register(token: &str) -> bool {
 }
 
 fn is_operand(token: &str) -> bool {
-    let t = token.trim_end_matches(',');
+    let t = token.trim_end_matches(|c: char| !c.is_alphanumeric());
     is_register(t)
-        || t.starts_with('[')
+        || token.starts_with('[')
         || matches!(t, "qword" | "dword" | "word" | "byte" | "xmmword")
         || t.strip_prefix("0x").is_some_and(is_hex)
 }
@@ -1786,7 +1792,10 @@ fn disassembly(tokens: &[&str]) -> Option<String> {
         while j < tokens.len() && tokens[j].len() == 2 && is_hex(tokens[j]) {
             j += 1;
         }
-        let Some(m) = tokens.get(j).map(|m| m.to_ascii_lowercase()) else {
+        let Some(m) = tokens.get(j).map(|m| {
+            m.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_ascii_lowercase()
+        }) else {
             continue;
         };
         if !MNEMONICS.contains(&m.as_str()) {
