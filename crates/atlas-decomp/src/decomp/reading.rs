@@ -422,10 +422,29 @@ pub(super) fn read(
     decompile(p, &mut warnings)?;
     let mut locals = map_entries(&check("print map", p.run("print map", deadline)?)?);
     let mut values = merged_values(p, &locals, deadline)?;
-    // ps4-abi ABI-153: a person's names, on the symbols decomp made; then the function read again.
-    let (ran, mut refused) = apply(p, &locals, &values, &rest, deadline)?;
-    refused.extend(map_refused);
-    if ran {
+    // Isolation can expose copies whose editor keys exist only in the next map. Retry
+    // unresolved names against that map, without substituting another value's key. Each
+    // productive pass removes at least one resolved request, so there are at most N passes.
+    let mut pending = rest.clone();
+    let mut refused = map_refused;
+    while !pending.is_empty() {
+        let resolved: BTreeSet<String> = pending
+            .iter()
+            .filter(|r| {
+                locals.iter().any(|e| e.storage == Some(r.storage))
+                    || split_command(&values, r).is_some()
+            })
+            .map(|r| r.name.clone())
+            .collect();
+        let (ran, next_refused) = apply(p, &locals, &values, &pending, deadline)?;
+        for r in &pending {
+            refused.remove(&r.name);
+        }
+        refused.extend(next_refused);
+        pending.retain(|r| !resolved.contains(&r.name));
+        if !ran {
+            break;
+        }
         warnings.truncate(loaded);
         decompile(p, &mut warnings)?;
         locals = map_entries(&check("print map", p.run("print map", deadline)?)?);

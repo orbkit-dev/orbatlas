@@ -1,4 +1,6 @@
 //! The model gate over synthetic modules only. Each refusal is paired with a repaired control.
+#[path = "submit/local_copies.rs"]
+mod local_copies;
 #[path = "submit/readonly.rs"]
 mod readonly;
 mod support;
@@ -8,12 +10,19 @@ fn project() -> atlas_testkit::temp::TempDir {
     project_with_readonly(false)
 }
 fn project_with_readonly(readonly: bool) -> atlas_testkit::temp::TempDir {
+    project_with_flags(readonly, false)
+}
+fn project_with_flags(readonly: bool, loops: bool) -> atlas_testkit::temp::TempDir {
     let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let out = dir.join("build");
     let (mut flags, mut also) = tiny::flags();
     if readonly {
         flags.push("-DTINY_READONLY_GLOBAL".into());
         also.push("sceTinyReadsReadonly");
+    }
+    if loops {
+        flags.push("-DTINY_LOCAL_LOOPS".into());
+        also.push("sceTinyLocalLoops");
     }
     let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
     let apart = out.join("unmeasured");

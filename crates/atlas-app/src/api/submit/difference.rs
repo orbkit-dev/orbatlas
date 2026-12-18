@@ -75,7 +75,7 @@ impl App {
                 false,
             ));
         }
-        self.on_edit_shown(function, |wb, _| {
+        self.on_edit_shown(function, |wb, shown| {
             for (file, annotations, old, new, same_image) in documents {
                 for change in difference(annotations, old, new) {
                     let entry = change
@@ -102,6 +102,26 @@ impl App {
                         });
                     }
                     if let Some(entry) = change.after {
+                        if annotations && same_image && change.section == "locals" {
+                            let c = wb.decompile(shown).map_err(unread)?;
+                            if let Some(why) = local_effect(&c, entry) {
+                                issues.push(SubmitIssue {
+                                    item: SubmitItem::Choice { key: key.clone() },
+                                    label: label.clone(),
+                                    why,
+                                    source: entry["sources"]
+                                        .as_array()
+                                        .into_iter()
+                                        .flatten()
+                                        .filter(|s| {
+                                            s["for"]
+                                                .as_array()
+                                                .is_some_and(|p| p.iter().any(|p| p == "name"))
+                                        })
+                                        .find_map(|s| serde_json::from_value(s.clone()).ok()),
+                                });
+                            }
+                        }
                         naming::check(
                             annotations,
                             &change.section,
@@ -190,6 +210,43 @@ impl App {
             Ok(())
         })
     }
+}
+
+/// A stored local choice must name a use in this same C. An open-reading reason
+/// permits an unresolved item; it cannot turn an ineffective rename into acceptance.
+fn local_effect(c: &atlas_decomp::c::Pseudo, entry: &Value) -> Option<String> {
+    if entry["function"]
+        .as_str()
+        .and_then(atlas_format::conventions::address)
+        != Some(c.address)
+    {
+        return None;
+    }
+    let name = entry["name"].as_str()?;
+    let object = entry.as_object()?;
+    let storage = atlas_choices::annotations::Storage::of(object).ok()?;
+    let range = atlas_choices::annotations::Local::range_of(object);
+    let used = c.lines.iter().flat_map(|l| &l.tokens).any(|t| {
+        t.kind == atlas_decomp::decomp::TokenKind::Variable
+            && t.address.is_some()
+            && t.person
+            && t.text.trim_start_matches('&') == name
+            && ((t.local == Some(storage) && t.local_range == range) || t.display.is_some())
+    });
+    if used {
+        return None;
+    }
+    let detail = c
+        .annotations
+        .iter()
+        .find(|note| note.starts_with(&format!("not applied: {name}:")));
+    Some(format!(
+        "local {name} at {storage} has no effect on the C: {}",
+        detail.map_or(
+            "no use of this local carries the requested name",
+            String::as_str
+        )
+    ))
 }
 
 /// Scope is judged on every entry on both sides, including removed entries.
