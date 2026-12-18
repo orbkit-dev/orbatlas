@@ -606,6 +606,25 @@ fn c_of(side: &App, f: &atlas_api::FunctionId) -> Result<atlas_api::FunctionC, S
     Ok(c)
 }
 
+/// The function a change's choices are of, in the detail of `id`: its one owner, or where an
+/// entry serves several firmwares (so names no one owner) the function it is of, on `id`'s.
+fn choice_function(
+    change: &ReviewChange,
+    id: &atlas_api::ReviewFunctionId,
+) -> Option<atlas_api::ReviewFunctionId> {
+    if change.owner.is_some() {
+        return change.owner.clone();
+    }
+    let f = change.function.as_ref()?;
+    if f.library == id.function.library && f.function == id.function.function {
+        return Some(id.clone());
+    }
+    Some(atlas_api::ReviewFunctionId {
+        function: f.clone(),
+        ..id.clone()
+    })
+}
+
 impl Held {
     /// Change `id` opened: its library's headers and its function's manual page compared, and its
     /// function's C on each side. Read once, then kept.
@@ -673,7 +692,13 @@ impl Held {
             .changes
             .iter()
             .filter_map(|id| self.made.review.changes.get(*id))
-            .flat_map(|c| c.choices.clone())
+            .flat_map(|c| {
+                let of = choice_function(c, id);
+                c.choices.iter().cloned().map(move |mut choice| {
+                    choice.function.clone_from(&of);
+                    choice
+                })
+            })
             .collect();
         let detail = self.detail_of(&change, false);
         self.function_details

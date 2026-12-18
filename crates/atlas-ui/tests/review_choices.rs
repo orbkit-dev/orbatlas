@@ -51,6 +51,7 @@ fn recording(with_choices: bool, long: bool) -> Recording {
     detail.choices = if with_choices {
         vec![ReviewChoice {
             entry: "stack:-8".into(),
+            function: None,
             field: "name".into(),
             kind: ReviewChoiceKind::Local {
                 storage: "stack -8".into(),
@@ -711,6 +712,103 @@ fn removed_and_replaced_open_reasons_show_both_sides_evidence_beside_current_rea
                 .query_by_label_contains("open: Replacement reason needs review")
                 .is_some());
         }
+    }
+}
+
+#[test]
+fn an_owned_callees_open_reasons_keep_their_function_and_text_with_own_and_removed_controls() {
+    for (callee, before, after) in [
+        (true, None, Some("Callee reason")),
+        (true, Some("Earlier callee reason"), Some("Callee reason")),
+        (true, Some("Earlier callee reason"), None),
+        (false, Some("Earlier callee reason"), Some("Callee reason")),
+    ] {
+        let mut recording = recording(true, false);
+        let review = recording.review.as_mut().unwrap();
+        let own = review.functions.as_ref().unwrap()[0].id.clone();
+        let detail = review.function_details[0].1.as_mut().unwrap();
+        let mut reason = detail.choices[0].clone();
+        reason.entry = "0x200 documentation".into();
+        // The reviewed function leaves an item of the same key open.
+        reason.kind = ReviewChoiceKind::ReadingOpen {
+            key: "documentation".into(),
+        };
+        reason.field = "reason".into();
+        let mut function = own.clone();
+        if callee {
+            function.function.function = "fn_200".into();
+        }
+        reason.function = Some(function);
+        reason.before = before.map(str::to_string);
+        reason.after = after.map(str::to_string);
+        detail.choices.push(reason);
+        let h = over(recording, 1900.0);
+        let has = |text: &str| h.query_all_by_label_contains(text).next().is_some();
+        assert!(has("documentation · open: Documentation pass comes later."));
+        if !callee {
+            // Control: the reviewed function's own reason is its item's line, not one more.
+            assert!(has("Before: Earlier callee reason"));
+            assert!(!has("of fn_200"));
+            continue;
+        }
+        // The same key of another function neither hides its reason nor changes the own item's.
+        assert_eq!(
+            has("documentation of fn_200 · status unavailable: Callee reason"),
+            after.is_some()
+        );
+        assert_eq!(
+            has("documentation of fn_200 · no longer open: Earlier callee reason"),
+            after.is_none()
+        );
+        assert_eq!(
+            has("Before: Earlier callee reason"),
+            before.is_some() && after.is_some()
+        );
+    }
+}
+
+#[test]
+fn a_combined_rows_type_sources_are_reachable_with_a_name_only_control() {
+    for with_type in [true, false] {
+        let mut recording = recording(true, false);
+        let detail = recording.review.as_mut().unwrap().function_details[0]
+            .1
+            .as_mut()
+            .unwrap();
+        let record = |part: &str, side: &str| {
+            serde_json::json!({"for": [part], "note": format!("synthetic {side} {part} note")})
+                .to_string()
+        };
+        let source = detail.choices[0].sources[0].clone();
+        let sourced = |part: &str, side: &str| {
+            let mut source = source.clone();
+            source.recorded = record(part, side);
+            vec![source]
+        };
+        let name = &mut detail.choices[0];
+        name.before_sources = sourced("name", "before");
+        name.sources = sourced("name", "after");
+        let mut ty = name.clone();
+        ty.field = "type".into();
+        ty.before = Some("int".into());
+        ty.after = Some("uint32_t".into());
+        ty.before_sources = sourced("type", "before");
+        ty.sources = sourced("type", "after");
+        if with_type {
+            detail.choices.push(ty);
+        }
+        let mut h = over(recording, 1900.0);
+        h.get_by_label("Review choice stack:-8 · name").click();
+        h.run_steps(4);
+        assert!(h.query_by_label(&record("type", "after")).is_none());
+        h.get_by_label("Recorded sources").click();
+        h.run_steps(5);
+        for side in ["before", "after"] {
+            assert!(h.query_by_label(&record("name", side)).is_some());
+            // Control: without a type choice in the row there is no type record to show.
+            assert_eq!(h.query_by_label(&record("type", side)).is_some(), with_type);
+        }
+        assert_eq!(h.query_by_label("Before · type").is_some(), with_type);
     }
 }
 

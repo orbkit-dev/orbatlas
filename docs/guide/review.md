@@ -89,7 +89,9 @@ structures. An argument's, a local's or a global's name and type share one row, 
 before and after. **Before** is the base's stored value; where the base stores none it is the base
 decompiler's guess (its `fn_` name, `param_N`, the type it declares), in a fainter colour. Fields
 that only key an entry (its address, the function a local is of, the parameter count its argument
-rows already show) are not listed. The evidence column gives each source's address and
+rows already show) are not listed. A submission can also change a function it calls: that
+function's rows come after the reviewed one's in their group and say which function they are of.
+The evidence column gives each source's address and
 instruction; its whole words, the model and the image included, are on hover. **By** says whether
 a model, you, a measurement or FreeBSD chose it. A choice with no source says so. Supplied naming
 warnings and suggestions sit under the after value. Measured-shape warnings are not available yet.
@@ -97,12 +99,14 @@ warnings and suggestions sit under the after value. Measured-shape warnings are 
 ![A function review over tiny's pull request](img/review-change.png)
 
 Click a choice to select it and show its identifier and evidence line in the code; **Recorded
-sources** under the table shows its sources as recorded. The C, scrolled to, fills the column.
+sources** under the table shows the row's sources as recorded, its name's and its type's, before
+and after. The C, scrolled to, fills the column.
 
 ![A local's row selected: the C fills the column, its evidence line marked](img/review-function-code.png)
 
 **Left open** is one list: each item, its reason and the address and instruction it was read at;
-a reason the pull request changed says what it was. Acceptance keeps those items open.
+a reason the pull request changed says what it was, and one of another function names that
+function. Acceptance keeps those items open.
 
 The result comes after the function's own sections. **C** opens **After** by default: the complete
 C from the pull request, in a pane that fills the rest of the column (scrolled to, the whole

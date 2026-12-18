@@ -192,11 +192,16 @@ fn identifier_subjects(
                                             && target.image == c.function.image
                                     })
                                     .map(|target| target.function.clone());
-                                out.push(IdentifierSubject::Function { address, nid });
+                                out.push(IdentifierSubject::Function {
+                                    address,
+                                    nid,
+                                    declaration: false,
+                                });
                             }
                             code::CodeSubject::Function => out.push(IdentifierSubject::Function {
                                 address: Some(c.address),
                                 nid: Some(c.function.function.clone()),
+                                declaration: true,
                             }),
                             code::CodeSubject::Parameter(position) => {
                                 out.push(IdentifierSubject::Parameter {
@@ -681,5 +686,84 @@ mod tests {
         assert!(guessed(&p(local, true), &mut choices)
             .iter()
             .all(Option::is_none));
+    }
+
+    #[test]
+    fn a_return_type_is_guessed_from_the_declaration_only_with_the_callees_name_control() {
+        let mut local = token("uVar3", K::Variable);
+        let storage = Storage::Stack { offset: -0x10 };
+        local.local = Some(storage);
+        let mut called = row(vec![
+            token("  ", K::Syntax),
+            token("return", K::Keyword),
+            token(" ", K::Syntax),
+            token("fn_200", K::Function),
+            token("();", K::Syntax),
+        ]);
+        called.calls.push(crate::code::Call {
+            name: "fn_200".into(),
+            said: crate::code::Said::Guess("synthetic fixture".into()),
+            jump: Some(atlas_decomp::listing::Jump::Function {
+                address: 0x200,
+                end: 0x210,
+                callers: 1,
+            }),
+            passed: None,
+        });
+        let p = crate::code::Pseudo {
+            name: "fn_100".into(),
+            address: 0x100,
+            said: crate::code::Said::Guess("synthetic fixture".into()),
+            lines: vec![
+                row(vec![
+                    token("uint8_t", K::Type),
+                    token(" ", K::Syntax),
+                    token("fn_100", K::Function),
+                    token("(void)", K::Syntax),
+                ]),
+                row(vec![token("{", K::Syntax)]),
+                called,
+                row(vec![
+                    token("  ", K::Syntax),
+                    token("return", K::Keyword),
+                    token(" ", K::Syntax),
+                    local,
+                    token(";", K::Syntax),
+                ]),
+            ],
+            warnings: vec![],
+            annotations: vec![],
+            values: vec![],
+            folds: vec![],
+        };
+        let c = code::function_c(&FunctionId::base("libSynthetic", "fn_100"), &p).unwrap();
+        let mut subjects = identifier_subjects(&c, &p, &[], &BTreeMap::new());
+        every_local(&c, &p, &mut subjects);
+        let guess = |address: &str, kind: atlas_api::ReviewChoiceKind| {
+            let entry = json!({"address": address, "name": "read_child", "returns": "int"});
+            let mut choices = choices::of(true, "functions", address, None, Some(&entry));
+            choices::guess(&mut choices, &c.lines, &subjects);
+            choices.into_iter().find(|c| c.kind == kind).unwrap().guess
+        };
+        use atlas_api::ReviewChoiceKind::{Name, Returns};
+        assert_eq!(guess("0x200", Returns), None);
+        // Controls: the call does resolve to the callee, whose base name it says; and the shown
+        // function's own declaration still gives its return type.
+        assert_eq!(guess("0x200", Name).as_deref(), Some("fn_200"));
+        assert_eq!(guess("0x100", Returns).as_deref(), Some("uint8_t"));
+        // A local returned and never declared has a name there, and no type.
+        let key = choices::local_key(0x100, &storage, None);
+        let entry = json!({"function":"0x100", "stack":"-0x10", "name":"status", "type":"int"});
+        let mut found = choices::of(true, "locals", &key, None, Some(&entry));
+        choices::guess(&mut found, &c.lines, &subjects);
+        let of = |field: &str| {
+            found
+                .iter()
+                .find(|c| c.field == field)
+                .unwrap()
+                .guess
+                .clone()
+        };
+        assert_eq!((of("name").as_deref(), of("type")), (Some("uVar3"), None));
     }
 }

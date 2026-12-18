@@ -2144,6 +2144,14 @@
                     "choices": [
                       {
                         "entry": "sceTinyTakesPath",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "MJ0kZzetO8g"
+                          }
+                        },
                         "field": "function",
                         "kind": {
                           "kind": "name"
@@ -2166,6 +2174,14 @@
                       },
                       {
                         "entry": "sceTinyTakesPath",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "MJ0kZzetO8g"
+                          }
+                        },
                         "field": "returns",
                         "kind": {
                           "kind": "returns"
@@ -2211,6 +2227,14 @@
                       },
                       {
                         "entry": "sceTinyTakesPath",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "MJ0kZzetO8g"
+                          }
+                        },
                         "field": "params",
                         "kind": {
                           "kind": "other"
@@ -2233,6 +2257,14 @@
                       },
                       {
                         "entry": "sceTinyTakesPath",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "MJ0kZzetO8g"
+                          }
+                        },
                         "field": "params.0.name",
                         "kind": {
                           "kind": "parameter",
@@ -2288,6 +2320,14 @@
                       },
                       {
                         "entry": "sceTinyTakesPath",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "MJ0kZzetO8g"
+                          }
+                        },
                         "field": "params.0.type",
                         "kind": {
                           "kind": "parameter",
@@ -3889,6 +3929,14 @@
                     "choices": [
                       {
                         "entry": "sceTinyTakesPath",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "MJ0kZzetO8g"
+                          }
+                        },
                         "field": "function",
                         "kind": {
                           "kind": "name"
@@ -3911,6 +3959,14 @@
                       },
                       {
                         "entry": "sceTinyTakesPath",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "MJ0kZzetO8g"
+                          }
+                        },
                         "field": "returns",
                         "kind": {
                           "kind": "returns"
@@ -3956,6 +4012,14 @@
                       },
                       {
                         "entry": "sceTinyTakesPath",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "MJ0kZzetO8g"
+                          }
+                        },
                         "field": "params",
                         "kind": {
                           "kind": "other"
@@ -3978,6 +4042,14 @@
                       },
                       {
                         "entry": "sceTinyTakesPath",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "MJ0kZzetO8g"
+                          }
+                        },
                         "field": "params.0.name",
                         "kind": {
                           "kind": "parameter",
@@ -4035,6 +4107,14 @@
                       },
                       {
                         "entry": "sceTinyTakesPath",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "MJ0kZzetO8g"
+                          }
+                        },
                         "field": "params.0.type",
                         "kind": {
                           "kind": "parameter",
@@ -8290,6 +8370,14 @@
                     "choices": [
                       {
                         "entry": "0x860 function:0x600",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "VBbg0Nvry6I"
+                          }
+                        },
                         "field": "reason",
                         "kind": {
                           "kind": "reading_open",
@@ -8317,6 +8405,14 @@
                       },
                       {
                         "entry": "0x860 RAX from 0x864 None",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "VBbg0Nvry6I"
+                          }
+                        },
                         "field": "at",
                         "kind": {
                           "kind": "local",
@@ -8355,6 +8451,14 @@
                       },
                       {
                         "entry": "0x860 RAX from 0x864 None",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "VBbg0Nvry6I"
+                          }
+                        },
                         "field": "function",
                         "kind": {
                           "kind": "local",
@@ -8393,6 +8497,14 @@
                       },
                       {
                         "entry": "0x860 RAX from 0x864 None",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "VBbg0Nvry6I"
+                          }
+                        },
                         "field": "name",
                         "kind": {
                           "kind": "local",
@@ -8444,6 +8556,14 @@
                       },
                       {
                         "entry": "0x860 RAX from 0x864 None",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "VBbg0Nvry6I"
+                          }
+                        },
                         "field": "register",
                         "kind": {
                           "kind": "local",
@@ -10295,6 +10415,14 @@
                     "choices": [
                       {
                         "entry": "sceTinyNoSuchFunction",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "RJ49XndouCY"
+                          }
+                        },
                         "field": "function",
                         "kind": {
                           "kind": "name"
@@ -10309,6 +10437,14 @@
                       },
                       {
                         "entry": "sceTinyNoSuchFunction",
+                        "function": {
+                          "platform": "ps4",
+                          "firmware": "11.00",
+                          "function": {
+                            "library": "libSceTiny",
+                            "function": "RJ49XndouCY"
+                          }
+                        },
                         "field": "returns",
                         "kind": {
                           "kind": "returns"

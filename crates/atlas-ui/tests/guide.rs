@@ -1402,6 +1402,7 @@ fn described(review: &mut atlas_fake::ReviewRecord) {
                   guess: Option<&str>,
                   source: Option<ReviewChoiceSource>| ReviewChoice {
         entry: entry.into(),
+        function: (!matches!(kind, K::Global { .. })).then(|| id.clone()),
         field: field.into(),
         kind,
         before: None,

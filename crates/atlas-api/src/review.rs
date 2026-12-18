@@ -595,6 +595,11 @@ pub struct ReviewChoiceSource {
 pub struct ReviewChoice {
     /// Entry identity in its file (address/storage or persistent structure id), never its name.
     pub entry: String,
+    /// In a function's detail, the function this choice is of: the reviewed one, or another whose
+    /// entry the submission owns too (an internal callee's name, local or open reason). None for
+    /// what is of no one function (a global, a structure), and outside a function's detail.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function: Option<ReviewFunctionId>,
     pub field: String,
     pub kind: ReviewChoiceKind,
     pub before: Option<String>,

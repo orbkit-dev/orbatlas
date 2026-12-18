@@ -3136,6 +3136,16 @@ fn an_older_firmware_model_submission_reviews_its_own_c_and_returns_its_exact_im
     let detail = app
         .review_function_detail(app.revision(), &submitted.id)
         .unwrap();
+    // The local's choices say the full identity of the function they are of.
+    let locals: Vec<_> = detail
+        .choices
+        .iter()
+        .filter(|c| matches!(c.kind, atlas_api::ReviewChoiceKind::Local { .. }))
+        .collect();
+    assert!(!locals.is_empty());
+    assert!(locals
+        .iter()
+        .all(|c| c.function.as_ref() == Some(&submitted.id)));
     assert!(
         detail.c_rows.iter().any(|line| line
             .there

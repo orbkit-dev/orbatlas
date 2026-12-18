@@ -1244,3 +1244,34 @@ fn retake_lineage(first_edit: bool, target: &str, preserve: bool) {
         }
     }
 }
+
+#[test]
+fn a_details_choice_keeps_the_function_it_is_of_with_shared_and_ownerless_controls() {
+    let id = |function: &str| atlas_api::ReviewFunctionId {
+        platform: "ps4".into(),
+        firmware: "11.00".into(),
+        function: atlas_api::FunctionId::base("libSynthetic", function),
+    };
+    let change = |owner: Option<&str>, function: Option<&str>| atlas_api::ReviewChange {
+        id: 0,
+        library: "libSynthetic".into(),
+        file: String::new(),
+        kind: ChangeKind::Local,
+        subject: String::new(),
+        state: atlas_api::ChangeState::Added,
+        function: function.map(|f| id(f).function),
+        owner: owner.map(id),
+        fields: vec![],
+        sources: vec![],
+        choices: vec![],
+    };
+    let own = id("fn_100");
+    let of = |c: &atlas_api::ReviewChange| super::choice_function(c, &own);
+    assert_eq!(of(&change(Some("fn_200"), None)), Some(id("fn_200")));
+    assert_eq!(of(&change(Some("fn_100"), None)), Some(own.clone()));
+    // An entry of several firmwares has no one owner: the function it is of says whose it is.
+    assert_eq!(of(&change(None, Some("fn_100"))), Some(own.clone()));
+    assert_eq!(of(&change(None, Some("fn_200"))), Some(id("fn_200")));
+    // Control: a global or a structure is of no one function.
+    assert_eq!(of(&change(None, None)), None);
+}

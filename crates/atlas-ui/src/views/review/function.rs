@@ -6,7 +6,8 @@
 //! no data is inferred from the board.
 
 use atlas_api::{
-    Atlas, Review, ReviewChoice, ReviewChoiceKind, ReviewDetail, ReviewFunction, Source,
+    Atlas, Origin, Review, ReviewChoice, ReviewChoiceKind, ReviewChoiceSource, ReviewDetail,
+    ReviewFunction, ReviewFunctionId, Source,
 };
 use egui::text::LayoutJob;
 use egui::{Id, Key, RichText, Ui};
@@ -78,8 +79,62 @@ pub(super) fn internal(choice: &ReviewChoice, all: &[ReviewChoice]) -> bool {
     }
 }
 
-/// A local's storage as its key says it, without the function it is of: `stack -0xf4`,
-/// `RAX from 0x4ca`, a range as `· 0x110–0x114`.
+/// The function a choice is of where that is not the reviewed one: a submission owns its internal
+/// callees' entries too, so their names, locals and open reasons are in its card. Compared by full
+/// identity; a choice whose function is not resolved is told apart by its entry's address.
+fn elsewhere(choice: &ReviewChoice, own: &ReviewFunctionId) -> Option<String> {
+    if let Some(function) = &choice.function {
+        if function == own {
+            return None;
+        }
+        let id = &function.function;
+        let mut said = id.function.clone();
+        // The same function's entry on another image.
+        if id.function == own.function.function {
+            said = format!("{said} · {}", words::review_function_image(function));
+        }
+        if id.library != own.function.library {
+            said = format!("{said} · {}", id.library);
+        }
+        return Some(said);
+    }
+    if !matches!(
+        choice.kind,
+        ReviewChoiceKind::Name
+            | ReviewChoiceKind::Returns
+            | ReviewChoiceKind::Parameter { .. }
+            | ReviewChoiceKind::Local { .. }
+            | ReviewChoiceKind::ReadingOpen { .. }
+            | ReviewChoiceKind::Other
+    ) {
+        return None;
+    }
+    let at = choice.entry.split(' ').next()?;
+    (at.starts_with("0x") && internal_address(own).as_deref() != Some(at)).then(|| at.to_string())
+}
+
+/// `of read_child (fn_200)`: the other function a choice is of, by the name its own choice gives
+/// it here beside its identity, so two functions' `stack -0x8` never read as one local.
+fn of_other(
+    choice: &ReviewChoice,
+    choices: &[ReviewChoice],
+    own: &ReviewFunctionId,
+) -> Option<String> {
+    let at = elsewhere(choice, own)?;
+    let name = choices
+        .iter()
+        .filter(|c| c.kind == ReviewChoiceKind::Name)
+        .filter(|c| elsewhere(c, own).as_ref() == Some(&at))
+        .find_map(|c| c.after.as_deref().or(c.before.as_deref()));
+    Some(match name {
+        Some(name) => format!("of {name} ({at})"),
+        None => format!("of {at}"),
+    })
+}
+
+/// A local's storage as its key says it, without the function it is of ([`of_other`] says one
+/// that is not the reviewed function): `stack -0xf4`, `RAX from 0x4ca`, a range as
+/// `· 0x110–0x114`.
 fn storage(key: &str) -> String {
     let mut words: Vec<&str> = key.split(' ').collect();
     if words.first().is_some_and(|w| w.starts_with("0x")) && words.len() > 1 {
@@ -119,14 +174,7 @@ fn group(kind: &ReviewChoiceKind) -> (usize, &'static str) {
 
 /// Who a source is: the board's chip.
 fn kind(source: &Source) -> SourceKind {
-    match source {
-        Source::ModelReading { .. } => SourceKind::Model,
-        Source::Freebsd { .. } => SourceKind::Freebsd,
-        Source::Measurement { .. } | Source::ConsoleRun { .. } | Source::SonyName { .. } => {
-            SourceKind::Measured
-        }
-        _ => SourceKind::You,
-    }
+    super::super::step_model::kind_of(Origin::of(source))
 }
 
 /// Who a source is, by name: the model's, else the chip's words.
@@ -208,8 +256,12 @@ pub(super) fn declared(ty: Option<&str>, name: Option<&str>) -> Option<String> {
 
 /// The table's rows: an entry's name and type as one row (an argument, a local, a global, a
 /// field), every other choice its own, the entry-internal fields left out. Each row keeps the
-/// indices of the choices it shows, its first the one a selection selects.
-pub(super) fn rows(detail: &ReviewDetail) -> (Vec<ChoiceRow>, Vec<Vec<usize>>) {
+/// indices of the choices it shows, its first the one a selection selects. A row of another
+/// function's entry says which function, after the reviewed one's (`own`) in its group.
+pub(super) fn rows(
+    detail: &ReviewDetail,
+    own: &ReviewFunctionId,
+) -> (Vec<ChoiceRow>, Vec<Vec<usize>>) {
     let choices = &detail.choices;
     let mut members: Vec<Vec<usize>> = Vec::new();
     let pairs = |kind: &ReviewChoiceKind| {
@@ -234,6 +286,7 @@ pub(super) fn rows(detail: &ReviewDetail) -> (Vec<ChoiceRow>, Vec<Vec<usize>>) {
                 let first = &choices[m[0]];
                 let first_field = last(&first.field);
                 first.entry == choice.entry
+                    && first.function == choice.function
                     && first.kind == choice.kind
                     && matches!(first_field, "name" | "type")
                     && first_field != field
@@ -252,7 +305,10 @@ pub(super) fn rows(detail: &ReviewDetail) -> (Vec<ChoiceRow>, Vec<Vec<usize>>) {
             None => members.push(vec![i]),
         }
     }
-    members.sort_by_key(|m| group(&choices[m[0]].kind).0);
+    members.sort_by_key(|m| {
+        let first = &choices[m[0]];
+        (group(&first.kind).0, elsewhere(first, own))
+    });
     let counts = |g: usize| {
         members
             .iter()
@@ -290,6 +346,9 @@ pub(super) fn rows(detail: &ReviewDetail) -> (Vec<ChoiceRow>, Vec<Vec<usize>>) {
                 ReviewChoiceKind::Structure { .. } => format!("structure · {field}"),
                 _ => words::plain(&first.field),
             };
+            if let Some(of) = of_other(first, choices, own) {
+                what.push_str(&format!(" · {of}"));
+            }
             let all = || m.iter().map(|i| &choices[*i]);
             if all().all(|c| c.before == c.after) && all().any(|c| c.before_sources != c.sources) {
                 what.push_str(" · source changed");
@@ -310,12 +369,7 @@ pub(super) fn rows(detail: &ReviewDetail) -> (Vec<ChoiceRow>, Vec<Vec<usize>>) {
                     declared(side(ty, false).as_deref(), side(name, false).as_deref()),
                 )
             } else {
-                let before = side(Some(first), true).or_else(|| {
-                    (first.kind == ReviewChoiceKind::Name)
-                        .then(|| detail.before_name.clone())
-                        .flatten()
-                });
-                (before, side(Some(first), false))
+                (side(Some(first), true), side(Some(first), false))
             };
             let guessed = !stored && before.is_some();
             let mut cited = Vec::new();
@@ -375,8 +429,9 @@ pub(super) fn rows(detail: &ReviewDetail) -> (Vec<ChoiceRow>, Vec<Vec<usize>>) {
     (rows, members)
 }
 
-/// Keep the original record reachable: the compact citation omits notes and flow evidence.
-fn choice_source_details(ui: &mut Ui, choice: &ReviewChoice, id: Id, label: &str) {
+/// Keep the original records reachable: the compact citation omits notes and flow evidence. Every
+/// choice of the row has its own, a name's and its type's apart unless they are the same records.
+fn choice_source_details(ui: &mut Ui, row: &[&ReviewChoice], id: Id, label: &str) {
     let t = Tokens::of(ui.ctx());
     let open = ui
         .ctx()
@@ -399,17 +454,30 @@ fn choice_source_details(ui: &mut Ui, choice: &ReviewChoice, id: Id, label: &str
         ui.ctx().request_repaint();
     }
     if open {
-        for (side, sources) in [
-            ("Before", &choice.before_sources),
-            ("After", &choice.sources),
-        ] {
-            small(ui, side, Ink::Bright);
-            if sources.is_empty() {
-                small(ui, words::REVIEW_NO_CHOICE_SOURCE, Ink::Muted);
+        let mut records: Vec<(Vec<String>, &[ReviewChoiceSource], &[ReviewChoiceSource])> =
+            Vec::new();
+        for choice in row {
+            let (before, after) = (&choice.before_sources[..], &choice.sources[..]);
+            match records.iter_mut().find(|r| (r.1, r.2) == (before, after)) {
+                Some(same) => same.0.push(part(&choice.field)),
+                None => records.push((vec![part(&choice.field)], before, after)),
             }
-            for source in sources {
-                small(ui, &source.source.words(), Ink::Soft);
-                small(ui, &source.recorded, Ink::Muted);
+        }
+        for (parts, before, after) in records {
+            for (side, sources) in [("Before", before), ("After", after)] {
+                let title = if row.len() > 1 {
+                    format!("{side} · {}", parts.join(" and "))
+                } else {
+                    side.to_string()
+                };
+                small(ui, &title, Ink::Bright);
+                if sources.is_empty() {
+                    small(ui, words::REVIEW_NO_CHOICE_SOURCE, Ink::Muted);
+                }
+                for source in sources {
+                    small(ui, &source.source.words(), Ink::Soft);
+                    small(ui, &source.recorded, Ink::Muted);
+                }
             }
         }
     }
@@ -479,8 +547,8 @@ pub(super) fn section_named(ui: &mut Ui, title: &str, note: &str, label: &str) {
 }
 
 /// An internal function's address, from its `fn_<start>` identity; none for an export's NID.
-fn internal_address(function: &ReviewFunction) -> Option<String> {
-    let start = function.id.function.function.strip_prefix("fn_")?;
+fn internal_address(function: &ReviewFunctionId) -> Option<String> {
+    let start = function.function.function.strip_prefix("fn_")?;
     u64::from_str_radix(start, 16)
         .ok()
         .map(|at| format!("{at:#x}"))
@@ -574,9 +642,9 @@ impl ReviewView {
         match &detail {
             Ok(detail) => {
                 rule(ui);
-                self.choices(ui, detail);
+                self.choices(ui, detail, &function.id);
                 rule(ui);
-                self.open_items(ui, detail);
+                self.open_items(ui, detail, &function.id);
             }
             Err(why) => super::super::unread(ui, why),
         }
@@ -664,7 +732,7 @@ impl ReviewView {
             function.id.function.library.clone(),
             words::review_function_image(&function.id),
         ];
-        match internal_address(function) {
+        match internal_address(&function.id) {
             Some(at) => place.push(format!("{at} · internal (not exported)")),
             None => place.push("exported".into()),
         }
@@ -672,7 +740,8 @@ impl ReviewView {
         let kinds = |name: bool| {
             let mut out: Vec<SourceKind> = Vec::new();
             for choice in choices.iter().filter(|c| {
-                (c.kind == ReviewChoiceKind::Name) == name
+                // An owned callee's name does not say who named this function.
+                (c.kind == ReviewChoiceKind::Name && elsewhere(c, &function.id).is_none()) == name
                     && !internal(c, choices)
                     && c.after.is_some()
             }) {
@@ -761,7 +830,7 @@ impl ReviewView {
         }
     }
 
-    fn choices(&mut self, ui: &mut Ui, detail: &ReviewDetail) {
+    fn choices(&mut self, ui: &mut Ui, detail: &ReviewDetail, own: &ReviewFunctionId) {
         section(
             ui,
             "Choices",
@@ -775,7 +844,7 @@ impl ReviewView {
             );
             return;
         }
-        let (rows, members) = rows(detail);
+        let (rows, members) = rows(detail, own);
         let row_of = |choice: Option<usize>| {
             choice.and_then(|i| members.iter().position(|m| m.contains(&i)))
         };
@@ -794,11 +863,12 @@ impl ReviewView {
             self.tab = Tab::C;
             self.code_mode = CodeMode::After;
         }
-        if let Some(choice) = self.selected_choice.and_then(|i| detail.choices.get(i)) {
+        if let Some(row) = row_of(self.selected_choice).map(|row| &members[row]) {
+            let shown: Vec<_> = row.iter().map(|i| &detail.choices[*i]).collect();
             choice_source_details(
                 ui,
-                choice,
-                Id::new(("choice-sources", &self.marking, self.selected_choice)),
+                &shown,
+                Id::new(("choice-sources", &self.marking, row[0])),
                 "Recorded sources",
             );
         }
@@ -806,7 +876,9 @@ impl ReviewView {
 
     /// What is left open, as one list: each item, its reason and where the reason was read. A
     /// reason the pull request changed says what it was; one it removed says it is no longer open.
-    fn open_items(&self, ui: &mut Ui, detail: &ReviewDetail) {
+    /// The detail's items are the reviewed function's (`own`); another function's reasons, which
+    /// the submission owns too, are lines of their own naming that function.
+    fn open_items(&self, ui: &mut Ui, detail: &ReviewDetail, own: &ReviewFunctionId) {
         let t = Tokens::of(ui.ctx());
         let c = &t.colour;
         let changed: Vec<&ReviewChoice> = detail
@@ -818,11 +890,15 @@ impl ReviewView {
             ReviewChoiceKind::ReadingOpen { key } => key.clone(),
             _ => String::new(),
         };
-        let gone: Vec<&&ReviewChoice> = changed
+        // The change of an item still listed: the same function's, under the same key.
+        let is_of = |ch: &ReviewChoice, item: &atlas_api::ReviewOpenItem| {
+            ch.after.is_some() && key_of(ch) == item.key && elsewhere(ch, own).is_none()
+        };
+        let apart: Vec<&&ReviewChoice> = changed
             .iter()
-            .filter(|ch| !detail.open_items.iter().any(|i| i.key == key_of(ch)))
+            .filter(|ch| !detail.open_items.iter().any(|i| is_of(ch, i)))
             .collect();
-        let count = detail.open_items.len();
+        let count = detail.open_items.len() + apart.iter().filter(|ch| ch.after.is_some()).count();
         section(
             ui,
             "Left open",
@@ -832,7 +908,7 @@ impl ReviewView {
                 format!("{count} · the reasons given")
             },
         );
-        if detail.open_items.is_empty() && gone.is_empty() {
+        if detail.open_items.is_empty() && apart.is_empty() {
             small(ui, "No open reasons recorded.", Ink::Muted);
             return;
         }
@@ -894,7 +970,7 @@ impl ReviewView {
             };
             let reason_change = changed
                 .iter()
-                .find(|ch| key_of(ch) == item.key && ch.before.is_some() && ch.before != ch.after);
+                .find(|ch| is_of(ch, item) && ch.before.is_some() && ch.before != ch.after);
             line(
                 ui,
                 &item.key,
@@ -905,21 +981,40 @@ impl ReviewView {
                 reason_change.map_or(&[][..], |ch| ch.before_sources.as_slice()),
             );
         }
-        // A reason the pull request takes away: what it was, with what backed it then.
-        for choice in gone {
-            line(
-                ui,
-                &key_of(choice),
-                choice
-                    .before
-                    .as_deref()
-                    .or(choice.after.as_deref())
-                    .unwrap_or(""),
-                Some("no longer open"),
-                None,
-                &choice.before_sources,
-                &[],
-            );
+        // A reason the pull request takes away says what it was, with what backed it then; one it
+        // gives another function is as recorded: nothing here reads that function's open items.
+        for choice in apart {
+            let key = match of_other(choice, &detail.choices, own) {
+                Some(of) => format!("{} {of}", key_of(choice)),
+                None => key_of(choice),
+            };
+            match &choice.after {
+                Some(reason) => {
+                    let was = choice.before.as_deref().filter(|was| was != reason);
+                    line(
+                        ui,
+                        &key,
+                        reason,
+                        Some("status unavailable"),
+                        was,
+                        &choice.sources,
+                        if was.is_some() {
+                            &choice.before_sources
+                        } else {
+                            &[]
+                        },
+                    );
+                }
+                None => line(
+                    ui,
+                    &key,
+                    choice.before.as_deref().unwrap_or(""),
+                    Some("no longer open"),
+                    None,
+                    &choice.before_sources,
+                    &[],
+                ),
+            }
         }
     }
 
@@ -1550,6 +1645,7 @@ mod tests {
         let choice = |field: &str, after: &str, guess: Option<&str>| {
             let mut c = detail.choices[0].clone();
             c.entry = storage.clone();
+            c.function = Some(own("fn_100"));
             c.field = field.into();
             c.kind = kind.clone();
             c.before = None;
@@ -1569,7 +1665,8 @@ mod tests {
     fn entry_internal_fields_are_not_rows_and_a_base_guess_is_the_before() {
         let mut detail = detail();
         detail.choices = local(&detail);
-        let (rows, members) = rows(&detail);
+        let own = own("fn_100");
+        let (rows, members) = rows(&detail, &own);
         assert_eq!(rows.len(), 1);
         assert_eq!(members, vec![vec![2, 3]]);
         assert_eq!(rows[0].what, "stack -0x8");
@@ -1586,12 +1683,160 @@ mod tests {
         for c in &mut detail.choices {
             c.guess = None;
         }
-        let (rows, _) = super::rows(&detail);
+        let (rows, _) = super::rows(&detail, &own);
         assert_eq!(rows[0].before, "—");
         assert!(rows[0].before_hover.is_none());
     }
 
     fn rows_of(detail: &ReviewDetail) -> usize {
-        rows(detail).0.len()
+        rows(detail, &own("fn_100")).0.len()
+    }
+
+    fn own(function: &str) -> ReviewFunctionId {
+        ReviewFunctionId {
+            platform: "ps4".into(),
+            firmware: "11.00".into(),
+            function: atlas_api::FunctionId::base("libSynthetic", function),
+        }
+    }
+
+    /// `function`'s own name, first given by the pull request.
+    fn named(detail: &ReviewDetail, function: &str, name: &str) -> ReviewChoice {
+        let mut c = detail.choices[0].clone();
+        c.entry = function.replace("fn_", "0x");
+        c.function = Some(own(function));
+        c.field = "name".into();
+        c.kind = ReviewChoiceKind::Name;
+        c.before = None;
+        c.after = Some(name.into());
+        c
+    }
+
+    #[test]
+    fn a_callees_before_is_its_own_never_the_reviewed_functions_with_a_guess_control() {
+        let mut detail = detail();
+        detail.before_name = Some("old_caller".into());
+        let mut callee = named(&detail, "fn_200", "read_child");
+        callee.guess = None;
+        detail.choices = vec![callee];
+        let before = |detail: &ReviewDetail| rows(detail, &own("fn_100")).0[0].before.clone();
+        assert_eq!(before(&detail), "—");
+        // Controls: what the base resolves for the callee itself is shown, stored or guessed.
+        detail.choices[0].guess = Some("fn_200".into());
+        assert_eq!(before(&detail), "fn_200");
+        detail.choices[0].before = Some("old_child".into());
+        assert_eq!(before(&detail), "old_child");
+    }
+
+    #[test]
+    fn another_functions_rows_name_it_with_own_function_and_unresolved_controls() {
+        let mut detail = detail();
+        let mine = local(&detail);
+        let mut theirs = mine.clone();
+        for c in &mut theirs {
+            c.entry = "0x200 stack -0x8 None".into();
+            c.kind = ReviewChoiceKind::Local {
+                storage: c.entry.clone(),
+            };
+            c.function = Some(own("fn_200"));
+        }
+        // The callee's first: the reviewed function's rows still lead their group.
+        detail.choices = theirs;
+        detail.choices.extend(mine.into_iter().map(|mut c| {
+            c.function = Some(own("fn_100"));
+            c
+        }));
+        let what = |detail: &ReviewDetail, of: &str| -> Vec<String> {
+            let (rows, _) = rows(detail, &own(of));
+            rows.into_iter().map(|r| r.what).collect()
+        };
+        assert_eq!(
+            what(&detail, "fn_100"),
+            ["stack -0x8", "stack -0x8 · of fn_200"]
+        );
+        // Control: in the callee's own card it is the other one that is named.
+        assert_eq!(
+            what(&detail, "fn_200"),
+            ["stack -0x8", "stack -0x8 · of fn_100"]
+        );
+        // The name this pull request gives the callee stands beside its identity.
+        let name = named(&detail, "fn_200", "read_child");
+        detail.choices.push(name);
+        assert_eq!(
+            what(&detail, "fn_100"),
+            [
+                "name · of read_child (fn_200)",
+                "stack -0x8",
+                "stack -0x8 · of read_child (fn_200)"
+            ]
+        );
+        // Control: a function that did not resolve is still told apart, by its address.
+        detail.choices.pop();
+        for c in &mut detail.choices {
+            c.function = None;
+        }
+        assert_eq!(
+            what(&detail, "fn_100"),
+            ["stack -0x8", "stack -0x8 · of 0x200"]
+        );
+    }
+
+    #[test]
+    fn a_source_is_the_kind_the_api_classifies_it_with_person_and_model_controls() {
+        let image = || "synthetic.sprx".to_string();
+        let measured = [
+            Source::CallSite {
+                corpus: None,
+                image: image(),
+                at: "0x104".into(),
+            },
+            Source::ArgumentFlow {
+                chain: "synthetic chain".into(),
+            },
+            Source::SonyString {
+                image: image(),
+                at: "0x300".into(),
+                text: "synthetic".into(),
+            },
+        ];
+        let mut detail = detail();
+        let mut choice = named(&detail, "fn_100", "read_port");
+        let by = |detail: &ReviewDetail| rows(detail, &own("fn_100")).0[0].by.clone();
+        let mut said = choice
+            .sources
+            .first()
+            .cloned()
+            .unwrap_or(ReviewChoiceSource {
+                source: measured[0].clone(),
+                parts: vec!["name".into()],
+                recorded: "{}".into(),
+            });
+        let mut shown = |source: Source| {
+            said.source = source;
+            choice.sources = vec![said.clone()];
+            detail.choices = vec![choice.clone()];
+            by(&detail)
+        };
+        for source in measured {
+            assert_eq!(shown(source), [SourceKind::Measured]);
+        }
+        // Controls: a person's and a model's reading stay theirs.
+        assert_eq!(
+            shown(Source::Reading {
+                corpus: None,
+                image: image(),
+                at: "0x104".into(),
+            }),
+            [SourceKind::You]
+        );
+        assert_eq!(
+            shown(Source::ModelReading {
+                model: "example/model".into(),
+                image: image(),
+                at: "0x104".into(),
+                insn: "ret".into(),
+            }),
+            [SourceKind::Model]
+        );
     }
 }

@@ -77,7 +77,7 @@ pub(crate) fn of(
                 .unwrap_or_else(|| v.to_string())
         };
         out.push(ReviewChoice {
-            entry: key.into(), field: field.into(), kind,
+            entry: key.into(), function: None, field: field.into(), kind,
             before: old.map(words), after: new.map(words),
             sources: new.map(|_| sources(provenance, part)).unwrap_or_default(),
             before_sources: old.map(|_| sources(before_provenance, part)).unwrap_or_default(),
@@ -243,6 +243,7 @@ pub(crate) fn of(
         if old.is_some() || new.is_some() {
             out.push(ReviewChoice {
                 entry: key.into(),
+                function: None,
                 field: "arity".into(),
                 kind: Kind::Other,
                 before: old.and_then(|v| v.get("value")).map(Value::to_string),
@@ -298,6 +299,8 @@ pub(crate) enum IdentifierSubject {
     Function {
         address: Option<u64>,
         nid: Option<String>,
+        /// The shown function's own name in its declaration; false where it is called.
+        declaration: bool,
     },
     Parameter {
         address: u64,
@@ -342,7 +345,7 @@ impl IdentifierSubject {
                             .is_some_and(|(key, _)| key == name)
                     })
             }
-            (Self::Function { address, nid }, Kind::Name | Kind::Returns | Kind::Other) => {
+            (Self::Function { address, nid, .. }, Kind::Name | Kind::Returns | Kind::Other) => {
                 // Other sections (for example bindings) have no function identifier.
                 (choice.kind != Kind::Other || choice.identifier.is_some())
                     && function(*address, nid.as_deref())
@@ -451,9 +454,21 @@ pub(crate) fn guess(
         if choice.before.is_some() || choice.after.is_none() {
             continue;
         }
+        // Only a declaration says what a function returns: what precedes a call (`return f()`)
+        // is the caller's statement.
+        let says = |s: &IdentifierSubject| {
+            choice.kind != Kind::Returns
+                || matches!(
+                    s,
+                    IdentifierSubject::Function {
+                        declaration: true,
+                        ..
+                    }
+                )
+        };
         let first = subjects.iter().enumerate().find_map(|(line, row)| {
             row.iter()
-                .position(|found| found.iter().any(|s| s.matches(choice)))
+                .position(|found| found.iter().any(|s| s.matches(choice) && says(s)))
                 .map(|token| (line, token))
         });
         let Some((row, token)) = first.and_then(|(l, t)| Some((lines.get(l)?, t))) else {
@@ -518,6 +533,7 @@ fn local_type(line: &str, start: usize, end: usize) -> Option<String> {
     let after = line[end..].trim();
     let head = before.strip_suffix("(*").unwrap_or(before);
     let declares = !head.trim().is_empty()
+        && head.split_whitespace().next() != Some("return")
         && head.chars().all(declarator)
         && after.ends_with(';')
         && after
@@ -1276,6 +1292,7 @@ mod tests {
             vec![IdentifierSubject::Function {
                 address: Some(0x100),
                 nid: None,
+                declaration: true,
             }],
             vec![IdentifierSubject::Parameter {
                 address: 0x100,
@@ -1303,6 +1320,7 @@ mod tests {
             vec![IdentifierSubject::Function {
                 address: Some(0x300),
                 nid: None,
+                declaration: false,
             }],
             vec![IdentifierSubject::Parameter {
                 address: 0x100,
@@ -1359,10 +1377,12 @@ mod tests {
             vec![IdentifierSubject::Function {
                 address: None,
                 nid: Some(atlas_shared::nid("syntheticExport")),
+                declaration: true,
             }],
             vec![IdentifierSubject::Function {
                 address: None,
                 nid: Some(atlas_shared::nid("otherExport")),
+                declaration: false,
             }],
             vec![IdentifierSubject::Parameter {
                 address: 0x100,
