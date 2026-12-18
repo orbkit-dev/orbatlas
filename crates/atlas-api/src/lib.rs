@@ -1660,6 +1660,18 @@ pub trait Atlas: Send {
         target: &PointerTarget,
     ) -> Result<Vec<PointerAccess>, Refusal>;
     fn touches(&self, at: Revision, library: &str, address: u64) -> Result<Touches, Refusal>;
+    /// Measured global accesses overlapping an explicit data range, in the selected platform,
+    /// firmware and image. No binary scan or decompilation is needed.
+    fn data_xrefs(&self, at: Revision, ask: &DataXrefsAsk) -> Result<DataXrefs, Refusal> {
+        let now = self.revision();
+        if at != now {
+            return Err(Refusal::Stale { now });
+        }
+        ask.end()?;
+        Err(Refusal::NotFound {
+            why: "data cross-references are not available".into(),
+        })
+    }
     /// ATL-84: every call site of `function`, by source (its own image, the other libraries of
     /// the store, each caller corpus), each with what the measurement records there: read from
     /// the cross-reference index and the measurement, nothing decompiled. A caller's code is read

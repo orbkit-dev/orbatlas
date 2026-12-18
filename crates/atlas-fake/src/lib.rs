@@ -938,6 +938,8 @@ impl Fake {
         self.recording.next_functions.clear();
         self.recording.next_function_runs.clear();
         self.recording.selected_function_runs.clear();
+        // Function display names can change. No post-edit data-xref snapshot was recorded.
+        self.recording.code_views.data_xrefs.clear();
         // A reason changes no choices. Applying its independently recorded snapshot here
         // would undo choices made by earlier commands.
         if !matches!(edit, Edit::ReadingOpen { .. } | Edit::Batch { .. }) {
@@ -2090,6 +2092,16 @@ impl Atlas for Fake {
     ) -> Result<atlas_api::FunctionAt, Refusal> {
         self.at(at)?;
         self.recording.code_views.function_at(library, address)
+    }
+
+    fn data_xrefs(
+        &self,
+        at: Revision,
+        ask: &atlas_api::DataXrefsAsk,
+    ) -> Result<atlas_api::DataXrefs, Refusal> {
+        self.at(at)?;
+        ask.end()?;
+        self.recording.code_views.data_xrefs(ask)
     }
 
     fn call_sites(

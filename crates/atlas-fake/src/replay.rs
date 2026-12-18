@@ -76,6 +76,7 @@ pub struct Questions {
     pub touches: Vec<(String, u64)>,
     /// ATL-84: the functions whose call sites.
     pub call_sites: Vec<FunctionId>,
+    pub data_xrefs: Vec<atlas_api::DataXrefsAsk>,
     /// ATL-103: the addresses typed into the palette, by library.
     pub functions_at: Vec<(String, u64)>,
     /// ATL-39: the unexported functions whose Name dialog.
@@ -198,6 +199,7 @@ impl Questions {
             pointer_accesses: keys(&c.pointer_accesses),
             touches: keys(&c.touches),
             call_sites: keys(&c.call_sites),
+            data_xrefs: keys(&c.data_xrefs),
             functions_at: keys(&c.functions_at),
             internals: keys(&c.internals),
             split_panels: keys(&c.split_panels),
@@ -898,6 +900,9 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     }
     for k in &q.call_sites {
         c.call_sites.push((k.clone(), a.call_sites(at, k)));
+    }
+    for k in &q.data_xrefs {
+        c.data_xrefs.push((k.clone(), a.data_xrefs(at, k)));
     }
     for k @ (library, address) in &q.functions_at {
         c.functions_at

@@ -2,6 +2,111 @@ use super::*;
 use atlas_fake::Fake;
 
 #[test]
+fn data_xrefs_projects_the_shared_api_and_refuses_invalid_combinations_with_removed_answer_control()
+{
+    let fake = Fake::tiny();
+    let (ask, expected) = fake
+        .recording()
+        .code_views
+        .data_xrefs
+        .iter()
+        .find(|(ask, answer)| {
+            ask.limit == atlas_api::DEFAULT_DATA_XREFS && answer.as_ref().is_ok_and(|a| a.total > 1)
+        })
+        .expect("data xrefs recorded");
+    let args = json!({"library":ask.library,"data":true,"address":format!("{:#x}", ask.address),"size":ask.size.to_string()});
+    let mut server = initialized(&fake);
+    let answer: Value = serde_json::from_str(&collect(&mut server, "xrefs", args.clone())).unwrap();
+    assert_eq!(answer, json!(expected.as_ref().unwrap()));
+    let mut decimal = args.clone();
+    decimal["address"] = json!(ask.address.to_string());
+    decimal["size"] = json!(format!("{:#x}", ask.size));
+    decimal["limit"] = json!(ask.limit);
+    assert_eq!(
+        serde_json::from_str::<Value>(&collect(&mut server, "xrefs", decimal)).unwrap(),
+        answer
+    );
+    let bounded_ask = atlas_api::DataXrefsAsk {
+        limit: 1,
+        ..ask.clone()
+    };
+    let bounded = fake.data_xrefs(fake.revision(), &bounded_ask).unwrap();
+    let mut cut_args = args.clone();
+    cut_args["limit"] = json!(1);
+    let cut: Value =
+        serde_json::from_str(&collect(&mut server, "xrefs", cut_args.clone())).unwrap();
+    assert_eq!(cut, json!(bounded));
+    assert_eq!(cut["total"], answer["total"]);
+    assert_eq!(cut["accesses"].as_array().unwrap().len(), 1);
+    assert!(cut["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|note| note.as_str().unwrap().contains("Showing 1 of")));
+    // Control: a missing bounded answer must not fall back to the full recorded range.
+    let mut no_bound = fake.recording().clone();
+    no_bound
+        .code_views
+        .data_xrefs
+        .retain(|(key, _)| key != &bounded_ask);
+    let no_bound = Fake::new(no_bound);
+    assert_eq!(
+        initialized(&no_bound)
+            .call(&json!({"name":"xrefs","arguments":cut_args}))
+            .unwrap()["isError"],
+        true
+    );
+    for (key, value) in [
+        ("function", json!("fn_1000")),
+        ("size", json!("0")),
+        ("size", json!("18446744073709551616")),
+        ("size", json!(8)),
+        ("address", json!("0xffffffffffffffff")),
+        ("address", json!("invalid")),
+        ("data", json!("true")),
+        ("data", json!(false)),
+        ("limit", json!(0)),
+        ("limit", json!(1001)),
+        ("limit", json!(-1)),
+    ] {
+        let mut bad = args.clone();
+        bad[key] = value;
+        assert!(
+            server
+                .call(&json!({"name":"xrefs","arguments":bad}))
+                .is_err(),
+            "{bad}"
+        );
+    }
+    for key in ["address", "size"] {
+        let mut bad = args.clone();
+        bad.as_object_mut().unwrap().remove(key);
+        assert!(server
+            .call(&json!({"name":"xrefs","arguments":bad}))
+            .is_err());
+    }
+    // Removing the recorded API answer must produce an error, never a successful empty scan.
+    let mut removed = fake.recording().clone();
+    removed.code_views.data_xrefs.clear();
+    let removed = Fake::new(removed);
+    assert_eq!(
+        initialized(&removed)
+            .call(&json!({"name":"xrefs","arguments":args}))
+            .unwrap()["isError"],
+        true
+    );
+    let definition = tools().into_iter().find(|t| t["name"] == "xrefs").unwrap();
+    assert_eq!(
+        definition["inputSchema"]["properties"]["data"]["type"],
+        "boolean"
+    );
+    assert_eq!(
+        definition["inputSchema"]["properties"]["limit"]["maximum"],
+        atlas_api::MAX_DATA_XREFS
+    );
+}
+
+#[test]
 fn function_steps_retains_libc_parameter_settlement_and_its_source() {
     let fake = Fake::tiny();
     let id = fake

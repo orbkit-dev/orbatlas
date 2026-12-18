@@ -1199,6 +1199,20 @@ impl Atlas for App {
         self.on(library, |wb| wb.session.touches(library, address))
     }
 
+    fn data_xrefs(
+        &self,
+        at: Revision,
+        ask: &atlas_api::DataXrefsAsk,
+    ) -> Result<atlas_api::DataXrefs, Refusal> {
+        self.at(at)?;
+        ask.end()?;
+        self.on(&ask.library, |wb| {
+            let id = run::function_id(&ask.library, "", ask.image.as_deref());
+            let measured = wb.function_measured(&id).map_err(missing)?;
+            wb.session.data_xrefs(&measured, ask)
+        })
+    }
+
     fn call_sites(
         &self,
         at: Revision,

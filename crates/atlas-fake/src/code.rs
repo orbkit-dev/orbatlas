@@ -53,6 +53,11 @@ pub struct CodeViews {
     /// ATL-84: each recorded function's call sites.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub call_sites: Vec<(FunctionId, Result<atlas_api::CallSites, Refusal>)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data_xrefs: Vec<(
+        atlas_api::DataXrefsAsk,
+        Result<atlas_api::DataXrefs, Refusal>,
+    )>,
     /// ATL-84: a caller's C kept from an earlier run, and whether it is what decomp is told for
     /// now. A recording holds none (it is made fresh); a test plants one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -92,6 +97,12 @@ fn find<K: PartialEq, V: Clone>(
 }
 
 impl CodeViews {
+    pub fn data_xrefs(
+        &self,
+        ask: &atlas_api::DataXrefsAsk,
+    ) -> Result<atlas_api::DataXrefs, Refusal> {
+        find(&self.data_xrefs, ask, || "data cross-references".into())
+    }
     pub fn listing(&self, f: &FunctionId) -> Result<Listing, Refusal> {
         find(&self.listings, f, || {
             format!("the listing of {}", f.function)
@@ -265,6 +276,23 @@ impl CodeViews {
     /// listing, each of its calls' cards and where it leads, each call of the C's destination,
     /// each global's proposal.
     pub fn gaps(&self, r: &Recording, gaps: &mut Vec<String>) {
+        for (library, ranges) in &r.module_state {
+            for range in ranges {
+                let ask = atlas_api::DataXrefsAsk {
+                    library: library.clone(),
+                    image: None,
+                    address: range.start,
+                    size: range.end - range.start,
+                    limit: atlas_api::DEFAULT_DATA_XREFS,
+                };
+                if !self.data_xrefs.iter().any(|(key, _)| key == &ask) {
+                    gaps.push(format!(
+                        "no data cross-references of {library} at {:#x}",
+                        range.start
+                    ));
+                }
+            }
+        }
         for c in &r.c {
             let f = &c.function;
             // ATL-30: a recording that records summary cards records each function's; one made

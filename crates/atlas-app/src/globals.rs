@@ -140,6 +140,128 @@ pub struct RangeRow {
 }
 
 impl Session {
+    /// The same measured global accesses Module state reads, over an explicit bounded range.
+    /// Unlike `accesses_in`, keep entries with no recorded containing function.
+    pub fn data_xrefs(
+        &self,
+        measured: &Value,
+        ask: &atlas_api::DataXrefsAsk,
+    ) -> Result<atlas_api::DataXrefs, atlas_api::Refusal> {
+        let end = ask.end()?;
+        let globals = &measured["globals"];
+        if !globals.is_object() {
+            return Err(atlas_api::Refusal::NotFound {
+                why: format!(
+                    "{} records no global-access measurement in this image",
+                    ask.library
+                ),
+            });
+        }
+        let mut notes: Vec<String> = ["method", "assumes"]
+            .into_iter()
+            .filter_map(|key| globals[key].as_str().map(str::to_string))
+            .collect();
+        for undecoded in globals["not_established"]["undecoded"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            notes.push(format!("Scan could not decode {undecoded}"));
+        }
+        let mut accesses = Vec::new();
+        let mut missing_width = 0;
+        let mut missing_function = 0;
+        for (address, entry) in accesses_touching(globals, ask.address, end) {
+            let Some(at) = entry["at"].as_str().and_then(parse_address) else {
+                return Err(atlas_api::Refusal::NotFound {
+                    why: format!(
+                        "global access at {address:#x} has no recorded instruction address"
+                    ),
+                });
+            };
+            let function = entry["function"]
+                .as_str()
+                .and_then(parse_address)
+                .map(|start| {
+                    let key = format!("{start:#x}");
+                    let owner = globals["functions"][&key][0]
+                        .as_str()
+                        .and_then(|export| export.split_once(':'));
+                    let mut id = atlas_api::FunctionId::base(
+                        owner.map_or(ask.library.as_str(), |(library, _)| library),
+                        self.function_start_id(measured, start),
+                    );
+                    id.image = ask.image.as_ref().map(|_| {
+                        measured["image"]["name"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_string()
+                    });
+                    atlas_api::DataXrefFunction {
+                        function: id,
+                        start,
+                        name: self.function_start_name(measured, start),
+                    }
+                });
+            let kind = atlas_api::TouchKind::of_measured(
+                entry["access"].as_str().unwrap_or("not recorded"),
+            );
+            let width = entry["width"].as_u64();
+            if width.is_none() && kind != atlas_api::TouchKind::Address {
+                missing_width += 1;
+            }
+            if function.is_none() {
+                missing_function += 1;
+            }
+            accesses.push(atlas_api::DataXref {
+                function,
+                access: atlas_api::Touch {
+                    at,
+                    address,
+                    width,
+                    kind,
+                    role: None,
+                },
+            });
+        }
+        accesses.sort_by_key(|row| (row.access.at, row.access.address));
+        let total = accesses.len();
+        accesses.truncate(ask.limit);
+        if missing_width > 0 {
+            notes.push(format!("{missing_width} accesses have no recorded width; overlap uses their recorded data address only"));
+        }
+        if missing_function > 0 {
+            notes.push(format!(
+                "{missing_function} accesses have no containing function recorded"
+            ));
+        }
+        if total > ask.limit {
+            notes.push(format!(
+                "Showing {} of {total} measured accesses (limit {})",
+                accesses.len(),
+                ask.limit
+            ));
+        }
+        Ok(atlas_api::DataXrefs {
+            library: ask.library.clone(),
+            platform: self.selection().platform.clone(),
+            firmware: measured["image"]["firmware"]
+                .as_str()
+                .unwrap_or_default()
+                .into(),
+            image: measured["image"]["name"]
+                .as_str()
+                .unwrap_or_default()
+                .into(),
+            start: ask.address,
+            end,
+            total,
+            accesses,
+            notes,
+        })
+    }
+
     /// Every measured candidate range of the image shown's module state (ps4-abi ABI-152), in address
     /// order, each marked whether it is API and whether a person laid a structure over it. Empty
     /// where the image records no global state.

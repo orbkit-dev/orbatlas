@@ -1296,6 +1296,15 @@ pub fn found(
     q.module_state.push(lib.clone());
     if let Ok(ranges) = a.module_state(at, &lib) {
         for r in &ranges {
+            for limit in [atlas_api::DEFAULT_DATA_XREFS, 1] {
+                q.data_xrefs.push(atlas_api::DataXrefsAsk {
+                    library: lib.clone(),
+                    image: None,
+                    address: r.start,
+                    size: r.end - r.start,
+                    limit,
+                });
+            }
             q.range_steps.push((lib.clone(), r.start, r.end));
             // ATL-55.9: each range whole, as Module state shows it, and the C of the first
             // function that touches it (its result).

@@ -122,7 +122,7 @@ and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
 | `function_c` | `function` | `function_c`: C lines with Ghidra built-in integer types in accepted C spelling |
 | `function_steps` | `function` | `steps` and `reading`: the GUI's names/ step rows and reading items, using its shared text functions |
 | `function_asm` | `function` | `listing`: unchanged line tokens, including their instruction addresses |
-| `xrefs` | exactly one of `function` or `address`, optional `image` | `call_sites` by identity, or `call_sites_at` by containing address: the same GUI incoming call sites |
+| `xrefs` | exactly one of `function` or `address`, optional `image`; data mode: `data: true`, `address`, `size`, optional `limit` | `call_sites` / `call_sites_at` for callers; `data_xrefs` for measured global accesses overlapping a data range |
 | `types` | none | `layouts`: API structure layouts and evidence |
 | `globals` | none | `module_state`: measured candidate ranges of global data |
 | `submit_function` | `function`, `model`, `batch`, optional `image`, `dry_run` | Ordinary gate and Save; `dry_run: true` returns the gate result, pending C and reading without applying |
@@ -191,6 +191,39 @@ even without a name. The GUI, MCP and describe use the same naming and summary p
 For example, `xrefs` accepts `{"library":"libSceTiny","function":"fn_550"}`;
 `{"library":"libSceTiny","address":"0x551"}` asks for the containing function's same
 sites. Both forms retain optional `image`; supplying both selectors or neither refuses.
+
+To find readers, writers and address-takes of global data, use:
+
+```json
+{"library":"libSceTiny","data":true,"address":"0x8000","size":"0x10","limit":100}
+```
+
+This asks the shared `Atlas::data_xrefs` API for measured accesses overlapping
+`[address, address + size)` in the session's platform and firmware. Optional `image` selects
+that exact measured image; omitted means the base. No measurement is borrowed from another
+image, and the query does not decode or decompile the binary. `address` and positive `size`
+are decimal or `0x` hexadecimal strings, preserving all 64 bits. Overflowing ranges refuse.
+`function` cannot be combined with data mode; `size` and `limit` require `data: true`.
+
+The answer carries `platform`, `firmware`, `image`, `start`, `end`, `total`, `accesses` and
+`notes`. Accesses are ordered by instruction address, then data address. `limit` defaults to
+100 and accepts 1–1000; `total` counts all matches before the bound, and a note says when cut.
+The ordinary line pagination below still applies to this bounded JSON answer.
+Each access carries `at` (instruction address), `address` (data address), `width` (bytes),
+`kind`, and its recorded function's identity, start and Module state display name.
+Names use names/ or an existing known export name, then an internal annotation label or
+`fn_<address>` as appropriate. `function: null` explicitly means no containing function
+was recorded; the notes say so.
+
+The answer uses `read`, `write`, `read_write`, and `address` (address-take);
+an address-take has `width: null`. Unrecognized measured kinds stay `unclassified` with their
+original spelling. A missing width stays null and is reported: only the recorded data address
+can then be matched, without assuming an access span. Missing global measurements refuse,
+while a measured range with no matching access returns `total: 0`. Notes retain the scan's
+method, assumptions and undecoded functions. The scan covers known writable-data addresses
+found through RIP-relative operands, relocated slots and tracked `lea` values; computed
+addresses it cannot follow may still be accessed. These are static measured accesses, not a
+complete inventory of runtime readers and writers.
 
 `function_steps` reads both answers at the same revision and returns pretty-printed JSON:
 `function`, `names` (name, progress group, counts, percent, default current row and `steps`),

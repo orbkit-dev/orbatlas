@@ -7,6 +7,73 @@ use serde::{Deserialize, Serialize};
 
 use crate::{FunctionC, FunctionId};
 
+/// Maximum number of measured data accesses in one answer.
+pub const MAX_DATA_XREFS: usize = 1000;
+pub const DEFAULT_DATA_XREFS: usize = 100;
+
+/// Global accesses overlapping `[address, address + size)` in the selected session's image.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct DataXrefsAsk {
+    pub library: String,
+    pub image: Option<String>,
+    pub address: u64,
+    pub size: u64,
+    pub limit: usize,
+}
+
+impl DataXrefsAsk {
+    /// Validate the explicit range and bound, returning the exclusive end.
+    pub fn end(&self) -> Result<u64, crate::Refusal> {
+        let refuse = |field: &str, why: &str| crate::Refusal::Refused {
+            field: Some(field.into()),
+            why: why.into(),
+        };
+        if self.size == 0 {
+            return Err(refuse("size", "size must be positive"));
+        }
+        if !(1..=MAX_DATA_XREFS).contains(&self.limit) {
+            return Err(refuse("limit", "limit must be between 1 and 1000"));
+        }
+        self.address
+            .checked_add(self.size)
+            .ok_or_else(|| refuse("size", "address + size exceeds the u64 address range"))
+    }
+}
+
+/// The function recorded for an access, named by the same path as Module state.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DataXrefFunction {
+    pub function: FunctionId,
+    pub start: u64,
+    pub name: String,
+}
+
+/// One measured instruction. A missing function means the measurement records no containing
+/// function; no function is invented. Width and kind retain only the recorded facts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DataXref {
+    pub function: Option<DataXrefFunction>,
+    #[serde(flatten)]
+    pub access: Touch,
+}
+
+/// Bounded global-access evidence, from the measurement, without decoding the image again.
+/// `total` counts all overlapping accesses, before applying the limit, ordered by instruction
+/// address then data address. Missing measurements refuse rather than claim an empty scan.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DataXrefs {
+    pub library: String,
+    pub platform: String,
+    pub firmware: String,
+    pub image: String,
+    pub start: u64,
+    pub end: u64,
+    pub total: usize,
+    pub accesses: Vec<DataXref>,
+    /// The scan's method, assumptions, undecoded functions and any missing facts or truncation.
+    pub notes: Vec<String>,
+}
+
 /// ATL-59.11: whether the instructions of its image call a function directly: a `call` or a `jmp`
 /// to its first byte, from the image's code decoded linearly and from the instructions of every
 /// function the image lists. An indirect call (through a register or memory) is not seen here, so

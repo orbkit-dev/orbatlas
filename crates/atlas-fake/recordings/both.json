@@ -132497,6 +132497,732 @@
           }
         }
       ]
+    ],
+    "data_xrefs": [
+      [
+        {
+          "library": "libSceTiny",
+          "image": null,
+          "address": 65572,
+          "size": 8,
+          "limit": 100
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTiny.sprx",
+            "start": 65572,
+            "end": 65580,
+            "total": 6,
+            "accesses": [
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fRXxGGDh09A"
+                  },
+                  "start": 1808,
+                  "name": "fRXxGGDh09A"
+                },
+                "at": 1812,
+                "address": 65572,
+                "width": null,
+                "kind": {
+                  "kind": "address"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fRXxGGDh09A"
+                  },
+                  "start": 1808,
+                  "name": "fRXxGGDh09A"
+                },
+                "at": 1832,
+                "address": 65572,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fRXxGGDh09A"
+                  },
+                  "start": 1808,
+                  "name": "fRXxGGDh09A"
+                },
+                "at": 1848,
+                "address": 65576,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "ch1BiGvCRMk"
+                  },
+                  "start": 1856,
+                  "name": "ch1BiGvCRMk"
+                },
+                "at": 1870,
+                "address": 65572,
+                "width": null,
+                "kind": {
+                  "kind": "address"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "ch1BiGvCRMk"
+                  },
+                  "start": 1856,
+                  "name": "ch1BiGvCRMk"
+                },
+                "at": 1888,
+                "address": 65572,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "ch1BiGvCRMk"
+                  },
+                  "start": 1856,
+                  "name": "ch1BiGvCRMk"
+                },
+                "at": 1904,
+                "address": 65576,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              }
+            ],
+            "notes": [
+              "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+              "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it"
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "image": null,
+          "address": 65572,
+          "size": 8,
+          "limit": 1
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTiny.sprx",
+            "start": 65572,
+            "end": 65580,
+            "total": 6,
+            "accesses": [
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fRXxGGDh09A"
+                  },
+                  "start": 1808,
+                  "name": "fRXxGGDh09A"
+                },
+                "at": 1812,
+                "address": 65572,
+                "width": null,
+                "kind": {
+                  "kind": "address"
+                }
+              }
+            ],
+            "notes": [
+              "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+              "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it",
+              "Showing 1 of 6 measured accesses (limit 1)"
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "image": null,
+          "address": 65584,
+          "size": 16,
+          "limit": 100
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTiny.sprx",
+            "start": 65584,
+            "end": 65600,
+            "total": 4,
+            "accesses": [
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "daSK3+x2RDQ"
+                  },
+                  "start": 2256,
+                  "name": "daSK3+x2RDQ"
+                },
+                "at": 2260,
+                "address": 65584,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "daSK3+x2RDQ"
+                  },
+                  "start": 2256,
+                  "name": "daSK3+x2RDQ"
+                },
+                "at": 2269,
+                "address": 65592,
+                "width": 8,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "8IQEsfSk1oo"
+                  },
+                  "start": 2288,
+                  "name": "sceTinyStateGet"
+                },
+                "at": 2292,
+                "address": 65588,
+                "width": 4,
+                "kind": {
+                  "kind": "read"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "8IQEsfSk1oo"
+                  },
+                  "start": 2288,
+                  "name": "sceTinyStateGet"
+                },
+                "at": 2298,
+                "address": 65584,
+                "width": 4,
+                "kind": {
+                  "kind": "read"
+                }
+              }
+            ],
+            "notes": [
+              "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+              "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it"
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "image": null,
+          "address": 65584,
+          "size": 16,
+          "limit": 1
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTiny.sprx",
+            "start": 65584,
+            "end": 65600,
+            "total": 4,
+            "accesses": [
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "daSK3+x2RDQ"
+                  },
+                  "start": 2256,
+                  "name": "daSK3+x2RDQ"
+                },
+                "at": 2260,
+                "address": 65584,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              }
+            ],
+            "notes": [
+              "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+              "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it",
+              "Showing 1 of 4 measured accesses (limit 1)"
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "image": null,
+          "address": 65608,
+          "size": 8,
+          "limit": 100
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTiny.sprx",
+            "start": 65608,
+            "end": 65616,
+            "total": 6,
+            "accesses": [
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_930"
+                  },
+                  "start": 2352,
+                  "name": "fn_930"
+                },
+                "at": 2356,
+                "address": 65608,
+                "width": null,
+                "kind": {
+                  "kind": "address"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_930"
+                  },
+                  "start": 2352,
+                  "name": "fn_930"
+                },
+                "at": 2363,
+                "address": 65608,
+                "width": 4,
+                "kind": {
+                  "kind": "read_write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_940"
+                  },
+                  "start": 2368,
+                  "name": "fn_940"
+                },
+                "at": 2372,
+                "address": 65612,
+                "width": null,
+                "kind": {
+                  "kind": "address"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_940"
+                  },
+                  "start": 2368,
+                  "name": "fn_940"
+                },
+                "at": 2379,
+                "address": 65612,
+                "width": 4,
+                "kind": {
+                  "kind": "read"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_940"
+                  },
+                  "start": 2368,
+                  "name": "fn_940"
+                },
+                "at": 2384,
+                "address": 65608,
+                "width": null,
+                "kind": {
+                  "kind": "address"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_940"
+                  },
+                  "start": 2368,
+                  "name": "fn_940"
+                },
+                "at": 2391,
+                "address": 65608,
+                "width": 4,
+                "kind": {
+                  "kind": "read_write"
+                }
+              }
+            ],
+            "notes": [
+              "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+              "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it"
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "image": null,
+          "address": 65608,
+          "size": 8,
+          "limit": 1
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTiny.sprx",
+            "start": 65608,
+            "end": 65616,
+            "total": 6,
+            "accesses": [
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_930"
+                  },
+                  "start": 2352,
+                  "name": "fn_930"
+                },
+                "at": 2356,
+                "address": 65608,
+                "width": null,
+                "kind": {
+                  "kind": "address"
+                }
+              }
+            ],
+            "notes": [
+              "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+              "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it",
+              "Showing 1 of 6 measured accesses (limit 1)"
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "image": null,
+          "address": 65616,
+          "size": 33,
+          "limit": 100
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTiny.sprx",
+            "start": 65616,
+            "end": 65649,
+            "total": 12,
+            "accesses": [
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "uMei1W9uyNo"
+                  },
+                  "start": 2912,
+                  "name": "exit"
+                },
+                "at": 2916,
+                "address": 65616,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_ba0"
+                  },
+                  "start": 2976,
+                  "name": "fn_ba0"
+                },
+                "at": 2993,
+                "address": 65620,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_ba0"
+                  },
+                  "start": 2976,
+                  "name": "fn_ba0"
+                },
+                "at": 3051,
+                "address": 65620,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_ba0"
+                  },
+                  "start": 2976,
+                  "name": "fn_ba0"
+                },
+                "at": 3057,
+                "address": 65624,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_ba0"
+                  },
+                  "start": 2976,
+                  "name": "fn_ba0"
+                },
+                "at": 3106,
+                "address": 65620,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_ba0"
+                  },
+                  "start": 2976,
+                  "name": "fn_ba0"
+                },
+                "at": 3112,
+                "address": 65628,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_ba0"
+                  },
+                  "start": 2976,
+                  "name": "fn_ba0"
+                },
+                "at": 3161,
+                "address": 65620,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_ba0"
+                  },
+                  "start": 2976,
+                  "name": "fn_ba0"
+                },
+                "at": 3167,
+                "address": 65632,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_ba0"
+                  },
+                  "start": 2976,
+                  "name": "fn_ba0"
+                },
+                "at": 3198,
+                "address": 65640,
+                "width": 8,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "fn_ba0"
+                  },
+                  "start": 2976,
+                  "name": "fn_ba0"
+                },
+                "at": 3205,
+                "address": 65616,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "m9DUHFBdE5c"
+                  },
+                  "start": 3248,
+                  "name": "sceTinyDeviceSize"
+                },
+                "at": 3252,
+                "address": 65648,
+                "width": null,
+                "kind": {
+                  "kind": "address"
+                }
+              },
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "m9DUHFBdE5c"
+                  },
+                  "start": 3248,
+                  "name": "sceTinyDeviceSize"
+                },
+                "at": 3271,
+                "address": 65640,
+                "width": 8,
+                "kind": {
+                  "kind": "read"
+                }
+              }
+            ],
+            "notes": [
+              "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+              "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it"
+            ]
+          }
+        }
+      ],
+      [
+        {
+          "library": "libSceTiny",
+          "image": null,
+          "address": 65616,
+          "size": 33,
+          "limit": 1
+        },
+        {
+          "Ok": {
+            "library": "libSceTiny",
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTiny.sprx",
+            "start": 65616,
+            "end": 65649,
+            "total": 12,
+            "accesses": [
+              {
+                "function": {
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "uMei1W9uyNo"
+                  },
+                  "start": 2912,
+                  "name": "exit"
+                },
+                "at": 2916,
+                "address": 65616,
+                "width": 4,
+                "kind": {
+                  "kind": "write"
+                }
+              }
+            ],
+            "notes": [
+              "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+              "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it",
+              "Showing 1 of 12 measured accesses (limit 1)"
+            ]
+          }
+        }
+      ]
     ]
   },
   "structures": {
@@ -257982,6 +258708,732 @@
                         }
                       ]
                     }
+                  ]
+                }
+              }
+            ]
+          ],
+          "data_xrefs": [
+            [
+              {
+                "library": "libSceTiny",
+                "image": null,
+                "address": 65572,
+                "size": 8,
+                "limit": 100
+              },
+              {
+                "Ok": {
+                  "library": "libSceTiny",
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "image": "libSceTiny.sprx",
+                  "start": 65572,
+                  "end": 65580,
+                  "total": 6,
+                  "accesses": [
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fRXxGGDh09A"
+                        },
+                        "start": 1808,
+                        "name": "fRXxGGDh09A"
+                      },
+                      "at": 1812,
+                      "address": 65572,
+                      "width": null,
+                      "kind": {
+                        "kind": "address"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fRXxGGDh09A"
+                        },
+                        "start": 1808,
+                        "name": "fRXxGGDh09A"
+                      },
+                      "at": 1832,
+                      "address": 65572,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fRXxGGDh09A"
+                        },
+                        "start": 1808,
+                        "name": "fRXxGGDh09A"
+                      },
+                      "at": 1848,
+                      "address": 65576,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "ch1BiGvCRMk"
+                        },
+                        "start": 1856,
+                        "name": "ch1BiGvCRMk"
+                      },
+                      "at": 1870,
+                      "address": 65572,
+                      "width": null,
+                      "kind": {
+                        "kind": "address"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "ch1BiGvCRMk"
+                        },
+                        "start": 1856,
+                        "name": "ch1BiGvCRMk"
+                      },
+                      "at": 1888,
+                      "address": 65572,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "ch1BiGvCRMk"
+                        },
+                        "start": 1856,
+                        "name": "ch1BiGvCRMk"
+                      },
+                      "at": 1904,
+                      "address": 65576,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    }
+                  ],
+                  "notes": [
+                    "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+                    "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it"
+                  ]
+                }
+              }
+            ],
+            [
+              {
+                "library": "libSceTiny",
+                "image": null,
+                "address": 65572,
+                "size": 8,
+                "limit": 1
+              },
+              {
+                "Ok": {
+                  "library": "libSceTiny",
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "image": "libSceTiny.sprx",
+                  "start": 65572,
+                  "end": 65580,
+                  "total": 6,
+                  "accesses": [
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fRXxGGDh09A"
+                        },
+                        "start": 1808,
+                        "name": "fRXxGGDh09A"
+                      },
+                      "at": 1812,
+                      "address": 65572,
+                      "width": null,
+                      "kind": {
+                        "kind": "address"
+                      }
+                    }
+                  ],
+                  "notes": [
+                    "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+                    "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it",
+                    "Showing 1 of 6 measured accesses (limit 1)"
+                  ]
+                }
+              }
+            ],
+            [
+              {
+                "library": "libSceTiny",
+                "image": null,
+                "address": 65584,
+                "size": 16,
+                "limit": 100
+              },
+              {
+                "Ok": {
+                  "library": "libSceTiny",
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "image": "libSceTiny.sprx",
+                  "start": 65584,
+                  "end": 65600,
+                  "total": 4,
+                  "accesses": [
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "daSK3+x2RDQ"
+                        },
+                        "start": 2256,
+                        "name": "sceTinyStateSet"
+                      },
+                      "at": 2260,
+                      "address": 65584,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "daSK3+x2RDQ"
+                        },
+                        "start": 2256,
+                        "name": "sceTinyStateSet"
+                      },
+                      "at": 2269,
+                      "address": 65592,
+                      "width": 8,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "8IQEsfSk1oo"
+                        },
+                        "start": 2288,
+                        "name": "8IQEsfSk1oo"
+                      },
+                      "at": 2292,
+                      "address": 65588,
+                      "width": 4,
+                      "kind": {
+                        "kind": "read"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "8IQEsfSk1oo"
+                        },
+                        "start": 2288,
+                        "name": "8IQEsfSk1oo"
+                      },
+                      "at": 2298,
+                      "address": 65584,
+                      "width": 4,
+                      "kind": {
+                        "kind": "read"
+                      }
+                    }
+                  ],
+                  "notes": [
+                    "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+                    "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it"
+                  ]
+                }
+              }
+            ],
+            [
+              {
+                "library": "libSceTiny",
+                "image": null,
+                "address": 65584,
+                "size": 16,
+                "limit": 1
+              },
+              {
+                "Ok": {
+                  "library": "libSceTiny",
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "image": "libSceTiny.sprx",
+                  "start": 65584,
+                  "end": 65600,
+                  "total": 4,
+                  "accesses": [
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "daSK3+x2RDQ"
+                        },
+                        "start": 2256,
+                        "name": "sceTinyStateSet"
+                      },
+                      "at": 2260,
+                      "address": 65584,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    }
+                  ],
+                  "notes": [
+                    "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+                    "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it",
+                    "Showing 1 of 4 measured accesses (limit 1)"
+                  ]
+                }
+              }
+            ],
+            [
+              {
+                "library": "libSceTiny",
+                "image": null,
+                "address": 65608,
+                "size": 8,
+                "limit": 100
+              },
+              {
+                "Ok": {
+                  "library": "libSceTiny",
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "image": "libSceTiny.sprx",
+                  "start": 65608,
+                  "end": 65616,
+                  "total": 6,
+                  "accesses": [
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_930"
+                        },
+                        "start": 2352,
+                        "name": "fn_930"
+                      },
+                      "at": 2356,
+                      "address": 65608,
+                      "width": null,
+                      "kind": {
+                        "kind": "address"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_930"
+                        },
+                        "start": 2352,
+                        "name": "fn_930"
+                      },
+                      "at": 2363,
+                      "address": 65608,
+                      "width": 4,
+                      "kind": {
+                        "kind": "read_write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_940"
+                        },
+                        "start": 2368,
+                        "name": "fn_940"
+                      },
+                      "at": 2372,
+                      "address": 65612,
+                      "width": null,
+                      "kind": {
+                        "kind": "address"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_940"
+                        },
+                        "start": 2368,
+                        "name": "fn_940"
+                      },
+                      "at": 2379,
+                      "address": 65612,
+                      "width": 4,
+                      "kind": {
+                        "kind": "read"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_940"
+                        },
+                        "start": 2368,
+                        "name": "fn_940"
+                      },
+                      "at": 2384,
+                      "address": 65608,
+                      "width": null,
+                      "kind": {
+                        "kind": "address"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_940"
+                        },
+                        "start": 2368,
+                        "name": "fn_940"
+                      },
+                      "at": 2391,
+                      "address": 65608,
+                      "width": 4,
+                      "kind": {
+                        "kind": "read_write"
+                      }
+                    }
+                  ],
+                  "notes": [
+                    "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+                    "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it"
+                  ]
+                }
+              }
+            ],
+            [
+              {
+                "library": "libSceTiny",
+                "image": null,
+                "address": 65608,
+                "size": 8,
+                "limit": 1
+              },
+              {
+                "Ok": {
+                  "library": "libSceTiny",
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "image": "libSceTiny.sprx",
+                  "start": 65608,
+                  "end": 65616,
+                  "total": 6,
+                  "accesses": [
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_930"
+                        },
+                        "start": 2352,
+                        "name": "fn_930"
+                      },
+                      "at": 2356,
+                      "address": 65608,
+                      "width": null,
+                      "kind": {
+                        "kind": "address"
+                      }
+                    }
+                  ],
+                  "notes": [
+                    "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+                    "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it",
+                    "Showing 1 of 6 measured accesses (limit 1)"
+                  ]
+                }
+              }
+            ],
+            [
+              {
+                "library": "libSceTiny",
+                "image": null,
+                "address": 65616,
+                "size": 33,
+                "limit": 100
+              },
+              {
+                "Ok": {
+                  "library": "libSceTiny",
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "image": "libSceTiny.sprx",
+                  "start": 65616,
+                  "end": 65649,
+                  "total": 12,
+                  "accesses": [
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_b60"
+                        },
+                        "start": 2912,
+                        "name": "fn_b60"
+                      },
+                      "at": 2916,
+                      "address": 65616,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_ba0"
+                        },
+                        "start": 2976,
+                        "name": "fn_ba0"
+                      },
+                      "at": 2993,
+                      "address": 65620,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_ba0"
+                        },
+                        "start": 2976,
+                        "name": "fn_ba0"
+                      },
+                      "at": 3051,
+                      "address": 65620,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_ba0"
+                        },
+                        "start": 2976,
+                        "name": "fn_ba0"
+                      },
+                      "at": 3057,
+                      "address": 65624,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_ba0"
+                        },
+                        "start": 2976,
+                        "name": "fn_ba0"
+                      },
+                      "at": 3106,
+                      "address": 65620,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_ba0"
+                        },
+                        "start": 2976,
+                        "name": "fn_ba0"
+                      },
+                      "at": 3112,
+                      "address": 65628,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_ba0"
+                        },
+                        "start": 2976,
+                        "name": "fn_ba0"
+                      },
+                      "at": 3161,
+                      "address": 65620,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_ba0"
+                        },
+                        "start": 2976,
+                        "name": "fn_ba0"
+                      },
+                      "at": 3167,
+                      "address": 65632,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_ba0"
+                        },
+                        "start": 2976,
+                        "name": "fn_ba0"
+                      },
+                      "at": 3198,
+                      "address": 65640,
+                      "width": 8,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_ba0"
+                        },
+                        "start": 2976,
+                        "name": "fn_ba0"
+                      },
+                      "at": 3205,
+                      "address": 65616,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_cb0"
+                        },
+                        "start": 3248,
+                        "name": "fn_cb0"
+                      },
+                      "at": 3252,
+                      "address": 65648,
+                      "width": null,
+                      "kind": {
+                        "kind": "address"
+                      }
+                    },
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_cb0"
+                        },
+                        "start": 3248,
+                        "name": "fn_cb0"
+                      },
+                      "at": 3271,
+                      "address": 65640,
+                      "width": 8,
+                      "kind": {
+                        "kind": "read"
+                      }
+                    }
+                  ],
+                  "notes": [
+                    "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+                    "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it"
+                  ]
+                }
+              }
+            ],
+            [
+              {
+                "library": "libSceTiny",
+                "image": null,
+                "address": 65616,
+                "size": 33,
+                "limit": 1
+              },
+              {
+                "Ok": {
+                  "library": "libSceTiny",
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "image": "libSceTiny.sprx",
+                  "start": 65616,
+                  "end": 65649,
+                  "total": 12,
+                  "accesses": [
+                    {
+                      "function": {
+                        "function": {
+                          "library": "libSceTiny",
+                          "function": "fn_b60"
+                        },
+                        "start": 2912,
+                        "name": "fn_b60"
+                      },
+                      "at": 2916,
+                      "address": 65616,
+                      "width": 4,
+                      "kind": {
+                        "kind": "write"
+                      }
+                    }
+                  ],
+                  "notes": [
+                    "atlas-probe's globals scan: each function's bytes, from .eh_frame_hdr's table (the exports' addresses and sizes where it has none), decoded linearly, and every memory operand whose address is RIP-relative, or based on a register the function just loaded from a slot the image's relocations fill with an address of its own data, or set by an lea of one, that lands in a writable segment; lea is an address taken. Nothing is run",
+                    "the listing is the code: a register loaded on one path and used on another is not followed, and an address computed any other way (an index, a pointer read from memory, a callee's) is not seen, so an address absent here may still be accessed. A range's function is where its bytes lie, not who called it",
+                    "Showing 1 of 12 measured accesses (limit 1)"
                   ]
                 }
               }

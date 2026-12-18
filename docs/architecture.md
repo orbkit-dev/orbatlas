@@ -257,6 +257,7 @@ an export without a measurement in that view gets an address-only record.
 | `summary`, `type_card` | Global accesses, stack protector, instruction effects, syscall facts, caller counts, reach cache and described types use the retained view. Public constant-family notes remain library choices. Same-code augmentation is base-only. |
 | `call_sites` | Validates the full identity. Base NID xrefs retain the corpus index and tagged per-caller run records; alternate and internal xrefs scan the selected binary's calls, tail calls and address references, without base caller runs or navigation targets. Cross-image caller corpora are not inferred from a base NID match. |
 | `call_sites_at` | An omitted image uses base `function_at`, then `call_sites`. An explicit image resolves address containment and validates the containing function in that image before asking `call_sites`. |
+| `data_xrefs` | Resolves the selected firmware's measured image through `function_measured`, then reads the same global-access records and overlap rule as Module state. It retains accesses without a recorded function and missing widths/kinds, bounds rows with a total and truncation note, and needs no binary scan or decompilation. |
 | `kept_c`, `kept_current` | Explicit images are validated through the same resolver. Persistent kept C belongs only to corpus images; a system-library function returns not found. |
 | `preview_url`, `preview_page` | Explicit identities are validated through `reading` and encoded in the URL. The encoded route reads `function_c` and `reading`; legacy base URLs keep the generated site route. |
 
@@ -305,7 +306,7 @@ hashing queries have no function-image measurement.
 | `function_c`, `function_asm` | Optional `image` stays in `FunctionId` through `function_c` or `listing`; the text cache retains the full identity. |
 | `function_steps` | Measured exports use names/ `steps` and `reading` in the identified image; internals and exports without measurements there have reading rows only. |
 | `submit_function` | Optional `image` stays in the submitted `FunctionId`; every edit retains its own full identity. Applying uses the API gate and Save; `dry_run` uses that gate's pending-edit preview and restores it. |
-| `xrefs` | Exactly one of function or address: full `FunctionId` goes to `call_sites`, or address and optional image to `call_sites_at`. Both use the GUI's call-site naming. |
+| `xrefs` | Full `FunctionId` goes to `call_sites`, or address and optional image to `call_sites_at`. With `data: true`, address, size and limit go to `data_xrefs`, named by Module state's shared function naming. Data mode excludes function. |
 | `list_functions`, `next_function` | Image-aware API function lists and queue; `list_functions` accepts `view=internal` for internal starts. Answers retain each function's image; no separate image filter is needed. |
 | `types`, `globals` | Public layouts and base module state, respectively. |
 
