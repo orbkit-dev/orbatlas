@@ -10,6 +10,17 @@ use super::*;
 /// and 1 for `const pthread_once_t *`, `timespec` for `struct timespec *`; an array parameter is
 /// the pointer it decays to. `None` for a function pointer.
 pub fn type_base(spelling: &str) -> Option<(String, usize, bool)> {
+    base_parts(spelling).map(|(name, stars, tag)| (name, stars, tag.is_some()))
+}
+
+/// Header layout lookup is specific to the tag kind, even when decomp drops its spelling.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Tag {
+    Struct,
+    Union,
+}
+
+fn base_parts(spelling: &str) -> Option<(String, usize, Option<Tag>)> {
     if spelling.contains("(*") {
         return None;
     }
@@ -21,13 +32,15 @@ pub fn type_base(spelling: &str) -> Option<(String, usize, bool)> {
     let stars = text.matches('*').count() + usize::from(array);
     let base = text.replace('*', " ");
     let base = base.split_whitespace().collect::<Vec<_>>().join(" ");
-    let tagged = base.starts_with("struct ") || base.starts_with("union ");
-    let name = base
+    let (name, tag) = base
         .strip_prefix("struct ")
-        .or_else(|| base.strip_prefix("union "))
-        .unwrap_or(&base)
-        .to_string();
-    Some((name, stars, tagged))
+        .map(|name| (name, Some(Tag::Struct)))
+        .or_else(|| {
+            base.strip_prefix("union ")
+                .map(|name| (name, Some(Tag::Union)))
+        })
+        .unwrap_or((&base, None));
+    Some((name.to_string(), stars, tag))
 }
 
 /// A type a FreeBSD prototype spells, carried into decomp, or why it is not: its name in decomp and
@@ -54,7 +67,7 @@ pub struct Carrier<'a> {
     /// The names decomp knows a function by, which no type may take.
     taken: BTreeSet<String>,
     resolved: BTreeMap<(String, String), Result<String, String>>,
-    carried: BTreeMap<(String, String, bool), Carried>,
+    carried: BTreeMap<(String, String, Option<Tag>), Carried>,
     /// The names sent as opaque types.
     opaque: BTreeSet<String>,
     /// Each type carried, as a person reads it (ATL-23).
@@ -151,8 +164,8 @@ impl<'a> Carrier<'a> {
                 return Ok(m.text);
             }
         }
-        let (base, stars, tagged) = type_base(original).ok_or("no type")?;
-        let (name, lines, how) = self.carry(tree, &base, tagged, stars > 0)?;
+        let (base, stars, tag) = base_parts(original).ok_or("no type")?;
+        let (name, lines, how) = self.carry(tree, &base, tag, stars > 0)?;
         for l in lines {
             if !commands.contains(&l) {
                 commands.push(l);
@@ -170,16 +183,16 @@ impl<'a> Carrier<'a> {
     /// Resolve a chosen prototype type from pinned headers, without inventing an opaque
     /// pointee. A bare structure name may name a header tag, as names/ layouts do.
     pub fn resolve(&mut self, tree: &str, spelling: &str) -> Carried {
-        let (base, stars, tagged) =
-            type_base(spelling).ok_or("a function pointer has no carried form")?;
-        let carried = self.carry(tree, &base, tagged, false);
+        let (base, stars, tag) =
+            base_parts(spelling).ok_or("a function pointer has no carried form")?;
+        let carried = self.carry(tree, &base, tag, false);
         let (name, commands, how) = match carried {
-            Err(_)
-                if !tagged && !self.taken.contains(&base) && usable_name(&base, &self.structs) =>
-            {
-                let laid = self.carried_as(tree, &base, &format!("struct {base}"));
+            Err(why) if tag.is_none() => {
+                let laid = self
+                    .carry(tree, &base, Some(Tag::Struct), false)
+                    .map_err(|_| why);
                 self.carried
-                    .insert((tree.to_string(), base, tagged), laid.clone());
+                    .insert((tree.to_string(), base, tag), laid.clone());
                 laid?
             }
             other => other?,
@@ -195,8 +208,8 @@ impl<'a> Carrier<'a> {
         ))
     }
 
-    fn carry(&mut self, tree: &str, base: &str, tagged: bool, pointer: bool) -> Carried {
-        let key = (tree.to_string(), base.to_string(), tagged);
+    fn carry(&mut self, tree: &str, base: &str, tag: Option<Tag>, pointer: bool) -> Carried {
+        let key = (tree.to_string(), base.to_string(), tag);
         if let Some(done) = self.carried.get(&key).cloned() {
             return match done {
                 Err(why) if pointer => self.opaque(base, &why),
@@ -211,19 +224,21 @@ impl<'a> Carrier<'a> {
         if !usable_name(&name, &self.structs) || self.taken.contains(&name) {
             return Err(format!("{base} is no name decomp can give a type"));
         }
-        let canonical = if tagged {
-            Ok(format!("struct {base}"))
-        } else {
-            let k = (tree.to_string(), base.to_string());
-            if !self.resolved.contains_key(&k) {
-                let r = self
-                    .types
-                    .canonical(tree, &[base.to_string()])
-                    .remove(base)
-                    .unwrap_or_else(|| Err(format!("{base} was not resolved")));
-                self.resolved.insert(k.clone(), r);
+        let canonical = match tag {
+            Some(Tag::Struct) => Ok(format!("struct {base}")),
+            Some(Tag::Union) => Ok(format!("union {base}")),
+            None => {
+                let k = (tree.to_string(), base.to_string());
+                if !self.resolved.contains_key(&k) {
+                    let r = self
+                        .types
+                        .canonical(tree, &[base.to_string()])
+                        .remove(base)
+                        .unwrap_or_else(|| Err(format!("{base} was not resolved")));
+                    self.resolved.insert(k.clone(), r);
+                }
+                self.resolved[&k].clone()
             }
-            self.resolved[&k].clone()
         };
         let done = canonical.and_then(|c| self.carried_as(tree, &name, &c));
         self.carried.insert(key, done.clone());
@@ -236,6 +251,11 @@ impl<'a> Carrier<'a> {
     /// `name`, whose type the headers resolve to `canonical`, as decomp's commands.
     fn carried_as(&mut self, tree: &str, name: &str, canonical: &str) -> Carried {
         let c = words(canonical);
+        if c.starts_with("union ") {
+            return Err(format!(
+                "`{canonical}` has no carried form: header union layouts are not supported"
+            ));
+        }
         let tag = c
             .strip_prefix("struct ")
             .filter(|t| !t.contains('*') && !t.contains('['));
@@ -396,5 +416,131 @@ impl<'a> Carrier<'a> {
             commands,
             substituted,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A synthetic header catalog: `struct SyntheticTag { int value; };`
+    /// and `typedef union SyntheticUnion { int value; } SyntheticUnion_t;`.
+    struct Headers;
+
+    impl HeaderTypes for Headers {
+        fn canonical(&self, _: &str, names: &[String]) -> BTreeMap<String, Result<String, String>> {
+            names
+                .iter()
+                .map(|name| {
+                    let result = if name == "SyntheticUnion_t" {
+                        Ok("union SyntheticUnion".into())
+                    } else {
+                        Err(format!("no typedef {name}"))
+                    };
+                    (name.clone(), result)
+                })
+                .collect()
+        }
+
+        fn layout(&self, _: &str, tag: &str) -> Result<Layout, String> {
+            if tag != "SyntheticTag" {
+                return Err(format!("no struct {tag}"));
+            }
+            Ok(Layout {
+                tag: tag.into(),
+                header: "include/synthetic.h".into(),
+                line: 1,
+                size: 4,
+                members: vec![atlas_external::freebsd_layout::Member {
+                    name: "value".into(),
+                    offset: 0,
+                    size: 4,
+                    freebsd: "int".into(),
+                    canonical: "int".into(),
+                    spelling: "int32_t".into(),
+                    line: 1,
+                }],
+                commit: "0".into(),
+                tree: "synthetic".into(),
+            })
+        }
+    }
+
+    #[test]
+    fn header_tag_kinds_have_distinct_cache_entries_with_struct_control() {
+        for union_first in [false, true] {
+            let mut carrier = Carrier::new(&Headers, Default::default(), BTreeSet::new());
+            let mut spellings = ["struct SyntheticTag *", "union SyntheticTag *"];
+            if union_first {
+                spellings.reverse();
+            }
+            // Repeat both lookups to exercise cached successes and failures too.
+            for spelling in spellings.into_iter().cycle().take(4) {
+                let result = carrier.resolve("synthetic", spelling);
+                if spelling.starts_with("union ") {
+                    let why = result.expect_err("a struct is no union");
+                    assert!(why.contains("union SyntheticTag"), "{why}");
+                    assert!(
+                        why.contains("header union layouts are not supported"),
+                        "{why}"
+                    );
+                } else {
+                    let (ty, commands, _) = result.unwrap();
+                    assert_eq!(ty, "SyntheticTag *");
+                    assert!(commands[0].starts_with("parse line struct SyntheticTag {"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn defined_header_unions_are_refused_with_an_explicit_reason() {
+        let mut carrier = Carrier::new(&Headers, Default::default(), BTreeSet::new());
+        assert_eq!(
+            Headers.canonical("synthetic", &["SyntheticUnion_t".into()])["SyntheticUnion_t"],
+            Ok("union SyntheticUnion".into())
+        );
+        for spelling in ["union SyntheticUnion *", "SyntheticUnion_t *"] {
+            let why = carrier.resolve("synthetic", spelling).unwrap_err();
+            assert!(why.contains("union SyntheticUnion"), "{why}");
+            assert!(
+                why.contains("header union layouts are not supported"),
+                "{why}"
+            );
+        }
+        assert!(carrier.names().is_empty());
+        assert!(carrier.described.is_empty());
+        // The same catalog does provide a supported structure layout.
+        assert!(carrier
+            .resolve("synthetic", "struct SyntheticTag *")
+            .is_ok());
+    }
+
+    #[test]
+    fn bare_header_tags_share_collision_aliases_with_explicit_tags_and_missing_control() {
+        let taken = BTreeSet::from(["SyntheticTag".into()]);
+        for bare_first in [false, true] {
+            let mut carrier = Carrier::new(&Headers, Default::default(), taken.clone());
+            let mut spellings = ["struct SyntheticTag *", "SyntheticTag *"];
+            if bare_first {
+                spellings.reverse();
+            }
+            let mut previous = None;
+            for spelling in spellings.into_iter().cycle().take(4) {
+                let result = carrier.resolve("synthetic", spelling).unwrap();
+                assert_eq!(result.0, "struct_SyntheticTag *");
+                assert!(result.1[0].starts_with("parse line struct struct_SyntheticTag {"));
+                if let Some(previous) = &previous {
+                    assert_eq!(&result, previous);
+                }
+                previous = Some(result);
+                assert_eq!(
+                    carrier.aliases(),
+                    BTreeMap::from([("SyntheticTag".into(), "struct_SyntheticTag".into())])
+                );
+            }
+            assert!(carrier.resolve("synthetic", "SyntheticMissing *").is_err());
+            assert!(!carrier.aliases().contains_key("SyntheticMissing"));
+        }
     }
 }

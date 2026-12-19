@@ -100,7 +100,8 @@ pub(super) fn prototype_with_headers(
     naming: &Naming<'_>,
 ) -> Result<(String, Vec<String>, Vec<String>), String> {
     let mut mapped = d.clone();
-    let mut structs = structs.clone();
+    let known = structs;
+    let mut structs = known.clone();
     let mut commands = Vec::new();
     if let Some(signature) = &mut mapped.signature {
         if signature.returns.contains('[') {
@@ -124,18 +125,29 @@ pub(super) fn prototype_with_headers(
                 .split_once('[')
                 .map(|(base, _)| format!("{base} *"));
             let lookup = decayed.as_deref().unwrap_or(spelling);
-            if decomp_type_as(lookup, &structs, true).is_ok_and(|m| m.substituted.is_none()) {
+            // A header type carried for another position does not prove this tag kind.
+            if decomp_type_as(lookup, known, true).is_ok_and(|m| m.substituted.is_none()) {
                 continue;
             }
+            let mut unresolved = None;
             for (tree, _) in naming.syscalls {
-                if let Ok((ty, lines, _)) = carrier.resolve(tree, lookup) {
-                    if let Some((base, _, _)) = atlas_choices::described::type_base(&ty) {
-                        structs.insert(base);
+                match carrier.resolve(tree, lookup) {
+                    Ok((ty, lines, _)) => {
+                        if let Some((base, _, _)) = atlas_choices::described::type_base(&ty) {
+                            structs.insert(base);
+                        }
+                        commands.extend(lines);
+                        *spelling = ty;
+                        unresolved = None;
+                        break;
                     }
-                    commands.extend(lines);
-                    *spelling = ty;
-                    break;
+                    Err(why) => unresolved = Some(why),
                 }
+            }
+            if let Some(why) = unresolved
+                .filter(|_| atlas_choices::described::words(spelling).starts_with("union "))
+            {
+                return Err(why);
             }
         }
     }

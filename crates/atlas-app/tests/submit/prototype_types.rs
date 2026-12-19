@@ -706,8 +706,13 @@ fn header_alias_reaches_c_when_function_owns_the_type_name_with_unknown_control(
     };
     let mut bad = reasons(&app, &function, false);
     bad.push(prototype("struct SyntheticNoHeader *"));
-    let mut good = reasons(&app, &function, false);
-    good.push(prototype("struct sigaction *"));
+    let good: Vec<_> = ["sigaction *", "struct sigaction *"]
+        .map(|ty| {
+            let mut edits = reasons(&app, &function, false);
+            edits.push(prototype(ty));
+            edits
+        })
+        .into();
     let found = issues(submit(&mut app, &function, bad));
     assert!(
         found
@@ -715,9 +720,77 @@ fn header_alias_reaches_c_when_function_owns_the_type_name_with_unknown_control(
             .any(|i| i.why.contains("struct SyntheticNoHeader *")),
         "{found:?}"
     );
-    submit(&mut app, &function, good).unwrap();
+    for edits in good {
+        submit(&mut app, &function, edits).unwrap();
+        let c = text(&app, &function);
+        assert!(c.contains("sigaction(struct_sigaction *input)"), "{c}");
+        run(&mut app, Edit::Undo);
+        assert_eq!(text(&app, &function), before);
+    }
+}
+
+#[test]
+fn header_union_is_refused_per_choice_with_struct_control() {
+    let dir = project_with_types(false, false, false, true);
+    let mut inputs = tiny::inputs(&support::settings());
+    inputs.root = dir.join(tiny::REPO);
+    inputs.pinned_pages = true;
+    let mut app = App::open(
+        inputs,
+        Some(tiny::STORE.into()),
+        tiny::TINY,
+        "tiny with headers",
+    )
+    .unwrap();
+    let function = callee(&app, "sceTinyPrototypeOffset");
+    let before = text(&app, &function);
+    let revision = app.revision();
+    for types in [
+        vec!["union timespec *"],
+        vec!["struct timespec *", "union timespec *"],
+        vec!["union timespec *", "struct timespec *"],
+    ] {
+        let index = types.iter().position(|t| t.starts_with("union ")).unwrap();
+        let mut edits = reasons(&app, &function, false);
+        edits.push(label(
+            &app,
+            &function,
+            "int64_t",
+            types
+                .iter()
+                .enumerate()
+                .map(|(i, ty)| Param {
+                    name: format!("input{i}"),
+                    ty: (*ty).into(),
+                })
+                .collect(),
+        ));
+        let found = issues(submit(&mut app, &function, edits));
+        assert!(
+            found
+                .iter()
+                .any(|issue| matches!(&issue.item, SubmitItem::Choice { key }
+                if key.ends_with(&format!(":params[{index}]:type")))
+                    && issue.why.contains("union timespec *")
+                    && issue.source.is_some()),
+            "{found:?}"
+        );
+        assert_eq!(app.revision(), revision);
+        assert_eq!(text(&app, &function), before);
+    }
+    let mut repaired = reasons(&app, &function, false);
+    repaired.push(label(
+        &app,
+        &function,
+        "int64_t",
+        vec![Param {
+            name: "input".into(),
+            ty: "struct timespec *".into(),
+        }],
+    ));
+    submit(&mut app, &function, repaired).unwrap();
     let c = text(&app, &function);
-    assert!(c.contains("sigaction(struct_sigaction *input)"), "{c}");
+    assert!(c.contains("synthetic_prototype(timespec *input)"), "{c}");
     run(&mut app, Edit::Undo);
     assert_eq!(text(&app, &function), before);
 }
