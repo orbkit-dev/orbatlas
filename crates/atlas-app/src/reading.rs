@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::corpus_source::Verdict;
 
-mod caller;
+pub(crate) mod caller;
 pub(crate) use caller::signature_caller;
 
 /// The image binding used by the evidence gate. A FreeBSD `at` is a file/line,
@@ -139,8 +139,11 @@ pub(crate) fn entry_subject<'a>(
 }
 
 pub(crate) struct Evidence {
-    functions: Vec<(u64, u64)>,
-    calls: Vec<callsites::Direct>,
+    pub(crate) functions: Vec<(u64, u64)>,
+    pub(crate) calls: Vec<callsites::Direct>,
+    pub(crate) import_sites: Vec<callsites::Site>,
+    thunks: BTreeSet<u64>,
+    import_callers: std::collections::BTreeMap<(String, String), BTreeSet<u64>>,
 }
 
 impl Evidence {
@@ -152,8 +155,87 @@ impl Evidence {
             .map(|f| f.0)
             .chain(image.exports().keys().copied())
             .collect();
-        let (_, calls) = parsed.sites_and_direct(&BTreeSet::new(), &starts);
-        Ok(Self { functions, calls })
+        #[cfg(test)]
+        caller::SCANS.with(|count| count.set(count.get() + 1));
+        let (import_sites, calls) =
+            parsed.sites_and_direct(&(0..parsed.imports.len()).collect(), &starts);
+        let thunks = image
+            .exports()
+            .keys()
+            .copied()
+            .filter(|&start| {
+                let first = functions.partition_point(|&(s, _)| s < start);
+                let mut extents = functions[first..].iter().take_while(|&&(s, _)| s == start);
+                let Some(&(_, end)) = extents.next() else {
+                    return false;
+                };
+                if extents.any(|&(_, other_end)| other_end != end) {
+                    return false;
+                }
+                // One x86 instruction is at most 15 bytes. Borrow only that proven extent:
+                // Image::decode copies the rest of the segment, which is costly per export.
+                let Some(size) = end.checked_sub(start).filter(|&size| size <= 15) else {
+                    return false;
+                };
+                let Ok(segment) = image.module().segment_at(start) else {
+                    return false;
+                };
+                let Ok(offset) = usize::try_from(start - segment.vaddr) else {
+                    return false;
+                };
+                let Some(bytes) = segment
+                    .data
+                    .get(offset..)
+                    .and_then(|bytes| bytes.get(..size as usize))
+                else {
+                    return false;
+                };
+                let mut decoder =
+                    iced_x86::Decoder::with_ip(64, bytes, start, iced_x86::DecoderOptions::NONE);
+                let jump = decoder.decode();
+                let slot = if jump.is_ip_rel_memory_operand() {
+                    Some(jump.ip_rel_memory_address())
+                } else if jump.memory_base() == iced_x86::Register::None
+                    && jump.memory_index() == iced_x86::Register::None
+                {
+                    Some(jump.memory_displacement64())
+                } else {
+                    None
+                };
+                jump.mnemonic() == iced_x86::Mnemonic::Jmp
+                && jump.flow_control() == iced_x86::FlowControl::IndirectBranch
+                && jump.op0_kind() == iced_x86::OpKind::Memory
+                && slot.is_some_and(|slot| image.got().contains_key(&slot))
+                // A terminating instruction proves no extent. Missing bounds refuse too.
+                && end == jump.next_ip()
+            })
+            .collect();
+        let mut evidence = Self {
+            functions,
+            calls,
+            import_sites,
+            thunks,
+            import_callers: Default::default(),
+        };
+        for site in &evidence.import_sites {
+            if site.class == callsites::Class::Ref {
+                continue;
+            }
+            let import = &image.imports()[site.import];
+            if let (Some(library), Some(function)) = (
+                &import.library,
+                site.function
+                    .map(|(start, _)| start)
+                    .or_else(|| evidence.function_start(image, &Naming::default(), site.at)),
+            ) {
+                evidence
+                    .import_callers
+                    .entry((library.clone(), import.nid.clone()))
+                    .or_default()
+                    .insert(function);
+            }
+        }
+        Ok(evidence)
     }
 
     pub(crate) fn sites_to(&self, start: u64) -> impl Iterator<Item = &callsites::Direct> {
@@ -730,23 +812,25 @@ fn entry_images<'a>(
     })
 }
 
-struct SourceMeasurement<'a> {
-    complete: std::borrow::Cow<'a, Value>,
-    selected: std::borrow::Cow<'a, Value>,
+pub(crate) struct SourceMeasurement {
+    pub(crate) complete: std::sync::Arc<Value>,
+    pub(crate) selected: std::sync::Arc<Value>,
 }
 
 /// Call-site facts may be read in another library of this platform and firmware. A source
 /// names the image to verify, never a path to load unchecked bytes or another firmware.
 /// Retain its complete measurement for the shared verification session's document resolver.
-fn source_measurement<'a>(
-    complete: &'a Value,
+pub(crate) fn source_measurement(
+    complete: &Value,
     image: &str,
     root: Option<&std::path::Path>,
-) -> Result<SourceMeasurement<'a>, String> {
+) -> Result<SourceMeasurement, String> {
+    #[cfg(test)]
+    caller::RESOLUTIONS.with(|count| count.set(count.get() + 1));
     if let Ok(view) = crate::code::measured_image(complete, image) {
         return Ok(SourceMeasurement {
-            complete: std::borrow::Cow::Borrowed(complete),
-            selected: view,
+            complete: std::sync::Arc::new(complete.clone()),
+            selected: std::sync::Arc::new(view.into_owned()),
         });
     }
     if let Some(root) = root {
@@ -758,9 +842,9 @@ fn source_measurement<'a>(
                 if let Ok(measured) = atlas_format::layout::read(&dir, &library) {
                     if measured["image"]["firmware"].as_str() == Some(firmware) {
                         if let Ok(view) = crate::code::measured_image(&measured, image) {
-                            let selected = std::borrow::Cow::Owned(view.into_owned());
+                            let selected = std::sync::Arc::new(view.into_owned());
                             return Ok(SourceMeasurement {
-                                complete: std::borrow::Cow::Owned(measured),
+                                complete: std::sync::Arc::new(measured),
                                 selected,
                             });
                         }
@@ -843,15 +927,33 @@ pub(crate) fn source_faults_in<'a>(
         .iter()
         .map(|measured| crate::versions::EntryScopes::new(doc, measured))
         .collect();
-    let mut images = std::collections::BTreeMap::new();
+    let readings: Vec<_> = cited(doc)
+        .into_iter()
+        .filter(|c| {
+            matches!(c.source["kind"].as_str(), Some("reading" | "model-reading"))
+                && c.source.get("corpus").is_none()
+        })
+        .collect();
+    if readings.is_empty() {
+        return (faults, pending);
+    }
+    let mut sessions = std::collections::BTreeMap::new();
+    let known = root
+        .map(|root| root.join("external/ps4libdoc"))
+        .filter(|external| external.is_dir())
+        .map(|external| {
+            atlas_external::ps4libdoc::known_names("", "", &external)
+                .map(|known| known.into_iter().map(|(nid, k)| (nid, k.name)).collect())
+        })
+        .unwrap_or_else(|| Ok(Default::default()));
+    let code = store.zip(measurements.first()).map(|(store, measured)| {
+        crate::code::Code::open(store, measured).with_names(known.clone().unwrap_or_default())
+    });
     let annotations = doc
         .get("schema")
         .and_then(Value::as_str)
         .is_some_and(|s| atlas_format::schema::accepts(s, atlas_choices::annotations::SCHEMA));
-    for c in cited(doc).into_iter().filter(|c| {
-        matches!(c.source["kind"].as_str(), Some("reading" | "model-reading"))
-            && c.source.get("corpus").is_none()
-    }) {
+    for c in readings {
         if measurements.is_empty() {
             pending.push(SourceFault {
                 cited: c.clone(),
@@ -892,15 +994,16 @@ pub(crate) fn source_faults_in<'a>(
                         .unwrap_or("");
                     let caller = matches!(c.about, ReadingAbout::Signature)
                         .then(|| {
-                            let store = store?;
-                            let owner = crate::code::measured_image(complete, image).ok()?;
+                            let code = code.as_ref()?;
+                            let owner = code.source_measurement(complete, image, root).ok()?;
+                            let owner = owner.selected.as_ref();
                             let nid = atlas_shared::nid(c.function.as_deref()?);
                             signature_caller(
+                                code,
                                 c.source,
-                                &owner,
-                                &subject(c.function.as_deref(), &owner),
+                                owner,
+                                &subject(c.function.as_deref(), owner),
                                 &nid,
-                                store,
                                 root,
                             )
                         })
@@ -923,14 +1026,18 @@ pub(crate) fn source_faults_in<'a>(
                     )
                 }
             };
-            let measured = source_measurement(complete, image, root);
+            let measured = if let Some(code) = &code {
+                code.source_measurement(complete, image, root)
+            } else {
+                source_measurement(complete, image, root).map(std::sync::Arc::new)
+            };
             let verdict = if !matches!(binding, Verdict::Holds) {
                 binding
             } else if let Ok(measured) = &measured {
                 let verification_complete = measured.complete.as_ref();
                 let measured = measured.selected.as_ref();
                 let key = (i, crate::code::canonical_image(image).to_string());
-                let read = images.entry(key).or_insert_with(|| {
+                let read = sessions.entry(key).or_insert_with(|| {
                 let store = store.ok_or(
                     "no store is read (--store, ORBATLAS_STORE or the configuration's store)",
                 )?;
@@ -979,7 +1086,7 @@ pub(crate) fn source_faults_in<'a>(
                     .as_str()
                     .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
                     .to_string();
-                let mut code = crate::code::Code::open(store, measured);
+                known.as_ref().map_err(Clone::clone)?;
                 if let Some((_, files)) = context {
                     session.register_annotations(files.to_vec());
                 }
@@ -989,9 +1096,6 @@ pub(crate) fn source_faults_in<'a>(
                     let external = root.join("external/ps4libdoc");
                     if external.is_dir() {
                         session = session.with_external(&external)?;
-                        let known = atlas_external::ps4libdoc::known_names("", "", &external)?;
-                        code = code
-                            .with_names(known.into_iter().map(|(nid, k)| (nid, k.name)).collect());
                     }
                 }
                 // Keep the full measurement for annotation ownership, while verification and
@@ -999,10 +1103,10 @@ pub(crate) fn source_faults_in<'a>(
                 session.editing_annotations = session.open_edit_annotations(measured)?;
                 session.original_measurement = Some(verification_complete.clone());
                 session.lib.measured = measured.clone();
-                Ok::<_, String>((code, session))
+                Ok::<_, String>(session)
             });
                 match read {
-                    Ok((code, session)) => {
+                    Ok(session) => {
                         let described =
                             caller_start
                                 .map(|start| Ok(Some(start)))
@@ -1024,13 +1128,15 @@ pub(crate) fn source_faults_in<'a>(
                             .map(|a| a.labels)
                             .unwrap_or_default()
                         });
-                        code.reading_verdict_with_labels(
-                            session,
-                            c.source,
-                            described,
-                            c.about,
-                            labels.as_ref(),
-                        )
+                        code.as_ref()
+                            .expect("verification session requires a store")
+                            .reading_verdict_with_labels(
+                                session,
+                                c.source,
+                                described,
+                                c.about,
+                                labels.as_ref(),
+                            )
                     }
                     Err(why) => Verdict::Unverified(why.clone()),
                 }

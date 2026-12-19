@@ -34,7 +34,7 @@ pub struct Code {
     /// Immutable projections of the selected session measurement. Drop superseded revisions.
     views: RefCell<BTreeMap<(ReadKey, String), Arc<serde_json::Value>>>,
     imported_parts: RefCell<BTreeMap<(String, String), ImportedParts>>,
-    images: RefCell<BTreeMap<String, Result<Opened, String>>>,
+    images: RefCell<BTreeMap<String, CachedImage>>,
     syscalls: Vec<(String, BTreeMap<u64, Syscall>)>,
     /// NID → name for every library, each checked against its NID by whoever supplied it.
     names: BTreeMap<String, String>,
@@ -56,6 +56,21 @@ pub struct Code {
     facts: RefCell<BTreeMap<String, (ReadKey, Arc<Facts>)>>,
     /// ATL-84: the callers' C kept across runs, of the images of caller corpora alone.
     kept: RefCell<crate::commands::kept_c::Kept>,
+}
+
+/// Resolution and decoded evidence share the existing identity/digest image cache.
+struct CachedImage {
+    opened: Result<Opened, String>,
+    sources: BTreeMap<(PathBuf, String), Result<Arc<crate::reading::SourceMeasurement>, String>>,
+}
+
+impl CachedImage {
+    fn new(opened: Result<Opened, String>) -> Self {
+        Self {
+            opened,
+            sources: BTreeMap::new(),
+        }
+    }
 }
 
 /// An image read for its code, and the data objects it exports (ATL-16), which the image's own
@@ -121,7 +136,8 @@ fn open_from(
     let elf = atlas_image::sce::unwrap_self(raw).map_err(at)?;
     let image = Image::read(elf.clone()).map_err(at)?;
     let objects = atlas_decomp::objects::exported(&elf, &image);
-    let graph = crate::xrefs::FunctionGraph::read(&elf, &image);
+    let evidence = crate::reading::Evidence::read(&elf, &image)?;
+    let graph = crate::xrefs::FunctionGraph::read(&elf, &image, &evidence);
     let exported_callers = if image.unexported_starts().next().is_some() {
         graph
             .as_ref()
@@ -130,10 +146,7 @@ fn open_from(
     } else {
         BTreeMap::new()
     };
-    let functions = atlas_image::callsites::Image::parse(&elf)
-        .map(|parsed| parsed.functions())
-        .unwrap_or_default();
-    let evidence = crate::reading::Evidence::read(&elf, &image)?;
+    let functions = evidence.functions.clone();
     Ok(Opened {
         evidence,
         image,
@@ -159,7 +172,7 @@ impl Code {
     /// The image `measured` was measured from, looked up in the store at `cache`
     /// (`<store>/<platform>/firmware/<firmware>`, ps4-abi decision-32, ATL-66.2).
     pub fn open(cache: &Path, measured: &serde_json::Value) -> Code {
-        let image = open_from(cache, None, measured);
+        let image = CachedImage::new(open_from(cache, None, measured));
         Code {
             cache: cache.to_path_buf(),
             home: None,
@@ -588,6 +601,42 @@ impl Code {
         })
     }
 
+    pub(crate) fn source_measurement(
+        &self,
+        owner: &serde_json::Value,
+        image: &str,
+        root: Option<&Path>,
+    ) -> Result<Arc<crate::reading::SourceMeasurement>, String> {
+        let mut images = self.images.borrow_mut();
+        let cached = images.entry(image_key(owner)).or_insert_with(|| {
+            CachedImage::new(open_from(&self.cache, self.home.as_deref(), owner))
+        });
+        cached
+            .sources
+            .entry((
+                root.unwrap_or(Path::new("")).to_path_buf(),
+                canonical_image(image).into(),
+            ))
+            .or_insert_with(|| crate::reading::source_measurement(owner, image, root).map(Arc::new))
+            .clone()
+    }
+
+    pub(crate) fn reading_image<R>(
+        &self,
+        measured: &serde_json::Value,
+        f: impl FnOnce(&Image, &crate::reading::Evidence) -> R,
+    ) -> Result<R, String> {
+        let mut images = self.images.borrow_mut();
+        let cached = images.entry(image_key(measured)).or_insert_with(|| {
+            CachedImage::new(open_from(&self.cache, self.home.as_deref(), measured))
+        });
+        cached
+            .opened
+            .as_ref()
+            .map(|o| f(&o.image, &o.evidence))
+            .map_err(Clone::clone)
+    }
+
     /// A reading checked with the same listing and naming as the code view.
     pub(crate) fn reading_verdict(
         &self,
@@ -601,11 +650,11 @@ impl Code {
             export.and_then(|nid| {
                 let measured = session.shown_measured().ok()?;
                 crate::reading::signature_caller(
+                    self,
                     source,
                     measured,
                     &described,
                     nid,
-                    &self.cache,
                     session.annotations_root.as_deref().and_then(Path::parent),
                 )
             })
@@ -1019,7 +1068,10 @@ impl Code {
         let mut images = self.images.borrow_mut();
         let image = images
             .entry(image_key(measured))
-            .or_insert_with(|| open_from(&self.cache, self.home.as_deref(), measured))
+            .or_insert_with(|| {
+                CachedImage::new(open_from(&self.cache, self.home.as_deref(), measured))
+            })
+            .opened
             .as_ref()
             .map_err(Clone::clone)?;
         // A library nothing measures: ps4libdoc's names for its exports (ps4-abi ABI-136.22).
@@ -2770,3 +2822,7 @@ thread_local! {
 #[cfg(test)]
 #[path = "../tests/image_reads/performance.rs"]
 mod performance;
+
+#[cfg(test)]
+#[path = "../tests/thunk_callers/cache.rs"]
+mod caller_cache_tests;

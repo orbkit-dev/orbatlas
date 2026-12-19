@@ -11,94 +11,9 @@ use serde_json::{json, Value};
 const MODEL: &str = "synthetic/thunk-reader";
 const CALLER_IMAGE: &str = "libSceTinyCaller.sprx";
 
-struct Fixture {
-    root: TempDir,
-    owner: Value,
-    caller: Value,
-}
-
-impl Fixture {
-    fn new() -> Self {
-        let root = TempDir::new().unwrap();
-        let owner = atlas_testkit::sce::build_exporting(
-            &root.join("build-owner"),
-            &[
-                "-DTINY_SIGNATURE_THUNKS",
-                "-fasynchronous-unwind-tables",
-                "-Wl,--eh-frame-hdr",
-            ],
-            &[
-                "sceTinyThunk",
-                "sceTinyThunkTwo",
-                "sceTinyThunkTrailing",
-                "sceTinyThunkAlias",
-            ],
-        )
-        .unwrap();
-        let caller = atlas_testkit::sce::build_thunk_caller(&root.join("build-caller")).unwrap();
-        let dir = root.join("store/ps4/firmware/11.00/system/common/lib");
-        std::fs::create_dir_all(&dir).unwrap();
-        let measure = |binary: &std::path::Path, library: &str| {
-            let path = dir.join(format!("{library}.sprx"));
-            std::fs::copy(binary, &path).unwrap();
-            atlas_measure::ingest::ingest(
-                &path,
-                &atlas_measure::ingest::Options {
-                    library: library.into(),
-                    firmware: Some("11.00".into()),
-                    ..Default::default()
-                },
-            )
-            .unwrap()
-        };
-        let fixture = Self {
-            owner: measure(&owner, tiny::TINY),
-            caller: measure(&caller, tiny::TINY_CALLER),
-            root,
-        };
-        fixture.write_measurement(&fixture.owner, "ps4");
-        fixture.write_measurement(&fixture.caller, "ps4");
-        fixture
-    }
-
-    fn write_measurement(&self, measured: &Value, platform: &str) {
-        atlas_format::layout::write(
-            &self
-                .root
-                .join(format!("measured/{platform}"))
-                .join(measured["library"].as_str().unwrap()),
-            measured,
-            atlas_format::layout::Family::Library,
-            &atlas_format::layout::unmeasured,
-            None,
-        )
-        .unwrap();
-    }
-
-    fn app(&self) -> App {
-        let mut inputs = atlas_app::launch::Inputs::new(
-            &self.root,
-            self.root.join("store"),
-            support::settings(),
-        );
-        inputs.pinned_pages = false;
-        App::open(inputs, None, tiny::TINY, "synthetic thunk callers").unwrap()
-    }
-
-    fn persisted_faults(&self, names: &Value) -> Vec<atlas_choices::names::Fault> {
-        let text = atlas_choices::names::write(names.as_object().unwrap(), "");
-        let session = atlas_app::Session::from_parts(
-            atlas_app::NamesPath::new(self.root.join("names/libSceTiny.yaml")).unwrap(),
-            self.owner.clone(),
-            Some(&text),
-        )
-        .unwrap()
-        .with_images(self.root.join("store"), None)
-        .with_annotations(&self.root.join("annotations"))
-        .unwrap();
-        session.check_faults().unwrap()
-    }
-}
+#[path = "thunk_callers/fixture.rs"]
+mod fixture;
+use fixture::Fixture;
 
 fn function(name: &str) -> FunctionId {
     FunctionId::base(tiny::TINY, atlas_shared::nid(name))
@@ -568,4 +483,170 @@ fn the_same_nid_bound_to_another_library_is_not_this_exports_caller() {
     assert!(ask(&fixture.app(), &f, "returns", &caller)
         .refused
         .is_none());
+}
+
+#[test]
+fn many_caller_sources_submission_timing() {
+    let fixture = Fixture::new();
+    let f = function("sceTinyThunk");
+    let caller = source(&fixture.app(), tiny::TINY_CALLER, "sceTinyThunkCaller");
+    let sources: Vec<_> = (0..64)
+        .map(|i| {
+            let mut source = serde_json::to_value(&caller).unwrap();
+            source["for"] = json!(["returns"]);
+            source["note"] = json!(format!("Synthetic corroborating reading {i}"));
+            source
+        })
+        .collect();
+    let names = json!({"schema": atlas_choices::names::SCHEMA, "library": tiny::TINY,
+        "functions": [{"function": "sceTinyThunk", "returns": "int32_t", "sources": sources}]});
+    let path = fixture.root.join("names/libSceTiny.yaml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        path,
+        atlas_choices::names::write(names.as_object().unwrap(), ""),
+    )
+    .unwrap();
+    let mut app = fixture.app();
+    let mut edits = accepted_edits(&app, &f, &caller);
+    // Keep the 64 persisted caller sources, rather than replacing them with one edit's source.
+    edits.retain(|edit| !matches!(edit, Edit::Returns { .. }));
+    let request = submission(&app, &f, edits);
+    let start = std::time::Instant::now();
+    let result = app.submit_function(request);
+    eprintln!(
+        "Submission with 64 persisted caller sources: {:?}",
+        start.elapsed()
+    );
+    result.unwrap();
+}
+
+fn u64_at(bytes: &[u8], at: usize) -> u64 {
+    u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap())
+}
+
+fn program_headers(bytes: &[u8]) -> Vec<usize> {
+    let start = u64_at(bytes, 32) as usize;
+    let size = u16::from_le_bytes(bytes[54..56].try_into().unwrap()) as usize;
+    let count = u16::from_le_bytes(bytes[56..58].try_into().unwrap()) as usize;
+    (0..count).map(|i| start + i * size).collect()
+}
+
+#[test]
+fn thunk_jump_requires_an_import_memory_operand_and_a_proven_exact_extent() {
+    let mut fixture = Fixture::new();
+    let caller = source(&fixture.app(), tiny::TINY_CALLER, "sceTinyThunkCaller");
+    let original_measurement = fixture.owner.clone();
+    let path = fixture
+        .root
+        .join("store/ps4/firmware/11.00/system/common/lib/libSceTiny.sprx");
+    let original = std::fs::read(&path).unwrap();
+    for (name, mutation) in [
+        ("sceTinyThunk", "register"),
+        ("sceTinyThunk", "ordinary memory"),
+        ("sceTinyThunkTrailing", "missing bounds"),
+        ("sceTinyThunk", "missing bounds"),
+    ] {
+        let f = function(name);
+        let positive_caller = source(
+            &fixture.app(),
+            tiny::TINY_CALLER,
+            if name == "sceTinyThunkTrailing" {
+                "sceTinyThunkTrailingCaller"
+            } else {
+                "sceTinyThunkCaller"
+            },
+        );
+        let mut bytes = original.clone();
+        let image = atlas_image::image::Image::read(original.clone()).unwrap();
+        let start = atlas_format::conventions::address(
+            fixture.owner["functions"][&f.function]["address"]
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap();
+        let headers = program_headers(&bytes);
+        let offset = headers
+            .iter()
+            .find_map(|&p| {
+                let va = u64_at(&bytes, p + 16);
+                let size = u64_at(&bytes, p + 32);
+                (va <= start && start < va + size)
+                    .then(|| (u64_at(&bytes, p + 8) + start - va) as usize)
+            })
+            .unwrap();
+        match mutation {
+            "register" => {
+                // Prefixes keep exactly the original six-byte extent: only the operand changes.
+                bytes[offset..offset + 6].copy_from_slice(&[0x2e, 0x2e, 0x2e, 0x2e, 0xff, 0xe0]);
+                let changed = atlas_image::image::Image::read(bytes.clone()).unwrap();
+                let insn = changed.decode(start, 2).unwrap();
+                assert_eq!(insn.len(), 1);
+                assert_eq!(insn[0].op0_kind(), iced_x86::OpKind::Register);
+                assert_eq!(insn[0].next_ip(), start + 6);
+            }
+            "ordinary memory" => {
+                let target = image
+                    .module()
+                    .segments
+                    .iter()
+                    .find(|s| s.writable)
+                    .unwrap()
+                    .vaddr;
+                assert!(!image.got().contains_key(&target));
+                let displacement = i32::try_from(target as i64 - (start + 6) as i64).unwrap();
+                bytes[offset + 2..offset + 6].copy_from_slice(&displacement.to_le_bytes());
+            }
+            "missing bounds" => {
+                let eh = headers
+                    .iter()
+                    .copied()
+                    .find(|&p| bytes[p..p + 4] == 0x6474e550u32.to_le_bytes())
+                    .unwrap();
+                bytes[eh..eh + 4].copy_from_slice(&0u32.to_le_bytes());
+                assert!(atlas_image::callsites::Image::parse(&bytes)
+                    .unwrap()
+                    .functions()
+                    .is_empty());
+            }
+            _ => unreachable!(),
+        }
+        std::fs::write(&path, &bytes).unwrap();
+        let mut measured = fixture.owner.clone();
+        measured["image"]["sha256"] = atlas_shared::sha256(&bytes).into();
+        fixture.write_measurement(&measured, "ps4");
+        fixture.owner = measured;
+        let mut app = fixture.app();
+        assert!(
+            ask(&app, &f, "returns", &positive_caller).refused.is_some(),
+            "{mutation}"
+        );
+        image_mismatch(app.submit_function(submission(
+            &app,
+            &f,
+            vec![returns(&f, &positive_caller)],
+        )));
+        let mut persisted_source = serde_json::to_value(&positive_caller).unwrap();
+        persisted_source["for"] = json!(["returns"]);
+        let doc = json!({"schema": atlas_choices::names::SCHEMA, "library": tiny::TINY,
+            "functions": [{"function": name, "returns": "int32_t", "sources": [persisted_source]}]});
+        assert!(
+            fixture
+                .persisted_faults(&doc)
+                .iter()
+                .any(|f| f.code == "reading-image-mismatch"),
+            "{mutation}"
+        );
+        std::fs::write(&path, &original).unwrap();
+        fixture.owner = original_measurement.clone();
+        fixture.write_measurement(&fixture.owner, "ps4");
+        assert!(ask(
+            &fixture.app(),
+            &function("sceTinyThunk"),
+            "returns",
+            &caller
+        )
+        .refused
+        .is_none());
+    }
 }

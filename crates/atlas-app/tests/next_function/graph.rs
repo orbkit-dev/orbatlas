@@ -31,7 +31,12 @@ fn scanned_starts_exclude_import_stubs_with_a_planted_stub_control() {
     let raw = std::fs::read(path).unwrap();
     let elf = atlas_image::sce::unwrap_self(raw).unwrap();
     let image = atlas_image::image::Image::read(elf.clone()).unwrap();
-    let mut graph = FunctionGraph::read(&elf, &image).unwrap();
+    let mut graph = FunctionGraph::read(
+        &elf,
+        &image,
+        &crate::reading::Evidence::read(&elf, &image).unwrap(),
+    )
+    .unwrap();
     let stub = *image
         .plt()
         .keys()
@@ -55,7 +60,12 @@ fn scanned_exports_keep_their_library_with_an_owner_removal_control() {
     let path = atlas_testkit::sce::build_caller(&dir).unwrap();
     let elf = atlas_image::sce::unwrap_self(std::fs::read(path).unwrap()).unwrap();
     let image = atlas_image::image::Image::read(elf.clone()).unwrap();
-    let mut graph = FunctionGraph::read(&elf, &image).unwrap();
+    let mut graph = FunctionGraph::read(
+        &elf,
+        &image,
+        &crate::reading::Evidence::read(&elf, &image).unwrap(),
+    )
+    .unwrap();
     let key = (
         "libSceTinyCaller".to_string(),
         atlas_shared::nid("sceTinyCallerRetries"),

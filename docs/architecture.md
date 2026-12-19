@@ -1007,10 +1007,13 @@ tails). Other functions retain the `reading-outside-function` refusal. A model c
 change ready through direct, nested or copied entries.
 
 For public return, arity and parameter name/type choices only (ATL-107.47), a whole function
-measured as one indirect `jmp` may use an instruction in a caller image on the same platform
-and firmware. `reading::signature_caller` is shared by the editor and persisted-source check:
-it decodes the entry's own binary and resolves the caller's import NID and containing function
-through the existing call-site scanner. The cited function must call that export; a name or an
+measured as one indirect `jmp` through an import or relocation slot may use an instruction in a
+caller image on the same platform and firmware. A proven function extent must end exactly at the
+jump's next instruction address; missing bounds, register operands and ordinary memory refuse.
+`reading::signature_caller` is shared by the editor and persisted-source check. The existing
+identity/digest image cache retains the thunk proof, source measurement resolution and import-bound
+caller index. Evidence and the function graph share one call-site scan per opened image; each
+persisted-source check and Save preflight shares that cache across all its sources. The cited function must call that export; a name or an
 image-wide import grants nothing. Instruction alignment and model quotation still use the
 ordinary evidence verifier in the caller image. Other entries retain the same image-mismatch
 refusal. Published source formatting retains the caller image for headers, manuals and site.

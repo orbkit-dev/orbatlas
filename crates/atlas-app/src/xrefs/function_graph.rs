@@ -22,9 +22,12 @@ pub(crate) struct FunctionGraph {
 }
 
 impl FunctionGraph {
-    pub fn read(elf: &[u8], image: &atlas_image::image::Image) -> Result<Self, String> {
-        use atlas_image::callsites::{Class, Image};
-        let parsed = Image::parse(elf)?;
+    pub fn read(
+        elf: &[u8],
+        image: &atlas_image::image::Image,
+        evidence: &crate::reading::Evidence,
+    ) -> Result<Self, String> {
+        use atlas_image::callsites::Class;
         let exports = atlas_image::sce::SceImage::parse(elf).map_err(|e| e.to_string())?;
         // Use the code view's starts: it already excludes PLT stubs, which are imports and
         // cannot be described as internal functions of this image.
@@ -37,10 +40,6 @@ impl FunctionGraph {
                 nodes.insert(*at, nid.clone());
             }
         }
-        let (imports, direct) = parsed.sites_and_direct(
-            &(0..parsed.imports.len()).collect(),
-            &nodes.keys().copied().collect(),
-        );
         let mut graph = Self {
             image: atlas_shared::sha256(elf),
             nodes,
@@ -54,11 +53,11 @@ impl FunctionGraph {
             direct_callers: image.exports().keys().map(|a| (*a, 0)).collect(),
             ..Self::default()
         };
-        for site in imports {
+        for site in &evidence.import_sites {
             if !matches!(site.class, Class::Call | Class::Tail | Class::Indirect) {
                 continue;
             }
-            let import = &parsed.imports[site.import];
+            let import = &image.imports()[site.import];
             if let (Some((from, _)), Some(library)) = (site.function, &import.library) {
                 if graph.nodes.contains_key(&from) {
                     graph
@@ -67,8 +66,10 @@ impl FunctionGraph {
                 }
             }
         }
-        for site in direct {
-            if !matches!(site.class, Class::Call | Class::Tail) {
+        for site in &evidence.calls {
+            if !graph.nodes.contains_key(&site.target)
+                || !matches!(site.class, Class::Call | Class::Tail)
+            {
                 continue;
             }
             if let Some(n) = graph.direct_callers.get_mut(&site.target) {
