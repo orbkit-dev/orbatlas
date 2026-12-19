@@ -64,10 +64,7 @@ pub fn member_type(
         });
     };
     // A pointer to a type decomp is not told is `void *`: the same 8 bytes.
-    Ok(match atlas_shared::types::array(&words(spelling)) {
-        Some((base, count)) => (decomp_type(base, structs)?.text, Some(count)),
-        None => (decomp_type(spelling, structs)?.text, None),
-    })
+    local_type(spelling, structs)
 }
 
 /// `struct <name> { … };` over `fields` (each an offset, a name, and a type or a size), every

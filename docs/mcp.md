@@ -365,6 +365,15 @@ Quoted and listed instructions share one renderer that collapses whitespace runs
 the ends; operand spelling and instruction-start addresses must still match. A model cannot set or change ready,
 including through nested or copied entries.
 
+`global_variable` uses the desktop editor's annotations check, also used by check and Save.
+A scalar refuses an access beginning inside it. An array instead accepts measured accesses
+aligned to and as wide as one element: byte reads anywhere in `uint8_t [152]`, or four-byte
+accesses at multiples of four in `uint32_t [38]`. A mismatching access is refused with its
+offset, width and element type, recommending a structure for such a buffer. Element sizes
+and access widths must be known. Multidimensional arrays are checked at their innermost
+elements; structure elements need a known layout and an access wholly inside one element
+and one field. Unknown layouts, padding and accesses crossing fields or elements refuse.
+
 The result has the same JSON in `structuredContent` and in a text content block, without
 pagination. On acceptance, `isError` is false and the object contains:
 

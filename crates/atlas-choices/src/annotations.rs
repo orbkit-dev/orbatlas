@@ -1049,7 +1049,10 @@ impl Faults {
 fn is_type_spelling(t: &str) -> bool {
     let t = t.trim();
     // ps4-abi ABI-166: a local's array, as names/ spells a field's: `uint8_t [64]`.
-    let t = atlas_shared::types::array(t).map_or(t, |(base, _)| base);
+    let mut t = t;
+    while let Some((base, _)) = atlas_shared::types::array(t) {
+        t = base;
+    }
     t.chars()
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
@@ -1743,7 +1746,7 @@ fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Val
                 starts.entry(g.structure.clone()).or_default().extend(began);
             }
         } else {
-            let held = check_global_against(&at, entry, accesses);
+            let held = check_global_against(&at, entry, accesses, &read.structures);
             f.0.extend(held.faults);
             f.1.extend(held.pending);
         }
@@ -1860,10 +1863,11 @@ fn check_fields(
     }
 }
 
-/// The code of an access that begins inside a scalar global (ps4-abi ABI-136.9).
+/// An access inside a scalar global, or one incompatible with a typed array's elements.
 pub const ACCESS_INSIDE_A_SCALAR: &str = "access-inside-a-scalar";
 
-/// Whether a global entry is a plain scalar: keyed by `name`, with no `structure` (ps4-abi ABI-136.9).
+/// Whether a global entry uses the variable shape (including typed arrays): keyed by `name`,
+/// with no inline `structure` (ps4-abi ABI-136.9).
 pub fn is_scalar(entry: &Map<String, Value>) -> bool {
     !entry.contains_key("structure") && entry.contains_key("name")
 }
@@ -1989,7 +1993,9 @@ pub fn check_instance_against(
     )
 }
 
-/// A scalar global held to the measured accesses to its range (ps4-abi ABI-152), by the rules a layout
+/// A scalar or typed array global held to the measured accesses to its range (ps4-abi ABI-152).
+/// Arrays hold accesses in their innermost elements, with known structure fields where declared.
+/// Scalars retain the single-start rule. Structures are held by the rules a layout
 /// of names/ is held to its accesses (ps4-abi decision-21, `names::access_starts`, `names::crosses_field`):
 /// every field begins where an access began, no access crosses a field's boundary, no access runs
 /// across the range's edge, and a range no access touches is no structure of this image. With no
@@ -1998,6 +2004,7 @@ pub fn check_global_against(
     at: &str,
     global: &Map<String, Value>,
     globals: Option<&Value>,
+    structures: &[ImageStructure],
 ) -> Report {
     let mut f = Faults::default();
     let start = global
@@ -2013,6 +2020,17 @@ pub fn check_global_against(
     };
     let end = start.saturating_add(size);
     let scalar = is_scalar(global);
+    if scalar {
+        if let Some(ty) = global.get("type").and_then(Value::as_str) {
+            if let Some((mut element, mut count)) = atlas_shared::types::array(ty.trim()) {
+                while let Some((base, n)) = atlas_shared::types::array(element) {
+                    element = base;
+                    count = count.checked_mul(n).unwrap_or(0);
+                }
+                return check_array_against(at, start..end, element, count, globals, structures);
+            }
+        }
+    }
     let structure = global
         .get(if scalar { "name" } else { "structure" })
         .and_then(Value::as_str)
@@ -2138,6 +2156,95 @@ pub fn check_global_against(
                 );
             }
         }
+    }
+    Report {
+        faults: f.0,
+        pending: f.1,
+    }
+}
+
+/// Arrays hold accesses in individual elements, rather than imposing a scalar's single start.
+/// Nested arrays use their innermost elements. Structure elements need an explicit size and a
+/// field containing the whole access; unknown layouts and access widths prove no fit.
+fn check_array_against(
+    at: &str,
+    range: std::ops::Range<u64>,
+    element: &str,
+    count: u64,
+    globals: &Value,
+    structures: &[ImageStructure],
+) -> Report {
+    let mut f = Faults::default();
+    let text = atlas_shared::types::collapse(&atlas_shared::types::without_qualifiers(element));
+    let structure = structures.iter().find(|s| s.name == type_name(&text));
+    let size = match structure {
+        Some(s) => s.sized.then_some(s.size),
+        None => atlas_shared::types::type_size(&text, &BTreeMap::<String, u64>::new()),
+    }
+    .filter(|n| *n > 0);
+    let mut any = false;
+    for (address, value) in accesses_touching(globals, range.start, range.end) {
+        let Some(access) = model::read::<GlobalAccess>(value) else {
+            continue;
+        };
+        any = true;
+        let width = access.width.flatten();
+        let offset = address.checked_sub(range.start);
+        let fits = count > 0
+            && size
+                .zip(offset)
+                .zip(width)
+                .is_some_and(|((size, offset), width)| {
+                    let within = offset % size;
+                    width > 0
+                        && address
+                            .checked_add(width)
+                            .is_some_and(|end| end <= range.end)
+                        && width <= size - within
+                        && match structure {
+                            Some(s) => {
+                                s.sized
+                                    && s.fields.iter().any(|field| {
+                                        within >= field.offset
+                                            && within
+                                                .checked_add(width)
+                                                .zip(field.offset.checked_add(field.size))
+                                                .is_some_and(|(end, field_end)| end <= field_end)
+                                    })
+                            }
+                            None => within == 0 && width == size,
+                        }
+                });
+        if !fits {
+            let offset = if address < range.start {
+                format!("-{:#x}", range.start - address)
+            } else {
+                format!("+{:#x}", address - range.start)
+            };
+            let width = width.map_or_else(|| "unknown-width".into(), |w| format!("{w}-byte"));
+            f.add(
+                at,
+                ACCESS_INSIDE_A_SCALAR,
+                format!(
+                    "the {width} {} at offset {offset} ({address:#x}, instruction {}) does \
+                     not fit an element of type {element}: an access must fit one known \
+                     structure field or be aligned to and as wide as one scalar element; \
+                     use a structure to type such a buffer",
+                    access.access, access.at,
+                ),
+            );
+        }
+    }
+    if !any {
+        f.add(
+            at,
+            "no-access-in-range",
+            format!(
+                "no measured access touches [{:#x}, {:#x}) (ABI-152): an array of {element} \
+                 would name bytes this image's code is not seen to use",
+                range.start, range.end,
+            ),
+        );
     }
     Report {
         faults: f.0,

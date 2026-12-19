@@ -41,7 +41,7 @@ of the image's data, and is one of:
   size and its fields are the structure's. With `count`, it is an array of that many structures one
   after the other;
 - a **scalar**: one value, its own `size`, and a `type` where a person gave one (ABI-136.9,
-  unchanged).
+  unchanged). The same entry shape can hold a typed array: its `size` includes every element.
 
 ```yaml
 structures:
@@ -98,9 +98,16 @@ Besides ps4-abi's codes, as they apply to the new form:
 | `field-not-at-an-access-start` | a structure's field where no measured access to any instance of it began (decision-21); said at `structures[i].fields[j]`. Filler, a field typed `uint8_t [N]`, may begin anywhere, as in names/ (ATL-59.21) |
 | `access-across-fields` | a measured access to an instance crosses a boundary of its structure's field |
 | `access-across-the-range` | a measured access runs across an edge of an instance (of an element of an array) |
+| `access-inside-a-scalar` | an access starts inside a scalar; for a typed array, an access does not fit its element type (the message names its offset and width and recommends a structure) |
 | `no-access-in-range` | no measured access touches an instance's range |
 
 A structure no global is an instance of (a local's type) is held to no access.
+
+A typed array global accepts full-width accesses aligned to its scalar element size. Nested
+arrays use their innermost elements. A structure element needs an explicit size and a known
+field containing the access within that element. Unknown sizes or widths, padding and accesses
+crossing an element or field refuse. The editor, submission gate and persisted check share this
+rule; scalars keep their single-start rule.
 
 A structure a global points to may have no `size` yet (owner, 2026-10-16): its fields say how far it
 reaches, and decomp is told it that far, rounded up to 8 bytes (with no field, nothing is told of

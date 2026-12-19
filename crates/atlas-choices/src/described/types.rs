@@ -187,12 +187,22 @@ pub fn decomp_type_as(
 
 /// A local's type in decomp's words, an array kept as the array it is (ps4-abi ABI-166): its element type
 /// and its count, where it is one. A parameter's decays ([`decomp_type`]); a local's does not.
+/// Nested dimensions are flattened to preserve the innermost type and total storage size.
 pub fn local_type(
     spelling: &str,
     structs: &BTreeSet<String>,
 ) -> Result<(String, Option<u64>), String> {
-    match atlas_shared::types::array(&words(spelling)) {
-        Some((base, count)) => Ok((decomp_type(base, structs)?.text, Some(count))),
+    let text = words(spelling);
+    match atlas_shared::types::array(&text) {
+        Some((mut base, mut count)) => {
+            while let Some((element, n)) = atlas_shared::types::array(base) {
+                base = element;
+                count = count
+                    .checked_mul(n)
+                    .ok_or_else(|| format!("{spelling}: array size overflows"))?;
+            }
+            Ok((decomp_type(base, structs)?.text, Some(count)))
+        }
         None => Ok((decomp_type(spelling, structs)?.text, None)),
     }
 }
@@ -215,4 +225,27 @@ pub fn usable_name(name: &str, structs: &BTreeSet<String>) -> bool {
             name,
             "struct" | "union" | "enum" | "const" | "extern" | "static" | "typedef" | "syscall"
         )
+}
+
+#[cfg(test)]
+mod array_tests {
+    use super::*;
+
+    #[test]
+    fn nested_arrays_keep_leaf_storage_with_scalar_and_overflow_controls() {
+        let structs = BTreeSet::new();
+        assert_eq!(
+            ("uint32_t".into(), Some(6)),
+            local_type("uint32_t [2][3]", &structs).unwrap()
+        );
+        assert_eq!(
+            ("uint32_t".into(), Some(6)),
+            local_type("uint32_t [6]", &structs).unwrap()
+        );
+        assert_eq!(
+            ("uint32_t".into(), None),
+            local_type("uint32_t", &structs).unwrap()
+        );
+        assert!(local_type(&format!("uint32_t [{}][2]", u64::MAX), &structs).is_err());
+    }
 }

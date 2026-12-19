@@ -197,6 +197,110 @@ fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     out
 }
 
+/// The real MCP gate and save use the editor's rule. Tiny's state getter reads two adjacent
+/// four-byte fields: a two-word array fits; scalar and byte-array retypings are the controls.
+#[test]
+fn array_global_submission_saves_and_scalar_or_wrong_elements_refuse() {
+    let fixture = Fixture::new();
+    let mut app = fixture.open();
+    let owner = FunctionId::base(tiny::TINY, atlas_shared::nid("sceTinyStateGet"));
+    let address = app
+        .function_c(app.revision(), &owner)
+        .unwrap()
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .filter_map(|t| match t.subject {
+            Some(Subject::Global { address }) => Some(address),
+            _ => None,
+        })
+        .min()
+        .expect("tiny state reads module data");
+    let make = |app: &App, ty: &str| {
+        let source = source(app, &owner);
+        let mut keys: Vec<_> = app
+            .reading(app.revision(), &owner)
+            .unwrap()
+            .items
+            .into_iter()
+            .filter(|i| !i.settled())
+            .map(|i| i.key)
+            .collect();
+        keys.extend(
+            app.steps(app.revision(), &owner)
+                .unwrap()
+                .steps
+                .into_iter()
+                .filter(|s| {
+                    s.form
+                        && s.state != StepState::Done
+                        && s.state != StepState::Waiting
+                        && s.kind != "ready"
+                })
+                .map(|s| words::step_key(&s)),
+        );
+        let mut edits: Vec<_> = keys
+            .into_iter()
+            .map(|item| Edit::ReadingOpen {
+                function: owner.clone(),
+                item,
+                reason: Some("Needs a synthetic caller".into()),
+                source: source.clone(),
+            })
+            .collect();
+        edits.push(Edit::GlobalVariable {
+            function: owner.clone(),
+            at: address,
+            size: 8,
+            name: "g_synthetic_state_array".into(),
+            ty: Some(ty.into()),
+            source,
+            structure: None,
+        });
+        SubmitFunction {
+            against: app.revision(),
+            function: owner.clone(),
+            model: MODEL.into(),
+            batch: Edit::Batch { edits },
+        }
+    };
+    let before = files(&fixture.repo());
+    let revision = app.revision();
+    for ty in ["uint64_t", "uint8_t [8]"] {
+        let request = make(&app, ty);
+        let result = submitted(&mut app, &request);
+        assert_eq!(result["isError"], true, "{result}");
+        assert!(
+            result.to_string().contains("access-inside-a-scalar"),
+            "{result}"
+        );
+        if ty.contains('[') {
+            for text in ["4-byte read", "uint8_t", "structure"] {
+                assert!(result.to_string().contains(text), "{result}");
+            }
+        }
+        assert_eq!(app.revision(), revision);
+        assert_eq!(files(&fixture.repo()), before);
+    }
+    let request = make(&app, "uint32_t [2]");
+    let result = submitted(&mut app, &request);
+    assert_eq!(result["isError"], false, "{result}");
+    assert!(result["structuredContent"]["save"]["refused"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    let text = std::fs::read_to_string(fixture.annotations()).unwrap();
+    assert!(text.contains("uint32_t [2]"), "{text}");
+    let reopened = fixture.open();
+    assert!(reopened
+        .function_c(reopened.revision(), &owner)
+        .unwrap()
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .any(|t| t.text.contains("g_synthetic_state_array")));
+}
+
 #[test]
 fn accepted_submission_saves_both_files_without_changing_head_or_index_with_git_control() {
     let fixture = Fixture::new();

@@ -85,6 +85,15 @@ An object the image exports or imports is a variable named by its NID: the panel
 what it is, and its source is required before Apply, since its name goes to the header. Under the
 form, *measured* says the accesses the measurement found; **every measured access** lists them.
 
+A variable typed as an array holds each measured read or write in one element. For example,
+`uint8_t [152]` accepts byte reads anywhere inside it; `uint32_t [38]` accepts four-byte accesses
+at offsets divisible by four. A narrower, wider or misaligned access is refused, naming its
+offset, width and element type and asking for a structure to type such a buffer. Arrays need
+known element sizes and access widths. Multidimensional arrays use their innermost elements.
+An array of structures accepts an access wholly inside one element and one of its known fields;
+an unknown layout or padding does not prove a fit. A scalar keeps its single-start rule: an
+access beginning inside it is refused. These are the same checks used by submission and Save.
+
 A structure is a type: it is defined once, and any number of globals are instances of it, each with
 its own name. The C shows each by its name, with the structure's fields: `trcmem_total.name` and
 `trcmem_avail.name`. A field named on one instance is the structure's, so every instance has it. An

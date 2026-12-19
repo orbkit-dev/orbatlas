@@ -981,6 +981,157 @@ fn typed_scalar_doc(at: &str, size: u64, ty: &str) -> Map<String, Value> {
     doc
 }
 
+/// Synthetic accesses only. Replacing an array with a scalar of the same size is the removal
+/// control for element semantics; planted bad widths, offsets and missing layouts prove refusals.
+#[test]
+fn array_globals_hold_accesses_in_elements_and_keep_scalars_strict() {
+    let mut m = tiny().clone();
+    let addresses = m["globals"]["addresses"].as_array_mut().unwrap();
+    for (offset, width) in [(0, 1), (0x20, 1), (151, 1)] {
+        addresses.push(json!({"address": format!("{:#x}", 0x5000 + offset),
+            "accesses": [{"width": width, "access": "read", "at": "0x1060"}]}));
+    }
+    let bytes = typed_scalar_doc("0x5000", 152, "uint8_t [152]");
+    assert!(check(&bytes, Some(&m)).faults.is_empty());
+    let mut interior_only = m.clone();
+    interior_only["globals"]["addresses"] = json!([
+        {"address": "0x5020", "accesses": [{"width": 1, "access": "read", "at": "0x1060"}]}
+    ]);
+    assert!(
+        check(&bytes, Some(&interior_only)).faults.is_empty(),
+        "arrays need no measured access at their first byte"
+    );
+    let mut untouched = m.clone();
+    untouched["globals"]["addresses"] = json!([]);
+    assert!(check(&bytes, Some(&untouched))
+        .faults
+        .iter()
+        .any(|f| f.code == "no-access-in-range"));
+    let mut scalar = bytes.clone();
+    scalar["globals"][0].as_object_mut().unwrap().remove("type");
+    assert!(check(&scalar, Some(&m))
+        .faults
+        .iter()
+        .any(|f| f.code == annotations::ACCESS_INSIDE_A_SCALAR));
+
+    for (ty, offset, width) in [
+        ("uint8_t [152]", 0x20, 8),
+        ("uint32_t [38]", 2, 4),
+        ("uint32_t [38]", 0x20, 8),
+        ("uint32_t [38]", 0x20, 1),
+        ("uint32_t [38]", 150, 4),
+        ("UnknownElement [38]", 0x20, 4),
+        ("uint8_t [0]", 0, 1),
+    ] {
+        let mut measured = tiny().clone();
+        measured["globals"]["addresses"] = json!([
+            {"address": format!("{:#x}", 0x5000 + offset),
+             "accesses": [{"width": width, "access": "read", "at": "0x1064"}]}
+        ]);
+        let doc = typed_scalar_doc("0x5000", 152, ty);
+        let got = check(&doc, Some(&measured));
+        let fault = got
+            .faults
+            .iter()
+            .find(|f| f.code == annotations::ACCESS_INSIDE_A_SCALAR)
+            .unwrap_or_else(|| panic!("{ty}: {got:?}"));
+        let element = ty.split(" [").next().unwrap();
+        for text in [
+            format!("{width}-byte read"),
+            format!("offset {offset:+#x}"),
+            element.into(),
+            "structure".into(),
+            "0x1064".into(),
+        ] {
+            assert!(fault.message.contains(&text), "{text}: {fault:?}");
+        }
+    }
+    let mut words = tiny().clone();
+    words["globals"]["addresses"] = json!([
+        {"address": "0x5000", "accesses": [{"width": 4, "access": "read", "at": "0x1060"}]},
+        {"address": "0x5008", "accesses": [{"width": 4, "access": "read", "at": "0x1064"}]},
+        {"address": "0x5014", "accesses": [{"width": 4, "access": "read", "at": "0x1068"}]}
+    ]);
+    for ty in ["uint32_t [6]", "uint32_t [2][3]"] {
+        let doc = typed_scalar_doc("0x5000", 24, ty);
+        assert!(check(&doc, Some(&words)).faults.is_empty(), "{ty}");
+    }
+    let scalar = typed_scalar_doc("0x5000", 24, "UnknownScalar");
+    assert!(check(&scalar, Some(&words))
+        .faults
+        .iter()
+        .any(|f| f.code == annotations::ACCESS_INSIDE_A_SCALAR));
+}
+
+#[test]
+fn structure_array_globals_require_a_known_field_in_one_element() {
+    let mut doc = typed_scalar_doc("0x5000", 32, "struct TinyElement [2][2]");
+    doc.insert(
+        "structures".into(),
+        json!([{
+            "id": "str_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "name": "TinyElement", "size": 8,
+            "fields": [{"offset": 0, "size": 4, "name": "first", "type": "uint32_t",
+                        "sources": [tiny_source(&["name", "type"])]},
+                       {"offset": 4, "size": 2, "name": "second", "type": "uint16_t",
+                        "sources": [tiny_source(&["name", "type"])]}],
+            "sources": [tiny_source(&["structure"])]
+        }]),
+    );
+    let mut m = tiny().clone();
+    let measurement = |offset: u64, width: Value| {
+        json!([
+            {"address": format!("{:#x}", 0x5000 + offset),
+             "accesses": [{"width": width, "access": "read", "at": "0x1060"}]}
+        ])
+    };
+    for ty in ["struct TinyElement [4]", "struct TinyElement [2][2]"] {
+        doc["globals"][0]["type"] = json!(ty);
+        for (offset, width) in [(0, 4), (12, 2), (24, 4)] {
+            m["globals"]["addresses"] = measurement(offset, json!(width));
+            let got = check(&doc, Some(&m));
+            assert!(got.faults.is_empty(), "{ty}: {got:?}");
+        }
+        // A field crossing, padding, an element crossing, and unknown width each refuse.
+        for (offset, width) in [
+            (2, json!(4)),
+            (6, json!(1)),
+            (7, json!(2)),
+            (0, Value::Null),
+        ] {
+            m["globals"]["addresses"] = measurement(offset, width);
+            let got = check(&doc, Some(&m));
+            assert!(
+                got.faults
+                    .iter()
+                    .any(|f| f.code == annotations::ACCESS_INSIDE_A_SCALAR
+                        && f.message.contains("struct TinyElement")),
+                "{got:?}"
+            );
+        }
+    }
+    m["globals"]["addresses"] = measurement(12, json!(2));
+    // Taking away the known layout or its explicit size cannot turn it into a scalar element.
+    for remove in ["structures", "size"] {
+        let mut broken = doc.clone();
+        if remove == "structures" {
+            broken.remove("structures");
+        } else {
+            broken["structures"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("size");
+        }
+        let got = check(&broken, Some(&m));
+        assert!(
+            got.faults
+                .iter()
+                .any(|f| f.code == annotations::ACCESS_INSIDE_A_SCALAR),
+            "{got:?}"
+        );
+    }
+}
+
 /// A scalar covers the bytes its type's size gives, not the range offered around it: a `uint8_t`
 /// whose next byte is read on its own is one byte, the next left unnamed; a `uint16_t` there covers
 /// both, and the read at +1 begins inside it. The controls: a `uint8_t` held to two bytes is

@@ -1047,8 +1047,8 @@ impl File {
     /// keyed by `name`, no fields; an empty name removes it. It covers the bytes its type's size
     /// gives where this file can size the type (`uint8_t` one byte, whatever range was offered);
     /// `size` is its extent only where it has no type or one of a size this file cannot say. Held
-    /// to check's rules (one access, at the start; no overlap with the next global) as it is
-    /// typed. Whether one stands now.
+    /// to check's rules as it is typed: scalars keep one access start, arrays hold accesses in
+    /// their elements, and neither overlaps the next global. Whether one stands now.
     pub fn set_global_scalar(
         &mut self,
         at: u64,

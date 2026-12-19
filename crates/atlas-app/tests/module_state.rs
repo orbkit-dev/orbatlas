@@ -335,7 +335,7 @@ fn a_variable_covers_the_bytes_its_type_gives() {
     let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
 
     let mut flags = 0;
-    let (mut session, _) = session_with(&dir, |m| {
+    let (mut session, measured) = session_with(&dir, |m| {
         let addresses = m["globals"]["addresses"].as_array_mut().expect("addresses");
         let last = addresses
             .iter()
@@ -378,6 +378,16 @@ fn a_variable_covers_the_bytes_its_type_gives() {
         .expect("a uint8_t over its one byte"));
     assert_eq!(Some(("gFlag".to_string(), 1)), session.global(flags));
     assert_eq!(None, session.global(flags + 1));
+    // Array elements may start inside the offered range; taking away the array type is the
+    // scalar control above. The editor uses the same check as persisted annotations.
+    assert!(session
+        .set_global_scalar(flags, 2, "gFlagArray", Some("uint8_t [2]"))
+        .expect("both byte reads fit their array elements"));
+    assert_eq!(Some(("gFlagArray".to_string(), 2)), session.global(flags));
+    // Restore the single byte before checking scalar renames below.
+    session
+        .set_global_scalar(flags, 2, "gFlag", Some("uint8_t"))
+        .unwrap();
     // A rename keeps the type's size, whatever range is offered.
     assert!(session
         .set_global_scalar_part(flags, 2, Part::Name, "gFlagA")
@@ -406,4 +416,23 @@ fn a_variable_covers_the_bytes_its_type_gives() {
         refused.0
     );
     assert_eq!(None, session.global(flags + 0x10));
+    let refused = session
+        .set_global_scalar(flags + 0x10, 2, "gFlagArrayB", Some("uint8_t [2]"))
+        .expect_err("a two-byte write cannot be one byte-array element");
+    assert!(
+        refused.0.contains("2-byte write")
+            && refused.0.contains("uint8_t")
+            && refused.0.contains("structure"),
+        "{}",
+        refused.0
+    );
+    let (state, _) = state_range(&measured);
+    session
+        .set_global_scalar(state, 8, "gWords", Some("uint32_t [2]"))
+        .expect("aligned four-byte accesses fit the two-word array");
+    assert_eq!(Some(("gWords".into(), 8)), session.global(state));
+    session
+        .set_global_scalar(state, 8, "gWords", Some("uint64_t"))
+        .expect_err("the same interior read still refuses a scalar");
+    assert_eq!(Some(("gWords".into(), 8)), session.global(state));
 }

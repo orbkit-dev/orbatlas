@@ -135,7 +135,7 @@ fn words(spelling: &str) -> impl Iterator<Item = &str> {
         .filter(|w| !w.is_empty())
 }
 
-/// `base[count]`, when that is what `text` is: the base an identifier possibly with spaces.
+/// `base[count]`, when that is what `text` is: the base is words or another fixed-size array.
 pub fn array(text: &str) -> Option<(&str, u64)> {
     let open = text.strip_suffix(']')?.rfind('[')?;
     let count = text[open + 1..text.len() - 1].trim();
@@ -144,10 +144,11 @@ pub fn array(text: &str) -> Option<(&str, u64)> {
     }
     let base = text[..open].trim_end();
     let first = base.chars().next()?;
-    let well_formed = (first.is_ascii_alphabetic() || first == '_')
-        && base
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ' ');
+    let well_formed = array(base).is_some()
+        || (first.is_ascii_alphabetic() || first == '_')
+            && base
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ' ');
     well_formed.then_some((base, count.parse().ok()?))
 }
 
@@ -270,6 +271,10 @@ mod tests {
     #[test]
     fn an_array_is_a_well_formed_base_and_a_count() {
         assert_eq!(Some(("unsigned char", 3)), array("unsigned char[3]"));
+        assert_eq!(Some(("uint32_t [2]", 3)), array("uint32_t [2][3]"));
+        assert_eq!(Some(24), size("uint32_t [2][3]"));
+        assert_eq!(None, array("uint32_t [x][3]"));
+        assert_eq!(None, array("uint32_t [2]junk[3]"));
         assert_eq!(None, array("char[]"));
         assert_eq!(None, array("[3]"));
         assert_eq!(None, array("char[x]"));
