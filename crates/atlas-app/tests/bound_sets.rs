@@ -286,3 +286,112 @@ fn the_ioctl_rule_is_the_pinned_headers() {
         atlas_shared::ioccom::disagreement(&text.replace("0x80000000", "0x80000008"))
     );
 }
+
+#[test]
+fn bound_sets_return_prototype_passes_submission_with_unbound_control() {
+    use atlas_api::{Atlas, Command, Edit, FunctionId, Source, SubmitFunction};
+    let dir = atlas_testkit::temp::TempDir::new().unwrap();
+    let w = wb(&dir, true);
+    atlas_format::layout::write(
+        &dir.join("measured/ps4/libSceLibcCalls"),
+        w.session.measured(),
+        atlas_format::layout::Family::Library,
+        &|_| "0".repeat(64),
+        None,
+    )
+    .unwrap();
+    drop(w);
+    std::fs::write(dir.join("names/libSceLibcCalls.yaml"), names(true)).unwrap();
+    let inputs =
+        atlas_app::launch::Inputs::new(dir.to_path_buf(), dir.to_path_buf(), support::settings());
+    let mut app = atlas_app::api::App::open(
+        inputs,
+        Some(dir.to_path_buf()),
+        "libSceLibcCalls",
+        "bound sets",
+    )
+    .unwrap();
+    let function = FunctionId::base("libSceLibcCalls", nid("sceLibcCallsStatus"));
+    let listing = app.listing(app.revision(), &function).unwrap();
+    let line = listing.lines.iter().find(|l| l.address.is_some()).unwrap();
+    let source = Source::ModelReading {
+        model: "synthetic/model".into(),
+        image: listing.image.unwrap(),
+        at: format!("{:#x}", line.address.unwrap()),
+        insn: atlas_app::reading::instruction_text(
+            line.address,
+            line.note_at,
+            line.line.tokens.iter().map(|t| t.text.as_str()),
+        ),
+    };
+    let mut keys: Vec<String> = app
+        .reading(app.revision(), &function)
+        .unwrap()
+        .items
+        .into_iter()
+        .filter(|i| !i.settled())
+        .map(|i| i.key)
+        .collect();
+    keys.extend(
+        app.steps(app.revision(), &function)
+            .unwrap()
+            .steps
+            .into_iter()
+            .filter(|s| {
+                s.form
+                    && s.state != atlas_api::StepState::Done
+                    && s.state != atlas_api::StepState::Waiting
+                    && s.kind != "ready"
+            })
+            .map(|s| atlas_api::words::step_key(&s)),
+    );
+    let mut edits: Vec<_> = keys
+        .into_iter()
+        .map(|item| Edit::ReadingOpen {
+            function: function.clone(),
+            item,
+            reason: Some("Needs a synthetic caller".into()),
+            source: source.clone(),
+        })
+        .collect();
+    edits.push(Edit::Returns {
+        function: function.clone(),
+        ty: "int".into(),
+        source,
+        also: vec![],
+    });
+    app.submit_function(SubmitFunction {
+        against: app.revision(),
+        function: function.clone(),
+        model: "synthetic/model".into(),
+        batch: Edit::Batch { edits },
+    })
+    .unwrap();
+    let c = app.function_c(app.revision(), &function).unwrap();
+    let text = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .map(|t| t.text.as_str())
+        .collect::<String>();
+    assert!(text.contains("tiny_status sceLibcCallsStatus"), "{text}");
+    app.command(Command {
+        against: app.revision(),
+        edit: Edit::ConstantUnbind {
+            library: "libSceLibcCalls".into(),
+            set: "tiny_status".into(),
+            target: atlas_api::BindTarget::Returns {
+                function: function.clone(),
+            },
+        },
+    })
+    .unwrap();
+    let c = app.function_c(app.revision(), &function).unwrap();
+    let text = c
+        .lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .map(|t| t.text.as_str())
+        .collect::<String>();
+    assert!(!text.contains("tiny_status sceLibcCallsStatus"), "{text}");
+}

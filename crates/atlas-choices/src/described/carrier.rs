@@ -93,6 +93,18 @@ impl<'a> Carrier<'a> {
             .collect()
     }
 
+    /// Header type names renamed to avoid decomp's function/type namespace collision.
+    /// Only resolved types participate; an opaque fallback proves no alias.
+    pub fn aliases(&self) -> BTreeMap<String, String> {
+        self.carried
+            .iter()
+            .filter_map(|((_, base, _), carried)| {
+                let (name, _, _) = carried.as_ref().ok()?;
+                (name != base).then(|| (base.clone(), name.clone()))
+            })
+            .collect()
+    }
+
     /// Whether decomp takes `spelling` as it is.
     fn known(&self, spelling: &str) -> bool {
         spelling.contains("(*")
@@ -153,6 +165,34 @@ impl<'a> Carrier<'a> {
             0 => name,
             n => format!("{name} {}", "*".repeat(n)),
         })
+    }
+
+    /// Resolve a chosen prototype type from pinned headers, without inventing an opaque
+    /// pointee. A bare structure name may name a header tag, as names/ layouts do.
+    pub fn resolve(&mut self, tree: &str, spelling: &str) -> Carried {
+        let (base, stars, tagged) =
+            type_base(spelling).ok_or("a function pointer has no carried form")?;
+        let carried = self.carry(tree, &base, tagged, false);
+        let (name, commands, how) = match carried {
+            Err(_)
+                if !tagged && !self.taken.contains(&base) && usable_name(&base, &self.structs) =>
+            {
+                let laid = self.carried_as(tree, &base, &format!("struct {base}"));
+                self.carried
+                    .insert((tree.to_string(), base, tagged), laid.clone());
+                laid?
+            }
+            other => other?,
+        };
+        Ok((
+            if stars == 0 {
+                name
+            } else {
+                format!("{name} {}", "*".repeat(stars))
+            },
+            commands,
+            how,
+        ))
     }
 
     fn carry(&mut self, tree: &str, base: &str, tagged: bool, pointer: bool) -> Carried {

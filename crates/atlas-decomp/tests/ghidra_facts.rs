@@ -1228,3 +1228,100 @@ fn a_kept_typedef_reads_by_its_name_and_the_old_mapping_by_its_core_type() {
     let why = names_prototype(&unread, "fnTwoArgs", &none, true).expect_err("not sent");
     assert!(why.contains("could not be read back"), "{why}");
 }
+
+#[test]
+fn chosen_header_types_reach_native_c_with_missing_catalog_controls() {
+    let g = ghidra();
+    let dir = scratch("chosen-header-types");
+    let image = Image::read(tiny().raw.clone()).unwrap();
+    let naming = naming();
+    let written = binary_image(&image, &naming);
+    let types = pinned_types();
+    let families = families();
+    for spelling in [
+        "sigset_t *",
+        "struct sigaction *",
+        "const timespec *",
+        "timeval *",
+        "struct stat *",
+    ] {
+        let doc = json!({"functions": [{"function": "fnFixedTwoNoVa", "returns": "int64_t", "params": [
+            {"type": spelling, "name": "input"}, {"type": "int64_t", "name": "count"}
+        ]}]});
+        let libraries = [Library {
+            measured: &tiny().measured,
+            names: doc.as_object().unwrap(),
+        }];
+        let build = |headers| {
+            facts_with(
+                &image,
+                &naming,
+                &libraries,
+                &written,
+                &NamesEntries,
+                &Libc {
+                    pages: None,
+                    types: headers,
+                    families: &families,
+                },
+            )
+        };
+        let facts = build(&types as &dyn atlas_choices::described::HeaderTypes);
+        let c = run(&g, &dir, &written.xml, &facts.commands, &["fnFixedTwoNoVa"]);
+        let base = spelling
+            .trim_start_matches("const ")
+            .trim_start_matches("struct ");
+        assert!(
+            c["fnFixedTwoNoVa"].contains(&format!("{base}input")),
+            "{spelling}: {}",
+            c["fnFixedTwoNoVa"]
+        );
+        assert!(
+            facts.described.contains_key(base.trim_end_matches(" *")),
+            "{facts:?}"
+        );
+        let control = build(&NoHeaders);
+        let c = run(
+            &g,
+            &dir,
+            &written.xml,
+            &control.commands,
+            &["fnFixedTwoNoVa"],
+        );
+        assert!(
+            !c["fnFixedTwoNoVa"].contains(&format!("{base}input")),
+            "without headers: {}",
+            c["fnFixedTwoNoVa"]
+        );
+    }
+}
+
+#[test]
+fn array_returns_are_not_prototypes_with_parameter_decay_control() {
+    let declaration = |returns: &str| Declared {
+        text: format!("{returns} synthetic_array(uint8_t bytes[4]);"),
+        signature: Some(Signature {
+            returns: returns.into(),
+            params: Some(vec![("uint8_t [4]".into(), Some("bytes".into()))]),
+            variadic: false,
+        }),
+    };
+    let structs = BTreeSet::new();
+    let why = names_prototype(
+        &declaration("uint8_t [4]"),
+        "synthetic_array",
+        &structs,
+        true,
+    )
+    .unwrap_err();
+    assert!(
+        why.contains("uint8_t [4]") && why.contains("return type"),
+        "{why}"
+    );
+    let (line, _) =
+        names_prototype(&declaration("uint8_t *"), "synthetic_array", &structs, true).unwrap();
+    assert!(
+        line.contains("uint8_t *synthetic_array(uint8_t *bytes)"),
+        "{line}"
+    );
+}

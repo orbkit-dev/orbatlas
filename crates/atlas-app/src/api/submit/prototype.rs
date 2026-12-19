@@ -1,14 +1,13 @@
 //! A stored prototype must reach the declaration printed by the decompiler.
 use super::*;
-use atlas_choices::described::{decomp_type, words};
+use atlas_choices::described::{decomp_type, words, Enums};
 use atlas_decomp::{c::Pseudo, decomp::TokenKind};
 
 pub(super) fn check(
     c: &Pseudo,
-    entry: &Value,
-    key: &str,
-    label: &str,
-    told: &BTreeMap<String, String>,
+    (before, entry): (Option<&Value>, &Value),
+    (key, label): (&str, &str),
+    (told, enums): (&BTreeMap<String, String>, &Enums),
     issues: &mut Vec<SubmitIssue>,
 ) {
     let printed = signature(c);
@@ -33,7 +32,22 @@ pub(super) fn check(
                     Some((Some(i), format!("params[{i}]:type"), p["type"].as_str()?, p))
                 }),
         );
+    let params = entry["params"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| {
+            (
+                p["type"].as_str().unwrap_or("").to_string(),
+                p["name"].as_str().map(str::to_string),
+            )
+        })
+        .collect::<Vec<_>>();
+    let params = enums.params(&c.name, &params);
     for (index, part, ty, provenance) in parts {
+        if !type_changed(before, entry, index) {
+            continue;
+        }
         let actual = match index {
             None => printed.as_ref().map(|s| s.0.as_str()),
             Some(index) => printed
@@ -41,13 +55,24 @@ pub(super) fn check(
                 .and_then(|s| s.1.get(index))
                 .map(String::as_str),
         };
-        let spelling = atlas_decomp::ghidra_facts::told_spelling(ty, told);
+        let bound = match index {
+            None => enums
+                .returns(&c.name, ty)
+                .filter(|e| enums.fits(e, ty))
+                .unwrap_or(ty),
+            Some(i) => &params[i].0,
+        };
+        let spelling = atlas_decomp::ghidra_facts::told_spelling(bound, told);
         // A parameter array decays to a pointer. Map that pointer directly so an
         // unknown array element cannot hide behind the array-decay substitution.
-        let spelling = spelling
-            .split_once('[')
-            .map_or_else(|| spelling.clone(), |(base, _)| format!("{base} *"));
-        let expected = decomp_type(&spelling, &structs);
+        let expected = if index.is_none() && ty.contains('[') {
+            Err("an array cannot be a function return type".to_string())
+        } else {
+            let spelling = spelling
+                .split_once('[')
+                .map_or_else(|| spelling.clone(), |(base, _)| format!("{base} *"));
+            decomp_type(&spelling, &structs)
+        };
         let applied = expected.as_ref().is_ok_and(|mapped| {
             // Unknown pointer and function-pointer fallbacks are not the requested type.
             mapped.substituted.is_none()
@@ -85,6 +110,29 @@ pub(super) fn check(
             });
         }
     }
+}
+
+fn type_changed(before: Option<&Value>, after: &Value, index: Option<usize>) -> bool {
+    match index {
+        None => before.and_then(|e| e.get("returns")) != after.get("returns"),
+        Some(i) => {
+            before.and_then(|e| e.get("params")?.get(i)?.get("type"))
+                != after
+                    .get("params")
+                    .and_then(|p| p.get(i))
+                    .and_then(|p| p.get("type"))
+        }
+    }
+}
+
+pub(super) fn changed(before: Option<&Value>, after: &Value) -> bool {
+    type_changed(before, after, None)
+        || after["params"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .any(|(i, _)| type_changed(before, after, Some(i)))
 }
 
 fn canonical(ty: &str) -> String {

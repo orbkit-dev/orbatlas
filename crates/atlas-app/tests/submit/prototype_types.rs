@@ -35,6 +35,26 @@ fn label(app: &App, function: &FunctionId, returns: &str, params: Vec<Param>) ->
     }
 }
 
+fn alternate_source(app: &App, function: &FunctionId) -> Source {
+    let listing = app.listing(app.revision(), function).unwrap();
+    let line = listing
+        .lines
+        .iter()
+        .filter(|l| l.address.is_some())
+        .nth(1)
+        .unwrap();
+    Source::ModelReading {
+        model: "synthetic/model".into(),
+        image: listing.image.unwrap(),
+        at: format!("{:#x}", line.address.unwrap()),
+        insn: atlas_app::reading::instruction_text(
+            line.address,
+            line.note_at,
+            line.line.tokens.iter().map(|t| t.text.as_str()),
+        ),
+    }
+}
+
 #[test]
 fn pid_return_reaches_c_with_removed_prototype_control() {
     posix_prototype("sceTinyPrototypePid", "pid_t", None);
@@ -260,4 +280,444 @@ fn public_prototype_type_refusal_names_the_choice_with_pid_return_control() {
     );
     submit(&mut app, &function, repaired).unwrap();
     assert!(text(&app, &function).contains("pid_t sceTinyPrototypePid(void)"));
+}
+
+#[test]
+fn bound_sets_prototype_is_accepted_with_unbound_control() {
+    // As in bound_sets, a return binding also determines its C type. This
+    // synthetic 64-bit function exercises a positional parameter binding too.
+    let dir = project_with_types(false, false, false, true);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f("sceTinyPrototypeOffset");
+    run(
+        &mut app,
+        Edit::FunctionName {
+            function: function.clone(),
+            name: "sceTinyPrototypeOffset".into(),
+        },
+    );
+    let edit = Edit::Arity {
+        function: function.clone(),
+        arity: 1,
+        source: source(&app, &function),
+        also: vec![],
+    };
+    run(&mut app, edit);
+    let edit = Edit::Param {
+        function: function.clone(),
+        index: 0,
+        part: Part::Type,
+        text: "long".into(),
+        source: source(&app, &function),
+        also: vec![],
+    };
+    run(&mut app, edit);
+    run(
+        &mut app,
+        Edit::ConstantNew {
+            library: tiny::TINY.into(),
+            set: "tiny_status".into(),
+            kind: SetKind::Enum,
+            base: Some("int64_t".into()),
+        },
+    );
+    let edit = Edit::ConstantValue {
+        library: tiny::TINY.into(),
+        set: "tiny_status".into(),
+        value: 22,
+        name: "TINY_EINVAL".into(),
+        source: source(&app, &function),
+        note: None,
+        was: None,
+    };
+    run(&mut app, edit);
+    for target in [
+        BindTarget::Returns {
+            function: function.clone(),
+        },
+        BindTarget::Param {
+            function: function.clone(),
+            param: 0,
+        },
+    ] {
+        let edit = Edit::ConstantBind {
+            library: tiny::TINY.into(),
+            set: "tiny_status".into(),
+            target,
+            source: source(&app, &function),
+        };
+        run(&mut app, edit);
+    }
+    let mut edits = reasons(&app, &function, true);
+    edits.extend([
+        Edit::Returns {
+            function: function.clone(),
+            ty: "int64_t".into(),
+            source: source(&app, &function),
+            also: vec![],
+        },
+        Edit::Param {
+            function: function.clone(),
+            index: 0,
+            part: Part::Type,
+            text: "int64_t".into(),
+            source: source(&app, &function),
+            also: vec![],
+        },
+        Edit::Param {
+            function: function.clone(),
+            index: 0,
+            part: Part::Name,
+            text: "status".into(),
+            source: source(&app, &function),
+            also: vec![],
+        },
+    ]);
+    submit(&mut app, &function, edits).unwrap();
+    let c = text(&app, &function);
+    assert!(
+        c.contains("tiny_status sceTinyPrototypeOffset(tiny_status status)"),
+        "{c}"
+    );
+    for target in [
+        BindTarget::Returns {
+            function: function.clone(),
+        },
+        BindTarget::Param {
+            function: function.clone(),
+            param: 0,
+        },
+    ] {
+        run(
+            &mut app,
+            Edit::ConstantUnbind {
+                library: tiny::TINY.into(),
+                set: "tiny_status".into(),
+                target,
+            },
+        );
+    }
+    let c = text(&app, &function);
+    assert!(
+        c.contains("int64_t sceTinyPrototypeOffset(int64_t status)"),
+        "unbound control: {c}"
+    );
+}
+
+#[test]
+fn array_return_is_refused_with_pointer_and_parameter_array_controls() {
+    let dir = project_with_types(false, false, false, true);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = callee(&app, "sceTinyPrototypeOffset");
+    let before = text(&app, &function);
+    let revision = app.revision();
+    let mut edits = reasons(&app, &function, false);
+    edits.push(label(
+        &app,
+        &function,
+        "uint8_t [4]",
+        vec![Param {
+            name: "bytes".into(),
+            ty: "uint8_t [4]".into(),
+        }],
+    ));
+    let found = issues(submit(&mut app, &function, edits));
+    assert!(
+        found.iter().any(
+            |i| matches!(&i.item, SubmitItem::Choice { key } if key.ends_with(":returns"))
+                && i.why.contains("uint8_t [4]")
+                && i.why.contains("array")
+                && i.source.is_some()
+        ),
+        "{found:?}"
+    );
+    assert_eq!(app.revision(), revision);
+    assert_eq!(text(&app, &function), before);
+    let mut edits = reasons(&app, &function, false);
+    edits.push(label(
+        &app,
+        &function,
+        "uint8_t *",
+        vec![Param {
+            name: "bytes".into(),
+            ty: "uint8_t [4]".into(),
+        }],
+    ));
+    submit(&mut app, &function, edits).unwrap();
+    let c = text(&app, &function);
+    assert!(
+        c.contains("uint8_t * synthetic_prototype(uint8_t *bytes)")
+            || c.contains("uint8_t *synthetic_prototype(uint8_t *bytes)"),
+        "{c}"
+    );
+}
+
+#[test]
+fn header_catalog_types_reach_annotation_c_with_unknown_pointer_control() {
+    let dir = project_with_types(false, false, false, true);
+    // Header types and tags are public ABI vocabulary; the declarations and bodies
+    // here are invented independently of reference data.
+    for ty in [
+        "sigset_t *",
+        "const sigset_t *",
+        "struct sigaction *",
+        "const struct sigaction *",
+        "const timespec *",
+        "timeval *",
+        "struct stat *",
+    ] {
+        let mut inputs = tiny::inputs(&support::settings());
+        inputs.root = dir.join(tiny::REPO);
+        inputs.pinned_pages = true;
+        let mut app = App::open(
+            inputs,
+            Some("../store".into()),
+            tiny::TINY,
+            "tiny with headers",
+        )
+        .unwrap();
+        let function = callee(&app, "sceTinyPrototypeOffset");
+        let before = text(&app, &function);
+        let mut edits = reasons(&app, &function, false);
+        edits.push(label(
+            &app,
+            &function,
+            "int64_t",
+            vec![Param {
+                name: "input".into(),
+                ty: ty.into(),
+            }],
+        ));
+        submit(&mut app, &function, edits).unwrap();
+        let c = text(&app, &function);
+        let base = ty
+            .trim_start_matches("const ")
+            .trim_start_matches("struct ");
+        assert!(c.contains(&format!("{}input", base)), "{ty}: {c}");
+        run(&mut app, Edit::Undo);
+        assert_eq!(text(&app, &function), before);
+        let mut edits = reasons(&app, &function, false);
+        edits.push(label(
+            &app,
+            &function,
+            "int64_t",
+            vec![Param {
+                name: "input".into(),
+                ty: "SyntheticNoHeader *".into(),
+            }],
+        ));
+        let found = issues(submit(&mut app, &function, edits));
+        assert!(
+            found.iter().any(|i| i.why.contains("SyntheticNoHeader *")),
+            "{found:?}"
+        );
+    }
+}
+
+#[test]
+fn unchanged_annotation_types_survive_metadata_edits_with_changed_type_controls() {
+    let dir = project_with_types(false, false, false, true);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = callee(&app, "sceTinyPrototypeOffset");
+    let baseline = label(
+        &app,
+        &function,
+        "SyntheticOldReturn *",
+        vec![Param {
+            name: "input".into(),
+            ty: "SyntheticOldParam *".into(),
+        }],
+    );
+    run(&mut app, baseline);
+    for (i, name) in ["renamed_input", "renamed_input"].into_iter().enumerate() {
+        let mut edits = reasons(&app, &function, false);
+        // Replacing the label also replaces the prototype source. The first edit
+        // changes a parameter name, the second changes only its source quotation.
+        let mut edit = label(
+            &app,
+            &function,
+            "SyntheticOldReturn *",
+            vec![Param {
+                name: name.into(),
+                ty: "SyntheticOldParam *".into(),
+            }],
+        );
+        if i == 1 {
+            if let Edit::Label { source, .. } = &mut edit {
+                *source = alternate_source(&app, &function);
+            }
+        }
+        edits.push(edit);
+        submit(&mut app, &function, edits).unwrap();
+    }
+    // Changing only one position enforces that position, leaving the other legacy type alone.
+    for (returns, param, bad) in [
+        ("SyntheticNewReturn *", "SyntheticOldParam *", true),
+        ("int64_t", "SyntheticOldParam *", false),
+        ("int64_t", "SyntheticNewParam *", true),
+        ("int64_t", "off_t", false),
+    ] {
+        let mut edits = reasons(&app, &function, false);
+        edits.push(label(
+            &app,
+            &function,
+            returns,
+            vec![Param {
+                name: "renamed_input".into(),
+                ty: param.into(),
+            }],
+        ));
+        let result = submit(&mut app, &function, edits);
+        if bad {
+            let found = issues(result);
+            assert!(
+                found
+                    .iter()
+                    .any(|i| i.why.contains(if returns.starts_with("SyntheticNew") {
+                        returns
+                    } else {
+                        param
+                    })),
+                "{found:?}"
+            );
+        } else {
+            result.unwrap();
+        }
+    }
+}
+
+#[test]
+fn unchanged_public_types_survive_metadata_edits_with_position_controls() {
+    let dir = project_with_types(false, false, false, true);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f("sceTinyPrototypeOffset");
+    let evidence = source(&app, &function);
+    for edit in [
+        Edit::FunctionName {
+            function: function.clone(),
+            name: "sceTinyPrototypeOffset".into(),
+        },
+        Edit::Arity {
+            function: function.clone(),
+            arity: 1,
+            source: evidence.clone(),
+            also: vec![],
+        },
+        Edit::Returns {
+            function: function.clone(),
+            ty: "SyntheticOldReturn *".into(),
+            source: evidence.clone(),
+            also: vec![],
+        },
+        Edit::Param {
+            function: function.clone(),
+            index: 0,
+            part: Part::Type,
+            text: "SyntheticOldParam *".into(),
+            source: evidence.clone(),
+            also: vec![],
+        },
+    ] {
+        run(&mut app, edit);
+    }
+    let mut edits = reasons(&app, &function, true);
+    edits.push(Edit::Param {
+        function: function.clone(),
+        index: 0,
+        part: Part::Name,
+        text: "input".into(),
+        source: evidence.clone(),
+        also: vec![],
+    });
+    submit(&mut app, &function, edits).unwrap();
+    let changed_source = alternate_source(&app, &function);
+    let mut edits = reasons(&app, &function, true);
+    edits.push(Edit::Param {
+        function: function.clone(),
+        index: 0,
+        part: Part::Type,
+        text: "SyntheticOldParam *".into(),
+        source: changed_source,
+        also: vec![],
+    });
+    submit(&mut app, &function, edits).unwrap();
+    for (part, ty, bad) in [
+        (None, "SyntheticChangedReturn *", true),
+        (None, "int64_t", false),
+        (Some(0), "SyntheticChangedParam *", true),
+        (Some(0), "off_t", false),
+    ] {
+        let mut edits = reasons(&app, &function, true);
+        edits.push(match part {
+            None => Edit::Returns {
+                function: function.clone(),
+                ty: ty.into(),
+                source: evidence.clone(),
+                also: vec![],
+            },
+            Some(index) => Edit::Param {
+                function: function.clone(),
+                index,
+                part: Part::Type,
+                text: ty.into(),
+                source: evidence.clone(),
+                also: vec![],
+            },
+        });
+        let result = submit(&mut app, &function, edits);
+        if bad {
+            let found = issues(result);
+            assert!(found.iter().any(|i| i.why.contains(ty)), "{found:?}");
+        } else {
+            result.unwrap();
+        }
+    }
+}
+
+#[test]
+fn header_alias_reaches_c_when_function_owns_the_type_name_with_unknown_control() {
+    let dir = project_with_types(false, false, false, true);
+    let mut inputs = tiny::inputs(&support::settings());
+    inputs.root = dir.join(tiny::REPO);
+    inputs.pinned_pages = true;
+    let mut app = App::open(
+        inputs,
+        Some(tiny::STORE.into()),
+        tiny::TINY,
+        "tiny with headers",
+    )
+    .unwrap();
+    let function = callee(&app, "sceTinyPrototypeOffset");
+    let before = text(&app, &function);
+    let prototype = |ty: &str| {
+        let mut edit = label(
+            &app,
+            &function,
+            "int64_t",
+            vec![Param {
+                name: "input".into(),
+                ty: ty.into(),
+            }],
+        );
+        if let Edit::Label { name, .. } = &mut edit {
+            *name = "sigaction".into();
+        }
+        edit
+    };
+    let mut bad = reasons(&app, &function, false);
+    bad.push(prototype("struct SyntheticNoHeader *"));
+    let mut good = reasons(&app, &function, false);
+    good.push(prototype("struct sigaction *"));
+    let found = issues(submit(&mut app, &function, bad));
+    assert!(
+        found
+            .iter()
+            .any(|i| i.why.contains("struct SyntheticNoHeader *")),
+        "{found:?}"
+    );
+    submit(&mut app, &function, good).unwrap();
+    let c = text(&app, &function);
+    assert!(c.contains("sigaction(struct_sigaction *input)"), "{c}");
+    run(&mut app, Edit::Undo);
+    assert_eq!(text(&app, &function), before);
 }

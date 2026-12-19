@@ -320,8 +320,13 @@ keeps fixed-width, size and common POSIX typedefs, including `pid_t`, `off_t`, `
 `mode_t`, and recognizes structures from the image's annotations. A structure added
 in the same batch is available to prototypes regardless of edit order; an earlier
 structure is available too. Both `Type *` and `struct Type *` name a structure pointer.
-An unusable return or parameter type is refused with its choice key, source and the
-type name. An open-reading reason cannot excuse a prototype that does not reach C.
+Names and annotation prototypes also resolve types through the generator's pinned
+FreeBSD header catalog. A resolved header alias handles a function/type name collision
+in decompilation. The gate uses that image's exact alias and constant-set enum bindings,
+retaining the stored spelling. Arrays decay only in parameters;
+an array return is refused. A new or changed unusable type is refused with its choice
+key, source and type name. A parameter name or source edit does not recheck unchanged
+types. An open-reading reason cannot excuse a changed prototype type that does not reach C.
 
 Local names are checked against uses in the final C. Naming one merged value can
 expose another local; pending names are retried against the resulting storage map.

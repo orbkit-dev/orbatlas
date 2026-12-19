@@ -105,9 +105,7 @@ impl App {
                         if same_image
                             && change.section == "functions"
                             && scope_refusal(function, &change, targets, same_image).is_none()
-                            && ["returns", "params"].iter().any(|part| {
-                                change.before.and_then(|e| e.get(*part)) != entry.get(*part)
-                            })
+                            && prototype::changed(change.before, entry)
                         {
                             let mut target = function.clone();
                             target.function = if annotations {
@@ -130,8 +128,24 @@ impl App {
                                 .transpose()
                                 .map_err(unread)?
                                 .unwrap_or_default();
-                            let told = atlas_decomp::ghidra_facts::told_names(&annotations);
-                            prototype::check(&c, entry, &key, &label, &told, issues);
+                            let types = wb
+                                .code
+                                .as_ref()
+                                .ok_or_else(|| unread("no code".into()))?
+                                .prototype_types(
+                                    &wb.session,
+                                    target.measured(&wb.session).map_err(unread)?,
+                                )
+                                .map_err(unread)?;
+                            let mut told = types.aliases;
+                            told.extend(atlas_decomp::ghidra_facts::told_names(&annotations));
+                            prototype::check(
+                                &c,
+                                (change.before, entry),
+                                (&key, &label),
+                                (&told, &types.bindings),
+                                issues,
+                            );
                         }
                         if annotations && same_image && change.section == "locals" {
                             let c = wb.decompile(shown).map_err(unread)?;

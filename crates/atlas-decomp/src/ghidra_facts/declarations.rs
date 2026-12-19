@@ -50,6 +50,12 @@ pub(super) fn prototype_line_as(
             d.text
         ));
     };
+    if p.returns.contains('[') {
+        return Err(format!(
+            "`{}` is an array, which cannot be a function return type",
+            p.returns
+        ));
+    }
     let mut substituted = Vec::new();
     let mut map = |spelling: &str| -> Result<String, String> {
         let m = decomp_type_as(spelling, structs, keep)?;
@@ -81,4 +87,58 @@ pub(super) fn prototype_line_as(
         }),
         substituted,
     ))
+}
+
+/// A chosen declaration uses the same pinned header catalog as libc's types. Only a
+/// successfully resolved type is added: an unknown pointer keeps the mapper's explicit
+/// substitution, so submission can refuse it. The original declaration stays untouched.
+pub(super) fn prototype_with_headers(
+    d: &Declared,
+    name: &str,
+    structs: &BTreeSet<String>,
+    carrier: &mut Carrier<'_>,
+    naming: &Naming<'_>,
+) -> Result<(String, Vec<String>, Vec<String>), String> {
+    let mut mapped = d.clone();
+    let mut structs = structs.clone();
+    let mut commands = Vec::new();
+    if let Some(signature) = &mut mapped.signature {
+        if signature.returns.contains('[') {
+            return Err(format!(
+                "`{}` is an array, which cannot be a function return type",
+                signature.returns
+            ));
+        }
+        for (tree, _) in naming.syscalls {
+            carrier.prefetch(
+                tree,
+                std::iter::once(signature.returns.as_str())
+                    .chain(signature.params.iter().flatten().map(|(ty, _)| ty.as_str())),
+            );
+        }
+        for spelling in std::iter::once(&mut signature.returns)
+            .chain(signature.params.iter_mut().flatten().map(|(ty, _)| ty))
+        {
+            // Only parameters can be arrays; resolve their decayed element pointer.
+            let decayed = spelling
+                .split_once('[')
+                .map(|(base, _)| format!("{base} *"));
+            let lookup = decayed.as_deref().unwrap_or(spelling);
+            if decomp_type_as(lookup, &structs, true).is_ok_and(|m| m.substituted.is_none()) {
+                continue;
+            }
+            for (tree, _) in naming.syscalls {
+                if let Ok((ty, lines, _)) = carrier.resolve(tree, lookup) {
+                    if let Some((base, _, _)) = atlas_choices::described::type_base(&ty) {
+                        structs.insert(base);
+                    }
+                    commands.extend(lines);
+                    *spelling = ty;
+                    break;
+                }
+            }
+        }
+    }
+    let (line, substituted) = prototype_line(&mapped, name, &structs, &carrier.enums)?;
+    Ok((line, commands, substituted))
 }

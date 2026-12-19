@@ -417,6 +417,13 @@ pub struct SyscallFact {
     pub reused: Option<String>,
 }
 
+/// The type catalog actually used for an image's chosen prototypes.
+#[derive(Debug, Clone, Default)]
+pub struct PrototypeTypes {
+    pub aliases: BTreeMap<String, String>,
+    pub bindings: Enums,
+}
+
 /// The commands, in order, and what each part of them rests on.
 #[derive(Debug, Clone, Default)]
 pub struct Facts {
@@ -436,6 +443,7 @@ pub struct Facts {
     pub recoverable: BTreeSet<String>,
     /// The names of the types carried for a FreeBSD prototype ([`Carrier`], ps4-abi ABI-159).
     pub types: BTreeSet<String>,
+    pub prototype_types: PrototypeTypes,
     /// Each constant set bound in names/, as the enum decomp is given (ps4-abi decision-41): its name in
     /// decomp, and what it rests on in words.
     pub enums: BTreeMap<String, String>,
@@ -536,6 +544,59 @@ mod tests {
                 tree: "t".into(),
             })
         }
+    }
+
+    #[test]
+    fn chosen_types_require_headers_with_opaque_and_scalar_controls() {
+        for spelling in [
+            "pthread_once_t *",
+            "struct pthread_once *",
+            "pthread_once *",
+        ] {
+            let good = Fake { lays: true };
+            let mut carrier = Carrier::new(&good, Default::default(), BTreeSet::new());
+            let (ty, commands, _) = carrier.resolve("t", spelling).unwrap();
+            assert!(ty.ends_with(" *"));
+            assert!(commands.iter().any(|c| c.contains("struct ")));
+            let missing = Fake { lays: false };
+            let mut carrier = Carrier::new(&missing, Default::default(), BTreeSet::new());
+            assert!(carrier.resolve("t", spelling).is_err());
+            // Existing libc behavior can still carry a named opaque pointee;
+            // chosen prototype types must actually resolve from the catalog.
+            assert!(carrier
+                .map("t", spelling, &mut Vec::new(), &mut Vec::new())
+                .is_ok());
+        }
+        let missing = Fake { lays: false };
+        let mut carrier = Carrier::new(&missing, Default::default(), BTreeSet::new());
+        let (ty, commands, _) = carrier.resolve("t", "clockid_t").unwrap();
+        assert_eq!(ty, "clockid_t");
+        assert_eq!(commands, vec!["parse line typedef int4 clockid_t;"]);
+        let good = Fake { lays: true };
+        let taken = BTreeSet::from(["pthread_once".to_string()]);
+        let mut carrier = Carrier::new(&good, Default::default(), taken.clone());
+        assert_eq!(
+            carrier.resolve("t", "struct pthread_once *").unwrap().0,
+            "struct_pthread_once *"
+        );
+        assert_eq!(
+            carrier.aliases(),
+            BTreeMap::from([("pthread_once".into(), "struct_pthread_once".into())])
+        );
+        let mut carrier = Carrier::new(&missing, Default::default(), taken);
+        assert!(carrier.resolve("t", "struct pthread_once *").is_err());
+        assert!(carrier
+            .map(
+                "t",
+                "struct pthread_once *",
+                &mut Vec::new(),
+                &mut Vec::new()
+            )
+            .is_ok());
+        assert!(
+            carrier.aliases().is_empty(),
+            "an opaque fallback is no proof of an alias"
+        );
     }
 
     /// ps4-abi ABI-159: a type is carried from the headers where it can be (a scalar typedef, a laid-out

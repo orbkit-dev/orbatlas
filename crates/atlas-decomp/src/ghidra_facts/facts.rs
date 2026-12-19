@@ -154,7 +154,7 @@ pub fn facts_annotated(
                 p,
                 name,
                 (&structs, &image_names),
-                &carrier.enums,
+                (&mut carrier, naming),
                 &mut sent,
                 &mut out,
             );
@@ -195,8 +195,10 @@ pub fn facts_annotated(
             (Some(Err(why)), Err(_)) => libc_or(why, &mut sent, &mut out),
             (_, declared) => match declared {
                 Ok((declaration, from)) => {
-                    match prototype_line(&declaration, name, &structs, &carrier.enums) {
-                        Ok((line, substituted)) => {
+                    match prototype_with_headers(&declaration, name, &structs, &mut carrier, naming)
+                    {
+                        Ok((line, types, substituted)) => {
+                            send(&mut sent, &mut out, types);
                             send(&mut sent, &mut out, [line.clone()]);
                             Prototype::Ours {
                                 from,
@@ -239,6 +241,10 @@ pub fn facts_annotated(
     out.relocated = crate::cells::relocated(image, written);
 
     out.types = carrier.names();
+    out.prototype_types = PrototypeTypes {
+        aliases: carrier.aliases(),
+        bindings: carrier.enums.clone(),
+    };
     for (name, d) in carrier.described.clone() {
         out.described.entry(name).or_insert(d);
     }
@@ -256,7 +262,7 @@ fn annotated_prototype(
     p: &Annotated,
     name: &str,
     (structs, image_names): (&BTreeSet<String>, &BTreeMap<String, String>),
-    enums: &Enums,
+    (carrier, naming): (&mut Carrier<'_>, &Naming<'_>),
     sent: &mut BTreeSet<String>,
     out: &mut Facts,
 ) -> Prototype {
@@ -281,8 +287,9 @@ fn annotated_prototype(
             *ty = told_spelling(ty, image_names);
         }
     }
-    match prototype_line(&mapped, name, structs, enums) {
-        Ok((line, substituted)) => {
+    match prototype_with_headers(&mapped, name, structs, carrier, naming) {
+        Ok((line, types, substituted)) => {
+            send(sent, out, types);
             send(sent, out, [line.clone()]);
             Prototype::Ours {
                 from: From::Annotations,
