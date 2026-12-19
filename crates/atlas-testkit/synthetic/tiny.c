@@ -1500,3 +1500,12 @@ __asm__(".pushsection .text\n"
         ".size sceTinyLocalDivisor, .-sceTinyLocalDivisor\n"
         ".popsection\n");
 #endif
+
+#ifdef TINY_ARRAY_GLOBAL
+/* ATL-107.45: only the array regression fixture builds this byte-reading function. */
+__attribute__((visibility("hidden"))) volatile uint8_t tiny_array_bytes[152];
+int32_t sceTinyArrayBytes(void)
+{
+	return tiny_array_bytes[0] + tiny_array_bytes[32] + tiny_array_bytes[151];
+}
+#endif

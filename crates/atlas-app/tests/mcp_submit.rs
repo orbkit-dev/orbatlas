@@ -21,11 +21,19 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
+        Self::with_array_globals(false)
+    }
+
+    fn with_array_globals(arrays: bool) -> Self {
         let previous = std::env::current_dir().unwrap();
         let temp = TempDir::new().unwrap();
         let out = temp.path().join("build");
         let apart = out.join("unmeasured");
-        let (flags, also) = tiny::flags();
+        let (mut flags, mut also) = tiny::flags();
+        if arrays {
+            flags.push("-DTINY_ARRAY_GLOBAL".into());
+            also.push("sceTinyArrayBytes");
+        }
         let flags: Vec<_> = flags.iter().map(String::as_str).collect();
         let modules = tiny::Modules {
             copy: None,
@@ -201,9 +209,41 @@ fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 /// four-byte fields: a two-word array fits; scalar and byte-array retypings are the controls.
 #[test]
 fn array_global_submission_saves_and_scalar_or_wrong_elements_refuse() {
-    let fixture = Fixture::new();
+    check_array_global(
+        "sceTinyStateGet",
+        "uint32_t [2]",
+        8,
+        &["uint64_t", "uint8_t [8]"],
+        &[0, 1],
+    );
+}
+
+#[test]
+fn byte_array_global_submission_reopens_as_element_accesses_with_mapping_control() {
+    check_array_global(
+        "sceTinyArrayBytes",
+        "uint8_t [152]",
+        152,
+        &["uint32_t [38]"],
+        &[0, 32, 151],
+    );
+}
+
+#[test]
+fn nested_array_global_submission_reopens_as_flat_storage_with_mapping_control() {
+    check_array_global(
+        "sceTinyStateGet",
+        "uint32_t [1][2]",
+        8,
+        &["uint64_t"],
+        &[0, 1],
+    );
+}
+
+fn check_array_global(function: &str, ty: &str, size: u64, refused: &[&str], elements: &[u64]) {
+    let fixture = Fixture::with_array_globals(true);
     let mut app = fixture.open();
-    let owner = FunctionId::base(tiny::TINY, atlas_shared::nid("sceTinyStateGet"));
+    let owner = FunctionId::base(tiny::TINY, atlas_shared::nid(function));
     let address = app
         .function_c(app.revision(), &owner)
         .unwrap()
@@ -251,7 +291,7 @@ fn array_global_submission_saves_and_scalar_or_wrong_elements_refuse() {
         edits.push(Edit::GlobalVariable {
             function: owner.clone(),
             at: address,
-            size: 8,
+            size,
             name: "g_synthetic_state_array".into(),
             ty: Some(ty.into()),
             source,
@@ -266,7 +306,7 @@ fn array_global_submission_saves_and_scalar_or_wrong_elements_refuse() {
     };
     let before = files(&fixture.repo());
     let revision = app.revision();
-    for ty in ["uint64_t", "uint8_t [8]"] {
+    for ty in refused {
         let request = make(&app, ty);
         let result = submitted(&mut app, &request);
         assert_eq!(result["isError"], true, "{result}");
@@ -274,7 +314,7 @@ fn array_global_submission_saves_and_scalar_or_wrong_elements_refuse() {
             result.to_string().contains("access-inside-a-scalar"),
             "{result}"
         );
-        if ty.contains('[') {
+        if *ty == "uint8_t [8]" {
             for text in ["4-byte read", "uint8_t", "structure"] {
                 assert!(result.to_string().contains(text), "{result}");
             }
@@ -282,7 +322,7 @@ fn array_global_submission_saves_and_scalar_or_wrong_elements_refuse() {
         assert_eq!(app.revision(), revision);
         assert_eq!(files(&fixture.repo()), before);
     }
-    let request = make(&app, "uint32_t [2]");
+    let request = make(&app, ty);
     let result = submitted(&mut app, &request);
     assert_eq!(result["isError"], false, "{result}");
     assert!(result["structuredContent"]["save"]["refused"]
@@ -290,15 +330,36 @@ fn array_global_submission_saves_and_scalar_or_wrong_elements_refuse() {
         .unwrap()
         .is_empty());
     let text = std::fs::read_to_string(fixture.annotations()).unwrap();
-    assert!(text.contains("uint32_t [2]"), "{text}");
+    assert!(text.contains(ty), "{text}");
     let reopened = fixture.open();
-    assert!(reopened
-        .function_c(reopened.revision(), &owner)
-        .unwrap()
-        .lines
-        .iter()
-        .flat_map(|l| &l.tokens)
-        .any(|t| t.text.contains("g_synthetic_state_array")));
+    let c_text = |app: &App| {
+        app.function_c(app.revision(), &owner)
+            .unwrap()
+            .lines
+            .iter()
+            .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let c = c_text(&reopened);
+    for element in elements {
+        assert!(
+            c.contains(&format!("g_synthetic_state_array[{element}]"))
+                || c.contains(&format!("g_synthetic_state_array[{element:#x}]")),
+            "{c}"
+        );
+    }
+    assert!(!c.contains("*g_synthetic_state_array"), "{c}");
+    // Remove only the saved mapping: the same binary loses every named array access.
+    let mut document = atlas_choices::annotations::read(&text).unwrap();
+    document.insert("globals".into(), json!([]));
+    std::fs::write(
+        fixture.annotations(),
+        atlas_choices::annotations::write(&document, ""),
+    )
+    .unwrap();
+    let unmapped = c_text(&fixture.open());
+    assert!(!unmapped.contains("g_synthetic_state_array["), "{unmapped}");
 }
 
 #[test]

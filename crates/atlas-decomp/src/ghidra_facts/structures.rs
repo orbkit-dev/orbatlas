@@ -273,18 +273,19 @@ pub fn image_structure_described(
     })
 }
 
-/// A scalar global (ps4-abi ABI-136.9): `map addr` of a symbol of its type, or of `xunknownN` of its size,
-/// named as the person named it. A type whose size decomp gives must be the scalar's size.
+/// A typed global (ps4-abi ABI-136.9): `map addr` of inline storage, keeping an array's
+/// element type and count. An untyped scalar uses `xunknownN` of its size.
+/// A type whose size decomp gives must occupy the global's full range.
 pub(super) fn scalar_commands(
     global: &atlas_choices::annotations::Global,
     structs: &BTreeSet<String>,
     aligns: &BTreeMap<String, u64>,
 ) -> Result<Vec<String>, String> {
     let name = &global.name;
-    let ty = match &global.ty {
-        Some(t) => decomp_type(t, structs)?.text,
+    let (ty, count) = match &global.ty {
+        Some(t) => local_type(t, structs)?,
         None => match global.size {
-            1 | 2 | 4 | 8 => format!("xunknown{}", global.size),
+            1 | 2 | 4 | 8 => (format!("xunknown{}", global.size), None),
             n => {
                 return Err(format!(
                     "{name}: a scalar of {n} bytes with no type: decomp has a word only for 1, 2, \
@@ -294,15 +295,25 @@ pub(super) fn scalar_commands(
         },
     };
     if let Some((unit, _)) = align_of(&ty, aligns).filter(|(u, _)| *u > 0) {
-        if unit != global.size {
-            return Err(format!(
-                "{name}: {ty} is {unit} bytes in decomp, and the scalar {} (decision-38)",
-                global.size
-            ));
+        let size = unit
+            .checked_mul(count.unwrap_or(1))
+            .ok_or_else(|| format!("{name}: array storage size overflows"))?;
+        if size != global.size {
+            return Err(match count {
+                Some(n) => format!(
+                    "{name}: {ty}[{n}] is {size} bytes in decomp, and the global {} (decision-38)",
+                    global.size
+                ),
+                None => format!(
+                    "{name}: {ty} is {unit} bytes in decomp, and the scalar {} (decision-38)",
+                    global.size
+                ),
+            });
         }
     }
+    let bounds = count.map(|n| format!("[{n}]")).unwrap_or_default();
     Ok(vec![format!(
-        "map addr r{:#x} {}",
+        "map addr r{:#x} {}{bounds}",
         global.at,
         declare(&ty, Some(name))
     )])
@@ -328,6 +339,27 @@ pub(super) fn sized(facts: &Facts) -> Sized {
 mod tests {
     use super::*;
     use atlas_choices::annotations::{Annotations, Global, GlobalField, ImageStructure};
+
+    #[test]
+    fn array_globals_keep_storage_with_scalar_size_and_overflow_controls() {
+        for (ty, size, expected) in [
+            ("uint32_t [2]", 8, "uint32_t words[2]"),
+            ("uint8_t [152]", 152, "uint8_t words[152]"),
+            ("uint32_t [2][3]", 24, "uint32_t words[6]"),
+            ("uint32_t", 4, "uint32_t words"),
+            ("uint32_t *", 8, "uint32_t *words"),
+        ] {
+            let mut global = Global::scalar("words", 0x1000, size, Some(ty.into()));
+            assert_eq!(
+                global_commands(&global, &Facts::default()).unwrap(),
+                vec![format!("map addr r0x1000 {expected}")]
+            );
+            global.size += 1;
+            assert!(global_commands(&global, &Facts::default()).is_err());
+        }
+        let global = Global::scalar("words", 0x1000, 8, Some(format!("uint32_t [{}]", u64::MAX)));
+        assert!(global_commands(&global, &Facts::default()).is_err());
+    }
 
     fn instance(name: &str, at: u64, count: u64) -> Global {
         Global {

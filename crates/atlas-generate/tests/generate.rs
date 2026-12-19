@@ -2768,3 +2768,116 @@ fn both_platforms_keep_the_data_provenance() {
     let without_stamp = ps5.split_once("\n *\n").expect("opening").1;
     assert!(!has_stamp(without_stamp));
 }
+
+/// Nested dimensions stay after the identifier in fields, parameters and exported globals.
+/// The old field spelling is planted back into the same header and must fail compilation.
+#[test]
+fn nested_array_declarators_compile_with_old_spelling_control() {
+    let mut doc = names_doc();
+    structure_of(&mut doc, "SceImeParam")["fields"] = sourced_fields(json!([
+        {"offset": 0, "name": "matrix", "type": "uint32_t [2][3]"},
+        {"offset": 24, "name": "rest", "type": "uint8_t [72]"}
+    ]));
+    let mut text = atlas_generate::generate::header_text(
+        "libSceIme",
+        &measured_doc(),
+        &doc,
+        "names/libSceIme.yaml",
+        "measured/libSceIme.json",
+        &Default::default(),
+        support::pinned().headers(),
+    )
+    .expect("nested array field generates");
+    assert!(text.contains("uint32_t matrix[2][3]"), "{text}");
+    let object = json!({"nid": "synthetic-array", "name": "synthetic_matrix",
+        "type": "uint32_t [2][3]", "sources": []});
+    let measured =
+        json!({"library": "libSceIme", "objects": {"synthetic-array": {"size": {"bytes": 24}}}});
+    let global = atlas_generate::generate::object_line(
+        &object,
+        &measured,
+        &atlas_shared::types::Sizes::default(),
+        "names/libSceIme.yaml",
+        0,
+    )
+    .expect("nested array global generates");
+    assert!(
+        global.contains("extern uint32_t synthetic_matrix[2][3];"),
+        "{global}"
+    );
+    text.push_str(&format!("\n{global}\n"));
+    let mut parameters = names_doc();
+    function_of(&mut parameters, "sceImeOpen")["params"] = json!([
+        {"name": "matrix", "type": "uint32_t [2][3]"},
+        {"type": "uint32_t [2][3]"}
+    ]);
+    let (declaration, _) = atlas_generate::generate::function_declaration_as_written(
+        &measured_doc(),
+        &parameters,
+        &atlas_shared::nid("sceImeOpen"),
+        None,
+    )
+    .expect("array parameters render");
+    let declaration = declaration
+        .text()
+        .replace("sceImeOpen", "synthetic_array_parameters");
+    assert!(
+        declaration.contains("uint32_t matrix[2][3], uint32_t [2][3]"),
+        "{declaration}"
+    );
+    text.push_str(&format!("\n{declaration}\n"));
+    let internal = atlas_choices::annotations::Prototype {
+        returns: "uint32_t".into(),
+        params: vec![("uint32_t [2][3]".into(), "matrix".into())],
+    }
+    .declared("synthetic_internal");
+    assert_eq!(
+        "uint32_t synthetic_internal(uint32_t matrix[2][3])",
+        internal
+    );
+    text.push_str(&format!("\n{internal};\n"));
+
+    // Use asymmetric dimensions: sizeof alone cannot catch a swapped row/column order.
+    let checks = "\n_Static_assert(sizeof(((SceImeParam *)0)->matrix[0]) == 12, \"row order\");\n_Static_assert(sizeof(synthetic_matrix[0]) == 12, \"global row order\");\n";
+    let scratch = Scratch::new("nested-array");
+    std::fs::create_dir(scratch.0.join("orbis")).unwrap();
+    std::fs::write(
+        scratch.0.join("orbis/types.h"),
+        atlas_generate::generate::types_h(atlas_generate::platform::ORBIS),
+    )
+    .unwrap();
+    for cxx in [false, true] {
+        let source = if cxx {
+            checks.replace("_Static_assert", "static_assert")
+        } else {
+            checks.into()
+        };
+        let done = compile_for_the_console(
+            &scratch.0,
+            if cxx { "arrays.cc" } else { "arrays.c" },
+            &format!("{text}{source}"),
+            cxx,
+            STRICT,
+        );
+        assert!(
+            done.status.success(),
+            "C++: {cxx}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+        let broken = text.replace("uint32_t matrix[2][3]", "uint32_t [2] matrix[3]");
+        assert_ne!(broken, text);
+        let done = compile_for_the_console(
+            &scratch.0,
+            if cxx { "broken.cc" } else { "broken.c" },
+            &broken,
+            cxx,
+            STRICT,
+        );
+        assert!(!done.status.success(), "the old array spelling compiled");
+        let error = String::from_utf8_lossy(&done.stderr);
+        assert!(
+            error.contains("error:") && error.contains("matrix"),
+            "{error}"
+        );
+    }
+}

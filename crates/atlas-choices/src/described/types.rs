@@ -128,7 +128,7 @@ pub fn kept_core(name: &str) -> Option<&'static str> {
 
 /// `spelling` in decomp's type system, `structs` being the structures already sent; the error says
 /// why it has none (see the module's comment). A [`KEPT`] typedef keeps its name (ps4-abi ABI-166); an array
-/// is the pointer it decays to, as a parameter's is ([`local_type`] keeps a local's).
+/// is the pointer it decays to, as a parameter's is ([`local_type`] keeps inline storage).
 pub fn decomp_type(spelling: &str, structs: &BTreeSet<String>) -> Result<Mapped, String> {
     decomp_type_as(spelling, structs, true)
 }
@@ -185,8 +185,8 @@ pub fn decomp_type_as(
     }
 }
 
-/// A local's type in decomp's words, an array kept as the array it is (ps4-abi ABI-166): its element type
-/// and its count, where it is one. A parameter's decays ([`decomp_type`]); a local's does not.
+/// A local or global's storage in decomp's words, keeping an array's element type and count
+/// (ps4-abi ABI-166). A parameter's array decays ([`decomp_type`]); inline storage does not.
 /// Nested dimensions are flattened to preserve the innermost type and total storage size.
 pub fn local_type(
     spelling: &str,
@@ -210,6 +210,10 @@ pub fn local_type(
 /// `ty name` as C writes it.
 pub fn declare(ty: &str, name: Option<&str>) -> String {
     match name {
+        Some(n) if atlas_shared::types::array(ty).is_some() => {
+            let open = ty.find('[').expect("an array has bounds");
+            format!("{} {n}{}", ty[..open].trim_end(), &ty[open..])
+        }
         Some(n) if ty.ends_with('*') => format!("{ty}{n}"),
         Some(n) => format!("{ty} {n}"),
         None => ty.to_string(),
@@ -234,6 +238,12 @@ mod array_tests {
     #[test]
     fn nested_arrays_keep_leaf_storage_with_scalar_and_overflow_controls() {
         let structs = BTreeSet::new();
+        assert_eq!(
+            "uint32_t matrix[2][3]",
+            declare("uint32_t [2][3]", Some("matrix"))
+        );
+        assert_eq!("uint32_t matrix", declare("uint32_t", Some("matrix")));
+        assert_eq!("uint32_t [2][3]", declare("uint32_t [2][3]", None));
         assert_eq!(
             ("uint32_t".into(), Some(6)),
             local_type("uint32_t [2][3]", &structs).unwrap()

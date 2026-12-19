@@ -399,7 +399,12 @@ impl Prototype {
 /// A type and a name as C writes them: `char *p`, `int x`.
 fn join_declarator(ty: &str, name: &str) -> String {
     let ty = ty.trim();
-    if ty.ends_with('*') {
+    if let Some(open) = ty
+        .find('[')
+        .filter(|_| atlas_shared::types::array(ty).is_some())
+    {
+        format!("{} {name}{}", ty[..open].trim_end(), &ty[open..])
+    } else if ty.ends_with('*') {
         format!("{ty}{name}")
     } else {
         format!("{ty} {name}")

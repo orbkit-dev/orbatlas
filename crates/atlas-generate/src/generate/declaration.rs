@@ -209,17 +209,22 @@ pub(super) fn declarator(
 ) -> Vec<Part> {
     let spelling = spelling.trim();
     let name = name.filter(|n| !n.is_empty());
-    if let Some((base, count)) = atlas_shared::types::array(spelling) {
+    if let Some((mut base, count)) = atlas_shared::types::array(spelling) {
+        let mut counts = vec![count];
+        while let Some((element, count)) = atlas_shared::types::array(base) {
+            base = element;
+            counts.push(count);
+        }
+        let bounds = counts
+            .iter()
+            .rev()
+            .map(|n| format!("[{n}]"))
+            .collect::<String>();
         let name = match name {
             Some(n) => part(n, named),
             None => on_screen(format!("arg{i}"), Status::Unknown),
         };
-        return vec![
-            part(base.trim(), ty),
-            syntax(" "),
-            name,
-            part(&format!("[{count}]"), ty),
-        ];
+        return vec![part(base.trim(), ty), syntax(" "), name, part(&bounds, ty)];
     }
     let gap = if spelling.ends_with('*') { "" } else { " " };
     match name {
@@ -1152,4 +1157,29 @@ pub fn proposed(params: &[Value]) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+#[cfg(test)]
+mod array_tests {
+    use super::*;
+
+    #[test]
+    fn nested_array_parameters_keep_dimensions_after_named_or_unnamed_identifiers() {
+        let declared = |ty, name| {
+            Declaration {
+                parts: declarator(ty, name, 0, Status::Sourced, Status::Sourced),
+            }
+            .text()
+        };
+        assert_eq!(
+            "uint32_t matrix[2][3]",
+            declared("uint32_t [2][3]", Some("matrix"))
+        );
+        assert_eq!("uint32_t [2][3]", declared("uint32_t [2][3]", None));
+        assert_eq!("uint32_t matrix", declared("uint32_t", Some("matrix")));
+        assert_ne!(
+            declared("uint32_t [2][3]", Some("matrix")),
+            declared("uint32_t [3][2]", Some("matrix"))
+        );
+    }
 }
