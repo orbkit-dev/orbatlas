@@ -525,6 +525,73 @@ fn a_return_type_is_held_to_the_measured_width() {
 }
 
 #[test]
+fn posix_returns_use_target_widths_with_wrong_width_and_unknown_controls() {
+    for (ty, bits) in [("pid_t", 32), ("off_t", 64), ("mode_t", 16)] {
+        let mut doc = real_names();
+        function(&mut doc, "sceImeClose")["returns"] = json!(ty);
+        let mut m = measured();
+        let record = &mut m["functions"][nid("sceImeClose")];
+        record["return_use"] = Value::Null;
+        record["returns"][0]["bits"] = json!(bits);
+        accept(&doc, &m);
+        m["functions"][nid("sceImeClose")]["returns"][0]["bits"] =
+            json!(if bits == 64 { 32 } else { 64 });
+        reject(&doc, "returns-not-the-measured-width", &m, Some("returns"));
+        function(&mut doc, "sceImeClose")["returns"] = json!("synthetic_unknown_t");
+        reject(&doc, "unknown-type", &m, Some("returns"));
+    }
+}
+
+#[test]
+fn decompiler_scalars_are_sized_and_passed_with_unknown_and_aggregate_controls() {
+    use atlas_choices::described::{core, Shape, SCALARS};
+    use names::{passing, Passing};
+    let none = std::collections::BTreeMap::<String, u64>::new();
+    for (spelling, target) in SCALARS {
+        let Shape::Core { size } = core(target).unwrap().shape else {
+            panic!("{target} is a scalar core type");
+        };
+        assert_eq!(names::type_size(spelling, &none), size, "{spelling}");
+        if let Some(size) = size {
+            assert_eq!(
+                names::type_size(&format!("const {spelling}[3]"), &none),
+                Some(size * 3)
+            );
+            assert_eq!(
+                passing(spelling, &none),
+                Some(if names::is_vector(spelling) {
+                    Passing::Vector
+                } else {
+                    Passing::Integer
+                }),
+                "{spelling}"
+            );
+            assert_eq!(
+                passing(&format!("{spelling}[3]"), &none),
+                Some(Passing::Aggregate)
+            );
+        }
+    }
+    assert_eq!(names::type_size("synthetic_unknown_t", &none), None);
+    assert_eq!(passing("synthetic_unknown_t", &none), None);
+    assert_eq!(passing("void", &none), None);
+    assert_eq!(
+        names::type_size(&format!("pid_t[{}]", u64::MAX), &none),
+        None
+    );
+    let mut structures = none;
+    structures.insert("SyntheticAggregate".into(), 12);
+    assert_eq!(
+        names::type_size("SyntheticAggregate[2]", &structures),
+        Some(24)
+    );
+    assert_eq!(
+        passing("SyntheticAggregate", &structures),
+        Some(Passing::Aggregate)
+    );
+}
+
+#[test]
 fn test_fewer_parameters_than_the_measured_floor() {
     let mut doc = real_names();
     function(&mut doc, "sceImeGetPanelSize")["params"]

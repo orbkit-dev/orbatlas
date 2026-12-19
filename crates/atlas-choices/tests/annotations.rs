@@ -59,6 +59,26 @@ fn codes(doc: &Map<String, Value>) -> Vec<(String, &'static str)> {
         .collect()
 }
 
+#[test]
+fn posix_annotation_fields_use_target_sizes_with_unknown_and_array_controls() {
+    let doc = good();
+    for (ty, size) in [("pid_t", 4), ("off_t", 8), ("mode_t", 2)] {
+        assert_eq!(annotations::field_type_size(&doc, ty), Some(size));
+        assert_eq!(
+            annotations::field_type_size(&doc, &format!("const {ty}[3]")),
+            Some(size * 3)
+        );
+    }
+    assert_eq!(
+        annotations::field_type_size(&doc, "synthetic_unknown_t"),
+        None
+    );
+    assert_eq!(
+        annotations::field_type_size(&doc, &format!("pid_t[{}]", u64::MAX)),
+        None
+    );
+}
+
 fn reject(doc: &Map<String, Value>, code: &str, at: &str) {
     let got = codes(doc);
     assert!(
@@ -1282,6 +1302,15 @@ fn a_field_s_type_gives_its_size() {
         .iter()
         .any(|(a, c)| *c == "bad-size" && a.contains("fields[0].type")));
     assert!(!codes("int").iter().any(|(_, c)| *c == "bad-size"));
+    assert!(!codes("pid_t").iter().any(|(_, c)| *c == "bad-size"));
+    for ty in ["off_t", "mode_t"] {
+        assert!(
+            codes(ty)
+                .iter()
+                .any(|(a, c)| *c == "bad-size" && a.contains("fields[0].type")),
+            "{ty}"
+        );
+    }
 }
 
 /// ATL-45: several register definitions of one function may share a name (one variable a person

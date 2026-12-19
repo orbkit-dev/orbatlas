@@ -3,7 +3,7 @@
 
 //! ps4-abi ABI-165: a constant set bound to what a function returns, and to a libc function's parameter by
 //! the name its page gives it, reaches Ghidra's C as an enum: `return SCE_TINY_ERROR`, and
-//! `open(path,O_RDONLY)`, flags OR'd; an ioctl call's command is decoded by FreeBSD's
+//! `open(path,TINY_OPEN_READ)`, flags OR'd; an ioctl call's command is decoded by FreeBSD's
 //! sys/sys/ioccom.h as a comment. Each with its control: the same names unbound read the numbers,
 //! and the same constant passed to another import is not decoded. ps4-abi check refuses a binding
 //! to nothing. ⚠ A missing decomp, toolchain or pinned tree is a failure, never a skip.
@@ -43,9 +43,9 @@ fn names(bound: bool) -> String {
         }],
         "constants": [
             {"set": "oflags", "kind": "flags", "base": "int32_t", "values": [
-                {"value": 0, "name": "O_RDONLY", "sources": named},
-                {"value": 1, "name": "O_WRONLY", "sources": named},
-                {"value": 512, "name": "O_CREAT", "sources": named},
+                {"value": 0, "name": "TINY_OPEN_READ", "sources": named},
+                {"value": 1, "name": "TINY_OPEN_WRITE", "sources": named},
+                {"value": 512, "name": "TINY_OPEN_CREATE", "sources": named},
             ]},
             {"set": "tiny_status", "kind": "enum", "base": "int32_t", "values": [
                 {"value": -0x7e83ffea_i64, "name": "SCE_TINY_ERROR", "sources": named},
@@ -161,11 +161,14 @@ fn a_set_bound_to_a_return_and_to_a_libc_parameter_names_the_constants() {
     let mut w = wb(&dir, true);
     let open = c(&mut w, "sceLibcCallsOpen");
     assert!(
-        open.contains("open(path,O_RDONLY)") || open.contains(",O_RDONLY)"),
+        open.contains("open(path,TINY_OPEN_READ)") || open.contains(",TINY_OPEN_READ)"),
         "{open}"
     );
     let or = c(&mut w, "sceLibcCallsOpenOr");
-    assert!(or.contains("O_WRONLY") && or.contains("O_CREAT"), "{or}");
+    assert!(
+        or.contains("TINY_OPEN_WRITE") && or.contains("TINY_OPEN_CREATE"),
+        "{or}"
+    );
     let status = c(&mut w, "sceLibcCallsStatus");
     assert!(
         status.contains("SCE_TINY_ERROR") && status.contains("tiny_status sceLibcCallsStatus"),
@@ -191,7 +194,7 @@ fn a_set_bound_to_a_return_and_to_a_libc_parameter_names_the_constants() {
     let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let mut w = wb(&dir, false);
     let open = c(&mut w, "sceLibcCallsOpen");
-    assert!(!open.contains("O_RDONLY"), "{open}");
+    assert!(!open.contains("TINY_OPEN_READ"), "{open}");
     let status = c(&mut w, "sceLibcCallsStatus");
     assert!(!status.contains("SCE_TINY_ERROR"), "{status}");
     std::fs::remove_dir_all(&dir).ok();
@@ -375,6 +378,9 @@ fn bound_sets_return_prototype_passes_submission_with_unbound_control() {
         .map(|t| t.text.as_str())
         .collect::<String>();
     assert!(text.contains("tiny_status sceLibcCallsStatus"), "{text}");
+    let saved = app.save_submission(app.revision()).unwrap();
+    assert!(saved.save.refused.is_empty(), "{saved:?}");
+    assert!(!saved.written.is_empty());
     app.command(Command {
         against: app.revision(),
         edit: Edit::ConstantUnbind {

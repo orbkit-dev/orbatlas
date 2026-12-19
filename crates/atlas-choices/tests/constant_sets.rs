@@ -172,7 +172,14 @@ fn check_refuses_a_name_of_one_s_own_that_freebsd_defines() {
             to_arg0("clockid"),
         )
     };
-    for name in ["CLOCK_REALTIME", "PAGE_SIZE", "timespecclear"] {
+    for name in [
+        "CLOCK_REALTIME",
+        "PAGE_SIZE",
+        "timespecclear",
+        "O_RDONLY",
+        "O_WRONLY",
+        "O_CREAT",
+    ] {
         assert_eq!(
             faults(&own(name), &m),
             ["constants[0].values[0].name: freebsd-name"],

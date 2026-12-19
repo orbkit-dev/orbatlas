@@ -79,6 +79,15 @@ pub const SCALARS: &[(&str, &str)] = &[
     ("double", "float8"),
 ];
 
+/// A C scalar's target size, from the same mapping sent to decomp.
+pub(crate) fn scalar_size(spelling: &str) -> Option<u64> {
+    let (_, name) = SCALARS.iter().find(|(c, _)| *c == spelling)?;
+    match core(name)?.shape {
+        Shape::Core { size } => size,
+        _ => None,
+    }
+}
+
 /// A spelling decomp takes as it is, or with a substitution to list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mapped {

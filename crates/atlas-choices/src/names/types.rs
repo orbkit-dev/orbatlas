@@ -6,6 +6,16 @@
 
 use super::*;
 
+/// A choice's storage size, including the target scalar typedefs told to decomp.
+/// Arrays, qualifiers, pointers and file-defined types retain the shared sizing rules.
+pub fn type_size(spelling: &str, sizes: &(impl TypeSizes + ?Sized)) -> Option<u64> {
+    let text = collapse(&without_qualifiers(spelling));
+    if let Some((base, count)) = array(&text) {
+        return type_size(base, sizes)?.checked_mul(count);
+    }
+    crate::described::scalar_size(&text).or_else(|| atlas_shared::types::type_size(spelling, sizes))
+}
+
 /// Whether `s` is a C identifier, as every name in a names file must be.
 pub fn is_c_identifier(s: &str) -> bool {
     is_ident(s)
@@ -48,7 +58,11 @@ pub fn passing(spelling: &str, structures: &(impl TypeSizes + ?Sized)) -> Option
         Some((_, None)) => None,
         Some(_) => Some(Passing::Integer),
         // decision-24: a constant set is a typedef of its base, an integer.
-        None if structures.integer(&text).is_some() => Some(Passing::Integer),
+        None if crate::described::scalar_size(&text).is_some()
+            || structures.integer(&text).is_some() =>
+        {
+            Some(Passing::Integer)
+        }
         None => structures.structure(&text).map(|_| Passing::Aggregate),
     }
 }

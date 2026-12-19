@@ -280,6 +280,9 @@ fn public_prototype_type_refusal_names_the_choice_with_pid_return_control() {
     );
     submit(&mut app, &function, repaired).unwrap();
     assert!(text(&app, &function).contains("pid_t sceTinyPrototypePid(void)"));
+    let saved = app.save_submission(app.revision()).unwrap();
+    assert!(saved.save.refused.is_empty(), "{saved:?}");
+    assert!(!saved.written.is_empty());
 }
 
 #[test]
@@ -488,6 +491,7 @@ fn header_catalog_types_reach_annotation_c_with_unknown_pointer_control() {
                 ty: ty.into(),
             }],
         ));
+        let accepted = edits.clone();
         submit(&mut app, &function, edits).unwrap();
         let c = text(&app, &function);
         let base = ty
@@ -511,6 +515,10 @@ fn header_catalog_types_reach_annotation_c_with_unknown_pointer_control() {
             found.iter().any(|i| i.why.contains("SyntheticNoHeader *")),
             "{found:?}"
         );
+        submit(&mut app, &function, accepted).unwrap();
+        let saved = app.save_submission(app.revision()).unwrap();
+        assert!(saved.save.refused.is_empty(), "{ty}: {saved:?}");
+        assert!(!saved.written.is_empty());
     }
 }
 
@@ -793,4 +801,86 @@ fn header_union_is_refused_per_choice_with_struct_control() {
     assert!(c.contains("synthetic_prototype(timespec *input)"), "{c}");
     run(&mut app, Edit::Undo);
     assert_eq!(text(&app, &function), before);
+}
+
+#[test]
+fn header_catalog_returns_pass_save_with_unknown_prototype_control() {
+    let dir = project_with_types(false, false, false, true);
+    for ty in [
+        "sigset_t *",
+        "const sigset_t *",
+        "struct sigaction *",
+        "const struct sigaction *",
+        "const timespec *",
+        "timeval *",
+        "struct stat *",
+    ] {
+        let mut inputs = tiny::inputs(&support::settings());
+        inputs.root = dir.join(tiny::REPO);
+        inputs.pinned_pages = true;
+        let mut app = App::open(
+            inputs,
+            Some(tiny::STORE.into()),
+            tiny::TINY,
+            "tiny with headers",
+        )
+        .unwrap();
+        let function = f("sceTinyPrototypeInfo");
+        run(
+            &mut app,
+            Edit::FunctionName {
+                function: function.clone(),
+                name: "sceTinyPrototypeInfo".into(),
+            },
+        );
+        let build = |app: &mut App, ty: &str| {
+            let mut declaration = vec![
+                Edit::Arity {
+                    function: function.clone(),
+                    arity: 0,
+                    source: source(app, &function),
+                    also: vec![],
+                },
+                Edit::Returns {
+                    function: function.clone(),
+                    ty: ty.into(),
+                    source: source(app, &function),
+                    also: vec![],
+                },
+            ];
+            // A typed return can introduce a local. Collect its reading from
+            // the candidate C, then remove the trial before submitting it.
+            run(
+                app,
+                Edit::Batch {
+                    edits: declaration.clone(),
+                },
+            );
+            let open = reasons(app, &function, true);
+            run(app, Edit::Undo);
+            declaration.extend(open);
+            declaration
+        };
+        let bad = build(&mut app, "SyntheticNoHeader *");
+        let good = build(&mut app, ty);
+        let found = issues(submit(&mut app, &function, bad));
+        assert!(
+            found.iter().any(|i| i.why.contains("SyntheticNoHeader *")),
+            "{found:?}"
+        );
+        submit(&mut app, &function, good).unwrap();
+        let c = text(&app, &function);
+        let base = ty
+            .trim_start_matches("const ")
+            .trim_start_matches("struct ")
+            .trim_end_matches(" *");
+        assert!(
+            c.contains(&format!("{base} *sceTinyPrototypeInfo("))
+                || c.contains(&format!("{base} * sceTinyPrototypeInfo(")),
+            "{ty}: {c}"
+        );
+        let saved = app.save_submission(app.revision()).unwrap();
+        assert!(saved.save.refused.is_empty(), "{ty}: {saved:?}");
+        assert!(!saved.written.is_empty());
+    }
 }

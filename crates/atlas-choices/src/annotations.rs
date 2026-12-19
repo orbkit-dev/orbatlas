@@ -1434,9 +1434,7 @@ fn check_locals(f: &mut Faults, doc: &Map<String, Value>) {
                     ]
                 })
                 .collect();
-            if let Some(size) =
-                atlas_shared::types::type_size(t, &tagless).and_then(|s| i64::try_from(s).ok())
-            {
+            if let Some(size) = names::type_size(t, &tagless).and_then(|s| i64::try_from(s).ok()) {
                 let taken = stack.entry(func).or_default();
                 if let Some((_, _, other)) = taken
                     .iter()
@@ -1536,7 +1534,7 @@ pub fn structure_sizes(doc: &Map<String, Value>) -> BTreeMap<String, u64> {
 /// `int [11]` 44) with the file's structures named by theirs. `None` where this tool cannot say:
 /// the size is then a person's.
 pub fn field_type_size(doc: &Map<String, Value>, spelling: &str) -> Option<u64> {
-    atlas_shared::types::type_size(spelling, &structure_sizes(doc))
+    names::type_size(spelling, &structure_sizes(doc))
 }
 
 /// An image structure (ps4-abi ABI-166): a C identifier, a size above 0, and fields as a global
@@ -1853,7 +1851,7 @@ fn check_fields(
         }
         f.ty(&fat, field);
         if let (Some(t), Some(w)) = (field.get("type").and_then(Value::as_str), width) {
-            if let Some(n) = atlas_shared::types::type_size(t, sizes).filter(|n| *n != w) {
+            if let Some(n) = names::type_size(t, sizes).filter(|n| *n != w) {
                 f.add(
                     format!("{fat}.type"),
                     "bad-size",
@@ -2184,7 +2182,7 @@ fn check_array_against(
     let structure = structures.iter().find(|s| s.name == type_name(&text));
     let size = match structure {
         Some(s) => s.sized.then_some(s.size),
-        None => atlas_shared::types::type_size(&text, &BTreeMap::<String, u64>::new()),
+        None => names::type_size(&text, &BTreeMap::<String, u64>::new()),
     }
     .filter(|n| *n > 0);
     let mut any = false;
