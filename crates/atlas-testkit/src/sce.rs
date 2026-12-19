@@ -1166,6 +1166,31 @@ pub fn build_caller(out: &Path) -> Result<PathBuf, String> {
     )
 }
 
+/// A separate synthetic caller for the thunk signature evidence gate; standard recordings stay fixed.
+pub fn build_thunk_caller(out: &Path) -> Result<PathBuf, String> {
+    build_spec(
+        out,
+        &[
+            "-DTINY_SIGNATURE_THUNKS",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &Spec {
+            source: "tiny_caller.c",
+            stem: "tiny_caller",
+            module: CALLER_MODULE,
+            exports: &[
+                "sceTinyThunkCaller",
+                "sceTinyThunkTwoCaller",
+                "sceTinyThunkTrailingCaller",
+                "sceTinyThunkAliasCaller",
+                "sceTinyCallerOne",
+            ],
+            imports_from: Some(MODULE),
+        },
+    )
+}
+
 /// As [`build_caller`], as the module `module`, importing tiny.c's exports from the library
 /// `imports_from`: a caller of a library built from tiny.c under another name (ps4-abi ABI-136.22).
 pub fn build_caller_as(out: &Path, module: &str, imports_from: &str) -> Result<PathBuf, String> {

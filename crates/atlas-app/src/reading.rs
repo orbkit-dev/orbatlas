@@ -12,6 +12,9 @@ use serde_json::Value;
 
 use crate::corpus_source::Verdict;
 
+mod caller;
+pub(crate) use caller::signature_caller;
+
 /// The image binding used by the evidence gate. A FreeBSD `at` is a file/line,
 /// not an image address; the source schema is the single list of image-bearing kinds.
 /// Even an incomplete image source remains image-bound and cannot cross platforms.
@@ -81,7 +84,25 @@ pub(crate) fn subject(function: Option<&str>, measured: &Value) -> Subject {
 #[derive(Clone, Copy)]
 pub(crate) enum ReadingAbout {
     Code,
+    /// A public return, arity or parameter choice, selected by its entry rather than its source.
+    Signature,
     Data,
+}
+
+/// The editor and persisted-entry classifier share the same signature vocabulary.
+pub(crate) fn signature_about(what: crate::Sourced, parts: &[&str]) -> ReadingAbout {
+    let allowed = !parts.is_empty()
+        && parts.iter().all(|part| match what {
+            crate::Sourced::Function => *part == "returns",
+            crate::Sourced::Arity => *part == "arity",
+            crate::Sourced::Param(_) => matches!(*part, "name" | "type"),
+            _ => false,
+        });
+    if allowed {
+        ReadingAbout::Signature
+    } else {
+        ReadingAbout::Code
+    }
 }
 
 /// The same classification for editors, persisted choices and `check`.
@@ -261,7 +282,7 @@ impl Evidence {
             Err(_) => {
                 return refused(
                     match about {
-                        ReadingAbout::Code => "address-not-instruction",
+                        ReadingAbout::Code | ReadingAbout::Signature => "address-not-instruction",
                         ReadingAbout::Data => "address-not-mapped",
                     },
                     "at",
@@ -448,7 +469,25 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
                                 place: format!("{place}.sources[{i}]"),
                                 function: function.map(str::to_string),
                                 source,
-                                about,
+                                about: match kind {
+                                    EntryKind::Function
+                                    | EntryKind::Parameter
+                                    | EntryKind::Arity => {
+                                        let what = match kind {
+                                            EntryKind::Parameter => crate::Sourced::Param(0),
+                                            EntryKind::Arity => crate::Sourced::Arity,
+                                            _ => crate::Sourced::Function,
+                                        };
+                                        let parts: Vec<_> = source["for"]
+                                            .as_array()
+                                            .into_iter()
+                                            .flatten()
+                                            .filter_map(Value::as_str)
+                                            .collect();
+                                        signature_about(what, &parts)
+                                    }
+                                    _ => about,
+                                },
                                 entry,
                                 kind,
                             });
@@ -838,6 +877,7 @@ pub(crate) fn source_faults_in<'a>(
             }
             let ownership = entry_images(&c, doc, complete, store);
             let observed = matches!(ownership, EntryImages::Observed);
+            let mut caller_start = None;
             let (image, binding) = match ownership {
                 EntryImages::Observed => (source_image(c.source).unwrap_or(""), Verdict::Holds),
                 EntryImages::Bound(owners) => {
@@ -850,12 +890,37 @@ pub(crate) fn source_faults_in<'a>(
                         })
                         .or_else(|| owners.first().copied())
                         .unwrap_or("");
-                    let binding = if owners.is_empty() {
+                    let caller = matches!(c.about, ReadingAbout::Signature)
+                        .then(|| {
+                            let store = store?;
+                            let owner = crate::code::measured_image(complete, image).ok()?;
+                            let nid = atlas_shared::nid(c.function.as_deref()?);
+                            signature_caller(
+                                c.source,
+                                &owner,
+                                &subject(c.function.as_deref(), &owner),
+                                &nid,
+                                store,
+                                root,
+                            )
+                        })
+                        .flatten();
+                    let binding = if let Some((_, start)) = caller {
+                        caller_start = Some(start);
+                        Verdict::Holds
+                    } else if owners.is_empty() {
                         Verdict::Unverified("no measured image identifies the entry owner".into())
                     } else {
                         persisted_source(c.source, Some(image), || Verdict::Holds)
                     };
-                    (image, binding)
+                    (
+                        if caller_start.is_some() {
+                            source_image(c.source).unwrap_or("")
+                        } else {
+                            image
+                        },
+                        binding,
+                    )
                 }
             };
             let measured = source_measurement(complete, image, root);
@@ -938,14 +1003,19 @@ pub(crate) fn source_faults_in<'a>(
             });
                 match read {
                     Ok((code, session)) => {
-                        let described = subject(
-                            if observed {
-                                None
-                            } else {
-                                c.function.as_deref()
-                            },
-                            measured,
-                        );
+                        let described =
+                            caller_start
+                                .map(|start| Ok(Some(start)))
+                                .unwrap_or_else(|| {
+                                    subject(
+                                        if observed {
+                                            None
+                                        } else {
+                                            c.function.as_deref()
+                                        },
+                                        measured,
+                                    )
+                                });
                         let labels = annotations.then(|| {
                             atlas_choices::annotations::for_image(
                                 doc,

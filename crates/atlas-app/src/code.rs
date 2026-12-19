@@ -595,7 +595,31 @@ impl Code {
         source: &serde_json::Value,
         described: crate::reading::Subject,
         about: crate::reading::ReadingAbout,
+        export: Option<&str>,
     ) -> crate::corpus_source::Verdict {
+        let caller = if matches!(about, crate::reading::ReadingAbout::Signature) {
+            export.and_then(|nid| {
+                let measured = session.shown_measured().ok()?;
+                crate::reading::signature_caller(
+                    source,
+                    measured,
+                    &described,
+                    nid,
+                    &self.cache,
+                    session.annotations_root.as_deref().and_then(Path::parent),
+                )
+            })
+        } else {
+            None
+        };
+        if let Some((caller, start)) = caller {
+            return self
+                .with_opened_of(session, &caller, Vec::new(), |o, naming| {
+                    Ok(o.evidence
+                        .verify(&o.image, naming, source, Ok(Some(start)), about))
+                })
+                .unwrap_or_else(crate::corpus_source::Verdict::Unverified);
+        }
         self.reading_verdict_with_labels(session, source, described, about, None)
     }
 

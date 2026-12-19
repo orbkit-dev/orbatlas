@@ -1006,6 +1006,15 @@ outside every measured function and export listing in that image are also accept
 tails). Other functions retain the `reading-outside-function` refusal. A model cannot
 change ready through direct, nested or copied entries.
 
+For public return, arity and parameter name/type choices only (ATL-107.47), a whole function
+measured as one indirect `jmp` may use an instruction in a caller image on the same platform
+and firmware. `reading::signature_caller` is shared by the editor and persisted-source check:
+it decodes the entry's own binary and resolves the caller's import NID and containing function
+through the existing call-site scanner. The cited function must call that export; a name or an
+image-wide import grants nothing. Instruction alignment and model quotation still use the
+ordinary evidence verifier in the caller image. Other entries retain the same image-mismatch
+refusal. Published source formatting retains the caller image for headers, manuals and site.
+
 Open form steps and unsourced choices block; steps waiting for a measurement or console run do
 not. `Edit::ReadingOpen` keeps explicit reasons in the existing annotations record. Reading items
 use their reading key; form steps use `atlas_api::words::step_key` (`step:<kind>` or

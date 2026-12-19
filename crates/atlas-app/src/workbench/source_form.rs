@@ -20,6 +20,7 @@ impl Workbench {
             source,
             shown.map(|s| self.shown_address(s)).transpose(),
             about,
+            shown.and_then(Shown::nid),
         )
     }
 
@@ -29,6 +30,7 @@ impl Workbench {
         source: &Value,
         described: crate::reading::Subject,
         about: ReadingAbout,
+        export: Option<&str>,
     ) -> Option<crate::source_form::FieldRefusal> {
         use crate::corpus_source::{Corpora, Verdict};
         use crate::source_form::FieldRefusal;
@@ -40,7 +42,7 @@ impl Workbench {
             }
             let verdict = self.code.as_ref().map_or_else(
                 || Verdict::Unverified(Self::NO_CODE.into()),
-                |code| code.reading_verdict(&self.session, source, described, about),
+                |code| code.reading_verdict(&self.session, source, described, about, export),
             );
             return match verdict {
                 Verdict::Holds => None,
@@ -112,7 +114,7 @@ impl Workbench {
 
     fn check_pick_on(
         &self,
-        shown: Option<&Shown>,
+        subject: Option<(&Shown, Sourced)>,
         part: &str,
         also: &[String],
         pick: &serde_json::Map<String, Value>,
@@ -122,8 +124,25 @@ impl Workbench {
         match checked.source.as_ref().and_then(|s| {
             self.source_refusal(
                 s,
-                shown,
-                if shown.is_some() || part == "binding" {
+                subject.map(|(shown, _)| shown),
+                if let Some((_, what)) = subject {
+                    let signature = std::iter::once((what, part))
+                        .chain(
+                            also.iter()
+                                .filter_map(|p| crate::source_form::parse_part(p)),
+                        )
+                        .all(|(what, part)| {
+                            matches!(
+                                crate::reading::signature_about(what, &[part]),
+                                ReadingAbout::Signature
+                            )
+                        });
+                    if signature {
+                        ReadingAbout::Signature
+                    } else {
+                        ReadingAbout::Code
+                    }
+                } else if part == "binding" {
                     ReadingAbout::Code
                 } else {
                     crate::reading::entry_subject("structures", &Value::Null).1
@@ -571,10 +590,16 @@ impl Workbench {
         also: &[String],
         pick: &serde_json::Map<String, Value>,
     ) -> Result<crate::source_form::Checked, String> {
-        let (_, part) = crate::source_form::parse_part(part)
+        let (what, part) = crate::source_form::parse_part(part)
             .ok_or_else(|| format!("{part:?} is no part a source backs"))?;
         let shown = Shown::Export(nid.to_string());
-        Ok(self.check_pick_on(Some(&shown), part, also, pick, &self.quote_address(&shown)))
+        Ok(self.check_pick_on(
+            Some((&shown, what)),
+            part,
+            also,
+            pick,
+            &self.quote_address(&shown),
+        ))
     }
 
     /// `text` for `target` of function `nid` set with the source `pick` makes, in one edit
@@ -621,7 +646,12 @@ impl Workbench {
             .collect();
         let (source, _) = self.held_source_of(
             Some(&shown),
-            ReadingAbout::Code,
+            crate::reading::signature_about(
+                what,
+                &std::iter::once(part)
+                    .chain(mine.iter().map(|p| p.rsplit('.').next().unwrap_or(p)))
+                    .collect::<Vec<_>>(),
+            ),
             part,
             &mine,
             pick,
@@ -632,8 +662,14 @@ impl Workbench {
             let (w, p) = parse_part(a).ok_or_else(|| {
                 FieldRefusal::on("also", format!("{a:?} is no part of the entry"))
             })?;
-            let (s, _) =
-                self.held_source_of(Some(&shown), ReadingAbout::Code, p, &[], pick, &|_| None)?;
+            let (s, _) = self.held_source_of(
+                Some(&shown),
+                crate::reading::signature_about(w, &[p]),
+                p,
+                &[],
+                pick,
+                &|_| None,
+            )?;
             others.push((w, s));
         }
         let before = self.session.snapshot();

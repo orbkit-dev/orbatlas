@@ -153,6 +153,13 @@ instruction start outside every measured function and export listing in its boun
 (such as a shared tail stub). Other functions refuse with `reading-outside-function`:
 `<address> is outside function <own> and its direct callees`. Image ownership and exact
 instruction quotations remain checked by the ordinary edit, submission, save and review gate.
+For `step:returns`, `step:arity` and `step:param:N` signature choices only, an export measured
+as a whole function consisting of one indirect `jmp` may cite a caller in another measured
+image of the same platform and firmware. Set the source's `image` to that caller image.
+The cited instruction must belong to a function whose measured import binding calls this
+export's NID. An image-wide import or a matching function name does not suffice. The gate
+measures the thunk from its own binary; the submission cannot declare it. Other steps and
+functions keep the ordinary image refusal. Saved and published sources retain the caller image.
 A listing is a pure read, not a per-session grant of evidence permission. `function_asm` still needs a function
 identity; address-form `xrefs` still needs a containing function and refuses a shared stub.
 

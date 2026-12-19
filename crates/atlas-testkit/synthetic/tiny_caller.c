@@ -89,3 +89,32 @@ int32_t sceTinyCallerRetries(uint32_t flags, int32_t *out)
 
 void _init(void) {}
 void _fini(void) {}
+
+#ifdef TINY_SIGNATURE_THUNKS
+extern int32_t sceTinyThunk(int32_t *out);
+extern int32_t sceTinyThunkTwo(int32_t *out);
+extern int32_t sceTinyThunkTrailing(int32_t *out);
+extern int32_t sceTinyThunkAlias(int32_t *out);
+
+int32_t sceTinyThunkCaller(int32_t *out)
+{
+	int32_t result = sceTinyThunk(out);
+	return result < 0 ? result : out[0] + out[1];
+}
+
+int32_t sceTinyThunkTwoCaller(int32_t *out)
+{
+	int32_t result = sceTinyThunkTwo(out);
+	return result < 0 ? result : out[0] + out[1];
+}
+
+int32_t sceTinyThunkTrailingCaller(int32_t *out)
+{
+	return sceTinyThunkTrailing(out) + out[0];
+}
+
+int32_t sceTinyThunkAliasCaller(int32_t *out)
+{
+	return sceTinyThunkAlias(out) + out[0];
+}
+#endif

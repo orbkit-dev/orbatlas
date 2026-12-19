@@ -44,6 +44,26 @@
  */
 #include <stdint.h>
 
+#ifdef TINY_SIGNATURE_THUNKS
+/* One measured indirect jump, beside a two-instruction control. No submission claims the shape. */
+__asm__(".pushsection .text\n"
+        ".globl sceTinyThunk\n.type sceTinyThunk, @function\n"
+        "sceTinyThunk:\n.cfi_startproc\n"
+        "jmp *gTinyExternal@GOTPCREL(%rip)\n"
+        ".cfi_endproc\n.size sceTinyThunk, .-sceTinyThunk\n"
+        ".globl sceTinyThunkAlias\n.type sceTinyThunkAlias, @function\n"
+        ".set sceTinyThunkAlias, sceTinyThunk\n"
+        ".globl sceTinyThunkTwo\n.type sceTinyThunkTwo, @function\n"
+        "sceTinyThunkTwo:\n.cfi_startproc\n"
+        "nop\njmp *gTinyExternal@GOTPCREL(%rip)\n"
+        ".cfi_endproc\n.size sceTinyThunkTwo, .-sceTinyThunkTwo\n"
+        ".globl sceTinyThunkTrailing\n.type sceTinyThunkTrailing, @function\n"
+        "sceTinyThunkTrailing:\n.cfi_startproc\n"
+        "jmp *gTinyExternal@GOTPCREL(%rip)\nnop\n"
+        ".cfi_endproc\n.size sceTinyThunkTrailing, .-sceTinyThunkTrailing\n"
+        ".popsection\n");
+#endif
+
 /* The module parameters a PRX carries, so tests/support/sce_module.rs can build one. The magic is orbsdk's
  * measured constant (runtime/crt/crtlib.c, ps4-abi doc-22 §6); nothing here is Sony's. */
 struct TinyModuleParam {
