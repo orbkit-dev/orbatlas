@@ -630,7 +630,13 @@ fn declared_type(c: &Pseudo, name: &str) -> Option<String> {
 /// [n];`, typed `T (*) [n]`). A statement (an assignment, a call) declares nothing.
 fn declaration_type(line: &str, name: &str) -> Option<String> {
     let rest = line.strip_suffix(';')?;
-    let at = rest.find(name)?;
+    let identifier = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let at = rest
+        .match_indices(name)
+        .find(|(at, _)| {
+            !rest[..*at].ends_with(identifier) && !rest[*at + name.len()..].starts_with(identifier)
+        })?
+        .0;
     let after = rest[at + name.len()..].trim();
     let before = rest[..at].trim();
     if before.is_empty() || before.contains('=') {
@@ -1313,6 +1319,11 @@ mod tests {
     #[test]
     fn a_pointer_to_an_array_is_declared_as_a_scalar_and_an_array_are() {
         for (line, name, ty) in [
+            ("pid_t pid;", "pid", "pid_t"),
+            ("off_t off;", "off", "off_t"),
+            ("uint32_t t;", "t", "uint32_t"),
+            ("SyntheticValue *Value;", "Value", "SyntheticValue *"),
+            ("pid_t (*pid) [4];", "pid", "pid_t (*) [4]"),
             ("uint8 in_RCX;", "in_RCX", "uint8"),
             (
                 "xunknown1 axStack_128 [24];",
@@ -1330,6 +1341,9 @@ mod tests {
             assert_eq!(Some(ty.to_string()), declaration_type(line, name), "{line}");
         }
         for (line, name) in [
+            ("pid_t other_pid;", "pid"),
+            ("pid_t pid_other;", "pid"),
+            ("pid_t pid;", "pi"),
             ("uVar4 = (uint8)param_10;", "param_10"),
             ("paxStack_100 = param_14;", "paxStack_100"),
             ("fn_20e0d10(param_1,in_R8);", "in_R8"),
