@@ -1,12 +1,12 @@
 //! Interactive submission is only an API gate call followed by the ordinary save.
 use super::{invalid, pretty, string, Access, RpcResult, Server};
-use atlas_api::{words, Command, Edit, FunctionId, Refusal, StepState, SubmitFunction};
+use atlas_api::{words, Edit, FunctionId, Refusal, StepState, SubmitFunction};
 use serde_json::{json, Value};
 
 pub(super) fn definition() -> Value {
     json!({
         "name":"submit_function",
-        "description":"Submit one function's whole sourced names/ and annotations/ batch, including ReadingOpen reasons for items left open. Calls the same Atlas gate as the GUI, then saves accepted edits to the current working tree. Never commits or sets ready. model is the model id, not MCP clientInfo. Every ModelReading source must name that model. Optional dry_run=true works without --rw: inspect the same gate, resulting function_c C and function_steps reading without applying or saving anything. Returns structured gate refusals unchanged, or applied choices, open items and the ordinary save report.",
+        "description":"Submit one function's whole sourced names/ and annotations/ batch, including ReadingOpen reasons for items left open. Calls the same Atlas gate as the GUI, then saves accepted edits to the current working tree. A Save refusal undoes the whole submission, restores choice-file writes and reports rolled_back. Never commits or sets ready. model is the model id, not MCP clientInfo. Every ModelReading source must name that model. Optional dry_run=true works without --rw: inspect the same gate, resulting function_c C and function_steps reading without applying or saving anything. Returns structured gate refusals unchanged, or applied choices, open items and the ordinary save report.",
         "inputSchema":{"type":"object","properties":{
             "library":{"type":"string","minLength":1},
             "function":{"type":"string","minLength":1,"description":"NID or fn_<address>, as returned by next_function/function_steps; optional image selects the measured binary."},
@@ -127,19 +127,16 @@ impl Server<'_> {
             return Ok(result(answer, false));
         }
         // Save is deliberately unconfirmed: an on-disk change belongs to the owner.
-        if let Err(why) = atlas.command(Command {
-            against: atlas.revision(),
-            edit: Edit::Save { confirmed: vec![] },
-        }) {
-            answer["save_refusal"] = json!(why);
-            return Ok(result(answer, true));
-        }
-        match atlas.history(atlas.revision()) {
-            Ok(history) => {
-                let report = history.last_save.unwrap_or_default();
-                let refused = !report.refused.is_empty();
+        match atlas.save_submission(atlas.revision()) {
+            Ok(report) => {
+                let rolled_back = !report.refused.is_empty();
                 answer["save"] = json!(report);
-                let is_error = refused || answer.get("details_refusal").is_some();
+                answer["rolled_back"] = json!(rolled_back);
+                answer["revision"] = json!(atlas.revision());
+                if rolled_back {
+                    answer["message"] = json!("Save refused; the whole submission was rolled back in the session. See the save report for file outcomes.");
+                }
+                let is_error = rolled_back || answer.get("details_refusal").is_some();
                 Ok(result(answer, is_error))
             }
             Err(why) => {

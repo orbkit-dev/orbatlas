@@ -1869,6 +1869,7 @@ impl App {
         saved: &crate::workbench::Saved,
         files: Vec<Option<(String, crate::FileOf)>>,
         current: &str,
+        atomic: bool,
     ) -> Result<(), Refusal> {
         let mut written: BTreeMap<String, Vec<crate::FileOf>> = BTreeMap::new();
         let mut refused_files: Vec<atlas_api::FileRefused> = Vec::new();
@@ -1924,9 +1925,10 @@ impl App {
             matches!(file, crate::FileOf::Annotations(_)) || library == edits.library()
         };
         let keep = |b: &Edits, a: &Edits| {
-            of_refused
-                .iter()
-                .any(|(l, f)| belongs(l, f, b) && b.changed(a, f, None))
+            atomic
+                || of_refused
+                    .iter()
+                    .any(|(l, f)| belongs(l, f, b) && b.changed(a, f, None))
         };
         let edits: Vec<atlas_api::SavedEdit> = self
             .history

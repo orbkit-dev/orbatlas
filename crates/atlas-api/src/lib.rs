@@ -1822,6 +1822,16 @@ pub trait Atlas: Send {
         }
         .into())
     }
+    /// Persist the last accepted submission with no partial choice-file writes on refusal.
+    /// A refusal report means its single history edit was undone; clean affected documents
+    /// are reloaded from disk. Earlier pending edits are retained. Request failures are errors.
+    fn save_submission(&mut self, _against: Revision) -> Result<SaveReport, Refusal> {
+        Err(Refusal::Refused {
+            field: None,
+            why: "submission saving unavailable".into(),
+        })
+    }
+
     /// Inspect the ordinary submission gate and pending C/reading without changing the session.
     fn preview_submit_function(&self, _submission: SubmitFunction) -> SubmitPreviewResult {
         Err(Refusal::Refused {

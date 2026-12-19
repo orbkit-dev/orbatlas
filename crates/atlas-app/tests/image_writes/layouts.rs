@@ -556,7 +556,31 @@ fn every_edit_variant_keeps_the_alternate_submission_context_with_dropped_image_
         let edit: Edit = serde_json::from_value(value).unwrap_or_else(|e| panic!("{family}: {e}"));
         assert_eq!(edit.family(), family);
         let mut edits = baseline.clone();
+        if family == "arity" {
+            // Arity declares the written list. Keep this identity test's input savable,
+            // rather than relying on an open reason to excuse a missing parameter.
+            for (part, text) in [
+                (Part::Name, "synthetic_object"),
+                (Part::Type, "struct SceSyntheticVariantObject *"),
+            ] {
+                edits.push(Edit::Param {
+                    function: function.clone(),
+                    index: 0,
+                    part,
+                    text: text.into(),
+                    source: source.clone(),
+                    also: vec![],
+                });
+            }
+        }
         edits.push(edit);
+        if family == "remove_field" {
+            // Removing the final field must explicitly leave an opaque structure.
+            edits.push(Edit::Opaque {
+                layout: layout.clone(),
+                opaque: true,
+            });
+        }
         let submission = SubmitFunction {
             against: app.revision(),
             function: function.clone(),

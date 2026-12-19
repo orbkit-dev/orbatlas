@@ -418,13 +418,22 @@ path/field); a refused source is included in `source`. Request refusals retain
 `{"refusal":"request","why":<API Refusal>}`. These are tool results the model can correct,
 not JSON-RPC protocol errors. A gate refusal applies and writes nothing.
 
-Save can refuse after gate acceptance, including when a file changed on disk. Then `isError`
-is true while `applied` remains present; `save.refused` retains each ordinary `FileRefused`
-(path, why, `changed_on_disk`, faults and edit), and any edits not written remain unsaved.
-Save may write other eligible files, just as in the GUI. A failed Save command instead retains
-its API refusal under `save_refusal`; a failed detail query is retained under `details_refusal`.
-MCP never confirms an overwrite. Inspect the structured report and `git diff` before continuing;
-an error after acceptance does not mean the session edit was rolled back.
+Dry runs and the applying gate use Save's complete file preflight, including its proposed
+on-disk dependency checks. A file fault is a `choice` issue whose key retains the file and
+entry path, and whose reason retains the check's code (for example `missing-returns`). An
+open-step reason never excuses a file that Save cannot persist.
+
+Save can still refuse after gate acceptance, including when a file changed on disk. MCP's
+submission Save writes no choice files on refusal (and restores earlier writes if a later
+write fails), then undoes the entire submitted batch once. `isError` and `rolled_back` are
+true; the message explicitly says the submission was rolled back. `applied` describes the
+initial acceptance, while `revision` names the session after rollback. `save.refused` keeps
+each ordinary `FileRefused` (path, why, `changed_on_disk`, faults and edit). Clean affected
+files are reloaded from disk, including the owner's concurrent edit; earlier pending edits
+are preserved. The `changes` and `open` fields describe the accepted trial, before rollback.
+Ordinary GUI Save retains its partial-write behavior. A failed Save command retains its API
+refusal under `save_refusal`; a failed detail query is retained under `details_refusal`.
+MCP never confirms an overwrite. Inspect the structured report and `git diff` before continuing.
 Missing/malformed tool arguments remain JSON-RPC errors; an applying call without `--rw` explicitly names
 that required switch. `dry_run` must be a JSON boolean.
 

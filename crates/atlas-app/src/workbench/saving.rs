@@ -10,7 +10,11 @@ impl Workbench {
     /// file changed on disk since it was read is overwritten only where `confirmed` names it: the
     /// refusal says so, and [`Saved::changed_on_disk`] lists the files to confirm.
     pub fn save(&mut self, confirmed: &[PathBuf]) -> Saved {
-        let saved = self.session.save_all_overwriting(confirmed);
+        self.save_with_policy(confirmed, false)
+    }
+
+    pub(crate) fn save_with_policy(&mut self, confirmed: &[PathBuf], atomic: bool) -> Saved {
+        let saved = self.session.save_all_with_policy(confirmed, atomic);
         let changed = |r: &Result<(), crate::SaveRefusal>| {
             matches!(r, Err(crate::SaveRefusal::ChangedOnDisk { .. }))
         };

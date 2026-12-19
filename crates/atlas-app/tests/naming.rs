@@ -486,12 +486,17 @@ fn count(needle: &str) -> usize {
 /// `NamesPath` or an `AnnotationsPath` (ps4-abi decision-38),
 /// atomic (ps4-abi ABI-98): `write_atomically` creates a temporary file beside
 /// the names file, renames it over it, and removes it when that fails; nothing else in the crate
-/// creates, renames, copies or removes a file.
+/// creates, renames or copies a file. Submission rollback uses the same typed authority
+/// to restore a document, or remove a new document when a later file refuses.
 #[test]
 fn the_crate_writes_one_file_and_it_is_the_names_file() {
     assert_eq!(0, count("fs::write("), "no write but the atomic one");
-    // ps4-abi decision-38: called twice, over a NamesPath and over an AnnotationsPath.
-    assert_eq!(3, count("write_atomically("), "defined once, called twice");
+    // Ordinary names/annotations writes and rollback all retain typed choice paths.
+    assert_eq!(
+        4,
+        count("write_atomically("),
+        "defined once, called three times"
+    );
     let annotations = sources()
         .into_iter()
         .find(|(p, _)| p.ends_with("atlas-app/src/annotations.rs"))
@@ -531,7 +536,11 @@ fn the_crate_writes_one_file_and_it_is_the_names_file() {
         assert!(body.contains(once), "{what}");
         assert_eq!(1, count(once), "{once} appears elsewhere in atlas-app/src");
     }
-    for (anywhere, times) in [("File::create", 1), ("fs::rename", 1), ("fs::remove", 1)] {
+    assert!(lib.contains("Names(NamesPath)"));
+    assert!(lib.contains("Annotations(annotations::AnnotationsPath)"));
+    assert!(lib.contains("fn restore_choice(path: &ChoicePath, original: Option<&str>)"));
+    assert!(lib.contains("std::fs::remove_file(path.as_path())"));
+    for (anywhere, times) in [("File::create", 1), ("fs::rename", 1), ("fs::remove", 2)] {
         assert_eq!(
             times,
             count(anywhere),

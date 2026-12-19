@@ -178,6 +178,39 @@ impl App {
                 &mut issues,
             )?;
             app.submit_sources(&function, &after, &mut issues)?;
+            // Run Save's full file preflight, outside the projected editing image.
+            // A reason for an open step cannot excuse an unpersistable document.
+            // Keep existing repair diagnostics for a trial already refused. Only a trial
+            // eligible for adoption can reach Save, and needs its complete file preflight.
+            if issues.is_empty() {
+                app.on(library, |wb| {
+                    let mut preflight = wb.session.preflight_save(&[]);
+                    for (path, refusal) in preflight.refused {
+                        let file = path.display().to_string();
+                        let faults = preflight.faults.remove(&path).unwrap_or_default();
+                        if faults.is_empty() {
+                            issues.push(SubmitIssue {
+                                item: SubmitItem::Choice { key: file.clone() },
+                                label: file,
+                                why: refusal.to_string(),
+                                source: None,
+                            });
+                        } else {
+                            for fault in faults {
+                                issues.push(SubmitIssue {
+                                    item: SubmitItem::Choice {
+                                        key: format!("{file}:{}", fault.at),
+                                    },
+                                    label: format!("{file}: {}", fault.at),
+                                    why: format!("{}: {}", fault.code, fault.message),
+                                    source: None,
+                                });
+                            }
+                        }
+                    }
+                    Ok(())
+                })?;
+            }
             // Legacy nested paths help clients repair a refused request. They never decide
             // acceptance: only request/source failures, completeness and the actual difference do.
             if !issues.is_empty() {

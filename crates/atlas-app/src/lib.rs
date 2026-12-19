@@ -772,6 +772,32 @@ fn on_disk_at(path: &Path) -> Result<Option<String>, String> {
     }
 }
 
+/// Rollback retains the same filesystem authority as the ordinary choice writers.
+/// A raw host path cannot grant permission to restore or remove a document.
+enum ChoicePath {
+    Names(NamesPath),
+    Annotations(annotations::AnnotationsPath),
+}
+
+impl ChoicePath {
+    fn as_path(&self) -> &Path {
+        match self {
+            Self::Names(path) => path.as_path(),
+            Self::Annotations(path) => path.as_path(),
+        }
+    }
+}
+
+fn restore_choice(path: &ChoicePath, original: Option<&str>) -> std::io::Result<()> {
+    match original {
+        Some(text) => write_atomically(path.as_path(), text),
+        None => {
+            model_batch::transaction::writing(path.as_path(), None, false)?;
+            std::fs::remove_file(path.as_path())
+        }
+    }
+}
+
 /// `text` written to a temporary file beside `path`, flushed to the disk, then renamed over `path`:
 /// a kill or a full disk mid-save leaves the old file whole, never a truncated one (ps4-abi ABI-98). The
 /// temporary file is removed when anything fails.

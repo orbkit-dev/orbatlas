@@ -4,7 +4,8 @@
 //! The annotations files a session holds (ps4-abi decision-38, ABI-153): one per image of a library, read
 //! when the library opens, edited in memory, held at every edit to what `ps4-abi check` holds the
 //! file to (abi-core's [`atlas_choices::annotations::check`], and no rule of this crate's), and written
-//! only by [`File::save_checked`], only under a directory called `annotations`.
+//! through [`File::save_checked`] or restored by typed submission rollback, only under a
+//! directory called `annotations`.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -1839,6 +1840,10 @@ impl File {
         self.reported = None;
         self.dirty = false;
         Ok(())
+    }
+
+    pub(crate) fn saved_text(&self) -> Option<&str> {
+        self.on_disk.as_deref()
     }
 
     /// Every unsaved edit dropped: the file read again as it is on disk now.

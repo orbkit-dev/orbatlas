@@ -244,3 +244,35 @@ fn dry_runs_work_without_rw_and_project_pending_c_and_reading_with_recording_con
         assert_ne!(missing["result"]["structuredContent"], *answer);
     }
 }
+
+#[test]
+fn save_refusal_reports_whole_submission_rollback_with_successful_save_control() {
+    let request = recorded();
+    let mut recording = Fake::tiny().recording().clone();
+    recording.save_refused = vec![FileRefused {
+        library: request.function.library.clone(),
+        file: "annotations".into(),
+        platform: None,
+        path: "annotations/synthetic.yaml".into(),
+        why: "synthetic disk race after acceptance".into(),
+        changed_on_disk: true,
+        faults: vec![],
+        edit: None,
+    }];
+    let mut fake = Fake::new(recording);
+    let result = submitted(&mut fake, &request);
+    assert_eq!(result["isError"], true, "{result}");
+    let answer = &result["structuredContent"];
+    assert!(answer["applied"].is_object());
+    assert_eq!(answer["rolled_back"], true, "{result}");
+    assert!(answer["message"].as_str().unwrap().contains("rolled back"));
+    assert_eq!(answer["save"]["refused"][0]["changed_on_disk"], true);
+    assert!(fake.unsaved(fake.revision()).unwrap().is_empty());
+    assert!(fake.history(fake.revision()).unwrap().undo.is_empty());
+    assert_eq!(fake.history(fake.revision()).unwrap().redo.len(), 1);
+    let mut control = Fake::tiny();
+    assert_eq!(
+        submitted(&mut control, &request)["structuredContent"]["rolled_back"],
+        false
+    );
+}

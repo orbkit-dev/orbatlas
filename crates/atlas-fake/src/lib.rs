@@ -2532,6 +2532,36 @@ impl Atlas for Fake {
             })?
     }
 
+    fn save_submission(&mut self, against: Revision) -> Result<atlas_api::SaveReport, Refusal> {
+        self.at(against)?;
+        if self.recording.save_refused.is_empty() {
+            self.command(Command {
+                against,
+                edit: Edit::Save { confirmed: vec![] },
+            })?;
+            return Ok(atlas_api::SaveReport::default());
+        }
+        // Replay the recorded refusal without the ordinary partial-save rebase.
+        let report = atlas_api::SaveReport {
+            refused: self.recording.save_refused.clone(),
+            edits: self
+                .done
+                .iter()
+                .rev()
+                .map(|(_, _, said)| atlas_api::SavedEdit {
+                    said: said.clone(),
+                    library: self.recording.save_refused[0].library.clone(),
+                    saved: false,
+                })
+                .collect(),
+        };
+        self.command(Command {
+            against,
+            edit: Edit::Undo,
+        })?;
+        Ok(report)
+    }
+
     fn submit_function(
         &mut self,
         mut submission: atlas_api::SubmitFunction,

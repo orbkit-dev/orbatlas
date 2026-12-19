@@ -1527,6 +1527,29 @@ impl Atlas for App {
         self.submit(submission)
     }
 
+    fn save_submission(&mut self, against: Revision) -> Result<atlas_api::SaveReport, Refusal> {
+        self.at(against)?;
+        let paths = self.unsaved_paths();
+        let saved = self.save_choices(&[], true);
+        let report = self.history.summary().last_save.unwrap_or_default();
+        if saved.is_err() || !report.refused.is_empty() {
+            let (edits, _, _) = self.history.undo(self.history.revision())?;
+            self.restore(edits)?;
+            let mut held = self.held.borrow_mut();
+            let wb = held
+                .workbench
+                .as_mut()
+                .ok_or_else(|| refused("no library is open"))?;
+            wb.session.reload_clean_paths(&paths).map_err(|why| {
+                refused(format!(
+                    "submission rolled back; could not reload files from disk: {why}"
+                ))
+            })?;
+        }
+        saved.map_err(|why| refused(format!("submission rolled back after Save failed: {why}")))?;
+        Ok(report)
+    }
+
     fn preview_submit_function(
         &self,
         submission: atlas_api::SubmitFunction,
@@ -2062,6 +2085,48 @@ impl App {
         self.applied(format!("{message}; the C of {kept} more function(s) kept"))
     }
 
+    fn save_choices(&mut self, confirmed: &[String], atomic: bool) -> Result<Applied, Refusal> {
+        let paths: Vec<PathBuf> = confirmed.iter().map(PathBuf::from).collect();
+        let saved = {
+            let mut held = self.held.borrow_mut();
+            let wb = held
+                .workbench
+                .as_mut()
+                .ok_or_else(|| refused("no library is open: nothing to save"))?;
+            let mut saved = wb.save_with_policy(&paths, atomic);
+            let files: Vec<Option<(String, crate::FileOf)>> = saved
+                .results
+                .iter()
+                .map(|(p, _)| wb.session.file_of(p))
+                .collect();
+            let current = wb.session.library().to_string();
+            let mut preview = self.preview.borrow_mut();
+            let transposed = match if atomic && saved.results.iter().any(|(_, r)| r.is_err()) {
+                Ok(None)
+            } else {
+                held.write_transposition(&mut preview.transpositions)
+            } {
+                Ok(note) => note,
+                Err(why) if crate::model_batch::transaction::is_active() => {
+                    return Err(refused(why))
+                }
+                Err(why) => Some(why),
+            };
+            if let Some(note) = transposed {
+                saved.message = format!("{} · {note}", saved.message);
+            }
+            (saved, files, current)
+        };
+        let (saved, files, current) = saved;
+        if saved.results.iter().all(|(_, r)| r.is_ok()) {
+            self.history.saved();
+            return self.applied(saved.message);
+        }
+        // ATL-62: every file whose check passes is written; the edits of one refused stay.
+        self.partly_saved(&saved, files, &current, atomic)?;
+        self.applied(saved.message)
+    }
+
     /// [`Atlas::command`]'s edit applied.
     fn apply(&mut self, command: Command) -> Result<Applied, Refusal> {
         self.at(command.against)?;
@@ -2077,41 +2142,7 @@ impl App {
                 return self.applied(message);
             }
             Edit::Save { confirmed } => {
-                let paths: Vec<PathBuf> = confirmed.iter().map(PathBuf::from).collect();
-                let saved = {
-                    let mut held = self.held.borrow_mut();
-                    let wb = held
-                        .workbench
-                        .as_mut()
-                        .ok_or_else(|| refused("no library is open: nothing to save"))?;
-                    let mut saved = wb.save(&paths);
-                    let files: Vec<Option<(String, crate::FileOf)>> = saved
-                        .results
-                        .iter()
-                        .map(|(p, _)| wb.session.file_of(p))
-                        .collect();
-                    let current = wb.session.library().to_string();
-                    let mut preview = self.preview.borrow_mut();
-                    let transposed = match held.write_transposition(&mut preview.transpositions) {
-                        Ok(note) => note,
-                        Err(why) if crate::model_batch::transaction::is_active() => {
-                            return Err(refused(why))
-                        }
-                        Err(why) => Some(why),
-                    };
-                    if let Some(note) = transposed {
-                        saved.message = format!("{} · {note}", saved.message);
-                    }
-                    (saved, files, current)
-                };
-                let (saved, files, current) = saved;
-                if saved.results.iter().all(|(_, r)| r.is_ok()) {
-                    self.history.saved();
-                    return self.applied(saved.message);
-                }
-                // ATL-62: every file whose check passes is written; the edits of one refused stay.
-                self.partly_saved(&saved, files, &current)?;
-                return self.applied(saved.message);
+                return self.save_choices(confirmed, false);
             }
             Edit::Discard => {
                 let discarded = {

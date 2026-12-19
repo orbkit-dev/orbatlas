@@ -1470,6 +1470,32 @@ fn variant_first_field_submission_preserves_id_and_ready_with_default_first_and_
         .join(tiny::REPO)
         .join(format!("names/{}.yaml", tiny::TINY));
     let original = atlas_choices::names::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    // The inactive variant must still cover a real synthetic measurement for Save.
+    let measured = dir.join(tiny::REPO).join("measured/ps4");
+    let mut older = atlas_format::layout::read(&measured, tiny::TINY).unwrap();
+    older["image"]["firmware"] = json!("1.00");
+    // The older synthetic root retains fewer observations, so the opaque variant
+    // covers different facts without inventing accesses absent from the binary.
+    let accesses = older["structures"][tiny::tiny_layout()]["accesses"]
+        .as_array_mut()
+        .unwrap();
+    let omitted = accesses.last().unwrap()["offset"].clone();
+    accesses.retain(|access| access["offset"] != omitted);
+    atlas_format::layout::write(
+        &measured.join("firmware/1.00").join(tiny::TINY),
+        &older,
+        atlas_format::layout::Family::Library,
+        &atlas_format::layout::unmeasured,
+        None,
+    )
+    .unwrap();
+    let old_store = dir.join("store/ps4/firmware/1.00/system/common/lib");
+    std::fs::create_dir_all(&old_store).unwrap();
+    std::fs::copy(
+        dir.join("store/ps4/firmware/11.00/system/common/lib/libSceTiny.sprx"),
+        old_store.join("libSceTiny.sprx"),
+    )
+    .unwrap();
     let function = f(tiny::TINY_LAYOUT_FUNCTION);
     for variant_first in [true, false] {
         let mut doc = original.clone();
@@ -1759,7 +1785,7 @@ fn public_parameters_and_structures_use_their_own_model_sources_with_repaired_co
     let mut app = tiny::open(&dir, &support::settings()).unwrap();
     let function = f(tiny::TINY_LAYOUT_FUNCTION);
     let cited = source(&app, &function);
-    // Public parameter edits require a NID-checked function name and a typed slot.
+    // Keep the baseline persistable while testing parameter and structure provenance.
     run(
         &mut app,
         Edit::Batch {

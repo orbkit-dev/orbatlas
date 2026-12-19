@@ -5,6 +5,12 @@
 
 use crate::*;
 
+/// The shared file preflight, retaining every fault for submission repair diagnostics.
+pub(crate) struct SavePreflight {
+    pub refused: std::collections::BTreeMap<PathBuf, SaveRefusal>,
+    pub faults: std::collections::BTreeMap<PathBuf, Vec<Fault>>,
+}
+
 /// The viewer's library context, held aside while a platform copy is current.
 pub(crate) struct AcrossContext {
     selection: atlas_generate::versions::Selection,
@@ -217,6 +223,14 @@ impl Session {
         &mut self,
         confirmed: &[PathBuf],
     ) -> Vec<(PathBuf, Result<(), SaveRefusal>)> {
+        self.save_all_with_policy(confirmed, false)
+    }
+
+    pub(crate) fn save_all_with_policy(
+        &mut self,
+        confirmed: &[PathBuf],
+        atomic: bool,
+    ) -> Vec<(PathBuf, Result<(), SaveRefusal>)> {
         // A save changes what the other libraries declare (ATL-13): what is read beside a library
         // other than one written (ATL-38: a save of the library edited alone keeps it).
         let written: Vec<String> = std::iter::once(&self.lib)
@@ -226,38 +240,18 @@ impl Session {
             .map(|l| l.name().to_string())
             .collect();
         self.forget_beside(&written);
-        // A refusal removes that file's pending contents from the proposed disk state.
-        // Recheck every remaining candidate in that state until refusals stop cascading.
-        let mut refused = std::collections::BTreeMap::new();
-        loop {
-            let mut faults = self.save_faults(&refused);
-            let before = refused.len();
-            for lib in std::iter::once(&mut self.lib)
-                .chain(self.others.get_mut().values_mut().flatten())
-                .chain(self.across.values_mut())
-            {
-                let path = lib.path.as_path().to_path_buf();
-                if let Some(faults) = faults.remove(&path) {
-                    if let Err(why) = lib.check_save(confirmed.contains(&path), faults) {
-                        refused.insert(path, why);
-                    }
-                }
-            }
-            for file in self.annotation_documents.get_mut().values_mut() {
-                let path = file.path.as_path().to_path_buf();
-                if let Some(faults) = faults.remove(&path) {
-                    let checked = faults
-                        .map_err(|why| Refusal(why).into())
-                        .and_then(|evidence| file.check_save(confirmed.contains(&path), evidence));
-                    if let Err(why) = checked {
-                        refused.insert(path, why);
-                    }
-                }
-            }
-            if refused.len() == before {
-                break;
-            }
+        let mut refused = self.preflight_save(confirmed).refused;
+        if atomic && !refused.is_empty() {
+            return refused.into_iter().map(|(p, why)| (p, Err(why))).collect();
         }
+        // Keep the exact pre-write documents for rollback on a write-time refusal.
+        let libraries: Vec<_> = std::iter::once(&self.lib)
+            .chain(self.others.borrow().values().flatten())
+            .chain(self.across.values())
+            .filter(|lib| atomic && lib.dirty)
+            .cloned()
+            .collect();
+        let documents = atomic.then(|| self.annotation_documents.borrow().clone());
         // All candidates now hold against the same final state. Keep the write-time disk
         // checks and leave refused files' edits and confirmation state in the session.
         let mut out = Vec::new();
@@ -268,7 +262,12 @@ impl Session {
         {
             let path = lib.path.as_path().to_path_buf();
             let result = match refused.remove(&path) {
-                Some(why) => Err(why),
+                Some(why) => {
+                    if matches!(why, SaveRefusal::ChangedOnDisk { .. }) {
+                        let _ = lib.check_save_disk(false);
+                    }
+                    Err(why)
+                }
                 None => lib.save_checked(confirmed.contains(&path), Ok(Vec::new())),
             };
             out.push((path, result));
@@ -281,12 +280,129 @@ impl Session {
         {
             let path = file.path.as_path().to_path_buf();
             let result = match refused.remove(&path) {
-                Some(why) => Err(why),
+                Some(why) => {
+                    if matches!(why, SaveRefusal::ChangedOnDisk { .. }) {
+                        let _ = file.check_save(false, Vec::new());
+                    }
+                    Err(why)
+                }
                 None => file.save_checked(confirmed.contains(&path), Vec::new()),
             };
             out.push((path, result));
         }
+        if atomic && out.iter().any(|(_, r)| r.is_err()) {
+            // Restore only files this save wrote, checking that nobody replaced our output.
+            for (path, result) in &mut out {
+                if result.is_err() {
+                    continue;
+                }
+                let original = libraries
+                    .iter()
+                    .find(|l| l.path.as_path() == path)
+                    .map(|l| (ChoicePath::Names(l.path.clone()), l.on_disk.as_deref()))
+                    .or_else(|| {
+                        documents
+                            .as_ref()?
+                            .get(path)
+                            .map(|f| (ChoicePath::Annotations(f.path.clone()), f.saved_text()))
+                    });
+                let expected = std::iter::once(&self.lib)
+                    .chain(self.others.borrow().values().flatten())
+                    .chain(self.across.values())
+                    .find(|l| l.path.as_path() == path)
+                    .and_then(|l| l.on_disk.clone())
+                    .or_else(|| {
+                        self.annotation_documents
+                            .borrow()
+                            .get(path)
+                            .and_then(|f| f.saved_text().map(str::to_string))
+                    });
+                let rollback = on_disk_at(path)
+                    .and_then(|actual| {
+                        if actual != expected {
+                            return Err("file changed outside the submission save".into());
+                        }
+                        original.ok_or_else(|| "missing save baseline".to_string())
+                    })
+                    .and_then(|(file, text)| {
+                        restore_choice(&file, text).map_err(|e| e.to_string())
+                    });
+                *result = Err(Refusal(match rollback {
+                    Ok(()) => "submission save rolled back because another file was refused".into(),
+                    Err(why) => format!("submission save rollback failed: {why}"),
+                })
+                .into());
+            }
+            for original in libraries {
+                if self.lib.path == original.path {
+                    self.lib = original;
+                } else if let Some(lib) = self
+                    .others
+                    .get_mut()
+                    .values_mut()
+                    .flatten()
+                    .chain(self.across.values_mut())
+                    .find(|l| l.path == original.path)
+                {
+                    *lib = original;
+                }
+            }
+            if let Some(documents) = documents {
+                *self.annotation_documents.get_mut() = documents;
+            }
+        }
         out
+    }
+
+    /// Save's complete preflight, without writing. Trials use this same path, on copies,
+    /// so disk confirmations and view state are not retained by a preview.
+    pub(crate) fn preflight_save(&self, confirmed: &[PathBuf]) -> SavePreflight {
+        // A refusal removes that file's pending contents from the proposed disk state.
+        // Recheck every remaining candidate in that state until refusals stop cascading.
+        let mut refused = std::collections::BTreeMap::new();
+        let mut diagnostics = std::collections::BTreeMap::new();
+        loop {
+            let mut faults = self.save_faults(&refused);
+            let before = refused.len();
+            for mut lib in std::iter::once(&self.lib)
+                .chain(self.others.borrow().values().flatten())
+                .chain(self.across.values())
+                .cloned()
+            {
+                let path = lib.path.as_path().to_path_buf();
+                if let Some(faults) = faults.remove(&path) {
+                    if let Ok(found) = &faults {
+                        diagnostics.insert(path.clone(), found.clone());
+                    }
+                    if let Err(why) = lib.check_save(confirmed.contains(&path), faults) {
+                        refused.insert(path, why);
+                    }
+                }
+            }
+            for mut file in self.annotation_documents.borrow().values().cloned() {
+                let path = file.path.as_path().to_path_buf();
+                if let Some(faults) = faults.remove(&path) {
+                    if let Ok(evidence) = &faults {
+                        let mut found = file.faults();
+                        found.extend(evidence.clone());
+                        diagnostics.insert(path.clone(), found);
+                    }
+                    let checked = faults
+                        .map_err(|why| Refusal(why).into())
+                        .and_then(|evidence| file.check_save(confirmed.contains(&path), evidence));
+                    if let Err(why) = checked {
+                        refused.insert(path, why);
+                    }
+                }
+            }
+            if refused.len() == before {
+                break;
+            }
+        }
+        SavePreflight {
+            refused,
+            faults: diagnostics,
+        }
     }
 
     /// Check pending files against the contents this save still proposes to persist.
@@ -352,6 +468,44 @@ impl Session {
             }
         }
         faults
+    }
+
+    /// After undoing a failed submission, refresh its clean files, including an owner's
+    /// concurrent disk edit. Earlier pending edits are preserved. Reload on copies first.
+    pub(crate) fn reload_clean_paths(&mut self, paths: &[PathBuf]) -> Result<(), String> {
+        let mut libraries: Vec<_> = std::iter::once(&self.lib)
+            .chain(self.others.borrow().values().flatten())
+            .chain(self.across.values())
+            .cloned()
+            .collect();
+        let mut documents = self.annotation_documents.borrow().clone();
+        for lib in &mut libraries {
+            if !lib.dirty && paths.contains(&lib.path.as_path().to_path_buf()) {
+                lib.discard()?;
+            }
+        }
+        for (path, file) in &mut documents {
+            if !file.dirty && paths.contains(path) {
+                file.discard()?;
+            }
+        }
+        for original in libraries {
+            if self.lib.path == original.path {
+                self.lib = original;
+            } else if let Some(lib) = self
+                .others
+                .get_mut()
+                .values_mut()
+                .flatten()
+                .chain(self.across.values_mut())
+                .find(|l| l.path == original.path)
+            {
+                *lib = original;
+            }
+        }
+        *self.annotation_documents.get_mut() = documents;
+        self.invalidate_annotations(&paths.iter().cloned().collect());
+        Ok(())
     }
 
     /// Every unsaved edit of every library opened, the current library first, then the others by
