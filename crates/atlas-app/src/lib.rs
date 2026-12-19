@@ -654,6 +654,10 @@ impl Library {
     /// SDK arm, each entry as it applies there; what an older version contradicts of an unscoped
     /// entry is pending, in `differs`.
     fn report(&self, tools: &Tools) -> names::Report {
+        self.report_names(tools, &self.names)
+    }
+
+    fn report_names(&self, tools: &Tools, names: &Map<String, Value>) -> names::Report {
         let read = self.read.get_or_init(|| {
             atlas_choices::scopes::Versions::of(
                 Some(&self.image),
@@ -663,7 +667,7 @@ impl Library {
             )
         });
         atlas_choices::scopes::report_versions_over(
-            &self.names,
+            names,
             Some(&self.image),
             self.hardware.as_ref(),
             &self.corpora,
@@ -687,7 +691,7 @@ impl Library {
     /// Preflight the names file without writing it, including disk changes and confirmations.
     /// `faults` is the session's check against the declared measurements and evidence.
     fn check_save(
-        &mut self,
+        &self,
         overwrite: bool,
         faults: Result<Vec<Fault>, String>,
     ) -> Result<(), SaveRefusal> {
@@ -714,17 +718,21 @@ impl Library {
             ))
             .into());
         }
-        self.check_save_disk(overwrite)
+        check_choice_disk(
+            self.path.as_path(),
+            &self.on_disk,
+            &mut self.reported.clone(),
+            overwrite,
+        )
     }
 
     fn check_save_disk(&mut self, overwrite: bool) -> Result<(), SaveRefusal> {
-        let shown = self.path.as_path().display().to_string();
-        let now = on_disk(&self.path).map_err(Refusal)?;
-        if now != self.on_disk && !(overwrite && self.reported.as_ref() == Some(&now)) {
-            self.reported = Some(now);
-            return Err(SaveRefusal::ChangedOnDisk { shown });
-        }
-        Ok(())
+        check_choice_disk(
+            self.path.as_path(),
+            &self.on_disk,
+            &mut self.reported,
+            overwrite,
+        )
     }
 
     /// Write only where check accepts the file and only over the disk contents checked.
@@ -734,7 +742,14 @@ impl Library {
         overwrite: bool,
         faults: Result<Vec<Fault>, String>,
     ) -> Result<(), SaveRefusal> {
-        self.check_save(overwrite, faults)?;
+        if let Err(why) = self.check_save(overwrite, faults) {
+            // Preflight is read-only, but an actual writer must remember the disk
+            // change it reports so the owner's next explicit confirmation still works.
+            if matches!(why, SaveRefusal::ChangedOnDisk { .. }) {
+                let _ = self.check_save_disk(overwrite);
+            }
+            return Err(why);
+        }
         let shown = self.path.as_path().display().to_string();
         let text = self.render();
         // Recheck immediately before the write, including after the save's preflight.
@@ -763,38 +778,29 @@ fn on_disk(path: &NamesPath) -> Result<Option<String>, String> {
     on_disk_at(path.as_path())
 }
 
+/// The shared disk check; previews keep their confirmation on a copy.
+fn check_choice_disk(
+    path: &Path,
+    baseline: &Option<String>,
+    reported: &mut Option<Option<String>>,
+    overwrite: bool,
+) -> Result<(), SaveRefusal> {
+    let now = on_disk_at(path).map_err(Refusal)?;
+    if &now != baseline && !(overwrite && reported.as_ref() == Some(&now)) {
+        *reported = Some(now);
+        return Err(SaveRefusal::ChangedOnDisk {
+            shown: path.display().to_string(),
+        });
+    }
+    Ok(())
+}
+
 /// The file at `path` as it is now, `None` where there is none.
 fn on_disk_at(path: &Path) -> Result<Option<String>, String> {
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("{}: {e}", path.display())),
-    }
-}
-
-/// Rollback retains the same filesystem authority as the ordinary choice writers.
-/// A raw host path cannot grant permission to restore or remove a document.
-enum ChoicePath {
-    Names(NamesPath),
-    Annotations(annotations::AnnotationsPath),
-}
-
-impl ChoicePath {
-    fn as_path(&self) -> &Path {
-        match self {
-            Self::Names(path) => path.as_path(),
-            Self::Annotations(path) => path.as_path(),
-        }
-    }
-}
-
-fn restore_choice(path: &ChoicePath, original: Option<&str>) -> std::io::Result<()> {
-    match original {
-        Some(text) => write_atomically(path.as_path(), text),
-        None => {
-            model_batch::transaction::writing(path.as_path(), None, false)?;
-            std::fs::remove_file(path.as_path())
-        }
     }
 }
 

@@ -8,6 +8,8 @@ struct Entry<S> {
     before: S,
     after: S,
     message: String,
+    was_saved: bool,
+    previous_save: Option<atlas_api::SaveReport>,
 }
 
 /// The edits of a session over a state `S` (the session's names and annotations).
@@ -54,6 +56,8 @@ impl<S: Clone> History<S> {
             before,
             after,
             message,
+            was_saved: self.saved,
+            previous_save: self.last_save.clone(),
         });
         self.undone.clear();
         self.saved = false;
@@ -78,6 +82,16 @@ impl<S: Clone> History<S> {
         self.undone.push(e);
         let rev = self.bump();
         Ok((answer.0, answer.1, rev))
+    }
+
+    /// Undo one refused submission and drop its redo entry. Earlier history is retained.
+    pub fn rollback(&mut self, against: Revision) -> Result<S, Refusal> {
+        let (before, _, _) = self.undo(against)?;
+        if let Some(entry) = self.undone.pop() {
+            self.saved = entry.was_saved;
+            self.last_save = entry.previous_save;
+        }
+        Ok(before)
     }
 
     /// The last edit undone done again.
@@ -124,6 +138,11 @@ impl<S: Clone> History<S> {
         self.saved = true;
         self.last_save = Some(report);
         self.bump()
+    }
+
+    /// A preflight refusal records its report without rebasing or marking edits saved.
+    pub fn refused_save(&mut self, report: atlas_api::SaveReport) {
+        self.last_save = Some(report);
     }
 
     /// Each edit since the last save, the last first: its state before and after, and what it
@@ -173,6 +192,31 @@ mod tests {
         h.edited("a", "b", "b named".into());
         h.edited("b", "c", "c named".into());
         h
+    }
+
+    #[test]
+    fn rollback_forgets_only_the_last_edit_with_ordinary_undo_control() {
+        let mut history = two_edits();
+        assert_eq!(history.rollback(history.revision()).unwrap(), "b");
+        assert!(history.summary().redo.is_empty());
+        assert!(history.redo(history.revision()).is_err());
+        assert_eq!(history.undo(history.revision()).unwrap().0, "a");
+        assert_eq!(history.redo(history.revision()).unwrap().0, "b");
+        let mut partial = two_edits();
+        partial.saved_but(|_, _| true, |_| {}, atlas_api::SaveReport::default());
+        let before = partial.summary();
+        partial.edited("c", "d", "submission".into());
+        partial.refused_save(atlas_api::SaveReport::default());
+        assert_eq!(partial.rollback(partial.revision()).unwrap(), "c");
+        assert_eq!(
+            partial.summary(),
+            before,
+            "the earlier save report and status survive"
+        );
+        // Control: ordinary Undo retains the last edit so it can be redone.
+        let mut ordinary = two_edits();
+        ordinary.undo(ordinary.revision()).unwrap();
+        assert_eq!(ordinary.redo(ordinary.revision()).unwrap().0, "c");
     }
 
     #[test]

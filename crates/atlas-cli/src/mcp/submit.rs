@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 pub(super) fn definition() -> Value {
     json!({
         "name":"submit_function",
-        "description":"Submit one function's whole sourced names/ and annotations/ batch, including ReadingOpen reasons for items left open. Calls the same Atlas gate as the GUI, then saves accepted edits to the current working tree. A Save refusal undoes the whole submission, restores choice-file writes and reports rolled_back. Never commits or sets ready. model is the model id, not MCP clientInfo. Every ModelReading source must name that model. Optional dry_run=true works without --rw: inspect the same gate, resulting function_c C and function_steps reading without applying or saving anything. Returns structured gate refusals unchanged, or applied choices, open items and the ordinary save report.",
+        "description":"Submit one function's whole sourced names/ and annotations/ batch, including ReadingOpen reasons for items left open. Calls the same Atlas gate as the GUI, then saves accepted edits to the current working tree. A preflight refusal writes nothing and undoes and forgets the submission. A later write failure retains changes and reports written and unwritten files with rolled_back=false. Never commits or sets ready. model is the model id, not MCP clientInfo. Every ModelReading source must name that model. Optional dry_run=true works without --rw: inspect the same gate, resulting function_c C and function_steps reading without applying or saving anything. Returns structured gate refusals unchanged, or applied choices, open items and the ordinary save report.",
         "inputSchema":{"type":"object","properties":{
             "library":{"type":"string","minLength":1},
             "function":{"type":"string","minLength":1,"description":"NID or fn_<address>, as returned by next_function/function_steps; optional image selects the measured binary."},
@@ -129,18 +129,28 @@ impl Server<'_> {
         // Save is deliberately unconfirmed: an on-disk change belongs to the owner.
         match atlas.save_submission(atlas.revision()) {
             Ok(report) => {
-                let rolled_back = !report.refused.is_empty();
-                answer["save"] = json!(report);
+                let rolled_back = report.rolled_back;
+                let refused = !report.save.refused.is_empty();
+                answer["save"] = json!(report.save);
+                answer["written"] = json!(report.written);
+                answer["not_written"] = json!(report.not_written);
                 answer["rolled_back"] = json!(rolled_back);
                 answer["revision"] = json!(atlas.revision());
                 if rolled_back {
                     answer["message"] = json!("Save refused; the whole submission was rolled back in the session. See the save report for file outcomes.");
                 }
-                let is_error = rolled_back || answer.get("details_refusal").is_some();
+                if refused && !rolled_back {
+                    answer["message"] = json!("Save failed while writing; no rollback was attempted. Written files and pending session changes are retained.");
+                    answer["surviving_changes"] = json!(atlas.unsaved(atlas.revision()).ok());
+                }
+                let is_error = refused || answer.get("details_refusal").is_some();
                 Ok(result(answer, is_error))
             }
             Err(why) => {
                 answer["save_refusal"] = json!(why);
+                answer["rolled_back"] = json!(false);
+                answer["revision"] = json!(atlas.revision());
+                answer["surviving_changes"] = json!(atlas.unsaved(atlas.revision()).ok());
                 Ok(result(answer, true))
             }
         }

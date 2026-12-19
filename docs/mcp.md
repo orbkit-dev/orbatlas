@@ -423,15 +423,19 @@ on-disk dependency checks. A file fault is a `choice` issue whose key retains th
 entry path, and whose reason retains the check's code (for example `missing-returns`). An
 open-step reason never excuses a file that Save cannot persist.
 
-Save can still refuse after gate acceptance, including when a file changed on disk. MCP's
-submission Save writes no choice files on refusal (and restores earlier writes if a later
-write fails), then undoes the entire submitted batch once. `isError` and `rolled_back` are
-true; the message explicitly says the submission was rolled back. `applied` describes the
-initial acceptance, while `revision` names the session after rollback. `save.refused` keeps
-each ordinary `FileRefused` (path, why, `changed_on_disk`, faults and edit). Clean affected
-files are reloaded from disk, including the owner's concurrent edit; earlier pending edits
-are preserved. The `changes` and `open` fields describe the accepted trial, before rollback.
-Ordinary GUI Save retains its partial-write behavior. A failed Save command retains its API
+Save first runs all file checks, including changed-on-disk, before writing any submission
+file. If a check refuses, it writes nothing, undoes the entire submitted batch once and drops
+its redo entry. `isError` and `rolled_back` are true. Earlier pending edits and their history
+are preserved; the session keeps its original disk baseline, so a later Save still detects
+an owner's concurrent change. Files are never restored or reloaded by submission rollback.
+
+If checks pass and a write fails, `isError` is true and `rolled_back` is false. The session
+retains the submitted choices. `written` and `not_written` list the file paths, `save.refused`
+keeps each ordinary `FileRefused` (path, why, `changed_on_disk`, faults and edit), and
+`surviving_changes` lists pending session edits. Written files remain visible in git diff;
+MCP makes no attempt to restore them. `applied`, `changes` and `open` describe the accepted
+trial; `revision` names the session after Save or rollback. Ordinary GUI Save retains its
+partial-write behavior. A failed Save request reports `rolled_back: false` and keeps its API
 refusal under `save_refusal`; a failed detail query is retained under `details_refusal`.
 MCP never confirms an overwrite. Inspect the structured report and `git diff` before continuing.
 Missing/malformed tool arguments remain JSON-RPC errors; an applying call without `--rw` explicitly names

@@ -100,6 +100,16 @@ impl SaveReport {
     }
 }
 
+/// The submission Save outcome. Rollback is complete only after preflight refused,
+/// nothing was written, and the submission's single edit was undone and forgotten.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubmissionSave {
+    pub save: SaveReport,
+    pub rolled_back: bool,
+    pub written: Vec<String>,
+    pub not_written: Vec<String>,
+}
+
 /// An edit a save took up.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedEdit {

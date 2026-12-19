@@ -464,8 +464,12 @@ impl Session {
     /// what every other library declares is read only for a name `lib` itself does not declare
     /// (ATL-99: a save of a library whose see_also names its own functions or FreeBSD's pages read
     /// every other library).
-    pub(crate) fn declares<'a>(&'a self, lib: &'a Library) -> impl Fn(&str) -> bool + 'a {
-        let own = Self::declared_in(lib);
+    pub(crate) fn declares_with_names<'a>(
+        &'a self,
+        lib: &'a Library,
+        names: &'a Map<String, Value>,
+    ) -> impl Fn(&str) -> bool + 'a {
+        let own = Self::declared_in_names(lib, names);
         let beside = std::cell::OnceCell::new();
         move |name: &str| {
             own.contains(name) || beside.get_or_init(|| self.beside_of(lib)).contains(name)
@@ -476,6 +480,13 @@ impl Session {
     /// declares from the measurement alone (ATL-63: the library's names, whose shared prefix a
     /// name-start SEE ALSO must be longer than).
     fn declared_in(lib: &Library) -> std::collections::BTreeSet<String> {
+        Self::declared_in_names(lib, &lib.names)
+    }
+
+    fn declared_in_names(
+        lib: &Library,
+        choices: &Map<String, Value>,
+    ) -> std::collections::BTreeSet<String> {
         let mut out = std::collections::BTreeSet::new();
         let names: std::collections::BTreeMap<String, String> = lib
             .known
@@ -483,12 +494,12 @@ impl Session {
             .map(|(n, k)| (n.clone(), k.name.clone()))
             .collect();
         out.extend(
-            atlas_generate::generate::measured_alone(&lib.measured, &lib.names, &names)
+            atlas_generate::generate::measured_alone(&lib.measured, choices, &names)
                 .into_iter()
                 .map(|(name, _)| name),
         );
         out.extend(
-            lib.names["functions"]
+            choices["functions"]
                 .as_array()
                 .into_iter()
                 .flatten()

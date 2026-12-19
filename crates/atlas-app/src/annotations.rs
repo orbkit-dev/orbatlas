@@ -4,7 +4,7 @@
 //! The annotations files a session holds (ps4-abi decision-38, ABI-153): one per image of a library, read
 //! when the library opens, edited in memory, held at every edit to what `ps4-abi check` holds the
 //! file to (abi-core's [`atlas_choices::annotations::check`], and no rule of this crate's), and written
-//! through [`File::save_checked`] or restored by typed submission rollback, only under a
+//! through [`File::save_checked`] only under a
 //! directory called `annotations`.
 
 use std::path::{Component, Path, PathBuf};
@@ -187,7 +187,7 @@ pub enum Reshape {
 pub(crate) struct File {
     pub path: AnnotationsPath,
     /// The image it is for, as measured: see [`image_of`].
-    image: Value,
+    image: std::sync::Arc<Value>,
     pub doc: Map<String, Value>,
     preamble: String,
     on_disk: Option<String>,
@@ -266,7 +266,7 @@ impl File {
         }
         Ok(File {
             path,
-            image: image_of(measured),
+            image: std::sync::Arc::new(image_of(measured)),
             doc,
             preamble,
             on_disk,
@@ -1744,9 +1744,10 @@ impl File {
         store: Option<&Path>,
         root: Option<&Path>,
         context: &crate::Library,
+        names: &Map<String, Value>,
         files: &[File],
     ) -> Vec<Fault> {
-        self.source_faults(store, root, context, files)
+        self.source_faults_with_names(store, root, context, names, files)
             .into_iter()
             .map(|f| f.fault)
             .collect()
@@ -1757,6 +1758,17 @@ impl File {
         store: Option<&Path>,
         root: Option<&Path>,
         context: &crate::Library,
+        files: &[File],
+    ) -> Vec<crate::reading::SourceFault<'_>> {
+        self.source_faults_with_names(store, root, context, &context.names, files)
+    }
+
+    fn source_faults_with_names(
+        &self,
+        store: Option<&Path>,
+        root: Option<&Path>,
+        context: &crate::Library,
+        names: &Map<String, Value>,
         files: &[File],
     ) -> Vec<crate::reading::SourceFault<'_>> {
         // The document's file supplies the firmware, even when two versions have identical
@@ -1783,14 +1795,14 @@ impl File {
                 .collect::<Vec<_>>(),
             store,
             root,
-            Some((context, files)),
+            Some((names, files)),
         )
         .0
     }
 
     /// Preflight without writing, including evidence and the disk change being confirmed.
     pub(crate) fn check_save(
-        &mut self,
+        &self,
         overwrite: bool,
         evidence: Vec<Fault>,
     ) -> Result<(), crate::SaveRefusal> {
@@ -1807,17 +1819,21 @@ impl File {
             ))
             .into());
         }
-        self.check_save_disk(overwrite)
+        crate::check_choice_disk(
+            self.path.as_path(),
+            &self.on_disk,
+            &mut self.reported.clone(),
+            overwrite,
+        )
     }
 
-    fn check_save_disk(&mut self, overwrite: bool) -> Result<(), crate::SaveRefusal> {
-        let shown = self.shown();
-        let now = crate::on_disk_at(self.path.as_path()).map_err(Refusal)?;
-        if now != self.on_disk && !(overwrite && self.reported.as_ref() == Some(&now)) {
-            self.reported = Some(now);
-            return Err(crate::SaveRefusal::ChangedOnDisk { shown });
-        }
-        Ok(())
+    pub(crate) fn check_save_disk(&mut self, overwrite: bool) -> Result<(), crate::SaveRefusal> {
+        crate::check_choice_disk(
+            self.path.as_path(),
+            &self.on_disk,
+            &mut self.reported,
+            overwrite,
+        )
     }
 
     /// Check again after preflight, then write only over the file the check compared.
@@ -1826,7 +1842,14 @@ impl File {
         overwrite: bool,
         evidence: Vec<Fault>,
     ) -> Result<(), crate::SaveRefusal> {
-        self.check_save(overwrite, evidence)?;
+        if let Err(why) = self.check_save(overwrite, evidence) {
+            // Preflight is read-only, but an actual writer must remember the disk
+            // change it reports so the owner's next explicit confirmation still works.
+            if matches!(why, crate::SaveRefusal::ChangedOnDisk { .. }) {
+                let _ = self.check_save_disk(overwrite);
+            }
+            return Err(why);
+        }
         let shown = self.shown();
         let text = self.render();
         self.check_save_disk(overwrite)?;
@@ -1840,10 +1863,6 @@ impl File {
         self.reported = None;
         self.dirty = false;
         Ok(())
-    }
-
-    pub(crate) fn saved_text(&self) -> Option<&str> {
-        self.on_disk.as_deref()
     }
 
     /// Every unsaved edit dropped: the file read again as it is on disk now.

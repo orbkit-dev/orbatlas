@@ -504,61 +504,141 @@ fn missing_items_wrong_model_and_ready_refuse_unchanged_and_write_nothing_with_r
 }
 
 #[test]
-fn save_rolls_back_a_changed_file_after_acceptance_with_unmodified_file_control() {
+fn changed_on_disk_writes_nothing_and_forgets_only_the_submission_with_no_race_control() {
+    for earlier_edit in [false, true] {
+        let fixture = Fixture::new();
+        let mut app = fixture.open();
+        let page = FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_PAGE));
+        if earlier_edit {
+            app.command(Command {
+                against: app.revision(),
+                edit: Edit::Note {
+                    function: page.clone(),
+                    text: "Earlier pending synthetic choice".into(),
+                },
+            })
+            .unwrap();
+        }
+        let pending_before = app.unsaved(app.revision()).unwrap();
+        let history_before = app.history(app.revision()).unwrap();
+        let request = submission(&app);
+        let steps_before = app.steps(app.revision(), &request.function).unwrap().steps;
+        let reading_before = app.reading(app.revision(), &request.function).unwrap();
+        let c_before = app.function_c(app.revision(), &request.function).unwrap();
+        let before = files(&fixture.repo());
+        app.submit_function(request.clone()).unwrap();
+        // The owner changes names after acceptance, while annotations would pass Save.
+        let original = std::fs::read_to_string(fixture.names()).unwrap();
+        let entry = format!("- function: \"{}\"\n", tiny::TINY_PAGE);
+        assert!(original.contains(&entry));
+        let changed = original
+            .replacen(
+                &entry,
+                &format!("{entry}  note: \"Owner's synthetic concurrent choice\"\n"),
+                1,
+            )
+            .into_bytes();
+        std::fs::write(fixture.names(), &changed).unwrap();
+        let result = app.save_submission(app.revision()).unwrap();
+        assert!(result.rolled_back);
+        assert!(result.written.is_empty());
+        assert_eq!(result.not_written.len(), 2);
+        assert!(result
+            .save
+            .refused
+            .iter()
+            .any(|r| r.file == "names" && r.changed_on_disk));
+        assert!(result.save.refused.iter().any(|r| r.file == "annotations"));
+        let mut expected = before;
+        expected.insert(PathBuf::from("names/libSceTiny.yaml"), changed.clone());
+        assert_eq!(
+            files(&fixture.repo()),
+            expected,
+            "no file is written, including passing annotations"
+        );
+        assert_eq!(app.unsaved(app.revision()).unwrap(), pending_before);
+        assert_eq!(app.history(app.revision()).unwrap(), history_before);
+        assert!(app.history(app.revision()).unwrap().redo.is_empty());
+        assert_eq!(
+            app.steps(app.revision(), &request.function).unwrap().steps,
+            steps_before
+        );
+        assert_eq!(
+            app.reading(app.revision(), &request.function).unwrap(),
+            reading_before
+        );
+        assert_eq!(
+            app.function_c(app.revision(), &request.function).unwrap(),
+            c_before
+        );
+        assert!(app
+            .command(Command {
+                against: app.revision(),
+                edit: Edit::Redo
+            })
+            .is_err());
+        if earlier_edit {
+            // Retained history still belongs to the earlier edit alone.
+            app.command(Command {
+                against: app.revision(),
+                edit: Edit::Undo,
+            })
+            .unwrap();
+            assert!(app.unsaved(app.revision()).unwrap().is_empty());
+            app.command(Command {
+                against: app.revision(),
+                edit: Edit::Redo,
+            })
+            .unwrap();
+            assert_eq!(app.unsaved(app.revision()).unwrap(), pending_before);
+        } else {
+            assert!(app
+                .command(Command {
+                    against: app.revision(),
+                    edit: Edit::Undo
+                })
+                .is_err());
+            app.command(Command {
+                against: app.revision(),
+                edit: Edit::Note {
+                    function: page,
+                    text: "Later synthetic choice".into(),
+                },
+            })
+            .unwrap();
+        }
+        app.command(Command {
+            against: app.revision(),
+            edit: Edit::Save { confirmed: vec![] },
+        })
+        .unwrap();
+        let history = app.history(app.revision()).unwrap();
+        assert!(
+            history
+                .last_save
+                .unwrap()
+                .refused
+                .iter()
+                .any(|r| r.file == "names" && r.changed_on_disk),
+            "rollback retains the old baseline; later Save cannot silently overwrite the owner"
+        );
+        assert_eq!(std::fs::read(fixture.names()).unwrap(), changed);
+        assert_eq!(files(&fixture.repo()), expected);
+    }
+    // Control: absent an owner write, the identical submission persists both files.
     let fixture = Fixture::new();
     let mut app = fixture.open();
     let request = submission(&app);
-    let original = std::fs::read(fixture.names()).unwrap();
-    let before = files(&fixture.repo());
-    app.submit_function(request.clone()).unwrap();
-    // Change the file after the gate has accepted, precisely the Save-time race.
-    let owner = format!("- function: \"{}\"\n", tiny::TINY_PAGE);
-    let original = String::from_utf8(original).unwrap();
-    assert!(original.contains(&owner));
-    let changed = original
-        .replacen(
-            &owner,
-            &format!("{owner}  note: \"Owner's synthetic concurrent choice\"\n"),
-            1,
-        )
-        .into_bytes();
-    std::fs::write(fixture.names(), &changed).unwrap();
-    let report = app.save_submission(app.revision()).unwrap();
-    assert!(report
-        .refused
-        .iter()
-        .any(|r| r.file == "names" && r.changed_on_disk));
-    assert_eq!(std::fs::read(fixture.names()).unwrap(), changed);
-    assert_eq!(
-        std::fs::read(fixture.annotations()).unwrap(),
-        before[&PathBuf::from("annotations/ps4/11.00/libSceTiny.yaml")]
-    );
-    assert!(app.unsaved(app.revision()).unwrap().is_empty());
-    assert!(app.history(app.revision()).unwrap().undo.is_empty());
-    assert_eq!(
-        app.history(app.revision()).unwrap().redo.len(),
-        1,
-        "one undo of the whole submission"
-    );
-    assert!(app
-        .notes(app.revision(), None)
-        .unwrap()
-        .iter()
-        .any(|n| n.note == "Owner's synthetic concurrent choice"));
-    let reopened = fixture.open();
-    assert_eq!(
-        app.steps(app.revision(), &request.function).unwrap().steps,
-        reopened
-            .steps(reopened.revision(), &request.function)
-            .unwrap()
-            .steps
-    );
-    // Control: with no disk race the identical submission is accepted and saved.
-    let mut repaired = request;
-    repaired.against = app.revision();
-    let result = submitted(&mut app, &repaired);
+    let result = submitted(&mut app, &request);
     assert_eq!(result["isError"], false, "{result}");
     assert_eq!(result["structuredContent"]["rolled_back"], false);
+    assert_eq!(
+        result["structuredContent"]["written"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
     assert!(std::fs::read_to_string(fixture.names())
         .unwrap()
         .contains("Describes a synthetic MCP submission."));
@@ -566,8 +646,13 @@ fn save_rolls_back_a_changed_file_after_acceptance_with_unmodified_file_control(
 }
 
 #[test]
-fn a_late_write_failure_restores_earlier_writes_with_ordinary_partial_save_control() {
-    for (earlier_edit, new_names_file) in [(false, false), (true, false), (false, true)] {
+fn a_write_failure_retains_changes_and_reports_no_rollback_with_successful_retry_control() {
+    for (earlier_edit, new_names_file, block_names) in [
+        (false, false, false),
+        (true, false, false),
+        (false, true, false),
+        (false, false, true),
+    ] {
         let fixture = Fixture::new();
         if new_names_file {
             std::fs::remove_file(fixture.names()).unwrap();
@@ -583,53 +668,95 @@ fn a_late_write_failure_restores_earlier_writes_with_ordinary_partial_save_contr
             })
             .unwrap();
         }
-        let pending_before = app.unsaved(app.revision()).unwrap();
         let request = submission(&app);
         let before = files(&fixture.repo());
-        app.submit_function(request.clone()).unwrap();
-        // Save's preflight passes, but the annotations writer cannot create its temporary file.
-        let blocked = fixture
-            .annotations()
-            .parent()
+        // These paths are not choice files; preflight passes. Only the writers fail.
+        let blocked: Vec<_> = std::iter::once(fixture.annotations())
+            .chain(block_names.then(|| fixture.names()))
+            .map(|path| {
+                let blocked = path.parent().unwrap().join(format!(
+                    ".{}.saving-{}",
+                    path.file_name().unwrap().to_str().unwrap(),
+                    std::process::id()
+                ));
+                std::fs::create_dir(&blocked).unwrap();
+                blocked
+            })
+            .collect();
+        let result = submitted(&mut app, &request);
+        let answer = &result["structuredContent"];
+        assert_eq!(result["isError"], true, "{result}");
+        assert_eq!(
+            answer["rolled_back"], false,
+            "a refusal alone is not rollback: {result}"
+        );
+        assert_eq!(
+            answer["written"].as_array().unwrap().len(),
+            usize::from(!block_names)
+        );
+        assert_eq!(
+            answer["not_written"].as_array().unwrap().len(),
+            1 + usize::from(block_names)
+        );
+        assert!(answer["not_written"]
+            .as_array()
             .unwrap()
-            .join(format!(".libSceTiny.yaml.saving-{}", std::process::id()));
-        std::fs::create_dir(&blocked).unwrap();
-        let report = app.save_submission(app.revision()).unwrap();
-        assert!(report.refused.iter().any(|r| r.file == "annotations"));
-        assert!(report
-            .refused
             .iter()
-            .any(|r| r.file == "names" && r.why.contains("rolled back")));
-        assert_eq!(files(&fixture.repo()), before, "no partial writes survive");
+            .any(|path| Path::new(path.as_str().unwrap())
+                .ends_with("annotations/ps4/11.00/libSceTiny.yaml")));
+        assert!(answer["save"]["refused"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["file"] == "annotations"));
         assert_eq!(
-            app.unsaved(app.revision()).unwrap(),
-            pending_before,
-            "rollback preserves earlier pending edits"
+            answer["surviving_changes"],
+            json!(app.unsaved(app.revision()).unwrap())
         );
+        assert!(
+            !app.unsaved(app.revision()).unwrap().is_empty(),
+            "the submission stays in the session"
+        );
+        assert!(!app.history(app.revision()).unwrap().undo.is_empty());
+        assert!(app.history(app.revision()).unwrap().redo.is_empty());
+        if block_names {
+            assert_eq!(
+                files(&fixture.repo()),
+                before,
+                "even an I/O failure with zero writes is not undone"
+            );
+        } else {
+            assert!(Path::new(answer["written"][0].as_str().unwrap())
+                .ends_with("names/libSceTiny.yaml"));
+            assert_ne!(
+                Some(std::fs::read(fixture.names()).unwrap()),
+                before.get(&PathBuf::from("names/libSceTiny.yaml")).cloned()
+            );
+            assert!(std::fs::read_to_string(fixture.names())
+                .unwrap()
+                .contains("Describes a synthetic MCP submission."));
+        }
         assert_eq!(
-            app.history(app.revision()).unwrap().undo.len(),
-            usize::from(earlier_edit)
+            std::fs::read(fixture.annotations()).unwrap(),
+            before[&PathBuf::from("annotations/ps4/11.00/libSceTiny.yaml")]
         );
-        assert_eq!(app.history(app.revision()).unwrap().redo.len(), 1);
-        // Control: ordinary GUI Save still writes the eligible names file in the same failure.
-        let mut retry = request;
-        retry.against = app.revision();
-        app.submit_function(retry).unwrap();
+        for path in blocked {
+            std::fs::remove_dir(path).unwrap();
+        }
+        // Control: ordinary Save retries retained edits successfully without resubmitting.
         app.command(Command {
             against: app.revision(),
             edit: Edit::Save { confirmed: vec![] },
         })
         .unwrap();
+        assert!(app.unsaved(app.revision()).unwrap().is_empty());
+        assert!(std::fs::read_to_string(fixture.names())
+            .unwrap()
+            .contains("Describes a synthetic MCP submission."));
         assert_ne!(
-            Some(std::fs::read(fixture.names()).unwrap()),
-            before.get(&PathBuf::from("names/libSceTiny.yaml")).cloned()
-        );
-        assert_eq!(
             std::fs::read(fixture.annotations()).unwrap(),
             before[&PathBuf::from("annotations/ps4/11.00/libSceTiny.yaml")]
         );
-        assert!(!app.unsaved(app.revision()).unwrap().is_empty());
-        std::fs::remove_dir(blocked).unwrap();
     }
 }
 

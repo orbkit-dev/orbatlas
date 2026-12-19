@@ -695,6 +695,9 @@ pub fn unmeasured_banner(library: &str) -> String {
 /// disk since they were read (ps4-abi ABI-98), which only a save confirming them overwrites.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Saved {
+    /// No writes were attempted because the submission preflight refused.
+    #[serde(skip)]
+    pub(crate) preflight_refused: bool,
     pub results: Vec<(PathBuf, Result<(), String>)>,
     pub changed_on_disk: Vec<PathBuf>,
     pub message: String,

@@ -778,7 +778,7 @@ pub(crate) fn faults_in(
     measurements: &[&Value],
     store: Option<&std::path::Path>,
     root: Option<&std::path::Path>,
-    context: Option<(&crate::Library, &[crate::annotations::File])>,
+    context: Option<(&serde_json::Map<String, Value>, &[crate::annotations::File])>,
 ) -> (
     Vec<atlas_choices::names::Fault>,
     Vec<atlas_choices::names::Fault>,
@@ -792,7 +792,7 @@ pub(crate) fn source_faults_in<'a>(
     measurements: &[&Value],
     store: Option<&std::path::Path>,
     root: Option<&std::path::Path>,
-    context: Option<(&crate::Library, &[crate::annotations::File])>,
+    context: Option<(&serde_json::Map<String, Value>, &[crate::annotations::File])>,
 ) -> (Vec<SourceFault<'a>>, Vec<SourceFault<'a>>) {
     use atlas_choices::names::Fault;
     let platform = measurements
@@ -872,8 +872,8 @@ pub(crate) fn source_faults_in<'a>(
                 let library = measured["library"].as_str().unwrap_or("unknown");
                 let mut names =
                     serde_json::json!({"schema": atlas_choices::names::SCHEMA, "library": library});
-                if let Some((lib, _)) = context.filter(|(lib, _)| lib.name() == library) {
-                    names = Value::Object(lib.names.clone());
+                if let Some((choices, _)) = context.filter(|(choices, _)| choices.get("library").and_then(Value::as_str) == Some(library)) {
+                    names = Value::Object(choices.clone());
                 } else if annotations || complete["library"] != measured["library"] {
                     if let Some(root) = root {
                         let platform = measured["image"]["platform"].as_str().unwrap_or("ps4");

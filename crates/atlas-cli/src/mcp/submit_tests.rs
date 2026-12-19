@@ -269,7 +269,7 @@ fn save_refusal_reports_whole_submission_rollback_with_successful_save_control()
     assert_eq!(answer["save"]["refused"][0]["changed_on_disk"], true);
     assert!(fake.unsaved(fake.revision()).unwrap().is_empty());
     assert!(fake.history(fake.revision()).unwrap().undo.is_empty());
-    assert_eq!(fake.history(fake.revision()).unwrap().redo.len(), 1);
+    assert!(fake.history(fake.revision()).unwrap().redo.is_empty());
     let mut control = Fake::tiny();
     assert_eq!(
         submitted(&mut control, &request)["structuredContent"]["rolled_back"],

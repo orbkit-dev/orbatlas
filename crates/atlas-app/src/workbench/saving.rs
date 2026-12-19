@@ -13,8 +13,10 @@ impl Workbench {
         self.save_with_policy(confirmed, false)
     }
 
-    pub(crate) fn save_with_policy(&mut self, confirmed: &[PathBuf], atomic: bool) -> Saved {
-        let saved = self.session.save_all_with_policy(confirmed, atomic);
+    pub(crate) fn save_with_policy(&mut self, confirmed: &[PathBuf], require_all: bool) -> Saved {
+        let attempt = self.session.save_all_with_policy(confirmed, require_all);
+        let saved = attempt.results;
+        let preflight_refused = attempt.preflight_refused;
         let changed = |r: &Result<(), crate::SaveRefusal>| {
             matches!(r, Err(crate::SaveRefusal::ChangedOnDisk { .. }))
         };
@@ -33,6 +35,7 @@ impl Workbench {
             .collect();
         if results.is_empty() {
             return Saved {
+                preflight_refused,
                 results,
                 changed_on_disk: Vec::new(),
                 message: "nothing changed: nothing to save".into(),
@@ -53,6 +56,7 @@ impl Workbench {
             .collect::<Vec<_>>()
             .join(" · ");
         Saved {
+            preflight_refused,
             results,
             changed_on_disk,
             message,
