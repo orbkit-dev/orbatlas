@@ -1503,21 +1503,6 @@ impl Code {
         Ok(of(&facts, &given))
     }
 
-    /// The exact enum bindings and resolved header aliases used for this image's prototypes.
-    pub fn prototype_types(
-        &self,
-        session: &Session,
-        measured: &serde_json::Value,
-    ) -> Result<ghidra_facts::PrototypeTypes, String> {
-        let library = image_key(measured);
-        if let Some((key, Ok(open))) = self.reader.borrow().open.get(&library) {
-            if Self::is_current(session, measured, key) {
-                return Ok(open.facts.prototype_types.clone());
-            }
-        }
-        Ok(self.facts_of(session, measured)?.prototype_types.clone())
-    }
-
     /// The facts decomp would be told of the image `measured` names, made when they were not, and
     /// kept until what they rest on changes.
     fn facts_of(

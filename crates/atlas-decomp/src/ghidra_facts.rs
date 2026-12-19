@@ -393,6 +393,8 @@ impl From {
 pub struct Function {
     pub name: String,
     pub prototype: Prototype,
+    /// The chosen declaration's mapping, even when unspecified arity prevents sending a line.
+    pub chosen: Option<ChosenPrototype>,
     /// Why it never returns, where `measured/` says so.
     pub noreturn: Option<String>,
 }
@@ -417,11 +419,19 @@ pub struct SyscallFact {
     pub reused: Option<String>,
 }
 
-/// The type catalog actually used for an image's chosen prototypes.
-#[derive(Debug, Clone, Default)]
+/// A chosen prototype's resolved types, after image names, header resolution and enum bindings.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrototypeTypes {
-    pub aliases: BTreeMap<String, String>,
-    pub bindings: Enums,
+    pub returns: atlas_choices::described::Mapped,
+    /// Arrays are represented by their decayed pointer, retaining any unresolved element fallback.
+    pub params: Vec<atlas_choices::described::Mapped>,
+}
+
+/// A choice and its exact mapping through the prototype generator.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChosenPrototype {
+    pub signature: Signature,
+    pub types: PrototypeTypes,
 }
 
 /// The commands, in order, and what each part of them rests on.
@@ -443,7 +453,6 @@ pub struct Facts {
     pub recoverable: BTreeSet<String>,
     /// The names of the types carried for a FreeBSD prototype ([`Carrier`], ps4-abi ABI-159).
     pub types: BTreeSet<String>,
-    pub prototype_types: PrototypeTypes,
     /// Each constant set bound in names/, as the enum decomp is given (ps4-abi decision-41): its name in
     /// decomp, and what it rests on in words.
     pub enums: BTreeMap<String, String>,

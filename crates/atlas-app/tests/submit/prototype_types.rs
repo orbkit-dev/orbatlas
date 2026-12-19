@@ -102,6 +102,70 @@ fn posix_prototype(export: &str, returns: &str, param: Option<&str>) {
 }
 
 #[test]
+fn image_size_t_rename_reaches_the_gate_with_native_pointer_and_undo_controls() {
+    let dir = project_with_types(false, false, false, true);
+    for collision in [false, true] {
+        let mut app = tiny::open(&dir, &support::settings()).unwrap();
+        let function = callee(&app, "sceTinyPrototypeInfo");
+        let baseline = label(&app, &function, "void *", Vec::new());
+        run(&mut app, baseline);
+        let c = app.function_c(app.revision(), &function).unwrap();
+        let at = c
+            .lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .find_map(|t| match t.subject {
+                Some(Subject::Global { address }) => Some(address),
+                _ => None,
+            })
+            .expect("the synthetic getter returns a global's address");
+        if collision {
+            // Existing image names are the person's choices, outside this submission.
+            for edit in [
+                Edit::ImageStructure {
+                    function: function.clone(),
+                    name: "size_t".into(),
+                    size: 8,
+                    source: source(&app, &function),
+                },
+                Edit::GlobalInstance {
+                    function: function.clone(),
+                    at,
+                    structure: "size_t".into(),
+                    name: "size_t".into(),
+                    count: 1,
+                    source: source(&app, &function),
+                },
+            ] {
+                run(&mut app, edit);
+            }
+        }
+        let before = text(&app, &function);
+        let mut edits = reasons(&app, &function, false);
+        edits.push(label(
+            &app,
+            &function,
+            "size_t *",
+            vec![Param {
+                name: "input".into(),
+                ty: "size_t *".into(),
+            }],
+        ));
+        submit(&mut app, &function, edits).unwrap();
+        let after = text(&app, &function);
+        let expected = if collision { "size_t_t" } else { "size_t" };
+        assert!(
+            after.contains(&format!("{expected} * synthetic_prototype("))
+                || after.contains(&format!("{expected} *synthetic_prototype(")),
+            "{after}"
+        );
+        assert!(after.contains(&format!("{expected} *input")), "{after}");
+        run(&mut app, Edit::Undo);
+        assert_eq!(text(&app, &function), before);
+    }
+}
+
+#[test]
 fn same_batch_structure_return_reaches_c_in_either_order_with_omission_controls() {
     structure_return(false);
 }

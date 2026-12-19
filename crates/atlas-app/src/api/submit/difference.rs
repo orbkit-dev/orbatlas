@@ -1,6 +1,7 @@
 //! Validate the result, including entries removed or rewritten by a cascade.
 use super::super::references::References;
 use super::*;
+use atlas_decomp::listing::Jump;
 
 impl App {
     pub(super) fn submit_difference(
@@ -121,29 +122,24 @@ impl App {
                             };
                             let target = wb.shown_function(&target).map_err(unread)?;
                             let c = wb.decompile(&target).map_err(unread)?;
-                            let annotations = wb
-                                .session
-                                .shown_file()
-                                .map(|file| file.annotations())
-                                .transpose()
-                                .map_err(unread)?
-                                .unwrap_or_default();
-                            let types = wb
+                            let declared = wb
                                 .code
                                 .as_ref()
                                 .ok_or_else(|| unread("no code".into()))?
-                                .prototype_types(
+                                .function_at(
                                     &wb.session,
                                     target.measured(&wb.session).map_err(unread)?,
+                                    &Jump::Export {
+                                        address: c.address,
+                                        nids: Vec::new(),
+                                    },
                                 )
                                 .map_err(unread)?;
-                            let mut told = types.aliases;
-                            told.extend(atlas_decomp::ghidra_facts::told_names(&annotations));
                             prototype::check(
                                 &c,
                                 (change.before, entry),
                                 (&key, &label),
-                                (&told, &types.bindings),
+                                declared.as_ref(),
                                 issues,
                             );
                         }

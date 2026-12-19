@@ -1,6 +1,8 @@
 use super::*;
 use atlas_choices::described::{Carrier, HeaderTypes};
 use atlas_decomp::c::{CLine, CToken, Said};
+use atlas_decomp::ghidra_facts::{resolve_prototype, ChosenPrototype, Declared, From, Signature};
+use atlas_decomp::listing::Naming;
 use atlas_external::freebsd_layout::Layout;
 use serde_json::json;
 
@@ -11,7 +13,14 @@ impl HeaderTypes for Headers {
     fn canonical(&self, _: &str, names: &[String]) -> BTreeMap<String, Result<String, String>> {
         names
             .iter()
-            .map(|name| (name.clone(), Ok(name.clone())))
+            .map(|name| {
+                let canonical = if name == "SyntheticTag" {
+                    "uint64_t".into()
+                } else {
+                    name.clone()
+                };
+                (name.clone(), Ok(canonical))
+            })
             .collect()
     }
 
@@ -74,25 +83,111 @@ fn declaration(returns: &str, param: &str) -> Pseudo {
     }
 }
 
-fn issues_for(
+fn issues_for(c: &Pseudo, ty: &str, internal: bool, with_headers: bool) -> Vec<SubmitIssue> {
+    issues_for_mapping(c, (ty, ty), internal, with_headers)
+}
+
+fn issues_for_mapping(
     c: &Pseudo,
-    ty: &str,
+    (ty, generated): (&str, &str),
     internal: bool,
-    aliases: &BTreeMap<String, String>,
+    with_headers: bool,
+) -> Vec<SubmitIssue> {
+    issues_for_signature(c, (ty, generated), internal, with_headers, true)
+}
+
+fn issues_for_signature(
+    c: &Pseudo,
+    (ty, generated): (&str, &str),
+    internal: bool,
+    with_headers: bool,
+    specified: bool,
 ) -> Vec<SubmitIssue> {
     let before = json!({"returns":"void *", "params":[{"type":"void *", "name":"input"}]});
-    let mut entry = json!({"returns":ty, "params":[{"type":ty, "name":"input"}]});
+    // Arrays can only appear in the parameter position.
+    let returns = if ty.contains('[') { "void" } else { ty };
+    let generated_returns = if generated.contains('[') {
+        "void"
+    } else {
+        generated
+    };
+    let mut entry = json!({"returns":returns, "params":[{"type":ty, "name":"input"}]});
     if internal {
         entry["address"] = json!("0x100");
     } else {
         entry["function"] = json!("synthetic_function");
     }
+    if !specified {
+        entry.as_object_mut().unwrap().remove("params");
+    }
+    let d = Declared {
+        text: if specified {
+            format!("{generated_returns} synthetic_function({generated} input)")
+        } else {
+            format!("{generated_returns} synthetic_function()")
+        },
+        signature: Some(Signature {
+            returns: generated_returns.into(),
+            params: specified.then(|| vec![(generated.into(), Some("input".into()))]),
+            variadic: false,
+        }),
+    };
+    let mut carrier = Carrier::new(
+        &Headers,
+        Default::default(),
+        BTreeSet::from(["SyntheticTag".into()]),
+    );
+    if with_headers {
+        let carried = carrier
+            .map("synthetic", "char [4]", &mut Vec::new(), &mut Vec::new())
+            .unwrap();
+        assert_eq!(carried, "struct_char *");
+        assert_eq!(carrier.aliases().get("char").unwrap(), "struct_char");
+    }
+    let tables = [("synthetic".into(), BTreeMap::new())];
+    let naming = Naming {
+        syscalls: if with_headers { &tables } else { &[] },
+        ..Default::default()
+    };
+    let (prototype, chosen) =
+        match resolve_prototype(&d, &c.name, &BTreeSet::new(), &mut carrier, &naming) {
+            Ok((resolved, _)) => {
+                let chosen = d.signature.clone().map(|signature| ChosenPrototype {
+                    signature,
+                    types: resolved.types,
+                });
+                let prototype = match resolved.line {
+                    Ok(line) => Prototype::Ours {
+                        from: if internal {
+                            From::Annotations
+                        } else {
+                            From::Names
+                        },
+                        line,
+                        declaration: d,
+                        substituted: resolved.substituted,
+                    },
+                    Err(why) => Prototype::Guess { why },
+                };
+                (prototype, chosen)
+            }
+            Err(why) => (Prototype::Guess { why }, None),
+        };
+    if !specified {
+        assert!(matches!(prototype, Prototype::Guess { .. }));
+    }
+    let function = DeclaredFunction {
+        name: c.name.clone(),
+        prototype,
+        chosen,
+        noreturn: None,
+    };
     let mut issues = Vec::new();
     check(
         c,
         (Some(&before), &entry),
         ("synthetic", "synthetic_function"),
-        (aliases, &Enums::default()),
+        Some(&function),
         &mut issues,
     );
     issues
@@ -100,43 +195,29 @@ fn issues_for(
 
 #[test]
 fn native_prototype_types_keep_precedence_over_other_header_aliases_with_mismatch_controls() {
-    let mut carrier = Carrier::new(&Headers, Default::default(), BTreeSet::new());
-    let carried = carrier
-        .map("synthetic", "char [4]", &mut Vec::new(), &mut Vec::new())
-        .unwrap();
-    assert_eq!(carried, "struct_char *");
-    let aliases = carrier.aliases();
-    assert_eq!(aliases.get("char").map(String::as_str), Some("struct_char"));
     for internal in [false, true] {
         for requested in ["char *", "const char *", "char **"] {
             let c = declaration(requested, requested);
             // Removing the unrelated header declaration makes the old gate pass too.
-            assert!(issues_for(&c, requested, internal, &BTreeMap::new()).is_empty());
-            let issues = issues_for(&c, requested, internal, &aliases);
+            assert!(issues_for(&c, requested, internal, false).is_empty());
+            let issues = issues_for(&c, requested, internal, true);
             assert!(issues.is_empty(), "{requested}: {issues:?}");
             for actual in ["int32_t *", "char"] {
-                let issues =
-                    issues_for(&declaration(actual, actual), requested, internal, &aliases);
+                let issues = issues_for(&declaration(actual, actual), requested, internal, true);
                 assert_eq!(issues.len(), 2, "{requested} versus {actual}: {issues:?}");
                 assert!(issues.iter().all(|i| i.why.contains("no effect on the C")));
             }
         }
         // A single printed pointer cannot prove a requested second pointer level.
         assert_eq!(
-            issues_for(
-                &declaration("char *", "char *"),
-                "char **",
-                internal,
-                &aliases
-            )
-            .len(),
+            issues_for(&declaration("char *", "char *"), "char **", internal, true).len(),
             2
         );
         assert!(issues_for(
             &declaration("int32_t", "int32_t"),
             "int32_t",
             internal,
-            &aliases
+            true
         )
         .is_empty());
     }
@@ -145,20 +226,64 @@ fn native_prototype_types_keep_precedence_over_other_header_aliases_with_mismatc
 #[test]
 fn header_aliases_still_require_the_declared_type_with_missing_alias_control() {
     let c = declaration("struct_SyntheticTag *", "struct_SyntheticTag *");
-    let aliases = BTreeMap::from([("SyntheticTag".into(), "struct_SyntheticTag".into())]);
-    assert!(issues_for(&c, "SyntheticTag *", false, &aliases).is_empty());
-    assert_eq!(
-        issues_for(&c, "SyntheticTag *", false, &BTreeMap::new()).len(),
-        2
-    );
+    assert!(issues_for(&c, "SyntheticTag *", false, true).is_empty());
+    assert_eq!(issues_for(&c, "SyntheticTag *", false, false).len(), 2);
     assert_eq!(
         issues_for(
             &declaration("int32_t *", "int32_t *"),
             "SyntheticTag *",
             false,
-            &aliases
+            true
         )
         .len(),
         2
+    );
+}
+
+#[test]
+fn another_generated_type_cannot_prove_a_changed_choice_with_matching_control() {
+    let c = declaration("int32_t *", "int32_t *");
+    for internal in [false, true] {
+        assert_eq!(
+            issues_for_mapping(&c, ("char *", "int32_t *"), internal, true).len(),
+            2
+        );
+        assert!(issues_for(&c, "int32_t *", internal, true).is_empty());
+    }
+}
+
+#[test]
+fn generated_array_spelling_keeps_its_choice_with_element_mismatch_control() {
+    let c = declaration("void", "uint8_t *");
+    for internal in [false, true] {
+        let issues = issues_for_mapping(&c, ("uint8_t [ 004 ]", "uint8_t[4]"), internal, false);
+        assert!(issues.is_empty(), "{issues:?}");
+        assert_eq!(
+            issues_for_mapping(&c, ("char [4]", "uint8_t[4]"), internal, false).len(),
+            1
+        );
+    }
+}
+
+#[test]
+fn unspecified_parameters_keep_the_return_mapping_with_mismatch_control() {
+    assert!(issues_for_signature(
+        &declaration("int32_t", "char *"),
+        ("int32_t", "int32_t"),
+        false,
+        false,
+        false,
+    )
+    .is_empty());
+    assert_eq!(
+        issues_for_signature(
+            &declaration("char *", "char *"),
+            ("int32_t", "int32_t"),
+            false,
+            false,
+            false,
+        )
+        .len(),
+        1
     );
 }

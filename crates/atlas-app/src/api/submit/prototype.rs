@@ -1,23 +1,20 @@
 //! A stored prototype must reach the declaration printed by the decompiler.
 use super::*;
-use atlas_choices::described::{decomp_type, words, Enums};
-use atlas_decomp::{c::Pseudo, decomp::TokenKind};
+use atlas_choices::described::words;
+use atlas_decomp::{
+    c::Pseudo,
+    decomp::TokenKind,
+    ghidra_facts::{Function as DeclaredFunction, Prototype},
+};
 
 pub(super) fn check(
     c: &Pseudo,
     (before, entry): (Option<&Value>, &Value),
     (key, label): (&str, &str),
-    (told, enums): (&BTreeMap<String, String>, &Enums),
+    function: Option<&DeclaredFunction>,
     issues: &mut Vec<SubmitIssue>,
 ) {
     let printed = signature(c);
-    let structs = c
-        .lines
-        .iter()
-        .flat_map(|line| &line.tokens)
-        .filter(|t| t.kind == TokenKind::Type)
-        .map(|t| t.text.clone())
-        .collect();
     let parts = entry["returns"]
         .as_str()
         .map(|ty| (None, "returns".to_string(), ty, entry))
@@ -32,18 +29,6 @@ pub(super) fn check(
                     Some((Some(i), format!("params[{i}]:type"), p["type"].as_str()?, p))
                 }),
         );
-    let params = entry["params"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|p| {
-            (
-                p["type"].as_str().unwrap_or("").to_string(),
-                p["name"].as_str().map(str::to_string),
-            )
-        })
-        .collect::<Vec<_>>();
-    let params = enums.params(&c.name, &params);
     for (index, part, ty, provenance) in parts {
         if !type_changed(before, entry, index) {
             continue;
@@ -55,33 +40,37 @@ pub(super) fn check(
                 .and_then(|s| s.1.get(index))
                 .map(String::as_str),
         };
-        let bound = match index {
-            None => enums
-                .returns(&c.name, ty)
-                .filter(|e| enums.fits(e, ty))
-                .unwrap_or(ty),
-            Some(i) => &params[i].0,
-        };
-        // A parameter array decays to a pointer. Map that pointer directly so an
-        // unknown array element cannot hide behind the array-decay substitution.
-        let expected = if index.is_none() && ty.contains('[') {
-            Err("an array cannot be a function return type".to_string())
-        } else {
-            let spelling = bound
-                .split_once('[')
-                .map_or_else(|| bound.to_string(), |(base, _)| format!("{base} *"));
-            let native = decomp_type(&spelling, &structs);
-            // Match prototype generation: a known type wins before header lookup.
-            // An alias carried for another declaration (e.g. char [n]) must not
-            // rewrite native char pointers in this declaration.
-            if native.as_ref().is_ok_and(|m| m.substituted.is_none()) {
-                native
-            } else {
-                decomp_type(
-                    &atlas_decomp::ghidra_facts::told_spelling(&spelling, told),
-                    &structs,
-                )
+        // Read the generator's per-position result. Its image renames, header
+        // resolution and enum bindings are already applied by prototype generation.
+        let expected = match function {
+            Some(DeclaredFunction {
+                chosen: Some(chosen),
+                ..
+            }) => {
+                let declared = match index {
+                    None => Some(chosen.signature.returns.as_str()),
+                    Some(i) => chosen
+                        .signature
+                        .params
+                        .as_ref()
+                        .and_then(|p| p.get(i))
+                        .map(|p| p.0.as_str()),
+                };
+                if declared.is_some_and(|declared| source_type(declared) == source_type(ty)) {
+                    match index {
+                        None => Some(&chosen.types.returns),
+                        Some(i) => chosen.types.params.get(i),
+                    }
+                    .ok_or("no type was sent here")
+                } else {
+                    Err("the requested type is absent from the chosen declaration")
+                }
             }
+            Some(DeclaredFunction {
+                prototype: Prototype::Guess { why },
+                ..
+            }) => Err(why.as_str()),
+            _ => Err("no chosen prototype was resolved"),
         };
         let applied = expected.as_ref().is_ok_and(|mapped| {
             // Unknown pointer and function-pointer fallbacks are not the requested type.
@@ -97,7 +86,7 @@ pub(super) fn check(
                 "returns"
             };
             let detail = match expected {
-                Err(why) => why,
+                Err(why) => why.to_string(),
                 Ok(_) => format!("the final C declares {}", actual.unwrap_or("no type here")),
             };
             issues.push(SubmitIssue {
@@ -154,6 +143,14 @@ fn canonical(ty: &str) -> String {
     // Compare the C the model sees. Only native built-ins are respelled;
     // pid_t, off_t and other chosen typedef names must still appear themselves.
     atlas_choices::constant_sets::respell_many(ty, code::MODEL_C_TYPES)
+}
+
+/// The generator reads array bounds back without their original spacing or leading zeros.
+fn source_type(ty: &str) -> String {
+    match atlas_shared::types::array(ty.trim()) {
+        Some((base, count)) => format!("{}[{count}]", source_type(base)),
+        None => words(ty),
+    }
 }
 
 /// Read only the function's declaration. A type in a cast, local or call cannot prove

@@ -139,6 +139,7 @@ pub fn facts_annotated(
                              name, to one of them at most"
                         ),
                     },
+                    chosen: None,
                     noreturn: None,
                 },
             );
@@ -150,7 +151,7 @@ pub fn facts_annotated(
             .get(at)
             .filter(|_| !image.exports().contains_key(at))
         {
-            let prototype = annotated_prototype(
+            let (prototype, chosen) = annotated_prototype(
                 p,
                 name,
                 (&structs, &image_names),
@@ -163,6 +164,7 @@ pub fn facts_annotated(
                 Function {
                     name: name.clone(),
                     prototype,
+                    chosen,
                     noreturn: None,
                 },
             );
@@ -184,6 +186,7 @@ pub fn facts_annotated(
             let found = (libc_decls.get(at), unchecked.get(at));
             libc_prototype(found, name, &mut carrier, sent, out, otherwise)
         };
+        let mut chosen = None;
         let prototype = match (wrapped, declared) {
             (Some(Ok((p, types))), _) => {
                 send(&mut sent, &mut out, types);
@@ -195,22 +198,12 @@ pub fn facts_annotated(
             (Some(Err(why)), Err(_)) => libc_or(why, &mut sent, &mut out),
             (_, declared) => match declared {
                 Ok((declaration, from)) => {
-                    match prototype_with_headers(&declaration, name, &structs, &mut carrier, naming)
-                    {
-                        Ok((line, types, substituted)) => {
-                            send(&mut sent, &mut out, types);
-                            send(&mut sent, &mut out, [line.clone()]);
-                            Prototype::Ours {
-                                from,
-                                line,
-                                declaration,
-                                substituted,
-                            }
-                        }
-                        Err(why) => Prototype::Guess {
-                            why: format!("{}'s declaration is not sent: {why}", from.word()),
-                        },
-                    }
+                    let resolved =
+                        resolve_prototype(&declaration, name, &structs, &mut carrier, naming);
+                    let (prototype, mapping) =
+                        chosen_prototype(declaration, from, resolved, &mut sent, &mut out);
+                    chosen = mapping;
+                    prototype
                 }
                 // ATL-39: a start the image does not export has no NID to declare it by: a
                 // person's prototype in annotations/ is what tells decomp of it.
@@ -225,6 +218,7 @@ pub fn facts_annotated(
             Function {
                 name: name.clone(),
                 prototype,
+                chosen,
                 noreturn: None,
             },
         );
@@ -241,10 +235,6 @@ pub fn facts_annotated(
     out.relocated = crate::cells::relocated(image, written);
 
     out.types = carrier.names();
-    out.prototype_types = PrototypeTypes {
-        aliases: carrier.aliases(),
-        bindings: carrier.enums.clone(),
-    };
     for (name, d) in carrier.described.clone() {
         out.described.entry(name).or_insert(d);
     }
@@ -265,7 +255,7 @@ fn annotated_prototype(
     (carrier, naming): (&mut Carrier<'_>, &Naming<'_>),
     sent: &mut BTreeSet<String>,
     out: &mut Facts,
-) -> Prototype {
+) -> (Prototype, Option<ChosenPrototype>) {
     let declaration = Declared {
         text: p.declared(name),
         signature: Some(Signature {
@@ -287,20 +277,49 @@ fn annotated_prototype(
             *ty = told_spelling(ty, image_names);
         }
     }
-    match prototype_with_headers(&mapped, name, structs, carrier, naming) {
-        Ok((line, types, substituted)) => {
-            send(sent, out, types);
-            send(sent, out, [line.clone()]);
-            Prototype::Ours {
-                from: From::Annotations,
-                line,
-                declaration,
-                substituted,
-            }
-        }
-        Err(why) => Prototype::Guess {
-            why: format!("annotations/'s prototype is not sent: {why}"),
+    let resolved = resolve_prototype(&mapped, name, structs, carrier, naming);
+    chosen_prototype(declaration, From::Annotations, resolved, sent, out)
+}
+
+/// Keep a choice's mapping even when unspecified arity prevents sending its command.
+fn chosen_prototype(
+    declaration: Declared,
+    from: From,
+    resolved: Result<(ResolvedPrototype, Vec<String>), String>,
+    sent: &mut BTreeSet<String>,
+    out: &mut Facts,
+) -> (Prototype, Option<ChosenPrototype>) {
+    let guess = |why| Prototype::Guess {
+        why: match from {
+            From::Annotations => format!("annotations/'s prototype is not sent: {why}"),
+            _ => format!("{}'s declaration is not sent: {why}", from.word()),
         },
+    };
+    match resolved {
+        Ok((resolved, commands)) => {
+            let chosen = declaration
+                .signature
+                .clone()
+                .map(|signature| ChosenPrototype {
+                    signature,
+                    types: resolved.types,
+                });
+            let prototype = match resolved.line {
+                Ok(line) => {
+                    send(sent, out, commands);
+                    send(sent, out, [line.clone()]);
+                    Prototype::Ours {
+                        from,
+                        line,
+                        declaration,
+                        substituted: resolved.substituted,
+                    }
+                }
+                Err(why) => guess(why),
+            };
+            (prototype, chosen)
+        }
+        Err(why) => (guess(why), None),
     }
 }
 

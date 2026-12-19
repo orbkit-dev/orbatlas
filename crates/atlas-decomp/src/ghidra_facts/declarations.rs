@@ -5,13 +5,21 @@
 
 use super::*;
 
+/// A chosen declaration after the prototype generator's complete type mapping.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedPrototype {
+    pub line: Result<String, String>,
+    pub substituted: Vec<String>,
+    pub types: PrototypeTypes,
+}
+
 /// The decomp line for `d` under the name decomp knows the function by, and what was substituted.
 pub(super) fn prototype_line(
     d: &Declared,
     name: &str,
     structs: &BTreeSet<String>,
     enums: &Enums,
-) -> Result<(String, Vec<String>), String> {
+) -> Result<ResolvedPrototype, String> {
     prototype_line_as(d, name, structs, enums, true)
 }
 
@@ -25,7 +33,8 @@ pub fn names_prototype(
     keep: bool,
 ) -> Result<(String, Vec<String>), String> {
     let enums = Enums::default();
-    prototype_line_as(d, name, structs, &enums, keep)
+    let resolved = prototype_line_as(d, name, structs, &enums, keep)?;
+    Ok((resolved.line?, resolved.substituted))
 }
 
 pub(super) fn prototype_line_as(
@@ -34,7 +43,7 @@ pub(super) fn prototype_line_as(
     structs: &BTreeSet<String>,
     enums: &Enums,
     keep: bool,
-) -> Result<(String, Vec<String>), String> {
+) -> Result<ResolvedPrototype, String> {
     if !names::is_c_identifier(name) {
         return Err(format!(
             "decomp knows it as {name}, which its C parser cannot read"
@@ -44,12 +53,6 @@ pub(super) fn prototype_line_as(
         .signature
         .clone()
         .ok_or_else(|| format!("`{}` could not be read back", d.text))?;
-    let Some(params) = p.params else {
-        return Err(format!(
-            "`{}` leaves its arguments unspecified, and so says nothing decomp can use",
-            d.text
-        ));
-    };
     if p.returns.contains('[') {
         return Err(format!(
             "`{}` is an array, which cannot be a function return type",
@@ -57,22 +60,32 @@ pub(super) fn prototype_line_as(
         ));
     }
     let mut substituted = Vec::new();
-    let mut map = |spelling: &str| -> Result<String, String> {
+    let mut map = |spelling: &str, parameter: bool| {
         let m = decomp_type_as(spelling, structs, keep)?;
-        substituted.extend(m.substituted);
-        Ok(m.text)
+        substituted.extend(m.substituted.clone());
+        // Array decay is expected for a parameter. Retain the element's mapping too,
+        // so an unknown element's fallback cannot be mistaken for an applied type.
+        if let Some((base, _)) = spelling.split_once('[').filter(|_| parameter) {
+            decomp_type_as(&format!("{base} *"), structs, keep)
+        } else {
+            Ok(m)
+        }
     };
     // ps4-abi ABI-165: a set bound to the return, where it is as wide as the enum (ATL-90).
-    let returns = map(&p.returns)?;
-    let returns = match enums.returns(name, &p.returns) {
-        Some(e) if enums.fits(e, &p.returns) => e.to_string(),
-        _ => returns,
-    };
+    let mut returns = map(&p.returns, false)?;
+    if let Some(e) = enums
+        .returns(name, &p.returns)
+        .filter(|e| enums.fits(e, &p.returns))
+    {
+        returns.text = e.to_string();
+    }
     let mut list = Vec::new();
-    for (spelling, pname) in &enums.params(name, &params) {
-        let ty = map(spelling)?;
+    let mut mapped_params = Vec::new();
+    for (spelling, pname) in &enums.params(name, p.params.as_deref().unwrap_or_default()) {
+        let ty = map(spelling, true)?;
         let pname = pname.as_deref().filter(|n| usable_name(n, structs));
-        list.push(declare(&ty, pname));
+        list.push(declare(&ty.text, pname));
+        mapped_params.push(ty);
     }
     if p.variadic {
         list.push("...".into());
@@ -80,25 +93,36 @@ pub(super) fn prototype_line_as(
     if list.is_empty() {
         list.push("void".into());
     }
-    Ok((
-        format!("parse line extern {};", {
-            let head = declare(&returns, Some(name));
-            format!("{head}({})", list.join(", "))
-        }),
+    Ok(ResolvedPrototype {
+        line: if p.params.is_some() {
+            Ok(format!("parse line extern {};", {
+                let head = declare(&returns.text, Some(name));
+                format!("{head}({})", list.join(", "))
+            }))
+        } else {
+            Err(format!(
+                "`{}` leaves its arguments unspecified, and so says nothing decomp can use",
+                d.text
+            ))
+        },
         substituted,
-    ))
+        types: PrototypeTypes {
+            returns,
+            params: mapped_params,
+        },
+    })
 }
 
 /// A chosen declaration uses the same pinned header catalog as libc's types. Only a
 /// successfully resolved type is added: an unknown pointer keeps the mapper's explicit
 /// substitution, so submission can refuse it. The original declaration stays untouched.
-pub(super) fn prototype_with_headers(
+pub fn resolve_prototype(
     d: &Declared,
     name: &str,
     structs: &BTreeSet<String>,
     carrier: &mut Carrier<'_>,
     naming: &Naming<'_>,
-) -> Result<(String, Vec<String>, Vec<String>), String> {
+) -> Result<(ResolvedPrototype, Vec<String>), String> {
     let mut mapped = d.clone();
     let known = structs;
     let mut structs = known.clone();
@@ -151,6 +175,6 @@ pub(super) fn prototype_with_headers(
             }
         }
     }
-    let (line, substituted) = prototype_line(&mapped, name, &structs, &carrier.enums)?;
-    Ok((line, commands, substituted))
+    let resolved = prototype_line(&mapped, name, &structs, &carrier.enums)?;
+    Ok((resolved, commands))
 }
