@@ -2168,7 +2168,8 @@ pub fn check_global_against(
 
 /// Arrays hold accesses in individual elements, rather than imposing a scalar's single start.
 /// Nested arrays use their innermost elements. Structure elements need an explicit size and a
-/// field containing the whole access; unknown layouts and access widths prove no fit.
+/// field containing a known-width access. An unknown-width access fits only at the
+/// element start, following the scalar rule; an unknown layout proves no fit.
 fn check_array_against(
     at: &str,
     range: std::ops::Range<u64>,
@@ -2194,30 +2195,36 @@ fn check_array_against(
         let width = access.width.flatten();
         let offset = address.checked_sub(range.start);
         let fits = count > 0
-            && size
-                .zip(offset)
-                .zip(width)
-                .is_some_and(|((size, offset), width)| {
-                    let within = offset % size;
-                    width > 0
-                        && address
-                            .checked_add(width)
-                            .is_some_and(|end| end <= range.end)
-                        && width <= size - within
-                        && match structure {
-                            Some(s) => {
-                                s.sized
-                                    && s.fields.iter().any(|field| {
-                                        within >= field.offset
-                                            && within
-                                                .checked_add(width)
-                                                .zip(field.offset.checked_add(field.size))
-                                                .is_some_and(|(end, field_end)| end <= field_end)
-                                    })
+            && size.zip(offset).is_some_and(|(size, offset)| {
+                let within = offset % size;
+                // Taking an address follows the scalar's single-start rule for
+                // both scalar and structure elements; it proves no field width.
+                match width {
+                    None => within == 0,
+                    Some(width) => {
+                        width > 0
+                            && address
+                                .checked_add(width)
+                                .is_some_and(|end| end <= range.end)
+                            && width <= size - within
+                            && match structure {
+                                Some(s) => {
+                                    s.sized
+                                        && s.fields.iter().any(|field| {
+                                            within >= field.offset
+                                                && within
+                                                    .checked_add(width)
+                                                    .zip(field.offset.checked_add(field.size))
+                                                    .is_some_and(|(end, field_end)| {
+                                                        end <= field_end
+                                                    })
+                                        })
+                                }
+                                None => within == 0 && width == size,
                             }
-                            None => within == 0 && width == size,
-                        }
-                });
+                    }
+                }
+            });
         if !fits {
             let offset = if address < range.start {
                 format!("-{:#x}", range.start - address)
@@ -2232,6 +2239,7 @@ fn check_array_against(
                     "the {width} {} at offset {offset} ({address:#x}, instruction {}) does \
                      not fit an element of type {element}: an access must fit one known \
                      structure field or be aligned to and as wide as one scalar element; \
+                     an unknown-width access must begin at an element start; \
                      use a structure to type such a buffer",
                     access.access, access.at,
                 ),

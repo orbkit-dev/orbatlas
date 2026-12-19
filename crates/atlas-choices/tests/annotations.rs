@@ -1083,6 +1083,52 @@ fn array_globals_hold_accesses_in_elements_and_keep_scalars_strict() {
         .any(|f| f.code == annotations::ACCESS_INSIDE_A_SCALAR));
 }
 
+/// Address-taking has no measured width. It obeys the scalar's single-start rule
+/// within each element; moving it inside an element is the rejection control.
+#[test]
+fn array_unknown_width_accesses_use_element_starts_with_misaligned_controls() {
+    for (ty, size, offsets, misaligned) in [
+        ("uint8_t [16]", 16, vec![0, 7, 15], vec![]),
+        ("uint32_t [4]", 16, vec![0, 4, 12], vec![1, 2, 15]),
+        ("uint32_t [2][2]", 16, vec![0, 4, 12], vec![1, 6, 15]),
+    ] {
+        let doc = typed_scalar_doc("0x5000", size, ty);
+        for (offset, fits) in offsets
+            .into_iter()
+            .map(|o| (o, true))
+            .chain(misaligned.into_iter().map(|o| (o, false)))
+        {
+            // Both absent and explicitly null widths represent address-taking.
+            for width in [None, Some(Value::Null)] {
+                let mut m = tiny().clone();
+                let mut access = json!({"access": "address", "at": "0x1060"});
+                if let Some(width) = width {
+                    access["width"] = width;
+                }
+                m["globals"]["addresses"] = json!([
+                    {"address": format!("{:#x}", 0x5000 + offset), "accesses": [access]}
+                ]);
+                let got = check(&doc, Some(&m));
+                assert_eq!(got.faults.is_empty(), fits, "{ty} at +{offset}: {got:?}");
+                if !fits {
+                    assert!(got
+                        .faults
+                        .iter()
+                        .any(|f| f.code == annotations::ACCESS_INSIDE_A_SCALAR));
+                }
+                // The scalar path uses precisely the same rule at its own start.
+                let scalar = typed_scalar_doc("0x5000", 16, "UnknownScalar");
+                let got = check(&scalar, Some(&m));
+                assert_eq!(
+                    got.faults.is_empty(),
+                    offset == 0,
+                    "scalar at +{offset}: {got:?}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn structure_array_globals_require_a_known_field_in_one_element() {
     let mut doc = typed_scalar_doc("0x5000", 32, "struct TinyElement [2][2]");
@@ -1112,12 +1158,18 @@ fn structure_array_globals_require_a_known_field_in_one_element() {
             let got = check(&doc, Some(&m));
             assert!(got.faults.is_empty(), "{ty}: {got:?}");
         }
-        // A field crossing, padding, an element crossing, and unknown width each refuse.
+        for offset in [0, 8, 24] {
+            m["globals"]["addresses"] = measurement(offset, Value::Null);
+            let got = check(&doc, Some(&m));
+            assert!(got.faults.is_empty(), "address of {ty} element: {got:?}");
+        }
+        // A field crossing, padding, an element crossing, and an interior address refuse.
         for (offset, width) in [
             (2, json!(4)),
             (6, json!(1)),
             (7, json!(2)),
-            (0, Value::Null),
+            (4, Value::Null),
+            (6, Value::Null),
         ] {
             m["globals"]["addresses"] = measurement(offset, width);
             let got = check(&doc, Some(&m));
@@ -1130,25 +1182,28 @@ fn structure_array_globals_require_a_known_field_in_one_element() {
             );
         }
     }
-    m["globals"]["addresses"] = measurement(12, json!(2));
-    // Taking away the known layout or its explicit size cannot turn it into a scalar element.
-    for remove in ["structures", "size"] {
-        let mut broken = doc.clone();
-        if remove == "structures" {
-            broken.remove("structures");
-        } else {
-            broken["structures"][0]
-                .as_object_mut()
-                .unwrap()
-                .remove("size");
+    // Taking away the known layout or its explicit size proves no element start,
+    // for either an address or a known-width field access.
+    for (offset, width) in [(0, Value::Null), (12, json!(2))] {
+        m["globals"]["addresses"] = measurement(offset, width);
+        for remove in ["structures", "size"] {
+            let mut broken = doc.clone();
+            if remove == "structures" {
+                broken.remove("structures");
+            } else {
+                broken["structures"][0]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("size");
+            }
+            let got = check(&broken, Some(&m));
+            assert!(
+                got.faults
+                    .iter()
+                    .any(|f| f.code == annotations::ACCESS_INSIDE_A_SCALAR),
+                "{got:?}"
+            );
         }
-        let got = check(&broken, Some(&m));
-        assert!(
-            got.faults
-                .iter()
-                .any(|f| f.code == annotations::ACCESS_INSIDE_A_SCALAR),
-            "{got:?}"
-        );
     }
 }
 

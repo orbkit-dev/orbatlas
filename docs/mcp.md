@@ -383,9 +383,11 @@ A scalar refuses an access beginning inside it. An array instead accepts measure
 aligned to and as wide as one element: byte reads anywhere in `uint8_t [152]`, or four-byte
 accesses at multiples of four in `uint32_t [38]`. A mismatching access is refused with its
 offset, width and element type, recommending a structure for such a buffer. Element sizes
-and access widths must be known. Multidimensional arrays are checked at their innermost
-elements; structure elements need a known layout and an access wholly inside one element
-and one field. Unknown layouts, padding and accesses crossing fields or elements refuse.
+must be known. An unknown-width access (taking an address) is accepted only at an
+element's start, for scalar and structure elements alike. Multidimensional arrays are
+checked at their innermost elements; known-width accesses to structure elements need
+a known layout and must fit wholly inside one element and one field. Unknown layouts,
+padding accesses of known width and accesses crossing fields or elements refuse.
 
 The result has the same JSON in `structuredContent` and in a text content block, without
 pagination. On acceptance, `isError` is false and the object contains:
