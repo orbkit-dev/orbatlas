@@ -62,16 +62,26 @@ pub(super) fn check(
                 .unwrap_or(ty),
             Some(i) => &params[i].0,
         };
-        let spelling = atlas_decomp::ghidra_facts::told_spelling(bound, told);
         // A parameter array decays to a pointer. Map that pointer directly so an
         // unknown array element cannot hide behind the array-decay substitution.
         let expected = if index.is_none() && ty.contains('[') {
             Err("an array cannot be a function return type".to_string())
         } else {
-            let spelling = spelling
+            let spelling = bound
                 .split_once('[')
-                .map_or_else(|| spelling.clone(), |(base, _)| format!("{base} *"));
-            decomp_type(&spelling, &structs)
+                .map_or_else(|| bound.to_string(), |(base, _)| format!("{base} *"));
+            let native = decomp_type(&spelling, &structs);
+            // Match prototype generation: a known type wins before header lookup.
+            // An alias carried for another declaration (e.g. char [n]) must not
+            // rewrite native char pointers in this declaration.
+            if native.as_ref().is_ok_and(|m| m.substituted.is_none()) {
+                native
+            } else {
+                decomp_type(
+                    &atlas_decomp::ghidra_facts::told_spelling(&spelling, told),
+                    &structs,
+                )
+            }
         };
         let applied = expected.as_ref().is_ok_and(|mapped| {
             // Unknown pointer and function-pointer fallbacks are not the requested type.
@@ -180,3 +190,7 @@ fn signature(c: &Pseudo) -> Option<(String, Vec<String>)> {
     };
     Some((returns, params))
 }
+
+#[cfg(test)]
+#[path = "../../../tests/api/prototype.rs"]
+mod tests;
