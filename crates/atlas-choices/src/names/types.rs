@@ -632,6 +632,12 @@ pub trait HeaderMembers {
         false
     }
 
+    /// The includes and optional bare-tag typedef a generated header needs to spell a catalog
+    /// type. Save and generation use the same declaration, verified against the pinned tree.
+    fn type_declaration(&self, name: &str) -> Result<String, String> {
+        Err(format!("no pinned declaration for {name}"))
+    }
+
     /// The parameter names the pinned page of the libc function `function` gives, where a pinned
     /// tree has one ([`crate::libc::libc_page`]), as a binding to a libc function asks
     /// (ps4-abi ABI-165). None where no pinned pages are given.

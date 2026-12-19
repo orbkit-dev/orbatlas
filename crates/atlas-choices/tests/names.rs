@@ -332,13 +332,9 @@ fn test_filler_over_bytes_nothing_touched_is_allowed() {
 
 #[test]
 fn test_more_parameters_than_the_measured_ceiling() {
-    let doc = synthetic_names(
-        json!([{"function": "sceImeParamInit", "returns": "int32_t", "params": [
-            {"name": "param", "type": "SceImeParam *"},
+    let doc = param_init(json!([{ "name": "param", "type": "SceImeParam *"},
             {"name": "second", "type": "uint32_t"},
-            {"name": "third", "type": "uint32_t"}]}]),
-        json!([]),
-    );
+            {"name": "third", "type": "uint32_t"}]));
     reject(&doc, "more-than-the-ceiling", &synthetic(), None);
 }
 
@@ -347,12 +343,7 @@ fn test_more_parameters_than_the_measured_ceiling() {
 /// — not a contradiction.
 #[test]
 fn test_as_many_parameters_as_the_ceiling_allows_is_not_a_refusal() {
-    let doc = synthetic_names(
-        json!([{"function": "sceImeParamInit", "returns": "int32_t", "params": [
-            {"name": "param", "type": "SceImeParam *"},
-            {"name": "second", "type": "uint32_t"}]}]),
-        json!([]),
-    );
+    let doc = two_ints();
     settled(&doc, &exact_synthetic());
     accept(&doc, &synthetic());
     assert!(waits(&doc, &synthetic()).contains(&"arity-not-exact"));
@@ -382,8 +373,14 @@ fn exact_synthetic() -> Value {
 fn param_init(params: Value) -> Map<String, Value> {
     synthetic_names(
         json!([{"function": "sceImeParamInit", "returns": "int32_t", "params": params}]),
-        json!([]),
+        opaque_param(),
     )
+}
+
+/// A pointer needs a declaration of its pointee, even when this test measures no layout.
+fn opaque_param() -> Value {
+    json!([{"id":"str_894b5c1765d50ecb623e9eb45605d921d18d9edbc3f98a8734eb5baf3c90986f",
+            "structure": "SceImeParam", "opaque": true}])
 }
 
 fn two_ints() -> Map<String, Value> {
@@ -543,6 +540,39 @@ fn posix_returns_use_target_widths_with_wrong_width_and_unknown_controls() {
 }
 
 #[test]
+fn undeclarable_types_are_refused_with_catalog_and_own_type_controls() {
+    let mut doc = real_names();
+    let mut m = measured();
+    let record = &mut m["functions"][nid("sceImeClose")];
+    record["return_use"] = Value::Null;
+    record["returns"] = Value::Null;
+    for ty in ["SyntheticNoDeclaration *", "stat *", "int32_t[4]"] {
+        function(&mut doc, "sceImeClose")["returns"] = json!(ty);
+        reject(&doc, "undeclared-type", &m, Some("returns"));
+    }
+    // The pinned tag is declarable; the bare alias would collide with libc's stat function.
+    for ty in [
+        "struct stat *",
+        "sigset_t *",
+        "const timespec *",
+        "SceImeParam *",
+        "int32_t",
+    ] {
+        function(&mut doc, "sceImeClose")["returns"] = json!(ty);
+        accept(&doc, &m);
+    }
+    let mut local = two_ints();
+    accept(&local, &exact_synthetic());
+    local.remove("structures");
+    reject(
+        &local,
+        "undeclared-type",
+        &exact_synthetic(),
+        Some("params"),
+    );
+}
+
+#[test]
 fn decompiler_scalars_are_sized_and_passed_with_unknown_and_aggregate_controls() {
     use atlas_choices::described::{core, Shape, SCALARS};
     use names::{passing, Passing};
@@ -651,12 +681,8 @@ fn test_a_non_pointer_where_the_measurement_saw_an_address() {
 
 #[test]
 fn test_a_pointer_where_the_measurement_saw_a_narrow_integer() {
-    let doc = synthetic_names(
-        json!([{"function": "sceImeParamInit", "returns": "int32_t", "params": [
-            {"name": "param", "type": "SceImeParam *"},
-            {"name": "second", "type": "void *"}]}]),
-        json!([]),
-    );
+    let doc = param_init(json!([{ "name": "param", "type": "SceImeParam *"},
+            {"name": "second", "type": "void *"}]));
     reject(&doc, "type-is-a-pointer", &synthetic(), None);
 }
 
@@ -789,7 +815,7 @@ fn param_init_variadic(variadic: bool) -> Map<String, Value> {
     if variadic {
         entry["variadic"] = json!(true);
     }
-    synthetic_names(json!([entry]), json!([]))
+    synthetic_names(json!([entry]), opaque_param())
 }
 
 #[test]

@@ -134,10 +134,22 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
     let mut freebsd_used = false;
     out.push(format!("#ifndef {guard}"));
     out.push(format!("#define {guard}"));
+    // System-image and unprefixed headers include this library header too. Keep all required
+    // includes and aliases here, before our own typedefs and outside extern "C".
+    let declarations = names::header_declarations(names_doc, headers)
+        .map_err(|faults| Refused(format!("{faults:?}")))?;
     out.extend(
         [
             String::new(),
-            format!("#include <{}>", target.header(TYPES_FILE)),
+            format!(
+                "#include <{}>{}",
+                target.header(TYPES_FILE),
+                if declarations.is_empty() {
+                    String::new()
+                } else {
+                    format!("\n{}", declarations.trim_end())
+                }
+            ),
             String::new(),
         ]
         .into_iter()
@@ -239,35 +251,7 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
     // decision-25: Sony's error codes its functions return, each by its name in Sony's image.
     out.extend(error_codes_section(&sony, names_path));
     out.push(format!("#endif /* {guard} */"));
-    Ok((
-        with_char16(&crate::ascii::plain(&(out.join("\n") + "\n"))),
-        alone,
-    ))
-}
-
-/// What C needs before a header spells `char16_t`, Sony's 16-bit wide character (ATL-43): C11's
-/// `<uchar.h>`. C++11 has it as a keyword. Written only into a header that spells it, after its
-/// `<orbis/types.h>`, so no other header changes.
-pub(super) const CHAR16_INCLUDE: &str = "#ifndef __cplusplus\n#include <uchar.h>\n#endif\n";
-
-/// `text`, a header, with [`CHAR16_INCLUDE`] after its tree's `types.h` (`<orbis/types.h>`, or
-/// `<prospero/types.h>`) where it spells `char16_t` and has no `<uchar.h>` yet.
-pub(super) fn with_char16(text: &str) -> String {
-    let Some((at, types)) = crate::platform::TARGETS.iter().find_map(|t| {
-        let types = format!("#include <{}>\n", t.header(TYPES_FILE));
-        text.find(&types).map(|at| (at, types))
-    }) else {
-        return text.to_string();
-    };
-    let spells = text
-        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-        .any(|w| w == "char16_t");
-    if spells && !text.contains("#include <uchar.h>") {
-        let at = at + types.len();
-        format!("{}{CHAR16_INCLUDE}{}", &text[..at], &text[at..])
-    } else {
-        text.to_string()
-    }
+    Ok((crate::ascii::plain(&(out.join("\n") + "\n")), alone))
 }
 
 /// A header's structures: their forward declarations, each definition with its evidence link, and

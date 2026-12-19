@@ -226,8 +226,17 @@ impl<'t> Compiler<'t> {
 
     /// Compile `source` after the prelude with `args`, for the tree's FreeBSD on amd64; its stdout.
     pub(crate) fn run(&self, source: &str, args: &[&str]) -> Result<String, String> {
+        self.run_including(source, args, PRELUDE)
+    }
+
+    fn run_including(
+        &self,
+        source: &str,
+        args: &[&str],
+        headers: &[&str],
+    ) -> Result<String, String> {
         let mut text = String::new();
-        for h in PRELUDE {
+        for h in headers {
             text.push_str("#include <");
             text.push_str(h);
             text.push_str(">\n");
@@ -836,6 +845,53 @@ impl PinnedTypes {
 
 // --- a header source looked up in the pinned tree (ps4-abi decision-21's amendment, ABI-97) ----------------
 
+fn declaration(tree: &Tree, bin: &Path, name: &str) -> Result<String, String> {
+    let c = Compiler::new(tree, bin)?;
+    let probe = |ty: &str| {
+        format!("typedef {ty} __atlas_type;\ntypedef char __atlas_complete[sizeof(__atlas_type) ? 1 : -1];\n")
+    };
+    // sizeof requires a real definition: C alone permits a pointer to an invented tag.
+    let (source, alias) = if c.run(&probe(name), &[]).is_ok() {
+        (probe(name), String::new())
+    } else if name.split_whitespace().count() == 1
+        && c.run(&probe(&format!("struct {name}")), &[]).is_ok()
+    {
+        let alias = format!("typedef struct {name} {name};\n");
+        (format!("{alias}{}", probe(name)), alias)
+    } else {
+        return Err(format!("{} declares no complete type {name}", tree.label()));
+    };
+    // Many FreeBSD headers require sys/types.h first. Search the existing catalog prelude,
+    // retaining only a pair that actually declares the type in both consumer languages.
+    for header in PRELUDE {
+        let mut includes = vec![PRELUDE[0]];
+        if *header != includes[0] {
+            includes.push(header);
+        }
+        let strict = ["-Wall", "-Wextra", "-Werror", "-pedantic"];
+        let cxx = ["-x", "c++", "-std=c++17"];
+        if c.run_including(&source, &strict, &includes).is_ok()
+            && c.run_including(
+                &source,
+                &[strict.as_slice(), cxx.as_slice()].concat(),
+                &includes,
+            )
+            .is_ok()
+        {
+            let mut out = includes
+                .iter()
+                .map(|h| format!("#include <{h}>\n"))
+                .collect::<String>();
+            out.push_str(&alias);
+            return Ok(out);
+        }
+    }
+    Err(format!(
+        "{name} has no standalone C and C++ declaration in {}",
+        tree.label()
+    ))
+}
+
 /// The FreeBSD trees `pins.toml` pins, laid out by the pinned clang in `bin`, as `ps4-abi check`
 /// looks up a `freebsd` header source in them. Each structure is laid out once.
 pub struct PinnedHeaders {
@@ -844,6 +900,7 @@ pub struct PinnedHeaders {
     laid: std::sync::Mutex<Laid>,
     /// Whether some tree declares a type, by its name.
     declared: std::sync::Mutex<std::collections::BTreeMap<String, bool>>,
+    declarations: std::sync::Mutex<BTreeMap<String, Result<String, String>>>,
     /// The constant families, each read once.
     families: crate::constants::Pinned,
 }
@@ -856,6 +913,7 @@ impl PinnedHeaders {
             bin,
             laid: Default::default(),
             declared: Default::default(),
+            declarations: Default::default(),
         }
     }
 
@@ -885,6 +943,29 @@ impl PinnedHeaders {
             m.insert(name.to_string(), found);
         }
         found
+    }
+
+    /// Includes declaring `name`, selected from the same prelude that resolves the catalog's
+    /// types, and verified in C and C++. Bare structure tags also receive their C typedef.
+    /// Nothing is guessed from the host, nor is there a second list of supported type names.
+    pub fn type_declaration(&self, name: &str) -> Result<String, String> {
+        if let Some(done) = self
+            .declarations
+            .lock()
+            .ok()
+            .and_then(|m| m.get(name).cloned())
+        {
+            return done;
+        }
+        let done = self
+            .trees
+            .first()
+            .ok_or_else(|| "no pinned FreeBSD headers were given".to_string())
+            .and_then(|tree| declaration(tree, &self.bin, name));
+        if let Ok(mut m) = self.declarations.lock() {
+            m.insert(name.to_string(), done.clone());
+        }
+        done
     }
 
     /// The constant family `prefix` of `header` in the tree named `tree`, read from the tree itself

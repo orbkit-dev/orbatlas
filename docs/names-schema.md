@@ -58,6 +58,13 @@ function pointer's parameters, and as a FreeBSD typedef whose chain reaches it (
 | code | when |
 |---|---|
 | `wide-char-type` | a type spells `wchar_t`, or a typedef whose chain reaches it |
+| `undeclared-type` | the generator cannot declare the spelling in both C and C++ |
+
+Save and generation share the header declaration policy. Standard spellings use the standard
+headers; other types use includes selected and compiled against the pinned FreeBSD catalog,
+not a separate list of POSIX typedefs. A bare header structure name such as `timespec` receives
+a typedef of its tag. A spelling that cannot be declared is refused before Save or generation.
+Explicit opaque structure pointers receive file-scope tag declarations.
 
 ## No restrict
 

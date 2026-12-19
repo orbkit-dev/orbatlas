@@ -599,6 +599,7 @@ fn unchanged_public_types_survive_metadata_edits_with_position_controls() {
     let dir = project_with_types(false, false, false, true);
     let mut app = tiny::open(&dir, &support::settings()).unwrap();
     let function = f("sceTinyPrototypeOffset");
+    // These tags remain opaque to decomp, but have honest C forward declarations.
     let evidence = source(&app, &function);
     for edit in [
         Edit::FunctionName {
@@ -613,7 +614,7 @@ fn unchanged_public_types_survive_metadata_edits_with_position_controls() {
         },
         Edit::Returns {
             function: function.clone(),
-            ty: "SyntheticOldReturn *".into(),
+            ty: "struct SyntheticOldReturn *".into(),
             source: evidence.clone(),
             also: vec![],
         },
@@ -621,7 +622,7 @@ fn unchanged_public_types_survive_metadata_edits_with_position_controls() {
             function: function.clone(),
             index: 0,
             part: Part::Type,
-            text: "SyntheticOldParam *".into(),
+            text: "struct SyntheticOldParam *".into(),
             source: evidence.clone(),
             also: vec![],
         },
@@ -644,7 +645,7 @@ fn unchanged_public_types_survive_metadata_edits_with_position_controls() {
         function: function.clone(),
         index: 0,
         part: Part::Type,
-        text: "SyntheticOldParam *".into(),
+        text: "struct SyntheticOldParam *".into(),
         source: changed_source,
         also: vec![],
     });
@@ -868,6 +869,25 @@ fn header_catalog_returns_pass_save_with_unknown_prototype_control() {
             found.iter().any(|i| i.why.contains("SyntheticNoHeader *")),
             "{found:?}"
         );
+        // The catalog can lay out `struct stat`, but a bare `stat` typedef collides with
+        // libc's function. Save must refuse this even though decomp can carry its tag.
+        if ty == "struct stat *" {
+            let undeclarable = build(&mut app, "stat *");
+            let found = issues(submit(&mut app, &function, undeclarable.clone()));
+            assert!(
+                found.iter().any(|i| i.why.contains("cannot be declared")),
+                "{found:?}"
+            );
+            run(
+                &mut app,
+                Edit::Batch {
+                    edits: undeclarable,
+                },
+            );
+            let saved = app.save_submission(app.revision()).unwrap();
+            assert!(!saved.save.refused.is_empty(), "{saved:?}");
+            assert!(saved.written.is_empty(), "{saved:?}");
+        }
         submit(&mut app, &function, good).unwrap();
         let c = text(&app, &function);
         let base = ty

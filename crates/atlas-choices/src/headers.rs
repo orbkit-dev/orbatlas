@@ -72,6 +72,10 @@ impl HeaderMembers for PinnedHeaders {
         self.headers.declares_type(name)
     }
 
+    fn type_declaration(&self, name: &str) -> Result<String, String> {
+        self.headers.type_declaration(name)
+    }
+
     fn libc_params(&self, function: &str) -> Option<Vec<Option<String>>> {
         let (_, p) = crate::libc::libc_page(self.pages().iter(), function)?;
         Some(p.params.iter().map(|q| q.name.clone()).collect())

@@ -301,6 +301,9 @@ pub fn report_over(
     check_labels(&mut f, names);
     check_objects(&mut f, names);
     check_wide_chars(&mut f, names);
+    if let Err(faults) = header_declarations(names, headers) {
+        f.0.extend(faults);
+    }
     check_provenance(&mut f, names);
     let mut report = f.report();
     check_ready(&mut report, names, measured, corpora, hardware, readiness);

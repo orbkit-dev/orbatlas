@@ -558,10 +558,30 @@ fn a_type_the_console_lacks_fails_the_compile() {
     let mut doc = names_doc();
     let param = &mut function_of(&mut doc, "sceImeGetPanelSize")["params"][0];
     param["type"] = json!("const __SVInt8_t *");
-    let (result, scratch) = generated(Some(&doc), None);
-    result.expect("the generator must not refuse before the compiler can");
-    let text = std::fs::read_to_string(scratch.0.join("include/orbis/libSceIme.h")).expect("read");
-    assert!(text.contains("const __SVInt8_t *param"), "{text}");
+    let (result, _) = generated(Some(&doc), None);
+    let refusal = result.expect_err("an undeclarable type is refused before generation");
+    assert!(
+        refusal.0.contains("undeclared-type") && refusal.0.contains("__SVInt8_t"),
+        "{refusal}"
+    );
+
+    // The valid generated header compiles. Plant the foreign type afterwards to keep the
+    // compiler-target control independent of the check that now refuses the invalid input.
+    let (result, scratch) = generated(None, None);
+    result.expect("generates");
+    for cxx in [false, true] {
+        let done = compile_header(&scratch.0.join("include"), "libSceIme.h", cxx);
+        assert!(
+            done.status.success(),
+            "C++: {cxx}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+    let path = scratch.0.join("include/orbis/libSceIme.h");
+    let text = std::fs::read_to_string(&path).expect("read");
+    let planted = text.replace("uint32_t *width", "const __SVInt8_t *width");
+    assert_ne!(planted, text, "the control must alter a declaration");
+    std::fs::write(path, planted).expect("write");
     for cxx in [false, true] {
         let done = compile_header(&scratch.0.join("include"), "libSceIme.h", cxx);
         let stderr = String::from_utf8_lossy(&done.stderr);
@@ -572,17 +592,6 @@ fn a_type_the_console_lacks_fails_the_compile() {
         assert!(
             stderr.contains("unknown type name '__SVInt8_t'"),
             "C++: {cxx}: {stderr}"
-        );
-    }
-    // The control: the unperturbed document compiles.
-    let (result, scratch) = generated(None, None);
-    result.expect("generates");
-    for cxx in [false, true] {
-        let done = compile_header(&scratch.0.join("include"), "libSceIme.h", cxx);
-        assert!(
-            done.status.success(),
-            "C++: {cxx}: {}",
-            String::from_utf8_lossy(&done.stderr)
         );
     }
 }
@@ -2551,6 +2560,100 @@ fn wchar_t_is_refused_before_a_header_is_written_and_char16_t_is_declared() {
         );
     }
     assert!(!header().contains("<uchar.h>"));
+}
+
+/// Saved POSIX spellings keep their names and obtain their declarations from the pinned
+/// catalog. Every generated header compiles in both languages; removing its new declaration
+/// fails on that type, rather than on an unrelated guard or measurement assertion.
+#[test]
+fn catalog_prototype_headers_compile_in_c_and_cxx_with_removed_declaration_controls() {
+    for (spelling, bits) in [
+        ("pid_t", 32),
+        ("off_t", 64),
+        ("mode_t", 16),
+        ("sigset_t *", 64),
+        ("struct sigaction *", 64),
+        ("const timespec *", 64),
+        ("timeval *", 64),
+    ] {
+        let mut doc = names_doc();
+        function_of(&mut doc, "sceImeClose")["returns"] = json!(spelling);
+        function_of(&mut doc, "sceImeGetPanelSize")["params"][1]["type"] =
+            json!(if spelling.ends_with('*') {
+                spelling.to_string()
+            } else {
+                format!("{spelling} *")
+            });
+        let mut measured = measured_doc();
+        let record = &mut measured["functions"][atlas_shared::nid("sceImeClose")];
+        record["return_use"] = Value::Null;
+        record["returns"][0]["bits"] = json!(bits);
+        let (result, scratch) = generated(Some(&doc), Some(&measured));
+        result.unwrap_or_else(|e| panic!("{spelling}: {e}"));
+        let path = scratch.0.join("include/orbis/libSceIme.h");
+        let header = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            header.contains(&format!("{spelling} sceImeClose("))
+                || header.contains(&format!("{spelling}sceImeClose(")),
+            "{header}"
+        );
+        let declarations =
+            atlas_choices::names::header_declarations(&doc, support::pinned().headers()).unwrap();
+        assert!(!declarations.is_empty(), "{spelling}");
+        // A consumer needs the header structure's definition too, not just an opaque tag.
+        let use_type = if spelling == "struct sigaction *" {
+            "_Static_assert(sizeof(struct sigaction) > 0, \"catalog structure\");\n"
+        } else {
+            ""
+        };
+        let complete = format!("{header}{use_type}");
+        std::fs::write(&path, &complete).unwrap();
+        for cxx in [false, true] {
+            let done = compile_header(&scratch.0.join("include"), "libSceIme.h", cxx);
+            assert!(
+                done.status.success(),
+                "{spelling}, C++={cxx}: {}",
+                String::from_utf8_lossy(&done.stderr)
+            );
+        }
+        let removed = complete.replace(declarations.trim_end(), "");
+        assert_ne!(removed, complete);
+        std::fs::write(&path, removed).unwrap();
+        for cxx in [false, true] {
+            let done = compile_header(&scratch.0.join("include"), "libSceIme.h", cxx);
+            let error = String::from_utf8_lossy(&done.stderr);
+            assert!(!done.status.success(), "removed {spelling}, C++={cxx}");
+            let (base, _, _) = atlas_choices::described::type_base(spelling).unwrap();
+            assert!(error.contains(&base), "{error}");
+        }
+    }
+}
+
+#[test]
+fn every_scalar_prototype_header_compiles_with_unknown_type_control() {
+    for (spelling, _) in atlas_choices::described::SCALARS {
+        if *spelling == "wchar_t" {
+            continue;
+        }
+        let mut doc = names_doc();
+        function_of(&mut doc, "sceImeGetPanelSize")["params"][1]["type"] =
+            json!(format!("const {spelling} *"));
+        let (result, scratch) = generated(Some(&doc), None);
+        result.unwrap_or_else(|e| panic!("{spelling}: {e}"));
+        for cxx in [false, true] {
+            let done = compile_header(&scratch.0.join("include"), "libSceIme.h", cxx);
+            assert!(
+                done.status.success(),
+                "{spelling}, C++={cxx}: {}",
+                String::from_utf8_lossy(&done.stderr)
+            );
+        }
+    }
+    let mut doc = names_doc();
+    function_of(&mut doc, "sceImeGetPanelSize")["params"][1]["type"] =
+        json!("SyntheticNoDeclaration *");
+    let (result, _) = generated(Some(&doc), None);
+    assert!(result.unwrap_err().0.contains("undeclared-type"));
 }
 
 /// decision-24: a set of one's own is a type. Its header writes `typedef int32_t
