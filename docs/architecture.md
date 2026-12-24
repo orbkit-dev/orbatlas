@@ -42,7 +42,8 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
    atlas-shared alone of ours (decision-3 amended: the platforms).
 5. **atlas-shared holds the logic more than one crate below the API needs** (decision-3): the NID,
    sha256, the sizes of C spellings, an ioctl command, the SCE values of an ELF, the platforms,
-   git without GIT_*. It depends on nothing of ours, and atlas-probe never depends on it.
+   git without GIT_*, temporary directories that do not outlive a killed process (`scratch`). It
+   depends on nothing of ours, and atlas-probe never depends on it.
 6. **atlas-format holds measured/'s and hardware's format** (decision-8): measured/'s layout and
    its one loader (`layout`, decision-26: a library's files, one per kind of fact, assembled into the
    document every reader reads; docs/measure.md, "The layout"), the typed read models,

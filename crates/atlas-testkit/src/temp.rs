@@ -1,49 +1,37 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Empty, fixture-owned directories, removed on drop. Unlike shared generation directories, never reused.
+//! Empty fixture directories, removed on drop and swept after an owner exits or is killed.
 
+// atlas-elftest and the tests of crates that may not depend on testkit or shared include this file
+// by its path, so it includes the one implementation (atlas-decomp's too) the same way.
+#[allow(dead_code)]
+#[path = "../../atlas-shared/src/scratch.rs"]
+mod scratch;
+use scratch::Kind;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// A unique temporary directory. Keep this owner alive as long as the fixture uses its path.
 #[derive(Debug)]
-pub struct TempDir(PathBuf);
+pub struct TempDir(scratch::TempDir, PathBuf);
 
 impl TempDir {
-    /// Atomically create an empty directory. Existing paths (including stale fixtures from a
-    /// reused process id) are left alone and another name is tried.
+    /// Atomically create an empty directory under `$TMPDIR/orbatlas/fixture`, and remove
+    /// those whose owner is dead. A static fixture's lock is released by the OS when its process exits.
     pub fn new() -> io::Result<Self> {
         Self::new_in(&std::env::temp_dir())
     }
 
     /// A unique empty directory in `parent`, for staging that must stay on the same filesystem.
     pub fn new_in(parent: &Path) -> io::Result<Self> {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        loop {
-            let serial = NEXT.fetch_add(1, Ordering::Relaxed);
-            let path = parent.join(format!("atlas-fixture-{}-{serial}", std::process::id()));
-            match std::fs::create_dir(&path) {
-                Ok(()) => {
-                    let mut dir = Self(path);
-                    dir.0 = std::fs::canonicalize(&dir.0)?;
-                    return Ok(dir);
-                }
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(error),
-            }
-        }
+        let dir = scratch::TempDir::new_in(parent, Kind::Fixture)?;
+        let path = dir.path().to_path_buf();
+        Ok(Self(dir, path))
     }
 
     pub fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        self.0.path()
     }
 }
 
@@ -57,7 +45,7 @@ impl std::ops::Deref for TempDir {
     type Target = PathBuf;
 
     fn deref(&self) -> &Self::Target {
-        &self.0
+        &self.1
     }
 }
 

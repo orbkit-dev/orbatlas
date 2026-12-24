@@ -19,7 +19,7 @@ pub(super) struct Session {
     /// The functions this process has been sent the comments of.
     pub(super) commented: BTreeSet<String>,
     pub(super) process: Option<Process>,
-    pub(super) file: Option<PathBuf>,
+    scratch: Option<atlas_shared::scratch::TempDir>,
     pub(super) cache: HashMap<u64, Arc<Decompiled>>,
     /// The functions whose parameters decomp may recover from their own code when a caller is
     /// read, and lock while it is (ps4-abi ABI-131): Ghidra's guess, said so in the C.
@@ -49,8 +49,6 @@ pub(super) struct Session {
 /// A callee's prototype as decompiled over some of its caller's other callees: the same number, the
 /// same prototype.
 pub(super) type Recovery = usize;
-
-pub(super) static SCRATCH: AtomicU64 = AtomicU64::new(0);
 
 /// How many bytes of an image's XML one `budget` is for: decomp loads an image in time that grows
 /// with it, a library's in well under a second, a title's eboot.bin (ATL-84: 150 MB of XML) in
@@ -83,7 +81,7 @@ impl Session {
             comments,
             commented: BTreeSet::new(),
             process: None,
-            file: None,
+            scratch: None,
             cache: HashMap::new(),
             recover,
             recovered: BTreeMap::new(),
@@ -158,18 +156,16 @@ impl Session {
         deadline: Deadline,
     ) -> Result<&mut Process, Failure> {
         if self.process.is_none() {
-            let file = match &self.file {
-                Some(f) => f.clone(),
+            let file = match &self.scratch {
+                Some(dir) => dir.path().join("image.xml"),
                 None => {
                     let dir =
-                        std::env::temp_dir().join(format!("atlas-decomp-{}", std::process::id()));
-                    std::fs::create_dir_all(&dir)
-                        .map_err(|e| Failure::Start(format!("{}: {e}", dir.display())))?;
-                    let n = SCRATCH.fetch_add(1, Ordering::Relaxed);
-                    let file = dir.join(format!("image-{n}.xml"));
+                        atlas_shared::scratch::TempDir::new(atlas_shared::scratch::Kind::Decomp)
+                            .map_err(|e| Failure::Start(format!("decomp scratch: {e}")))?;
+                    let file = dir.path().join("image.xml");
                     std::fs::write(&file, savefile(&self.xml, &self.commands))
                         .map_err(|e| Failure::Start(format!("{}: {e}", file.display())))?;
-                    self.file = Some(file.clone());
+                    self.scratch = Some(dir);
                     file
                 }
             };
@@ -599,9 +595,8 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         self.process = None;
-        if let Some(f) = &self.file {
-            let _ = std::fs::remove_file(f);
-        }
+        // Stop the reader before the scratch owner removes its XML.
+        self.scratch = None;
     }
 }
 
@@ -651,6 +646,9 @@ pub(super) fn comments(commands: &[String]) -> (Vec<String>, BTreeMap<String, Ve
     eager.extend(rest.iter().cloned());
     (eager, deferred)
 }
+
+#[cfg(test)]
+mod scratch_tests;
 
 #[cfg(test)]
 mod tests {
