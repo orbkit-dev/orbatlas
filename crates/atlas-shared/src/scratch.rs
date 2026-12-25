@@ -232,7 +232,12 @@ fn owner_name(name: &str) -> bool {
 }
 
 /// The owner of a directory just made in `parent`: std has no geteuid, and this crate no unsafe.
+/// Asked once per process: a kill between making and removing it leaves an empty directory.
 fn user(parent: &Path) -> io::Result<u32> {
+    static UID: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    if let Some(uid) = UID.get() {
+        return Ok(*uid);
+    }
     loop {
         let probe = parent.join(format!("orbatlas-user-{}", unique()));
         match fs::create_dir(&probe) {
@@ -241,7 +246,8 @@ fn user(parent: &Path) -> io::Result<u32> {
         }
         let meta = fs::symlink_metadata(&probe);
         let _ = fs::remove_dir(&probe);
-        return Ok(meta?.uid());
+        let uid = meta?.uid();
+        return Ok(*UID.get_or_init(|| uid));
     }
 }
 
