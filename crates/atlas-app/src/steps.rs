@@ -210,7 +210,11 @@ pub struct Take {
 #[serde(rename_all = "snake_case")]
 pub enum Taking {
     Name,
-    Suggestion { position: usize, rank: usize },
+    /// `index` is the parameter's place in the list, not the argument's number.
+    Suggestion {
+        index: usize,
+        rank: usize,
+    },
 }
 
 /// A function's steps, and where it stands as progress says.
@@ -652,6 +656,11 @@ fn build(
     )
 }
 
+/// Whether a count of `n` integer arguments puts some on the stack, past the registers.
+pub fn reaches_the_stack(n: u64) -> bool {
+    names::stack_arguments(n, 0) > 0
+}
+
 /// What every step of one function's list is made from.
 struct FunctionSteps<'a> {
     session: &'a Session,
@@ -877,6 +886,8 @@ impl FunctionSteps<'_> {
                 })
             }
             (Kind::Param, Some(p)) => {
+                // The edit names a place in the list, which a float before `p` moves.
+                let place = self.session.place_of(self.nid, p);
                 // A parameter the entry holds and does not name, or one it lacks that the take
                 // adds up to (Session::params_missing, ATL-37): never a take that is refused.
                 match self
@@ -888,7 +899,7 @@ impl FunctionSteps<'_> {
                     Some((param, _)) if param["name"].is_string() => return None,
                     Some(_) => {}
                     None => {
-                        self.session.params_missing(self.nid, p).ok()?;
+                        self.session.params_missing(self.nid, place).ok()?;
                     }
                 }
                 let best = self.session.suggestions(self.nid, p).into_iter().next()?;
@@ -905,7 +916,7 @@ impl FunctionSteps<'_> {
                         .collect(),
                     value: best.name,
                     taking: Taking::Suggestion {
-                        position: p,
+                        index: place,
                         rank: best.rank,
                     },
                 })
@@ -963,7 +974,8 @@ impl FunctionSteps<'_> {
                         (Some(n), _) => {
                             match c.stack.as_ref().filter(|_| n > names::MAX_INTEGER_ARITY) {
                                 Some(stack) => format!(
-                                    "{n}, {} on the stack, chosen within {} in registers; {stack}",
+                                    "{n}, {} on the stack, chosen within {} in registers; \
+                                     {stack}, and the number rests on its source",
                                     names::stack_arguments(n, 0),
                                     c.bounds
                                 ),

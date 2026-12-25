@@ -962,32 +962,44 @@ impl Session {
         Ok(())
     }
 
-    /// The integer argument each row of `nid`'s parameters is: the names entry's in order, then the
-    /// arguments below `floor` it does not declare. A float is none and moves those after it by
-    /// none. After a type whose place is not known (an aggregate, one the check cannot size) the
-    /// rows are counted as if each were an integer.
-    pub fn arguments_of(&self, nid: &str, floor: usize) -> Vec<Option<usize>> {
-        let params: &[Value] = self
+    /// The integer argument each row of `nid`'s parameters is: the names entry's in order
+    /// ([`names::argument_numbers`]), then the arguments it does not declare below the measured
+    /// floor, or below the count a person chose, which may lie on the stack past it.
+    pub fn arguments_of(&self, nid: &str) -> Vec<Option<usize>> {
+        let record = &self.lib.measured["functions"][nid];
+        let floor = bounds(record, "arity").floor.map_or(0, |f| f.value);
+        // A count outside the bounds is refused by the check, and adds no row here.
+        let chosen = self
             .function_entry(nid)
-            .and_then(|i| self.lib.names["functions"][i]["params"].as_array())
-            .map_or(&[], Vec::as_slice);
-        let sizes = names::structure_sizes(&self.lib.names, &self.lib.measured);
-        let unplaced = params.iter().any(|p| {
-            !matches!(
-                names::passing(p["type"].as_str().unwrap_or(""), &sizes),
-                Some(names::Passing::Integer | names::Passing::Vector)
-            )
-        });
-        if unplaced {
-            return (0..params.len().max(floor)).map(Some).collect();
-        }
-        let mut out: Vec<Option<usize>> = names::integer_positions(params, &sizes)
-            .into_iter()
-            .map(|p| p.map(|p| p as usize))
-            .collect();
+            .and_then(|i| names::chosen_arity(&self.lib.names["functions"][i]))
+            .filter(|n| record.is_object() && names::arity_choices(record).contains(n))
+            .unwrap_or(0);
+        let mut out = names::argument_numbers(self.params_of(nid), &self.sizes());
         let declared = out.iter().flatten().count();
-        out.extend((declared..floor).map(Some));
+        out.extend((declared..floor.max(chosen) as usize).map(Some));
         out
+    }
+
+    /// The names entry's parameters of `nid`, none where it has no entry or no list.
+    fn params_of(&self, nid: &str) -> &[Value] {
+        self.function_entry(nid)
+            .and_then(|i| self.lib.names["functions"][i]["params"].as_array())
+            .map_or(&[], Vec::as_slice)
+    }
+
+    fn sizes(&self) -> atlas_shared::types::Sizes {
+        names::structure_sizes(&self.lib.names, &self.lib.measured)
+    }
+
+    /// The place in the parameter list of `nid` of integer argument `argument`, what an edit names
+    /// ([`names::place_of_argument`]).
+    pub fn place_of(&self, nid: &str, argument: usize) -> usize {
+        names::place_of_argument(self.params_of(nid), argument, &self.sizes())
+    }
+
+    /// The integer argument the parameter at `place` of `nid` is ([`names::argument_at_place`]).
+    pub fn argument_at(&self, nid: &str, place: usize) -> Option<usize> {
+        names::argument_at_place(self.params_of(nid), place, &self.sizes())
     }
 
     /// How many unnamed parameters must be added for the names entry of `nid` to hold parameter
@@ -1000,7 +1012,8 @@ impl Session {
         self.params_missing_as(nid, i, None)
     }
 
-    /// With a type, `i` is a list index rather than a Take's integer argument position.
+    /// `i` is a place in the list. Without a type the list is added to only where no float or
+    /// unplaced type is in it, so there it is the argument's number too.
     /// Gaps still start as unnamed pointers; the final slot is bounded in its own ABI class.
     fn params_missing_as(&self, nid: &str, i: usize, ty: Option<&str>) -> Result<usize, Refusal> {
         let Some(at) = self.function_entry(nid) else {
@@ -1072,8 +1085,9 @@ impl Session {
         let ceiling = *names::arity_choices(record).end();
         if i as u64 >= ceiling {
             return refuse(format!(
-                "arg {i} lies past what is measured, {}: no parameter to add there",
-                names::bounds_phrase(record)
+                "arg {i} lies past what is measured, {}{}: no parameter to add there",
+                names::bounds_phrase_for(i as u64 + 1, record),
+                names::past_the_stack(i as u64 + 1, record)
             ));
         }
         if let Some(n) = names::chosen_arity(entry).filter(|n| i as u64 >= *n) {

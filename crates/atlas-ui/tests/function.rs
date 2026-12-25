@@ -707,3 +707,92 @@ fn the_declaration_the_header_carries_is_shown_and_marked_where_it_differs() {
     ));
     assert!(!h.query_all_by_label_contains("Left out").any(|_| true));
 }
+
+/// atl-107.57: the card of the seventh argument takes its name, and Change asks its source, as the
+/// first's does. The step and its form are the first argument's of the recording, given the seventh's
+/// number. The control: a form with no field, as an argument with no row gives, has none to type in.
+#[test]
+fn the_seventh_argument_s_card_is_typed_in() {
+    use atlas_api::{FieldOf, Part, StepAt};
+    let open = |fields: bool| {
+        let mut r = fake().recording().clone();
+        let f = takes_path();
+        let steps = r.steps.iter_mut().find(|s| s.function == f).expect("steps");
+        let at = steps
+            .steps
+            .iter()
+            .position(|s| s.kind == "param")
+            .expect("an argument");
+        steps.steps[at].position = Some(6);
+        let key = StepAt {
+            function: f.clone(),
+            step: at,
+        };
+        let (_, fill) = r
+            .function_views
+            .fill_ins
+            .iter_mut()
+            .find(|(k, _)| *k == key)
+            .expect("its form");
+        let fill = fill.as_mut().expect("a form");
+        for x in &mut fill.fields {
+            if let FieldOf::Param { index, .. } = &mut x.of {
+                *index = 6;
+            }
+        }
+        if !fields {
+            fill.fields.clear();
+        }
+        // What the source panel asks of the name, under the seventh's number.
+        let name = |index| {
+            FieldOf::Param {
+                index,
+                part: Part::Name,
+            }
+            .part()
+        };
+        let renumber = |of: &mut FormFor| {
+            if let FormFor::Part { function, part } = of {
+                if *function == f && *part == name(0) {
+                    *part = name(6);
+                }
+            }
+        };
+        for (of, _) in &mut r.function_views.source_forms {
+            renumber(of);
+        }
+        for (ask, _) in &mut r.function_views.checks {
+            renumber(&mut ask.of);
+        }
+        let mut app = AtlasUi::new(Box::new(atlas_fake::Fake::new(r)));
+        app.show_tab(Tab::Steps);
+        app.sel.function = Some(f);
+        let mut h = harness_of(app);
+        step(&mut h, "argument 7");
+        h
+    };
+    let mut h = open(true);
+    type_into(&mut h, "name", "alignment");
+    button(&mut h, "change");
+    assert!(source_panel_open(&h), "the seventh asks no source");
+    let of = h
+        .state()
+        .function
+        .editing
+        .as_ref()
+        .and_then(|e| e.form.as_ref())
+        .map(|c| c.of.clone());
+    let wanted = FieldOf::Param {
+        index: 6,
+        part: Part::Name,
+    };
+    assert!(
+        matches!(&of, Some(FormFor::Part { part, .. }) if *part == wanted.part()),
+        "{of:?}"
+    );
+    let h = open(false);
+    assert!(h
+        .query_all_by_role_and_label(Role::TextInput, "name")
+        .next()
+        .is_none());
+}

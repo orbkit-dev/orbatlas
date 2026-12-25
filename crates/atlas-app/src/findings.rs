@@ -765,9 +765,15 @@ fn in_code(session: &Session, nid: &str) -> Vec<Finding> {
     }
     // The listing's rule: an unmoved value is shown only below the arity, since above it a
     // register the function never touched reaches every callee.
-    let declared = session
+    let listed = session
         .function_entry_of(nid)
-        .map_or(0, |e| e.params().len()) as u64;
+        .map_or(0, |e| e.params().len());
+    let declared = session
+        .arguments_of(nid)
+        .iter()
+        .take(listed)
+        .flatten()
+        .count() as u64;
     let arity = crate::bounds(record, "arity");
     let positions = [
         arity.floor.map(|f| f.value),

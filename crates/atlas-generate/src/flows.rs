@@ -459,7 +459,11 @@ fn unmeasured_param_names(
 fn function_param_names(view: &View, sources: &Sources, callee: &str, j: usize) -> Vec<Named> {
     let mut out = Vec::new();
     if let Some(entry) = function_entry(view.names, callee) {
-        let param = &entry["params"][j];
+        // `j` is a register, not a place in the list: a float before it takes none.
+        let param = entry["params"]
+            .as_array()
+            .and_then(|l| names::param_of_argument(l, j, view.names, view.measured))
+            .unwrap_or(&Value::Null);
         let sourced = |part: &str| {
             names::describe_published_sources(param)
                 .into_iter()

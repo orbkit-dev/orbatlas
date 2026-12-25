@@ -783,7 +783,8 @@ pub struct Param {
     /// The integer argument it is, what the measurement and its step name: other than `position`
     /// after a float, which takes no integer register, and none for the float itself.
     pub argument: Option<usize>,
-    /// The names entry, `None` for a position measured and not declared yet.
+    /// The names entry, `None` for an argument measured or counted by the chosen arity and not
+    /// declared yet.
     pub declared: Option<atlas_choices::entries::Param>,
     /// The kinds of source on it, and the parts (name, type, doc) none backs (ps4-abi decision-18).
     pub sources: Vec<String>,
@@ -795,6 +796,8 @@ pub struct Param {
     pub measure: String,
     /// The same, as facts (ATL-55.12).
     pub measured: atlas_api::Measure,
+    /// Whether the measured floor counts it: the function was seen using it.
+    pub seen: bool,
     pub suggestions: Vec<crate::Suggestion>,
     /// Why no suggestion can be taken into it, where none can: the names entry lacks it and may
     /// not be given it ([`crate::Session::params_missing`], ATL-37).

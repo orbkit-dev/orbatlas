@@ -64,13 +64,11 @@ impl Workbench {
             .floor
             .map_or(0, |f| f.value) as usize;
         let trees = self.session.freebsd_trees();
-        let arguments = self.session.arguments_of(nid, floor);
+        let arguments = self.session.arguments_of(nid);
         let rows = arguments
             .into_iter()
             .enumerate()
             .map(|(i, argument)| {
-                // What is proposed and taken by place in the list: only where the two agree.
-                let placed = argument == Some(i);
                 let declared = members.get(i).cloned();
                 let (sources, unsourced) = declared.as_ref().map(sources).unwrap_or_default();
                 let cited = declared
@@ -92,11 +90,10 @@ impl Workbench {
                     measured: argument
                         .map(|a| self.session.param_measured(nid, a))
                         .unwrap_or_default(),
-                    suggestions: if placed {
-                        self.session.suggestions(nid, i)
-                    } else {
-                        Vec::new()
-                    },
+                    seen: argument.is_some_and(|a| a < floor),
+                    suggestions: argument
+                        .map(|a| self.session.suggestions(nid, a))
+                        .unwrap_or_default(),
                     untakeable: self.session.params_missing(nid, i).err().map(|r| r.0),
                     derived: argument
                         .into_iter()

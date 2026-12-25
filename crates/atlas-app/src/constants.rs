@@ -195,7 +195,9 @@ fn bound(session: &Session, nid: &str, position: usize) -> Option<sets::Binding>
             return Some(b.clone());
         }
     }
-    sets::bound_to_param(&all, &name, position, info.ty.as_deref()).cloned()
+    // A binding names the parameter by its place in the list.
+    let place = session.place_of(nid, position);
+    sets::bound_to_param(&all, &name, place, info.ty.as_deref()).cloned()
 }
 
 /// A type a set may be bound to: a typedef the C spells, not a standard type a names file sizes
@@ -590,7 +592,7 @@ pub fn argument(session: &Session, nid: &str, position: usize) -> Result<Argumen
         (_, true) => {}
         (_, false) => targets.push(Target::Param {
             function: function.clone(),
-            param: position,
+            param: session.place_of(nid, position),
         }),
     }
     let best = families
@@ -783,6 +785,12 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
     }
     // Every binding, as the bound thing is known: a type's every parameter and field, a parameter
     // no call site passes a constant to, a field.
+    // An argument's row and its label count integer arguments; a binding and a list count places.
+    let number = |function: &str, place: usize| {
+        session
+            .argument_at(&atlas_shared::nid(function), place)
+            .unwrap_or(place)
+    };
     for b in sets::bindings(session.names())
         .iter()
         .filter(|b| b.set == name)
@@ -795,9 +803,9 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
                 "type",
             ),
             Target::Param { function, param } => (
-                format!("{function} · arg {param}"),
+                format!("{function} · arg {}", number(function, *param)),
                 Some(atlas_shared::nid(function)),
-                Some(*param),
+                Some(number(function, *param)),
                 "own",
             ),
             Target::Field { structure, offset } => (
@@ -835,9 +843,9 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
                 None,
             ),
             sets::Spelled::Param { function, param } => (
-                format!("{function} · arg {param}"),
+                format!("{function} · arg {}", number(&function, param)),
                 Some(atlas_shared::nid(&function)),
-                Some(param),
+                Some(number(&function, param)),
             ),
             sets::Spelled::Field { structure, field } => {
                 (format!("{structure} · field {field}"), None, None)

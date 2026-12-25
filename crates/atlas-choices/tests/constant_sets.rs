@@ -215,6 +215,7 @@ fn a_value_callers_pass_that_the_bound_set_does_not_name_is_a_gap_on_the_argumen
             &atlas_external::constants::Pinned::new(trees.clone(), bin.clone()),
             "sceTinyClockGet",
             0,
+            0,
             Some("int32_t"),
             record,
         )
@@ -236,6 +237,7 @@ fn a_value_callers_pass_that_the_bound_set_does_not_name_is_a_gap_on_the_argumen
         &unbound,
         &atlas_external::constants::Pinned::new(trees.clone(), bin.clone()),
         "sceTinyClockGet",
+        0,
         0,
         Some("int32_t"),
         record,

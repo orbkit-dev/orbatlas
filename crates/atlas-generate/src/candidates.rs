@@ -191,14 +191,20 @@ fn names_index(names_dir: &Path, library: &str) -> Result<NamesIndex, String> {
             index.structures.insert(key.to_string(), name.clone());
         }
     }
+    let sizes = atlas_choices::names::structure_sizes(&doc, &Value::Null);
     for entry in doc["functions"].as_array().into_iter().flatten() {
         let Some(name) = entry["function"].as_str() else {
             continue;
         };
         let nid = atlas_shared::nid(name);
-        for (i, param) in entry["params"].as_array().into_iter().flatten().enumerate() {
-            let ty = param["type"].as_str().unwrap_or("?").to_string();
-            index.params.insert((nid.clone(), i as u64), ty);
+        let params = entry["params"].as_array().map_or(&[][..], Vec::as_slice);
+        // By the argument each is, as the layouts' keys count them: a float is none.
+        let numbers = atlas_choices::names::argument_numbers(params, &sizes);
+        for (param, number) in params.iter().zip(numbers) {
+            if let Some(i) = number {
+                let ty = param["type"].as_str().unwrap_or("?").to_string();
+                index.params.insert((nid.clone(), i as u64), ty);
+            }
         }
     }
     Ok(index)

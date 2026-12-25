@@ -162,7 +162,8 @@ measures the thunk from its own binary; the submission cannot declare it. Other 
 functions keep the ordinary image refusal. Saved and published sources retain the caller image.
 `arity` counts every integer argument, up to 22: the seventh and those after it are on the stack,
 and `step:param:6` is the seventh. An arity the measured stack bounds contradict is refused, and
-`function_steps` says where nothing measured them. A `float` or `double` parameter has its place in
+the arity's row in `function_steps` carries a `basis` for a count above six: how many are on the
+stack, what was measured of them or that nothing was, and that the count rests on its source. A `float` or `double` parameter has its place in
 the list (`index`) but does not count in the arity.
 A listing is a pure read, not a per-session grant of evidence permission. `function_asm` still needs a function
 identity; address-form `xrefs` still needs a containing function and refuses a shared stub.

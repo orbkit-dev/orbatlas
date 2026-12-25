@@ -1123,3 +1123,135 @@ fn the_note_beside_a_count_chosen_with_no_ceiling_says_the_choice() {
         "{bounded}"
     );
 }
+
+// --- the registers measured full: an integer floor and ceiling of six ---
+
+/// [`past_the_registers`] with the integer arity measured exactly six and the stack ceiling given.
+fn registers_full(stack: u64) -> Value {
+    let mut measured = past_the_registers(None, Some(json!({"ceiling": a_bound(stack)})));
+    let mut floor = a_bound(6);
+    floor.as_object_mut().expect("a floor").remove("callers");
+    measured["functions"][nid(RENAME)]["arity"] = json!({"floor": floor, "ceiling": a_bound(6)});
+    measured
+}
+
+/// Six measured exactly are the registers, not the whole count: seven chosen beside a stack ceiling
+/// of 1 give the seventh argument its elements in progress. The control: six chosen, or none, give
+/// no seventh.
+#[test]
+fn seven_chosen_over_six_measured_registers_count_the_seventh() {
+    let measured = registers_full(1);
+    let counted = |names: &Map<String, Value>| {
+        let library = progress::library(&Inputs {
+            measured: &measured,
+            corpora: &[],
+            hardware: None,
+            names,
+            known: &BTreeMap::new(),
+            pages: &[],
+            headers: support::pinned().headers(),
+            others: &atlas_generate::flows::Nothing,
+        });
+        let entry = library
+            .entries
+            .into_iter()
+            .find(|e| e.row.key == nid(RENAME))
+            .expect("the row");
+        (0..9)
+            .filter(|i| {
+                let type_of = format!("arg {i} type");
+                entry
+                    .row
+                    .progress
+                    .elements
+                    .iter()
+                    .any(|e| e.what == type_of)
+            })
+            .count()
+    };
+    let bare = |arity: Option<Value>| {
+        let mut e = entry(arity);
+        e["params"] = json!([{"type": "void *"}]);
+        names_with(e)
+    };
+    assert_eq!(7, counted(&bare(Some(chosen(7)))));
+    assert_eq!(6, counted(&bare(Some(chosen(6)))));
+    assert_eq!(6, counted(&bare(None)));
+}
+
+/// The evidence of seven chosen over six measured says that the measured bounds count registers,
+/// never that seven lies within them. The control: a count of three within its bounds is said as
+/// before.
+#[test]
+fn the_evidence_says_the_measured_bounds_count_registers() {
+    let measured = registers_full(1);
+    let evidence = evidence_over(&measured, &long_entry(&SEVEN, 7));
+    assert!(
+        evidence.contains(
+            "gives 7 integer argument(s), 6 of them in registers, which the measured floor 6 .. \
+             ceiling 6 counts alone"
+        ),
+        "{evidence}"
+    );
+    assert!(!evidence.contains("within the measured"), "{evidence}");
+    let measured = past_the_registers(None, None);
+    let evidence = evidence_over(&measured, &long_entry(&SEVEN[..3], 3));
+    assert!(
+        evidence.contains(
+            "gives 3 integer argument(s), within the measured floor 2 .. no ceiling, which do not \
+             fix the number alone"
+        ),
+        "{evidence}"
+    );
+}
+
+/// Eight chosen over six measured registers and a stack ceiling of 1 break the stack's bound, not
+/// the integer ceiling, which seven passes too. The control: a ceiling of three, below the
+/// registers, is itself what four breaks.
+#[test]
+fn a_count_past_full_registers_breaks_the_stack_bound() {
+    let measured = registers_full(1);
+    let conflict = |types: &[&str], measured: &Value| {
+        support::check(&long_entry(types, types.len() as u64), measured)
+            .into_iter()
+            .find(|f| f.code == "arity-outside-the-bounds")
+            .map(|f| {
+                let a = f.arguments.expect("the bound");
+                (a.class, a.entered, a.measured, a.minimum)
+            })
+    };
+    let eight: Vec<&str> = SEVEN.iter().copied().chain(["int"]).collect();
+    assert_eq!(None, conflict(&SEVEN, &measured));
+    assert_eq!(Some(("stack", 2, 1, false)), conflict(&eight, &measured));
+    let mut three = registers_full(1);
+    three["functions"][nid(RENAME)]["arity"] = json!({"ceiling": a_bound(3)});
+    assert_eq!(
+        Some(("integer", 4, 3, false)),
+        conflict(&SEVEN[..4], &three)
+    );
+}
+
+/// The parameter a register reaches is found by its number, not by its place in the list: a float
+/// before it takes no register. The control: with no float the two are the same.
+#[test]
+fn an_argument_is_found_past_a_float() {
+    let sizes = BTreeMap::<String, u64>::new();
+    let list =
+        |types: &[&str]| -> Vec<Value> { types.iter().map(|t| json!({"type": t})).collect() };
+    let none = Map::new();
+    let of = |params: &[Value], argument| {
+        names::param_of_argument(params, argument, &none, &json!({}))
+            .and_then(|p| p["type"].as_str().map(str::to_string))
+    };
+    let mixed = list(&["double", "int", "void *"]);
+    assert_eq!(Some("int"), of(&mixed, 0).as_deref());
+    assert_eq!(Some("void *"), of(&mixed, 1).as_deref());
+    assert_eq!(None, of(&mixed, 2));
+    assert_eq!(3, names::place_of_argument(&mixed, 2, &sizes));
+    assert_eq!(None, names::argument_at_place(&mixed, 0, &sizes));
+    assert_eq!(Some(2), names::argument_at_place(&mixed, 3, &sizes));
+    let plain = list(&["long", "int", "void *"]);
+    assert_eq!(Some("long"), of(&plain, 0).as_deref());
+    assert_eq!(2, names::place_of_argument(&plain, 2, &sizes));
+    assert_eq!(Some(0), names::argument_at_place(&plain, 0, &sizes));
+}

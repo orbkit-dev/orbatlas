@@ -905,11 +905,23 @@ pub(super) fn function_provenance(
     }
     if let Some(n) = names::chosen_arity(entry) {
         // ps4-abi decision-39: the person's number, beside the bounds recorded above, never over them.
+        let within = if n > names::MAX_INTEGER_ARITY {
+            format!(
+                "{} of them in registers, which the measured {} counts alone, so it does not fix \
+                 the number",
+                names::MAX_INTEGER_ARITY,
+                names::bounds_phrase(record)
+            )
+        } else {
+            format!(
+                "within the measured {}, which do not fix the number alone",
+                names::bounds_phrase(record)
+            )
+        };
         lines.extend(w(format!(
-            "⚠ ARITY CHOSEN BY A PERSON: {names_path} gives {n} integer argument(s), within the \
-             measured {}, which do not fix the number alone. The list below is declared on that \
-             choice (decision-39); the bounds above stay the measurement.",
-            names::bounds_phrase(record)
+            "⚠ ARITY CHOSEN BY A PERSON: {names_path} gives {n} integer argument(s), {within}. \
+             The list below is declared on that choice (decision-39); the bounds above stay the \
+             measurement."
         )));
         for s in names::describe_published_sources(&entry["arity"]) {
             lines.extend(w(format!("source of the {s}")));

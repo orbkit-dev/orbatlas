@@ -249,9 +249,9 @@ pub fn take(function: &FunctionId, t: &crate::steps::Take) -> StepTake {
             function: function.clone(),
             name: t.value.clone(),
         },
-        crate::steps::Taking::Suggestion { position, rank } => Edit::TakeSuggestion {
+        crate::steps::Taking::Suggestion { index, rank } => Edit::TakeSuggestion {
             function: function.clone(),
-            index: position,
+            index,
             rank: rank as u32,
         },
     };
@@ -685,10 +685,15 @@ pub fn declaration(f: &FunctionId, r: &Reads) -> Result<Declaration, Refusal> {
                         };
                         parts.push(decl(ty, m));
                     }
-                    // What was measured at the position is always said.
+                    // An argument measured or counted is always said.
                     None => parts.push(decl(
                         format!("arg{}", x.argument.unwrap_or(x.position)),
-                        mark("◐", "measured"),
+                        if x.seen {
+                            mark("◐", "measured")
+                        } else {
+                            // Counted by the chosen arity alone.
+                            mark("○", "unknown")
+                        },
                     )),
                 }
                 if let Some(name) = d.name.as_deref() {
@@ -1626,12 +1631,8 @@ pub fn fill_in(
                                 .map_or(Origin::Measured, |b| Origin::of_kind(&b.cited.kind)),
                         })
                         .collect();
-                    fill.flow = r
-                        .flows
-                        .get(x.position)
-                        .filter(|_| x.argument == Some(x.position))
-                        .cloned()
-                        .flatten();
+                    // The flows are by argument, as the measurement counts them.
+                    fill.flow = x.argument.and_then(|a| r.flows.get(a).cloned().flatten());
                     // Each is a Take: none offered that would be refused (ATL-37).
                     if let Some(why) = &x.untakeable {
                         if !fill.suggestions.is_empty() || fill.flow.is_some() {

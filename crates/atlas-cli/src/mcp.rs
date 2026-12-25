@@ -506,8 +506,15 @@ fn function_steps_value(steps: Option<&atlas_api::Steps>, reading: &atlas_api::R
                 } else {
                     s.state
                 };
-                json!({"kind":s.kind,"position":s.position,"state":s.state,
-                "label":words::step_row_label(s),"value":words::step_row_value(s, state)})
+                let mut row = json!({"kind":s.kind,"position":s.position,"state":s.state,
+                "label":words::step_row_label(s),"value":words::step_row_value(s, state)});
+                // atl-107.57: past the six registers, what the count rests on.
+                if matches!(s.held, Some(atlas_api::Held::Count { count, measured: false })
+                    if atlas_app::steps::reaches_the_stack(count))
+                {
+                    row["basis"] = s.text.as_str().into();
+                }
+                row
             })
             .collect();
         json!({"name":steps.name,"group":words::group(&steps.group),

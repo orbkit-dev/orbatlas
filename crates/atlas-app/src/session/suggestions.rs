@@ -130,11 +130,19 @@ impl Session {
         out
     }
 
-    /// Take suggestion `rank` (1-based, as shown and keyed) for parameter `i`: its name, the type
+    /// [`Self::suggestions`] of the argument the parameter at place `i` is: none for a float.
+    fn suggestions_at(&self, nid: &str, i: usize) -> Vec<Suggestion> {
+        self.argument_at(nid, i)
+            .map(|a| self.suggestions(nid, a))
+            .unwrap_or_default()
+    }
+
+    /// Take suggestion `rank` (1-based, as shown and keyed) for the parameter at place `i` of the
+    /// list, whose suggestions are those of the argument it is ([`Self::argument_at`]): its name, the type
     /// where an origin gives one, every origin's source, and their notes. Returns the name.
     pub fn take_suggestion(&mut self, nid: &str, i: usize, rank: usize) -> Result<String, Refusal> {
         let Some(s) = self
-            .suggestions(nid, i)
+            .suggestions_at(nid, i)
             .into_iter()
             .find(|s| s.rank == rank)
         else {
@@ -154,7 +162,7 @@ impl Session {
         keep: impl Fn(Origin) -> bool,
     ) -> Result<(), Refusal> {
         let Some(mut s) = self
-            .suggestions(nid, i)
+            .suggestions_at(nid, i)
             .into_iter()
             .find(|s| s.name == name)
         else {

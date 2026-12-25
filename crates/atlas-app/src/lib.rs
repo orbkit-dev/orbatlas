@@ -1399,13 +1399,19 @@ fn pointee(ty: &str) -> Option<String> {
 
 /// The type of parameter `j` of the function `nid` in a names document, where a source backs it, and
 /// that source described for publication in an argument-flow chain.
-fn typed_param(names: &Map<String, Value>, nid: &str, j: usize) -> Option<(String, String)> {
+fn typed_param(
+    names: &Map<String, Value>,
+    measured: &Value,
+    nid: &str,
+    j: usize,
+) -> Option<(String, String)> {
     let entry = names["functions"].as_array()?.iter().find(|e| {
         e["function"]
             .as_str()
             .is_some_and(|n| atlas_shared::nid(n) == nid)
     })?;
-    let param = &entry["params"][j];
+    // `j` counts registers: a float before it in the list takes none.
+    let param = names::param_of_argument(entry["params"].as_array()?, j, names, measured)?;
     let ty = param["type"].as_str()?;
     let whence = names::describe_published_sources(param)
         .into_iter()

@@ -928,9 +928,10 @@ fn function_elements(
         .map_or(&[], Vec::as_slice);
     let positions = names::integer_positions(params, &sizes);
     let listed = positions.iter().flatten().count() as u64;
-    let count = exact
-        .ok()
-        .or(settled)
+    // A chosen count comes first: six measured exactly are the registers full, and it may count
+    // more on the stack.
+    let count = settled
+        .or(exact.ok())
         .or(value("arity", "ceiling"))
         .or(value("arity", "floor"))
         .unwrap_or(0)
@@ -1166,6 +1167,10 @@ fn arg_elements(
             a.facts.names,
             a.facts.families,
             f,
+            a.positions
+                .iter()
+                .position(|p| *p == Some(i as u64))
+                .unwrap_or(i),
             i,
             param.and_then(|p| p["type"].as_str()),
             a.function,

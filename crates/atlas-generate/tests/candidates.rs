@@ -368,6 +368,21 @@ fn a_declared_parameter_ranks_below_a_bound_structure_and_above_nothing() {
     assert_eq!(vec![key(OUT_B, 0), key(OUT_A, 1)], order(&w.report()));
 }
 
+/// A declared parameter is the argument it is passed as: a float before it takes no register, so
+/// the third in the list is arg1. The control: with an integer in the float's place it is arg2.
+#[test]
+fn a_parameter_declared_after_a_float_is_its_argument() {
+    let mut w = World::new();
+    let mut need = |first: &str| {
+        w.names = Some(format!(
+            "schema: \"ps4-abi-names/1\"\nlibrary: \"{LIB}\"\n\nfunctions:\n- function: \"{OUT_A}\"\n  params:\n  - {{\"type\": \"{first}\"}}\n  - {{\"type\": \"void *\"}}\n  - {{\"type\": \"uint32_t *\"}}\n"
+        ));
+        w.report().candidates[0].names.clone()
+    };
+    assert_eq!(NamesNeed::Param("uint32_t *".into()), need("double"));
+    assert_eq!(NamesNeed::Param("void *".into()), need("int"));
+}
+
 #[test]
 fn what_the_run_reached_marks_it_and_nothing_reached_is_unknown() {
     let mut w = World::new();

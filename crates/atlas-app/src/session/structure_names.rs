@@ -175,7 +175,9 @@ impl Session {
                 ));
             }
         };
-        if let Some((ty, whence)) = typed_param(&self.lib.names, nid, arg as usize) {
+        if let Some((ty, whence)) =
+            typed_param(&self.lib.names, &self.lib.measured, nid, arg as usize)
+        {
             add(
                 proposed_structure(&ty).unwrap_or_default(),
                 format!(
@@ -201,7 +203,7 @@ impl Session {
                     .flatten()
                     .filter_map(Value::as_str)
                     .filter_map(|n| {
-                        let (ty, whence) = typed_param(&self.lib.names, n, j)?;
+                        let (ty, whence) = typed_param(&self.lib.names, &self.lib.measured, n, j)?;
                         Some((
                             ty,
                             self.shown_name(n),
@@ -213,7 +215,7 @@ impl Session {
                     let callee = edge["nid"].as_str().unwrap_or("");
                     let lib = edge["library"].as_str().unwrap_or("");
                     self.with_library(lib, |o| {
-                        let (ty, whence) = typed_param(&o.names, callee, j)?;
+                        let (ty, whence) = typed_param(&o.names, &o.measured, callee, j)?;
                         let name = o
                             .known
                             .get(callee)
@@ -277,10 +279,13 @@ impl Session {
             .collect()
     }
 
-    /// Name parameter `i` after the first name its argument's flow proposes, with the chain as its
+    /// Name the parameter at place `i` after the first name its argument's flow proposes, with the chain as its
     /// source: the proposal is the tool's, the acceptance a person's (ps4-abi decision-18).
     pub fn accept_flow(&mut self, nid: &str, i: usize) -> Result<(), Refusal> {
-        let Some((name, _)) = self.flow_proposals(nid, i).into_iter().next() else {
+        let flows = self
+            .argument_at(nid, i)
+            .map(|a| self.flow_proposals(nid, a));
+        let Some((name, _)) = flows.into_iter().flatten().next() else {
             return refuse("no flow proposes a name for this parameter");
         };
         self.take_from(nid, i, &name, Origin::is_flow)

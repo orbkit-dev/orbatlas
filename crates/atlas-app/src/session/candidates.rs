@@ -21,7 +21,7 @@ impl Session {
             .flatten()
             .any(|c| c["position"].as_u64() == Some(position as u64) && c["class"] == "pointer");
         let typed = self.function_entry(nid).is_some_and(|i| {
-            self.list("functions")[i]["params"][position]["type"]
+            self.list("functions")[i]["params"][self.place_of(nid, position)]["type"]
                 .as_str()
                 .is_some_and(atlas_shared::types::is_pointer)
         });

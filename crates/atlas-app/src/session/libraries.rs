@@ -884,13 +884,16 @@ impl Session {
             .find_map(|(_, p)| p.ok())
     }
 
-    /// Name and type parameter `i` from the first agreeing tree's page, with the page in its note:
+    /// Name and type the parameter at place `i` of the list from the first agreeing tree's page, with the page in its note:
     /// its suggestion taken with FreeBSD's pages alone (`f`).
     pub fn accept_freebsd(&mut self, nid: &str, i: usize) -> Result<(), Refusal> {
         let Some((proto, _)) = self.freebsd_proposal(nid) else {
             return refuse("no FreeBSD prototype that agrees with the measurement");
         };
-        let Some(param) = page_param(&proto.params, i) else {
+        let Some(param) = self
+            .argument_at(nid, i)
+            .and_then(|a| page_param(&proto.params, a))
+        else {
             return refuse("FreeBSD's prototype has no such parameter");
         };
         let Some(name) = param.name.clone() else {
@@ -950,10 +953,11 @@ impl Session {
             .collect()
     }
 
-    /// Name parameter `i` after its first hint, and record where the name came from in its note:
+    /// Name the parameter at place `i` after its first hint, and record where the name came from in its note:
     /// the proposal is the tool's, the acceptance a person's.
     pub fn accept_hint(&mut self, nid: &str, i: usize) -> Result<(), Refusal> {
-        let Some((word, _)) = self.param_hints(nid, i).into_iter().next() else {
+        let hints = self.argument_at(nid, i).map(|a| self.param_hints(nid, a));
+        let Some((word, _)) = hints.into_iter().flatten().next() else {
             return refuse("no hint for this parameter");
         };
         self.take_from(nid, i, &word, |o| o == Origin::SonyString)

@@ -482,6 +482,82 @@ fn seven_parameters_reach_the_c_with_a_count_of_six_control() {
     assert!(!saved.written.is_empty());
 }
 
+/// atl-107.57: once seven are chosen the seventh argument's card has its name and its type to fill
+/// in, and what they send is the parameter's place. The controls: six chosen give no such step, and
+/// the count unsourced by anything measured adds no row past itself.
+#[test]
+fn the_seventh_argument_s_card_takes_its_name_and_type() {
+    let dir = project_with_types(false, false, false, true);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f("sceTinyPrototypeOffset");
+    run(
+        &mut app,
+        Edit::FunctionName {
+            function: function.clone(),
+            name: "sceTinyPrototypeOffset".into(),
+        },
+    );
+    let source = source(&app, &function);
+    let choose = |app: &mut App, arity: u32| {
+        run(
+            app,
+            Edit::Arity {
+                function: function.clone(),
+                arity,
+                source: source.clone(),
+                also: vec![],
+            },
+        );
+    };
+    let card = |app: &App, argument: usize| {
+        let steps = app.steps(app.revision(), &function).unwrap();
+        let step = steps
+            .steps
+            .iter()
+            .position(|s| s.kind == "param" && s.position == Some(argument))?;
+        let at = StepAt {
+            function: function.clone(),
+            step,
+        };
+        Some(app.fill_in(app.revision(), &at).unwrap())
+    };
+    choose(&mut app, 6);
+    assert!(card(&app, 5).is_some());
+    assert!(card(&app, 6).is_none(), "six have no seventh");
+    choose(&mut app, 7);
+    let seventh = card(&app, 6).expect("the seventh's step");
+    assert!(card(&app, 7).is_none(), "seven have no eighth");
+    assert_eq!(Vec::<String>::new(), seventh.notes);
+    let fields: Vec<_> = seventh.fields.iter().map(|x| x.of.clone()).collect();
+    let of = |part| FieldOf::Param { index: 6, part };
+    assert_eq!(vec![of(Part::Name), of(Part::Type)], fields);
+    for (field, text) in [(of(Part::Type), "int64_t"), (of(Part::Name), "alignment")] {
+        let form = FormFor::Part {
+            function: function.clone(),
+            part: field.part(),
+        };
+        app.source_form(app.revision(), &form)
+            .expect("its source is asked");
+        let edit = field
+            .edit(&function, &[text.into()], Some(source.clone()), vec![])
+            .unwrap();
+        run(&mut app, edit);
+    }
+    let steps = app.steps(app.revision(), &function).unwrap();
+    let held = steps
+        .steps
+        .iter()
+        .find(|s| s.kind == "param" && s.position == Some(6))
+        .and_then(|s| s.held.clone());
+    assert_eq!(
+        Some(Held::Param {
+            name: Some("alignment".into()),
+            ty: Some("int64_t".into())
+        }),
+        held
+    );
+}
+
 #[test]
 fn bound_sets_prototype_is_accepted_with_unbound_control() {
     // As in bound_sets, a return binding also determines its C type. This

@@ -367,3 +367,32 @@ fn a_label_is_refused_at_an_export_and_twice_under_one_name() {
     assert_eq!(Ok(true), wb.session.set_label(0x88880, "helper"));
     assert_eq!(None, wb.session.label(0x77770));
 }
+
+/// atl-107.57: the listing names a register by the integer argument in it: a float in the list has
+/// none of them. The control: an integer in the float's place moves the names on by one.
+#[test]
+fn the_listing_names_registers_past_a_float() {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let mut wb = wb(&dir);
+    let n = nid("sceTinyPassesSecond");
+    wb.session
+        .name_function(&n, "sceTinyPassesSecond")
+        .expect("names");
+    for (i, name) in ["scale", "first", "second"].into_iter().enumerate() {
+        wb.session.add_param(&n).expect("a parameter");
+        wb.session
+            .set_param(&n, i, atlas_app::Part::Name, name)
+            .expect("named");
+    }
+    let shown = export(&mut wb, &n);
+    let mut text = |first: &str| {
+        wb.session
+            .set_param(&n, 0, atlas_app::Part::Type, first)
+            .expect("typed");
+        code_text(&wb, &shown).join("\n")
+    };
+    let float = text("double");
+    assert!(float.contains("arg1/second"), "{float}");
+    let integer = text("long");
+    assert!(integer.contains("arg1/first"), "{integer}");
+}

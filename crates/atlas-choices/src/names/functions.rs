@@ -48,6 +48,29 @@ pub fn structure_sizes(names: &Map<String, Value>, measured: &Value) -> Sizes {
     }
 }
 
+/// The parameter of `params`, a list of `names`, that is integer argument `argument`
+/// ([`place_of_argument`]). The structures are sized only where a type before it is no plain
+/// integer or pointer: a chain of flows asks this of every callee.
+pub fn param_of_argument<'a>(
+    params: &'a [Value],
+    argument: usize,
+    names: &Map<String, Value>,
+    measured: &Value,
+) -> Option<&'a Value> {
+    let plain = params.iter().take(argument + 1).all(|p| {
+        let ty = p["type"].as_str().unwrap_or("");
+        passing(ty, &BTreeMap::<String, u64>::new()) == Some(Passing::Integer)
+    });
+    if plain {
+        return params.get(argument);
+    }
+    params.get(place_of_argument(
+        params,
+        argument,
+        &structure_sizes(names, measured),
+    ))
+}
+
 /// The codes of [`check`]'s faults that say a part of an entry is not given yet (its step is not
 /// done), not that what is given contradicts the measurement: a return type, a parameter's type.
 pub const NOT_GIVEN_YET: &[&str] = &["missing-returns", "missing-type"];
@@ -264,8 +287,9 @@ pub(super) fn check_arity(
             .filter(|floor| n < *floor)
             .map(|floor| (floor, true))
             .or_else(|| {
+                // A ceiling of six is the registers full: past it the stack's bound holds.
                 ceiling_of(record, "arity")
-                    .filter(|ceiling| n > *ceiling)
+                    .filter(|ceiling| *ceiling < MAX_INTEGER_ARITY && n > *ceiling)
                     .map(|ceiling| (ceiling, false))
             });
         // Past the registers it is the stack ceiling, where one is measured, that n contradicts.

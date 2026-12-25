@@ -540,14 +540,17 @@ impl Code {
         })
     }
 
-    /// The names of `nid`'s arguments, by position, as the listing shows them.
+    /// The names of `nid`'s integer arguments, by the register each is in, as the listing shows
+    /// them: a float in the list takes none of these.
     fn arg_names(session: &Session, nid: &str) -> Vec<Option<String>> {
         session
             .function_entry_of(nid)
             .map(|e| {
                 e.params()
                     .iter()
-                    .map(|p| p.name.clone().filter(|n| !n.is_empty()))
+                    .zip(session.arguments_of(nid))
+                    .filter(|(_, argument)| argument.is_some())
+                    .map(|(p, _)| p.name.clone().filter(|n| !n.is_empty()))
                     .collect()
             })
             .unwrap_or_default()

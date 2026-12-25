@@ -1515,3 +1515,40 @@ fn function_steps_retains_stale_reasons_without_applying_them_with_repaired_cont
         "Left open: Current verified reason"
     );
 }
+
+/// atl-107.57: over the wire the arity's row says what a count above six rests on. The controls: a
+/// count of six chosen, and seven the measurement gave, carry no such text.
+#[test]
+fn function_steps_says_what_a_count_above_six_rests_on() {
+    let recording = Fake::tiny().recording().clone();
+    let at = recording
+        .steps
+        .iter()
+        .position(|s| s.steps.iter().any(|x| x.kind == "arity"))
+        .unwrap();
+    let function = recording.steps[at].function.clone();
+    let row = |count: u64, measured: bool| {
+        let mut r = recording.clone();
+        let step = r.steps[at]
+            .steps
+            .iter_mut()
+            .find(|x| x.kind == "arity")
+            .unwrap();
+        step.held = Some(atlas_api::Held::Count { count, measured });
+        step.text = "synthetic basis of the count".into();
+        let fake = Fake::new(r);
+        let args = json!({"library":function.library,"function":function.function});
+        let text = collect(&mut initialized(&fake), "function_steps", args);
+        let answer: Value = serde_json::from_str(&text).unwrap();
+        answer["names"]["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["kind"] == "arity")
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(row(7, false)["basis"], "synthetic basis of the count");
+    assert_eq!(row(6, false).get("basis"), None);
+    assert_eq!(row(7, true).get("basis"), None);
+}

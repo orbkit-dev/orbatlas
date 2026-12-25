@@ -330,7 +330,7 @@ pub fn bare_type(spelling: &str) -> Option<String> {
     (!s.contains('*') && !s.contains('[') && !s.is_empty()).then_some(s)
 }
 
-/// The set bound to argument `param` of `function`, whose type is `ty`: the parameter's own
+/// The set bound to the parameter at `param` in the list of `function`, whose type is `ty`: its own
 /// binding, else its type's (ps4-abi decision-41).
 pub fn bound_to_param<'b>(
     bindings: &'b [Binding],
@@ -880,13 +880,15 @@ pub struct ArgValues {
     pub unread: Option<String>,
 }
 
-/// The values of argument `param` of `function` (named as names/ names it), whose type is `ty`:
-/// the set bound to it, if any, with what `record`'s callers pass and what the set does not name.
+/// The values of the parameter at `param` in the list of `function` (named as names/ names it),
+/// whose type is `ty` and which is integer argument `position`: the set bound to it, if any, with
+/// what `record`'s callers pass and what the set does not name.
 pub fn argument_values(
     names: &Map<String, Value>,
     families: &dyn Families,
     function: &str,
     param: usize,
+    position: usize,
     ty: Option<&str>,
     record: &impl FunctionRecord,
 ) -> Option<ArgValues> {
@@ -895,7 +897,7 @@ pub fn argument_values(
     let (set, unread) = sets(names, families)
         .into_iter()
         .find(|(s, _)| s.name == binding.set)?;
-    let passed = passed(record, param);
+    let passed = passed(record, position);
     let gaps = gaps(&set, &passed);
     Some(ArgValues {
         set,

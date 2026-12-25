@@ -181,3 +181,43 @@ fn a_pointer_and_an_argument_passed_only_zero_are_proposed_no_set() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// atl-107.57: names bound to an argument are bound to its place in the list, which a float before
+/// it moves; the values stay those of its register. The control: with no float the place is the
+/// argument's number.
+#[test]
+fn a_set_is_bound_to_the_place_of_an_argument_past_a_float() {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let mut s = kernel(&dir, false);
+    let name = "sceKernelTestTakesValue";
+    let n = nid(name);
+    let mut doc = measured();
+    let mut record = doc["functions"][nid("clock_gettime")].clone();
+    record["nid"] = json!(n);
+    record
+        .as_object_mut()
+        .expect("a record")
+        .remove("float_arity");
+    doc["functions"][&n] = record;
+    let path = NamesPath::new(dir.join("names/libkernel.yaml")).expect("a names path");
+    s = Session::from_parts(path, doc, Some(&s.render()))
+        .expect("opens")
+        .with_tools(support::tools().clone());
+    s.name_function(&n, name).expect("named");
+    let mut target = |first: &str| {
+        s.set_param(&n, 0, atlas_app::Part::Type, first)
+            .expect("typed");
+        let a = atlas_app::constants::argument(&s, &n, 0).expect("measured");
+        assert!(!a.passed.is_empty(), "its callers' values");
+        a.make
+            .targets
+            .into_iter()
+            .find_map(|t| match t {
+                Target::Param { param, .. } => Some(param),
+                _ => None,
+            })
+            .expect("a parameter to bind")
+    };
+    assert_eq!(1, target("double"));
+    assert_eq!(0, target("int"));
+}

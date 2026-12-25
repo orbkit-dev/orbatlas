@@ -377,6 +377,57 @@ pub fn integer_positions(
         .collect()
 }
 
+/// The integer argument each parameter of `params` is, for a person's edits: as
+/// [`integer_positions`] counts them, and where the list holds a type whose place is not known (an
+/// aggregate, one the check cannot size) as if each parameter were an integer. `None` for a float,
+/// which takes no integer register, so after one an argument's number is not its place in the list.
+pub fn argument_numbers(
+    params: &[Value],
+    structures: &(impl TypeSizes + ?Sized),
+) -> Vec<Option<usize>> {
+    let unplaced = params.iter().any(|p| {
+        !matches!(
+            passing(p["type"].as_str().unwrap_or(""), structures),
+            Some(Passing::Integer | Passing::Vector)
+        )
+    });
+    if unplaced {
+        return (0..params.len()).map(Some).collect();
+    }
+    integer_positions(params, structures)
+        .into_iter()
+        .map(|p| p.map(|p| p as usize))
+        .collect()
+}
+
+/// The place in the list `params` of integer argument `argument` ([`argument_numbers`]): of one the
+/// list does not hold yet, where it would come after those it holds.
+pub fn place_of_argument(
+    params: &[Value],
+    argument: usize,
+    structures: &(impl TypeSizes + ?Sized),
+) -> usize {
+    let numbers = argument_numbers(params, structures);
+    numbers
+        .iter()
+        .position(|n| *n == Some(argument))
+        .unwrap_or_else(|| params.len() + argument - numbers.iter().flatten().count())
+}
+
+/// The integer argument the parameter at `place` in the list `params` is, or would be where the
+/// list does not reach it yet; `None` for a float ([`argument_numbers`]).
+pub fn argument_at_place(
+    params: &[Value],
+    place: usize,
+    structures: &(impl TypeSizes + ?Sized),
+) -> Option<usize> {
+    let numbers = argument_numbers(params, structures);
+    match numbers.get(place) {
+        Some(n) => *n,
+        None => Some(numbers.iter().flatten().count() + place - params.len()),
+    }
+}
+
 /// Every way a fixed parameter list — `params` of a function not declared variadic, `[]` for
 /// `(void)` — claims more than `record` measures, as a code and a sentence; empty when the
 /// measurement fixes it (ps4-abi decision-14's conditions, ABI-97). The integer floor, taken as FreeBSD's
