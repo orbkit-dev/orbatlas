@@ -22,10 +22,14 @@ pub(super) struct Session {
     pub(super) file: Option<PathBuf>,
     pub(super) cache: HashMap<u64, Arc<Decompiled>>,
     /// The functions whose parameters decomp may recover from their own code when a caller is
-    /// read, and lock for every later reading (ps4-abi ABI-131): Ghidra's guess, said so in the C.
+    /// read, and lock while it is (ps4-abi ABI-131): Ghidra's guess, said so in the C.
     pub(super) recover: BTreeSet<String>,
-    /// Those this process has recovered and locked, or tried to.
-    pub(super) locked: BTreeSet<String>,
+    /// Those this process has decompiled for that, and whether decomp could. Each is decompiled
+    /// with no other locked, and locked only while a caller is read: so what it recovers, and the
+    /// C of whatever is read next, do not depend on what was read before (ATL-107.54).
+    pub(super) recovered: BTreeMap<String, bool>,
+    /// The image's data as declared once it was loaded ([`globals`]).
+    pub(super) globals: BTreeMap<String, String>,
     /// A person's names for locals and structures over data (ps4-abi ABI-153).
     pub(super) annotated: Annotated,
     /// Each structure of `annotated` decomp refused, in its words, since the process started.
@@ -70,7 +74,8 @@ impl Session {
             file: None,
             cache: HashMap::new(),
             recover,
-            locked: BTreeSet::new(),
+            recovered: BTreeMap::new(),
+            globals: BTreeMap::new(),
             annotated: Annotated::default(),
             unlaid: Vec::new(),
             print_options: true,
@@ -204,11 +209,9 @@ impl Session {
             }
             // Nor any function's comments.
             self.commented.clear();
-            // A new process holds no lock, and the C cached from the last one rested on its locks.
-            if !self.locked.is_empty() {
-                self.locked.clear();
-                self.cache.clear();
-            }
+            // A new process has recovered nothing; the C cached from the last one stands.
+            self.recovered.clear();
+            self.globals = globals(&mut p, deadline)?;
             self.process = Some(p);
         }
         self.process
@@ -249,13 +252,139 @@ impl Session {
                 Ok(d)
             }
             Err(f) => {
-                // A process that timed out or died is gone; the next call starts another.
-                if matches!(f, Failure::Timeout { .. } | Failure::Died { .. }) {
+                // A process that timed out or died is gone; the next call starts another. So
+                // does one an annotated reading failed in: it holds the names.
+                let gone = matches!(f, Failure::Timeout { .. } | Failure::Died { .. });
+                if gone || self.annotated.renames.contains_key(&address) {
                     self.process = None;
+                } else {
+                    self.forget_globals(budget);
                 }
                 Err(f)
             }
         }
+    }
+
+    /// The prototype command of the function named `name`, if the commands give one.
+    fn prototype(&self, name: &str) -> Option<String> {
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        let declares = |c: &&String| {
+            c.starts_with("parse line extern ")
+                && c.split_once('(').is_some_and(|(head, _)| {
+                    head.strip_suffix(name)
+                        .is_some_and(|before| !before.ends_with(word))
+                })
+        };
+        self.eager.iter().rev().find(declares).cloned()
+    }
+
+    /// [`forget_globals`] in the running process, which is dropped if it cannot.
+    fn forget_globals(&mut self, budget: Duration) {
+        if let Some(p) = &mut self.process {
+            if forget_globals(p, &self.globals, Deadline::new(budget)).is_err() {
+                self.process = None;
+            }
+        }
+    }
+
+    /// One reading over `renames`, after which the process is as it was before, or dropped: an
+    /// answer decomp gave never fails for the cleanup.
+    fn read(
+        &mut self,
+        symbol: Option<&str>,
+        address: u64,
+        renames: &[Rename],
+        budget: Duration,
+    ) -> Result<Reading, Failure> {
+        let prototype = symbol.and_then(|s| self.prototype(s));
+        let p = self
+            .process
+            .as_mut()
+            .ok_or_else(|| Failure::Start("no process".into()))?;
+        let reading = read(
+            p,
+            symbol,
+            address,
+            renames,
+            prototype.as_deref(),
+            Deadline::new(budget),
+        );
+        let reading = match reading {
+            Ok(reading) => reading,
+            Err(f) => {
+                // What it failed over may have typed the prototype's parameters. A process that
+                // is gone fails here too, and `f` says why.
+                if let Some(c) = &prototype {
+                    let _ = p.run(c, Deadline::new(budget));
+                }
+                return Err(f);
+            }
+        };
+        if reading.clean {
+            self.forget_globals(budget);
+        } else {
+            self.process = None;
+        }
+        Ok(reading)
+    }
+
+    /// ps4-abi ABI-131: the function read again over `callees`, each decompiled on its own unless this
+    /// process has, and its prototype locked until the reading is done.
+    fn read_over(
+        &mut self,
+        callees: &BTreeSet<String>,
+        symbol: Option<&str>,
+        address: u64,
+        renames: &[Rename],
+        budget: Duration,
+    ) -> Result<Reading, Failure> {
+        for callee in callees {
+            if self.recovered.contains_key(callee) {
+                continue;
+            }
+            let p = self
+                .process
+                .as_mut()
+                .ok_or_else(|| Failure::Start("no process".into()))?;
+            let deadline = Deadline::new(budget);
+            let out = p.run(&format!("lo fu {callee}"), deadline)?;
+            let mut done = !out.lines().any(is_error) && loaded(&out).is_some();
+            if done {
+                let out = p.run("decompile", deadline)?;
+                done = !out.lines().any(is_error) && out.contains("Decompilation complete");
+            }
+            forget_globals(p, &self.globals, deadline)?;
+            self.recovered.insert(callee.clone(), done);
+        }
+        self.lock(callees, "prototype lock", budget)?;
+        let again = self.read(symbol, address, renames, budget)?;
+        if self.process.is_some() && self.lock(callees, "prototype unlock", budget).is_err() {
+            self.process = None;
+        }
+        Ok(again)
+    }
+
+    /// `command`, which locks or unlocks a prototype, for each of `callees` that was recovered.
+    fn lock(
+        &mut self,
+        callees: &BTreeSet<String>,
+        command: &str,
+        budget: Duration,
+    ) -> Result<(), Failure> {
+        let p = self
+            .process
+            .as_mut()
+            .ok_or_else(|| Failure::Start("no process".into()))?;
+        let deadline = Deadline::new(budget);
+        for callee in callees
+            .iter()
+            .filter(|c| self.recovered.get(*c) == Some(&true))
+        {
+            for c in [&format!("lo fu {callee}"), command] {
+                check(c, p.run(c, deadline)?)?;
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn decompile_uncached(
@@ -272,14 +401,12 @@ impl Session {
             .get(&address)
             .cloned()
             .unwrap_or_default();
-        let p = self.ready(decomp, deadline, symbol.as_deref(), budget)?;
-        let tried = read(
-            p,
-            symbol.as_deref(),
-            address,
-            &renames,
-            Deadline::new(budget),
-        );
+        self.ready(decomp, deadline, symbol.as_deref(), budget)?;
+        // It is no longer what a caller recovered of it.
+        if let Some(name) = &symbol {
+            self.recovered.remove(name);
+        }
+        let tried = self.read(symbol.as_deref(), address, &renames, budget);
         // ps4-abi ABI-166: forced locals that overlap, or that decomp cannot keep, cost the whole C; it is
         // read again, in a fresh process, without them, and they are reported against themselves.
         let mut lost = Vec::new();
@@ -303,10 +430,8 @@ impl Session {
                         .unwrap_or(output.trim())
                 ));
                 self.process = None;
-                let p = self.ready(decomp, deadline, symbol.as_deref(), budget)?;
-                let again = read(p, symbol.as_deref(), address, &kept, Deadline::new(budget))?;
-                // The next function starts clean too: the process held the dropped maps.
-                self.process = None;
+                self.ready(decomp, deadline, symbol.as_deref(), budget)?;
+                let again = self.read(symbol.as_deref(), address, &kept, budget)?;
                 (again, kept)
             }
             other => (other?, renames),
@@ -321,43 +446,24 @@ impl Session {
             first.values,
         );
 
-        // ps4-abi ABI-131: each callee whose parameters decomp may recover, decompiled on its own and its
-        // prototype locked; then this function is read again over them.
-        let fresh: BTreeSet<String> = called(&tokens, &name)
-            .filter(|c| self.recover.contains(*c) && !self.locked.contains(*c))
+        // ps4-abi ABI-131: the callees whose parameters decomp may recover; this function is read
+        // again over them.
+        let callees: BTreeSet<String> = called(&tokens, &name)
+            .filter(|c| self.recover.contains(*c))
             .map(str::to_string)
             .collect();
-        if !fresh.is_empty() {
-            let p = self
-                .process
-                .as_mut()
-                .ok_or_else(|| Failure::Start("no process".into()))?;
-            for callee in &fresh {
-                let deadline = Deadline::new(budget);
-                let out = p.run(&format!("lo fu {callee}"), deadline)?;
-                if out.lines().any(is_error) || loaded(&out).is_none() {
-                    continue;
+        if !callees.is_empty() {
+            let deadline = Deadline::new(start_budget(budget, self.xml.len()));
+            self.ready(decomp, deadline, symbol.as_deref(), budget)?;
+            let again = match self.read_over(&callees, symbol.as_deref(), address, &renames, budget)
+            {
+                Ok(again) => again,
+                Err(f) => {
+                    // Callees are left locked.
+                    self.process = None;
+                    return Err(f);
                 }
-                let out = p.run("decompile", deadline)?;
-                if out.lines().any(is_error) || !out.contains("Decompilation complete") {
-                    continue;
-                }
-                check("prototype lock", p.run("prototype lock", deadline)?)?;
-            }
-            self.locked.extend(fresh);
-            // What was read before rested on the callees as they were.
-            self.cache.clear();
-            let p = self
-                .process
-                .as_mut()
-                .ok_or_else(|| Failure::Start("no process".into()))?;
-            let again = read(
-                p,
-                symbol.as_deref(),
-                address,
-                &renames,
-                Deadline::new(budget),
-            )?;
+            };
             tokens = again.tokens;
             warnings = again.warnings;
             locals = again.locals;
@@ -369,7 +475,7 @@ impl Session {
         let recovered: Vec<&str> = {
             let mut seen = BTreeSet::new();
             called(&tokens, &name)
-                .filter(|c| self.locked.contains(*c) && seen.insert(*c))
+                .filter(|c| callees.contains(*c) && seen.insert(*c))
                 .collect()
         };
         if !recovered.is_empty() {

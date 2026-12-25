@@ -93,8 +93,8 @@ fn a_local_and_an_unexported_function_are_named_applied_marked_and_a_wrong_sha25
     let on = On::Code(&shown);
     let (function, storage) = wb.local_target(&shown, line, token).expect("a local");
     // A type as names/ spells it, told to decomp in its own words; and one no header gives decomp
-    // a width for, which is not applied and said so.
-    let (fits, decomps, other) = ("int64_t", "int64_t", "NoSuchThing");
+    // a width for, which is not applied and said so. The value is the 4 bytes its callee returns.
+    let (fits, decomps, other) = ("int32_t", "int32_t", "NoSuchThing");
     let name = Target::Local {
         function,
         storage,

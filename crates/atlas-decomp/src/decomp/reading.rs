@@ -17,6 +17,9 @@ pub(super) struct Reading {
     pub(super) retyped: BTreeSet<String>,
     pub(super) unapplied: Vec<String>,
     pub(super) values: Vec<Value>,
+    /// Whether the function is as it was before the reading. When not (decomp refused a part of the
+    /// cleanup), the answer stands and the process is to be dropped.
+    pub(super) clean: bool,
 }
 
 /// Each of `renames` given to the symbol `print map` lists at its storage, by `rename` and
@@ -350,13 +353,132 @@ pub(super) fn called<'a>(tokens: &'a [Token], own: &'a str) -> impl Iterator<Ite
         .map(|t| t.text.as_str())
 }
 
+/// The symbols of the function last loaded that decomp does not clear itself: its analysis is
+/// cleared, then its map listed. No command only clears it; `type varnode` does before it adds its
+/// symbol, which is taken away again.
+fn kept_symbols(
+    p: &mut Process,
+    address: u64,
+    deadline: Deadline,
+) -> Result<Vec<MapEntry>, Failure> {
+    const MARK: &str = "atlas_clear_analysis";
+    for c in [
+        format!("type varnode %RAX(r{address:#x}) xunknown8 {MARK}"),
+        format!("remove {MARK}"),
+    ] {
+        check(&c, p.run(&c, deadline)?)?;
+    }
+    Ok(map_entries(&check(
+        "print map",
+        p.run("print map", deadline)?,
+    )?))
+}
+
+/// Takes a person's names off the function just read (ATL-107.54). decomp locks a local that was
+/// mapped, renamed, retyped or split, and keeps it in every later reading of the function in the
+/// same process: declared again, and its name taken from the ones decomp makes. Naming a parameter
+/// locks the whole prototype too. So the prototype is given again, or unlocked where we gave none
+/// (decomp then clears its parameters), and every other symbol not in `before` is removed.
+/// ⚠ A parameter is never removed: decomp dereferences the hole it leaves in the prototype.
+fn forget_names(
+    p: &mut Process,
+    address: u64,
+    prototype: Option<&str>,
+    mut before: Vec<MapEntry>,
+    deadline: Deadline,
+) -> Result<(), Failure> {
+    let c = prototype.unwrap_or("prototype unlock");
+    check(c, p.run(c, deadline)?)?;
+    // A parameter the prototype does not name gets a new number each time it is given.
+    let name = |e: &MapEntry| (!e.name.starts_with("$$undef")).then(|| e.name.clone());
+    let mut left = BTreeSet::new();
+    for e in kept_symbols(p, address, deadline)? {
+        let own = before
+            .iter()
+            .position(|b| (b.storage, b.size, name(b)) == (e.storage, e.size, name(&e)));
+        if let Some(i) = own {
+            before.swap_remove(i);
+        } else {
+            left.insert(e.name);
+        }
+    }
+    if !before.is_empty() {
+        return Err(Failure::Unexpected {
+            command: c.into(),
+            output: format!("the prototype's parameters did not come back: {before:?}"),
+        });
+    }
+    for name in left {
+        let c = format!("remove {name}");
+        check(&c, p.run(&c, deadline)?)?;
+    }
+    Ok(())
+}
+
+/// The declarations of the image's data decomp holds now, by the name each declares.
+pub(super) fn globals(
+    p: &mut Process,
+    deadline: Deadline,
+) -> Result<BTreeMap<String, String>, Failure> {
+    // Not checked for an error: a datum's own name may hold the word.
+    let out = p.run("print C globals", deadline)?;
+    Ok(out
+        .lines()
+        .map(str::trim)
+        .filter_map(|l| Some((declared(l)?.to_string(), l.to_string())))
+        .collect())
+}
+
+/// The name a line of `print C globals` declares: the one decomp makes of an address (`pcRam` and
+/// 16 digits), wherever it is in the declarator, else the last identifier before an array's count.
+fn declared(line: &str) -> Option<&str> {
+    let words = |text| {
+        str::split(text, |c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty())
+    };
+    let made = |w: &&str| {
+        w.split_once("Ram").is_some_and(|(_, at)| {
+            at.get(..16)
+                .is_some_and(|at| at.chars().all(|c| c.is_ascii_hexdigit()))
+        })
+    };
+    words(line)
+        .find(made)
+        .or_else(|| words(line.split('[').next()?).next_back())
+}
+
+/// Puts the image's data back to `known`, what decomp was told of it (ATL-107.54). A decompile
+/// declares each datum it was not told of, named and typed (`iRam…`, `xRam…`) by the first function
+/// that touches it, for every later one: removed. And it gives a type to one told only its size
+/// (`xunknown8`), for every later one too: told it again.
+pub(super) fn forget_globals(
+    p: &mut Process,
+    known: &BTreeMap<String, String>,
+    deadline: Deadline,
+) -> Result<(), Failure> {
+    for (name, line) in globals(p, deadline)? {
+        let c = match known.get(&name) {
+            None => format!("remove {name}"),
+            Some(told) if *told == line => continue,
+            Some(told) => {
+                let ty = told.strip_suffix(&format!("{name};")).unwrap_or(told);
+                format!("retype {name} {ty}")
+            }
+        };
+        check(&c, p.run(&c, deadline)?)?;
+    }
+    Ok(())
+}
+
 /// Loads the function at `address`, by `symbol` when that name finds it, decompiles it and reads
 /// its C: the name decomp gave it, whether it was loaded by address, its tokens and its warnings.
+/// `prototype` is the command that gave the function its prototype, if one did. The names are taken
+/// off the function again, so that its next reading starts as this one did (ATL-107.54).
 pub(super) fn read(
     p: &mut Process,
     symbol: Option<&str>,
     address: u64,
     renames: &[Rename],
+    prototype: Option<&str>,
     deadline: Deadline,
 ) -> Result<Reading, Failure> {
     let name = symbol.map(str::to_string);
@@ -404,6 +526,12 @@ pub(super) fn read(
         }
         warnings.extend(warnings_in(&out));
         Ok(())
+    };
+    // A function loaded by its address is a new one to decomp each time: nothing to take back.
+    let untouched = match prototype {
+        _ if renames.is_empty() || by_address => None,
+        Some(_) => Some(kept_symbols(p, address, deadline)?),
+        None => Some(Vec::new()),
     };
     // ps4-abi ABI-166: a typed stack local is mapped before the first decompile; one decomp refuses is
     // said, and named as any other after.
@@ -477,6 +605,14 @@ pub(super) fn read(
             ));
         }
     }
+    let clean = match untouched {
+        Some(before) => forget_names(p, address, prototype, before, deadline).is_ok(),
+        // A parameter told only its size keeps the type this reading gave it, for a caller to see.
+        None => match prototype {
+            Some(c) => check(c, p.run(c, deadline)?).is_ok(),
+            None => true,
+        },
+    };
     Ok(Reading {
         name,
         by_address,
@@ -487,5 +623,33 @@ pub(super) fn read(
         retyped,
         unapplied,
         values,
+        clean,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::declared;
+
+    /// The controls: a declarator with another identifier after the name, and a name decomp did
+    /// not make.
+    #[test]
+    fn a_declaration_gives_the_name_it_declares() {
+        for (line, name) in [
+            ("int4 iRam0000000000401006;", "iRam0000000000401006"),
+            (
+                "xunknown1 axRam0000000000401006 [16];",
+                "axRam0000000000401006",
+            ),
+            (
+                "void (*pfRam0000000000401006)(int4);",
+                "pfRam0000000000401006",
+            ),
+            ("int4 *state_8;", "state_8"),
+            ("int4 (*paiState) [3];", "paiState"),
+        ] {
+            assert_eq!(Some(name), declared(line), "{line}");
+        }
+        assert_eq!(None, declared(";"));
+    }
 }

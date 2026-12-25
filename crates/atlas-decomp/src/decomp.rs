@@ -524,6 +524,14 @@ impl Decompiler {
             .and_then(|s| s.cache.get(&address).cloned())
     }
 
+    /// Forgets the C of the function at `address`, so that the running process reads it again: for
+    /// a test, as the C is the same (ATL-107.54).
+    pub fn forget(&mut self, sha256: &str, address: u64) {
+        if let Some(s) = self.sessions.get_mut(sha256) {
+            s.cache.remove(&address);
+        }
+    }
+
     /// The process id of the image's decomp while it runs.
     pub fn pid(&self, sha256: &str) -> Option<u32> {
         self.sessions
