@@ -93,7 +93,10 @@ This extends ps4-abi decision-39.
   rests on a measured 0 only where the integer, float and stack ceilings are each 0
   (`names::measured_none`), and otherwise on the chosen 0.
 
-## Amendment (atl-107.57, owner 2026-12-25): an arity above six counts the stack's too
+## Amendment (atl-107.57, 2026-12-25): an arity above six counts the stack's too
+
+The owner asked for an arity above six with a source; the rules below, the limit of 22 among them, are
+the implementation's.
 
 - The chosen arity counts every integer argument, those on the stack from the seventh on among
   them. The measured integer floor and ceiling count registers, so an integer ceiling below six
