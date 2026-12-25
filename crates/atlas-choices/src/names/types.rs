@@ -584,17 +584,19 @@ pub fn return_disagreement(
                 }
             ));
         }
+        // Asked before the width: the conversion is a result also where no width is established.
+        if returns_errno(&record.function()) {
+            return Some(format!(
+                "{spelling:?} returns nothing, and on failure it returns 0x80020000 | errno, \
+                 which is a result, so no reading makes it void"
+            ));
+        }
         if void_by_reading(entry, record).is_some() {
             return None;
         }
     }
     let (measured, basis) = crate::measured::measured_return(record)?;
-    let basis = if void && returns_errno(&record.function()) {
-        format!(
-            "{basis}. On failure it returns 0x80020000 | errno, which is a result, so no reading \
-             makes it void"
-        )
-    } else if void {
+    let basis = if void {
         format!(
             "{basis}. No measured caller reads rax, so a reading of the assembly may say that \
              the write is no result: give the return a source of kind {}",

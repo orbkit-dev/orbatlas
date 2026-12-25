@@ -721,12 +721,21 @@ fn void_is_refused_for_the_errno_wrapper_template() {
             json!({"call": "0x1310", "read": "0x1314", "convert": "0x1318", "task": "ABI-130"}),
         ),
     ] {
-        let why = return_refusal(&doc, &with(key, fact), &[]).unwrap_or_else(|| panic!("{key}"));
+        let why =
+            return_refusal(&doc, &with(key, fact.clone()), &[]).unwrap_or_else(|| panic!("{key}"));
         assert!(
             why.contains("0x80020000 | errno") && why.contains("no reading makes it void"),
             "{key}: {why}"
         );
         assert!(!why.contains("model-reading"), "{key}: {why}");
+        // Also where no width is established; without the conversion such a void passes.
+        let mut unmeasured = with(key, fact);
+        let record = &mut unmeasured["functions"][nid("sceImeClose")];
+        record["returns"] = Value::Null;
+        record["return_use"] = Value::Null;
+        assert!(return_refusal(&doc, &unmeasured, &[]).is_some(), "{key}");
+        unmeasured["functions"][nid("sceImeClose")][key] = Value::Null;
+        accept(&doc, &unmeasured);
     }
 }
 
