@@ -581,6 +581,35 @@ fn every_edit_variant_keeps_the_alternate_submission_context_with_dropped_image_
                 opaque: true,
             });
         }
+        if expected_refusal(family).is_none() {
+            // Reasons belong to the resulting C, after the variant changes names or types.
+            edits.retain(
+                |e| !matches!(e, Edit::ReadingOpen { item, .. } if !item.starts_with("step:")),
+            );
+            let preview = app
+                .preview_submit_function(SubmitFunction {
+                    against: app.revision(),
+                    function: function.clone(),
+                    model: MODEL.into(),
+                    batch: Edit::Batch {
+                        edits: edits.clone(),
+                    },
+                })
+                .unwrap();
+            edits.extend(
+                preview
+                    .reading
+                    .items
+                    .into_iter()
+                    .filter(|i| !i.settled())
+                    .map(|i| Edit::ReadingOpen {
+                        function: function.clone(),
+                        item: i.key,
+                        reason: Some("synthetic pending choice".into()),
+                        source: source.clone(),
+                    }),
+            );
+        }
         let submission = SubmitFunction {
             against: app.revision(),
             function: function.clone(),

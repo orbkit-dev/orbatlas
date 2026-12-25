@@ -498,7 +498,13 @@ impl App {
                                 && (step.state != atlas_api::StepState::Done || reason.is_none())
                         })
                 } else {
-                    self.reading_of(function)?
+                    // Whether a variable's key is stale is asked where the reason is applied:
+                    // an earlier edit of the same batch may remove the stale reason.
+                    let reading = self.reading_of(function)?;
+                    if item.starts_with("variable:") {
+                        super::reading_open::in_c(&reading, item)?;
+                    }
+                    reading
                         .items
                         .iter()
                         .any(|i| i.key == *item && (!i.settled() || reason.is_none()))

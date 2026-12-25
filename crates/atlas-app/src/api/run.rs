@@ -55,10 +55,25 @@ impl App {
                     )
                     .map_err(field_refused)?;
                 let address = wb.shown_address(shown).map_err(unread)?;
+                if item.starts_with("variable:") && reason.is_some() {
+                    let function = FunctionId {
+                        library: lib.clone(),
+                        function: nid.clone(),
+                        image: image.map(str::to_string),
+                    };
+                    let reading = super::reading::reading(wb, shown, &function)?;
+                    super::reading_open::check_reason(&reading, item, reason.as_deref())?;
+                }
+                let fingerprint = if item.starts_with("variable:") && reason.is_some() {
+                    let p = wb.decompile(shown).map_err(refused)?;
+                    Some(super::reading_open::for_reason(&p, item))
+                } else {
+                    None
+                };
                 wb.session
                     .shown_annotations()
                     .map_err(|r| refused(r.0))?
-                    .set_reading_open(address, item, reason.as_deref(), source)
+                    .set_reading_open(address, item, reason.as_deref(), source, fingerprint)
                     .map_err(|r| refused(r.0))?;
                 Ok("Reading reason saved".into())
             }),

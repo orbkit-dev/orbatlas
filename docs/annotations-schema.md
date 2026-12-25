@@ -212,7 +212,14 @@ reading_open:
 internal function, or `global:<address>`. Repeated uses are one item. Reasons must be nonempty
 single lines, sourced through the usual source gate; a model retains its model-reading source.
 There is at most one reason per (function, item). `ReadingOpen` with no reason removes it.
-Stale reasons remain in the file but apply only to matching items; they settle nothing.
+Variable keys also save an optional `fingerprint` with `type` (the displayed C type,
+whitespace normalized) and `first_use` (a hexadecimal instruction address). Keys absent
+from current C are orphan; a changed fingerprint is moved; a missing fingerprint is
+unverified. These stale reasons remain visible in reading and review but never apply,
+and their functions return to the queue. Re-saving an unverified reason adds its
+fingerprint; replacing a moved or orphan reason first requires removing it. A part the
+C does not give (an undeclared stack area has no type) is absent, and absence is compared
+like any other answer. Stable storage keys need no fingerprint. See [MCP's variable reason rules](mcp.md#variable-reasons-and-changed-c).
 
 The reader, writer and checker in atlas-choices preserve and validate the section. The session
 saves, undoes and reviews it like every annotation. Review shows the reason as an open reading

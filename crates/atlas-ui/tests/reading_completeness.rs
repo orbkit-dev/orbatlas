@@ -198,3 +198,32 @@ fn reading_rows_draw_the_shared_text_for_pending_and_complete_functions_with_lab
         assert!(!says(&h, &original));
     }
 }
+
+#[test]
+fn stale_reasons_are_visible_and_never_draw_as_applied_with_repaired_control() {
+    use atlas_api::{ReadingOpenStatus as Status, StaleReadingOpen};
+    let mut recording = Fake::tiny().recording().clone();
+    recording.readings.truncate(1);
+    recording.readings[0].items.truncate(1);
+    for status in [Status::Orphan, Status::Moved, Status::Unverified] {
+        let item = &mut recording.readings[0].items[0];
+        item.left_open = None;
+        item.stale = Some(StaleReadingOpen {
+            status,
+            reason: "Earlier synthetic reason".into(),
+        });
+        let h = panel(Fake::new(recording.clone()));
+        assert!(says(&h, "Stale reason"));
+        assert!(says(&h, status.words()));
+        assert!(says(&h, "Earlier synthetic reason"));
+        assert!(says(&h, "Needs re-reading in the current C"));
+        assert!(!says(&h, "Left open: Earlier synthetic reason"));
+    }
+    let item = &mut recording.readings[0].items[0];
+    item.stale = None;
+    item.left_open = Some("Current verified reason".into());
+    let h = panel(Fake::new(recording));
+    assert!(says(&h, "Left open: Current verified reason"));
+    assert!(!says(&h, "Stale reason"));
+    assert!(!says(&h, "Needs re-reading in the current C"));
+}

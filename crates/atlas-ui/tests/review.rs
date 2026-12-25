@@ -677,6 +677,7 @@ fn open_reasons_are_in_the_function_card_with_missing_reason_control() {
         for (_, detail) in &mut record.function_details {
             detail.as_mut().unwrap().open_items = if present {
                 vec![atlas_api::ReviewOpenItem {
+                    stale: None,
                     key: "documentation".into(),
                     reason: "Synthetic reason to defer documentation.".into(),
                     sources: vec![],

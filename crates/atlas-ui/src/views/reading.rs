@@ -51,7 +51,7 @@ impl ReadingView {
                 label,
                 needs: needs.as_deref(),
                 reason: reason.as_deref(),
-                has_reason: i.left_open.is_some(),
+                has_reason: i.left_open.is_some() || i.stale.is_some(),
             })
             .collect();
         if let Some(i) = (ReadingList {
@@ -61,7 +61,13 @@ impl ReadingView {
         .show(ui)
         {
             let item = &reading.items[i];
-            self.editing = Some((item.key.clone(), item.left_open.clone().unwrap_or_default()));
+            self.editing = Some((
+                item.key.clone(),
+                item.left_open
+                    .clone()
+                    .or_else(|| item.stale.as_ref().map(|s| s.reason.clone()))
+                    .unwrap_or_default(),
+            ));
             self.refused = None;
         }
         let mut action = None;

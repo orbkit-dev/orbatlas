@@ -540,6 +540,7 @@ fn complete_readings_skip_and_unavailable_c_reports_its_reason_with_controls() {
                 label: "value".into(),
                 needs: vec![atlas_api::ReadingNeed::Name],
                 left_open: None,
+                stale: None,
             });
         }
         Ok(r)
@@ -901,6 +902,7 @@ fn counts_bound_unread_work_without_extra_c_and_count_scc_members_with_controls(
                 label: "value".into(),
                 needs: vec![atlas_api::ReadingNeed::Name],
                 left_open: None,
+                stale: None,
             }],
         })
     });
@@ -1018,6 +1020,7 @@ fn justified_callee_advances_to_caller_and_returns_first_with_reason_and_return_
                     label: "value".into(),
                     needs: vec![atlas_api::ReadingNeed::Name],
                     left_open: reason.map(str::to_owned),
+                    stale: None,
                 }],
             })
         };
@@ -1089,6 +1092,7 @@ fn targeted_queue_keeps_return_priority_and_skips_complete_readings_with_control
                 label: "value".into(),
                 needs: vec![atlas_api::ReadingNeed::Name],
                 left_open: None,
+                stale: None,
             });
         }
         Ok(read)

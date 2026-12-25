@@ -2335,3 +2335,137 @@ mod public_layouts;
 
 #[path = "image_writes/source_forms.rs"]
 mod layout_source_forms;
+
+/// Every stale reason is mended through submit_function alone, and the function then leaves the
+/// queue. The variadic function has a variable its C never declares: it can be left open too.
+#[test]
+fn mcp_mends_every_stale_variable_reason_and_the_function_leaves_the_queue() {
+    let (root, mut f) = fixture();
+    let address =
+        atlas_testkit::sce::functions(&root.join("alternate/tiny.so")).unwrap()["fnVariadic"];
+    f.internal.function = format!("fn_{address:x}");
+    let id = f.internal.clone();
+    let first = submission(&f.app, &id);
+    let accepted = mcp::submit_tests::submitted(&mut f.app, &first);
+    assert_eq!(accepted["isError"], false, "{accepted}");
+    let own = source(&f.app, &id);
+    let open = || {
+        let mut inputs =
+            atlas_app::launch::Inputs::new(&root, root.join("store"), support::settings());
+        inputs.pinned_pages = false;
+        inputs.review_cache = Some(root.join("reviews"));
+        App::opened(inputs, None, None, "synthetic stale reasons").unwrap()
+    };
+    let queued = |app: &App| {
+        app.next_function_selected(
+            app.revision(),
+            &NextFunctionSelection::Functions(vec![id.clone()]),
+            &[],
+        )
+        .unwrap()
+        .functions
+        .iter()
+        .any(|i| i.id.function == id)
+    };
+    fn yaml(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                yaml(&path, found);
+            } else if path.extension().is_some_and(|e| e == "yaml") {
+                found.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    yaml(&root.join("annotations"), &mut files);
+    let [path] = &files[..] else {
+        panic!("one annotations file: {files:?}")
+    };
+    let read =
+        || atlas_choices::annotations::read(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let good = read();
+    let entries = good["reading_open"].as_array().unwrap();
+    let undeclared = entries
+        .iter()
+        .position(|e| e["item"].as_str().unwrap().contains("stack0x"))
+        .expect("the variadic function's undeclared stack area is left open");
+    let print = &entries[undeclared]["fingerprint"];
+    assert!(print.get("type").is_none(), "no type is invented: {print}");
+    assert!(print["first_use"].is_string(), "{print}");
+    assert!(!queued(&open()), "a matching fingerprint returns nothing");
+    let key = entries[undeclared]["item"].as_str().unwrap().to_string();
+    let edit = |key: &str, reason: Option<&str>| Edit::ReadingOpen {
+        function: id.clone(),
+        item: key.into(),
+        reason: reason.map(str::to_string),
+        source: own.clone(),
+    };
+    let gone = "variable:vanished_synthetic_variable";
+    let again = Some("Needs a synthetic caller");
+    for (status, refused, mended) in [
+        (
+            ReadingOpenStatus::Moved,
+            Some(edit(&key, again)),
+            vec![edit(&key, None), edit(&key, again)],
+        ),
+        (
+            ReadingOpenStatus::Orphan,
+            Some(edit(gone, again)),
+            vec![edit(gone, None)],
+        ),
+        (ReadingOpenStatus::Unverified, None, vec![edit(&key, again)]),
+    ] {
+        let mut broken = good.clone();
+        let list = broken["reading_open"].as_array_mut().unwrap();
+        match status {
+            ReadingOpenStatus::Moved => {
+                list[undeclared]["fingerprint"]["first_use"] = json!("0xfffffff0");
+            }
+            ReadingOpenStatus::Orphan => {
+                let mut entry = list[undeclared].clone();
+                entry["item"] = json!(gone);
+                list.push(entry);
+            }
+            ReadingOpenStatus::Unverified => {
+                list[undeclared]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("fingerprint");
+            }
+        }
+        std::fs::write(path, atlas_choices::annotations::write(&broken, "")).unwrap();
+        let mut app = open();
+        assert!(queued(&app), "{status:?}");
+        let batch = |app: &App, edits: Vec<Edit>| SubmitFunction {
+            against: app.revision(),
+            function: id.clone(),
+            model: MODEL.into(),
+            batch: Edit::Batch { edits },
+        };
+        if let Some(edit) = refused {
+            let answer = batch(&app, vec![edit]);
+            let answer = mcp::submit_tests::submitted(&mut app, &answer);
+            assert_eq!(answer["isError"], true, "{status:?}: {answer}");
+            assert!(answer.to_string().contains("stale"), "{answer}");
+            assert_eq!(read(), broken, "a refusal writes nothing");
+        }
+        let answer = batch(&app, mended);
+        let answer = mcp::submit_tests::submitted(&mut app, &answer);
+        assert_eq!(answer["isError"], false, "{status:?}: {answer}");
+        let app = open();
+        assert!(app.reading(app.revision(), &id).unwrap().may_submit());
+        assert!(!queued(&app), "{status:?}: mended, so it is not returned");
+        let saved = read();
+        let entry = |doc: &serde_json::Map<String, serde_json::Value>, key: &str| {
+            doc["reading_open"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["item"] == key)
+                .cloned()
+        };
+        assert_eq!(entry(&saved, &key), entry(&good, &key), "{status:?}");
+        assert_eq!(entry(&saved, gone), None);
+    }
+}

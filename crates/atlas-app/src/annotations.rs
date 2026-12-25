@@ -406,12 +406,17 @@ impl File {
         item: &str,
         reason: Option<&str>,
         source: Value,
+        fingerprint: Option<Value>,
     ) -> Result<(), Refusal> {
         self.checked(|f| {
             let list = f.list_mut("reading_open")?;
             list.retain(|e| !(e["function"].as_str().and_then(parse_address) == Some(function) && e["item"].as_str() == Some(item)));
             if let Some(reason) = reason {
-                list.push(json!({"function": format!("{function:#x}"), "item": item, "reason": normalize_reading_open_reason(reason), "sources": [source]}));
+                let mut entry = json!({"function": format!("{function:#x}"), "item": item, "reason": normalize_reading_open_reason(reason), "sources": [source]});
+                if let Some(fingerprint) = fingerprint {
+                    entry["fingerprint"] = fingerprint;
+                }
+                list.push(entry);
             }
             Ok(())
         })
@@ -2030,6 +2035,7 @@ mod reason_tests {
                 "step:doc",
                 Some(reason),
                 json!({"for":["reason"], "kind":"reading", "image":"libInvented.sprx", "at":"0x100"}),
+                None,
             )
             .unwrap();
             file.save_checked(false, vec![]).unwrap();
@@ -2045,12 +2051,13 @@ mod reason_tests {
                     "step:doc",
                     Some(reason),
                     json!({"for":["reason"], "kind":"reading", "image":"libInvented.sprx", "at":"0x100"}),
+                None,
                 )
                 .is_err());
             assert_eq!(file.doc, before);
         }
         // Removing the reason removes the stored entry, rather than leaving a deferral.
-        file.set_reading_open(0x100, "step:doc", None, Value::Null)
+        file.set_reading_open(0x100, "step:doc", None, Value::Null, None)
             .unwrap();
         assert!(file.list("reading_open").is_empty());
     }

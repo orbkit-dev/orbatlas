@@ -763,6 +763,7 @@ mod tests {
             label: atlas_api::words::taken_part("Function", "returns"),
             needs: vec![atlas_api::ReadingNeed::ImageReading],
             left_open: None,
+            stale: None,
         };
         let mut entry = atlas_api::EntryThere {
             holds: atlas_api::EntryHolds {

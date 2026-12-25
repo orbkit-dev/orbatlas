@@ -24,18 +24,46 @@ impl ReadingNeed {
     }
 }
 
-/// Stable within the exact image: keys use storage or addresses, never line positions.
+/// Why a saved variable reason cannot apply to the current C.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadingOpenStatus {
+    Orphan,
+    Moved,
+    Unverified,
+}
+impl ReadingOpenStatus {
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Orphan => "orphan: key absent from the current C",
+            Self::Moved => "moved: key means a different variable",
+            Self::Unverified => "unverified: re-read and save the reason again",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct StaleReadingOpen {
+    pub status: ReadingOpenStatus,
+    pub reason: String,
+}
+
+/// Storage keys are stable; generated variable names require a saved fingerprint.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ReadingItem {
     pub key: String,
     pub label: String,
-    /// Empty only when settled. A reason never removes a need.
+    /// Choices still missing from the current C. Stale reasons independently need re-reading.
+    /// A reason never removes a need.
     pub needs: Vec<ReadingNeed>,
     pub left_open: Option<String>,
+    /// Retained for display only. Never grants submission, including for a settled item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stale: Option<StaleReadingOpen>,
 }
 impl ReadingItem {
     pub fn settled(&self) -> bool {
-        self.needs.is_empty()
+        self.needs.is_empty() && self.stale.is_none()
     }
 }
 
@@ -52,9 +80,10 @@ impl Reading {
     }
     /// The common submit gate: every remaining need has an explicit, nonblank reason.
     pub fn may_submit(&self) -> bool {
-        self.items
-            .iter()
-            .all(|i| i.settled() || i.left_open.as_ref().is_some_and(|r| !r.trim().is_empty()))
+        self.items.iter().all(|i| {
+            i.stale.is_none()
+                && (i.settled() || i.left_open.as_ref().is_some_and(|r| !r.trim().is_empty()))
+        })
     }
     pub fn open(&self) -> usize {
         self.items.iter().filter(|i| !i.settled()).count()

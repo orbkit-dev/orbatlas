@@ -1642,18 +1642,21 @@ fn described(review: &mut atlas_fake::ReviewRecord) {
     let reason = |at: &str, insn: &str| vec![model(at, insn)];
     detail.open_items = vec![
         ReviewOpenItem {
+            stale: None,
             key: "documentation".into(),
             reason: "A documentation pass comes later.".into(),
             sources: vec![],
             open: Some(true),
         },
         ReviewOpenItem {
+            stale: None,
             key: "local:axVar4".into(),
             reason: "A vector temporary without register or stack storage.".into(),
             sources: reason("0x454", "vxorps xmm0, xmm0, xmm0"),
             open: Some(true),
         },
         ReviewOpenItem {
+            stale: None,
             key: "local:pcVar1".into(),
             reason: "An unreachable trap temporary after the stack check.".into(),
             sources: reason("0x568", "call 0x700"),

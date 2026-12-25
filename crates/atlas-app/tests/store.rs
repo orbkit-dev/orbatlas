@@ -4275,3 +4275,165 @@ fn libkernel_queue_conflict_facts_cost() {
         list.groups.iter().map(|g| g.rows.len()).sum::<usize>()
     );
 }
+
+/// Variable reasons in committed reference annotations are checked only after decompiling their
+/// exact platform, firmware and image. The store and reference stay read only; the control plants
+/// an orphan in a private copy and asks the identical Atlas::reading path to diagnose it.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn reference_variable_reading_reasons_still_mean_the_current_c() {
+    use atlas_api::{Atlas, ReadingOpenStatus};
+    use atlas_app::api::App;
+    use atlas_testkit::reference;
+    let store = modules(); // Required even when the reference currently has no variable reasons.
+    let mut failures = Vec::new();
+    let mut control = None;
+    let files = reference::files(&reference::listed("annotations"));
+    for (path, bytes) in files {
+        if !path.ends_with(".yaml") {
+            continue;
+        }
+        let doc = atlas_choices::annotations::read(std::str::from_utf8(&bytes).unwrap()).unwrap();
+        let functions: std::collections::BTreeSet<_> = doc
+            .get("reading_open")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|e| {
+                e["item"]
+                    .as_str()
+                    .is_some_and(|s| s.starts_with("variable:"))
+            })
+            .filter_map(|e| {
+                e["function"]
+                    .as_str()
+                    .and_then(atlas_format::conventions::address)
+            })
+            .collect();
+        if functions.is_empty() {
+            continue;
+        }
+        let parts: Vec<_> = path.split('/').collect();
+        assert_eq!(parts.len(), 4, "annotation platform/firmware/file: {path}");
+        let (platform, firmware) = (parts[1], parts[2]);
+        let mut inputs = Inputs::new(root(), &store, support::settings());
+        inputs.platform = Some(platform.into());
+        inputs.firmware = Some(firmware.into());
+        let app = App::opened(
+            inputs.clone(),
+            Some(store.clone()),
+            None,
+            "reference reading reasons",
+        )
+        .unwrap();
+        let libraries = doc
+            .get("library")
+            .and_then(serde_json::Value::as_str)
+            .map(|s| vec![s.to_string()])
+            .unwrap_or_else(|| {
+                atlas_format::layout::libraries(&root().join("measured").join(platform))
+            });
+        let image = doc["image"]["path"]
+            .as_str()
+            .expect("an exact annotation image");
+        for address in functions {
+            let mut answer = None;
+            let mut unavailable = Vec::new();
+            for library in &libraries {
+                let result = app
+                    .call_sites_at(app.revision(), library, Some(image), address)
+                    .and_then(|sites| {
+                        app.reading(app.revision(), &sites.function)
+                            .map(|read| (sites.function, read))
+                    });
+                match result {
+                    Ok(found) => {
+                        answer = Some(found);
+                        break;
+                    }
+                    Err(why) => unavailable.push(format!("{library}: {why:?}")),
+                }
+            }
+            let Some((id, read)) = answer else {
+                failures.push(format!(
+                    "{path} {address:#x}: C unavailable: {}",
+                    unavailable.join("; ")
+                ));
+                continue;
+            };
+            assert_eq!(
+                read.address, address,
+                "{path}: a reason must name a function start"
+            );
+            for entry in doc["reading_open"].as_array().unwrap().iter().filter(|e| {
+                e["function"]
+                    .as_str()
+                    .and_then(atlas_format::conventions::address)
+                    == Some(address)
+                    && e["item"]
+                        .as_str()
+                        .is_some_and(|s| s.starts_with("variable:"))
+            }) {
+                assert!(
+                    read.items
+                        .iter()
+                        .any(|i| Some(i.key.as_str()) == entry["item"].as_str()),
+                    "{path}: the exact annotation document was not retained by reading"
+                );
+            }
+            for item in &read.items {
+                if let Some(stale) = &item.stale {
+                    failures.push(format!(
+                        "{path} {address:#x} {}: {}",
+                        item.key,
+                        stale.status.words()
+                    ));
+                }
+            }
+            if control.is_none() {
+                control = Some((path.clone(), doc.clone(), inputs.clone(), id, read.address));
+            }
+        }
+    }
+    // The audit may have no reasons yet. In that case the synthetic completeness tests exercise
+    // both sides; a nonempty corpus always has this additional planted-copy control.
+    if let Some((path, mut doc, mut inputs, id, address)) = control {
+        let scratch = atlas_testkit::temp::TempDir::new().unwrap();
+        for dir in ["measured", "names", "external", "hardware", "sets"] {
+            if root().join(dir).exists() {
+                std::os::unix::fs::symlink(root().join(dir), scratch.join(dir)).unwrap();
+            }
+        }
+        // Copy every annotation file, keeping imports and other image context intact.
+        for (rel, bytes) in reference::files(&reference::listed("annotations")) {
+            let to = scratch.join(rel);
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::write(to, bytes).unwrap();
+        }
+        let key = "variable:atlas_planted_orphan_control";
+        doc.get_mut("reading_open").unwrap().as_array_mut().unwrap().push(json!({
+            "function":format!("{address:#x}"), "item":key, "reason":"Synthetic orphan control",
+            "sources":[{"for":["reason"],"kind":"reading","image":id.image,"at":format!("{address:#x}")}]
+        }));
+        std::fs::write(
+            scratch.join(path),
+            atlas_choices::annotations::write(&doc, ""),
+        )
+        .unwrap();
+        inputs.root = scratch.to_path_buf();
+        let planted = App::opened(inputs, Some(store), None, "planted orphan control").unwrap();
+        let read = planted.reading(planted.revision(), &id).unwrap();
+        assert!(
+            read.items.iter().any(|i| i.key == key
+                && i.stale
+                    .as_ref()
+                    .is_some_and(|s| s.status == ReadingOpenStatus::Orphan)),
+            "control: the shared reading path did not diagnose the planted orphan"
+        );
+    }
+    assert!(
+        failures.is_empty(),
+        "stale reading_open reasons:\n{}",
+        failures.join("\n")
+    );
+}

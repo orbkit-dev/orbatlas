@@ -199,6 +199,71 @@ fn reasons(app: &App, function: &FunctionId, include_steps: bool) -> Vec<Edit> {
         .collect()
 }
 
+/// `edits` without the reasons for variables their own C no longer has: one the batch names, say.
+fn of_the_resulting_c(app: &App, function: &FunctionId, mut edits: Vec<Edit>) -> Vec<Edit> {
+    let preview = app
+        .preview_submit_function(SubmitFunction {
+            against: app.revision(),
+            function: function.clone(),
+            model: "synthetic/model".into(),
+            batch: Edit::Batch {
+                edits: edits.clone(),
+            },
+        })
+        .unwrap();
+    edits.retain(|e| {
+        !matches!(e, Edit::ReadingOpen { item, .. } if item.starts_with("variable:")
+            && preview.reading.items.iter().all(|i| i.key != *item))
+    });
+    edits
+}
+
+#[test]
+fn a_reason_for_a_variable_the_batch_names_is_refused_with_its_removal_as_control() {
+    let dir = project();
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = internal();
+    let open = reasons(&app, &function, false);
+    let named = complete_internal(&app);
+    let key = "variable:param_1";
+    let of = |edits: &[Edit]| {
+        edits
+            .iter()
+            .position(|e| matches!(e, Edit::ReadingOpen { item, .. } if item == key))
+    };
+    let at = of(&open).expect("the unnamed parameter is open");
+    // Given in the same batch, before the name.
+    let batch: Vec<Edit> = open.iter().cloned().chain(named.clone()).collect();
+    let revision = app.revision();
+    let found = issues(submit(&mut app, &function, batch.clone()));
+    assert!(
+        found.iter().any(|i| i.why.contains("has no such variable")
+            && matches!(&i.item, SubmitItem::Edit { path, .. } if *path == [at])),
+        "{found:?}"
+    );
+    assert_eq!(app.revision(), revision);
+    let batch = of_the_resulting_c(&app, &function, batch);
+    assert!(of(&batch).is_none());
+    submit(&mut app, &function, batch).unwrap();
+    run(&mut app, Edit::Undo);
+    // Saved before: naming the variable needs its old reason removed, in the same batch.
+    submit(&mut app, &function, open.clone()).unwrap();
+    let found = issues(submit(&mut app, &function, named.clone()));
+    assert!(
+        found
+            .iter()
+            .any(|i| i.why.contains("orphan") && i.item == SubmitItem::Reading { key: key.into() }),
+        "{found:?}"
+    );
+    let mut removal = open[at].clone();
+    if let Edit::ReadingOpen { reason, .. } = &mut removal {
+        *reason = None;
+    }
+    let mended = std::iter::once(removal).chain(named).collect();
+    submit(&mut app, &function, mended).unwrap();
+    assert!(app.reading(app.revision(), &function).unwrap().may_submit());
+}
+
 #[test]
 fn unknown_images_refuse_submission_and_nested_edits_with_base_controls() {
     let dir = project();
@@ -1862,6 +1927,7 @@ fn public_parameters_and_structures_use_their_own_model_sources_with_repaired_co
             "{found:?}"
         );
         assert_eq!(app.revision(), revision);
+        let repaired = of_the_resulting_c(&app, &function, repaired);
         submit(&mut app, &function, repaired).unwrap();
         run(&mut app, Edit::Undo);
     }

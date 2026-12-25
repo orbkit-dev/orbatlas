@@ -1478,3 +1478,40 @@ fn assembly_range_renders_recorded_answers_with_a_removed_recording_control() {
     );
     assert_eq!(fake.revision(), missing.revision());
 }
+
+#[test]
+fn function_steps_retains_stale_reasons_without_applying_them_with_repaired_control() {
+    use atlas_api::{ReadingOpenStatus as Status, StaleReadingOpen};
+    let mut recording = Fake::tiny().recording().clone();
+    let function = recording.readings[0].function.clone();
+    recording.readings[0].items.truncate(1);
+    for status in [Status::Orphan, Status::Moved, Status::Unverified] {
+        let item = &mut recording.readings[0].items[0];
+        item.left_open = None;
+        item.stale = Some(StaleReadingOpen {
+            status,
+            reason: "Earlier synthetic reason".into(),
+        });
+        let fake = Fake::new(recording.clone());
+        let shown = assert_gui_function_steps(&fake, &function);
+        assert_eq!(shown["reading"]["may_submit"], false);
+        let row = &shown["reading"]["items"][0];
+        assert_eq!(row["stale"]["status"], json!(status));
+        assert!(row["reason"]
+            .as_str()
+            .unwrap()
+            .contains("Earlier synthetic reason"));
+        assert!(row["reason"].as_str().unwrap().contains("Stale reason"));
+    }
+    let item = &mut recording.readings[0].items[0];
+    item.stale = None;
+    item.left_open = Some("Current verified reason".into());
+    let fake = Fake::new(recording);
+    let shown = assert_gui_function_steps(&fake, &function);
+    assert_eq!(shown["reading"]["may_submit"], true);
+    assert!(shown["reading"]["items"][0]["stale"].is_null());
+    assert_eq!(
+        shown["reading"]["items"][0]["reason"],
+        "Left open: Current verified reason"
+    );
+}

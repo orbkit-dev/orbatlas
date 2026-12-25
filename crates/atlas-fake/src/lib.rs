@@ -1007,6 +1007,8 @@ impl Fake {
                 {
                     if let Some(i) = r.items.iter_mut().find(|i| i.key == *item) {
                         i.left_open = reason.clone();
+                        // Removed or given again: the reason from before is gone either way.
+                        i.stale = None;
                     }
                 }
             }

@@ -195,6 +195,9 @@ pub fn reading_label(item: &ReadingItem) -> String {
 }
 
 pub fn reading_needs(item: &ReadingItem) -> Option<String> {
+    if item.stale.is_some() {
+        return Some("Needs re-reading in the current C".into());
+    }
     (!item.settled()).then(|| {
         format!(
             "Needs {}",
@@ -221,7 +224,13 @@ pub fn left_open(reason: &str) -> String {
 }
 
 pub fn reading_reason(item: &ReadingItem) -> Option<String> {
-    if item.settled() {
+    if let Some(stale) = &item.stale {
+        Some(format!(
+            "Stale reason ({}): {}",
+            stale.status.words(),
+            stale.reason
+        ))
+    } else if item.settled() {
         None
     } else {
         item.left_open.as_ref().map(|reason| left_open(reason))

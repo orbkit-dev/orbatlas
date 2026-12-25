@@ -84,6 +84,7 @@ fn posix_prototype(export: &str, returns: &str, param: Option<&str>) {
             .into_iter()
             .collect(),
     ));
+    let edits = of_the_resulting_c(&app, &function, edits);
     submit(&mut app, &function, edits).unwrap();
     let after = text(&app, &function);
     assert!(
@@ -295,6 +296,7 @@ fn unknown_prototype_types_are_refused_per_choice_with_repaired_controls() {
                 ty: "off_t".into(),
             }],
         ));
+        let repaired = of_the_resulting_c(&app, &function, repaired);
         submit(&mut app, &function, repaired).unwrap();
         assert!(text(&app, &function).contains("off_t offset"));
     }
@@ -440,6 +442,7 @@ fn bound_sets_prototype_is_accepted_with_unbound_control() {
             also: vec![],
         },
     ]);
+    let edits = of_the_resulting_c(&app, &function, edits);
     submit(&mut app, &function, edits).unwrap();
     let c = text(&app, &function);
     assert!(
@@ -510,6 +513,7 @@ fn array_return_is_refused_with_pointer_and_parameter_array_controls() {
             ty: "uint8_t [4]".into(),
         }],
     ));
+    let edits = of_the_resulting_c(&app, &function, edits);
     submit(&mut app, &function, edits).unwrap();
     let c = text(&app, &function);
     assert!(
@@ -555,6 +559,7 @@ fn header_catalog_types_reach_annotation_c_with_unknown_pointer_control() {
                 ty: ty.into(),
             }],
         ));
+        let edits = of_the_resulting_c(&app, &function, edits);
         let accepted = edits.clone();
         submit(&mut app, &function, edits).unwrap();
         let c = text(&app, &function);
@@ -702,6 +707,7 @@ fn unchanged_public_types_survive_metadata_edits_with_position_controls() {
         source: evidence.clone(),
         also: vec![],
     });
+    let edits = of_the_resulting_c(&app, &function, edits);
     submit(&mut app, &function, edits).unwrap();
     let changed_source = alternate_source(&app, &function);
     let mut edits = reasons(&app, &function, true);
@@ -794,6 +800,7 @@ fn header_alias_reaches_c_when_function_owns_the_type_name_with_unknown_control(
         "{found:?}"
     );
     for edits in good {
+        let edits = of_the_resulting_c(&app, &function, edits);
         submit(&mut app, &function, edits).unwrap();
         let c = text(&app, &function);
         assert!(c.contains("sigaction(struct_sigaction *input)"), "{c}");
@@ -861,6 +868,7 @@ fn header_union_is_refused_per_choice_with_struct_control() {
             ty: "struct timespec *".into(),
         }],
     ));
+    let repaired = of_the_resulting_c(&app, &function, repaired);
     submit(&mut app, &function, repaired).unwrap();
     let c = text(&app, &function);
     assert!(c.contains("synthetic_prototype(timespec *input)"), "{c}");

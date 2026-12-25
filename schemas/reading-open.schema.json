@@ -28,6 +28,29 @@
       "items": {
         "type": "object"
       }
+    },
+    "fingerprint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+        },
+        "first_use": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]+$"
+        }
+      }
+    }
+  },
+  "dependentSchemas": {
+    "fingerprint": {
+      "properties": {
+        "item": {
+          "pattern": "^variable:"
+        }
+      }
     }
   }
 }

@@ -235,3 +235,72 @@ fn libc_parameter_names_replay_the_recorded_settlement_and_declaration_source() 
     let less = Fake::new(less);
     assert!(less.reading(less.revision(), &expected.function).is_err());
 }
+
+#[test]
+fn stale_reading_data_is_replayed_without_fake_validation_or_losing_the_old_reason() {
+    use atlas_api::{ReadingOpenStatus as Status, StaleReadingOpen};
+    let mut recording = Fake::tiny().recording().clone();
+    let function = recording.readings[0].function.clone();
+    for status in [Status::Orphan, Status::Moved, Status::Unverified] {
+        let row = &mut recording.readings[0].items[0];
+        row.stale = Some(StaleReadingOpen {
+            status,
+            reason: "Earlier synthetic reason".into(),
+        });
+        row.left_open = None;
+        let fake = Fake::new(recording.clone());
+        let answer = fake.reading(fake.revision(), &function).unwrap();
+        assert_eq!(answer, recording.readings[0]);
+        assert!(!answer.may_submit());
+    }
+    // A recorded reason given again replaces the stale one, as atlas-app's reading does.
+    let edit = recording
+        .commands
+        .iter()
+        .find_map(|(e, a)| (matches!(e, Edit::ReadingOpen { .. }) && a.is_ok()).then(|| e.clone()))
+        .expect("a recorded reading reason");
+    let Edit::ReadingOpen {
+        function: of,
+        item,
+        reason,
+        ..
+    } = &edit
+    else {
+        unreachable!()
+    };
+    let row = |fake: &Fake| {
+        let read = fake.reading(fake.revision(), of).unwrap();
+        read.items.into_iter().find(|i| i.key == *item).unwrap()
+    };
+    let mut stale = recording.clone();
+    stale
+        .readings
+        .iter_mut()
+        .find(|r| r.function == *of)
+        .unwrap()
+        .items
+        .iter_mut()
+        .find(|i| i.key == *item)
+        .unwrap()
+        .stale = Some(StaleReadingOpen {
+        status: Status::Unverified,
+        reason: "Earlier synthetic reason".into(),
+    });
+    let mut fake = Fake::new(stale);
+    assert!(row(&fake).stale.is_some());
+    fake.command(Command {
+        against: fake.revision(),
+        edit: edit.clone(),
+    })
+    .unwrap();
+    assert!(row(&fake).stale.is_none());
+    assert_eq!(row(&fake).left_open, *reason);
+    recording.readings[0].items[0].stale = None;
+    let fake = Fake::new(recording.clone());
+    let answer = fake.reading(fake.revision(), &function).unwrap();
+    assert!(
+        answer.items[0].stale.is_none(),
+        "control: removing the mark removes the diagnosis"
+    );
+    assert_eq!(answer, recording.readings[0]);
+}

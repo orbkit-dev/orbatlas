@@ -146522,6 +146522,7 @@
             "library": "libSceTiny",
             "file": "annotations",
             "parts": [
+              "annotations.reading_open 0x600 variable:param_1 fingerprint",
               "annotations.reading_open 0x600 variable:param_1 function",
               "annotations.reading_open 0x600 variable:param_1 item",
               "annotations.reading_open 0x600 variable:param_1 reason",
@@ -146599,6 +146600,7 @@
               "annotations.reading_open 0x600 local:register:RAX:0x60e item",
               "annotations.reading_open 0x600 local:register:RAX:0x60e reason",
               "annotations.reading_open 0x600 local:register:RAX:0x60e sources",
+              "annotations.reading_open 0x600 variable:param_1 fingerprint",
               "annotations.reading_open 0x600 variable:param_1 function",
               "annotations.reading_open 0x600 variable:param_1 item",
               "annotations.reading_open 0x600 variable:param_1 reason",

@@ -13,7 +13,7 @@ pub(super) fn definition() -> Value {
             "image":{"type":"string","minLength":1},
             "model":{"type":"string","minLength":1},
             "dry_run":{"type":"boolean","default":false,"description":"Preview the batch through the ordinary gate; return resulting C and reading even on item refusals. Writes nothing; no --rw required."},
-            "batch":{"type":"object","description":"Atlas Edit::Batch JSON. Each choice uses the ordinary API edit and its source; reading_open uses function, item, reason and source. Model evidence: {kind: model-reading, model, image, at, insn}. Only returns, arity and parameter name/type choices for an export measured as one indirect jmp may cite another image: set source.image to a measured caller on the same platform and firmware, in a function whose import binding calls this NID. Other steps and non-thunks retain the entry-image rule. See docs/mcp.md for examples.",
+            "batch":{"type":"object","description":"Atlas Edit::Batch JSON. Each choice uses the ordinary API edit and its source; reading_open uses function, item, reason and source; reason null removes one. A stale (orphan or moved) reason must be removed before a new one is given under its key. A variable: key is of the resulting C, as dry_run shows it: give no reason for a variable the batch names. Model evidence: {kind: model-reading, model, image, at, insn}. Only returns, arity and parameter name/type choices for an export measured as one indirect jmp may cite another image: set source.image to a measured caller on the same platform and firmware, in a function whose import binding calls this NID. Other steps and non-thunks retain the entry-image rule. See docs/mcp.md for examples.",
                 "properties":{"edit":{"const":"batch"},"edits":{"type":"array","minItems":1,
                     "items":{"type":"object","properties":{"edit":{"type":"string"}},"required":["edit"]}}},
                 "required":["edit","edits"],"additionalProperties":false}
@@ -94,7 +94,7 @@ impl Server<'_> {
                 .filter(|i| !i.settled())
                 .map(|i| {
                     json!({"key":i.key,"label":words::reading_label(i),
-                    "needs":words::reading_needs(i),"reason":i.left_open})
+                    "needs":words::reading_needs(i),"reason":i.left_open,"stale":i.stale})
                 })
                 .collect();
             let names: Vec<_> = if function.function.starts_with("fn_") {

@@ -963,11 +963,11 @@ impl ReviewView {
             r.on_hover_text(&said);
         };
         for item in &detail.open_items {
-            let state = match item.open {
+            let state = item.stale.map(|s| s.words()).or(match item.open {
                 Some(true) => None,
                 Some(false) => Some("resolved"),
                 None => Some("status unavailable"),
-            };
+            });
             let reason_change = changed
                 .iter()
                 .find(|ch| is_of(ch, item) && ch.before.is_some() && ch.before != ch.after);

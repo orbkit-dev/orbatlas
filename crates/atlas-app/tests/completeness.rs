@@ -829,3 +829,6 @@ fn next_function_uses_tinys_internal_leaves_and_keeps_identity_after_a_name_choi
     ));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[path = "completeness/stale.rs"]
+mod stale;

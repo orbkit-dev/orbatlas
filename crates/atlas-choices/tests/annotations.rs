@@ -1662,3 +1662,58 @@ fn image_owned_documents_validate_for_every_library_with_base_and_foreign_image_
     doc.insert("library".into(), json!(""));
     assert!(check(&doc, None).faults.iter().any(|f| f.at == "library"));
 }
+
+#[test]
+fn reading_fingerprints_are_optional_but_hold_the_c_type_and_first_use() {
+    let mut doc = good();
+    doc.insert(
+        "reading_open".into(),
+        json!([{
+            "function":"0x10", "item":"variable:uVar1", "reason":"Needs a caller",
+            "fingerprint":{"type":"uint32_t *", "first_use":"0x20"},
+            "sources":[{"for":["reason"],"kind":"reading","image":"synthetic.sprx","at":"0x10"}]
+        }]),
+    );
+    assert!(check(&doc, None).faults.is_empty());
+    assert_eq!(
+        read(&write(&doc, "")).unwrap()["reading_open"],
+        doc["reading_open"]
+    );
+    // Each malformed field is rejected against the same valid entry above.
+    for fingerprint in [
+        json!(null),
+        json!(false),
+        json!({"type":null,"first_use":"0x20"}),
+        json!({"type":" ","first_use":"0x20"}),
+        json!({"type":"two\nlines","first_use":"0x20"}),
+        json!({"type":42,"first_use":"0x20"}),
+        json!({"type":"uint32_t","first_use":"not an address"}),
+        json!({"type":"uint32_t","first_use":32}),
+        json!({"type":"uint32_t","first_use":"0x20","extra":true}),
+    ] {
+        let mut bad = doc.clone();
+        bad["reading_open"][0]["fingerprint"] = fingerprint.clone();
+        assert!(!check(&bad, None).faults.is_empty(), "{fingerprint}");
+    }
+    // A part the C did not give is absent, never invented.
+    for fingerprint in [
+        json!({}),
+        json!({"type":"uint32_t"}),
+        json!({"first_use":"0x20"}),
+    ] {
+        let mut partial = doc.clone();
+        partial["reading_open"][0]["fingerprint"] = fingerprint.clone();
+        assert!(check(&partial, None).faults.is_empty(), "{fingerprint}");
+    }
+    let mut stable = doc.clone();
+    stable["reading_open"][0]["item"] = json!("local:register:RAX:0x10");
+    assert!(!check(&stable, None).faults.is_empty());
+    // Legacy variable entries and stable storage keys remain valid without a fingerprint.
+    for mut valid in [doc, stable] {
+        valid["reading_open"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("fingerprint");
+        assert!(check(&valid, None).faults.is_empty());
+    }
+}

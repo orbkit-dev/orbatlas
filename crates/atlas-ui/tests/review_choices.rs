@@ -72,6 +72,7 @@ fn recording(with_choices: bool, long: bool) -> Recording {
     };
     detail.open_items = if with_choices {
         vec![atlas_api::ReviewOpenItem {
+            stale: None,
             key: "documentation".into(),
             reason: "Documentation pass comes later.".into(),
             sources: vec![source],
@@ -1013,4 +1014,36 @@ fn oversized_comparison_shows_its_replacement_notice_only_in_comparison_modes() 
     assert!(h
         .query_by_label(atlas_api::words::REVIEW_ALIGNMENT_FALLBACK)
         .is_none());
+}
+
+#[test]
+fn review_shows_stale_reason_status_with_the_same_reason_verified_as_control() {
+    use atlas_api::ReadingOpenStatus as Status;
+    for status in [Status::Orphan, Status::Moved, Status::Unverified] {
+        let mut r = recording(true, false);
+        r.review.as_mut().unwrap().function_details[0]
+            .1
+            .as_mut()
+            .unwrap()
+            .open_items[0]
+            .stale = Some(status);
+        let h = over(r, 1500.0);
+        assert!(h
+            .query_all_by_label_contains(status.words())
+            .next()
+            .is_some());
+        assert!(h
+            .query_all_by_label_contains("Documentation pass comes later.")
+            .next()
+            .is_some());
+        let h = over(recording(true, false), 1500.0);
+        assert!(h
+            .query_all_by_label_contains(status.words())
+            .next()
+            .is_none());
+        assert!(h
+            .query_all_by_label_contains("Documentation pass comes later.")
+            .next()
+            .is_some());
+    }
 }

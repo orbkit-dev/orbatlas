@@ -10,6 +10,7 @@ fn reasons_allow_submission_without_settling_a_reading() {
             label: "fn_10".into(),
             needs: vec![ReadingNeed::Name],
             left_open: None,
+            stale: None,
         }],
     };
     assert!(!r.complete());
@@ -53,6 +54,7 @@ fn review_counts_current_needs_even_when_a_settled_item_keeps_its_reason() {
                 label: "chosen_local".into(),
                 needs: vec![],
                 left_open: Some("Needs a caller".into()),
+                stale: None,
             }],
         }],
     };
@@ -65,4 +67,42 @@ fn review_counts_current_needs_even_when_a_settled_item_keeps_its_reason() {
         serde_json::from_str::<atlas_api::Review>(&encoded).unwrap(),
         review
     );
+}
+
+#[test]
+fn stale_reasons_never_settle_or_grant_submission_even_after_the_need_disappears() {
+    use atlas_api::{ReadingOpenStatus as Status, StaleReadingOpen};
+    let mut reading = Reading {
+        function: FunctionId::base("synthetic", "fn_10"),
+        image: "synthetic.sprx".into(),
+        address: 16,
+        items: vec![ReadingItem {
+            key: "variable:uVar1".into(),
+            label: "uVar1".into(),
+            needs: vec![],
+            left_open: Some("Old reason".into()),
+            stale: None,
+        }],
+    };
+    assert!(reading.complete() && reading.may_submit());
+    for status in [Status::Orphan, Status::Moved, Status::Unverified] {
+        reading.items[0].stale = Some(StaleReadingOpen {
+            status,
+            reason: "Old reason".into(),
+        });
+        assert!(!reading.complete());
+        assert!(!reading.may_submit());
+        assert_eq!(reading.open(), 1);
+        let words = atlas_api::words::reading_reason(&reading.items[0]).unwrap();
+        assert!(
+            words.contains("Stale reason")
+                && words.contains(status.words())
+                && words.contains("Old reason")
+        );
+        let encoded = serde_json::to_string(&reading).unwrap();
+        assert_eq!(serde_json::from_str::<Reading>(&encoded).unwrap(), reading);
+    }
+    // Control: the exact same row with the stale mark removed grants submission again.
+    reading.items[0].stale = None;
+    assert!(reading.complete() && reading.may_submit());
 }

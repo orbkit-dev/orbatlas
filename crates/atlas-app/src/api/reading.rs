@@ -112,6 +112,10 @@ impl App {
                                 .map(|s| s.state != atlas_api::StepState::Done)
                         });
                     Some(atlas_api::ReviewOpenItem {
+                        stale: reading
+                            .as_ref()
+                            .and_then(|r| r.items.iter().find(|i| i.key == key))
+                            .and_then(|i| i.stale.as_ref().map(|s| s.status)),
                         key: key.into(),
                         reason: e["reason"].as_str()?.into(),
                         sources: crate::commands::review::choices::sources(e, "reason"),
@@ -169,6 +173,7 @@ pub(super) fn reading(
             label,
             needs: Vec::new(),
             left_open,
+            stale: None,
         });
         for need in needs {
             if !item.needs.contains(&need) {
@@ -346,6 +351,12 @@ pub(super) fn reading(
     for item in wb.session.choice_reading(&function.function) {
         put(item.key, item.label, item.needs);
     }
+    super::reading_open::apply(
+        &mut items,
+        f.map_or(&[], |f| f.list("reading_open")),
+        c.address,
+        &super::reading_open::fingerprints(&p),
+    );
     Ok(Reading {
         function: function.clone(),
         image: c.image.clone().unwrap_or_default(),
@@ -431,6 +442,7 @@ pub(crate) fn choice_items(
                     label: atlas_api::words::taken_part(label, part),
                     needs: vec![atlas_api::ReadingNeed::ImageReading],
                     left_open: None,
+                    stale: None,
                 });
             }
         }
@@ -444,6 +456,7 @@ pub(crate) fn choice_items(
                     ),
                     needs: vec![atlas_api::ReadingNeed::ImageReading],
                     left_open: None,
+                    stale: None,
                 });
             }
         }

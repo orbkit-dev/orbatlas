@@ -2275,7 +2275,7 @@ fn check_reading_open(f: &mut Faults, doc: &Map<String, Value>) {
         f.unknown_keys(
             &at,
             e,
-            &["function", "item", "reason", "sources"],
+            &["function", "item", "reason", "sources", "fingerprint"],
             "a reading reason",
         );
         let function = f.address(&at, e, "function");
@@ -2295,6 +2295,31 @@ fn check_reading_open(f: &mut Faults, doc: &Map<String, Value>) {
                 "bad-entry",
                 "a reading reason is a nonempty line of text",
             );
+        }
+        if let Some(value) = e.get("fingerprint") {
+            let fp_at = format!("{at}.fingerprint");
+            if let Some(fp) = value.as_object() {
+                f.unknown_keys(&fp_at, fp, &["type", "first_use"], "a variable fingerprint");
+                // Either part is absent where the C did not give it.
+                if fp.get("type").is_some_and(|ty| {
+                    ty.as_str()
+                        .is_none_or(|s| s.trim().is_empty() || s.contains(['\n', '\r']))
+                }) {
+                    f.add(
+                        &fp_at,
+                        "bad-entry",
+                        "a variable fingerprint's type is a nonempty line of C",
+                    );
+                }
+                if fp.contains_key("first_use") {
+                    f.address(&fp_at, fp, "first_use");
+                }
+            } else {
+                f.add(&fp_at, "bad-entry", "a variable fingerprint is an object");
+            }
+            if item.is_none_or(|s| !s.starts_with("variable:")) {
+                f.add(&fp_at, "bad-entry", "only a variable key has a fingerprint");
+            }
         }
         if let (Some(a), Some(k)) = (function, item) {
             if !seen.insert((a, k)) {

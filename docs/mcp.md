@@ -457,3 +457,53 @@ Frames are newline-delimited JSON-RPC 2.0, capped at 1 MiB per input message. Re
 immediately. Notifications have no reply, EOF ends the session, protocol errors are JSON-RPC
 errors, and API refusals are tool results with `isError: true`. Calls run sequentially; cancellation
 notifications do not interrupt an in-flight decompilation.
+
+### Variable reasons and changed C
+
+A `reading_open` edit for `variable:<name>` records a `fingerprint` in the existing
+annotations entry. The server computes it from the current C; clients do not supply it:
+
+```json
+{"type": "uint32_t *", "first_use": "0x120"}
+```
+
+`type` is the C declaration's type spelling, including pointer and array declarators,
+with whitespace normalized. `first_use` is the lowest instruction address attached to
+a token using that variable; declarations do not count. A part the C does not give is
+left out: an undeclared `&stack0x...` has no `type`, a declaration no instruction uses has
+no `first_use`, and a variable with neither records `{}`. An absent part is compared like
+any other, so such a variable can be left open and is not returned again until the C says
+something else of it. Nothing is invented from the function start or a neighbouring token,
+and a change of a variable recorded as `{}` that leaves it without both parts is not seen. Storage keys such as `local:register:...` need no
+fingerprint. The schema addition is optional and keeps existing files readable.
+
+Where C is read, the ordinary `Atlas::reading` path compares saved variable reasons
+with the current items. `function_steps`, the GUI reading and review, submission and
+`next_function` all use that result. An absent key is **orphan**, a changed type or first
+use is **moved**, and an entry without a fingerprint is **unverified**. The reading
+retains the old reason in `stale` (`status`, `reason`), displays it as a stale reason,
+and leaves `left_open` empty. Even an otherwise settled item cannot use a stale reason
+to pass submission. Orphans remain explicit reading rows. The queue returns functions
+holding any of these entries.
+
+A new reason on an orphan or moved key refuses through the same gate used by the GUI
+and MCP `submit_function`, including dry runs. Re-read the current C, remove the stale
+reason (`reason: null`) and write one for the variable's current key; one batch may hold
+both, the removal first. A key the current C does not have takes no reason.
+
+In a submission a `variable:` key means the variable of the resulting C, the one its dry run
+shows, wherever the batch holds the reason. Naming a variable takes its generated key out of
+that C, so the batch gives no reason for it, and removes the one saved before if there is one:
+the gate refuses either left in place and says which.
+
+Re-saving an unverified entry directly adds its fingerprint. “Returned once” means once until that re-reading
+is saved: repeated reads do not consume the work, and reopening after the fingerprint
+is saved does not return it again. The annotation file itself records verification;
+there is no acknowledgement file, second state store, or query side effect.
+
+`atlas-cli check` remains a form check and does not decompile. The ignored atlas-app
+store test `reference_variable_reading_reasons_still_mean_the_current_c` audits all
+variable reasons from the committed reference HEAD against C in their exact images,
+using the same reading path. Run it with `ORBATLAS_STORE=/path/to/your/store
+RUSTC_WRAPPER= cargo xtask store-tests`; the store is read only, and absence of
+`ORBATLAS_STORE` fails even if the reference has no variable reasons.

@@ -63,8 +63,21 @@ impl App {
         let before = self.edits_of(library)?;
         self.with_pending_trial(library, |app| {
             let mut issues = Vec::new();
-            let (messages, mut target_hints) =
-                app.submit_edits(&function, &model, &batch, &mut Vec::new(), &mut issues)?;
+            // A variable's key means what the resulting C says it means, as its preview shows it,
+            // so those reasons come after every other edit, wherever the batch holds them.
+            let (mut messages, mut target_hints) = (Vec::new(), Vec::new());
+            for last in [false, true] {
+                let (said, hints) = app.submit_edits(
+                    &function,
+                    &model,
+                    &batch,
+                    last,
+                    &mut Vec::new(),
+                    &mut issues,
+                )?;
+                messages.extend(said);
+                target_hints.extend(hints);
+            }
             // A newly created type may first be assigned to a local later in the batch.
             app.submit_created_types(&function, &batch, &mut Vec::new(), &mut target_hints)?;
             let has_public_measurement = app.on_edit_shown(&function, |wb, _| {
@@ -112,7 +125,16 @@ impl App {
                                 key: item.key.clone(),
                             },
                             label: atlas_api::words::reading_label(item),
-                            why: atlas_api::words::reading_needs(item).unwrap_or_default(),
+                            why: [
+                                atlas_api::words::reading_needs(item),
+                                item.stale
+                                    .as_ref()
+                                    .and_then(|_| atlas_api::words::reading_reason(item)),
+                            ]
+                            .into_iter()
+                            .flatten()
+                            .collect::<Vec<_>>()
+                            .join(". "),
                             source: None,
                         });
                     }
@@ -251,23 +273,29 @@ impl App {
         function: &FunctionId,
         model: &str,
         edit: &Edit,
+        last: bool,
         path: &mut Vec<usize>,
         issues: &mut Vec<SubmitIssue>,
     ) -> Result<(Vec<String>, Vec<SubmitIssue>), Refusal> {
         let mut messages = Vec::new();
         let mut target_hints = Vec::new();
         if let Edit::Batch { edits } = edit {
-            if edits.is_empty() {
+            if edits.is_empty() && !last {
                 issues.push(edit_issue(path, edit, refused("an edit of nothing"), None));
             }
             for (index, edit) in edits.iter().enumerate() {
                 path.push(index);
                 let (next_messages, next_hints) =
-                    self.submit_edits(function, model, edit, path, issues)?;
+                    self.submit_edits(function, model, edit, last, path, issues)?;
                 messages.extend(next_messages);
                 target_hints.extend(next_hints);
                 path.pop();
             }
+            return Ok((messages, target_hints));
+        }
+        let of_variable =
+            matches!(edit, Edit::ReadingOpen { item, .. } if item.starts_with("variable:"));
+        if of_variable != last {
             return Ok((messages, target_hints));
         }
         // Keep this typed: a model can edit this function's public choices and the annotations
