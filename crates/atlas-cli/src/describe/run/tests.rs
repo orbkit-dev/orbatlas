@@ -1638,6 +1638,7 @@ fn interrupted_second_batch_is_recovered_by_project_startup_with_no_preflight_co
 }
 
 mod retries;
+mod stale;
 
 #[path = "tests/escalation.rs"]
 mod tools;

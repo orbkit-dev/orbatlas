@@ -65,6 +65,10 @@ impl ReadingItem {
     pub fn settled(&self) -> bool {
         self.needs.is_empty() && self.stale.is_none()
     }
+    /// A saved reason, whether it applies or is stale.
+    pub fn has_reason(&self) -> bool {
+        self.left_open.is_some() || self.stale.is_some()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,6 +88,10 @@ impl Reading {
             i.stale.is_none()
                 && (i.settled() || i.left_open.as_ref().is_some_and(|r| !r.trim().is_empty()))
         })
+    }
+    /// Items with a saved reason, applied or stale: what a review reads this function's C for.
+    pub fn has_reasons(&self) -> bool {
+        self.items.iter().any(ReadingItem::has_reason)
     }
     pub fn open(&self) -> usize {
         self.items.iter().filter(|i| !i.settled()).count()

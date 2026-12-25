@@ -3,7 +3,8 @@
 
 //! Pure translation only: submission and the application gate belong to submit_function.
 use atlas_api::{
-    CustomizeLocal, Edit, FunctionId, InternalPrototype, LocalId, Param, Part, Source,
+    Atlas, CustomizeLocal, Edit, FunctionId, InternalPrototype, LocalId, Param, Part,
+    ReadingOpenStatus, Source, SubmitFunction,
 };
 use atlas_app::annotations::normalize_reading_open_reason;
 use serde::Serialize;
@@ -207,6 +208,64 @@ pub(super) fn convert(
         answer: super::answer::TypedAnswer::First(answer),
         batch,
     })
+}
+
+/// A typed answer gives reasons but cannot remove one. The application's own preview of the batch
+/// says which saved variable reasons its C no longer has or shows as another variable; their
+/// removals go first, so a reason the answer gives under such a key is a new one. An item left
+/// without a reason is still refused by the gate. An unverified reason is not removed: the answer
+/// confirms it by giving it again.
+pub(super) fn remove_stale_reasons(
+    atlas: &dyn Atlas,
+    reading: &atlas_api::Reading,
+    model: &str,
+    proposal: &mut Proposal,
+) -> Result<(), String> {
+    let saved = |i: &atlas_api::ReadingItem| i.key.starts_with("variable:") && i.has_reason();
+    if !reading.items.iter().any(saved) {
+        return Ok(());
+    }
+    let super::answer::TypedAnswer::First(answer) = &proposal.answer else {
+        return Ok(());
+    };
+    // A removal keeps no source; the edit still names the model's reading, as each of its edits.
+    let source = Reading {
+        model,
+        image: &reading.image,
+    }
+    .source(&answer.name)?;
+    // A batch that cannot be previewed gets the same refusal when it is submitted.
+    let Ok(preview) = atlas.preview_submit_function(SubmitFunction {
+        against: atlas.revision(),
+        function: reading.function.clone(),
+        model: model.into(),
+        batch: proposal.batch.clone(),
+    }) else {
+        return Ok(());
+    };
+    let Edit::Batch { edits } = &mut proposal.batch else {
+        return Ok(());
+    };
+    let removals = preview
+        .reading
+        .items
+        .iter()
+        .filter(|i| {
+            i.stale.as_ref().is_some_and(|s| {
+                matches!(
+                    s.status,
+                    ReadingOpenStatus::Orphan | ReadingOpenStatus::Moved
+                )
+            })
+        })
+        .map(|i| Edit::ReadingOpen {
+            function: reading.function.clone(),
+            item: i.key.clone(),
+            reason: None,
+            source: source.clone(),
+        });
+    edits.splice(0..0, removals);
+    Ok(())
 }
 
 /// Both conversation rungs use this policy before the ordinary submission gate.

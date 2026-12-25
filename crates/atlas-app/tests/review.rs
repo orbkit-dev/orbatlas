@@ -2056,6 +2056,27 @@ fn retained_reason_counts_only_while_unresolved(platform: &str, names_only: bool
         assert_eq!(item.open, Some(false));
         assert!(!item.sources.is_empty());
     }
+    if platform == "ps4" && !names_only {
+        // The function's only reason names a variable its C lacks: it is counted all the same.
+        let path = std::env::current_dir()
+            .unwrap()
+            .join(format!("annotations/ps4/11.00/{}.yaml", tiny::TINY));
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut doc = atlas_choices::annotations::read(&text).unwrap();
+        let address = format!("{:#x}", reading.address);
+        let entries = doc["reading_open"].as_array_mut().unwrap();
+        let own: Vec<_> = entries
+            .iter_mut()
+            .filter(|e| e["function"] == address)
+            .collect();
+        assert_eq!(own.len(), 1);
+        for entry in own {
+            entry["item"] = serde_json::json!("variable:vanished_synthetic_variable");
+        }
+        std::fs::write(&path, atlas_choices::annotations::write(&doc, "")).unwrap();
+        let stale = mine_reviewed(&mut app);
+        assert_eq!(stale.open_reading_items(), 1, "{stale:?}");
+    }
 }
 
 fn review_sources(annotations: bool, corpus: bool) {

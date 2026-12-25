@@ -4287,6 +4287,7 @@ fn reference_variable_reading_reasons_still_mean_the_current_c() {
     use atlas_testkit::reference;
     let store = modules(); // Required even when the reference currently has no variable reasons.
     let mut failures = Vec::new();
+    let mut unverified = 0;
     let mut control = None;
     let files = reference::files(&reference::listed("annotations"));
     for (path, bytes) in files {
@@ -4383,6 +4384,11 @@ fn reference_variable_reading_reasons_still_mean_the_current_c() {
             }
             for item in &read.items {
                 if let Some(stale) = &item.stale {
+                    // Saved before fingerprints: next_function returns the function for it.
+                    if stale.status == ReadingOpenStatus::Unverified {
+                        unverified += 1;
+                        continue;
+                    }
                     failures.push(format!(
                         "{path} {address:#x} {}: {}",
                         item.key,
@@ -4395,6 +4401,13 @@ fn reference_variable_reading_reasons_still_mean_the_current_c() {
             }
         }
     }
+    // Straight to stderr: a passing test's println! is captured, and this count is to be read.
+    std::io::Write::write_all(
+        &mut std::io::stderr(),
+        format!("{unverified} variable reasons without a fingerprint, still to be saved again\n")
+            .as_bytes(),
+    )
+    .unwrap();
     // The audit may have no reasons yet. In that case the synthetic completeness tests exercise
     // both sides; a nonempty corpus always has this additional planted-copy control.
     if let Some((path, mut doc, mut inputs, id, address)) = control {
@@ -4433,7 +4446,7 @@ fn reference_variable_reading_reasons_still_mean_the_current_c() {
     }
     assert!(
         failures.is_empty(),
-        "stale reading_open reasons:\n{}",
+        "orphan and moved reading_open reasons:\n{}",
         failures.join("\n")
     );
 }

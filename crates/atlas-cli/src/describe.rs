@@ -384,7 +384,7 @@ fn proposal(
     usage: &mut Value,
 ) -> Result<batch::Proposal, String> {
     let context = context(atlas, function)?;
-    Conversation::new(context, model).proposal(transport, io, usage)
+    Conversation::new(context, model).proposal(atlas, transport, io, usage)
 }
 
 /// Owned by one function only. Retries keep the exact assistant answer and the gate's
@@ -417,12 +417,13 @@ impl Conversation {
 
     fn proposal(
         &mut self,
+        atlas: &dyn Atlas,
         transport: &dyn Transport,
         io: &mut Io<'_>,
         usage: &mut Value,
     ) -> Result<batch::Proposal, String> {
         let answer = self.answer(transport, io, usage)?;
-        self.convert(answer)
+        self.convert(atlas, answer)
     }
 
     fn answer(
@@ -441,8 +442,12 @@ impl Conversation {
         }
     }
 
-    fn convert(&self, answer: answer::TypedAnswer) -> Result<batch::Proposal, String> {
-        let proposal = match answer {
+    fn convert(
+        &self,
+        atlas: &dyn Atlas,
+        answer: answer::TypedAnswer,
+    ) -> Result<batch::Proposal, String> {
+        let mut proposal = match answer {
             answer::TypedAnswer::Doc(answer) => doc::convert(answer, &self.context, &self.model),
             answer::TypedAnswer::First(answer) => batch::convert(
                 answer,
@@ -455,6 +460,10 @@ impl Conversation {
                     .expect("context checks image"),
             ),
         }?;
+        // The documentation pass is not given a function with a stale reason (run.rs).
+        if self.pass == Pass::First {
+            batch::remove_stale_reasons(atlas, &self.context.reading, &self.model, &mut proposal)?;
+        }
         if !batch::allowed(&self.context, self.pass, &proposal.batch) {
             return Err(self.pass.refusal().into());
         }

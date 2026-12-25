@@ -496,14 +496,15 @@ shows, wherever the batch holds the reason. Naming a variable takes its generate
 that C, so the batch gives no reason for it, and removes the one saved before if there is one:
 the gate refuses either left in place and says which.
 
-Re-saving an unverified entry directly adds its fingerprint. “Returned once” means once until that re-reading
-is saved: repeated reads do not consume the work, and reopening after the fingerprint
+Re-saving an unverified entry directly adds its fingerprint. “Returned once” means once
+until that re-reading is saved: repeated reads do not consume the work, and reopening after the fingerprint
 is saved does not return it again. The annotation file itself records verification;
 there is no acknowledgement file, second state store, or query side effect.
 
 `atlas-cli check` remains a form check and does not decompile. The ignored atlas-app
 store test `reference_variable_reading_reasons_still_mean_the_current_c` audits all
 variable reasons from the committed reference HEAD against C in their exact images,
-using the same reading path. Run it with `ORBATLAS_STORE=/path/to/your/store
+using the same reading path. It fails on orphan and moved reasons and prints how many are
+unverified. Run it with `ORBATLAS_STORE=/path/to/your/store
 RUSTC_WRAPPER= cargo xtask store-tests`; the store is read only, and absence of
 `ORBATLAS_STORE` fails even if the reference has no variable reasons.

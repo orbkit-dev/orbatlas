@@ -468,7 +468,7 @@ fn drive(
                                 });
                             continue 'rungs;
                         }
-                        let proposal = match conversation.convert(proposal) {
+                        let proposal = match conversation.convert(&session.app, proposal) {
                             Ok(proposal) => proposal,
                             Err(why) => {
                                 report.functions[run_index].rungs[rung_index].failure =
@@ -610,8 +610,23 @@ fn documentation_queue(
         source
             .steps(source.revision(), function)
             .map_err(|e| e.to_string())
-            .and_then(|steps| super::doc::items(&steps.steps))
-            .map(|_| ())
+            .and_then(|steps| super::doc::items(&steps.steps))?;
+        // This pass may not touch a variable's reason, so the gate would refuse every answer.
+        let reading = source
+            .reading(source.revision(), function)
+            .map_err(|e| e.to_string())?;
+        let stale: Vec<_> = reading
+            .items
+            .iter()
+            .filter_map(|i| Some(format!("{} ({})", i.key, i.stale.as_ref()?.status.words())))
+            .collect();
+        if stale.is_empty() {
+            return Ok(());
+        }
+        Err(format!(
+            "stale reading reasons in the accepted reference, which the documentation pass may not change: {}",
+            stale.join(", ")
+        ))
     })
 }
 

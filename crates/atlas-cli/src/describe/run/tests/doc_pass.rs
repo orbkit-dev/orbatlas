@@ -3,27 +3,27 @@ use super::documentation::public_target;
 use super::*;
 use crate::describe::{doc, Pass};
 
-fn first_pass(f: &Fixture) -> (Scope, ReviewFunctionId, Value, PathBuf) {
+pub(super) fn first_pass(f: &Fixture) -> (Scope, ReviewFunctionId, Value, PathBuf) {
     let (scope, id, answer) = public_target(f);
     let (report, _, paths) = execute(f, &scope, &[(id.clone(), answer.clone())], None, false);
     assert_eq!(report.accepted.len(), 1, "{report:#?}");
     (scope, id, answer, paths[0].clone())
 }
 
-fn merge(f: &Fixture) {
+pub(super) fn merge(f: &Fixture) {
     git_at(
         &f.dir.path().join(tiny::REPO),
         &["merge", "--ff-only", "models/scripted-1"],
     );
 }
 
-fn snapshot(f: &Fixture, id: &ReviewFunctionId) -> (Reference, App) {
+pub(super) fn snapshot(f: &Fixture, id: &ReviewFunctionId) -> (Reference, App) {
     let reference = Reference::read(&f.dir.path().join(tiny::REPO), "fixture-base").unwrap();
     let app = f.app_at(&reference.path, id, 800).unwrap();
     (reference, app)
 }
 
-fn answer(source: &App, id: &ReviewFunctionId, first: &Value) -> Value {
+pub(super) fn answer(source: &App, id: &ReviewFunctionId, first: &Value) -> Value {
     let context = crate::describe::context(source, &id.function).unwrap();
     let insns = crate::describe::instructions(&context.assembly);
     let (&address, instruction) = insns.iter().next().unwrap();
@@ -35,7 +35,7 @@ fn answer(source: &App, id: &ReviewFunctionId, first: &Value) -> Value {
             {"item":"step:see_also","reason":choice("The code does not establish related pages.")}]})
 }
 
-fn run_doc(
+pub(super) fn run_doc(
     f: &Fixture,
     reference: &Reference,
     source: &App,
@@ -93,7 +93,7 @@ fn run_doc(
     (report, paths)
 }
 
-fn scripted(id: &ReviewFunctionId, answer: Value) -> Scripted {
+pub(super) fn scripted(id: &ReviewFunctionId, answer: Value) -> Scripted {
     Scripted {
         answers: BTreeMap::from([(id.function.clone(), answer)]),
         requests: RefCell::new(vec![]),

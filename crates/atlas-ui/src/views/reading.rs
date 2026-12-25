@@ -51,7 +51,7 @@ impl ReadingView {
                 label,
                 needs: needs.as_deref(),
                 reason: reason.as_deref(),
-                has_reason: i.left_open.is_some() || i.stale.is_some(),
+                has_reason: i.has_reason(),
             })
             .collect();
         if let Some(i) = (ReadingList {

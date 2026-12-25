@@ -62,6 +62,18 @@ fn review_counts_current_needs_even_when_a_settled_item_keeps_its_reason() {
     // Control: keep the reason but take away the choice; it counts without a reason diff.
     review.readings[0].items[0].needs.push(ReadingNeed::Name);
     assert_eq!(review.open_reading_items(), 1);
+    // A stale reason is open too, with or without a missing choice; without it nothing is.
+    let item = &mut review.readings[0].items[0];
+    (item.needs, item.left_open) = (vec![], None);
+    item.stale = Some(atlas_api::StaleReadingOpen {
+        status: atlas_api::ReadingOpenStatus::Orphan,
+        reason: "Needs a caller".into(),
+    });
+    assert!(review.readings[0].has_reasons());
+    assert_eq!(review.open_reading_items(), 1);
+    review.readings[0].items[0].stale = None;
+    assert!(!review.readings[0].has_reasons());
+    assert_eq!(review.open_reading_items(), 0);
     let encoded = serde_json::to_string(&review).unwrap();
     assert_eq!(
         serde_json::from_str::<atlas_api::Review>(&encoded).unwrap(),

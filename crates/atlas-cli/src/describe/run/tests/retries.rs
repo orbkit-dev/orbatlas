@@ -325,7 +325,7 @@ fn refused_sources_keep_identity_and_reason_with_repaired_control() {
         err: &mut Vec::new(),
     };
     let proposal = conversation
-        .proposal(&transport, &mut io, &mut Value::Null)
+        .proposal(&session.app, &transport, &mut io, &mut Value::Null)
         .unwrap();
     let mut submission = SubmitFunction {
         against: session.app.revision(),
@@ -375,7 +375,7 @@ fn refused_sources_keep_identity_and_reason_with_repaired_control() {
     assert!(git_at(session.batch.worktree(), &["status", "--porcelain"]).is_empty());
     conversation.refused(&refusal);
     let repaired = conversation
-        .proposal(&transport, &mut io, &mut Value::Null)
+        .proposal(&session.app, &transport, &mut io, &mut Value::Null)
         .unwrap();
     let feedback: Value = serde_json::from_str(
         transport.requests.borrow()[1]["messages"][3]["content"]

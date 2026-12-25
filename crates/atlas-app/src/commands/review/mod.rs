@@ -442,7 +442,7 @@ pub(crate) fn run(
             .as_ref()
             .and_then(|head| head.reading(head.revision(), function).ok())
         {
-            if reading.items.iter().any(|i| i.left_open.is_some()) {
+            if reading.has_reasons() {
                 readings.push(reading);
             }
         }

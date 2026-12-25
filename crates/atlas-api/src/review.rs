@@ -57,7 +57,7 @@ impl Review {
         self.readings
             .iter()
             .flat_map(|r| &r.items)
-            .filter(|i| !i.settled() && i.left_open.is_some())
+            .filter(|i| !i.settled() && i.has_reason())
             .count()
     }
 }
