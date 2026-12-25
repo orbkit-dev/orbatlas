@@ -4336,7 +4336,8 @@ fn reference_variable_reading_reasons_still_mean_the_current_c() {
             });
         let image = doc["image"]["path"]
             .as_str()
-            .expect("an exact annotation image");
+            .and_then(|path| path.rsplit('/').next())
+            .expect("an exact annotation image, measured by its filename");
         for address in functions {
             let mut answer = None;
             let mut unavailable = Vec::new();

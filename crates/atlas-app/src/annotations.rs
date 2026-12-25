@@ -7,6 +7,7 @@
 //! through [`File::save_checked`] only under a
 //! directory called `annotations`.
 
+use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use atlas_choices::annotations::{self as core, Annotations, Storage};
@@ -417,6 +418,42 @@ impl File {
                     entry["fingerprint"] = fingerprint;
                 }
                 list.push(entry);
+            }
+            Ok(())
+        })
+    }
+
+    /// The text read from the disk; none where there was no file.
+    pub(crate) fn read_text(&self) -> Option<&str> {
+        self.on_disk.as_deref()
+    }
+
+    /// `found`'s fingerprint, by function and key, given to each reason that has none. Entries keep
+    /// everything else, and one that has a fingerprint is not touched. ⚠ Refused where the writer
+    /// would not write the file back as it is: saving it would then change more than this.
+    pub(crate) fn fill_fingerprints(
+        &mut self,
+        found: &BTreeMap<(u64, String), Value>,
+    ) -> Result<(), Refusal> {
+        if self.on_disk.as_deref() != Some(self.render().as_str()) {
+            return Err(Refusal(format!(
+                "not saved {}: saving it would change more than the fingerprints; save it again \
+                 first (`atlas-cli resave`)",
+                self.shown()
+            )));
+        }
+        self.checked(|f| {
+            for entry in f.list_mut("reading_open")? {
+                if entry.get("fingerprint").is_some() {
+                    continue;
+                }
+                let key = entry["function"]
+                    .as_str()
+                    .and_then(parse_address)
+                    .zip(entry["item"].as_str().map(str::to_string));
+                if let Some(fingerprint) = key.and_then(|k| found.get(&k)) {
+                    entry["fingerprint"] = fingerprint.clone();
+                }
             }
             Ok(())
         })

@@ -23,6 +23,7 @@ pub mod model_batch;
 pub mod names_report;
 pub mod notes;
 pub mod project;
+pub mod reading_fingerprints;
 pub mod resave;
 pub mod review;
 pub mod store;

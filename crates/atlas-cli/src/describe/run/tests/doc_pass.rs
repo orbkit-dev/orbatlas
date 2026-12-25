@@ -43,6 +43,18 @@ pub(super) fn run_doc(
     transport: &dyn Transport,
     tool: bool,
 ) -> (Report, Vec<PathBuf>) {
+    run_doc_within(f, reference, source, scope, transport, tool, None)
+}
+
+pub(super) fn run_doc_within(
+    f: &Fixture,
+    reference: &Reference,
+    source: &App,
+    scope: &Scope,
+    transport: &dyn Transport,
+    tool: bool,
+    limit: Option<usize>,
+) -> (Report, Vec<PathBuf>) {
     let publication = RefCell::new(Publication::default());
     let mut paths = Vec::new();
     let mut open = |id: &ReviewFunctionId, serial: usize, model: &str| {
@@ -71,7 +83,7 @@ pub(super) fn run_doc(
     drive(
         source,
         scope,
-        None,
+        limit,
         1.try_into().unwrap(),
         &mut Services {
             pass: Pass::Doc,

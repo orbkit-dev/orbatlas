@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `atlas-cli notes`, read one way: its flags, and a directory that is no project refused. What it
-//! lists is atlas-app's `commands::notes`, held over tiny's project in atlas-app's tests/notes.rs.
+//! `atlas-cli notes` and `fill-reading-fingerprints`, read one way: its flags, and a directory that is no project refused. What they
+//! do is atlas-app's, held over tiny's project in its tests/notes.rs and reading_fingerprints.rs.
 
 // Reuse the std-only fixture owner without adding a dependency across the layer fence.
 #[path = "../../atlas-testkit/src/temp.rs"]
@@ -40,4 +40,26 @@ fn notes_takes_its_flags_and_refuses_what_is_no_project() {
     assert_eq!(o.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&o.stderr).starts_with("REFUSED"));
     std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn fill_reading_fingerprints_takes_its_flags_and_says_what_it_cannot_notice() {
+    let dir = fixture_temp::TempDir::new().expect("fixture directory");
+    for bad in [
+        &["fill-reading-fingerprints", "--nope"][..],
+        &["fill-reading-fingerprints", "--library"],
+        &["fill-reading-fingerprints", "--platform", "synthetic"],
+        &["fill-reading-fingerprints", "x"],
+    ] {
+        let o = cli(&dir, bad);
+        assert_eq!(o.status.code(), Some(2), "{bad:?}");
+        let said = String::from_utf8_lossy(&o.stderr).into_owned();
+        assert!(said.contains("atlas-cli fill-reading-fingerprints [--platform"));
+        assert!(said.contains("A name that passed to another variable before this ran cannot"));
+    }
+    // Control: its own flags are read, and the directory, no project, is refused.
+    let good = "fill-reading-fingerprints --platform ps4 --library libSceTiny --dry-run";
+    let o = cli(&dir, &good.split(' ').collect::<Vec<_>>());
+    assert_eq!(o.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&o.stderr).starts_with("REFUSED"));
 }

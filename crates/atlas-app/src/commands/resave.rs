@@ -14,7 +14,7 @@ use crate::launch::{self, Inputs};
 use crate::settings::Settings;
 
 /// Every `*.yaml` below `dir`, by path.
-fn yaml_files(dir: &Path, out: &mut Vec<PathBuf>) {
+pub(super) fn yaml_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()

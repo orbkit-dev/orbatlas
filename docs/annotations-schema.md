@@ -217,7 +217,8 @@ whitespace normalized) and `first_use` (a hexadecimal instruction address). Keys
 from current C are orphan; a changed fingerprint is moved; a missing fingerprint is
 unverified. These stale reasons remain visible in reading and review but never apply,
 and their functions return to the queue. Re-saving an unverified reason adds its
-fingerprint; replacing a moved or orphan reason first requires removing it. A part the
+fingerprint, and `atlas-cli fill-reading-fingerprints` does it for every reason saved before there
+were any; replacing a moved or orphan reason first requires removing it. A part the
 C does not give (an undeclared stack area has no type) is absent, and absence is compared
 like any other answer. Stable storage keys need no fingerprint. See [MCP's variable reason rules](mcp.md#variable-reasons-and-changed-c).
 

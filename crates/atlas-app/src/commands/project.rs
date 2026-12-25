@@ -299,7 +299,27 @@ pub fn open_description(
     )
 }
 
-/// Session selectors must name a project need; a returned description can name an older image.
+/// A session on `platform` and any `firmware` its annotations are of, whichever the project needs.
+pub(crate) fn open_recorded(
+    dir: &Path,
+    platform: &str,
+    firmware: &str,
+    locator: &Locator,
+    settings: Result<Settings, Unlocated>,
+) -> Result<Opened, String> {
+    open_with(
+        dir,
+        None,
+        Some(platform),
+        locator,
+        settings,
+        true,
+        Firmware::Description(firmware),
+    )
+}
+
+/// Session selectors must name a project need; a returned description or a saved
+/// annotations file can name an older image.
 enum Firmware<'a> {
     Needed(Option<&'a str>),
     Description(&'a str),

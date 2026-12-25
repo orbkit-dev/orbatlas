@@ -92,6 +92,12 @@ const USAGE: &str = "usage:
                  every names/, annotations/ and sets/ file and every run's record under hardware/
                  written again under orbatlas's schema names: names/ and annotations/ through the
                  desktop's save, held to check; a set and a record by its schema line alone
+  atlas-cli fill-reading-fingerprints [--platform <ps4|ps5>] [--library <name>] [--dry-run]
+                 (in a project) every saved reason of a variable that has no fingerprint, and whose
+                 variable the current C has, given its fingerprint; nothing else of a file changes. A
+                 reason whose variable is gone stays as it is, one with a fingerprint too. Counts
+                 what was filled, left, already had one and could not be read; --dry-run writes
+                 nothing. A name that passed to another variable before this ran cannot be noticed
   atlas-cli notes [--library <name>] [--json] (in a project)
                  every function with a note of yours, read only: its platform, library, name,
                  ready or not, and the note whole; --json the same as an array
@@ -313,6 +319,14 @@ const MCP: Spec = Spec {
     exclusive: &[],
     positional: (0, 0),
 };
+const FILL_READING_FINGERPRINTS: Spec = Spec {
+    name: "fill-reading-fingerprints",
+    switches: &["--dry-run"],
+    values: &["--platform", "--library"],
+    repeated: &[],
+    exclusive: &[],
+    positional: (0, 0),
+};
 const NOTES: Spec = Spec {
     name: "notes",
     switches: &["--json"],
@@ -373,6 +387,7 @@ const SPECS: &[&Spec] = &[
     &HINTS,
     &RESAVE,
     &STRUCTURE_IDS,
+    &FILL_READING_FINGERPRINTS,
     &NOTES,
     &MCP,
     &IDENTITY,
@@ -547,6 +562,20 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
                     1
                 }
             }
+        }
+        "fill-reading-fingerprints" => {
+            let asked = atlas_app::commands::reading_fingerprints::Fill {
+                platform: owned(&p, "--platform"),
+                library: owned(&p, "--library"),
+                dry_run: p.has("--dry-run"),
+            };
+            let code = atlas_app::commands::reading_fingerprints::in_project(
+                &asked,
+                &Locator::from_process(),
+                atlas_app::settings::Settings::located(),
+                io,
+            );
+            with_usage(io, code)
         }
         "notes" => {
             let n = atlas_app::commands::notes::Notes {

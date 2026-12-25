@@ -129,8 +129,9 @@ A function is selected only when its name, arity, return type and every paramete
 step are done in that reference, and at least one documentation step remains open
 with exactly `documentation pass`. Completed documentation and steps left open for
 another reason are protected. A function with a stale variable reason (orphan, moved or
-unverified) is not selected: this pass may not change it and the gate would refuse every
-answer. Its reason in `skipped` names the keys; the first pass, MCP or the GUI mends them.
+unverified) is skipped when the run reaches it: this pass may not change it and the gate would
+refuse every answer. Its reason in `skipped` names the keys; the first pass, MCP or the GUI mends
+them. It does not count to `--limit`, and its C is not read when the limit ends the run before it.
 Functions that fail selection appear in `skipped`
 with their identities and reasons. The pass reads the reference's public function
 list, including functions whose code reading is already complete; it does not depend

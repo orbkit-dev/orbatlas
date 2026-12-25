@@ -327,6 +327,16 @@ fn drive(
             {
                 continue;
             }
+            if services.pass == Pass::Doc {
+                if let Err(reason) = no_stale_reasons(source, &id.function) {
+                    report.skipped.push(NextFunctionUnavailable {
+                        id,
+                        returned: item.returned,
+                        reason,
+                    });
+                    continue;
+                }
+            }
             count += 1;
             let library = &id.function.library;
             report.functions.push(FunctionRun {
@@ -610,24 +620,29 @@ fn documentation_queue(
         source
             .steps(source.revision(), function)
             .map_err(|e| e.to_string())
-            .and_then(|steps| super::doc::items(&steps.steps))?;
-        // This pass may not touch a variable's reason, so the gate would refuse every answer.
-        let reading = source
-            .reading(source.revision(), function)
-            .map_err(|e| e.to_string())?;
-        let stale: Vec<_> = reading
-            .items
-            .iter()
-            .filter_map(|i| Some(format!("{} ({})", i.key, i.stale.as_ref()?.status.words())))
-            .collect();
-        if stale.is_empty() {
-            return Ok(());
-        }
-        Err(format!(
-            "stale reading reasons in the accepted reference, which the documentation pass may not change: {}",
-            stale.join(", ")
-        ))
+            .and_then(|steps| super::doc::items(&steps.steps))
+            .map(|_| ())
     })
+}
+
+/// The documentation pass may not touch a variable's reason, so with a stale one the gate would
+/// refuse every answer. This reads the function's C: asked only of a function the run reaches.
+fn no_stale_reasons(source: &dyn Atlas, function: &FunctionId) -> Result<(), String> {
+    let reading = source
+        .reading(source.revision(), function)
+        .map_err(|e| e.to_string())?;
+    let stale: Vec<_> = reading
+        .items
+        .iter()
+        .filter_map(|i| Some(format!("{} ({})", i.key, i.stale.as_ref()?.status.words())))
+        .collect();
+    if stale.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "stale reading reasons in the accepted reference, which the documentation pass may not change: {}",
+        stale.join(", ")
+    ))
 }
 
 /// Separate documentation eligibility from enumeration and binary availability. Both must hold.

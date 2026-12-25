@@ -1,7 +1,8 @@
-//! Variable reasons are bound to what the current C says, never to its numbering alone.
-use std::collections::BTreeMap;
+//! Variable reasons are bound to what the current C says of a variable, never to its name alone.
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
-use atlas_api::{ReadingItem, ReadingOpenStatus as Status, StaleReadingOpen};
+use atlas_api::{FunctionId, ReadingItem, ReadingOpenStatus as Status, Refusal, StaleReadingOpen};
 use atlas_decomp::{c::Pseudo, decomp::TokenKind};
 use atlas_format::conventions::address;
 use serde_json::{json, Value};
@@ -135,6 +136,96 @@ pub(super) fn check_reason(
         return Err(super::refused("this reading key is stale; remove its old reason and re-read the current C before writing a new reason"));
     }
     Ok(())
+}
+
+/// What a reading says of one function's reasons saved without a fingerprint, or under a key that
+/// is gone.
+pub(crate) struct Unverified {
+    pub function: FunctionId,
+    pub address: u64,
+    /// The annotations file the session reads for the function.
+    pub file: Option<PathBuf>,
+    /// The unverified keys, each with the fingerprint an ordinary save gives it now.
+    pub in_c: BTreeMap<String, Value>,
+    /// The keys the current C does not have.
+    pub orphans: BTreeSet<String>,
+}
+
+impl super::App {
+    /// Whether `library` is measured in the image `image`.
+    pub(crate) fn has_image(&self, library: &str, image: &str) -> bool {
+        self.on_code(library, |wb| {
+            wb.function_measured(&FunctionId::in_image(library, "", image))
+                .map(|_| ())
+                .map_err(super::missing)
+        })
+        .is_ok()
+    }
+
+    /// The reasons of the function at `address` of `library`'s image `image` a back-fill is about,
+    /// as its reading ([`apply`]) says them. Changes nothing.
+    pub(crate) fn unverified_reasons(
+        &self,
+        library: &str,
+        image: &str,
+        address: u64,
+    ) -> Result<Unverified, Refusal> {
+        let function = self.function_in_image(library, image, address)?;
+        self.on_shown_function(&function, |wb, shown| {
+            let reading = super::reading::reading(wb, shown, &function)?;
+            let p = wb.decompile(shown).map_err(super::refused)?;
+            let measured = shown.measured(&wb.session).map_err(super::unread)?;
+            let mut out = Unverified {
+                function: function.clone(),
+                address: reading.address,
+                file: wb.session.annotations_path(measured),
+                in_c: BTreeMap::new(),
+                orphans: BTreeSet::new(),
+            };
+            for item in reading.items {
+                match item.stale.map(|s| s.status) {
+                    Some(Status::Unverified) => {
+                        let fingerprint = for_reason(&p, &item.key);
+                        out.in_c.insert(item.key, fingerprint);
+                    }
+                    Some(Status::Orphan) => {
+                        out.orphans.insert(item.key);
+                    }
+                    Some(Status::Moved) | None => {}
+                }
+            }
+            Ok(out)
+        })
+    }
+
+    /// `found`'s fingerprints written into the annotations file at `path` of `library`, read as
+    /// `read`, by the ordinary save; with `dry_run` the save's whole preflight and no write.
+    pub(crate) fn fill_fingerprints(
+        &mut self,
+        library: &str,
+        path: &Path,
+        read: &str,
+        found: &BTreeMap<(u64, String), Value>,
+        dry_run: bool,
+    ) -> Result<(), Refusal> {
+        self.on_code(library, |wb| {
+            let refused = |why: String| super::refused(why);
+            wb.session
+                .fill_fingerprints(path, read, found)
+                .map_err(|why| refused(why.to_string()))?;
+            if dry_run {
+                return match wb.session.preflight_save(&[]).refused.remove(path) {
+                    Some(why) => Err(refused(why.to_string())),
+                    None => Ok(()),
+                };
+            }
+            // The workbench's save, not the App's: that one also writes external/freebsd-man again.
+            for (_, result) in wb.save(&[]).results {
+                result.map_err(refused)?;
+            }
+            Ok(())
+        })
+    }
 }
 
 /// The one comparison path used by reading, the queue, submission, review and store tests.

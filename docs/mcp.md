@@ -501,6 +501,20 @@ until that re-reading is saved: repeated reads do not consume the work, and reop
 is saved does not return it again. The annotation file itself records verification;
 there is no acknowledgement file, second state store, or query side effect.
 
+`atlas-cli fill-reading-fingerprints` gives the reasons saved before fingerprints theirs, once,
+in the project that is the working directory. For every `variable:` reason without one it reads the
+function's current C by the same path and, where the key is in it, adds the fingerprint an ordinary
+save would. A reason whose key is gone stays as it is, so its function comes back to the queue; a
+reason that has a fingerprint, moved ones included, is not touched. `--platform` and `--library`
+limit the files, and `--dry-run` writes nothing. It prints how many were filled, left as orphans
+(each with its function and key) and already had one, and each function it could not read with the
+reason; those stop nothing else, and the exit code is then 1. Files are written by the ordinary save,
+held to check. A file that changed on disk after it was read is not written, nor is one the save
+would change in any other way: `atlas-cli resave` writes it in the usual form first.
+
+⚠ A name that had already passed to another variable before this ran cannot be noticed: the old
+reason is then bound to the variable that has the name now, and is not returned.
+
 `atlas-cli check` remains a form check and does not decompile. The ignored atlas-app
 store test `reference_variable_reading_reasons_still_mean_the_current_c` audits all
 variable reasons from the committed reference HEAD against C in their exact images,

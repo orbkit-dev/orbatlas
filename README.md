@@ -156,6 +156,9 @@ cargo run --release --manifest-path <orbatlas>/Cargo.toml -p atlas-cli -- <comma
   masked ([docs/klog-cut.md](docs/klog-cut.md)).
 - `resave`: every file a person wrote (names/, annotations/, sets/, the runs' records) written again
   under orbatlas's schema names; names/ and annotations/ through the desktop's save.
+- `fill-reading-fingerprints [--platform <p>] [--library <name>] [--dry-run]`: the saved reasons of
+  variables that have no fingerprint given theirs from the current C, once
+  ([docs/mcp.md](docs/mcp.md#variable-reasons-and-changed-c)).
 - `names-report <firmware dir>`: every export of every image of one firmware of the store, counted
   by the list that names it (names/, ps4libdoc, sce_symbols, none); counts only.
 - `validate`, `external-ps4libdoc`, `external-freebsd-man`, `hints` and `store`.

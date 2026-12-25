@@ -216,6 +216,28 @@ impl Session {
         }
     }
 
+    /// [`annotations::File::fill_fingerprints`] in the file at `path`, which `read` was read from:
+    /// a file the session read with other contents changed on disk in between.
+    pub(crate) fn fill_fingerprints(
+        &mut self,
+        path: &Path,
+        read: &str,
+        found: &std::collections::BTreeMap<(u64, String), Value>,
+    ) -> Result<(), SaveRefusal> {
+        let documents = self.annotation_documents.get_mut();
+        let file = documents
+            .get_mut(path)
+            .ok_or_else(|| Refusal(format!("{}: not open", path.display())))?;
+        if file.read_text() != Some(read) {
+            return Err(SaveRefusal::ChangedOnDisk {
+                shown: path.display().to_string(),
+            });
+        }
+        file.fill_fingerprints(found)?;
+        self.invalidate_annotations(&std::collections::BTreeSet::from([path.to_path_buf()]));
+        Ok(())
+    }
+
     /// The selected image's single editing document.
     pub(crate) fn shown_annotations(
         &mut self,

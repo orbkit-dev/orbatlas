@@ -150,6 +150,11 @@ fn doc_pass_skips_a_function_with_a_stale_reason_with_its_removal_as_control() {
         );
         assert_eq!(report.accepted.len(), usize::from(!stale), "{report:#?}");
         assert_eq!(report.skipped.iter().any(|s| s.id == id), stale);
+        assert_eq!(
+            report.functions.len(),
+            usize::from(!stale),
+            "a skipped function is not counted to the limit"
+        );
         if stale {
             let why = &report.skipped.iter().find(|s| s.id == id).unwrap().reason;
             assert!(
@@ -157,6 +162,21 @@ fn doc_pass_skips_a_function_with_a_stale_reason_with_its_removal_as_control() {
                     && why.contains(Status::Orphan.words()),
                 "{why}"
             );
+            // Its C is read, which finds the stale reason, only once the run reaches it: a run
+            // whose limit is used up never does. The run above, without a limit, is the control.
+            let mut queued = Report::default();
+            let queue = documentation_queue(&source, &scope, &mut queued).unwrap();
+            assert!(queue.iter().any(|i| i.id == id) && queued.skipped.is_empty());
+            let (report, _) = doc_pass::run_doc_within(
+                &f,
+                &reference,
+                &source,
+                &scope,
+                &transport,
+                false,
+                Some(0),
+            );
+            assert!(report.skipped.is_empty(), "{report:#?}");
         }
     }
 }

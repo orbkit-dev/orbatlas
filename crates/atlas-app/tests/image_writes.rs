@@ -2469,3 +2469,59 @@ fn mcp_mends_every_stale_variable_reason_and_the_function_leaves_the_queue() {
         assert_eq!(entry(&saved, gone), None);
     }
 }
+
+/// The back-fill in another image's file, which names no library: the variable the C never declares
+/// gets the fingerprint its ordinary save had, through a library measured in that image alone.
+#[test]
+fn a_missing_fingerprint_is_filled_in_another_image_s_file_by_its_library_only() {
+    use atlas_app::commands::reading_fingerprints as fill;
+    let (root, mut f) = fixture();
+    let address =
+        atlas_testkit::sce::functions(&root.join("alternate/tiny.so")).unwrap()["fnVariadic"];
+    f.internal.function = format!("fn_{address:x}");
+    let first = submission(&f.app, &f.internal);
+    let accepted = mcp::submit_tests::submitted(&mut f.app, &first);
+    assert_eq!(accepted["isError"], false, "{accepted}");
+    let files = fill::files(&root, None);
+    let [file] = &files[..] else {
+        panic!("one annotations file: {files:?}")
+    };
+    let good = std::fs::read_to_string(&file.0).unwrap();
+    assert!(!good.contains("\nlibrary:"), "{good}");
+    let mut doc = atlas_choices::annotations::read(&good).unwrap();
+    for entry in doc["reading_open"].as_array_mut().unwrap() {
+        entry.as_object_mut().unwrap().remove("fingerprint");
+    }
+    let old = atlas_choices::annotations::write(&doc, &atlas_choices::annotations::preamble(&good));
+    assert_ne!(old, good);
+    std::fs::write(&file.0, &old).unwrap();
+    let mut open = |platform: &str, firmware: &str| {
+        let mut inputs =
+            atlas_app::launch::Inputs::new(&root, root.join("store"), support::settings());
+        inputs.pinned_pages = false;
+        inputs.platform = Some(platform.into());
+        inputs.firmware = Some(firmware.into());
+        App::opened(inputs, None, None, "synthetic back-fill")
+    };
+    let nowhere = fill::read(&root, file, Some("libSceNowhere"), &mut open).unwrap();
+    assert!(nowhere.is_none(), "the image is not of this library");
+    assert_eq!(std::fs::read_to_string(&file.0).unwrap(), old);
+    for library in [Some(tiny::TINY), None] {
+        std::fs::write(&file.0, &old).unwrap();
+        let pending = fill::read(&root, file, library, &mut open)
+            .unwrap()
+            .unwrap();
+        let report = pending.finish(false);
+        assert_eq!(report.not_saved, None);
+        assert!(
+            report.unread.is_empty() && report.orphans.is_empty(),
+            "{report:?}"
+        );
+        assert!(report.filled > 0);
+        assert_eq!(
+            std::fs::read_to_string(&file.0).unwrap(),
+            good,
+            "{library:?}"
+        );
+    }
+}

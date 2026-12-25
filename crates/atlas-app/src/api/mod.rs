@@ -1025,6 +1025,50 @@ impl App {
         })
     }
 
+    /// The function holding `address` in the image `image` of `library`, as that image names it.
+    pub(crate) fn function_in_image(
+        &self,
+        library: &str,
+        image: &str,
+        address: u64,
+    ) -> Result<FunctionId, Refusal> {
+        self.on_code(library, |wb| {
+            let id = FunctionId::in_image(library, "", image);
+            let measured = wb.function_measured(&id).map_err(missing)?;
+            let (_, _, jump) = wb
+                .code
+                .as_ref()
+                .ok_or_else(|| missing(Workbench::NO_CODE))?
+                .function_around_of(&wb.session, &measured, address)
+                .map_err(refused)?
+                .ok_or_else(|| {
+                    missing(format!("{address:#x} lies in no function of image {image}"))
+                })?;
+            let start = match jump {
+                atlas_decomp::listing::Jump::Export { address, .. }
+                | atlas_decomp::listing::Jump::Function { address, .. } => address,
+                _ => {
+                    return Err(missing(format!(
+                        "{address:#x} is no function of image {image}"
+                    )))
+                }
+            };
+            let resolved = wb
+                .code
+                .as_ref()
+                .ok_or_else(|| missing(Workbench::NO_CODE))?
+                .identity(
+                    &wb.session,
+                    wb.session.shown_measured().map_err(missing)?,
+                    &measured,
+                    true,
+                    crate::code::IdentityTarget::Address(start),
+                )
+                .map_err(missing)?;
+            Ok(resolved.id)
+        })
+    }
+
     /// Where a library's NIDs are exported among the platforms the project holds (ATL-66.5): the
     /// session's platform exports every row; each other's, what [`Held::nids_on`] reads. Read only
     /// where `needed`.
