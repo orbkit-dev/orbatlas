@@ -1255,3 +1255,35 @@ fn an_argument_is_found_past_a_float() {
     assert_eq!(2, names::place_of_argument(&plain, 2, &sizes));
     assert_eq!(Some(0), names::argument_at_place(&plain, 0, &sizes));
 }
+
+/// A type whose place is not known hides nothing before it: the numbers up to it are those the
+/// steps count, and only from it on is each parameter that is no float taken for one integer. The
+/// control: the same list without it, whose numbers are all the steps'.
+#[test]
+fn a_type_with_no_place_leaves_the_numbers_before_it() {
+    let list =
+        |types: &[&str]| -> Vec<Value> { types.iter().map(|t| json!({"type": t})).collect() };
+    let mut names = Map::new();
+    names.insert("structures".into(), json!([]));
+    let sizes = names::structure_sizes(&names, &json!({}));
+    let numbers = |types: &[&str]| {
+        let params = list(types);
+        let known = names::integer_positions(&params, &sizes);
+        let all = names::argument_numbers(&params, &sizes);
+        for (k, a) in known.iter().zip(&all) {
+            assert!(k.is_none() || *k == a.map(|a| a as u64), "{types:?}");
+        }
+        (known.iter().flatten().count(), all)
+    };
+    for unplaced in ["SceUnknownThing", "int[4]"] {
+        assert_eq!(
+            (1, vec![None, Some(0), Some(1), None, Some(2)]),
+            numbers(&["double", "void *", unplaced, "float", "int"]),
+            "{unplaced}"
+        );
+    }
+    assert_eq!(
+        (3, vec![None, Some(0), Some(1), None, Some(2)]),
+        numbers(&["double", "void *", "long", "float", "int"])
+    );
+}

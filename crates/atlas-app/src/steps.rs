@@ -890,13 +890,8 @@ impl FunctionSteps<'_> {
                 let place = self.session.place_of(self.nid, p);
                 // A parameter the entry holds and does not name, or one it lacks that the take
                 // adds up to (Session::params_missing, ATL-37): never a take that is refused.
-                match self
-                    .params
-                    .iter()
-                    .zip(self.positions)
-                    .find(|(_, at)| **at == Some(p as u64))
-                {
-                    Some((param, _)) if param["name"].is_string() => return None,
+                match self.params.get(place) {
+                    Some(param) if param["name"].is_string() => return None,
                     Some(_) => {}
                     None => {
                         self.session.params_missing(self.nid, place).ok()?;

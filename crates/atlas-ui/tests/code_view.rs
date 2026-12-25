@@ -426,6 +426,153 @@ fn an_arguments_menu_goes_to_its_step_and_writes_nothing() {
     assert!(has(&h, "Rename or retype…"));
 }
 
+/// sceTinyPassesSecond over a recording whose C declares it with `parts` before `param_1`, and
+/// whose first argument's step holds a take of the name `first`.
+fn with_parameters_before(parts: &[(&str, atlas_api::TokenKind)]) -> (H, FunctionId) {
+    let f = passes_second();
+    let mut r = Fake::tiny().recording().clone();
+    for c in r.c.iter_mut().filter(|c| c.function == f) {
+        let line = c
+            .lines
+            .iter_mut()
+            .find(|l| l.tokens.iter().any(|t| t.text == "param_1"))
+            .expect("the declaration");
+        let open = line.tokens.iter().position(|t| t.text == "(").expect("(");
+        for (i, (text, kind)) in parts.iter().enumerate() {
+            let mut token = line.tokens[open].clone();
+            token.text = text.to_string();
+            token.kind = *kind;
+            line.tokens.insert(open + 1 + i, token);
+        }
+    }
+    let steps = r.steps.iter_mut().find(|s| s.function == f).expect("steps");
+    let first = steps
+        .steps
+        .iter_mut()
+        .find(|s| s.kind == "param" && s.position == Some(0))
+        .expect("argument 1's step");
+    first.take = Some(atlas_api::StepTake {
+        value: "first".into(),
+        from: vec!["a test".into()],
+        by: vec![],
+        origin: atlas_api::Origin::Measured,
+        edit: atlas_api::Edit::TakeSuggestion {
+            function: f.clone(),
+            index: 1,
+            rank: 1,
+        },
+    });
+    // Every token of the C answers its menu as a parameter does: with nothing of its own.
+    let empty = r
+        .menus
+        .iter()
+        .find(|(_, m)| matches!(m, Ok(m) if m.items.is_empty()))
+        .expect("a menu of nothing")
+        .1
+        .clone();
+    r.menus.retain(|(t, _)| t.function != f);
+    let c = r.c.iter().find(|c| c.function == f).expect("its C");
+    for (line, l) in c.lines.iter().enumerate() {
+        for token in 0..l.tokens.len() {
+            let at = TokenAt {
+                function: f.clone(),
+                line,
+                token,
+            };
+            r.menus.push((at, empty.clone()));
+        }
+    }
+    let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+    app.show_tab(Tab::Code);
+    app.sel.function = Some(f.clone());
+    let mut h = harness_sized(app, SIZE);
+    h.run_steps(3);
+    (h, f)
+}
+
+/// Selects the first token of the C whose text is `text`.
+fn select(h: &mut H, f: &FunctionId, text: &str) {
+    let line = lines_with(h, f, text)[0];
+    let token = {
+        let app = h.state();
+        let c = app.atlas.function_c(app.atlas.revision(), f).expect("C");
+        c.lines[line]
+            .tokens
+            .iter()
+            .position(|t| t.text.trim() == text)
+            .expect("the token")
+    };
+    h.state_mut().sel.token = Some(TokenAt {
+        function: f.clone(),
+        line,
+        token,
+    });
+    h.run_steps(2);
+}
+
+/// atl-107.57: a float in the C's declaration has no step, and those after it keep theirs. Over
+/// f(double ratio, int4 param_1, char *param_2) the menu and F2 on `ratio` offer no argument's take
+/// and go to no step, those on param_1 are argument 1's, and argument 1's card marks param_1's
+/// lines, not ratio's. The controls: a pointer to a double in the float's place is argument 1
+/// itself, and with nothing before it param_1 is.
+#[test]
+fn a_float_in_the_c_has_no_step_and_moves_none() {
+    use atlas_api::TokenKind::{Operator, Parameter, Syntax, Type};
+    let float = [
+        ("double", Type),
+        (" ", Syntax),
+        ("ratio", Parameter),
+        (",", Syntax),
+    ];
+    let guessed = [("float8", Type), float[1], float[2], float[3]];
+    let pointer = [float[0], float[1], ("*", Operator), float[2], float[3]];
+    let accept = "Accept first";
+    // What the menu of `text` offers: argument 1's take, and a step to go to; then where F2 goes.
+    let offered = |parts: &[(&str, atlas_api::TokenKind)], text: &str| {
+        let (mut h, f) = with_parameters_before(parts);
+        select(&mut h, &f, text);
+        h.key_press(Key::Enter);
+        h.run_steps(5);
+        let menu = (has(&h, accept), has(&h, GO_TO_STEP));
+        let (mut h, f) = with_parameters_before(parts);
+        select(&mut h, &f, text);
+        let before = h.state().sel.step;
+        h.key_press(Key::F2);
+        h.run_steps(4);
+        let sel = h.state().sel.step;
+        let position = sel.filter(|_| sel != before).and_then(|i| {
+            let app = h.state();
+            let steps = app.atlas.steps(app.atlas.revision(), &f).expect("steps");
+            steps.steps[i].position
+        });
+        (menu, position)
+    };
+    for parts in [&float, &guessed] {
+        assert_eq!(((false, false), None), offered(parts, "ratio"));
+        assert_eq!(((true, true), Some(0)), offered(parts, "param_1"));
+        assert_eq!(((false, true), Some(1)), offered(parts, "param_2"));
+    }
+    assert_eq!(((true, true), Some(0)), offered(&pointer, "ratio"));
+    assert_eq!(((false, true), Some(1)), offered(&pointer, "param_1"));
+    assert_eq!(((true, true), Some(0)), offered(&[], "param_1"));
+
+    let marked = |parts: &[(&str, atlas_api::TokenKind)], argument: usize, text: &str| {
+        let (mut h, f) = with_parameters_before(parts);
+        let k = step(&h, &f, "param", Some(argument));
+        h.state_mut().sel.step = Some(k);
+        h.run_steps(3);
+        assert!(!lines_with(&h, &f, text).is_empty());
+        marks(&h).places == lines_with(&h, &f, text)
+    };
+    assert!(marked(&float, 0, "param_1"));
+    assert!(!marked(&float, 0, "ratio"));
+    assert!(marked(&pointer, 0, "ratio"));
+    assert!(marked(&float, 1, "param_2"));
+    assert!(!marked(&pointer, 1, "param_2"));
+    assert!(marked(&pointer, 1, "param_1"));
+    assert!(marked(&[], 1, "param_2"));
+}
+
 /// Board `CodePanel`: a call followed shows the callee's code under a banner, the step card and
 /// the evidence staying on the function worked on; Back to my step returns, Work on this one
 /// instead makes the callee the function worked on. The control: before the follow, no banner.

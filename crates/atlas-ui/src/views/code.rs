@@ -1345,8 +1345,8 @@ impl CodeView {
     }
 
     /// The step of the function being named an argument token is, and the step: the token a
-    /// parameter of the C shown, which is that function's, the `k`-th parameter of its
-    /// declaration's line the `k`-th argument step.
+    /// parameter of the C shown, which is that function's, and the step of the integer argument it
+    /// is ([`argument_of`]). `None` for a float, which has no step.
     fn argument_step(
         &self,
         atlas: &dyn Atlas,
@@ -1355,14 +1355,13 @@ impl CodeView {
         if self.named.as_ref() != Some(&token.function) || self.view != View::C {
             return None;
         }
-        let k = argument_of(&self.lines(), token)?;
+        let k = argument_of(&self.lines(), token)??;
         let steps = atlas.steps(atlas.revision(), &token.function).ok()?;
         steps
             .steps
             .iter()
             .enumerate()
-            .filter(|(_, s)| s.kind == "param")
-            .nth(k)
+            .find(|(_, s)| s.kind == "param" && s.position == Some(k))
             .map(|(i, s)| (i, s.clone()))
     }
 
@@ -4782,6 +4781,17 @@ impl CodeView {
     }
 }
 
+/// Whether a parameter as the C declares it takes a float register: a `float` or a `double`, which
+/// the decompiler calls `float4` and `float8` where nothing declares it, and no pointer to one.
+fn is_float(param: &str) -> bool {
+    let word = |w: &str| param.split_whitespace().any(|x| x == w);
+    !param.contains(['*', '['])
+        && !word("long")
+        && ["float", "double", "float4", "float8"]
+            .into_iter()
+            .any(word)
+}
+
 /// Where each of `params`, a declaration's parameters as C spells them, is at the function's first
 /// instruction, by the calling convention: an integer or a pointer in the next of six registers, a
 /// `float` or a `double` in the next of xmm0 to xmm7, and past either on the stack, one eightbyte
@@ -4797,7 +4807,7 @@ fn places(params: &[&str]) -> Vec<String> {
         if word("long") && word("double") {
             break;
         }
-        let register = if word("double") || word("float") {
+        let register = if is_float(p) {
             vectors += 1;
             (vectors <= VECTORS).then(|| format!("xmm{}", vectors - 1))
         } else {
@@ -5061,23 +5071,10 @@ pub fn step_lines(
 ) -> (Vec<usize>, Option<String>) {
     match (kind, position) {
         ("param", Some(k)) => {
-            // The parameter's key on the declaration's line: its local, else its name.
-            let key = |t: &atlas_api::Token| match &t.subject {
-                Some(Subject::Local { storage }) => format!("{storage:?}"),
-                _ => t.text.clone(),
-            };
-            let declared = lines
-                .iter()
-                .find(|l| l.tokens.iter().any(|x| x.kind == TokenKind::Parameter));
-            let mut seen: Vec<String> = Vec::new();
-            if let Some(d) = declared {
-                for x in &d.tokens {
-                    if x.kind == TokenKind::Parameter && !seen.contains(&key(x)) {
-                        seen.push(key(x));
-                    }
-                }
-            }
-            let Some(want) = seen.get(k).cloned() else {
+            let Some((want, _)) = declared_parameters(lines)
+                .into_iter()
+                .find(|(_, argument)| *argument == Some(k))
+            else {
                 return (Vec::new(), None);
             };
             let at: Vec<usize> = lines
@@ -5086,7 +5083,7 @@ pub fn step_lines(
                 .filter(|(_, l)| {
                     l.tokens
                         .iter()
-                        .any(|x| x.kind == TokenKind::Parameter && key(x) == want)
+                        .any(|x| x.kind == TokenKind::Parameter && parameter_key(x) == want)
                 })
                 .map(|(i, _)| i)
                 .collect();
@@ -5520,28 +5517,53 @@ fn type_link_of(card: &TypeCard, k: usize) -> Option<String> {
 /// The label of the item that goes to an argument's step (ATL-55.4).
 pub const GO_TO_STEP: &str = "Go to its step";
 
-/// Which parameter of its function's declaration the token is, by its place among the parameters
-/// of the first line that declares any (a parameter told apart by its local where it has one,
-/// else by its name); `None` for a token that is no parameter.
-pub fn argument_of(lines: &[atlas_api::CodeLine], token: &TokenAt) -> Option<usize> {
-    let key = |t: &atlas_api::Token| match &t.subject {
+/// What tells a parameter of the C apart: its local where it has one, else its name.
+fn parameter_key(t: &atlas_api::Token) -> String {
+    match &t.subject {
         Some(Subject::Local { storage }) => format!("{storage:?}"),
         _ => t.text.clone(),
-    };
+    }
+}
+
+/// The parameters the C's declaration declares, in order, each by its key and the integer argument
+/// it is, as the steps count them; `None` for a float ([`is_float`]), which takes no integer
+/// register. The declaration ends at the body's brace, however many lines it is printed on.
+fn declared_parameters(lines: &[atlas_api::CodeLine]) -> Vec<(String, Option<usize>)> {
+    let mut out: Vec<(String, Option<usize>)> = Vec::new();
+    let mut spelling = String::new();
+    let mut integers = 0;
+    for t in lines
+        .iter()
+        .flat_map(|l| &l.tokens)
+        .take_while(|t| t.text.trim() != "{")
+    {
+        if t.kind == TokenKind::Parameter {
+            let key = parameter_key(t);
+            if out.iter().all(|(k, _)| *k != key) {
+                let argument = (!is_float(&spelling)).then_some(integers);
+                integers += usize::from(argument.is_some());
+                out.push((key, argument));
+            }
+        } else if let Some(at) = t.text.rfind(['(', ',']) {
+            spelling = t.text[at + 1..].to_string();
+        } else {
+            spelling.push_str(&t.text);
+        }
+    }
+    out
+}
+
+/// Which integer argument of its function's declaration the token is ([`declared_parameters`]):
+/// `None` for a token that is no parameter, `Some(None)` for a float.
+pub fn argument_of(lines: &[atlas_api::CodeLine], token: &TokenAt) -> Option<Option<usize>> {
     let t = lines.get(token.line)?.tokens.get(token.token)?;
     if t.kind != TokenKind::Parameter {
         return None;
     }
-    let declared = lines
-        .iter()
-        .find(|l| l.tokens.iter().any(|x| x.kind == TokenKind::Parameter))?;
-    let mut seen: Vec<String> = Vec::new();
-    for x in &declared.tokens {
-        if x.kind == TokenKind::Parameter && !seen.contains(&key(x)) {
-            seen.push(key(x));
-        }
-    }
-    seen.iter().position(|k| *k == key(t))
+    let key = parameter_key(t);
+    declared_parameters(lines)
+        .into_iter()
+        .find_map(|(k, argument)| (k == key).then_some(argument))
 }
 
 fn view_id(instance: u64, source: impl std::hash::Hash + std::fmt::Debug) -> Id {
@@ -5555,7 +5577,45 @@ fn view_id(instance: u64, source: impl std::hash::Hash + std::fmt::Debug) -> Id 
 
 #[cfg(test)]
 mod tests {
-    use super::places;
+    use super::{declared_parameters, places};
+
+    /// atl-107.57: a declaration printed on several lines declares them all, a float among them
+    /// being no integer argument. The control: a parameter used in the body adds none.
+    #[test]
+    fn a_declaration_on_several_lines_numbers_every_parameter() {
+        use atlas_api::{CodeLine, Token, TokenKind};
+        let line = |tokens: &[(&str, TokenKind)]| CodeLine {
+            tokens: tokens
+                .iter()
+                .map(|(text, kind)| Token {
+                    text: text.to_string(),
+                    kind: *kind,
+                    said: None,
+                    subject: None,
+                    value: None,
+                })
+                .collect(),
+            calls: vec![],
+            addresses: vec![],
+        };
+        let (word, name, sign) = (TokenKind::Type, TokenKind::Parameter, TokenKind::Syntax);
+        let lines = [
+            line(&[
+                ("int4 f(", sign),
+                ("double", word),
+                (" ", sign),
+                ("a", name),
+                (",", sign),
+            ]),
+            line(&[("int4", word), (" ", sign), ("b", name), (",", sign)]),
+            line(&[("double", word), (" *", sign), ("c", name), (")", sign)]),
+            line(&[("{", sign)]),
+            line(&[("d", name)]),
+        ];
+        let found = declared_parameters(&lines);
+        let found: Vec<_> = found.iter().map(|(k, n)| (k.as_str(), *n)).collect();
+        assert_eq!(vec![("a", None), ("b", Some(0)), ("c", Some(1))], found);
+    }
 
     /// atl-107.57: the seventh integer argument is on the stack, eight bytes above the return
     /// address, and a float takes an xmm register and none of the six. The controls: six integers
@@ -5580,6 +5640,9 @@ mod tests {
         );
         let mut mixed = vec!["double d", "int a", "double *p", "float f"];
         assert_eq!(vec!["xmm0", "rdi", "rsi", "xmm1"], places(&mixed));
+        // As the decompiler spells them where nothing declares them.
+        let guessed = ["float8 d", "int4 a", "float8 *p", "float4 f"];
+        assert_eq!(vec!["xmm0", "rdi", "rsi", "xmm1"], places(&guessed));
         mixed.extend(["int b"; 5]);
         assert_eq!(Some(&"[rsp+0x8]".to_string()), places(&mixed).last());
         let doubles = places(&["double d"; 9]);

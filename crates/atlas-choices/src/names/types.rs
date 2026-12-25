@@ -377,26 +377,28 @@ pub fn integer_positions(
         .collect()
 }
 
-/// The integer argument each parameter of `params` is, for a person's edits: as
-/// [`integer_positions`] counts them, and where the list holds a type whose place is not known (an
-/// aggregate, one the check cannot size) as if each parameter were an integer. `None` for a float,
-/// which takes no integer register, so after one an argument's number is not its place in the list.
+/// The integer argument each parameter of `params` is, for a person's edits: the numbers of
+/// [`integer_positions`] as far as it knows them, and from the first type whose place is not known
+/// (an aggregate, one the check cannot size) on, each parameter that is no float counted on as one
+/// integer. `None` for a float, which takes no integer register, so after one an argument's number
+/// is not its place in the list.
 pub fn argument_numbers(
     params: &[Value],
     structures: &(impl TypeSizes + ?Sized),
 ) -> Vec<Option<usize>> {
-    let unplaced = params.iter().any(|p| {
-        !matches!(
-            passing(p["type"].as_str().unwrap_or(""), structures),
-            Some(Passing::Integer | Passing::Vector)
-        )
-    });
-    if unplaced {
-        return (0..params.len()).map(Some).collect();
-    }
+    let mut next = 0;
     integer_positions(params, structures)
         .into_iter()
-        .map(|p| p.map(|p| p as usize))
+        .zip(params)
+        .map(|(known, p)| {
+            let number = match known {
+                Some(n) => n as usize,
+                None if is_vector(p["type"].as_str().unwrap_or("")) => return None,
+                None => next,
+            };
+            next = number + 1;
+            Some(number)
+        })
         .collect()
 }
 

@@ -614,3 +614,66 @@ fn a_flow_into_a_callee_with_a_float_takes_the_name_of_the_register() {
     assert_eq!(Some("path"), proposed("float", "double").as_deref());
     assert_eq!(Some("scale"), proposed("integer", "long").as_deref());
 }
+
+/// atl-107.57: a type nothing can place after them leaves the parameters before it their numbers.
+/// Over (double, void *, SceUnknownThing or an array by value) and a page (int32_t a, const char
+/// *second), argument 0's card and its take are the second parameter's, and the double stays as it
+/// was. A parameter after it that has a name is offered no take over it. The control: a plain
+/// integer in the float's place, whose card and take are the first parameter's.
+#[test]
+fn a_take_before_a_type_with_no_place_leaves_the_float() {
+    use atlas_app::{workbench::Workbench, Part};
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let passes = nid("sceTinyPassesSecond");
+    // The place of argument 0's card row; the takes offered for arguments 0 and 1; and the types
+    // of the list once argument 0's is taken.
+    let run = |at: &str, first: &str, last: &str, named: bool| {
+        let mut s = with_page(&dir.join(at), "second");
+        s.add_param(&passes).expect("a parameter");
+        for (i, ty) in [(0, first), (1, "void *"), (2, last)] {
+            s.set_param(&passes, i, Part::Type, ty).expect("typed");
+        }
+        if named {
+            s.set_param(&passes, 2, Part::Name, "own").expect("named");
+        }
+        let mut wb = Workbench::new(s);
+        let (_, rows) = wb.parameters(&passes);
+        let row = rows.iter().find(|r| r.argument == Some(0)).expect("a row");
+        assert_eq!("a", row.suggestions[0].name);
+        let progress = wb.function_progress(&passes);
+        let steps = atlas_app::steps::of(&wb.session, &passes, progress.as_ref(), &[]).steps;
+        let take = |argument| {
+            let step = steps
+                .iter()
+                .find(|s| s.kind == atlas_app::steps::Kind::Param && s.position == Some(argument))
+                .expect("the argument's step");
+            step.take.as_ref().map(|t| match t.taking {
+                atlas_app::steps::Taking::Suggestion { index, rank } => (index, rank),
+                _ => panic!("no suggestion"),
+            })
+        };
+        let taken = [take(0), take(1)];
+        let (index, rank) = taken[0].expect("argument 0's take");
+        wb.session
+            .take_suggestion(&passes, index, rank)
+            .expect("taken");
+        let i = wb.session.function_entry(&passes).expect("an entry");
+        let types: Vec<String> = wb.session.names()["functions"][i]["params"]
+            .as_array()
+            .expect("a list")
+            .iter()
+            .map(|p| p["type"].as_str().unwrap_or("").to_string())
+            .collect();
+        (row.position, taken.map(|t| t.map(|(i, _)| i)), types)
+    };
+    for (at, last) in [("unknown", "SceUnknownThing"), ("array", "int[4]")] {
+        let (row, takes, types) = run(at, "double", last, false);
+        assert_eq!((1, [Some(1), Some(2)]), (row, takes), "{last}");
+        assert_eq!(vec!["double", "int32_t", last], types);
+    }
+    let (_, takes, _) = run("named", "double", "SceUnknownThing", true);
+    assert_eq!([Some(1), None], takes);
+    let (row, takes, types) = run("control", "long", "SceUnknownThing", false);
+    assert_eq!((0, [Some(0), Some(1)]), (row, takes));
+    assert_eq!(vec!["int32_t", "void *", "SceUnknownThing"], types);
+}
