@@ -577,6 +577,11 @@ pub struct ArityChoice {
     pub floor: Option<u32>,
     #[serde(default)]
     pub ceiling: Option<u32>,
+    /// What the measurement says of the arguments on the stack, where a value above six is offered:
+    /// the seventh integer argument and those after it are there, and the bounds count registers
+    /// alone. A value above six rests on its source as far as this says nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack: Option<String>,
     /// Where the measurement fixes the number alone.
     pub exact: Option<u32>,
     /// Why it does not.

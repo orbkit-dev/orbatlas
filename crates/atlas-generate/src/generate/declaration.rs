@@ -719,6 +719,12 @@ pub fn claim_note(
         let floor = arity.and_then(|a| a.floor.as_ref()).map_or(0, |f| f.value);
         let ceiling = arity.and_then(|a| a.ceiling.as_ref()).map(|c| c.value);
         match (ceiling, names::chosen_arity(entry)) {
+            // atl-107.57: past the registers, the stack's bounds are what holds the choice.
+            (_, Some(n)) if n > names::MAX_INTEGER_ARITY => notes.push(format!(
+                "arity {n}, {} on the stack: a person's choice; {}",
+                names::stack_arguments(n, 0),
+                names::stack_basis(record)
+            )),
             // A count chosen with no ceiling is the person's, said as such, never "≥0" beside it.
             (None, Some(n)) => {
                 notes.push(format!("arity {n}: a person's choice; no caller bounds it"))
@@ -748,9 +754,9 @@ pub fn claim_note(
     (!notes.is_empty()).then(|| notes.join("; "))
 }
 
-/// The bounds `entry`'s chosen parameter list settles that the measurement of `record` leaves
-/// open (decision-15, [`names::list_settles`]), in words: `float or stack`, `float`, `stack`, or
-/// `None` where it settles none the measurement does not fix itself.
+/// The kinds of argument `entry`'s chosen parameter list says there are none of, where the
+/// measurement of `record` leaves that open (decision-15, [`names::list_settles`]), in words:
+/// `float or stack`, `float`, `stack`, or `None`. Never `stack` where the list puts one there.
 pub fn list_bounds(
     entry: &Value,
     record: &Function,
@@ -772,7 +778,7 @@ pub fn list_bounds(
     };
     match (
         list.float && open("float_arity"),
-        list.stack && open("stack_arity"),
+        list.stack && params.len() as u64 <= names::MAX_INTEGER_ARITY && open("stack_arity"),
     ) {
         (true, true) => Some("float or stack"),
         (true, false) => Some("float"),
@@ -907,6 +913,14 @@ pub(super) fn function_provenance(
         )));
         for s in names::describe_published_sources(&entry["arity"]) {
             lines.extend(w(format!("source of the {s}")));
+        }
+        if n > names::MAX_INTEGER_ARITY {
+            lines.extend(w(format!(
+                "{} of them on the stack, one eightbyte each, from the seventh integer argument \
+                 on: {}, and the number rests on the arity's source (orbatlas decision-15).",
+                names::stack_arguments(n, 0),
+                names::stack_basis(record)
+            )));
         }
         if let Some(what) = list_bounds(entry, record, sizes) {
             // decision-15: the bounds the list settles are the person's, never a measurement's.

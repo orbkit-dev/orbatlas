@@ -532,6 +532,13 @@ impl Session {
                 .find(|w| w["position"].as_u64() == Some(position as u64))
                 .map(|w| fmt_value(&w[value]))
         };
+        if position as u64 >= names::MAX_INTEGER_ARITY {
+            // atl-107.57: past the registers nothing reads a width or a use.
+            return format!(
+                "on the stack, where neither its width nor its use is measured · {}",
+                names::stack_basis(record)
+            );
+        }
         let mut parts = Vec::new();
         match at("widths", "bits") {
             Some(bits) => parts.push(format!("width {bits} bits")),

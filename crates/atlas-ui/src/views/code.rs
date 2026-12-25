@@ -4782,6 +4782,36 @@ impl CodeView {
     }
 }
 
+/// Where each of `params`, a declaration's parameters as C spells them, is at the function's first
+/// instruction, by the calling convention: an integer or a pointer in the next of six registers, a
+/// `float` or a `double` in the next of xmm0 to xmm7, and past either on the stack, one eightbyte
+/// each above the return address (atl-107.57). A `long double` ends the list: where it goes, and so
+/// what follows it, is not worked out here.
+fn places(params: &[&str]) -> Vec<String> {
+    const REGISTERS: [&str; 6] = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
+    const VECTORS: usize = 8;
+    let (mut integers, mut vectors, mut stack) = (0, 0, 0);
+    let mut out = Vec::new();
+    for p in params {
+        let word = |w: &str| !p.contains('*') && p.split_whitespace().any(|x| x == w);
+        if word("long") && word("double") {
+            break;
+        }
+        let register = if word("double") || word("float") {
+            vectors += 1;
+            (vectors <= VECTORS).then(|| format!("xmm{}", vectors - 1))
+        } else {
+            integers += 1;
+            REGISTERS.get(integers - 1).map(|r| r.to_string())
+        };
+        out.push(register.unwrap_or_else(|| {
+            stack += 1;
+            format!("[rsp+{:#x}]", stack * 8)
+        }));
+    }
+    out
+}
+
 /// Where a menu asked at `pos` is drawn: moved up and left by as much as its size drawn last
 /// frame (`last`) would leave the window, and never moved again while it stays that size, so a
 /// press on an item meets the item it was aimed at.
@@ -4795,7 +4825,6 @@ fn arrives(
     sel: &Selection,
     _atlas: &dyn Atlas,
 ) -> Option<Vec<(String, String, Option<String>)>> {
-    const REGISTERS: [&str; 6] = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
     let c = c?;
     let _ = sel;
     // The C's declaration declares the parameters the steps settled, in order.
@@ -4810,22 +4839,19 @@ fn arrives(
     if inner.is_empty() || inner == "void" {
         return None;
     }
-    let names: Vec<String> = inner
-        .split(',')
-        .map(|p| p.trim().rsplit([' ', '*']).next().unwrap_or("").to_string())
-        .collect();
+    let params: Vec<&str> = inner.split(',').map(str::trim).collect();
     Some(
-        names
-            .iter()
+        places(&params)
+            .into_iter()
             .enumerate()
-            .take(REGISTERS.len())
-            .map(|(k, n)| {
+            .map(|(k, place)| {
+                let n = params[k].rsplit([' ', '*']).next().unwrap_or("");
                 let what = if n.is_empty() {
                     format!("{},", crate::words::argument(k))
                 } else {
                     format!("{}, {n}", crate::words::argument(k))
                 };
-                (REGISTERS[k].to_string(), what, None)
+                (place, what, None)
             })
             .chain(listing.passed_along.iter().map(|p| {
                 (
@@ -5524,5 +5550,40 @@ fn view_id(instance: u64, source: impl std::hash::Hash + std::fmt::Debug) -> Id 
         id
     } else {
         id.with(("reader", instance))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::places;
+
+    /// atl-107.57: the seventh integer argument is on the stack, eight bytes above the return
+    /// address, and a float takes an xmm register and none of the six. The controls: six integers
+    /// stay in registers, a pointer to a `double` is an integer, and a `long double` ends what is
+    /// known.
+    #[test]
+    fn each_argument_is_placed_by_the_calling_convention() {
+        let registers = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
+        assert_eq!(registers.to_vec(), places(&["int a"; 6]));
+        assert_eq!(
+            vec![
+                "rdi",
+                "rsi",
+                "rdx",
+                "rcx",
+                "r8",
+                "r9",
+                "[rsp+0x8]",
+                "[rsp+0x10]"
+            ],
+            places(&["int a"; 8])
+        );
+        let mut mixed = vec!["double d", "int a", "double *p", "float f"];
+        assert_eq!(vec!["xmm0", "rdi", "rsi", "xmm1"], places(&mixed));
+        mixed.extend(["int b"; 5]);
+        assert_eq!(Some(&"[rsp+0x8]".to_string()), places(&mixed).last());
+        let doubles = places(&["double d"; 9]);
+        assert_eq!(("xmm7", "[rsp+0x8]"), (&*doubles[7], &*doubles[8]));
+        assert_eq!(vec!["rdi"], places(&["int a", "long double l", "int b"]));
     }
 }

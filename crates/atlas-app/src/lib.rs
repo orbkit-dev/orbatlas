@@ -240,10 +240,14 @@ pub enum Sourced {
 /// What the arity step offers (ps4-abi decision-39, [`Session::arity_choice`]).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct ArityChoice {
-    /// The values a person may choose: the measured floor to ceiling, 0 or 6 where one is missing.
+    /// The values a person may choose ([`names::arity_choices`]): the measured floor to ceiling, and
+    /// past six, the registers, those on the stack.
     pub values: Vec<u64>,
     /// `floor 2 .. ceiling 3`.
     pub bounds: String,
+    /// What the measurement says of the stack arguments ([`names::stack_basis`]), where a value
+    /// past six is offered: the bounds count registers and say nothing of them.
+    pub stack: Option<String>,
     /// The number the measurement fixes on its own, where it does (ps4-abi decision-14).
     pub exact: Option<u64>,
     /// Why the measurement does not fix it, where it does not.
@@ -258,9 +262,14 @@ pub struct ArityChoice {
     pub settled: bool,
 }
 
-/// The values [`names::arity_choices`] gives, as a person reads them: `2, 3`.
+/// The values [`names::arity_choices`] gives, as a person reads them: `2, 3`, and a list that goes
+/// on over the stack by its ends, `5 to 22`.
 fn arity_offer(record: &Value) -> String {
-    names::arity_choices(record)
+    let choices = names::arity_choices(record);
+    if *choices.end() > names::MAX_INTEGER_ARITY && choices.end() > choices.start() {
+        return format!("{} to {}", choices.start(), choices.end());
+    }
+    choices
         .map(|v| v.to_string())
         .collect::<Vec<_>>()
         .join(", ")

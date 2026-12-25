@@ -960,7 +960,16 @@ impl FunctionSteps<'_> {
                     // measured integer count with the float or stack count still open is a count
                     // to choose (ATL-78 follow-up), never "measured" as if settled.
                     Some(c) => match (c.chosen, c.exact) {
-                        (Some(n), _) => format!("{n}, chosen within {}", c.bounds),
+                        (Some(n), _) => {
+                            match c.stack.as_ref().filter(|_| n > names::MAX_INTEGER_ARITY) {
+                                Some(stack) => format!(
+                                    "{n}, {} on the stack, chosen within {} in registers; {stack}",
+                                    names::stack_arguments(n, 0),
+                                    c.bounds
+                                ),
+                                None => format!("{n}, chosen within {}", c.bounds),
+                            }
+                        }
                         (None, Some(n)) if open.is_empty() => format!("measured {n}"),
                         (None, _) => format!("measured {}: choose it", c.bounds),
                     },

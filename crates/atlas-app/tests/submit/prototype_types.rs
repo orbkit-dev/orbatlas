@@ -408,6 +408,80 @@ fn void_read_in_the_code_reaches_the_c_with_a_read_result_control() {
     assert!(!saved.written.is_empty());
 }
 
+/// atl-107.57: a model that read the code submits seven parameters of an export whose record
+/// bounds neither its registers from above nor its stack: the gate accepts the count and the
+/// seventh parameter, the C the decompiler gives declares all seven, and Save writes them. The
+/// controls: the same batch with the count 6 refuses the seventh parameter, and a count past what
+/// the measurement can see of the stack is refused.
+#[test]
+fn seven_parameters_reach_the_c_with_a_count_of_six_control() {
+    const NAMES: [&str; 7] = ["offset", "a", "b", "c", "d", "e", "alignment"];
+    let dir = project_with_types(false, false, false, true);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f("sceTinyPrototypeOffset");
+    run(
+        &mut app,
+        Edit::FunctionName {
+            function: function.clone(),
+            name: "sceTinyPrototypeOffset".into(),
+        },
+    );
+    let build = |app: &App, arity: u32| {
+        let source = source(app, &function);
+        let mut edits = reasons(app, &function, true);
+        edits.push(Edit::Arity {
+            function: function.clone(),
+            arity,
+            source: source.clone(),
+            also: vec![],
+        });
+        edits.push(Edit::Returns {
+            function: function.clone(),
+            ty: "int64_t".into(),
+            source: source.clone(),
+            also: vec![],
+        });
+        for (index, name) in NAMES.iter().enumerate() {
+            for (part, text) in [(Part::Type, "int64_t"), (Part::Name, name)] {
+                edits.push(Edit::Param {
+                    function: function.clone(),
+                    index,
+                    part,
+                    text: text.into(),
+                    source: source.clone(),
+                    also: vec![],
+                });
+            }
+        }
+        edits
+    };
+    let six = build(&app, 6);
+    let found = issues(submit(&mut app, &function, six));
+    assert!(
+        found
+            .iter()
+            .any(|i| i.why.contains("the arity chosen is 6")),
+        "{found:?}"
+    );
+    let many = build(&app, 23);
+    let found = issues(submit(&mut app, &function, many));
+    assert!(found.iter().any(|i| i.why.contains("0 to 22")), "{found:?}");
+    let seven = build(&app, 7);
+    let seven = of_the_resulting_c(&app, &function, seven);
+    submit(&mut app, &function, seven).unwrap();
+    let c = text(&app, &function);
+    // The declaration is wrapped where it is long.
+    let flat: String = c.split_whitespace().collect();
+    let list: Vec<String> = NAMES.iter().map(|n| format!("int64_t{n}")).collect();
+    assert!(
+        flat.contains(&format!("sceTinyPrototypeOffset({})", list.join(","))),
+        "{c}"
+    );
+    let saved = app.save_submission(app.revision()).unwrap();
+    assert!(saved.save.refused.is_empty(), "{saved:?}");
+    assert!(!saved.written.is_empty());
+}
+
 #[test]
 fn bound_sets_prototype_is_accepted_with_unbound_control() {
     // As in bound_sets, a return binding also determines its C type. This

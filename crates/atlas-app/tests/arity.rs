@@ -168,3 +168,127 @@ fn ready_is_refused_until_the_header_declares_the_list() {
     assert_eq!(atlas_generate::progress::Group::Ready, row.group);
     assert!(wb.session.faults().is_empty(), "{:?}", wb.session.faults());
 }
+
+/// The rename-like tree with no integer ceiling and the stack bounds given.
+fn past_the_registers(name: &str, stack: Option<serde_json::Value>) -> Tree {
+    let tree = Tree::new(name);
+    let mut measured = support::ime::measured();
+    let mut record: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(atlas_testkit::synthetic("rename-like.json")).expect("read"),
+    )
+    .expect("JSON");
+    record["arity"]
+        .as_object_mut()
+        .expect("arity")
+        .remove("ceiling");
+    let entry = record.as_object_mut().expect("a record");
+    entry.remove("stack_arity");
+    if let Some(stack) = stack {
+        entry.insert("stack_arity".into(), stack);
+    }
+    measured["functions"][nid(RENAME)] = record;
+    support::ime::write_doc(&tree.0.join("measured/ps4/libSceIme"), &measured);
+    tree
+}
+
+/// The step of argument `i`, as the lists and the card show it.
+fn argument(wb: &atlas_app::workbench::Workbench, n: &str, i: usize) -> atlas_app::steps::Step {
+    let progress = wb.function_progress(n);
+    atlas_app::steps::of(&wb.session, n, progress.as_ref(), &[])
+        .steps
+        .into_iter()
+        .find(|s| s.kind == atlas_app::steps::Kind::Param && s.position == Some(i))
+        .expect("the argument's step")
+}
+
+/// atl-107.57: with nothing measured of the stack the step offers counts past six and says so;
+/// seven chosen with a source gives the seventh argument a step, which takes its type and its name
+/// as the others do, and the header declares all seven. The controls: a stack ceiling of 1 refuses
+/// eight, naming it, and one of 0 refuses seven.
+#[test]
+fn seven_arguments_are_chosen_named_and_declared() {
+    let tree = past_the_registers("seven", None);
+    let mut wb = tree.wb();
+    let n = nid(RENAME);
+    let offer = wb.session.arity_choice(&n).expect("measured");
+    assert_eq!(Some(&22), offer.values.last());
+    assert_eq!(
+        Some("nothing measured its stack arguments"),
+        offer.stack.as_deref()
+    );
+    let (then, _) = wb
+        .commit(On::Function(&n), Target::Arity, "7")
+        .expect("nothing contradicts it")
+        .then
+        .expect("its source is asked for");
+    wb.commit(On::Function(&n), then, SOURCE).expect("sourced");
+    assert!(wb.session.arity_choice(&n).expect("measured").settled);
+    assert_eq!("not declared", argument(&wb, &n, 6).text);
+    for i in 2..7 {
+        for (part, text) in [
+            (atlas_app::Part::Type, "size_t".to_string()),
+            (atlas_app::Part::Name, format!("p{i}")),
+        ] {
+            let (then, _) = wb
+                .commit(On::Function(&n), Target::Param { index: i, part }, &text)
+                .expect("placed")
+                .then
+                .expect("its source is asked for");
+            wb.commit(On::Function(&n), then, SOURCE).expect("sourced");
+        }
+    }
+    let step = argument(&wb, &n, 6);
+    assert_eq!("p6: size_t", step.text);
+    let measure = wb.session.param_measure(&n, 6);
+    assert!(measure.starts_with("on the stack"), "{measure}");
+    assert!(wb.session.param_measure(&n, 0).starts_with("width"));
+    assert_eq!(
+        "int sceKernelRename(char *from, char *to, size_t p2, size_t p3, size_t p4, size_t p5, \
+         size_t p6);",
+        wb.session.declaration(&n).expect("declared").text()
+    );
+    // An eighth is past the count chosen.
+    assert!(wb
+        .session
+        .set_param(&n, 7, atlas_app::Part::Type, "int")
+        .is_err());
+
+    for (ceiling, takes, refuses) in [(1, "7", "8"), (0, "6", "7")] {
+        let bound = serde_json::json!({"ceiling": {"value": ceiling, "callers": [], "source": "a test",
+            "assumes": "a test", "method": "a test", "task": "ABI-31"}});
+        let tree = past_the_registers("bounded", Some(bound));
+        let mut wb = tree.wb();
+        let refused = wb
+            .commit(On::Function(&n), Target::Arity, refuses)
+            .expect_err("past the stack ceiling");
+        assert!(
+            refused.contains(&format!("its callers pass at most {ceiling} on the stack")),
+            "{refused}"
+        );
+        wb.commit(On::Function(&n), Target::Arity, takes)
+            .expect("within");
+    }
+}
+
+/// A float takes no integer register, so after one an argument's place in the list is not its
+/// number: each row of the parameters names the argument it is, and what is measured of that. The
+/// control is the list with no float, where the two are the same.
+#[test]
+fn a_row_after_a_float_is_the_argument_it_is_passed_as() {
+    let tree = past_the_registers("mixed", None);
+    let mut wb = tree.wb();
+    let n = nid(RENAME);
+    let rows = |wb: &atlas_app::workbench::Workbench| -> Vec<Option<usize>> {
+        wb.parameters(&n).1.iter().map(|p| p.argument).collect()
+    };
+    assert_eq!(vec![Some(0), Some(1)], rows(&wb));
+    wb.session
+        .set_param(&n, 0, atlas_app::Part::Type, "double")
+        .expect("typed");
+    // The second in the list is integer argument 0, and argument 1, measured, is not declared.
+    assert_eq!(vec![None, Some(0), Some(1)], rows(&wb));
+    let (_, params) = wb.parameters(&n);
+    assert_eq!(None, params[0].measured.class);
+    assert_eq!(Some("pointer"), params[1].measured.class.as_deref());
+    assert!(params[2].declared.is_none());
+}

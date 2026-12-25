@@ -356,7 +356,10 @@ pub fn take_of(
         }
         Kind::Arity => {
             let a = r.arity.as_ref().ok()?;
-            if a.settled || a.exact.is_some() {
+            // Six measured are the registers full: a page may put more on the stack, which its own
+            // bounds then hold.
+            let full = atlas_choices::names::MAX_INTEGER_ARITY;
+            if a.settled || a.exact.is_some_and(|n| n < full) {
                 return None;
             }
             let (proto, described, source) = prototype()?;
@@ -367,7 +370,7 @@ pub fn take_of(
                         .is_some()
                 })
                 .count() as u64;
-            a.values.contains(&n).then(|| {
+            (a.values.contains(&n) && a.exact.is_none_or(|exact| n > exact)).then(|| {
                 let by = by_page(&source);
                 StepTake {
                     by,
@@ -536,7 +539,9 @@ pub fn origin_of(x: &crate::steps::Step, r: &Reads) -> Option<Origin> {
             _ => Some(Origin::Measured),
         },
         Kind::Param => {
-            let p = params.iter().find(|p| Some(p.position) == x.position)?;
+            let p = params
+                .iter()
+                .find(|p| x.position.is_some() && p.argument == x.position)?;
             by(p.sourced.get("name"))
                 .or(by(p.sourced.get("type")))
                 .or(Some(Origin::Measured))
@@ -681,7 +686,10 @@ pub fn declaration(f: &FunctionId, r: &Reads) -> Result<Declaration, Refusal> {
                         parts.push(decl(ty, m));
                     }
                     // What was measured at the position is always said.
-                    None => parts.push(decl(format!("arg{}", x.position), mark("◐", "measured"))),
+                    None => parts.push(decl(
+                        format!("arg{}", x.argument.unwrap_or(x.position)),
+                        mark("◐", "measured"),
+                    )),
                 }
                 if let Some(name) = d.name.as_deref() {
                     parts.push(decl(" ", None));
@@ -1296,7 +1304,7 @@ pub fn evidence(step: &crate::steps::Step, r: &Reads) -> Vec<EvidenceEntry> {
                 Ok((_, params)) => {
                     // What was measured of it is the findings' (its use, its width): only what
                     // is proposed is added.
-                    if let Some(x) = params.iter().find(|x| x.position == *position) {
+                    if let Some(x) = params.iter().find(|x| x.argument == Some(*position)) {
                         for sg in &x.suggestions {
                             let origin = sg
                                 .backing
@@ -1555,12 +1563,23 @@ pub fn fill_in(
                 })
                 .collect();
             let chosen = a.chosen.map(|c| c as u32);
+            if let (Some(n), Some(stack)) = (
+                a.chosen
+                    .filter(|n| *n > atlas_choices::names::MAX_INTEGER_ARITY),
+                &a.stack,
+            ) {
+                fill.notes.push(format!(
+                    "{} of the {n} on the stack, by the source of the count: {stack}",
+                    atlas_choices::names::stack_arguments(n, 0)
+                ));
+            }
             fill.arity = Some(ArityChoice {
                 values,
                 says,
                 bounds: a.bounds.clone(),
                 floor,
                 ceiling,
+                stack: a.stack.clone(),
                 exact: a.exact.map(|x| x as u32),
                 open: a.open.clone(),
                 chosen,
@@ -1577,8 +1596,12 @@ pub fn fill_in(
         }
         Kind::Param => {
             let position = step.position;
-            let index = position.unwrap_or(0);
-            match params.iter().find(|x| Some(x.position) == position) {
+            let row = params
+                .iter()
+                .find(|x| position.is_some() && x.argument == position);
+            // The edit names the parameter's place in the list, its step the argument it is.
+            let index = row.map_or(position.unwrap_or(0), |x| x.position);
+            match row {
                 None => fill.notes.push("no parameter at this position yet".into()),
                 Some(x) => {
                     let d = x.declared.clone().unwrap_or_default();
@@ -1603,7 +1626,12 @@ pub fn fill_in(
                                 .map_or(Origin::Measured, |b| Origin::of_kind(&b.cited.kind)),
                         })
                         .collect();
-                    fill.flow = r.flows.get(x.position).cloned().flatten();
+                    fill.flow = r
+                        .flows
+                        .get(x.position)
+                        .filter(|_| x.argument == Some(x.position))
+                        .cloned()
+                        .flatten();
                     // Each is a Take: none offered that would be refused (ATL-37).
                     if let Some(why) = &x.untakeable {
                         if !fill.suggestions.is_empty() || fill.flow.is_some() {
@@ -1635,7 +1663,8 @@ pub fn fill_in(
                             base: x.measured.bits.and_then(own_base),
                             source: x.measured.bits.map(|b| {
                                 measured_width(format!(
-                                    "the code uses argument {index}'s register at {b} bits"
+                                    "the code uses argument {}'s register at {b} bits",
+                                    position.unwrap_or(index)
                                 ))
                             }),
                             // ATL-86 measures results only: an argument's step proposes none.

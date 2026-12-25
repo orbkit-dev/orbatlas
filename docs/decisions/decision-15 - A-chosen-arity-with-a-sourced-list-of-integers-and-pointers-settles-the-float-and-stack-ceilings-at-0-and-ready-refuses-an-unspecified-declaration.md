@@ -92,3 +92,22 @@ This extends ps4-abi decision-39.
 - A count measured 0 with the float or the stack count so open is the person's to choose: `(void)`
   rests on a measured 0 only where the integer, float and stack ceilings are each 0
   (`names::measured_none`), and otherwise on the chosen 0.
+
+## Amendment (atl-107.57, owner 2026-12-25): an arity above six counts the stack's too
+
+- The chosen arity counts every integer argument, those on the stack from the seventh on among
+  them. The measured integer floor and ceiling count registers, so an integer ceiling below six
+  still ends the values, and past six the stack's own bounds hold the choice: at most six and the
+  measured stack ceiling. sceKernelMapNamedDirectMemory, with seven parameters, could not be
+  written before.
+- The parameter list chosen with it settles the stack count at the parameters past the sixth, as it
+  settles it at none for six or fewer. A stack floor or ceiling that another number contradicts
+  refuses it (`fewer-stack-than-the-floor`, `more-stack-than-the-ceiling`). A list of more than six
+  integers beside floats settles the stack too, and never the float count, which the measurement
+  must fix.
+- Where nothing measured the stack arguments the number rests on its source alone, and the header's
+  note, the evidence and the step say so.
+- With no stack ceiling at most 16 arguments may be put on the stack, 22 integer ones in all: the
+  measurement watches sixteen eightbytes above the return address, so past them no floor or
+  ceiling could ever contradict the choice, and the counts offered and a list filled in up to a
+  parameter need an end.

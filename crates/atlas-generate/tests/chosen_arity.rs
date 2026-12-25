@@ -195,7 +195,8 @@ fn check_refuses_an_arity_the_measurement_or_the_list_contradicts() {
     assert!(codes(&names_with(entry(Some(extra)))).contains(&"unknown-key"));
 }
 
-/// A missing bound offers 0..6 on that side (ps4-abi decision-39): with no ceiling, 5 is within, 7 is not.
+/// A missing bound offers 0..6 on that side (ps4-abi decision-39): with no ceiling and none of the
+/// registers' arguments on the stack, 5 is within, 7 is not.
 #[test]
 fn a_missing_bound_leaves_the_registers_as_the_limit() {
     let mut record = measured()["functions"][nid(RENAME)].clone();
@@ -207,6 +208,7 @@ fn a_missing_bound_leaves_the_registers_as_the_limit() {
         .as_object_mut()
         .expect("arity")
         .remove("ceiling");
+    // Its stack ceiling is 0: with none measured the values go on (atl-107.57).
     assert_eq!(
         vec![2, 3, 4, 5, 6],
         names::arity_choices(&record).collect::<Vec<_>>()
@@ -479,8 +481,7 @@ fn zero_chosen_settles_the_float_and_stack_ceilings() {
 
 /// ATL-54 AC1: only a sourced list of integer-class types settles anything. A `double`, a
 /// `long double`, a structure by value, a type no source backs, an empty list with no arity
-/// chosen or one above 0, and no chosen arity each settle nothing, and more than six integer
-/// arguments settle the float bound alone; an empty list with 0 chosen settles both (ATL-78). The
+/// chosen or one above 0, and no chosen arity each settle nothing; an empty list with 0 chosen settles both (ATL-78). The
 /// control is the sourced `const char *` list, which settles both.
 #[test]
 fn only_a_sourced_list_of_integers_and_pointers_settles_the_bounds() {
@@ -517,13 +518,335 @@ fn only_a_sourced_list_of_integers_and_pointers_settles_the_bounds() {
     let unsourced = [typed("const char *"), json!({"type": "int"})];
     assert_eq!(none, names::list_settles(&unsourced, Some(2), &sizes));
     let seven: Vec<Value> = (0..7).map(|_| typed("int")).collect();
+    assert_eq!(both, names::list_settles(&seven, Some(7), &sizes));
+    // atl-107.57: seven chosen says how many are on the stack beside a float too, and leaves the
+    // float to the measurement. The controls: six say nothing of the stack beside a float, and an
+    // unsourced type says nothing.
+    let with_double = |n: usize| -> Vec<Value> {
+        std::iter::once(typed("double"))
+            .chain((0..n).map(|_| typed("int")))
+            .collect()
+    };
     assert_eq!(
         names::ListSettles {
-            float: true,
-            stack: false
+            float: false,
+            stack: true
         },
-        names::list_settles(&seven, Some(7), &sizes)
+        names::list_settles(&with_double(7), Some(7), &sizes)
     );
+    assert_eq!(none, names::list_settles(&with_double(6), Some(6), &sizes));
+    let mut unsourced = with_double(7);
+    unsourced[7] = json!({"type": "int"});
+    assert_eq!(none, names::list_settles(&unsourced, Some(7), &sizes));
+}
+
+// --- atl-107.57: an arity above six, the parameters past the registers on the stack ---
+
+/// A record with no integer ceiling, floor 2, and the float and stack bounds given: `None` where
+/// nothing measured them.
+fn past_the_registers(float: Option<Value>, stack: Option<Value>) -> Value {
+    unbounded(|r| {
+        r["arity"].as_object_mut().expect("arity").remove("ceiling");
+        for (key, bounds) in [("float_arity", float), ("stack_arity", stack)] {
+            if let Some(b) = bounds {
+                r.insert(key.into(), b);
+            }
+        }
+    })
+}
+
+fn a_bound(value: u64) -> Value {
+    json!({"value": value, "callers": ["a test"], "source": "a test", "assumes": "a test",
+           "method": "a test", "task": "ABI-31"})
+}
+
+/// `sceKernelRename(from, to, …)` of `types`, each named and sourced, the arity `n` chosen.
+fn long_entry(types: &[&str], n: u64) -> Map<String, Value> {
+    let mut e = entry(Some(chosen(n)));
+    e["params"] = types
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            json!({"name": format!("p{i}"), "type": t, "sources": [freebsd(&["name", "type"])]})
+        })
+        .collect();
+    names_with(e)
+}
+
+fn check_codes(names: &Map<String, Value>, measured: &Value) -> Vec<&'static str> {
+    support::check(names, measured)
+        .into_iter()
+        .map(|f| f.code)
+        .collect()
+}
+
+const SEVEN: [&str; 7] = [
+    "void *",
+    "char *",
+    "int",
+    "int",
+    "int",
+    "size_t",
+    "const char *",
+];
+const SEVEN_DECLARED: &str = "int sceKernelRename(void *p0, char *p1, int p2, int p3, int p4, \
+                              size_t p5, const char *p6);";
+
+/// With no stack measurement, seven chosen with a source declare the seven parameters, and the
+/// note and the evidence say that one is on the stack, that nothing measured it, and that it rests
+/// on the source. The controls: the arity with no source is refused, without the arity the list is
+/// pending and the header claims nothing, and two parameters say nothing of the stack.
+#[test]
+fn seven_chosen_with_a_source_are_declared_and_say_what_they_rest_on() {
+    let measured = past_the_registers(None, None);
+    let with = long_entry(&SEVEN, 7);
+    let report = support::report(&with, Some(&measured), None, &[]);
+    assert!(report.faults.is_empty(), "{:?}", report.faults);
+    assert!(report.pending.is_empty(), "{:?}", report.pending);
+    let text = header_over(&measured, &with);
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains(SEVEN_DECLARED), "{text}");
+    assert!(
+        text.contains(
+            "arity 7, 1 on the stack: a person's choice; nothing measured its stack arguments"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("no float argument: the chosen parameter list's"),
+        "{text}"
+    );
+    let evidence = evidence_over(&measured, &with);
+    assert!(
+        evidence.contains(
+            "1 of them on the stack, one eightbyte each, from the seventh integer argument on: \
+             nothing measured its stack arguments, and the number rests on the arity's source"
+        ),
+        "{evidence}"
+    );
+
+    let mut unsourced = with.clone();
+    unsourced["functions"][0]["arity"] = json!({"value": 7});
+    assert!(check_codes(&unsourced, &measured).contains(&"missing-source"));
+    let mut without = with.clone();
+    without["functions"][0]
+        .as_object_mut()
+        .expect("entry")
+        .remove("arity");
+    assert!(header_over(&measured, &without).contains("int sceKernelRename();"));
+    let two = names_with(const_entry(Some(chosen(2))));
+    assert!(!header_over(&measured, &two).contains("on the stack"));
+    assert!(!evidence_over(&measured, &two).contains("on the stack, one"));
+}
+
+/// What the measurement knows of the stack holds the choice: a stack ceiling of 1 takes seven and
+/// refuses eight, a stack floor of 2 refuses seven and takes eight, a stack ceiling of 0 and an
+/// integer ceiling below six refuse seven. The refusal carries the stack's bound, and the text of
+/// an accepted one says it. Each accepted count is the control of the refused one beside it.
+#[test]
+fn a_measured_stack_bound_holds_an_arity_above_six() {
+    let eight: Vec<&str> = SEVEN.iter().copied().chain(["int"]).collect();
+    let (seven, eight) = (long_entry(&SEVEN, 7), long_entry(&eight, 8));
+    let ceiling = past_the_registers(None, Some(json!({"ceiling": a_bound(1)})));
+    assert!(check_codes(&seven, &ceiling).is_empty());
+    assert!(header_over(&ceiling, &seven).contains("its callers pass at most 1 on the stack"));
+    let faults = support::check(&eight, &ceiling);
+    let fault = faults
+        .iter()
+        .find(|f| f.code == "arity-outside-the-bounds")
+        .expect("refused");
+    assert!(
+        fault
+            .message
+            .contains("its callers pass at most 1 on the stack"),
+        "{}",
+        fault.message
+    );
+    let facts = fault.arguments.as_ref().expect("the bound");
+    assert_eq!(
+        ("stack", 2, 1, false),
+        (facts.class, facts.entered, facts.measured, facts.minimum)
+    );
+    assert!(faults
+        .iter()
+        .any(|f| f.code == "more-stack-than-the-ceiling"));
+
+    let mut floor = a_bound(2);
+    floor.as_object_mut().expect("a floor").remove("callers");
+    let floor = past_the_registers(None, Some(json!({"floor": floor})));
+    assert_eq!(
+        vec!["fewer-stack-than-the-floor"],
+        check_codes(&seven, &floor)
+    );
+    assert!(check_codes(&eight, &floor).is_empty());
+
+    let none = past_the_registers(None, Some(json!({"ceiling": a_bound(0)})));
+    assert!(check_codes(&seven, &none).contains(&"arity-outside-the-bounds"));
+    // The rename-like record as it is: an integer ceiling of 3.
+    assert!(check_codes(&seven, &measured_without_stack()).contains(&"arity-outside-the-bounds"));
+}
+
+fn measured_without_stack() -> Value {
+    unbounded(|_| {})
+}
+
+/// The values offered go on over the stack only where the registers may be full: to the measured
+/// stack ceiling, or to the eightbytes the measurement watches where none is. An integer ceiling
+/// below six ends them there, whatever the stack holds.
+#[test]
+fn the_arities_offered_go_on_over_the_stack() {
+    let last = |doc: &Value| *names::arity_choices(&doc["functions"][nid(RENAME)]).end();
+    assert_eq!(22, last(&past_the_registers(None, None)));
+    assert_eq!(
+        7,
+        last(&past_the_registers(
+            None,
+            Some(json!({"ceiling": a_bound(1)}))
+        ))
+    );
+    assert_eq!(
+        6,
+        last(&past_the_registers(
+            None,
+            Some(json!({"ceiling": a_bound(0)}))
+        ))
+    );
+    assert_eq!(3, last(&measured_without_stack()));
+    let nothing = past_the_registers(None, None);
+    let at = |n: usize| check_codes(&long_entry(&vec!["void *"; n], n as u64), &nothing);
+    assert!(at(22).is_empty());
+    assert_eq!(vec!["arity-outside-the-bounds"], at(23));
+}
+
+/// The limit where nothing bounds the stack is the measurement's own: the eightbytes atlas-probe
+/// watches above the return address. No crate depends on both, so it is read from its source.
+#[test]
+fn the_stack_limit_is_what_the_probe_watches() {
+    let trace =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../atlas-probe/src/trace.rs");
+    let source = std::fs::read_to_string(trace).expect("the probe's trace");
+    let slots = |s: &str| {
+        s.split_once("pub const STACK_SLOTS: usize = ")
+            .and_then(|(_, rest)| rest.split_once(';')?.0.parse::<u64>().ok())
+    };
+    assert_eq!(Some(names::MAX_STACK_ARITY), slots(&source));
+    // Control: another number is read as another.
+    let other = source.replace("STACK_SLOTS: usize = 16", "STACK_SLOTS: usize = 8");
+    assert_eq!(Some(8), slots(&other));
+}
+
+/// A float takes an xmm register and none of the six: a `double` among six integers leaves the
+/// stack empty, and among seven puts one there; a ninth `double` is on the stack too. A stack
+/// ceiling of 0 takes the first and refuses the others, and a list with floats waits for the
+/// measured float count as one of six or fewer does.
+#[test]
+fn a_float_takes_no_integer_register_in_a_mixed_list() {
+    assert_eq!(0, names::stack_arguments(6, 8));
+    assert_eq!(1, names::stack_arguments(7, 8));
+    assert_eq!(2, names::stack_arguments(7, 9));
+    let mixed = |ints: usize, doubles: usize| {
+        let types: Vec<&str> = (0..doubles)
+            .map(|_| "double")
+            .chain((0..ints).map(|_| "void *"))
+            .collect();
+        long_entry(&types, ints as u64)
+    };
+    let floats = |n: u64| Some(json!({"ceiling": a_bound(n), "floor": a_bound(n)}));
+    let over = |doubles: u64, stack: Option<u64>| {
+        past_the_registers(
+            floats(doubles),
+            stack.map(|s| json!({"ceiling": a_bound(s)})),
+        )
+    };
+    let report = |names: &Map<String, Value>, m: &Value| {
+        let r = support::report(names, Some(m), None, &[]);
+        let codes = |f: &[names::Fault]| f.iter().map(|f| f.code).collect::<Vec<_>>();
+        (codes(&r.faults), codes(&r.pending))
+    };
+    assert_eq!((vec![], vec![]), report(&mixed(6, 1), &over(1, Some(0))));
+    let (faults, _) = report(&mixed(7, 1), &over(1, Some(0)));
+    assert!(
+        faults.contains(&"more-stack-than-the-ceiling"),
+        "{faults:?}"
+    );
+    assert_eq!((vec![], vec![]), report(&mixed(7, 1), &over(1, None)));
+    // Nine doubles fill xmm0 to xmm7, which the measured 8 counts, and put one on the stack.
+    assert_eq!((vec![], vec![]), report(&mixed(7, 9), &over(8, Some(2))));
+    let (faults, _) = report(&mixed(7, 9), &over(8, Some(1)));
+    assert!(
+        faults.contains(&"more-stack-than-the-ceiling"),
+        "{faults:?}"
+    );
+    // No float measured: the list does not say how many floats there are not.
+    let (faults, pending) = report(&mixed(7, 1), &past_the_registers(None, None));
+    assert_eq!((vec![], vec!["no-float-ceiling"]), (faults, pending));
+}
+
+/// A variadic list named past the registers is held to the stack's ceiling, never to a register
+/// ceiling of six. The control is a stack ceiling that holds it.
+#[test]
+fn a_variadic_list_past_the_registers_is_held_to_the_stack() {
+    let variadic = |stack: u64| {
+        let mut m = past_the_registers(None, Some(json!({"ceiling": a_bound(stack)})));
+        let record = &mut m["functions"][nid(RENAME)];
+        record["variadic"]["value"] = json!(true);
+        record["arity"]["ceiling"] = a_bound(6);
+        let mut names = long_entry(&SEVEN, 7);
+        let e = names["functions"][0].as_object_mut().expect("entry");
+        e.remove("arity");
+        e.insert("variadic".into(), json!(true));
+        check_codes(&names, &m)
+    };
+    assert_eq!(vec!["more-stack-than-the-ceiling"], variadic(0));
+    assert!(variadic(1).is_empty(), "{:?}", variadic(1));
+}
+
+/// Progress lists the seventh argument with its name and type a person's, and its class and width
+/// as nothing measures them, never as waiting on a caller. The control is the first argument,
+/// whose class is measured, and the list of two, which has no seventh.
+#[test]
+fn progress_counts_a_stack_argument_a_persons() {
+    let measured = past_the_registers(None, None);
+    let elements = |names: &Map<String, Value>| {
+        progress::library(&Inputs {
+            measured: &measured,
+            corpora: &[],
+            hardware: None,
+            names,
+            known: &BTreeMap::new(),
+            pages: &[],
+            headers: support::pinned().headers(),
+            others: &atlas_generate::flows::Nothing,
+        })
+        .entries
+        .into_iter()
+        .find(|e| e.row.key == nid(RENAME))
+        .expect("the row")
+        .row
+        .progress
+        .elements
+    };
+    let all = elements(&long_entry(&SEVEN, 7));
+    let find = |what: &str| all.iter().find(|e| e.what == what).expect(what);
+    for what in [
+        "arg 6 name",
+        "arg 6 type",
+        "stack ceiling",
+        "exact declaration",
+    ] {
+        assert!(find(what).established, "{:?}", find(what));
+    }
+    for what in ["arg 6 class", "arg 6 width"] {
+        let e = find(what);
+        assert!(!e.established);
+        assert!(
+            !e.methods.contains(&progress::Method::CorpusOrConsole),
+            "{e:?}"
+        );
+    }
+    assert!(find("arg 0 class").established);
+    let two = elements(&names_with(const_entry(Some(chosen(2)))));
+    assert!(!two.iter().any(|e| e.what.starts_with("arg 6")));
 }
 
 /// ATL-54 AC2: a measured float floor or stack floor above 0 still contradicts the chosen list,

@@ -245,6 +245,29 @@ fn a_page_is_held_to_the_measured_stack_arguments() {
     let none = json!({"stack_arity": {"ceiling": {"value": 0}}});
     assert!(disagreements(&parse_page(&seven, "x.2")[0], &none)[0]
         .contains("above the measured stack ceiling of 0"));
+    // atl-107.57: the integer ceiling counts registers, so one of six holds the page's seven and
+    // the stack's bound alone speaks of the seventh. The control: a ceiling of five refuses it.
+    let ceiling = |registers: u64| json!({"arity": {"ceiling": {"value": registers}}, "stack_arity": {"ceiling": {"value": 1}}});
+    let page = &parse_page(&seven, "x.2")[0];
+    assert!(disagreements(page, &ceiling(6)).is_empty());
+    assert!(disagreements(page, &ceiling(5))[0].contains("above the measured ceiling of 5"));
+}
+
+/// atl-107.57: a page's float takes an xmm register, so six integers beside a double leave the
+/// stack empty; a ninth double is on it. The control: the same ninth over a stack ceiling of 1.
+#[test]
+fn a_pages_floats_go_on_the_stack_past_the_eighth() {
+    use atlas_external::freebsd_compare::disagreements;
+    use serde_json::json;
+    let page = |doubles: usize| {
+        let args = " \"double d\"".repeat(doubles) + &" \"int i\"".repeat(6);
+        format!(".Sh SYNOPSIS\n.Ft int\n.Fn f{args}\n")
+    };
+    let stack = |c: u64| json!({"float_arity": {"ceiling": {"value": 8}}, "stack_arity": {"ceiling": {"value": c}}});
+    let found = |doubles, c| disagreements(&parse_page(&page(doubles), "x.2")[0], &stack(c));
+    assert!(found(1, 0).is_empty(), "{:?}", found(1, 0));
+    assert!(found(9, 0)[0].contains("1 stack argument(s), above the measured stack ceiling of 0"));
+    assert!(found(9, 1).is_empty(), "{:?}", found(9, 1));
 }
 
 /// `sigjmp_buf` is a typedef of an array, so it is passed as a pointer and a measured pointer at

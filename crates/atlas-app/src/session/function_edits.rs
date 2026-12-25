@@ -801,9 +801,10 @@ impl Session {
         }
         if !names::arity_choices(&record).contains(&n) {
             return refuse(format!(
-                "{n} lies outside what is measured, {}: choose one of {}. A bound believed wrong \
+                "{n} lies outside what is measured, {}{}: choose one of {}. A bound believed wrong \
                  is a measurement to fix, not a choice to override (decision-39)",
-                names::bounds_phrase(&record),
+                names::bounds_phrase_for(n, &record),
+                names::past_the_stack(n, &record),
                 arity_offer(&record)
             ));
         }
@@ -911,6 +912,8 @@ impl Session {
         Some(ArityChoice {
             values: names::arity_choices(record).collect(),
             bounds: names::bounds_phrase(record),
+            stack: (*names::arity_choices(record).end() > names::MAX_INTEGER_ARITY)
+                .then(|| names::stack_basis(record)),
             exact: atlas_generate::generate::exact_integer_arity(record).ok(),
             open: atlas_generate::generate::exact_integer_arity(record)
                 .err()
@@ -957,6 +960,34 @@ impl Session {
             list.push(json!({"type": "void *"}));
         }
         Ok(())
+    }
+
+    /// The integer argument each row of `nid`'s parameters is: the names entry's in order, then the
+    /// arguments below `floor` it does not declare. A float is none and moves those after it by
+    /// none. After a type whose place is not known (an aggregate, one the check cannot size) the
+    /// rows are counted as if each were an integer.
+    pub fn arguments_of(&self, nid: &str, floor: usize) -> Vec<Option<usize>> {
+        let params: &[Value] = self
+            .function_entry(nid)
+            .and_then(|i| self.lib.names["functions"][i]["params"].as_array())
+            .map_or(&[], Vec::as_slice);
+        let sizes = names::structure_sizes(&self.lib.names, &self.lib.measured);
+        let unplaced = params.iter().any(|p| {
+            !matches!(
+                names::passing(p["type"].as_str().unwrap_or(""), &sizes),
+                Some(names::Passing::Integer | names::Passing::Vector)
+            )
+        });
+        if unplaced {
+            return (0..params.len().max(floor)).map(Some).collect();
+        }
+        let mut out: Vec<Option<usize>> = names::integer_positions(params, &sizes)
+            .into_iter()
+            .map(|p| p.map(|p| p as usize))
+            .collect();
+        let declared = out.iter().flatten().count();
+        out.extend((declared..floor).map(Some));
+        out
     }
 
     /// How many unnamed parameters must be added for the names entry of `nid` to hold parameter

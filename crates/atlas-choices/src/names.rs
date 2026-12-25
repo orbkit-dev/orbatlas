@@ -58,9 +58,17 @@ pub const ARITY_KINDS: &[&str] = &["freebsd", "console-run", "reading", "model-r
 /// code's name may cite where Sony's table has none (decision-25 amended), and what a `void` return
 /// rests on where the code writes rax ([`void_by_reading`], atl-107.55).
 pub const READING_KINDS: &[&str] = &["reading", "model-reading"];
-/// The most integer arguments the registers carry: what a chosen arity counts (ps4-abi decision-39), and the
-/// last value offered where a bound is missing.
+/// The most integer arguments the registers carry, rdi to r9: what the measured integer floor and
+/// ceiling count. A chosen arity (ps4-abi decision-39) counts those on the stack too, from the
+/// seventh on.
 pub const MAX_INTEGER_ARITY: u64 = 6;
+/// The most float arguments the registers carry, xmm0 to xmm7.
+pub const MAX_FLOAT_ARITY: u64 = 8;
+/// The most stack arguments a chosen arity may put past the registers where no stack ceiling is
+/// measured (atl-107.57): the eightbytes above the return address the measurement watches
+/// (atlas-probe's `STACK_SLOTS`; a test holds the two equal). Past them neither a floor nor a
+/// ceiling could ever contradict the choice, and a list to offer or to fill in needs an end.
+pub const MAX_STACK_ARITY: u64 = 16;
 const PARAM_KEYS: &[&str] = &["name", "type", "note", "unsure", "sources", "doc"];
 const STRUCTURE_KEYS: &[&str] = &[
     "id",

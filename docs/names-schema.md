@@ -82,14 +82,30 @@ ps4-abi decision-39 lets a function entry carry `arity: {value: N, sources: [...
 arity a person chose within the measured bounds. With it, the entry's `params` settle the float and
 the stack ceilings as well, each 0, where every one of the N parameters has a `type` a source backs
 and of the integer class: a pointer, or a scalar of the sizes table that is not a float (`int`,
-`size_t`, `uint32_t`, ...). The float ceiling is settled so; the stack ceiling only for N ≤ 6, which
-all fit in registers. A `float`, a `double`, a `long double`, a structure or array passed by value,
+`size_t`, `uint32_t`, ...). The stack count is settled at the parameters past the sixth (below). A `float`, a `double`, a `long double`, a structure or array passed by value,
 a type the tool cannot size, a type no source backs, or an empty list settles neither. Nothing is
 added to the file: the bounds follow the list, and the header's note and the evidence say they are
 the chosen list's, not a measurement's.
 
 A measured float floor or stack floor above 0 still contradicts such a list:
 `fewer-floats-than-the-floor` or `fewer-stack-than-the-floor`, as before.
+
+### An arity above six (atl-107.57)
+
+`arity.value` counts every integer argument. The first six are in rdi to r9; from the seventh on
+each takes one eightbyte of the stack, as each `float` or `double` past the eighth does. A float
+takes an xmm register and does not count towards the six, nor in `arity.value`.
+
+The measured integer floor and ceiling count registers. An arity above six is accepted where no
+integer ceiling below six is measured, up to six and the measured stack ceiling, and to 22 where no
+stack ceiling is: six and the sixteen eightbytes the measurement watches. Its parameters are named
+and typed as the others are, and nothing measures the class or the width of one on the stack.
+`fewer-stack-than-the-floor` and `more-stack-than-the-ceiling` hold the list to the stack's bounds.
+Where nothing measured the stack arguments, the number rests on the arity's source, and the header's
+note and the evidence say so.
+
+With more than six integer parameters a list that holds a `float` or a `double` settles the stack
+count too; the float count then waits for the measurement, as in a shorter list.
 
 ## `void` over a measured write of rax (atl-107.55)
 

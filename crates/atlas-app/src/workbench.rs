@@ -778,7 +778,11 @@ pub fn sourced(cited: &[Cited]) -> BTreeMap<String, Cited> {
 /// One parameter, declared or only measured, with its measurement and its suggestions.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Param {
+    /// Its place in the list, what an edit of it names.
     pub position: usize,
+    /// The integer argument it is, what the measurement and its step name: other than `position`
+    /// after a float, which takes no integer register, and none for the float itself.
+    pub argument: Option<usize>,
     /// The names entry, `None` for a position measured and not declared yet.
     pub declared: Option<atlas_choices::entries::Param>,
     /// The kinds of source on it, and the parts (name, type, doc) none backs (ps4-abi decision-18).

@@ -836,7 +836,7 @@ fn function_elements(
     let settled = entry.and_then(|e| names::settled_arity(e, function));
     let ceiling = value("arity", "ceiling").is_some();
     // The chosen number settles what the integer ceiling leaves open too (decision-39): with no
-    // ceiling measured, a count chosen within the floor .. MAX_INTEGER_ARITY with its source is the
+    // ceiling measured, a count chosen within `names::arity_choices` with its source is the
     // person's part, not one still waiting on a caller (a PS5 library with no corpus:
     // sceKernelGetDirectMemorySize chosen 0 stayed open there).
     out.push(if !ceiling && ours && settled.is_some() {
@@ -864,7 +864,7 @@ fn function_elements(
                         "an arity of {}..{} ({}), with its source (decision-39)",
                         r.start(),
                         r.end(),
-                        names::bounds_phrase(function)
+                        names::bounds_phrase_for(*r.end(), function)
                     )
                 }),
             ],
@@ -891,9 +891,9 @@ fn function_elements(
             "stack ceiling",
             "stack_arity",
             list.stack,
-            "an arity of at most 6 chosen and every parameter typed, with a source, as an \
-             integer or a pointer, or the arity chosen 0: no stack argument (orbatlas \
-             decision-15)",
+            "an arity chosen and every parameter typed, with a source, as an integer or a \
+             pointer: those past the sixth are on the stack; or the arity chosen 0: no stack \
+             argument (orbatlas decision-15)",
         ),
     ] {
         let ceiling = value(key, "ceiling");
@@ -1070,7 +1070,13 @@ fn arg_elements(
 ) {
     let class = generate::param_class(a.function, i).is_some()
         && !generate::classes_disagree(a.function, i);
-    let class_method = if generate::classes_disagree(a.function, i) {
+    // The measurement reads the class and the width of an argument in a register alone.
+    let stack = i as u64 >= names::MAX_INTEGER_ARITY;
+    let on_the_stack =
+        || Method::NoneKnown("it is passed on the stack, where nothing measures it".into());
+    let class_method = if stack {
+        on_the_stack()
+    } else if generate::classes_disagree(a.function, i) {
         Method::NoneKnown("the callee's use and its callers' disagree (ABI-100)".into())
     } else if a.callers {
         Method::NoneKnown("no use in the callee or its callers showed it".into())
@@ -1117,7 +1123,7 @@ fn arg_elements(
     };
     // ps4-abi ABI-142, ABI-143: an argument only the kernel reads, here or down a chain of whole
     // passes, has no class or width to measure.
-    let kernel = if class && width {
+    let kernel = if stack || (class && width) {
         None
     } else {
         not_applicable_arg(a.facts, a.nid, i)
@@ -1128,7 +1134,11 @@ fn arg_elements(
         (
             format!("arg {i} width"),
             width,
-            Method::NoneKnown("only a use in the callee shows a width".into()),
+            if stack {
+                on_the_stack()
+            } else {
+                Method::NoneKnown("only a use in the callee shows a width".into())
+            },
         ),
     ] {
         match &kernel {

@@ -253,10 +253,11 @@ pub(super) fn check_arity(
             &here,
             "arity-outside-the-bounds",
             format!(
-                "{n} lies outside what is measured, {} (at most {MAX_INTEGER_ARITY} in \
+                "{n} lies outside what is measured, {}{} (at most {MAX_INTEGER_ARITY} in \
                  registers): a bound believed wrong is a measurement to fix, not a choice to \
                  override (decision-39)",
-                bounds_phrase(record)
+                bounds_phrase_for(n, record),
+                past_the_stack(n, record)
             ),
         );
         let bound = floor_of(record, "arity")
@@ -267,13 +268,35 @@ pub(super) fn check_arity(
                     .filter(|ceiling| n > *ceiling)
                     .map(|ceiling| (ceiling, false))
             });
-        f.0.last_mut().expect("fault just added").arguments =
-            bound.map(|(measured, minimum)| ArgumentConflict {
+        // Past the registers it is the stack ceiling, where one is measured, that n contradicts.
+        let stack = ceiling_of(record, "stack_arity")
+            .filter(|ceiling| n > MAX_INTEGER_ARITY && stack_arguments(n, 0) > *ceiling);
+        f.0.last_mut().expect("fault just added").arguments = bound
+            .map(|(measured, minimum)| ArgumentConflict {
                 class: "integer",
                 entered: n,
                 measured,
                 minimum,
-            });
+            })
+            .or(stack.map(|measured| ArgumentConflict {
+                class: "stack",
+                entered: stack_arguments(n, 0),
+                measured,
+                minimum: false,
+            }));
+    }
+}
+
+/// Why an arity `n` past the registers is refused where no measured ceiling refuses it: it is past
+/// what the measurement watches of the stack ([`MAX_STACK_ARITY`]). Said after
+/// [`bounds_phrase_for`]; empty otherwise.
+pub fn past_the_stack(n: u64, record: &impl FunctionRecord) -> String {
+    if n > MAX_INTEGER_ARITY + MAX_STACK_ARITY
+        && ceiling_of(&record.function(), "stack_arity").is_none()
+    {
+        format!(", of which the measurement can see {MAX_STACK_ARITY} at most")
+    } else {
+        String::new()
     }
 }
 
@@ -349,8 +372,11 @@ pub(super) fn check_params(
         // ⚠ For a variadic function the callee-side floor counts the register save area, which
         // stores rsi..r9 whether they carry arguments or not, so it bounds nothing about the fixed
         // parameters, and its ceiling counts the variable arguments too: only the ceiling holds.
+        // The ceiling counts registers, so what it holds is those named in one; the rest are on the
+        // stack, held to the stack's ceiling.
         let count = integer_positions(params, sizes).iter().flatten().count() as u64;
-        if let Some(ceiling) = ceiling.filter(|c| count > *c) {
+        let registers = count.min(MAX_INTEGER_ARITY);
+        if let Some(ceiling) = ceiling.filter(|c| registers > *c) {
             f.add(
                 format!("{at}.params"),
                 "more-than-the-ceiling",
@@ -362,6 +388,23 @@ pub(super) fn check_params(
             f.0.last_mut().expect("fault just added").arguments = Some(ArgumentConflict {
                 class: "integer",
                 entered: count,
+                measured: ceiling,
+                minimum: false,
+            });
+        }
+        let stack = stack_arguments(count, 0);
+        if let Some(ceiling) = ceiling_of(record, "stack_arity").filter(|c| stack > *c) {
+            f.add(
+                format!("{at}.params"),
+                "more-stack-than-the-ceiling",
+                format!(
+                    "{stack} stack argument(s) named where the measured stack ceiling is \
+                     {ceiling}: no caller was seen passing more"
+                ),
+            );
+            f.0.last_mut().expect("fault just added").arguments = Some(ArgumentConflict {
+                class: "stack",
+                entered: stack,
                 measured: ceiling,
                 minimum: false,
             });
@@ -399,7 +442,7 @@ pub(super) fn check_params(
         .map(|c| (c.position, c.class.as_str()))
         .collect();
     // `position` in widths[] and classes[] is the integer register, which a float parameter before
-    // it does not take (ps4-abi ABI-97).
+    // it does not take (ps4-abi ABI-97); a stack argument has a record in neither.
     let registers = integer_positions(params, sizes);
     for (position, param) in params.iter().enumerate() {
         let here = format!("{at}.params[{position}]");

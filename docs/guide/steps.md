@@ -180,6 +180,11 @@ arguments reach it on the stack only from above, and nothing measures how many i
 the counts the bounds allow, the first typed in, and settles it as your reading: 0 so chosen
 declares it `f(void)` (below).
 
+A count above six is typed the same way: the first six integers and pointers are in registers and
+the rest on the stack, each an argument with its own step. Floating-point arguments are not counted.
+Where the callers bound the stack, a count past that is refused; where nothing measured it, the step
+and the header say that the count rests on your source.
+
 ### Ready
 
 ![Ready blocked: the argument count was skipped](img/steps-not-ready.png)

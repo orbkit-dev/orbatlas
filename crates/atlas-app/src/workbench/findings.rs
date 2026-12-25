@@ -64,8 +64,13 @@ impl Workbench {
             .floor
             .map_or(0, |f| f.value) as usize;
         let trees = self.session.freebsd_trees();
-        let rows = (0..members.len().max(floor))
-            .map(|i| {
+        let arguments = self.session.arguments_of(nid, floor);
+        let rows = arguments
+            .into_iter()
+            .enumerate()
+            .map(|(i, argument)| {
+                // What is proposed and taken by place in the list: only where the two agree.
+                let placed = argument == Some(i);
                 let declared = members.get(i).cloned();
                 let (sources, unsourced) = declared.as_ref().map(sources).unwrap_or_default();
                 let cited = declared
@@ -74,25 +79,35 @@ impl Workbench {
                     .unwrap_or_default();
                 Param {
                     position: i,
+                    argument,
                     sourced: sourced(&cited),
                     cited,
                     declared,
                     sources,
                     unsourced,
-                    measure: self.session.param_measure(nid, i),
-                    measured: self.session.param_measured(nid, i),
-                    suggestions: self.session.suggestions(nid, i),
+                    measure: match argument {
+                        Some(a) => self.session.param_measure(nid, a),
+                        None => "no integer argument: nothing here is measured of it".into(),
+                    },
+                    measured: argument
+                        .map(|a| self.session.param_measured(nid, a))
+                        .unwrap_or_default(),
+                    suggestions: if placed {
+                        self.session.suggestions(nid, i)
+                    } else {
+                        Vec::new()
+                    },
                     untakeable: self.session.params_missing(nid, i).err().map(|r| r.0),
-                    derived: self
-                        .session
-                        .derived_context(nid, i)
+                    derived: argument
                         .into_iter()
-                        .chain(
-                            self.session
-                                .ioctl_context(nid, i)
-                                .into_iter()
-                                .map(|d| format!("ioctl field: {d}")),
-                        )
+                        .flat_map(|a| {
+                            self.session.derived_context(nid, a).into_iter().chain(
+                                self.session
+                                    .ioctl_context(nid, a)
+                                    .into_iter()
+                                    .map(|d| format!("ioctl field: {d}")),
+                            )
+                        })
                         .collect(),
                 }
             })

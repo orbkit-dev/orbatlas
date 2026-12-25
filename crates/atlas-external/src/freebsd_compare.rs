@@ -128,14 +128,13 @@ fn one_integer_aggregate(spelling: &str) -> bool {
 /// Where the stack arguments of a prototype's integer parameters `ints` contradict the measured
 /// `stack_arity`: those after the sixth go on the stack, one eightbyte each.
 pub fn stack_disagreements(ints: &[&Param], record: &serde_json::Value) -> Vec<String> {
-    stack_lines(ints, record, false)
+    stack_lines((ints.len() as u64).saturating_sub(6), record, false)
 }
 
-/// [`stack_disagreements`], where a `variadic` prototype's `...` may supply what a floor above its
-/// named parameters counts.
-fn stack_lines(ints: &[&Param], record: &serde_json::Value, variadic: bool) -> Vec<String> {
+/// [`stack_disagreements`] of a count of `stack` arguments, where a `variadic` prototype's `...` may
+/// supply what a floor above its named parameters counts.
+fn stack_lines(stack: u64, record: &serde_json::Value, variadic: bool) -> Vec<String> {
     let mut out = Vec::new();
-    let stack = (ints.len() as u64).saturating_sub(6);
     let s_arity = &record["stack_arity"];
     if let Some(f) = s_arity["floor"]["value"]
         .as_u64()
@@ -257,16 +256,18 @@ pub fn disagreements(proto: &Prototype, record: &serde_json::Value) -> Vec<Strin
             "{n} integer parameter(s), below the measured floor of {f}"
         ));
     }
-    if let Some(c) = arity["ceiling"]["value"].as_u64().filter(|&c| n > c) {
+    // The ceilings count registers: six integer, eight float. What is past them is the stack's.
+    if let Some(c) = arity["ceiling"]["value"].as_u64().filter(|&c| n.min(6) > c) {
         out.push(format!(
             "{n} integer parameter(s), above the measured ceiling of {c}"
         ));
     }
-    out.extend(stack_lines(&ints, record, variadic));
+    let stack = n.saturating_sub(6) + (floats as u64).saturating_sub(8);
+    out.extend(stack_lines(stack, record, variadic));
     let f_arity = &record["float_arity"];
     if let Some(c) = f_arity["ceiling"]["value"]
         .as_u64()
-        .filter(|&c| floats as u64 > c)
+        .filter(|&c| (floats as u64).min(8) > c)
     {
         out.push(format!(
             "{floats} float parameter(s), above the measured float ceiling of {c}"

@@ -191,16 +191,59 @@ pub(super) fn ceiling_of(record: &Function, key: &str) -> Option<u64> {
     bounds_of(record, key)?.ceiling.as_ref().map(|c| c.value)
 }
 
+/// How many arguments go on the stack where `integers` are of the integer class and `vectors` are
+/// floats: each class past its own registers, one eightbyte each. A float takes no integer
+/// register, so it never moves an integer argument to the stack.
+pub fn stack_arguments(integers: u64, vectors: u64) -> u64 {
+    integers.saturating_sub(MAX_INTEGER_ARITY) + vectors.saturating_sub(MAX_FLOAT_ARITY)
+}
+
 /// The integer arities a person may choose for the function `record` measures (ps4-abi decision-39): its
-/// floor to its ceiling, 0 where no floor was measured and [`MAX_INTEGER_ARITY`] where no ceiling
-/// was. The raw floor, as `fewer-than-the-floor` reads it: the function was seen using that many.
+/// floor to its ceiling, 0 where no floor was measured. The raw floor, as `fewer-than-the-floor`
+/// reads it: the function was seen using that many. Those two count registers, so where no ceiling
+/// below [`MAX_INTEGER_ARITY`] is measured the arity goes on over the stack (atl-107.57): up to the
+/// measured stack ceiling, or [`MAX_STACK_ARITY`] where none is.
 pub fn arity_choices(record: &impl FunctionRecord) -> std::ops::RangeInclusive<u64> {
     let record = record.function();
     let floor = floor_of(&record, "arity").unwrap_or(0);
-    let ceiling = ceiling_of(&record, "arity")
-        .unwrap_or(MAX_INTEGER_ARITY)
-        .min(MAX_INTEGER_ARITY);
+    let ceiling = match ceiling_of(&record, "arity") {
+        Some(c) if c < MAX_INTEGER_ARITY => c,
+        _ => {
+            MAX_INTEGER_ARITY
+                + ceiling_of(&record, "stack_arity")
+                    .unwrap_or(MAX_STACK_ARITY)
+                    .min(MAX_STACK_ARITY)
+        }
+    };
     floor..=ceiling
+}
+
+/// What `record` measures of the stack arguments, as the text of an arity above six says it beside
+/// the choice: the bounds, or that nothing was measured and only the choice's source says it.
+pub fn stack_basis(record: &impl FunctionRecord) -> String {
+    let record = record.function();
+    let floor = floor_of(&record, "stack_arity");
+    let ceiling = ceiling_of(&record, "stack_arity");
+    match (floor, ceiling) {
+        (None, None) => "nothing measured its stack arguments".into(),
+        (None, Some(c)) => format!("its callers pass at most {c} on the stack"),
+        (Some(f), None) => {
+            format!("it reads at least {f} on the stack, and no caller bounds the most")
+        }
+        (Some(f), Some(c)) if f == c => format!("the measurement shows {c} on the stack"),
+        (Some(f), Some(c)) => format!("the measurement shows from {f} to {c} on the stack"),
+    }
+}
+
+/// [`bounds_phrase`] for the arity `n`: above six the stack's bounds too ([`stack_basis`]), which
+/// the integer ones, counting registers, say nothing of.
+pub fn bounds_phrase_for(n: u64, record: &impl FunctionRecord) -> String {
+    let registers = bounds_phrase(record);
+    if n > MAX_INTEGER_ARITY {
+        format!("{registers} in registers; {}", stack_basis(record))
+    } else {
+        registers
+    }
 }
 
 /// The arity `entry` chose where it settles the list (ps4-abi decision-39): within [`arity_choices`] and
@@ -212,22 +255,26 @@ pub fn settled_arity(entry: &Value, record: &impl FunctionRecord) -> Option<u64>
 }
 
 /// What a parameter list settles beside the arity a person chose (decision-15, extending ps4-abi
-/// decision-39): the float and the stack ceilings, each 0, as a person's part and never a
+/// decision-39): the float count, 0, and the stack count, as a person's part and never a
 /// measurement.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ListSettles {
     /// No float argument: the float ceiling 0.
     pub float: bool,
-    /// No stack argument: the stack ceiling 0.
+    /// The stack arguments are those past the registers ([`stack_arguments`]): none with six
+    /// integer parameters or fewer.
     pub stack: bool,
 }
 
 /// What `params`, a fixed list, settles with `chosen`, the arity a person chose (orbatlas decision-15): a
 /// list of `chosen` parameters, at least one, each typed with a source and each type of the
 /// integer class as [`passing`] classifies it (a pointer, or a scalar of atlas-shared's sizes that
-/// is not a float), says there is no float argument; with at most six of them, none on the stack
-/// either. A float, a `long double`, an aggregate, a type this tool cannot size or a type no
-/// source backs settles nothing. An empty list settles both where the arity chosen is 0 (ATL-78,
+/// is not a float), says there is no float argument, and that the stack holds the parameters from
+/// the seventh on and no other. An arity above six says of itself how many integer arguments are on
+/// the stack, so a list of that many beside floats, each type sourced, settles the stack too, and
+/// leaves the float count to the measurement (atl-107.57). Otherwise a float, and always a
+/// `long double`, an aggregate, a type this tool cannot size or a type no source backs, settles
+/// nothing. An empty list settles both where the arity chosen is 0 (ATL-78,
 /// decision-15 amended: the person's reading that the function takes no argument is evidence of
 /// every kind), and nothing otherwise: a `(void)` with no arity chosen stays a measurement's
 /// claim (ps4-abi decision-14).
@@ -239,14 +286,20 @@ pub fn list_settles(
     let Some(n) = chosen else {
         return ListSettles::default();
     };
-    let typed = params.len() as u64 == n
-        && params.iter().all(|p| {
-            passing(p["type"].as_str().unwrap_or(""), structures) == Some(Passing::Integer)
-                && backed_parts("param", p).contains("type")
-        });
+    let (mut integers, mut vectors) = (0u64, 0u64);
+    for p in params {
+        match passing(p["type"].as_str().unwrap_or(""), structures) {
+            Some(Passing::Integer) => integers += 1,
+            Some(Passing::Vector) => vectors += 1,
+            _ => return ListSettles::default(),
+        }
+        if !backed_parts("param", p).contains("type") {
+            return ListSettles::default();
+        }
+    }
     ListSettles {
-        float: typed,
-        stack: typed && n <= MAX_INTEGER_ARITY,
+        float: integers == n && vectors == 0,
+        stack: integers == n && (vectors == 0 || n > MAX_INTEGER_ARITY),
     }
 }
 
@@ -303,8 +356,9 @@ pub fn bounds_phrase(record: &impl FunctionRecord) -> String {
     format!("{} .. {}", bound("floor"), bound("ceiling"))
 }
 
-/// The integer register each parameter of `params` is passed in, by position in the list: the
-/// `position` of `widths[]` and `classes[]`. `None` for a parameter passed otherwise, and for every
+/// The integer argument each parameter of `params` is, by position in the list: below
+/// [`MAX_INTEGER_ARITY`] its register, the `position` of `widths[]` and `classes[]`, and from there
+/// on a stack argument, of which neither records anything. `None` for a parameter passed otherwise, and for every
 /// parameter from an aggregate on, by the rule of [`integer_index`] (ps4-abi ABI-111).
 pub fn integer_positions(
     params: &[Value],
@@ -335,9 +389,8 @@ pub fn integer_positions(
 /// [`chosen_arity`]): it settles what the integer floor and ceiling leave open, and a list of
 /// another number of integer parameters contradicts it. The bounds still hold: a count outside them
 /// is refused as before, and [`check`] refuses a chosen value outside them. With it, a list of
-/// integer-class types, each sourced, settles the float ceiling, and the stack ceiling for six or
-/// fewer (decision-15, [`list_settles`]); a measured float or stack floor above 0 still
-/// contradicts it.
+/// integer-class types, each sourced, settles the float and the stack count (decision-15,
+/// [`list_settles`]); a measured float or stack bound still contradicts a count outside it.
 pub fn not_exact(
     params: &[Value],
     chosen: Option<u64>,
@@ -406,10 +459,10 @@ pub(super) fn not_exact_with_facts(
         ));
     }
     let list = list_settles(params, chosen, structures);
-    let stack = ints.saturating_sub(6) + vectors.saturating_sub(8);
+    let stack = stack_arguments(ints, vectors);
     let kinds = [
-        ("arity", "integer", ints.min(6), true),
-        ("float_arity", "float", vectors.min(8), false),
+        ("arity", "integer", ints.min(MAX_INTEGER_ARITY), true),
+        ("float_arity", "float", vectors.min(MAX_FLOAT_ARITY), false),
         ("stack_arity", "stack", stack, false),
     ];
     for (key, what, count, integer) in kinds {

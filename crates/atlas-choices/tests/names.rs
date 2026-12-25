@@ -3059,10 +3059,26 @@ fn a_chosen_count_conflict_keeps_its_measured_bound() {
     let fault = faults
         .iter()
         .find(|f| f.code == "arity-outside-the-bounds")
-        .expect("register limit");
+        .expect("the stack ceiling");
+    // atl-107.57: seven are past the registers, so it is the measured stack ceiling, 0, it breaks.
+    let facts = fault.arguments.as_ref().expect("the stack's bound");
+    assert_eq!(
+        (facts.class, facts.entered, facts.measured, facts.minimum),
+        ("stack", 1, 0, false)
+    );
+    measurement["functions"][nid("sceImeGetPanelSize")]
+        .as_object_mut()
+        .unwrap()
+        .remove("stack_arity");
+    function(&mut doc, "sceImeGetPanelSize")["arity"]["value"] = json!(23);
+    let faults = check(&doc, &measurement);
+    let fault = faults
+        .iter()
+        .find(|f| f.code == "arity-outside-the-bounds")
+        .expect("past what the measurement can see");
     assert!(
         fault.arguments.is_none(),
-        "the register limit is no measured caller ceiling"
+        "what the measurement can see is no measured caller ceiling"
     );
 }
 
