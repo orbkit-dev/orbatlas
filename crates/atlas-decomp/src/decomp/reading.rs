@@ -377,18 +377,22 @@ fn kept_symbols(
 /// Takes a person's names off the function just read (ATL-107.54). decomp locks a local that was
 /// mapped, renamed, retyped or split, and keeps it in every later reading of the function in the
 /// same process: declared again, and its name taken from the ones decomp makes. Naming a parameter
-/// locks the whole prototype too. So the prototype is given again, or unlocked where we gave none
-/// (decomp then clears its parameters), and every other symbol not in `before` is removed.
+/// locks the whole prototype too. So `told`, what the commands say of the function, is said again,
+/// or its prototype unlocked where they give none (decomp then clears its parameters), and every
+/// other symbol not in `before` is removed.
 /// ⚠ A parameter is never removed: decomp dereferences the hole it leaves in the prototype.
 fn forget_names(
     p: &mut Process,
     address: u64,
-    prototype: Option<&str>,
+    told: &[String],
     mut before: Vec<MapEntry>,
     deadline: Deadline,
 ) -> Result<(), Failure> {
-    let c = prototype.unwrap_or("prototype unlock");
-    check(c, p.run(c, deadline)?)?;
+    if !gives_a_prototype(told) {
+        let c = "prototype unlock";
+        check(c, p.run(c, deadline)?)?;
+    }
+    tell(p, told, deadline)?;
     // A parameter the prototype does not name gets a new number each time it is given.
     let name = |e: &MapEntry| (!e.name.starts_with("$$undef")).then(|| e.name.clone());
     let mut left = BTreeSet::new();
@@ -404,7 +408,7 @@ fn forget_names(
     }
     if !before.is_empty() {
         return Err(Failure::Unexpected {
-            command: c.into(),
+            command: told.join("; "),
             output: format!("the prototype's parameters did not come back: {before:?}"),
         });
     }
@@ -415,18 +419,82 @@ fn forget_names(
     Ok(())
 }
 
-/// The declarations of the image's data decomp holds now, by the name each declares.
-pub(super) fn globals(
+/// Whether `told` gives its function a prototype.
+fn gives_a_prototype(told: &[String]) -> bool {
+    told.iter().any(|c| c.starts_with(PROTOTYPE))
+}
+
+/// Says `told`, the commands about one function, again.
+pub(super) fn tell(p: &mut Process, told: &[String], deadline: Deadline) -> Result<(), Failure> {
+    for c in told {
+        check(c, p.run(c, deadline)?)?;
+    }
+    Ok(())
+}
+
+/// The function at `address` made anew, for one whose names decomp cannot take off: `remove` finds
+/// a symbol by its name, which several values of one function may share (ATL-45).
+fn made_anew(
     p: &mut Process,
+    name: &str,
+    address: u64,
+    by_address: bool,
+    told: &[String],
     deadline: Deadline,
-) -> Result<BTreeMap<String, String>, Failure> {
+) -> Result<(), Failure> {
+    if !by_address {
+        // With no function loaded a name is looked up in the image alone; a refused `lo fu`
+        // leaves none loaded.
+        p.run("lo fu atlas_no_function", deadline)?;
+        let c = format!("remove {name}");
+        check(&c, p.run(&c, deadline)?)?;
+    }
+    // Callers find the function made last at an address.
+    let c = format!("load addr r{address:#x} {name}");
+    check(&c, p.run(&c, deadline)?)?;
+    tell(p, told, deadline)
+}
+
+/// The functions the function last loaded calls, as `print raw` lists its p-code.
+pub(super) fn raw_calls(p: &mut Process, deadline: Deadline) -> Result<BTreeSet<String>, Failure> {
+    let raw = p.run("print raw", deadline)?;
+    Ok(raw
+        .lines()
+        .filter_map(|l| Some(l.split_once("call f")?.1.split_once('(')?.0.to_string()))
+        .collect())
+}
+
+/// Every function the function named `name` calls before decomp simplifies any call away: its
+/// analysis cleared, its flow is followed again. `None` where decomp cannot load it.
+pub(super) fn flow_calls(
+    p: &mut Process,
+    name: &str,
+    deadline: Deadline,
+) -> Result<Option<BTreeSet<String>>, Failure> {
+    let load = format!("lo fu {name}");
+    let out = p.run(&load, deadline)?;
+    let Some(address) = loaded_at(&out).filter(|_| !out.lines().any(is_error)) else {
+        return Ok(None);
+    };
+    kept_symbols(p, address, deadline)?;
+    p.run(&load, deadline)?;
+    Ok(Some(raw_calls(p, deadline)?))
+}
+
+/// The declarations of the image's data decomp holds now, by the name they declare: two data may
+/// have one.
+pub(super) type Globals = BTreeMap<String, Vec<String>>;
+
+pub(super) fn globals(p: &mut Process, deadline: Deadline) -> Result<Globals, Failure> {
     // Not checked for an error: a datum's own name may hold the word.
     let out = p.run("print C globals", deadline)?;
-    Ok(out
-        .lines()
-        .map(str::trim)
-        .filter_map(|l| Some((declared(l)?.to_string(), l.to_string())))
-        .collect())
+    let mut by_name = Globals::new();
+    for l in out.lines().map(str::trim) {
+        if let Some(name) = declared(l) {
+            by_name.entry(name.into()).or_default().push(l.into());
+        }
+    }
+    Ok(by_name)
 }
 
 /// The name a line of `print C globals` declares: the one decomp makes of an address (`pcRam` and
@@ -452,15 +520,16 @@ fn declared(line: &str) -> Option<&str> {
 /// (`xunknown8`), for every later one too: told it again.
 pub(super) fn forget_globals(
     p: &mut Process,
-    known: &BTreeMap<String, String>,
+    known: &Globals,
     deadline: Deadline,
 ) -> Result<(), Failure> {
-    for (name, line) in globals(p, deadline)? {
+    for (name, now) in globals(p, deadline)? {
+        // Where two data share the name decomp refuses either command.
         let c = match known.get(&name) {
             None => format!("remove {name}"),
-            Some(told) if *told == line => continue,
+            Some(told) if *told == now => continue,
             Some(told) => {
-                let ty = told.strip_suffix(&format!("{name};")).unwrap_or(told);
+                let ty = told[0].strip_suffix(&format!("{name};")).unwrap_or("");
                 format!("retype {name} {ty}")
             }
         };
@@ -471,14 +540,14 @@ pub(super) fn forget_globals(
 
 /// Loads the function at `address`, by `symbol` when that name finds it, decompiles it and reads
 /// its C: the name decomp gave it, whether it was loaded by address, its tokens and its warnings.
-/// `prototype` is the command that gave the function its prototype, if one did. The names are taken
-/// off the function again, so that its next reading starts as this one did (ATL-107.54).
+/// `told` is what the commands say of the function by its name. The names are taken off the function
+/// again, so that its next reading starts as this one did (ATL-107.54).
 pub(super) fn read(
     p: &mut Process,
     symbol: Option<&str>,
     address: u64,
     renames: &[Rename],
-    prototype: Option<&str>,
+    told: &[String],
     deadline: Deadline,
 ) -> Result<Reading, Failure> {
     let name = symbol.map(str::to_string);
@@ -527,11 +596,14 @@ pub(super) fn read(
         warnings.extend(warnings_in(&out));
         Ok(())
     };
-    // A function loaded by its address is a new one to decomp each time: nothing to take back.
-    let untouched = match prototype {
-        _ if renames.is_empty() || by_address => None,
-        Some(_) => Some(kept_symbols(p, address, deadline)?),
-        None => Some(Vec::new()),
+    // What is said by name does not reach a function loaded by its address.
+    let told = if by_address { &[] } else { told };
+    let untouched = if renames.is_empty() {
+        None
+    } else if gives_a_prototype(told) {
+        Some(kept_symbols(p, address, deadline)?)
+    } else {
+        Some(Vec::new())
     };
     // ps4-abi ABI-166: a typed stack local is mapped before the first decompile; one decomp refuses is
     // said, and named as any other after.
@@ -606,13 +678,12 @@ pub(super) fn read(
         }
     }
     let clean = match untouched {
-        Some(before) => forget_names(p, address, prototype, before, deadline).is_ok(),
+        Some(before) => forget_names(p, address, told, before, deadline)
+            .or_else(|_| made_anew(p, &name, address, by_address, told, deadline)),
         // A parameter told only its size keeps the type this reading gave it, for a caller to see.
-        None => match prototype {
-            Some(c) => check(c, p.run(c, deadline)?).is_ok(),
-            None => true,
-        },
-    };
+        None => tell(p, told, deadline),
+    }
+    .is_ok();
     Ok(Reading {
         name,
         by_address,

@@ -73,6 +73,18 @@ const CODE: &[(u64, &str, &str)] = &[
     (0x1380, "eighth", "8b05c0fc3f00c1e803c3"),
     // mov eax,[rip to the same]; mov [rdi],eax; ret
     (0x13c0, "copy", "8b0580fc3f008907c3"),
+    // push rbx; sub rsp,32; mov rbx,rdi; test esi,esi; je 1f; call [rbx]; jmp 2f; 1: call [rbx+8]; 2: mov eax,1; lea rdi,[rsp]; call sink; lea rdi,[rsp+16]; movsd xmm0,[rbx+24]; call shift; add rsp,32; pop rbx; ret
+    (0x1400, "both", "534883ec204889fb85f67404ff13eb03ff5308b801000000488d3c24e89ffcffff488d7c2410f20f104318e8d0fcffff4883c4205bc3"),
+    // lea eax,[rdi+rsi*2]; ret
+    (0x1480, "leaf", "8d0477c3"),
+    // sub rsp,8; call leaf; add eax,1; add rsp,8; ret
+    (0x14c0, "pass_", "4883ec08e8b7ffffff83c0014883c408c3"),
+    // push rbx; mov rbx,rdi; mov edi,[rbx]; mov esi,[rbx+4]; call leaf; mov edi,eax; mov esi,[rbx+8]; call pass_; pop rbx; ret
+    (0x1500, "user", "534889fb8b3b8b7304e872ffffff89c78b7308e8a8ffffff5bc3"),
+    // sub rsp,8; mov esi,4; call pass_; add rsp,8; ret
+    (0x1540, "passes", "4883ec08be04000000e872ffffff4883c408c3"),
+    // sub rsp,8; call eighth; add rsp,8; ret
+    (0x1580, "asks", "4883ec08e8f7fdffff4883c408c3"),
 ];
 
 const FIRST: u64 = 0x1000;
@@ -89,6 +101,14 @@ const PONG: u64 = 0x1300;
 const ROUND: u64 = 0x1340;
 const EIGHTH: u64 = 0x1380;
 const COPY: u64 = 0x13c0;
+/// `both` calls `sink` and `shift`, which `sink` calls; `user` calls `leaf` and `pass_`, which
+/// passes its arguments on to `leaf`.
+const BOTH: u64 = 0x1400;
+const PASS: u64 = 0x14c0;
+const USER: u64 = 0x1500;
+const PASSES: u64 = 0x1540;
+/// `asks` calls `eighth`.
+const ASKS: u64 = 0x1580;
 
 /// The prototype given to `merged` where a test gives it one.
 const PROTOTYPE: &str = "parse line extern int4 merged(int4 *a, int4 *b);";
@@ -109,6 +129,12 @@ const PROTOTYPE_AGAIN: &str = "'parse line extern '*merged*";
 /// The pinned decomp behind a filter that turns each command matching `pattern` into a comment,
 /// but for the first `kept` of them.
 fn without(pattern: &str, kept: usize) -> (Decomp, TempDir) {
+    filtered(pattern, kept, "line='# dropped'")
+}
+
+/// The pinned decomp behind a filter that does `what` at each command matching `pattern`, but for
+/// the first `kept` of them.
+fn filtered(pattern: &str, kept: usize, what: &str) -> (Decomp, TempDir) {
     let dir = TempDir::new().unwrap();
     let mut decomp = pinned();
     let wrapper = dir.join("decomp");
@@ -118,7 +144,7 @@ fn without(pattern: &str, kept: usize) -> (Decomp, TempDir) {
         format!(
             "#!/bin/sh\nn=0\nwhile IFS= read -r line; do\n\
              case \"$line\" in\n\
-             {pattern}) n=$((n+1)); [ $n -gt {kept} ] && line='# dropped';;\n\
+             {pattern}) n=$((n+1)); [ $n -gt {kept} ] && {what};;\n\
              esac\nprintf '%s\\n' \"$line\"\ndone | '{binary}'\n"
         ),
     )
@@ -133,16 +159,30 @@ fn pinned() -> Decomp {
 }
 
 fn open(decomp: Decomp, renames: &[(u64, Vec<Rename>)], told: &[&str]) -> Decompiler {
+    open_but(decomp, renames, told, "")
+}
+
+/// The image without the symbol `nameless`, whose function decomp loads by its address.
+fn open_but(
+    decomp: Decomp,
+    renames: &[(u64, Vec<Rename>)],
+    told: &[&str],
+    nameless: &str,
+) -> Decompiler {
     let mut xml = String::from("<binaryimage arch=\"x86:LE:64:default:gcc\">\n");
     for (at, name, code) in CODE {
         xml.push_str(&format!(
-            "<bytechunk space=\"ram\" offset=\"{at:#x}\" readonly=\"true\">{code}</bytechunk>\n\
-             <symbol space=\"ram\" offset=\"{at:#x}\" name=\"{name}\"/>\n"
+            "<bytechunk space=\"ram\" offset=\"{at:#x}\" readonly=\"true\">{code}</bytechunk>\n"
         ));
+        if *name != nameless {
+            xml.push_str(&format!(
+                "<symbol space=\"ram\" offset=\"{at:#x}\" name=\"{name}\"/>\n"
+            ));
+        }
     }
     xml.push_str("</binaryimage>");
     let mut recover: BTreeSet<String> = CODE.iter().map(|(_, n, _)| n.to_string()).collect();
-    recover.retain(|n| !told.iter().any(|c| c.contains(&format!("{n}("))));
+    recover.retain(|n| n != nameless && !told.iter().any(|c| c.contains(&format!("{n}("))));
     let mut d = Decompiler::new(decomp);
     d.open_annotated(
         SHA,
@@ -174,8 +214,16 @@ fn first_and_after(
     before: &[u64],
     at: u64,
 ) -> (Arc<Decompiled>, Arc<Decompiled>) {
-    let first = read(&mut open(decomp.clone(), renames, told), at);
-    let mut warm = open(decomp.clone(), renames, told);
+    first_and_after_in(|| open(decomp.clone(), renames, told), before, at)
+}
+
+fn first_and_after_in(
+    open: impl Fn() -> Decompiler,
+    before: &[u64],
+    at: u64,
+) -> (Arc<Decompiled>, Arc<Decompiled>) {
+    let first = read(&mut open(), at);
+    let mut warm = open();
     read(&mut warm, before[0]);
     let pid = warm.pid(SHA);
     for b in &before[1..] {
@@ -305,40 +353,127 @@ fn a_function_with_names_reads_again_as_it_did_first() {
     differs(REMOVING_NAMES, 0, &local, &[]);
     // Its prototype left locked, and the parameter in it.
     differs(&format!("{UNLOCKING}|{REMOVING_NAMES}"), 0, &parameter, &[]);
-    // Not given its prototype again, the function is seen not to be as it was, and the process goes.
+    // Not given its prototype again, it has lost it by its second reading, over `next`.
     let all = [(MERGED, parameter)];
-    let mut kept = open(pinned(), &all, &[PROTOTYPE]);
-    read(&mut kept, MERGED);
-    assert!(kept.pid(SHA).is_some());
+    let kept = read(&mut open(pinned(), &all, &[PROTOTYPE]), MERGED);
+    assert!(kept.c.contains("merged(int4 *a,"), "{}", kept.c);
     let (control, _dir) = without(PROTOTYPE_AGAIN, 1);
-    let mut gone = open(control, &all, &[PROTOTYPE]);
-    read(&mut gone, MERGED);
-    assert_eq!(None, gone.pid(SHA));
+    let lost = read(&mut open(control, &all, &[PROTOTYPE]), MERGED);
+    assert!(!lost.c.contains("merged(int4 *a,"), "{}", lost.c);
 }
 
-/// Two locals of one name cannot be told apart to be taken back: the C stands, and the process
-/// goes. The control: with names of their own, the process stays.
+/// ATL-45: two values of one name, which decomp's `remove` cannot tell apart. The function is made
+/// anew, with what it was told, and the process stays.
 #[test]
-fn an_answer_stands_when_its_names_cannot_be_taken_back() {
-    let names = |second: &str| {
-        [(
-            MERGED,
-            vec![
-                rename(register("RAX", 0x11c4), "same", None),
-                rename(register("RAX", 0x11d3), second, None),
-            ],
-        )]
-    };
-    let mut d = open(pinned(), &names("same"), &[]);
-    let first = read(&mut d, MERGED);
-    assert_eq!(None, d.pid(SHA));
-    assert!(first.c.contains("same"), "{}", first.c);
-    d.forget(SHA, MERGED);
-    same(&first, &read(&mut d, MERGED));
-
-    let mut d = open(pinned(), &names("other"), &[]);
+fn values_of_one_name_are_taken_off_too() {
+    let names = [(
+        MERGED,
+        vec![
+            rename(register("RAX", 0x11c4), "same", None),
+            rename(register("RAX", 0x11d3), "same", None),
+        ],
+    )];
+    let given: &[&str] = &[PROTOTYPE, "option noreturn merged"];
+    for told in [&[][..], &[PROTOTYPE], given] {
+        for (before, at) in [(&[MERGED, OUTER][..], MERGED), (&[MERGED], OUTER)] {
+            let (first, after) = first_and_after(&pinned(), &names, told, before, at);
+            assert!(at == OUTER || first.c.contains("same"), "{}", first.c);
+            same(&first, &after);
+        }
+    }
+    // Not to be made anew, it takes the process with it.
+    let (control, _dir) = filtered("'load addr '*", 0, "line='lo fu none'");
+    let mut d = open(control, &names, &[]);
     read(&mut d, MERGED);
-    assert!(d.pid(SHA).is_some());
+    assert_eq!(None, d.pid(SHA));
+}
+
+/// The callees of one function are recovered in the order of their names, each over those before
+/// it, as a process that reads that function first always did: whatever else was read.
+#[test]
+fn callees_that_call_each_other_are_recovered_over_each_other() {
+    for (at, before, shows) in [
+        (BOTH, [SINK, SHIFT, FIRST], "sink(uVar1,"),
+        (USER, [PASS, FIRST, PASSES], "pass_(iVar1,param_1[2])"),
+    ] {
+        let (first, after) = first_and_after(&pinned(), &[], &[], &before, at);
+        assert!(first.c.contains(shows), "{}", first.c);
+        same(&first, &after);
+        // The first of the two left unlocked: the second is recovered knowing nothing of it.
+        let (control, _dir) = without("'prototype lock'", 0);
+        let alone = read(&mut open(control, &[], &[]), at);
+        assert!(!alone.c.contains(shows), "{}", alone.c);
+    }
+}
+
+/// `load addr` makes a new function, which its callers find: a parameter named there is taken off.
+#[test]
+fn a_function_loaded_by_its_address_is_left_as_it_was() {
+    let names = [(
+        MERGED,
+        vec![
+            rename(register("RSI", 0x11bf), "count", Some("uint4 *")),
+            rename(register("RAX", 0x11c4), "same", None),
+            rename(register("RAX", 0x11d3), "same", None),
+        ],
+    )];
+    for count in [1, 3] {
+        let names = [(MERGED, names[0].1[..count].to_vec())];
+        let open = |d: &Decomp| open_but(d.clone(), &names, &[], "merged");
+        let (first, after) = first_and_after_in(|| open(&pinned()), &[MERGED], OUTER);
+        assert!(first.c.contains("func_0x"), "{}", first.c);
+        same(&first, &after);
+        let mut d = open(&pinned());
+        let named = read(&mut d, MERGED);
+        assert!(named.by_address && named.renamed.contains("count"));
+        d.forget(SHA, MERGED);
+        same(&named, &read(&mut d, MERGED));
+
+        let (control, _dir) = without(&format!("{UNLOCKING}|{REMOVING_NAMES}"), 0);
+        let (first, after) = first_and_after_in(|| open(&control), &[MERGED], OUTER);
+        assert_ne!(first.c, after.c);
+    }
+}
+
+/// A cleanup decomp refuses, or ends in, costs the process and never the C.
+#[test]
+fn a_failed_cleanup_costs_the_process_and_not_the_c() {
+    // `retype` cannot tell two data of one name apart. The control: two names.
+    let named = |second: &str| {
+        let datum = format!("map addr r0x500000 xunknown4 {second}");
+        let told = ["map addr r0x401046 xunknown4 state", datum.as_str()];
+        let mut d = open(pinned(), &[], &told);
+        let own = read(&mut d, EIGHTH);
+        let stays = d.pid(SHA).is_some();
+        let caller = read(&mut d, ASKS);
+        assert!(caller.c.contains("eighth("), "{}", caller.c);
+        assert_eq!(stays, d.pid(SHA).is_some());
+        d.forget(SHA, EIGHTH);
+        same(&own, &read(&mut d, EIGHTH));
+        d.forget(SHA, ASKS);
+        same(&caller, &read(&mut d, ASKS));
+        (stays, own, caller)
+    };
+    let (stays, own, caller) = named("other");
+    assert!(stays);
+    let (stays, own_alike, caller_alike) = named("state");
+    assert!(!stays);
+    same(&own, &own_alike);
+    same(&caller, &caller_alike);
+
+    // decomp ends each time it is asked for the data a second time, after the first reading, and
+    // each time a prototype is given again.
+    for (pattern, told, at) in [
+        ("'print C globals'", &[][..], BOTH),
+        ("'print C globals'", &[], SHIFT),
+        ("'parse line extern '*", &[PROTOTYPE], MERGED),
+    ] {
+        let whole = read(&mut open(pinned(), &[], told), at);
+        let (ends, _dir) = filtered(pattern, 1, "exit 0");
+        let mut d = open(ends, &[], told);
+        same(&whole, &read(&mut d, at));
+        assert_eq!(None, d.pid(SHA), "it ended");
+    }
 }
 
 /// decomp gives a type to what it was told only the size of, and keeps it for the next function.
@@ -414,8 +549,8 @@ fn no_order_of_reading_changes_any_c() {
                 again(&mut one, *b, &format!("after {a:#x}"));
             }
         }
-        // Each is prime to the 16 functions, so every one is read in each order.
-        for step in [1, 3, 5, 7, 9, 11] {
+        // Each is prime to the 22 functions, so every one is read in each order.
+        for step in [1, 3, 5, 7, 9, 13] {
             let mut one = open(pinned(), &names, told);
             for i in 0..2 * all.len() {
                 again(

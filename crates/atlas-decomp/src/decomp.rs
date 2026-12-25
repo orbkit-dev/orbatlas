@@ -397,6 +397,9 @@ use process::*;
 use reading::*;
 use session::*;
 
+/// What a command that gives a function its prototype starts with.
+const PROTOTYPE: &str = "parse line extern ";
+
 /// Ghidra's decompiler over any number of images, one process each, kept warm across functions.
 pub struct Decompiler {
     decomp: Decomp,
