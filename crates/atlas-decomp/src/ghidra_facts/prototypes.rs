@@ -16,27 +16,43 @@ pub(super) fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The declaration any library gives one of `nids`, or why none does: the first names/ says
-/// something of, whichever of the NIDs of one address it is (atl-107.56), else the first.
+/// The declaration the first of `libraries` that has one gives one of `nids`, or why none does: the
+/// first names/ says something of, whichever of the NIDs of one address it is (atl-107.56), else
+/// the first. A later library's names/ describes its own function, not this image's.
 pub(super) fn declaration(
     libraries: &[Library],
     nids: &[String],
     naming: &Naming,
     declarations: &dyn Declarations,
 ) -> Result<(Declared, From), String> {
+    declaration_by(libraries, nids, naming, declarations).map(|(d, from, _)| (d, from))
+}
+
+/// [`declaration`], with the NID it is of.
+fn declaration_by<'n>(
+    libraries: &[Library],
+    nids: &'n [String],
+    naming: &Naming,
+    declarations: &dyn Declarations,
+) -> Result<(Declared, From, &'n str), String> {
     let mut why = Vec::new();
-    let mut first = None;
-    for nid in nids {
-        for lib in libraries {
+    for lib in libraries {
+        let mut first = None;
+        for nid in nids {
             match declaration_of(lib, nid, naming, declarations) {
-                Some(Ok((d, from))) if from != From::Measured && says(&d) => return Ok((d, from)),
-                Some(Ok(d)) => first = first.or(Some(d)),
+                Some(Ok((d, from))) if from != From::Measured && says(&d) => {
+                    return Ok((d, from, nid))
+                }
+                Some(Ok((d, from))) => first = first.or(Some((d, from, nid.as_str()))),
                 Some(Err(e)) => why.push(e),
                 None => {}
             }
         }
+        if let Some(first) = first {
+            return Ok(first);
+        }
     }
-    first.ok_or_else(|| match why.first() {
+    Err(match why.first() {
         Some(w) => one_line(w),
         None => "no names entry and no measurement".into(),
     })
@@ -82,19 +98,32 @@ fn declaration_of(
     }))
 }
 
-/// The prototypes names/ gives other NIDs of the address `chosen` is told at, where they differ:
-/// decomp knows one function there, so none of them reaches it (atl-107.56).
+/// The prototypes names/ gives the other NIDs of an address told `told`, each by the first of
+/// `libraries` that declares it, where they differ: decomp knows one function there, so none of them
+/// reaches it (atl-107.56). One is the same where it says what `told` does or what names/ says
+/// under the NID told, before a measurement filled it in ([`measured_beneath`]).
 pub(super) fn outranked(
-    chosen: &Declared,
+    told: &Declared,
     libraries: &[Library],
     nids: &[String],
     naming: &Naming,
     declarations: &dyn Declarations,
 ) -> Vec<Declared> {
+    let Ok((chosen, _, of)) = declaration_by(libraries, nids, naming, declarations) else {
+        return Vec::new();
+    };
     nids.iter()
-        .flat_map(|nid| libraries.iter().map(move |lib| (lib, nid)))
-        .filter_map(|(lib, nid)| declaration_of(lib, nid, naming, declarations)?.ok())
-        .filter(|(d, from)| *from != From::Measured && says(d) && d.signature != chosen.signature)
+        .filter(|nid| *nid != of)
+        .filter_map(|nid| {
+            let nid = std::slice::from_ref(nid);
+            declaration(libraries, nid, naming, declarations).ok()
+        })
+        .filter(|(d, from)| {
+            *from != From::Measured
+                && says(d)
+                && d.signature != told.signature
+                && d.signature != chosen.signature
+        })
         .map(|(d, _)| d)
         .collect()
 }

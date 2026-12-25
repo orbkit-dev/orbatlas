@@ -607,6 +607,11 @@ pub(super) fn prototype_comments(
                 ));
             }
         }
+        // atl-107.56: what of a person's prototype is not applied. A guess has said its own.
+        let unsent = out.unsent.get(at).into_iter().flatten();
+        for u in unsent.skip(usize::from(f.is_guess())) {
+            comments.push(format!("comment instruction r{at:#x} not applied: {u}"));
+        }
         if let Some(why) = &f.noreturn {
             comments.push(format!("comment instruction r{at:#x} noreturn: {why}"));
         }

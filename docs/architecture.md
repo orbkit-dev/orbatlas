@@ -736,11 +736,16 @@ names from it. MCP `function_steps` and describe consume this same `Atlas::readi
 
 decomp attaches a prototype by name, so each function with code is written under a name of its own
 (`ghidra_facts::distinct_names`, atl-107.56): a module can export one NID at two addresses, from
-two of its libraries. The one measured/ describes keeps the name and takes the names/ prototype;
-the other is `<name>_<address>`, is told nothing, and is not followed to the first. A function
-exported under several names takes the prototype names/ gives any of them. What of a person's
-prototype decomp is still not told (`Facts::unsent`: all of it, or a type it does not know) is a
-"not applied" note of the C, and the reading's labels of the parameters it concerns say it too.
+two of its libraries. The one measured/ describes keeps the name and takes the names/ prototype.
+The other goes by another NID exported there, if it has one, and is told, named and followed by
+that; else it is `<name>_<address>`, is told nothing, and is not followed to the first. An image
+opened by its own export table (one nothing measures, or one named) opens a NID at its lowest
+address, and a call of a higher one is not followed. A function exported under several names takes
+the prototype names/ gives any of them. The first library that declares a function decides, the
+image's own before those it imports from: another library's names/ describes its own function.
+What of a person's prototype decomp is still not told (`Facts::unsent`: all of it, or a type it
+does not know, the return's too) is a comment of the C, beside the one that says whose the
+prototype is, and the reading's labels of the parameters it concerns say it too.
 
 `Reading::complete` requires every item to be settled. `Reading::may_submit` is the common gate
 for a person or a model: every remaining open item must carry a nonempty explicit reason. A

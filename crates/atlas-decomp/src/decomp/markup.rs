@@ -59,25 +59,35 @@ pub(crate) fn symbols(xml: &str) -> BTreeMap<u64, String> {
         .collect()
 }
 
-/// `xml` with the `<symbol>` at each address of `names` given that name instead. A name there is
-/// one of `xml`'s own names and a suffix of word characters.
+/// `xml` with the `<symbol>` at each address of `names` given that name instead.
 pub(crate) fn rename_symbols(xml: &str, names: &BTreeMap<u64, String>) -> String {
     let mut out = String::with_capacity(xml.len() + 32 * names.len());
     for line in xml.split_inclusive('\n') {
         let renamed = symbols(line)
             .into_iter()
             .next()
-            .and_then(|(at, old)| Some((old, names.get(&at)?)))
-            .and_then(|(old, new)| new.strip_prefix(&old))
-            .and_then(|suffix| Some((line.rsplit_once("\"/>")?, suffix)));
+            .and_then(|(at, _)| names.get(&at))
+            .and_then(|new| {
+                let (head, rest) = line.split_once("name=\"")?;
+                Some((head, new, rest.split_once('"')?.1))
+            });
         match renamed {
-            Some(((head, tail), suffix)) => {
-                out.extend([head, suffix, "\"/>", tail]);
+            Some((head, new, tail)) => {
+                out.extend([head, "name=\"", &escape(new), "\"", tail]);
             }
             None => out.push_str(line),
         }
     }
     out
+}
+
+/// `s` as an attribute holds it; [`unescape`] reads it back.
+fn escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
 }
 
 pub(super) fn unescape(s: &str) -> String {

@@ -547,6 +547,21 @@ impl Decompiler {
 mod tests {
     use super::*;
 
+    /// atl-107.56: any name is written as an attribute holds it and read back as given. The control:
+    /// the symbol not named again keeps its line.
+    #[test]
+    fn a_renamed_symbol_reads_back_as_it_was_given() {
+        let line = |at: u64, name: &str| {
+            format!("<symbol space=\"ram\" offset=\"{at:#x}\" name=\"{name}\"/>\n")
+        };
+        let xml = format!("{}{}", line(0x10, "old"), line(0x20, "a&amp;b"));
+        let new = "operator<\"&'>".to_string();
+        let out = rename_symbols(&xml, &BTreeMap::from([(0x10, new.clone())]));
+        assert!(out.ends_with(&line(0x20, "a&amp;b")), "{out}");
+        let read = symbols(&out);
+        assert_eq!(read, BTreeMap::from([(0x10, new), (0x20, "a&b".into())]));
+    }
+
     #[test]
     fn markup_becomes_tokens_by_colour_and_element() {
         let markup =

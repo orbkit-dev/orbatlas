@@ -8,6 +8,9 @@ const DESCRIBED: &str = "sceTinyPassesComputed";
 const OTHER: &str = "sceTinySdkGatedCallee";
 const CALLS_OTHER: &str = "sceTinySdkViaCallee";
 
+/// An export whose NID sorts after [`DESCRIBED`]'s.
+const ALIAS: &str = "sceTinySdkUnreached";
+
 fn project_exporting_twice() -> atlas_testkit::temp::TempDir {
     project_over(false, false, false, false, |raw| {
         atlas_testkit::sce::export_under(&raw, OTHER, DESCRIBED).unwrap()
@@ -91,28 +94,54 @@ fn a_prototype_of_an_export_at_two_addresses_passes_the_gate_and_reaches_the_c()
     assert_eq!(text(&app, &function), before);
 }
 
+/// The first call of [`CALLS_OTHER`] in its C, and its card.
+fn call_of_other(dir: &atlas_testkit::temp::TempDir) -> (Call, CallCard) {
+    let app = tiny::open(dir, &support::settings()).unwrap();
+    let caller = f(CALLS_OTHER);
+    let c = app.function_c(app.revision(), &caller).unwrap();
+    let (line, found) = c
+        .lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| Some((i, l.calls.first()?.clone())))
+        .expect("one call");
+    let at = CallAt {
+        function: caller,
+        line,
+        call: 0,
+    };
+    (found, app.call_card(app.revision(), &at).unwrap())
+}
+
+/// A function exported both under a NID measured at another address and under one of its own is
+/// named, and followed, by its own. The control: without its own, as the test below has it.
+#[test]
+fn a_function_is_named_and_followed_by_the_nid_measured_there() {
+    let dir = project_over(false, false, false, false, |raw| {
+        let address = |raw: &[u8], name: &str| {
+            let image = atlas_image::image::Image::read(raw.to_vec()).unwrap();
+            image.export_address(&atlas_shared::nid(name)).unwrap()
+        };
+        let at = address(&raw, OTHER);
+        let raw = atlas_testkit::sce::export_under(&raw, OTHER, DESCRIBED).unwrap();
+        let raw = atlas_testkit::sce::move_symbols(&raw, address(&raw, ALIAS), at).unwrap();
+        let image = atlas_image::image::Image::read(raw.clone()).unwrap();
+        let both = [DESCRIBED, ALIAS].map(atlas_shared::nid);
+        assert_eq!(image.exports()[&at], both, "the other's NID comes first");
+        raw
+    });
+    let (found, card) = call_of_other(&dir);
+    assert_eq!(found.name, atlas_shared::nid(ALIAS));
+    assert_eq!(found.target, Some(f(ALIAS)));
+    assert!(card.followable, "{card:?}");
+    assert_eq!(card.callee, Some(f(ALIAS)));
+}
+
 /// The other function has a name of its own in the C, and following it does not open the one
 /// described. The control: exported under its own NID, it is followed.
 #[test]
 fn a_call_of_the_other_address_is_not_followed_to_the_function_described() {
-    let call = |dir: &atlas_testkit::temp::TempDir| {
-        let app = tiny::open(dir, &support::settings()).unwrap();
-        let caller = f(CALLS_OTHER);
-        let c = app.function_c(app.revision(), &caller).unwrap();
-        let (line, found) = c
-            .lines
-            .iter()
-            .enumerate()
-            .find_map(|(i, l)| Some((i, l.calls.first()?.clone())))
-            .expect("one call");
-        let at = CallAt {
-            function: caller,
-            line,
-            call: 0,
-        };
-        (found, app.call_card(app.revision(), &at).unwrap())
-    };
-    let (found, card) = call(&project_exporting_twice());
+    let (found, card) = call_of_other(&project_exporting_twice());
     assert!(
         found
             .name
@@ -122,10 +151,37 @@ fn a_call_of_the_other_address_is_not_followed_to_the_function_described() {
     assert_eq!(found.target, None);
     assert!(!card.followable && card.callee.is_none(), "{card:?}");
     assert!(card.follow.contains("measures the function at"), "{card:?}");
-    let (found, card) = call(&project());
+    let (found, card) = call_of_other(&project());
     assert_eq!(found.name, atlas_shared::nid(OTHER));
     assert_eq!(found.target, Some(f(OTHER)));
     assert!(card.followable, "{card:?}");
+}
+
+/// The project with a prototype of [`DESCRIBED`] in names/, returning `returns`, its second
+/// parameter a `text_type`.
+fn saved(returns: &str, text_type: &str) -> (App, atlas_testkit::temp::TempDir) {
+    let dir = project();
+    let path = dir
+        .join(tiny::REPO)
+        .join(format!("names/{}.yaml", tiny::TINY));
+    let names = std::fs::read_to_string(&path).unwrap();
+    let param = |name: &str, ty: &str| {
+        format!(
+            "  - {{\"name\": \"{name}\", \"type\": \"{ty}\", \"sources\": [{{\"for\": [\"name\", \
+             \"type\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \
+             \"0x0\"}}]}}\n"
+        )
+    };
+    let entry = format!(
+        "functions:\n- function: \"{DESCRIBED}\"\n  returns: \"{returns}\"\n  params:\n{}{}  \
+         sources:\n  - {{\"for\": [\"returns\"], \"kind\": \"measurement\", \"fact\": \"the \
+         synthetic module's own source\"}}\n",
+        param("first", "int32_t"),
+        param("text", text_type),
+    );
+    assert_eq!(names.matches("functions:\n").count(), 1);
+    std::fs::write(&path, names.replace("functions:\n", &entry)).unwrap();
+    (tiny::open(&dir, &support::settings()).unwrap(), dir)
 }
 
 /// A prototype in names/ that decomp cannot be told is said beside each parameter the C names
@@ -134,44 +190,52 @@ fn a_call_of_the_other_address_is_not_followed_to_the_function_described() {
 #[test]
 fn the_reading_says_why_a_saved_prototype_is_not_applied() {
     let function = f(DESCRIBED);
-    let saved = |text_type: &str| {
-        let dir = project();
-        let path = dir
-            .join(tiny::REPO)
-            .join(format!("names/{}.yaml", tiny::TINY));
-        let names = std::fs::read_to_string(&path).unwrap();
-        let param = |name: &str, ty: &str| {
-            format!(
-                "  - {{\"name\": \"{name}\", \"type\": \"{ty}\", \"sources\": [{{\"for\": [\"name\", \
-                 \"type\"], \"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \
-                 \"0x0\"}}]}}\n"
-            )
-        };
-        let entry = format!(
-            "functions:\n- function: \"{DESCRIBED}\"\n  returns: \"int32_t\"\n  params:\n{}{}  \
-             sources:\n  - {{\"for\": [\"returns\"], \"kind\": \"measurement\", \"fact\": \"the \
-             synthetic module's own source\"}}\n",
-            param("first", "int32_t"),
-            param("text", text_type),
-        );
-        assert_eq!(names.matches("functions:\n").count(), 1);
-        std::fs::write(&path, names.replace("functions:\n", &entry)).unwrap();
-        (tiny::open(&dir, &support::settings()).unwrap(), dir)
-    };
-    let (app, _dir) = saved("synthetic_missing_t");
+    let (app, _dir) = saved("int32_t", "synthetic_missing_t");
     let said = label(&app, &function, "variable:param_1");
     assert!(
         said.starts_with("param_1 (not applied: the prototype `int32_t sceTinyPassesComputed(")
             && said.contains("synthetic_missing_t"),
         "{said}"
     );
-    let (app, _dir) = saved("struct synthetic_missing *");
+    let (app, _dir) = saved("int32_t", "struct synthetic_missing *");
     let said = label(&app, &function, "variable:text");
     assert!(
         said.starts_with("text (not applied: the type of text in the prototype: "),
         "{said}"
     );
     assert_eq!(label(&app, &function, "variable:first"), "first");
-    let (app, _dir) = saved("const char *");
+    let (app, _dir) = saved("int32_t", "const char *");
     assert_eq!(label(&app, &function, "variable:text"), "text");
+}
+
+/// The C itself says what of a saved prototype is not applied, its return type too, which no
+/// variable of the reading stands for. The controls: a prototype applied whole says nothing, and one
+/// refused whole is said once, by the comment that says the prototype is a guess.
+#[test]
+fn the_c_says_which_type_of_a_saved_prototype_is_not_applied() {
+    let function = f(DESCRIBED);
+    // A comment is wrapped to the C's width.
+    let said = |returns: &str, text_type: &str| {
+        let (app, _dir) = saved(returns, text_type);
+        let c = text(&app, &function);
+        c.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let c = said("struct synthetic_missing *", "const char *");
+    assert!(c.contains("prototype: ours, from names/"), "{c}");
+    assert!(
+        c.contains(
+            "not applied: the type of the return in the prototype: struct synthetic_missing *"
+        ),
+        "{c}"
+    );
+    let c = said("int32_t", "struct synthetic_missing *");
+    assert!(
+        c.contains("not applied: the type of text in the prototype: struct synthetic_missing *"),
+        "{c}"
+    );
+    let c = said("int32_t", "const char *");
+    assert!(!c.contains("not applied"), "{c}");
+    let c = said("int32_t", "synthetic_missing_t");
+    assert!(!c.contains("not applied"), "{c}");
+    assert_eq!(c.matches("declaration is not sent").count(), 1, "{c}");
 }

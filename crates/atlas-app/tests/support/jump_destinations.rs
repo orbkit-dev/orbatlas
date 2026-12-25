@@ -100,6 +100,16 @@ fn inputs(root: &Path) -> Inputs {
 }
 
 fn fixture(root: &Path, alias: bool, object_is_function: bool) {
+    fixture_made(root, alias, object_is_function, |raw| raw)
+}
+
+/// [`fixture`] over its two modules of libSceTiny as `made` makes them.
+fn fixture_made(
+    root: &Path,
+    alias: bool,
+    object_is_function: bool,
+    made: impl Fn(Vec<u8>) -> Vec<u8>,
+) {
     // A real alias in the binary's export table; no fixture patch to a decoded Jump.
     let header = root.join("navigation.h");
     let object = if object_is_function {
@@ -146,6 +156,9 @@ fn fixture(root: &Path, alias: bool, object_is_function: bool) {
     let alternate =
         atlas_testkit::sce::build_copy_as(&root.join("alternate"), &flags, &exports, tiny::TINY)
             .unwrap();
+    for module in [&base, &alternate] {
+        std::fs::write(module, made(std::fs::read(module).unwrap())).unwrap();
+    }
     tiny::image_reads(root, &base, &alternate, &Settings::located().unwrap()).unwrap();
     let caller = atlas_testkit::sce::build_caller(&root.join("caller")).unwrap();
     tiny::image_import_caller(root, &caller, &Settings::located().unwrap()).unwrap();
@@ -478,5 +491,70 @@ fn jump_consumers_match_main_with_alias_and_object_function_controls() {
         ] {
             check_row(&root, &row, true);
         }
+    }
+}
+
+/// atl-107.56: an image opened by its own export table, one nothing measures or one named, opens a
+/// NID at its lowest address, so a call of the other is not followed there. The control: exported
+/// under its own NID, the same call is.
+#[test]
+fn a_call_of_a_second_address_is_not_followed_to_the_lowest() {
+    // The fixture's object made a function, assembled before the C.
+    const LOWEST: &str = "gTinyExternal";
+    const CALLED: &str = "sceTinySdkGatedCallee";
+    let twice = |raw: Vec<u8>| {
+        let read = |raw: &[u8]| atlas_image::image::Image::read(raw.to_vec()).unwrap();
+        let [lowest, called] =
+            [LOWEST, CALLED].map(|n| read(&raw).export_address(&atlas_shared::nid(n)));
+        assert!(lowest < called, "{lowest:x?} {called:x?}");
+        let raw = atlas_testkit::sce::export_under(&raw, CALLED, LOWEST).unwrap();
+        let image = read(&raw);
+        let nid = atlas_shared::nid(LOWEST);
+        assert!(image.exports()[&called.unwrap()].contains(&nid));
+        assert_eq!(image.export_address(&nid), lowest);
+        raw
+    };
+    let caller = atlas_shared::nid("sceTinySdkViaCallee");
+    let named = FunctionId::in_image(tiny::TINY, &caller, "libSceTiny_sys.sprx");
+    let unmeasured = FunctionId::base(tiny::TINY, &caller);
+    for (caller, measured) in [(named, true), (unmeasured, false)] {
+        let call = |made: &dyn Fn(Vec<u8>) -> Vec<u8>| {
+            let root = atlas_testkit::temp::TempDir::new().unwrap();
+            fixture_made(&root, false, true, made);
+            if !measured {
+                std::fs::remove_dir_all(root.join("measured/ps4").join(tiny::TINY)).unwrap();
+            }
+            let app = App::opened(
+                inputs(&root),
+                None,
+                Some(tiny::TINY_CALLER),
+                "second address",
+            )
+            .unwrap();
+            let c = app.function_c(app.revision(), &caller).unwrap();
+            assert_eq!(c.banner.is_some(), !measured, "{:?}", c.banner);
+            let mut calls = c
+                .lines
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| !l.calls.is_empty());
+            let (line, _) = calls.next().expect("one call");
+            let site = CallAt {
+                function: caller.clone(),
+                line,
+                call: 0,
+            };
+            app.call_card(app.revision(), &site).unwrap()
+        };
+        let card = call(&twice);
+        assert!(!card.followable && card.callee.is_none(), "{card:?}");
+        assert!(card.follow.contains("opens the function at"), "{card:?}");
+        let card = call(&|raw| raw);
+        let callee = FunctionId {
+            function: atlas_shared::nid(CALLED),
+            ..caller.clone()
+        };
+        assert!(card.followable, "{card:?}");
+        assert_eq!(card.callee, Some(callee));
     }
 }

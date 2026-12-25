@@ -187,39 +187,51 @@ impl Workbench {
                         ),
                     )
                 }
-                Jump::Export { nids, .. } if matches!(shown, Shown::Unmeasured(_)) => {
-                    unmeasured(here, nids.first().ok_or("an export with no NID")?)?
-                }
                 Jump::Export { address, nids } => {
                     // The jump already knows this binary's exports. Main chose the first
                     // measured NID in their deterministic order, including aliased addresses.
-                    let nid = nids
+                    // Of an image shown by its own export table, any can be opened.
+                    let by_exports = matches!(
+                        shown,
+                        Shown::Unmeasured(_) | Shown::InImage { explicit: true, .. }
+                    );
+                    let mut candidates = nids
                         .iter()
-                        .find(|nid| {
-                            matches!(shown, Shown::InImage { explicit: true, .. })
-                                || caller["functions"].get(nid.as_str()).is_some()
-                        })
+                        .filter(|nid| by_exports || caller["functions"].get(nid.as_str()).is_some())
+                        .peekable();
+                    let first = *candidates
+                        .peek()
                         .ok_or_else(|| format!("{here} measures none of {}", nids.join(", ")))?;
-                    // atl-107.56: a NID exported at two addresses is the function measured, and
-                    // following the other must not open that one.
-                    let measured = caller["functions"][nid.as_str()]["address"]
-                        .as_str()
-                        .and_then(atlas_format::conventions::address);
-                    if let (Some(code), Some(at)) =
-                        (&self.code, measured.filter(|at| at != address))
-                    {
-                        if code.exports_at(&self.session, caller, at)?.contains(nid) {
-                            return Err(format!(
-                                "{here} exports {} at {address:#x} and at {at:#x}, and measures \
-                                 the function at {at:#x} alone",
-                                self.export_name(nid)
-                            ));
+                    // atl-107.56: a NID exported at two addresses opens one of them, the function
+                    // measured or the lowest, and following the other must not open that one.
+                    let mut opened_elsewhere = None;
+                    let mut found = None;
+                    for nid in candidates {
+                        match self.opens_instead(caller, nid, *address, by_exports)? {
+                            Some(at) => opened_elsewhere = opened_elsewhere.or(Some(at)),
+                            None => {
+                                found = Some(nid);
+                                break;
+                            }
                         }
                     }
-                    (
-                        local_id(nid.clone()),
-                        format!("{here}: {}", self.export_name(nid)),
-                    )
+                    let Some(nid) = found else {
+                        let at = opened_elsewhere.unwrap_or_default();
+                        let does = if by_exports { "opens" } else { "measures" };
+                        return Err(format!(
+                            "{here} exports {} at {address:#x} and at {at:#x}, and {does} the \
+                             function at {at:#x} alone",
+                            self.export_name(first)
+                        ));
+                    };
+                    if matches!(shown, Shown::Unmeasured(_)) {
+                        unmeasured(here, nid)?
+                    } else {
+                        (
+                            local_id(nid.clone()),
+                            format!("{here}: {}", self.export_name(nid)),
+                        )
+                    }
                 }
                 Jump::Import { nid, library } => {
                     let library = library
@@ -268,6 +280,40 @@ impl Workbench {
             function: None,
             unavailable: Some(why),
             message: String::new(),
+        })
+    }
+
+    /// Where the image `measured` names opens its export `nid`, if not at `address`, where it exports
+    /// it too: the lowest address of the NID in an image opened `by_exports`, its own export table,
+    /// else the one measured. `None` where it opens at `address`, or nothing says otherwise.
+    fn opens_instead(
+        &self,
+        measured: &Value,
+        nid: &str,
+        address: u64,
+        by_exports: bool,
+    ) -> Result<Option<u64>, String> {
+        let Some(code) = &self.code else {
+            return Ok(None);
+        };
+        if by_exports {
+            let at = code.export_address(&self.session, measured, nid)?;
+            return Ok(at.filter(|at| *at != address));
+        }
+        let at = measured["functions"][nid]["address"]
+            .as_str()
+            .and_then(atlas_format::conventions::address)
+            .filter(|at| *at != address);
+        Ok(match at {
+            Some(at)
+                if code
+                    .exports_at(&self.session, measured, at)?
+                    .iter()
+                    .any(|n| n == nid) =>
+            {
+                Some(at)
+            }
+            _ => None,
         })
     }
 

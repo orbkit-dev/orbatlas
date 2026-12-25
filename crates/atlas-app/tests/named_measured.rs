@@ -22,6 +22,7 @@ const MEASURED: &str = atlas_app::tiny::TINY_PAGE;
 const UNBOUNDED: &str = atlas_app::tiny::TINY_FUNCTION;
 
 struct Tiny {
+    raw: Vec<u8>,
     image: atlas_image::image::Image,
     measured: Value,
 }
@@ -55,13 +56,20 @@ fn built() -> Tiny {
     let raw = std::fs::read(&module).expect("the module");
     std::fs::remove_dir_all(&dir).ok();
     Tiny {
-        image: atlas_image::image::Image::read(raw).expect("tiny's image"),
+        image: atlas_image::image::Image::read(raw.clone()).expect("tiny's image"),
+        raw,
         measured,
     }
 }
 
 /// decomp's facts of tiny under `names`, a names/ document's text (`None`: no names/ file).
 fn facts_under(t: &Tiny, names: Option<&str>) -> Facts {
+    facts_beside(t, names, None)
+}
+
+/// [`facts_under`], with `imported`, another library's measurement and its names/ document's text,
+/// after tiny's.
+fn facts_beside(t: &Tiny, names: Option<&str>, imported: Option<(&Value, &str)>) -> Facts {
     let doc = names.map_or_else(Map::new, |text| {
         atlas_choices::names::read(text).expect("the names document reads")
     });
@@ -85,10 +93,19 @@ fn facts_under(t: &Tiny, names: Option<&str>) -> Facts {
     let written = atlas_image::ghidra_image::binary_image(&t.image, &naming);
     let pinned = settings.pinned();
     let families = pinned.families();
-    let lib = [Library {
+    let imported = imported.map(|(measured, text)| {
+        let names = atlas_choices::names::read(text).expect("the names document reads");
+        (measured, names)
+    });
+    let mut lib = vec![Library {
         measured: &t.measured,
         names: &doc,
     }];
+    lib.extend(
+        imported
+            .iter()
+            .map(|(measured, names)| Library { measured, names }),
+    );
     facts(&t.image, &naming, &lib, &written, &Generated, &families)
 }
 
@@ -209,4 +226,96 @@ fn a_names_return_over_unspecified_arguments_is_the_persons_the_parameters_measu
         "{}",
         of(&f, MEASURED).said()
     );
+}
+
+/// atl-107.56: the names/ entry whose arguments the measurement fills in is applied, so nothing says
+/// it is not. The control: the same function exported under a second name, names/ giving that one
+/// another prototype, is said once, and it is the second name's.
+#[test]
+fn a_names_return_over_measured_parameters_is_not_said_to_be_unapplied() {
+    let t = tiny();
+    let returns_only = format!("- function: \"{MEASURED}\"\n  returns: \"uint32_t\"\n");
+    let f = facts_under(t, Some(&names(&returns_only)));
+    assert!(
+        matches!(
+            of(&f, MEASURED),
+            Prototype::Ours {
+                from: From::NamedMeasured { returns: true },
+                ..
+            }
+        ),
+        "{:?}",
+        of(&f, MEASURED)
+    );
+    assert!(f.unsent.is_empty(), "{:?}", f.unsent);
+
+    const SECOND: &str = "fnNoGapArg";
+    let at = |name| t.image.export_address(&nid(name)).expect("an export");
+    let raw = atlas_testkit::sce::move_symbols(&t.raw, at(SECOND), at(MEASURED)).unwrap();
+    let aliased = Tiny {
+        image: atlas_image::image::Image::read(raw.clone()).expect("tiny's image"),
+        raw,
+        measured: t.measured.clone(),
+    };
+    let both = |returns: &str| {
+        let second = format!("- function: \"{SECOND}\"\n  returns: \"{returns}\"\n");
+        let f = facts_under(&aliased, Some(&names(&format!("{returns_only}{second}"))));
+        let line = f.functions[&at(MEASURED)]
+            .prototype
+            .line()
+            .expect("told")
+            .to_string();
+        (
+            line,
+            f.unsent.get(&at(MEASURED)).cloned().unwrap_or_default(),
+        )
+    };
+    let (line, unsent) = both("int64_t");
+    let [said] = &unsent[..] else {
+        panic!("{unsent:?}");
+    };
+    assert!(said.contains("the function has several names"), "{said}");
+    // Whichever NID comes first is told, and the other's is the one said.
+    let (told, lost) = if line.contains("extern uint32_t ") {
+        ("uint32_t", SECOND)
+    } else {
+        ("int64_t", MEASURED)
+    };
+    assert!(line.contains(told), "{line}");
+    assert!(said.contains(&format!("{lost}(")), "{said}");
+    let (_, unsent) = both("uint32_t");
+    assert!(unsent.is_empty(), "the same under both: {unsent:?}");
+}
+
+/// atl-107.56: what another library's names/ says of a NID is of its own function: the image's own
+/// export keeps the prototype its measurement gives. The control: the same entry in the image's
+/// own names/ is told.
+#[test]
+fn another_librarys_names_do_not_beat_the_images_own_measurement() {
+    let t = tiny();
+    let Prototype::Ours { line: measured, .. } = of(&facts_under(t, None), MEASURED).clone() else {
+        panic!("{MEASURED} is not declared from the measurement");
+    };
+    let entry = names(&format!(
+        "- function: \"{MEASURED}\"\n  returns: \"int64_t\"\n  params:\n  - {{\"name\": \"other\", \
+         \"type\": \"const char *\"}}\n"
+    ));
+    let f = facts_beside(t, None, Some((&t.measured, &entry)));
+    match of(&f, MEASURED) {
+        Prototype::Ours {
+            from: From::Measured,
+            line,
+            ..
+        } => assert_eq!(&measured, line),
+        other => panic!("{other:?}"),
+    }
+    assert!(f.unsent.is_empty(), "{:?}", f.unsent);
+    match of(&facts_under(t, Some(&entry)), MEASURED) {
+        Prototype::Ours {
+            from: From::Names,
+            line,
+            ..
+        } => assert!(line.contains("int64_t") && line.contains("other"), "{line}"),
+        other => panic!("{other:?}"),
+    }
 }

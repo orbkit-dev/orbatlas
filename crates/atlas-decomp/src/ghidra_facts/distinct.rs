@@ -54,9 +54,33 @@ pub(super) fn shared_names(
         .collect()
 }
 
-/// `written`'s symbols with each name at several functions of `image` left to one of them: the one
-/// names/ and measured/ describe, else the first export, else the first. Any other is
-/// `<name>_<address>`. Every reader of the image's C takes `written` through this before
+/// `image`'s symbols, an export named by the first of its NIDs that is not described at another
+/// address (`described`, of [`described_at`]), as [`ghidra_image::symbols`] picks one of them all:
+/// the name of another function would hide its own. One with no other NID keeps the name.
+fn own_names(
+    image: &Image,
+    naming: &Naming,
+    described: &BTreeMap<String, u64>,
+) -> BTreeMap<u64, String> {
+    let mut symbols = ghidra_image::symbols(image, naming);
+    for (at, nids) in image.exports() {
+        let here = |n: &&String| described.get(*n).is_none_or(|home| home == at);
+        let own: Vec<&String> = nids.iter().filter(here).collect();
+        if own.len() == nids.len() {
+            continue;
+        }
+        let known = own.iter().find_map(|n| naming.name(n));
+        if let Some(name) = known.or_else(|| own.first().map(|n| n.to_string())) {
+            symbols.insert(*at, name);
+        }
+    }
+    symbols
+}
+
+/// `written`'s symbols with a name of its own for each function of `image`. An export takes the name
+/// of a NID described there ([`own_names`]). A name still at several functions is left to one of
+/// them: the one names/ and measured/ describe, else the first export, else the first. Any other
+/// is `<name>_<address>`. Every reader of the image's C takes `written` through this before
 /// [`facts_annotated`] reads the names back from it.
 pub fn distinct_names(
     image: &Image,
@@ -64,18 +88,20 @@ pub fn distinct_names(
     libraries: &[Library],
     written: &mut BinaryImage,
 ) {
-    let symbols = ghidra_image::symbols(image, naming);
-    let shared = shared_names(&symbols, &code(image));
-    if shared.is_empty() {
-        return;
-    }
     let described = described_at(image, libraries);
+    let was = ghidra_image::symbols(image, naming);
+    let symbols = own_names(image, naming, &described);
+    let mut renamed: BTreeMap<u64, String> = symbols
+        .iter()
+        .filter(|(at, name)| was.get(at) != Some(name))
+        .map(|(at, name)| (*at, name.clone()))
+        .collect();
+    let shared = shared_names(&symbols, &code(image));
     let describes = |at: &u64| {
         let nids = image.exports().get(at);
         nids.is_some_and(|nids| nids.iter().any(|n| described.get(n) == Some(at)))
     };
     let mut taken: BTreeSet<String> = symbols.into_values().collect();
-    let mut renamed: BTreeMap<u64, String> = BTreeMap::new();
     for (name, addresses) in shared {
         let keeps = addresses
             .iter()
@@ -90,7 +116,9 @@ pub fn distinct_names(
             renamed.insert(*at, own);
         }
     }
-    written.xml = crate::decomp::rename_symbols(&written.xml, &renamed);
+    if !renamed.is_empty() {
+        written.xml = crate::decomp::rename_symbols(&written.xml, &renamed);
+    }
 }
 
 /// The names decomp knows `image`'s functions by, as `written` gives them.
@@ -100,8 +128,9 @@ pub(super) fn written_names(
     written: &BinaryImage,
 ) -> BTreeMap<u64, String> {
     let symbols = ghidra_image::symbols(image, naming);
-    // Only a shared name can have been written otherwise: no other image's XML is read for it.
-    if shared_names(&symbols, &code(image)).is_empty() {
+    // Only an image with a shared name or a NID exported twice can have been written otherwise: no
+    // other's XML is read for it.
+    if described_at(image, &[]).is_empty() && shared_names(&symbols, &code(image)).is_empty() {
         symbols
     } else {
         crate::decomp::symbols(&written.xml)

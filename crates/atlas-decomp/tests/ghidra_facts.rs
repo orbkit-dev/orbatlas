@@ -654,7 +654,9 @@ fn a_structure_decomp_would_lay_out_differently_is_not_sent() {
     }]);
     let why = f.structures["WithGap"].clone().expect_err("not sent");
     assert!(why.contains("would move it"), "{why}");
-    assert!(f.commands.iter().all(|c| !c.contains("struct WithGap")));
+    // The comment beside a prototype that names it says so, and tells decomp no layout.
+    let mut told = f.commands.iter().filter(|c| !c.starts_with("comment "));
+    assert!(told.all(|c| !c.contains("struct WithGap")));
     // Its pointer is then a pointer to something decomp is not told, and says so.
     let two = &f.functions[&address_of(&f, "fnTwoArgs")];
     match &two.prototype {
