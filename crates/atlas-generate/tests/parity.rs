@@ -137,3 +137,16 @@ fn control_a_broken_names_file_is_refused() {
     );
     assert!(refused.is_err(), "a broken names file generated");
 }
+
+/// The outputs kept between runs link to the reference's extraction, so one at another path (another
+/// TMPDIR, or where earlier code put it) is another key: they never link to a copy that this process
+/// does not keep in use (atl-108.22). The control: the same path is the same key.
+#[test]
+fn the_kept_outputs_link_to_the_extraction_this_process_uses() {
+    let reference = atlas_testkit::reference::root();
+    let key = support::key(reference);
+    assert_eq!(key, support::key(reference));
+    assert_ne!(key, support::key(&reference.with_file_name("elsewhere")));
+    let link = std::fs::read_link(support::root().join("measured")).expect("a link");
+    assert_eq!(link, reference.join("measured"));
+}

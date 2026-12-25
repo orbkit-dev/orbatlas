@@ -136,8 +136,8 @@ pub fn differing<V: PartialEq>(
 /// decision-22) beside the outputs this generator writes from them, include/ (the headers,
 /// availability.json, libc-report.md) and man/, as orbabi lays them out: a data repository holds no
 /// outputs (ATL-9.6). Made once per run and shared by every test binary (ATL-26,
-/// [`atlas_testkit::shared::dir`]): under target/tmp, named by [`key`], HEAD's commit and the
-/// generating code, so a changed generator or a new commit of the reference is generated again and a
+/// [`atlas_testkit::shared::dir`]): under target/tmp, named by [`key`], HEAD's commit, where
+/// its extraction is and the generating code, so a changed generator or a new commit of the reference is generated again and a
 /// binary never reads stale outputs. Its data directories link to the reference's extraction. That
 /// they generate, and the same again, is parity.rs's to hold; they are recorded nowhere. ⚠ Read only: a
 /// test that changes a file copies it into a [`Scratch`] first.
@@ -146,7 +146,7 @@ pub fn root() -> &'static Path {
     ROOT.get_or_init(|| {
         let reference = atlas_testkit::reference::root();
         let parent = Path::new(env!("CARGO_TARGET_TMPDIR"));
-        atlas_testkit::shared::dir(parent, "atlas-generate-outputs", &key(), |part| {
+        atlas_testkit::shared::dir(parent, "atlas-generate-outputs", &key(reference), |part| {
             for d in atlas_testkit::reference::DATA {
                 if reference.join(d).is_dir() {
                     std::os::unix::fs::symlink(reference.join(d), part.join(d)).expect("a link");
@@ -168,17 +168,19 @@ pub fn root() -> &'static Path {
     })
 }
 
-/// What [`root`]'s outputs are made of: the reference's HEAD commit and the digest of the generating code,
+/// What [`root`]'s outputs are made of: the reference's HEAD commit, the path of its extraction
+/// `reference`, which they link to and which this process therefore keeps in use, and the digest of the generating code,
 /// atlas-generate and every crate of ours it depends on, this file (which calls it), Cargo.lock and
 /// the pins (atlas_testkit::shared::code_digest).
-pub fn key() -> String {
+pub fn key(reference: &Path) -> String {
     let krate = Path::new(env!("CARGO_MANIFEST_DIR"));
     let code = atlas_testkit::shared::code_digest(
         &atlas_testkit::pins::workspace_root(),
         krate,
         &[&krate.join("tests/support/mod.rs")],
     );
-    atlas_testkit::sha256(format!("{}\n{code}\n", atlas_testkit::reference::commit()).as_bytes())
+    let commit = atlas_testkit::reference::commit();
+    atlas_testkit::sha256(format!("{commit}\n{}\n{code}\n", reference.display()).as_bytes())
 }
 
 /// include/ and man/ as this generator writes them from `paths`, by path under the repository

@@ -209,7 +209,7 @@ pub fn root() -> &'static Path {
     // Never dropped, so the copy stays in use for as long as this process lives.
     static ROOT: OnceLock<SharedCopy> = OnceLock::new();
     ROOT.get_or_init(|| {
-        let copy = SharedCopy::open(Of::Reference, commit(), |part| {
+        SharedCopy::open(Of::Reference, commit(), |part| {
             let paths: Vec<String> = DATA.iter().flat_map(|d| listed(d)).collect();
             for (path, bytes) in files(&paths) {
                 let to = part.join(&path);
@@ -218,10 +218,7 @@ pub fn root() -> &'static Path {
             }
             std::fs::write(part.join(".complete"), commit()).expect("written");
         })
-        .unwrap_or_else(|e| panic!("the copy of the reference: {e}"));
-        let dir = copy.path();
-        assert!(dir.join(".complete").is_file(), "{}", dir.display());
-        copy
+        .unwrap_or_else(|e| panic!("the copy of the reference: {e}"))
     })
     .path()
 }

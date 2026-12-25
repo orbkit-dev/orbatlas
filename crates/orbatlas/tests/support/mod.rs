@@ -40,12 +40,8 @@ pub fn project() -> &'static Path {
     // Never dropped, so the copy stays in use for as long as this process lives.
     static DIR: OnceLock<fixture_temp::SharedCopy> = OnceLock::new();
     DIR.get_or_init(|| {
-        let copy =
-            fixture_temp::SharedCopy::open(fixture_temp::Of::Project, &reference().1, import)
-                .unwrap_or_else(|e| panic!("the copy of the project: {e}"));
-        let dir = copy.path();
-        assert!(dir.join("orbatlas.toml").is_file(), "{}", dir.display());
-        copy
+        fixture_temp::SharedCopy::open(fixture_temp::Of::Project, &reference().1, import)
+            .unwrap_or_else(|e| panic!("the copy of the project: {e}"))
     })
     .path()
 }

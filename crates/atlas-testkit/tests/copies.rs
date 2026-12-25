@@ -3,14 +3,14 @@
 use std::cell::RefCell;
 use std::fs::{self, File, TryLockError};
 use std::io::{BufRead, Write};
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::mpsc::channel;
 use std::time::{Duration, SystemTime};
 
 use atlas_testkit::temp::TempDir;
-use copies::{Of, SharedCopy};
+use copies::{Of, SharedCopy, IDLE};
 use scratch::Host;
 
 // The sources themselves, for `Host`, which atlas_testkit::temp keeps to itself.
@@ -23,14 +23,20 @@ mod scratch;
 
 const FILES: usize = 20;
 
+/// Most tests ask what is removed of the copies that are idle: all of them.
+const NOW: Duration = Duration::ZERO;
+
 fn commit(digit: char) -> String {
     digit.to_string().repeat(40)
 }
 
 fn fill(dir: &Path) {
     assert_eq!(fs::read_dir(dir).unwrap().count(), 0, "made from nothing");
-    for n in 0..FILES {
-        fs::write(dir.join(n.to_string()), "synthetic contents").unwrap();
+    // Last, as a copy without one of them is not whole.
+    let markers = [".complete", "orbatlas.toml"];
+    let names = (markers.len()..FILES).map(|n| n.to_string());
+    for name in names.chain(markers.map(String::from)) {
+        fs::write(dir.join(name), "synthetic contents").unwrap();
     }
 }
 
@@ -39,7 +45,7 @@ fn whole(dir: &Path) -> bool {
 }
 
 fn open_on(host: Host, root: &Path, digit: char) -> SharedCopy {
-    SharedCopy::open_on(host, root, Of::Reference, &commit(digit), fill).unwrap()
+    SharedCopy::open_on(host, root, NOW, Of::Reference, &commit(digit), fill).unwrap()
 }
 
 fn open(root: &Path, digit: char) -> SharedCopy {
@@ -117,14 +123,14 @@ fn an_unused_old_copy_goes_and_a_used_one_and_the_newest_stay() {
 fn a_copy_is_made_once_and_kept_between_its_users() {
     let root = TempDir::new().unwrap();
     let first = unused(&root, 'a', 1);
-    let second = SharedCopy::open_on(Host::REAL, &root, Of::Reference, &commit('a'), |_| {
+    let second = SharedCopy::open_on(Host::REAL, &root, NOW, Of::Reference, &commit('a'), |_| {
         panic!("made again")
     });
     assert_eq!(second.unwrap().path(), first);
     // Control: another commit is made, and what is not a commit is refused.
     assert!(whole(open(&root, 'b').path()));
     for name in ["", "..", "main", &"g".repeat(40)] {
-        assert!(SharedCopy::open_on(Host::REAL, &root, Of::Reference, name, fill).is_err());
+        assert!(SharedCopy::open_on(Host::REAL, &root, NOW, Of::Reference, name, fill).is_err());
     }
 }
 
@@ -156,8 +162,9 @@ fn a_copy_whose_use_cannot_be_told_is_left_alone() {
     // Controls: one with a free lock goes, the project's with its own sweep, and the one without
     // a lock file once a user has made it one.
     assert!(!old.exists());
-    let project =
-        |digit| SharedCopy::open_on(Host::REAL, &root, Of::Project, &commit(digit), fill).unwrap();
+    let project = |digit| {
+        SharedCopy::open_on(Host::REAL, &root, NOW, Of::Project, &commit(digit), fill).unwrap()
+    };
     let _project = project('c');
     assert!(!kept[4].exists());
     drop(open(&root, 'a'));
@@ -178,6 +185,163 @@ fn a_lock_file_without_a_copy_goes() {
     drop(held);
     let _b = open(&root, 'b');
     assert!(!lock_of(&old).exists());
+}
+
+#[test]
+fn a_copy_opened_lately_stays_though_it_is_old_and_unused() {
+    let root = TempDir::new().unwrap();
+    let old = unused(&root, 'a', 9);
+    let opened = |ago: Duration| {
+        let lock = File::open(lock_of(&old)).unwrap();
+        lock.set_modified(SystemTime::now() - ago).unwrap();
+    };
+    let sweep = || {
+        let made = SharedCopy::open_on(Host::REAL, &root, IDLE, Of::Reference, &commit('b'), fill);
+        drop(made.unwrap());
+    };
+    sweep();
+    assert!(whole(&old), "it was opened just now");
+    opened(IDLE - Duration::from_secs(600));
+    sweep();
+    assert!(whole(&old));
+    // Opening it says so, whenever it was made.
+    opened(IDLE * 2);
+    let again = SharedCopy::open_on(Host::REAL, &root, IDLE, Of::Reference, &commit('a'), fill);
+    drop(again.unwrap());
+    sweep();
+    assert!(whole(&old));
+    // Opened and closed again after the sweep has first asked.
+    opened(IDLE * 2);
+    let lock = lock_of(&old);
+    MEANWHILE.set(Some(Box::new(move || {
+        let lock = File::open(lock).unwrap();
+        lock.set_modified(SystemTime::now()).unwrap();
+    })));
+    let host = Host {
+        try_lock: |file| {
+            meanwhile();
+            file.try_lock()
+        },
+        ..Host::REAL
+    };
+    let made = SharedCopy::open_on(host, &root, IDLE, Of::Reference, &commit('b'), fill);
+    drop(made.unwrap());
+    assert!(MEANWHILE.take().is_none(), "control: the sweep got there");
+    assert!(whole(&old));
+    // Control: it goes when nobody has opened it for so long.
+    opened(IDLE * 2);
+    sweep();
+    assert!(!old.exists());
+}
+
+#[test]
+fn a_lock_that_cannot_be_had_is_an_error_in_the_end() {
+    let root = TempDir::new().unwrap();
+    let old = unused(&root, 'a', 1);
+    // In a thread, so that a wait without end fails the test.
+    let share = |lock: &Path| {
+        let (send, receive) = channel();
+        let lock = lock.to_path_buf();
+        std::thread::spawn(move || {
+            send.send(copies::share(Host::REAL, &lock, Duration::from_millis(50)))
+        });
+        receive
+            .recv_timeout(Duration::from_secs(30))
+            .expect("an end to the wait")
+    };
+    // As a process holds it that is suspended while it sweeps.
+    let holder = File::open(lock_of(&old)).unwrap();
+    holder.lock().unwrap();
+    let link = root.join("link.lock");
+    std::os::unix::fs::symlink(lock_of(&old), &link).unwrap();
+    let refused = |lock: &Path| {
+        let error = share(lock).unwrap_err().to_string();
+        assert!(error.contains(&lock.display().to_string()), "{error}");
+    };
+    refused(&lock_of(&old));
+    // Control: it is had once it is free. A link to it never is.
+    drop(holder);
+    assert!(share(&lock_of(&old)).unwrap().is_some());
+    refused(&link);
+}
+
+#[test]
+fn a_copy_that_lost_its_marker_is_refused_by_name_and_an_emptied_one_is_made_again() {
+    let root = TempDir::new().unwrap();
+    let path = unused(&root, 'a', 1);
+    let open_it = || SharedCopy::open_on(Host::REAL, &root, NOW, Of::Reference, &commit('a'), fill);
+    fs::remove_file(path.join(".complete")).unwrap();
+    let error = open_it().unwrap_err().to_string();
+    assert!(error.contains(&path.display().to_string()), "{error}");
+    assert!(path.join("2").exists(), "another process may use it");
+    // Controls: what the error says to do is enough, and an emptied one needs nothing done.
+    fs::remove_dir_all(&path).unwrap();
+    assert!(whole(open_it().unwrap().path()));
+    fs::remove_dir_all(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert!(whole(open_it().unwrap().path()));
+}
+
+#[test]
+fn a_copy_that_cannot_be_deleted_is_never_left_in_part_under_its_name() {
+    let root = TempDir::new().unwrap();
+    let old = unused(&root, 'a', 1);
+    let nested = old.join("nested");
+    fs::create_dir(&nested).unwrap();
+    fs::write(nested.join("keep"), "synthetic contents").unwrap();
+    age(&old, 1);
+    let mode = |dir: &Path, mode| fs::set_permissions(dir, fs::Permissions::from_mode(mode));
+    mode(&nested, 0o500).unwrap();
+    // Root may delete it all the same, and then only the end can be tested.
+    let refused = fs::remove_file(nested.join("keep")).is_err();
+    let _b = open(&root, 'b');
+    assert!(!old.exists() && !lock_of(&old).exists());
+    if refused {
+        let left: Vec<PathBuf> = fs::read_dir(namespace(&root).join("fixture"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path().join("nested"))
+            .filter(|nested| nested.join("keep").exists())
+            .collect();
+        assert_eq!(left.len(), 1, "it was moved, and is deleted there");
+        // Control: a later sweep of the scratch directories deletes it when it can.
+        mode(&left[0], 0o700).unwrap();
+        drop(TempDir::new_in(&root).unwrap());
+        assert!(!left[0].exists());
+    }
+}
+
+#[test]
+fn a_sweep_deletes_what_others_left_before_it_takes_a_lock() {
+    let root = TempDir::new().unwrap();
+    let old = unused(&root, 'a', 1);
+    let b = open(&root, 'b');
+    // `b`'s own sweep has removed `a`: another one, and a scratch directory left by a killed owner.
+    assert!(!old.exists());
+    let a = open(&root, 'a');
+    age(a.path(), 1);
+    drop(a);
+    let left = namespace(&root).join("fixture").join("123-0");
+    fs::create_dir_all(&left).unwrap();
+    File::create(lock_of(&left)).unwrap();
+    let (seen, lock) = (left.clone(), lock_of(&old));
+    let host = Host {
+        try_lock: |file| {
+            let taken = file.try_lock();
+            meanwhile();
+            taken
+        },
+        ..Host::REAL
+    };
+    // At the first lock the sweep takes, the scratch directory's, the copy's is still free.
+    let (send, receive) = channel();
+    MEANWHILE.set(Some(Box::new(move || {
+        let free = File::open(lock).unwrap().try_lock().is_ok();
+        send.send((seen.exists(), free)).unwrap();
+    })));
+    drop(open_on(host, &root, 'b'));
+    assert_eq!(receive.try_recv(), Ok((true, true)));
+    assert!(!left.exists() && !old.exists(), "control: both went");
+    drop(b);
 }
 
 thread_local! {
@@ -345,7 +509,8 @@ fn copy_user_process() {
         fs::remove_file(part.join("0")).unwrap();
         fill(part);
     };
-    let _copy = SharedCopy::open_on(Host::REAL, &root, Of::Reference, &commit('a'), make).unwrap();
+    let _copy =
+        SharedCopy::open_on(Host::REAL, &root, NOW, Of::Reference, &commit('a'), make).unwrap();
     wait();
 }
 
