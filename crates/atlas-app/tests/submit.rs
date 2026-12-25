@@ -7,6 +7,8 @@ mod local_typedefs;
 mod prototype_types;
 #[path = "submit/readonly.rs"]
 mod readonly;
+#[path = "submit/shared_names.rs"]
+mod shared_names;
 mod support;
 use atlas_api::*;
 use atlas_app::{api::App, tiny};
@@ -31,6 +33,16 @@ fn project_with_types(
     loops: bool,
     divisor: bool,
     types: bool,
+) -> atlas_testkit::temp::TempDir {
+    project_over(readonly, loops, divisor, types, |raw| raw)
+}
+/// The project over tiny's module as `made` makes it of the one the flags build.
+fn project_over(
+    readonly: bool,
+    loops: bool,
+    divisor: bool,
+    types: bool,
+    made: impl Fn(Vec<u8>) -> Vec<u8>,
 ) -> atlas_testkit::temp::TempDir {
     let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let out = dir.join("build");
@@ -79,6 +91,8 @@ fn project_with_types(
         )
         .unwrap(),
     };
+    let raw = std::fs::read(&modules.tiny).unwrap();
+    std::fs::write(&modules.tiny, made(raw)).unwrap();
     tiny::build(&dir, &modules, &support::settings()).unwrap();
     dir
 }

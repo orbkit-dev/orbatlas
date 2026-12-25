@@ -190,7 +190,7 @@ impl Workbench {
                 Jump::Export { nids, .. } if matches!(shown, Shown::Unmeasured(_)) => {
                     unmeasured(here, nids.first().ok_or("an export with no NID")?)?
                 }
-                Jump::Export { nids, .. } => {
+                Jump::Export { address, nids } => {
                     // The jump already knows this binary's exports. Main chose the first
                     // measured NID in their deterministic order, including aliased addresses.
                     let nid = nids
@@ -200,6 +200,22 @@ impl Workbench {
                                 || caller["functions"].get(nid.as_str()).is_some()
                         })
                         .ok_or_else(|| format!("{here} measures none of {}", nids.join(", ")))?;
+                    // atl-107.56: a NID exported at two addresses is the function measured, and
+                    // following the other must not open that one.
+                    let measured = caller["functions"][nid.as_str()]["address"]
+                        .as_str()
+                        .and_then(atlas_format::conventions::address);
+                    if let (Some(code), Some(at)) =
+                        (&self.code, measured.filter(|at| at != address))
+                    {
+                        if code.exports_at(&self.session, caller, at)?.contains(nid) {
+                            return Err(format!(
+                                "{here} exports {} at {address:#x} and at {at:#x}, and measures \
+                                 the function at {at:#x} alone",
+                                self.export_name(nid)
+                            ));
+                        }
+                    }
                     (
                         local_id(nid.clone()),
                         format!("{here}: {}", self.export_name(nid)),

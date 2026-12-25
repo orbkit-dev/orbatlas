@@ -206,6 +206,23 @@ pub(super) fn reading(
     } else {
         None
     };
+    // atl-107.56: why a parameter has not the name or the type a person's prototype gives it.
+    let not_applied = |t: &atlas_api::Token, label: String| {
+        if t.kind != TokenKind::Parameter {
+            return label;
+        }
+        let name = t.text.trim_start_matches('&');
+        let of_type = format!("not applied: the type of {name} in the prototype");
+        let notes = &p.annotations;
+        let why = notes.iter().find(|n| n.starts_with(&of_type)).or_else(|| {
+            let whole = |n: &&String| n.starts_with("not applied: the prototype ");
+            notes.iter().find(whole).filter(|_| !chosen(name))
+        });
+        match why {
+            Some(why) => format!("{label} ({why})"),
+            None => label,
+        }
+    };
     let param_named = |name: &str| {
         entry.is_some_and(|e| {
             e["params"].as_array().into_iter().flatten().any(|p| {
@@ -307,7 +324,7 @@ pub(super) fn reading(
                     let named = label.is_some();
                     put(
                         key,
-                        label.unwrap_or_else(|| t.text.clone()),
+                        not_applied(t, label.unwrap_or_else(|| t.text.clone())),
                         if named { vec![] } else { vec![Need::Name] },
                     );
                 }
@@ -328,7 +345,7 @@ pub(super) fn reading(
                     );
                     put(
                         key,
-                        label.unwrap_or_else(|| t.text.clone()),
+                        not_applied(t, label.unwrap_or_else(|| t.text.clone())),
                         if named { vec![] } else { vec![Need::Name] },
                     );
                 }

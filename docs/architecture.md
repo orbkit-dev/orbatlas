@@ -734,6 +734,14 @@ names/ precedence applies, so a names/ parameter wins. No second libc lookup is 
 or disagreeing libc declaration settles nothing; local variables and internal functions gain no
 names from it. MCP `function_steps` and describe consume this same `Atlas::reading` answer.
 
+decomp attaches a prototype by name, so each function with code is written under a name of its own
+(`ghidra_facts::distinct_names`, atl-107.56): a module can export one NID at two addresses, from
+two of its libraries. The one measured/ describes keeps the name and takes the names/ prototype;
+the other is `<name>_<address>`, is told nothing, and is not followed to the first. A function
+exported under several names takes the prototype names/ gives any of them. What of a person's
+prototype decomp is still not told (`Facts::unsent`: all of it, or a type it does not know) is a
+"not applied" note of the C, and the reading's labels of the parameters it concerns say it too.
+
 `Reading::complete` requires every item to be settled. `Reading::may_submit` is the common gate
 for a person or a model: every remaining open item must carry a nonempty explicit reason. A
 reason leaves `Reading::open` unchanged. The GUI draws this answer beside the export steps,

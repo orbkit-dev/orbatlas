@@ -48,7 +48,7 @@ pub(super) fn loaded_name(out: &str) -> Option<String> {
 }
 
 /// Address → name of every `<symbol>` of the XML [`atlas_image::ghidra_image::binary_image`] writes.
-pub(super) fn symbols(xml: &str) -> BTreeMap<u64, String> {
+pub(crate) fn symbols(xml: &str) -> BTreeMap<u64, String> {
     xml.lines()
         .filter_map(|l| {
             let rest = l.strip_prefix("<symbol ")?;
@@ -57,6 +57,27 @@ pub(super) fn symbols(xml: &str) -> BTreeMap<u64, String> {
             Some((u64::from_str_radix(at, 16).ok()?, unescape(name)))
         })
         .collect()
+}
+
+/// `xml` with the `<symbol>` at each address of `names` given that name instead. A name there is
+/// one of `xml`'s own names and a suffix of word characters.
+pub(crate) fn rename_symbols(xml: &str, names: &BTreeMap<u64, String>) -> String {
+    let mut out = String::with_capacity(xml.len() + 32 * names.len());
+    for line in xml.split_inclusive('\n') {
+        let renamed = symbols(line)
+            .into_iter()
+            .next()
+            .and_then(|(at, old)| Some((old, names.get(&at)?)))
+            .and_then(|(old, new)| new.strip_prefix(&old))
+            .and_then(|suffix| Some((line.rsplit_once("\"/>")?, suffix)));
+        match renamed {
+            Some(((head, tail), suffix)) => {
+                out.extend([head, suffix, "\"/>", tail]);
+            }
+            None => out.push_str(line),
+        }
+    }
+    out
 }
 
 pub(super) fn unescape(s: &str) -> String {

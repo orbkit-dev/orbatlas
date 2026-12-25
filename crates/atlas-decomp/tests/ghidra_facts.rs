@@ -23,8 +23,8 @@ use std::sync::OnceLock;
 
 use atlas_decomp::decomp::{Decomp, Decompiler};
 use atlas_decomp::ghidra_facts::{
-    facts, facts_with, names_prototype, Declarations, Declared, Facts, From, Libc, LibcDeclaration,
-    LibcDeclared, LibcPages, Library, NoHeaders, Prototype, Signature,
+    distinct_names, facts, facts_with, names_prototype, Declarations, Declared, Facts, From, Libc,
+    LibcDeclaration, LibcDeclared, LibcPages, Library, NoHeaders, Prototype, Signature,
 };
 use atlas_decomp::listing::Naming;
 use atlas_external::constants::Pinned;
@@ -412,6 +412,194 @@ fn a_prototype_and_a_structure_from_names_change_the_output_and_a_wrong_one_chan
     assert!(!wrong_c.contains("->b"), "{wrong_c}");
     assert_ne!(wrong_c, guessed);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Where `raw` exports `name`, in address order.
+fn exported(raw: &[u8], name: &str) -> Vec<u64> {
+    let image = Image::read(raw.to_vec()).expect("an image");
+    let of = |(at, nids): (&u64, &Vec<String>)| nids.contains(&nid(name)).then_some(*at);
+    image.exports().iter().filter_map(of).collect()
+}
+
+/// `raw`'s facts under `libraries`, as the app makes them (`distinct`) or without a name of its own
+/// for each function.
+fn facts_of(raw: &[u8], libraries: &[Library], distinct: bool) -> (String, Facts) {
+    let image = Image::read(raw.to_vec()).expect("an image");
+    let naming = naming();
+    let mut written = binary_image(&image, &naming);
+    if distinct {
+        distinct_names(&image, &naming, libraries, &mut written);
+    }
+    let families = families();
+    let f = facts(
+        &image,
+        &naming,
+        libraries,
+        &written,
+        &NamesEntries,
+        &families,
+    );
+    (written.xml, f)
+}
+
+/// atl-107.56: a NID exported at two addresses, as two libraries of one module export it. The
+/// function names/ and measured/ describe is told its prototype under the export's name, whichever
+/// address is the lower, and the other has a name of its own and says why it is told nothing. The
+/// control: written with the one name twice, neither is told anything, and the facts say what
+/// names/ gave and why it is not applied.
+#[test]
+fn an_export_at_two_addresses_is_told_its_prototype_where_it_is_measured() {
+    let g = ghidra();
+    let dir = scratch("twice");
+    let raw = atlas_testkit::sce::export_under(&tiny().raw, "fnNoGapArg", "fnTwoArgs")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let two = exported(&raw, "fnTwoArgs");
+    assert_eq!(2, two.len(), "{two:x?}");
+    assert_eq!(1, exported(&tiny().raw, "fnTwoArgs").len());
+    let names = names_for_tiny("struct WithGap *", vec![]);
+    for (home, other) in [(two[0], two[1]), (two[1], two[0])] {
+        let mut measured = measured_of(&raw);
+        measured["functions"][nid("fnTwoArgs")]["address"] = json!(format!("{home:#x}"));
+        let lib = [Library {
+            measured: &measured,
+            names: &names,
+        }];
+        let (xml, f) = facts_of(&raw, &lib, true);
+        assert_eq!("fnTwoArgs", f.functions[&home].name);
+        let own = format!("fnTwoArgs_{other:x}");
+        assert_eq!(own, f.functions[&other].name);
+        assert!(matches!(
+            &f.functions[&home].prototype,
+            Prototype::Ours {
+                from: From::Names,
+                ..
+            }
+        ));
+        match &f.functions[&other].prototype {
+            Prototype::Guess { why } => assert!(
+                why.contains(&format!("at {home:#x} too")) && why.contains("not this one"),
+                "{why}"
+            ),
+            other => panic!("{other:?}"),
+        }
+        assert!(f.unsent.is_empty(), "{:?}", f.unsent);
+        let c = run(&g, &dir, &xml, &f.commands, &["fnTwoArgs", &own]);
+        let told = "int32_t fnTwoArgs(char *p,WithGap *o)";
+        assert!(c["fnTwoArgs"].contains(told), "{}", c["fnTwoArgs"]);
+        assert!(!c[&own].contains("WithGap"), "{}", c[&own]);
+
+        let (_, shared) = facts_of(&raw, &lib, false);
+        for at in [home, other] {
+            assert_eq!("fnTwoArgs", shared.functions[&at].name);
+            assert!(shared.functions[&at].is_guess());
+            let [said] = &shared.unsent[&at][..] else {
+                panic!("{:?}", shared.unsent);
+            };
+            assert!(
+                said.contains("int32_t fnTwoArgs(") && said.contains("names several addresses"),
+                "{said}"
+            );
+        }
+    }
+}
+
+/// An image that exports nothing twice is written as it was, byte for byte: the control is the same
+/// image with one export under another's NID.
+#[test]
+fn only_a_shared_name_changes_the_image_written() {
+    let raw = &tiny().raw;
+    let twice = atlas_testkit::sce::export_under(raw, "fnNoGapArg", "fnTwoArgs")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let changed = |raw: &[u8]| -> Vec<(String, String)> {
+        let (was, now) = (facts_of(raw, &[], false).0, facts_of(raw, &[], true).0);
+        assert_eq!(was.lines().count(), now.lines().count());
+        let lines = was.lines().zip(now.lines()).filter(|(a, b)| a != b);
+        lines.map(|(a, b)| (a.into(), b.into())).collect()
+    };
+    assert!(changed(raw).is_empty());
+    let [(was, now)] = &changed(&twice)[..] else {
+        panic!("one symbol");
+    };
+    // Nothing measured: the lowest address keeps the name.
+    let other = exported(&twice, "fnTwoArgs")[1];
+    assert!(was.contains(&format!("offset=\"{other:#x}\" name=\"fnTwoArgs\"/>")));
+    assert!(now.contains(&format!(
+        "offset=\"{other:#x}\" name=\"fnTwoArgs_{other:x}\"/>"
+    )));
+}
+
+/// atl-107.56: a function exported under two names is told the prototype names/ gives either. Where
+/// names/ gives both one and they differ, decomp takes one and the facts say the other is not
+/// applied. The control: the same prototype under both leaves nothing to say.
+#[test]
+fn a_prototype_under_any_name_of_a_function_is_told_and_one_that_loses_is_said() {
+    let raw = &tiny().raw;
+    let (kept, moved) = (
+        exported(raw, "fnTwoArgs")[0],
+        exported(raw, "fnNoGapArg")[0],
+    );
+    let raw = atlas_testkit::sce::move_symbols(raw, moved, kept).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(exported(&raw, "fnTwoArgs"), exported(&raw, "fnNoGapArg"));
+    let measured = measured_of(&raw);
+    let entry = |name: &str, returns: &str| {
+        json!({"function": name, "returns": returns,
+            "params": [{"type": "size_t", "name": "count", "sources": src(&["type", "name"])}],
+            "sources": src(&["returns"])})
+    };
+    let told = |entries: Vec<Value>| {
+        let names = json!({"functions": entries})
+            .as_object()
+            .expect("an object")
+            .clone();
+        let lib = [Library {
+            measured: &measured,
+            names: &names,
+        }];
+        let (_, f) = facts_of(&raw, &lib, true);
+        let line = f.functions[&kept].prototype.line().map(str::to_string);
+        (line, f.unsent.get(&kept).cloned().unwrap_or_default())
+    };
+    for name in ["fnTwoArgs", "fnNoGapArg"] {
+        let (line, unsent) = told(vec![entry(name, "uint32_t")]);
+        let line = line.unwrap_or_else(|| panic!("{name}: no prototype"));
+        assert!(line.starts_with("parse line extern uint32_t "), "{line}");
+        assert!(line.contains("(size_t count)"), "{line}");
+        assert!(unsent.is_empty(), "{unsent:?}");
+    }
+    let both = |second| vec![entry("fnTwoArgs", "uint32_t"), entry("fnNoGapArg", second)];
+    let (_, unsent) = told(both("int64_t"));
+    let [said] = &unsent[..] else {
+        panic!("{unsent:?}");
+    };
+    assert!(said.contains("the function has several names"), "{said}");
+    let (_, unsent) = told(both("uint32_t"));
+    assert!(unsent.is_empty(), "{unsent:?}");
+    assert_eq!(None, told(vec![]).0, "the control: nothing in names/");
+}
+
+/// atl-107.56: a type of a person's prototype that decomp is told in another form is said, by the
+/// parameter's name. The control: the type it knows is not.
+#[test]
+fn a_type_decomp_does_not_know_in_a_persons_prototype_is_said() {
+    let at = exported(&tiny().raw, "fnTwoArgs")[0];
+    let measured = &tiny().measured;
+    let unsent = |o_type: &str| {
+        let names = names_for_tiny(o_type, vec![]);
+        let lib = [Library {
+            measured,
+            names: &names,
+        }];
+        let (_, f) = facts_of(&tiny().raw, &lib, true);
+        assert!(!f.functions[&at].is_guess(), "{o_type}");
+        f.unsent.get(&at).cloned().unwrap_or_default()
+    };
+    let said = unsent("struct tiny_missing *");
+    assert_eq!(1, said.len(), "{said:?}");
+    assert!(
+        said[0].starts_with("the type of o in the prototype: ") && said[0].contains("→ void *"),
+        "{said:?}"
+    );
+    assert!(unsent("struct WithGap *").is_empty());
 }
 
 /// Each POSIX spelling survives the native parser, not just command generation.

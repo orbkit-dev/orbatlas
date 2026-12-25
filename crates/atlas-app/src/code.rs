@@ -1657,6 +1657,8 @@ impl Code {
                 .iter()
                 .map(|(measured, names)| Library { measured, names })
                 .collect();
+            // atl-107.56: before anything is told by name.
+            ghidra_facts::distinct_names(image, naming, &libraries, &mut written);
             // ps4-abi ABI-159: libc's declaration of each function linked by libc whose page agrees.
             let types = session.header_types();
             let report = crate::generator::LibcReport {

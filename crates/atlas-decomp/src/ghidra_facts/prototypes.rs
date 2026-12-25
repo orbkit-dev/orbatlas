@@ -16,7 +16,8 @@ pub(super) fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The first declaration any library gives one of `nids`, or why none does.
+/// The declaration any library gives one of `nids`, or why none does: the first names/ says
+/// something of, whichever of the NIDs of one address it is (atl-107.56), else the first.
 pub(super) fn declaration(
     libraries: &[Library],
     nids: &[String],
@@ -24,40 +25,78 @@ pub(super) fn declaration(
     declarations: &dyn Declarations,
 ) -> Result<(Declared, From), String> {
     let mut why = Vec::new();
+    let mut first = None;
     for nid in nids {
         for lib in libraries {
-            let named = lib
-                .names
-                .get("functions")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .any(|e| {
-                    e["function"]
-                        .as_str()
-                        .is_some_and(|n| atlas_shared::nid(n) == *nid)
-                });
-            if !named && lib.measured["functions"].get(nid).is_none() {
-                continue;
-            }
-            let known = naming.name(nid);
-            match declarations.declaration(lib, nid, known.as_deref()) {
-                Ok((d, pending)) => {
-                    let from = match (named, pending) {
-                        (true, true) => From::NamesPending,
-                        (true, false) => From::Names,
-                        _ => From::Measured,
-                    };
-                    return Ok((d, from));
-                }
-                Err(e) => why.push(e),
+            match declaration_of(lib, nid, naming, declarations) {
+                Some(Ok((d, from))) if from != From::Measured && says(&d) => return Ok((d, from)),
+                Some(Ok(d)) => first = first.or(Some(d)),
+                Some(Err(e)) => why.push(e),
+                None => {}
             }
         }
     }
-    Err(match why.first() {
+    first.ok_or_else(|| match why.first() {
         Some(w) => one_line(w),
         None => "no names entry and no measurement".into(),
     })
+}
+
+/// Whether `d` gives a return type or a list of parameters.
+fn says(d: &Declared) -> bool {
+    d.signature
+        .as_ref()
+        .is_some_and(|s| s.params.is_some() || !s.returns.trim().is_empty())
+}
+
+/// What `lib` declares of `nid` itself; `None` where it neither names nor measures it.
+fn declaration_of(
+    lib: &Library,
+    nid: &str,
+    naming: &Naming,
+    declarations: &dyn Declarations,
+) -> Option<Result<(Declared, From), String>> {
+    let named = lib
+        .names
+        .get("functions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .any(|e| {
+            e["function"]
+                .as_str()
+                .is_some_and(|n| atlas_shared::nid(n) == *nid)
+        });
+    if !named && lib.measured["functions"].get(nid).is_none() {
+        return None;
+    }
+    let known = naming.name(nid);
+    let declared = declarations.declaration(lib, nid, known.as_deref());
+    Some(declared.map(|(d, pending)| {
+        let from = match (named, pending) {
+            (true, true) => From::NamesPending,
+            (true, false) => From::Names,
+            _ => From::Measured,
+        };
+        (d, from)
+    }))
+}
+
+/// The prototypes names/ gives other NIDs of the address `chosen` is told at, where they differ:
+/// decomp knows one function there, so none of them reaches it (atl-107.56).
+pub(super) fn outranked(
+    chosen: &Declared,
+    libraries: &[Library],
+    nids: &[String],
+    naming: &Naming,
+    declarations: &dyn Declarations,
+) -> Vec<Declared> {
+    nids.iter()
+        .flat_map(|nid| libraries.iter().map(move |lib| (lib, nid)))
+        .filter_map(|(lib, nid)| declaration_of(lib, nid, naming, declarations)?.ok())
+        .filter(|(d, from)| *from != From::Measured && says(d) && d.signature != chosen.signature)
+        .map(|(d, _)| d)
+        .collect()
 }
 
 /// FreeBSD's row for syscall `nr` and where it is (`<label>: sys/kern/syscalls.master:<line>`), from

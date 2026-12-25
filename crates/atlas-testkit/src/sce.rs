@@ -1033,6 +1033,42 @@ pub fn build_exporting_as(
     )
 }
 
+/// `raw` with its export `name` under the NID of `under`, which it exports too: one NID at two
+/// addresses, as a module exports one from two of its libraries (atl-107.56).
+pub fn export_under(raw: &[u8], name: &str, under: &str) -> Result<Vec<u8>, String> {
+    let (from, to) = (crate::nid(name), crate::nid(under));
+    let from = format!("{from}#");
+    let mut out = raw.to_vec();
+    let at: Vec<usize> = (0..raw.len().saturating_sub(from.len()))
+        .filter(|&i| raw[i..].starts_with(from.as_bytes()))
+        .collect();
+    let [at] = at[..] else {
+        return Err(format!("{name}: {} symbols named {from}", at.len()));
+    };
+    out[at..at + to.len()].copy_from_slice(to.as_bytes());
+    Ok(out)
+}
+
+/// `raw` with its function symbols at address `from` moved to `to`: two NIDs at one address, as a
+/// module exports one function under two names (atl-107.56).
+pub fn move_symbols(raw: &[u8], from: u64, to: u64) -> Result<Vec<u8>, String> {
+    const FUNCTION: u8 = 0x12;
+    let mut out = raw.to_vec();
+    // An Elf64_Sym: name (4), info, other, section (2), value (8), size (8).
+    let moved: Vec<usize> = (0..raw.len().saturating_sub(24))
+        .filter(|&i| {
+            raw[i + 4] == FUNCTION && raw[i + 5] == 0 && raw[i + 8..i + 16] == from.to_le_bytes()
+        })
+        .collect();
+    for i in &moved {
+        out[i + 8..i + 16].copy_from_slice(&to.to_le_bytes());
+    }
+    if moved.is_empty() {
+        return Err(format!("no function symbol at {from:#x}"));
+    }
+    Ok(out)
+}
+
 /// ATL-100.7 (decision-31): tiny.c built as the module and library `module`, exporting `exports`
 /// alone, none of [`EXPORTS`] unless named: a copy of tiny's code in another image, whose
 /// functions are the same code as tiny's and only those named are known there. `extra` goes to

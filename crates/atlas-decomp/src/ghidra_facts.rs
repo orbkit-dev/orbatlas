@@ -440,6 +440,9 @@ pub struct Facts {
     pub commands: Vec<String>,
     /// Every function the XML names, by address.
     pub functions: BTreeMap<u64, Function>,
+    /// What of the prototype a person chose for each function, in names/ or annotations/, decomp was
+    /// not given: the whole of it or a type, and why (atl-107.56).
+    pub unsent: BTreeMap<u64, Vec<String>>,
     pub syscalls: BTreeMap<u64, SyscallFact>,
     /// Each `names/` structure: its decomp line, or why it was not sent.
     pub structures: BTreeMap<String, Result<String, String>>,
@@ -484,6 +487,7 @@ pub struct Facts {
 
 mod declarations;
 mod described;
+mod distinct;
 mod facts;
 mod libc;
 mod prototypes;
@@ -493,6 +497,8 @@ mod syscalls;
 pub use atlas_choices::annotations::Prototype as Annotated;
 pub use atlas_choices::described::*;
 pub use declarations::*;
+pub use distinct::distinct_names;
+use distinct::*;
 pub use facts::*;
 use libc::*;
 use prototypes::*;

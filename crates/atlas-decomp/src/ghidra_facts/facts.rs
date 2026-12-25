@@ -64,7 +64,7 @@ pub fn facts_annotated(
     libc: &Libc,
     annotations: &atlas_choices::annotations::Annotations,
 ) -> Facts {
-    let symbols = ghidra_image::symbols(image, naming);
+    let symbols = written_names(image, naming, written);
     let mut out = Facts::default();
     // ps4-abi ABI-166: C's fixed-width and size typedefs first, so every type names one by its name;
     // ps4-abi decision-41: every constant set names/ binds, an enum decomp knows before anything
@@ -99,7 +99,12 @@ pub fn facts_annotated(
     }
 
     // Prototypes, for every function the XML names.
-    let (nids_at, code, ambiguous) = addressed(image, written, &symbols);
+    let Addressed {
+        nids_at,
+        code,
+        ambiguous,
+        elsewhere,
+    } = addressed(image, written, &symbols, libraries);
     let mut sent = BTreeSet::new();
     // libc's declarations, and every type they name resolved in one reading of each tree's headers.
     let nids_of = |at: &u64| -> Vec<String> {
@@ -129,16 +134,20 @@ pub fn facts_annotated(
     }
     for (at, name) in &symbols {
         if ambiguous.contains(name) {
+            let why = format!(
+                "{name} names several addresses, and decomp attaches a prototype by name, to one \
+                 of them at most"
+            );
+            if let Ok((d, From::Names | From::NamesPending)) =
+                declaration(libraries, &nids_of(at), naming, declarations)
+            {
+                out.unsent.insert(*at, vec![unsent(&d, &why)]);
+            }
             out.functions.insert(
                 *at,
                 Function {
                     name: name.clone(),
-                    prototype: Prototype::Guess {
-                        why: format!(
-                            "{name} names several addresses, and decomp attaches a prototype by \
-                             name, to one of them at most"
-                        ),
-                    },
+                    prototype: Prototype::Guess { why },
                     chosen: None,
                     noreturn: None,
                 },
@@ -159,6 +168,13 @@ pub fn facts_annotated(
                 &mut sent,
                 &mut out,
             );
+            match &prototype {
+                Prototype::Guess { why } => {
+                    let said = format!("the prototype `{}`: {why}", one_line(&p.declared(name)));
+                    out.unsent.insert(*at, vec![said]);
+                }
+                _ => untold_types(&mut out, *at, chosen.as_ref()),
+            }
             out.functions.insert(
                 *at,
                 Function {
@@ -200,11 +216,32 @@ pub fn facts_annotated(
                 Ok((declaration, from)) => {
                     let resolved =
                         resolve_prototype(&declaration, name, &structs, &mut carrier, naming);
+                    let said = declaration.clone();
                     let (prototype, mapping) =
                         chosen_prototype(declaration, from, resolved, &mut sent, &mut out);
+                    if from != From::Measured {
+                        match &prototype {
+                            Prototype::Guess { why } => {
+                                out.unsent.insert(*at, vec![unsent(&said, why)]);
+                            }
+                            _ => untold_types(&mut out, *at, mapping.as_ref()),
+                        }
+                        let others = outranked(&said, libraries, &nids, naming, declarations);
+                        let why = format!(
+                            "the function has several names, and decomp is told `{}`, another's",
+                            one_line(&said.text)
+                        );
+                        for other in &others {
+                            out.unsent.entry(*at).or_default().push(unsent(other, &why));
+                        }
+                    }
                     chosen = mapping;
                     prototype
                 }
+                // atl-107.56: another library's export of a NID described at another address.
+                Err(_) if nids.is_empty() && elsewhere.contains_key(at) => Prototype::Guess {
+                    why: elsewhere[at].clone(),
+                },
                 // ATL-39: a start the image does not export has no NID to declare it by: a
                 // person's prototype in annotations/ is what tells decomp of it.
                 Err(_) if nids.is_empty() && image.unexported(*at).is_some() => Prototype::Guess {
@@ -323,6 +360,36 @@ fn chosen_prototype(
     }
 }
 
+/// What [`Facts::unsent`] says of `declaration`, not sent for `why`.
+fn unsent(declaration: &Declared, why: &str) -> String {
+    format!("the prototype `{}`: {why}", one_line(&declaration.text))
+}
+
+/// Each type of the prototype `chosen` at `at` that decomp was given in another form, since nothing
+/// it is told lays it out, into `out`'s [`Facts::unsent`].
+fn untold_types(out: &mut Facts, at: u64, chosen: Option<&ChosenPrototype>) {
+    let Some(ChosenPrototype { signature, types }) = chosen else {
+        return;
+    };
+    let names = signature.params.iter().flatten().map(|(_, n)| n.as_deref());
+    let params = names.zip(&types.params).enumerate().map(|(i, (name, m))| {
+        let name = name.map_or_else(|| format!("argument {}", i + 1), str::to_string);
+        (name, m)
+    });
+    let untold: Vec<String> = std::iter::once(("the return".to_string(), &types.returns))
+        .chain(params)
+        .filter_map(|(what, m)| {
+            let as_told = m.substituted.as_ref()?;
+            Some(format!(
+                "the type of {what} in the prototype: {as_told}, as decomp knows no such type"
+            ))
+        })
+        .collect();
+    if !untold.is_empty() {
+        out.unsent.entry(at).or_default().extend(untold);
+    }
+}
+
 /// Each of `commands` into `out` in order, once: a command sent already is not sent again.
 fn send(sent: &mut BTreeSet<String>, out: &mut Facts, commands: impl IntoIterator<Item = String>) {
     for c in commands {
@@ -391,15 +458,52 @@ pub(super) type NidsAt = BTreeMap<u64, Vec<String>>;
 /// An import from libc itself, by address: its page's declaration, unchecked, and its library.
 pub(super) type Unchecked = BTreeMap<u64, (LibcDeclaration, String)>;
 
-/// Each address's NIDs (its exports, PLT entries and synthetic import addresses), the addresses of
-/// code, and the names at several addresses of code: decomp attaches a prototype, a noreturn and a
-/// comment by name, so such a name reaches one of them at most.
+/// What [`addressed`] says of an image's addresses.
+pub(super) struct Addressed {
+    /// Each address's NIDs: its exports, PLT entries and synthetic import addresses. An export of a
+    /// NID described at another address ([`described_at`]) is not among them.
+    pub(super) nids_at: NidsAt,
+    /// The addresses of code.
+    pub(super) code: BTreeSet<u64>,
+    /// The names at several addresses of code: decomp attaches a prototype, a noreturn and a comment
+    /// by name, so such a name reaches one of them at most. None once [`distinct_names`] wrote the
+    /// image.
+    pub(super) ambiguous: BTreeSet<String>,
+    /// Each export of a NID described at another address: why nothing describes this one.
+    pub(super) elsewhere: BTreeMap<u64, String>,
+}
+
+/// `image`'s addresses, by what names/ and measured/ of `libraries` describe there.
 pub(super) fn addressed(
     image: &Image,
     written: &BinaryImage,
     symbols: &BTreeMap<u64, String>,
-) -> (NidsAt, BTreeSet<u64>, BTreeSet<String>) {
-    let mut nids_at: BTreeMap<u64, Vec<String>> = image.exports().clone();
+    libraries: &[Library],
+) -> Addressed {
+    let mut nids_at: NidsAt = image.exports().clone();
+    let code = code(image);
+    let ambiguous: BTreeSet<String> = shared_names(symbols, &code).into_keys().collect();
+    let described = described_at(image, libraries);
+    let mut elsewhere = BTreeMap::new();
+    for (at, nids) in &mut nids_at {
+        // A name still shared is refused for that reason, whichever function it is.
+        if symbols.get(at).is_some_and(|n| ambiguous.contains(n)) {
+            continue;
+        }
+        nids.retain(|nid| match described.get(nid) {
+            Some(home) if home != at => {
+                elsewhere.insert(
+                    *at,
+                    format!(
+                        "the image exports {nid} at {home:#x} too, and names/ and measured/ \
+                         describe the function there, not this one"
+                    ),
+                );
+                false
+            }
+            _ => true,
+        });
+    }
     for (entry, (nid, _)) in image.plt() {
         nids_at.entry(*entry).or_default().push(nid.clone());
     }
@@ -409,26 +513,12 @@ pub(super) fn addressed(
             .or_default()
             .push(import.nid.clone());
     }
-    // decomp attaches a prototype, a noreturn and a comment by name. A name at several addresses of
-    // code reaches one of them at most, and a driver loads each by address, which drops it.
-    let code: BTreeSet<u64> = image
-        .exports()
-        .keys()
-        .copied()
-        .chain(image.unexported_starts())
-        .collect();
-    let mut at_code: BTreeMap<&str, usize> = BTreeMap::new();
-    for (at, name) in symbols {
-        if code.contains(at) {
-            *at_code.entry(name.as_str()).or_default() += 1;
-        }
+    Addressed {
+        nids_at,
+        code,
+        ambiguous,
+        elsewhere,
     }
-    let ambiguous: BTreeSet<String> = at_code
-        .into_iter()
-        .filter(|(_, n)| *n > 1)
-        .map(|(name, _)| name.to_string())
-        .collect();
-    (nids_at, code, ambiguous)
 }
 
 /// libc's declaration of each symbol linked by libc whose page libc-report finds agrees (ps4-abi ABI-159),

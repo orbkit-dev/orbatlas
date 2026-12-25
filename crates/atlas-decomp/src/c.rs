@@ -1281,6 +1281,9 @@ pub fn c_of(
     mark_persons(&mut p, d, &given.labels, &given.globals, &facts.objects);
     inside_structures(&mut p, &given.globals);
     p.annotations = given.notes.clone();
+    let unsent = facts.unsent.get(&d.address).into_iter().flatten();
+    p.annotations
+        .extend(unsent.map(|u| format!("not applied: {u}")));
     p.annotations
         .extend(d.unapplied.iter().map(|u| format!("not applied: {u}")));
     p
