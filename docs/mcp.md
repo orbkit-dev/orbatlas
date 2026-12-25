@@ -515,6 +515,9 @@ would change in any other way: `atlas-cli resave` writes it in the usual form fi
 ⚠ A name that had already passed to another variable before this ran cannot be noticed: the old
 reason is then bound to the variable that has the name now, and is not returned.
 
+Close the application and the MCP servers of the project first: one that read the files before keeps
+the old text, and overwriting the file from there takes the new fingerprints away again.
+
 `atlas-cli check` remains a form check and does not decompile. The ignored atlas-app
 store test `reference_variable_reading_reasons_still_mean_the_current_c` audits all
 variable reasons from the committed reference HEAD against C in their exact images,
