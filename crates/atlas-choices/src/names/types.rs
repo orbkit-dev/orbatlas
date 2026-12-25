@@ -523,15 +523,74 @@ pub enum MeasuredReturn {
     Bits(u64),
 }
 
-/// Why the return type `spelling` contradicts the return `record` establishes (ps4-abi decision-14's rule,
+/// The callers a refusal names before it counts the rest.
+const READERS_NAMED: usize = 3;
+
+/// Whether `entry` declares that its function returns nothing.
+fn declares_void(entry: &Value) -> bool {
+    entry["returns"].as_str().map(str::trim) == Some("void")
+}
+
+/// What the `void` of `entry` rests on where the measurement of `record` alone would give the
+/// return a width (atl-107.55): the width's basis, a write of rax before the return that is not a
+/// result, as the stack protector's load of its guard. `None` where the entry does not declare
+/// `void`, where nothing establishes a width, and where `void` is refused: with no reading of the
+/// assembly behind it ([`read_in_the_code`]), with a measured caller that reads rax after the call
+/// ([`crate::measured::result_readers`]), and for the errno-wrapper template, whose eax is measured
+/// to be its result and not only written.
+pub fn void_by_reading(entry: &Value, record: &impl FunctionRecord) -> Option<String> {
+    if !declares_void(entry) || !read_in_the_code(entry, "returns") {
+        return None;
+    }
+    let record = record.function();
+    if record.errno_wrapper.is_some() || !crate::measured::result_readers(&*record).is_empty() {
+        return None;
+    }
+    crate::measured::measured_return(&*record).map(|(_, basis)| basis)
+}
+
+/// Why the return type of `entry` contradicts the return `record` establishes (ps4-abi decision-14's rule,
 /// the one the generator declares from the measurement alone by), or `None` where it agrees or
-/// nothing establishes one (ps4-abi ABI-97).
+/// nothing establishes one (ps4-abi ABI-97), or the entry gives none. A `void` is refused wherever a
+/// measured caller reads rax after the call, and stands on a reading of the assembly where none does
+/// ([`void_by_reading`]).
 pub fn return_disagreement(
-    spelling: &str,
+    entry: &Value,
     record: &impl FunctionRecord,
     structures: &(impl TypeSizes + ?Sized),
 ) -> Option<String> {
+    let spelling = entry["returns"].as_str().filter(|r| !r.trim().is_empty())?;
+    let void = declares_void(entry);
+    if void {
+        let readers = crate::measured::result_readers(record);
+        if !readers.is_empty() {
+            let more = readers.len().saturating_sub(READERS_NAMED);
+            return Some(format!(
+                "{spelling:?} returns nothing, and {} measured call site(s) read rax after the \
+                 call (ABI-28): {}{}",
+                readers.len(),
+                readers[..readers.len() - more].join(", "),
+                if more > 0 {
+                    format!(" and {more} more")
+                } else {
+                    String::new()
+                }
+            ));
+        }
+        if void_by_reading(entry, record).is_some() {
+            return None;
+        }
+    }
     let (measured, basis) = crate::measured::measured_return(record)?;
+    let basis = if void && record.function().errno_wrapper.is_none() {
+        format!(
+            "{basis}. No measured caller reads rax, so a reading of the assembly may say that \
+             the write is no result: give the return a source of kind {}",
+            READING_KINDS.join(" or ")
+        )
+    } else {
+        basis
+    };
     let size = type_size(spelling, structures);
     match measured {
         MeasuredReturn::Address if is_pointer(spelling) => None,

@@ -761,6 +761,63 @@ fn the_generator_declares_no_fixed_list_the_measurement_does_not_fix() {
         .contains("sceImeOpen(const SceImeParam *param);"));
 }
 
+/// atl-107.55: a `void` that stands on a reading over a measured write of rax is declared `void`,
+/// its note and its evidence saying what it rests on, and no width is held to. The control: the
+/// same entry returning the measured width carries that width and none of it.
+#[test]
+fn a_void_read_in_the_code_is_declared_with_what_it_rests_on() {
+    let nid = atlas_shared::nid("sceImeClose");
+    let written = |returns: &str| {
+        let mut names = names_doc();
+        let entry = names["functions"]
+            .as_array_mut()
+            .expect("functions")
+            .iter_mut()
+            .find(|f| f["function"] == "sceImeClose")
+            .expect("named");
+        entry["returns"] = json!(returns);
+        let header = atlas_generate::generate::header_text(
+            "libSceIme",
+            &measured_doc(),
+            &names,
+            "names/libSceIme.yaml",
+            "measured/libSceIme.json",
+            &Default::default(),
+            support::pinned().headers(),
+        )
+        .expect("generates");
+        let evidence = atlas_generate::generate::function_provenance_of(
+            &measured_doc(),
+            &names,
+            &nid,
+            &Default::default(),
+            "names/libSceIme.yaml",
+            "measured/libSceIme.json",
+        )
+        .expect("evidence")
+        .sentences
+        .join("\n");
+        (header, evidence)
+    };
+    let note = "return type void: a reading of the code, over a measured write of rax";
+    let (header, evidence) = written("void");
+    assert!(header.contains("\nvoid sceImeClose();"), "{header}");
+    assert!(header.contains(note), "{header}");
+    assert!(
+        evidence.contains("return void by a reading of the code")
+            && evidence.contains("no measured caller reads it")
+            && !evidence.contains("return width held to"),
+        "{evidence}"
+    );
+    let (header, evidence) = written("int32_t");
+    assert!(header.contains("\nint32_t sceImeClose();"), "{header}");
+    assert!(!header.contains(note), "{header}");
+    assert!(
+        evidence.contains("return width held to") && !evidence.contains("return void by a reading"),
+        "{evidence}"
+    );
+}
+
 /// Option D, the three controls in one header: a pending entry is `()` with its proposal and the
 /// bounds it waits for, and generates; the same entry over planted bounds is its fixed list with no
 /// edit to names/; an entry that contradicts a measured floor is still refused.

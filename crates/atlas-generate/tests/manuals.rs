@@ -499,6 +499,26 @@ fn an_undescribed_function_says_so_and_a_described_one_carries_its_text() {
 
 // --- RETURN VALUES --------------------------------------------------------------------------------
 
+/// atl-107.55: RETURN VALUES of a `void` that stands on a reading says that nothing is returned, and
+/// no width. The controls: the same record under the measured width's type, and a `void` with no
+/// reading behind it, state the width.
+#[test]
+fn return_values_of_a_void_read_in_the_code_state_no_width() {
+    let record = json!({"returns": [
+        {"by": "instruction", "bits": 64, "ret_at": "0x51", "at": "0x37"}]});
+    let facts = |returns: &str, kind: &str| {
+        let entry = json!({"function": "sceSynthetic", "returns": returns, "sources": [
+            {"for": ["returns"], "kind": kind, "image": "synthetic.sprx", "at": "0x37",
+             "fact": "f"}]});
+        manuals::return_facts(Some(&entry), Some(&record))
+    };
+    assert_eq!(vec![manuals::RETURNS_NOTHING], facts("void", "reading"));
+    for (returns, kind) in [("int64_t", "reading"), ("void", "measurement")] {
+        let said = facts(returns, kind).join(" ");
+        assert!(said.contains("64 bits wide"), "{returns} {kind}: {said}");
+    }
+}
+
 /// SCE's errno conversion is stated exactly where converts_errno holds. The control: the same record
 /// with the conversion removed says nothing of it, and with the return width removed too, says
 /// that nothing is measured. Over the synthetic libkernel.

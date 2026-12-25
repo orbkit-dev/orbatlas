@@ -351,6 +351,63 @@ fn public_prototype_type_refusal_names_the_choice_with_pid_return_control() {
     assert!(!saved.written.is_empty());
 }
 
+/// atl-107.55: a model that read the code submits `void` over a measured 32-bit write of rax: the
+/// gate accepts it, the C shows it and Save writes it. The control: `void` of a function whose
+/// synthetic caller reads the result is refused by the same gate, naming the call site, and its
+/// measured width is accepted.
+#[test]
+fn void_read_in_the_code_reaches_the_c_with_a_read_result_control() {
+    let dir = project_with_types(false, false, false, true);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let mut submit_as = |name: &str, ty: &str| {
+        let function = f(name);
+        run(
+            &mut app,
+            Edit::FunctionName {
+                function: function.clone(),
+                name: name.into(),
+            },
+        );
+        let mut edits = reasons(&app, &function, true);
+        for edit in [
+            Edit::Arity {
+                function: function.clone(),
+                arity: 0,
+                source: source(&app, &function),
+                also: vec![],
+            },
+            Edit::Returns {
+                function: function.clone(),
+                ty: ty.into(),
+                source: source(&app, &function),
+                also: vec![],
+            },
+        ] {
+            edits.push(edit);
+        }
+        let result = submit(&mut app, &function, edits);
+        (result, text(&app, &function))
+    };
+    let found = issues(submit_as("sceTinyStateGet", "void").0);
+    assert!(
+        found
+            .iter()
+            .any(|i| i.why.contains("returns-not-the-measured-width")
+                && i.why.contains("read rax after the call")
+                && i.why.contains("libSceTinyCaller.sprx:fn_")),
+        "{found:?}"
+    );
+    let (accepted, c) = submit_as("sceTinyStateGet", "int32_t");
+    accepted.unwrap();
+    assert!(c.contains("int32_t sceTinyStateGet(void)"), "{c}");
+    let (accepted, c) = submit_as("sceTinyPrototypePid", "void");
+    accepted.unwrap();
+    assert!(c.contains("void sceTinyPrototypePid(void)"), "{c}");
+    let saved = app.save_submission(app.revision()).unwrap();
+    assert!(saved.save.refused.is_empty(), "{saved:?}");
+    assert!(!saved.written.is_empty());
+}
+
 #[test]
 fn bound_sets_prototype_is_accepted_with_unbound_control() {
     // As in bound_sets, a return binding also determines its C type. This

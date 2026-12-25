@@ -54,6 +54,10 @@ const ARITY_KEYS: &[&str] = &["value", "sources"];
 /// line, a console run, or a reading of the code at an address. Never a measurement: a measurement
 /// that fixed the number would make it exact, and one that does not is what the choice is about.
 pub const ARITY_KINDS: &[&str] = &["freebsd", "console-run", "reading", "model-reading"];
+/// The kinds of source that are a reading of the assembly, a person's or a model's: what an error
+/// code's name may cite where Sony's table has none (decision-25 amended), and what a `void` return
+/// rests on where the code writes rax ([`void_by_reading`], atl-107.55).
+pub const READING_KINDS: &[&str] = &["reading", "model-reading"];
 /// The most integer arguments the registers carry: what a chosen arity counts (ps4-abi decision-39), and the
 /// last value offered where a bound is missing.
 pub const MAX_INTEGER_ARITY: u64 = 6;

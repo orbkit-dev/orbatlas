@@ -36,6 +36,8 @@ pub const NOT_DESCRIBED: &str = "Not described.";
 pub const UNSPECIFIED: &str = "The arguments are not known.";
 /// RETURN VALUES where nothing about the return is measured or described.
 pub const RETURN_NOT_KNOWN: &str = "The return value is not known.";
+/// RETURN VALUES of a function a person or a model read to return nothing (atl-107.55).
+pub const RETURNS_NOTHING: &str = "The function returns no value.";
 /// ERRORS where nobody listed one.
 pub const NO_ERRORS: &str = "The errors are not known.";
 /// ERRORS of an errno-wrapper that lists any (decision-17): what it returns, in the header that
@@ -550,12 +552,17 @@ pub fn header_of(measured: &Value, library: &str, nid: &str, name: &str) -> Stri
 
 /// What the page's RETURN VALUES says from the measurement of `record` alone, before a person's
 /// `returns_doc`: the errno conversion and the measured width, each a line nobody edits.
-pub fn return_facts(record: Option<&Value>) -> Vec<String> {
+/// A `void` that stands on a reading ([`names::void_by_reading`]) returns nothing, whatever width
+/// of rax was written.
+pub fn return_facts(entry: Option<&Value>, record: Option<&Value>) -> Vec<String> {
     let mut facts: Vec<String> = Vec::new();
     if record.is_some_and(atlas_external::freebsd_man::converts_errno) {
         facts.push(atlas_external::freebsd_doc::ERRNO.to_string());
     }
-    if let Some((w, _)) = record.and_then(atlas_choices::measured::measured_return) {
+    let void = entry.zip(record);
+    if void.is_some_and(|(e, r)| names::void_by_reading(e, r).is_some()) {
+        facts.push(RETURNS_NOTHING.to_string());
+    } else if let Some((w, _)) = record.and_then(atlas_choices::measured::measured_return) {
         facts.push(crate::generate::return_fact(&w));
     }
     facts
@@ -699,7 +706,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     // RETURN VALUES: what is measured, then a person's text; never how it was learned. Then
     // FreeBSD's where it is carried (ps4-abi decision-40).
     out.push(".Sh RETURN VALUES".into());
-    let mut facts = return_facts(record);
+    let mut facts = return_facts(entry, record);
     facts.extend(
         entry
             .and_then(|e| e["returns_doc"].as_str())

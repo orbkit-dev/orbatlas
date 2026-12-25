@@ -93,6 +93,11 @@ callers compare the result with (*The code returns -22 or 0.*). None gives the t
 instruction's width, a read the width one caller uses, a value one that occurs, so the type is a
 FreeBSD page's or yours, with its source.
 
+A type of another width than the measured one is refused. `void` is the exception: the write may be
+no result (the stack protector loads its guard into the same register), so `void` is accepted with
+**Code I read** as its source, as long as no measured caller reads the result. Where one does, the
+refusal names its call site.
+
 ### A return type of a family of names
 
 ![The return type step: clockid, a family of names of the library, offered as a type](img/unsaved.png)

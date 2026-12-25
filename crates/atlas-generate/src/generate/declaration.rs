@@ -701,6 +701,10 @@ impl Provenance {
     }
 }
 
+/// What the callers show of a `void` that stands on a reading ([`names::void_by_reading`]). ⚠ Also
+/// true where no caller was measured, which is why it never says that the callers show it.
+const VOID_CALLERS: &str = "no measured caller reads it";
+
 /// The one-line note over a named declaration (ATL-34): what its prototype claims beyond the
 /// measurement. `fixed`: whether the list is declared, rather than unspecified.
 pub fn claim_note(
@@ -736,6 +740,10 @@ pub fn claim_note(
     if measured_return(record).is_none() {
         let returns = entry["returns"].as_str().unwrap_or("");
         notes.push(format!("return type {returns}: no measurement supports it"));
+    } else if names::void_by_reading(entry, record).is_some() {
+        notes.push(format!(
+            "return type void: a reading of the code, over a measured write of rax; {VOID_CALLERS}"
+        ));
     }
     (!notes.is_empty()).then(|| notes.join("; "))
 }
@@ -822,7 +830,14 @@ pub(super) fn function_provenance(
     };
 
     let record = &record;
-    lines.extend(measured_sentences(&nid, record, measured, measured_path)?);
+    let void = names::void_by_reading(entry, record);
+    lines.extend(measured_sentences(
+        &nid,
+        record,
+        measured,
+        measured_path,
+        void.as_deref(),
+    )?);
 
     let Some(params) = entry.get("params").and_then(Value::as_array) else {
         lines.extend(w(
@@ -950,12 +965,14 @@ pub(super) fn function_provenance(
 /// What the measurement of `record` says, a sentence each, as a named declaration's provenance
 /// comment carries it: the integer, float and stack bounds with their methods, the variadic and
 /// thin-wrapper verdicts, the syscall a stub makes, the return width, what was not established, the SDK gates, and the image
-/// and tasks it all rests on.
+/// and tasks it all rests on. `void`: what [`names::void_by_reading`] says of the entry, where its
+/// `void` stands on a reading over a measured write of rax, so no width is held to.
 pub(super) fn measured_sentences(
     nid: &str,
     record: &Function,
     measured: &Value,
     measured_path: &str,
+    void: Option<&str>,
 ) -> Result<Vec<String>, Refused> {
     let mut lines: Vec<String> = Vec::new();
     let w = |s: String| [s];
@@ -1088,7 +1105,12 @@ pub(super) fn measured_sentences(
     }
     lines.extend(syscall_stub_lines(nid, record, &mut tasks)?);
     // The return width the names entry's return type is held to (ps4-abi ABI-97), where one is established.
-    if let Some((_, basis)) = measured_return(record) {
+    if let Some(basis) = void {
+        lines.extend(w(format!(
+            "return void by a reading of the code, over the measured write of rax: {basis}. \
+             {VOID_CALLERS}."
+        )));
+    } else if let Some((_, basis)) = measured_return(record) {
         lines.extend(w(format!("return width held to: {basis}.")));
     }
     let not_established = record.not_established.as_ref();

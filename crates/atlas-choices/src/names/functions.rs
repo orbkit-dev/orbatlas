@@ -82,10 +82,10 @@ pub(super) fn check_functions(
     sizes: &Sizes,
 ) {
     let mut seen = BTreeSet::new();
-    for (i, entry) in items(names, "functions").iter().enumerate() {
+    for (i, whole) in items(names, "functions").iter().enumerate() {
         let (Some(entry), Some(name)) = (
-            entry.as_object(),
-            entry.get("function").and_then(Value::as_str),
+            whole.as_object(),
+            whole.get("function").and_then(Value::as_str),
         ) else {
             f.add(
                 format!("functions[{i}]"),
@@ -175,21 +175,15 @@ pub(super) fn check_functions(
             continue;
         };
         // ps4-abi ABI-97: a return type is a choice only where nothing measured its width (ps4-abi decision-14).
-        if let Some(r) = entry
-            .get("returns")
-            .and_then(Value::as_str)
-            .filter(|r| !r.trim().is_empty())
-        {
-            if let Some(why) = return_disagreement(r, &record, sizes) {
-                f.add(
-                    format!("{at}.returns"),
-                    "returns-not-the-measured-width",
-                    format!(
-                        "{why}. A return type whose width the measurement establishes is held to \
-                         it, as a declaration from the measurement alone is (decision-14)"
-                    ),
-                );
-            }
+        if let Some(why) = return_disagreement(whole, &record, sizes) {
+            f.add(
+                format!("{at}.returns"),
+                "returns-not-the-measured-width",
+                format!(
+                    "{why}. A return type whose width the measurement establishes is held to \
+                     it, as a declaration from the measurement alone is (decision-14)"
+                ),
+            );
         }
         check_arity(f, &at, entry, Some(&record));
         check_params(f, &at, entry, &record, sizes);

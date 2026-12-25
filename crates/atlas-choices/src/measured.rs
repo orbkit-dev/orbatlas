@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 
 use atlas_format::callers::{CallerStructure, Callers};
 use atlas_format::hardware::{self, Run, Size};
-use atlas_format::measured::{read, Floor, Function, FunctionRecord, Return, Structure};
+use atlas_format::measured::{read, Floor, Function, FunctionRecord, Return, ReturnUse, Structure};
 use serde_json::{json, Value};
 
 use crate::names;
@@ -163,6 +163,17 @@ pub fn corpus_overlay(measured: &Value, corpora: &[Value]) -> Value {
                         "file": file,
                         "usage": usage,
                     }));
+                }
+            }
+            // atl-107.55: a summary above hides every weaker corpus's, so the callers that read
+            // the result are listed for each corpus.
+            let readers = readers_in(record.rest.get("callers"), record.return_use.as_ref());
+            if !readers.is_empty() {
+                if !target[READ_BY_CORPUS].is_array() {
+                    target[READ_BY_CORPUS] = json!([]);
+                }
+                if let Some(list) = target[READ_BY_CORPUS].as_array_mut() {
+                    list.push(json!({"corpus": corpus["corpus"]["id"], "callers": readers}));
                 }
             }
             if let Some(uses) = &record.return_use {
@@ -446,6 +457,55 @@ pub fn measured_return(record: &impl FunctionRecord) -> Option<(names::MeasuredR
         )),
         _ => None,
     }
+}
+
+/// ⚠ Laid over by [`corpus_overlay`], never in a measured/ file: per caller corpus, strongest
+/// first, the call sites that read a function's result (atl-107.55), `{corpus, callers}`.
+const READ_BY_CORPUS: &str = "result_read_by_corpus";
+
+/// The call sites of `callers` whose first use of the result is a read of it (ps4-abi ABI-28), by
+/// id; where `uses` counts reads and no site is listed with one, the summary's source instead, so a
+/// read counted is never lost.
+fn readers_in(callers: Option<&Value>, uses: Option<&ReturnUse>) -> Vec<String> {
+    let sites: Vec<String> = callers
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|c| c["result_use"]["by"] == "read")
+        .map(|c| c["id"].as_str().unwrap_or("an unnamed site").to_string())
+        .collect();
+    let counted = uses.is_some_and(|u| u.address > 0 || u.reads.values().any(|n| *n > 0));
+    if sites.is_empty() && counted {
+        let source = uses.and_then(|u| u.source.as_deref());
+        return vec![source
+            .unwrap_or("a caller the summary does not name")
+            .into()];
+    }
+    sites
+}
+
+/// Every measured call site that reads the function's result after the call (ps4-abi ABI-28): the
+/// system modules', then each caller corpus's laid over `record` ([`corpus_overlay`]), with its
+/// corpus. ⚠ Empty says that no measured caller reads it, which is also so where none was measured.
+pub fn result_readers(record: &impl FunctionRecord) -> Vec<String> {
+    let record = record.function();
+    let mut out: Vec<String> = Vec::new();
+    let by_corpus = record.rest.get(READ_BY_CORPUS).and_then(Value::as_array);
+    for c in by_corpus.into_iter().flatten() {
+        let corpus = c["corpus"].as_str().unwrap_or("?");
+        let sites = c["callers"].as_array().into_iter().flatten();
+        out.extend(
+            sites
+                .filter_map(Value::as_str)
+                .map(|s| format!("{s} (corpus {corpus})")),
+        );
+    }
+    let callers = record.callers.clone().map(Value::Array);
+    // A summary laid over from a corpus is that corpus's, listed above already.
+    let uses = record.return_use.as_ref().filter(|_| out.is_empty());
+    let mut own = readers_in(callers.as_ref(), uses);
+    own.append(&mut out);
+    own
 }
 
 /// A value as prose writes it: a string as it is, a list quoted, anything else as JSON. The one

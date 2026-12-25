@@ -806,7 +806,7 @@ const HEAD_PARTS: &[&str] = &["returns", "doc", "returns_doc", "errors", "freebs
 fn head(entry: Option<&FunctionEntry>, record: Option<&Value>, trees: &[Tree]) -> Head {
     let Some(e) = entry else {
         return Head {
-            returns_measured: atlas_generate::manuals::return_facts(record),
+            returns_measured: atlas_generate::manuals::return_facts(None, record),
             ..Head::default()
         };
     };
@@ -840,7 +840,10 @@ fn head(entry: Option<&FunctionEntry>, record: Option<&Value>, trees: &[Tree]) -
             .as_ref()
             .map(|_| e.sources().iter().any(|s| s.backs("returns"))),
         returns_doc: e.text("returns_doc").map(str::to_string),
-        returns_measured: atlas_generate::manuals::return_facts(record),
+        returns_measured: atlas_generate::manuals::return_facts(
+            serde_json::to_value(e).ok().as_ref(),
+            record,
+        ),
         sourced: sourced(&cited),
         cited,
         unsourced: e.unbacked(HEAD_PARTS),

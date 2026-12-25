@@ -497,7 +497,8 @@ fn void_needs_every_ceiling_at_zero() {
 }
 
 /// AC2: a return type is held to the width the measurement establishes: the run's 32-bit write to
-/// eax. The controls: `int32_t` and `int` agree; nothing measured leaves the choice free.
+/// eax. The controls: `int32_t` and `int` agree; nothing measured leaves the choice free. `void`,
+/// which a reading may say over the write (atl-107.55), has tests of its own below.
 #[test]
 fn a_return_type_is_held_to_the_measured_width() {
     let mut doc = real_names();
@@ -507,7 +508,6 @@ fn a_return_type_is_held_to_the_measured_width() {
         ("uint32_t", false),
         ("int64_t", true),
         ("void *", true),
-        ("void", true),
     ] {
         function(&mut doc, "sceImeClose")["returns"] = json!(returns);
         assert_eq!(
@@ -519,6 +519,195 @@ fn a_return_type_is_held_to_the_measured_width() {
     let mut unmeasured = measured();
     obj(&mut unmeasured["functions"]["TmVP8LzcFcY"]).remove("returns");
     assert!(!codes(&doc, &unmeasured).contains(&"returns-not-the-measured-width"));
+}
+
+/// The test names document with sceImeClose returning `void`, backed by `source` alone.
+fn close_is_void(source: Value) -> Map<String, Value> {
+    let mut doc = real_names();
+    let entry = function(&mut doc, "sceImeClose");
+    entry["returns"] = json!("void");
+    entry["sources"] = json!([source]);
+    doc
+}
+
+/// What the check says of the return type of `doc`'s sceImeClose, where it refuses it.
+fn return_refusal(doc: &Map<String, Value>, measured: &Value, corpora: &[Value]) -> Option<String> {
+    support::report(doc, Some(measured), None, corpora)
+        .faults
+        .into_iter()
+        .find(|f| f.code == "returns-not-the-measured-width")
+        .inspect(|f| assert_eq!("functions.sceImeClose.returns", f.at))
+        .map(|f| f.message)
+}
+
+/// [`measured`] with `uses`, each a call site of sceImeClose and its first use of the result.
+fn used_by(uses: &[(&str, Value)]) -> Value {
+    let mut m = measured();
+    let record = &mut m["functions"][nid("sceImeClose")];
+    let used = callers_with(uses);
+    record["callers"] = used["callers"].clone();
+    record["return_use"] = used["return_use"].clone();
+    m
+}
+
+/// The call sites `uses` and the summary counted from them, as a record of measured/ holds both.
+fn callers_with(uses: &[(&str, Value)]) -> Value {
+    let mut reads: std::collections::BTreeMap<String, u64> = Default::default();
+    let (mut address, mut other) = (0, 0);
+    for (_, u) in uses {
+        match (u["by"] == "read", u["address"] == true) {
+            (true, true) => address += 1,
+            (true, false) => *reads.entry(u["bits"].to_string()).or_default() += 1,
+            _ => other += 1,
+        }
+    }
+    json!({
+        "callers": uses.iter().map(|(id, u)| json!({
+            "id": id, "image_sha256": "4b".repeat(32), "first_call": false, "result_use": u,
+        })).collect::<Vec<_>>(),
+        "return_use": {"sites": uses.len(), "reads": reads, "address": address,
+            "sign_extended": 0, "zero_extended": 0, "overwritten": other, "returned": 0,
+            "call_before": 0, "source": "call sites written for a test"},
+    })
+}
+
+fn read_at(bits: u64, address: bool) -> Value {
+    json!({"by": "read", "at": "0x29", "bits": bits, "extend": null, "address": address})
+}
+
+const MODEL_READING: fn() -> Value = || {
+    json!({"for": ["returns"], "kind": "model-reading", "model": "synthetic/model",
+           "image": "libSceIme.sprx", "at": "0x1338", "insn": "mov eax, dword ptr [rcx]"})
+};
+
+/// atl-107.55: `void` over a measured write of rax stands on a reading of the assembly, a person's
+/// or a model's. The controls: any other kind of source, a reading that backs another part, a
+/// reading that names no address and no source at all each leave it refused, the refusal saying
+/// what would settle it; and a reading makes no other type of the wrong width stand.
+#[test]
+fn void_over_a_written_rax_needs_a_reading_of_the_code() {
+    let m = measured();
+    let reading = test_source(&["returns"]);
+    for source in [reading.clone(), MODEL_READING()] {
+        accept(&close_is_void(source), &m);
+    }
+    let refused = |doc: &Map<String, Value>| {
+        let why = return_refusal(doc, &m, &[]).expect("refused");
+        assert!(
+            why.contains("32 bits") && why.contains("reading or model-reading"),
+            "{why}"
+        );
+    };
+    refused(&close_is_void(
+        json!({"for": ["returns"], "kind": "measurement", "fact": "a fact written for a test"}),
+    ));
+    refused(&close_is_void(
+        json!({"for": ["returns"], "kind": "call-site", "image": "some.sprx", "at": "0x20"}),
+    ));
+    refused(&close_is_void(test_source(&["doc"])));
+    let mut nowhere = reading.clone();
+    obj(&mut nowhere).remove("at");
+    refused(&close_is_void(nowhere));
+    let mut unsourced = close_is_void(reading.clone());
+    obj(function(&mut unsourced, "sceImeClose")).remove("sources");
+    refused(&unsourced);
+    for ty in ["int64_t", "void *"] {
+        let mut doc = close_is_void(reading.clone());
+        function(&mut doc, "sceImeClose")["returns"] = json!(ty);
+        let why = return_refusal(&doc, &m, &[]).expect("refused");
+        assert!(!why.contains("model-reading"), "{ty}: {why}");
+    }
+}
+
+/// atl-107.55: a measured caller that reads rax after the call keeps `void` refused whatever read
+/// the code, and the refusal names it; also where the callers' widths tie, and the measurement
+/// gives the return no width. The controls: the same sites that overwrite rax, return with it
+/// unread or call again first leave the reading standing.
+#[test]
+fn void_is_refused_while_a_measured_caller_reads_rax_and_names_it() {
+    let doc = close_is_void(test_source(&["returns"]));
+    let site = "some.sprx:fn_10:0x20";
+    let other = "other.sprx:fn_40:0x50";
+    for by in ["overwritten", "returned", "call_before"] {
+        let unread = json!({"by": by, "at": "0x29", "call_at": "0x29"});
+        accept(&doc, &used_by(&[(site, unread)]));
+    }
+    let over = json!({"by": "overwritten", "at": "0x59"});
+    for used in [read_at(32, false), read_at(64, true)] {
+        let why = return_refusal(&doc, &used_by(&[(site, used), (other, over.clone())]), &[])
+            .expect("refused");
+        assert!(why.contains(site) && why.contains("read rax"), "{why}");
+        assert!(!why.contains(other), "it reads nothing: {why}");
+    }
+    let tie = used_by(&[(site, read_at(32, false)), (other, read_at(64, false))]);
+    let record = &tie["functions"][nid("sceImeClose")];
+    assert_eq!(None, atlas_choices::measured::measured_return(record));
+    let why = return_refusal(&doc, &tie, &[]).expect("refused");
+    assert!(why.contains(site) && why.contains(other), "{why}");
+    // Many callers are counted after the first ones named.
+    let ids: Vec<String> = (1..=5)
+        .map(|i| format!("some.sprx:fn_{i}0:0x{i}4"))
+        .collect();
+    let many: Vec<(&str, Value)> = ids
+        .iter()
+        .map(|id| (id.as_str(), read_at(32, false)))
+        .collect();
+    let why = return_refusal(&doc, &used_by(&many), &[]).expect("refused");
+    assert!(
+        why.contains("5 measured call site(s)") && why.contains("and 2 more"),
+        "{why}"
+    );
+    // A summary that counts a read and lists no site is still a read.
+    let mut summary = used_by(&[(site, read_at(32, false))]);
+    obj(&mut summary["functions"][nid("sceImeClose")]).remove("callers");
+    let why = return_refusal(&doc, &summary, &[]).expect("refused");
+    assert!(why.contains("call sites written for a test"), "{why}");
+}
+
+/// atl-107.55: a caller of any corpus that reads rax keeps `void` refused, also where the system
+/// modules' summary, which hides every corpus's, or a stronger corpus's shows no read. The control:
+/// the same corpora with every site overwriting rax.
+#[test]
+fn void_is_held_to_the_callers_of_every_corpus() {
+    let doc = close_is_void(test_source(&["returns"]));
+    let over = || json!({"by": "overwritten", "at": "0x59"});
+    let m = used_by(&[("some.sprx:fn_10:0x20", over())]);
+    let corpus = |id: &str, used: Value| {
+        json!({"library": "libSceIme", "corpus": {"id": id},
+               "callee": {"image_sha256": m["image"]["sha256"]},
+               "functions": {nid("sceImeClose"): callers_with(&[("eboot.bin:fn_1000:0x1024", used)])}})
+    };
+    let quiet = [corpus("cusa-00001", over()), corpus("cusa-00002", over())];
+    for measured in [&m, &measured()] {
+        assert_eq!(None, return_refusal(&doc, measured, &quiet));
+        let read = [
+            corpus("cusa-00001", over()),
+            corpus("cusa-00002", read_at(32, false)),
+        ];
+        let why = return_refusal(&doc, measured, &read).expect("refused");
+        assert!(
+            why.contains("eboot.bin:fn_1000:0x1024 (corpus cusa-00002)")
+                && !why.contains("cusa-00001"),
+            "{why}"
+        );
+    }
+}
+
+/// atl-107.55: the errno-wrapper template's eax is measured to be its result, not only written, so
+/// no reading makes it `void`. The control: the same record without the template.
+#[test]
+fn void_is_refused_for_the_errno_wrapper_template() {
+    let doc = close_is_void(test_source(&["returns"]));
+    let mut m = measured();
+    accept(&doc, &m);
+    m["functions"][nid("sceImeClose")]["errno_wrapper"] = json!({
+        "success": "the callee's result", "errno_function_nid": nid("__error"), "callee": "0x1500",
+        "method": "written for a test", "assumes": "nothing", "task": "ABI-43"});
+    let why = return_refusal(&doc, &m, &[]).expect("refused");
+    assert!(
+        why.contains("errno-wrapper") && !why.contains("model-reading"),
+        "{why}"
+    );
 }
 
 #[test]

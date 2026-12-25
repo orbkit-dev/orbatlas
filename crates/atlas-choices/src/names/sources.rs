@@ -281,6 +281,26 @@ pub fn backed_parts(what: &str, entry: &Value) -> BTreeSet<String> {
     }
 }
 
+/// Whether a reading of the assembly ([`READING_KINDS`]) on `entry` backs `part`: a source of that
+/// kind whose own fields are whole.
+pub fn read_in_the_code(entry: &Value, part: &str) -> bool {
+    entry["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+        .filter(|s| {
+            s.get("for")
+                .and_then(Value::as_array)
+                .is_some_and(|parts| parts.iter().any(|p| p == part))
+        })
+        .any(|s| {
+            let mut faults = Faults::default();
+            check_source_fields(&mut faults, "", s).is_some_and(|k| READING_KINDS.contains(&k))
+                && faults.0.is_empty()
+        })
+}
+
 /// The fields common to every source, independent of the entry or part it backs.
 pub(crate) fn check_source_fields(
     f: &mut Faults,
@@ -458,7 +478,7 @@ pub(super) fn check_entry_sources(
                 _ if kind == SONY_NAME && (what, part) != ("error", "name") => Some(
                     "a sony-name source backs an error code's name alone (decision-25)".to_string(),
                 ),
-                ("error", "name") if ![SONY_NAME, "reading", "model-reading"].contains(&kind) => Some(format!(
+                ("error", "name") if kind != SONY_NAME && !READING_KINDS.contains(&kind) => Some(format!(
                     "a {kind} source backs no error code's name: it is backed by a name in Sony's \
                      image, {SONY_NAME}, or a reading where its table has no code (decision-25 amended)"
                 )),

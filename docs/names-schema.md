@@ -91,6 +91,24 @@ the chosen list's, not a measurement's.
 A measured float floor or stack floor above 0 still contradicts such a list:
 `fewer-floats-than-the-floor` or `fewer-stack-than-the-floor`, as before.
 
+## `void` over a measured write of rax (atl-107.55)
+
+A return type is held to the width the measurement establishes (`returns-not-the-measured-width`).
+A write of rax before a `ret` is not always a result: the stack protector loads its guard there.
+`returns: void` over such a write is accepted where a source of kind `reading` or `model-reading`
+backs `returns` and no measured caller reads rax after the call.
+
+- The callers are every call site measured, the system modules' and each caller corpus's
+  (`callers[].result_use`, `by: read`, a read as an address among them). One that reads rax keeps
+  `void` refused whatever its source, also where the callers' widths tie and no width is
+  established; the refusal names the call sites. A site that overwrites rax, returns with it unread
+  or makes another call first reads nothing.
+- ⚠ A function with no measured caller is accepted on the reading alone: nothing measured
+  contradicts it.
+- An errno-wrapper stays refused: the template's eax is measured to be its result.
+- The measurement is not changed. The header's note and the evidence say that the `void` is a
+  reading over a measured write, and the manual page that the function returns no value.
+
 ## Ready on an unspecified declaration (ATL-54)
 
 `ready: true` says the entry says what it can. Where the header declares the function with
