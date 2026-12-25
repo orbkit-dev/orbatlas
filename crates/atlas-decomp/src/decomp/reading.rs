@@ -432,6 +432,12 @@ pub(super) fn tell(p: &mut Process, told: &[String], deadline: Deadline) -> Resu
     Ok(())
 }
 
+/// Leaves no function loaded, as a refused `lo fu` does. decomp then looks a name up in the image
+/// alone, and not first in the function.
+fn load_none(p: &mut Process, deadline: Deadline) -> Result<(), Failure> {
+    p.run("lo fu atlas_no_function", deadline).map(|_| ())
+}
+
 /// The function at `address` made anew, for one whose names decomp cannot take off: `remove` finds
 /// a symbol by its name, which several values of one function may share (ATL-45).
 fn made_anew(
@@ -443,9 +449,7 @@ fn made_anew(
     deadline: Deadline,
 ) -> Result<(), Failure> {
     if !by_address {
-        // With no function loaded a name is looked up in the image alone; a refused `lo fu`
-        // leaves none loaded.
-        p.run("lo fu atlas_no_function", deadline)?;
+        load_none(p, deadline)?;
         let c = format!("remove {name}");
         check(&c, p.run(&c, deadline)?)?;
     }
@@ -517,17 +521,22 @@ fn declared(line: &str) -> Option<&str> {
 /// Puts the image's data back to `known`, what decomp was told of it (ATL-107.54). A decompile
 /// declares each datum it was not told of, named and typed (`iRam…`, `xRam…`) by the first function
 /// that touches it, for every later one: removed. And it gives a type to one told only its size
-/// (`xunknown8`), for every later one too: told it again.
+/// (`xunknown8`), for every later one too: told it again. Where anything was changed no function is
+/// loaded after: a parameter may have a datum's name.
 pub(super) fn forget_globals(
     p: &mut Process,
     known: &Globals,
     deadline: Deadline,
 ) -> Result<(), Failure> {
-    for (name, now) in globals(p, deadline)? {
+    let mut changed = globals(p, deadline)?;
+    changed.retain(|name, now| known.get(name) != Some(now));
+    if !changed.is_empty() {
+        load_none(p, deadline)?;
+    }
+    for name in changed.into_keys() {
         // Where two data share the name decomp refuses either command.
         let c = match known.get(&name) {
             None => format!("remove {name}"),
-            Some(told) if *told == now => continue,
             Some(told) => {
                 let ty = told[0].strip_suffix(&format!("{name};")).unwrap_or("");
                 format!("retype {name} {ty}")

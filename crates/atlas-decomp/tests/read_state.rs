@@ -573,6 +573,22 @@ fn what_is_told_by_size_alone_is_typed_by_each_function_for_itself() {
     }
 }
 
+/// decomp looks a name up in the function loaded first: a parameter with a datum's name is not told
+/// the datum's type in its place.
+#[test]
+fn a_datum_is_put_back_past_a_parameter_of_its_name() {
+    let told = [IMPORTED[0], "parse line extern int4 derf(int8 *imported);"];
+    for at in [DERF, KX] {
+        let (first, after) = first_and_after(&pinned(), &[], &told, &[DERF], at);
+        assert!(first.c.contains("imported"), "{}", first.c);
+        same(&first, &after);
+        // The control: the function still loaded.
+        let (control, _dir) = without("'lo fu atlas_no_function'", 0);
+        let (first, after) = first_and_after(&control, &[], &told, &[DERF], at);
+        assert_ne!(first.c, after.c);
+    }
+}
+
 /// Two functions that call each other are each recovered the same, whichever is read first.
 #[test]
 fn a_recursive_group_is_recovered_the_same_from_either_end() {
