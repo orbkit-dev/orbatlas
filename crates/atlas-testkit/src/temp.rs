@@ -3,10 +3,10 @@
 
 //! Empty fixture directories, removed on drop and swept after an owner exits or is killed.
 
-// atlas-elftest and the tests of crates that may not depend on testkit or shared include this file
+// atlas-elftest and the tests of crates that may not depend on testkit or decomp include this file
 // by its path, so it includes the one implementation (atlas-decomp's too) the same way.
 #[allow(dead_code)]
-#[path = "../../atlas-shared/src/scratch.rs"]
+#[path = "../../atlas-decomp/src/scratch.rs"]
 mod scratch;
 use scratch::Kind;
 use std::io;

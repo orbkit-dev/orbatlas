@@ -1,6 +1,6 @@
 //! atl-108.21: which directories a sweep removes and which it never does. Everything happens under
 //! a directory of the test's own in the target directory, never in the real temporary directory.
-use atlas_shared::scratch::{Host, Kind, TempDir};
+use atlas_decomp::scratch::{Host, Kind, TempDir};
 use std::cell::RefCell;
 use std::fs::{self, File, TryLockError};
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-/// The same source compiled again, as in a test that has both atlas-testkit and atlas-shared: its
+/// The same source compiled again, as in a test that has both atlas-testkit and atlas-decomp: its
 /// serials start at 0 too, so the two contend for one process's names.
 #[allow(dead_code)]
 #[path = "../src/scratch.rs"]

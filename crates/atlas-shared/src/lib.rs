@@ -12,7 +12,6 @@ pub mod git;
 pub mod ioccom;
 pub mod platforms;
 pub mod sce;
-pub mod scratch;
 pub mod types;
 
 /// Appended to a name before hashing: a public interoperability constant, not a key.

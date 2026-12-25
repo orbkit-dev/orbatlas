@@ -19,7 +19,8 @@
 //! file that its living owner does not hold. Where files cannot be locked at all, the directory is
 //! `unlocked-<pid>-<serial>`, which no sweep looks at.
 //!
-//! atlas-testkit's `temp.rs` compiles this file by its path, so its tests are in
+//! It is not atlas-shared's: that crate's root is measuring code (decision-26), so a module added
+//! there moves every digest of measured/. atlas-testkit's `temp.rs` compiles this file by its path, so its tests are in
 //! `tests/scratch.rs`, not here.
 
 use std::fs::{self, File, TryLockError};

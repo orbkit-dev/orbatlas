@@ -36,6 +36,7 @@ pub mod effects;
 pub mod ghidra_facts;
 pub mod listing;
 pub mod objects;
+pub mod scratch;
 pub mod split;
 mod wire;
 

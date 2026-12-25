@@ -19,7 +19,7 @@ pub(super) struct Session {
     /// The functions this process has been sent the comments of.
     pub(super) commented: BTreeSet<String>,
     pub(super) process: Option<Process>,
-    scratch: Option<atlas_shared::scratch::TempDir>,
+    scratch: Option<crate::scratch::TempDir>,
     pub(super) cache: HashMap<u64, Arc<Decompiled>>,
     /// The functions whose parameters decomp may recover from their own code when a caller is
     /// read, and lock while it is (ps4-abi ABI-131): Ghidra's guess, said so in the C.
@@ -159,9 +159,8 @@ impl Session {
             let file = match &self.scratch {
                 Some(dir) => dir.path().join("image.xml"),
                 None => {
-                    let dir =
-                        atlas_shared::scratch::TempDir::new(atlas_shared::scratch::Kind::Decomp)
-                            .map_err(|e| Failure::Start(format!("decomp scratch: {e}")))?;
+                    let dir = crate::scratch::TempDir::new(crate::scratch::Kind::Decomp)
+                        .map_err(|e| Failure::Start(format!("decomp scratch: {e}")))?;
                     let file = dir.path().join("image.xml");
                     std::fs::write(&file, savefile(&self.xml, &self.commands))
                         .map_err(|e| Failure::Start(format!("{}: {e}", file.display())))?;
