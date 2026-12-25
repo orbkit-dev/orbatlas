@@ -531,19 +531,26 @@ fn declares_void(entry: &Value) -> bool {
     entry["returns"].as_str().map(str::trim) == Some("void")
 }
 
+/// Whether `record` measures SCE's error conversion, by [`atlas_external::freebsd_man::converts_errno`],
+/// the one rule the manual states it by: the wrapper template, a forwarder of shape `errno-return`,
+/// or the conversion found elsewhere. The value is then measured to be the function's result.
+fn returns_errno(record: &Function) -> bool {
+    atlas_external::freebsd_man::converts_errno(&serde_json::json!(record))
+}
+
 /// What the `void` of `entry` rests on where the measurement of `record` alone would give the
 /// return a width (atl-107.55): the width's basis, a write of rax before the return that is not a
 /// result, as the stack protector's load of its guard. `None` where the entry does not declare
 /// `void`, where nothing establishes a width, and where `void` is refused: with no reading of the
 /// assembly behind it ([`read_in_the_code`]), with a measured caller that reads rax after the call
-/// ([`crate::measured::result_readers`]), and for the errno-wrapper template, whose eax is measured
-/// to be its result and not only written.
+/// ([`crate::measured::result_readers`]), and where the function returns SCE's error conversion
+/// ([`returns_errno`]), which is measured to be its result and not only a write.
 pub fn void_by_reading(entry: &Value, record: &impl FunctionRecord) -> Option<String> {
     if !declares_void(entry) || !read_in_the_code(entry, "returns") {
         return None;
     }
     let record = record.function();
-    if record.errno_wrapper.is_some() || !crate::measured::result_readers(&*record).is_empty() {
+    if returns_errno(&record) || !crate::measured::result_readers(&*record).is_empty() {
         return None;
     }
     crate::measured::measured_return(&*record).map(|(_, basis)| basis)
@@ -582,7 +589,12 @@ pub fn return_disagreement(
         }
     }
     let (measured, basis) = crate::measured::measured_return(record)?;
-    let basis = if void && record.function().errno_wrapper.is_none() {
+    let basis = if void && returns_errno(&record.function()) {
+        format!(
+            "{basis}. On failure it returns 0x80020000 | errno, which is a result, so no reading \
+             makes it void"
+        )
+    } else if void {
         format!(
             "{basis}. No measured caller reads rax, so a reading of the assembly may say that \
              the write is no result: give the return a source of kind {}",

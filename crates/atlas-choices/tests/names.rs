@@ -693,21 +693,41 @@ fn void_is_held_to_the_callers_of_every_corpus() {
     }
 }
 
-/// atl-107.55: the errno-wrapper template's eax is measured to be its result, not only written, so
-/// no reading makes it `void`. The control: the same record without the template.
+/// atl-107.55: a value of SCE's error conversion is measured to be the function's result, not only
+/// written, so no reading makes it `void`: for the wrapper template, a forwarder that returns
+/// errno and the conversion found elsewhere. The controls: the same record without any of them, and
+/// with a forwarder of another shape.
 #[test]
 fn void_is_refused_for_the_errno_wrapper_template() {
     let doc = close_is_void(test_source(&["returns"]));
-    let mut m = measured();
-    accept(&doc, &m);
-    m["functions"][nid("sceImeClose")]["errno_wrapper"] = json!({
-        "success": "the callee's result", "errno_function_nid": nid("__error"), "callee": "0x1500",
-        "method": "written for a test", "assumes": "nothing", "task": "ABI-43"});
-    let why = return_refusal(&doc, &m, &[]).expect("refused");
-    assert!(
-        why.contains("errno-wrapper") && !why.contains("model-reading"),
-        "{why}"
-    );
+    let with = |key: &str, fact: Value| {
+        let mut m = measured();
+        m["functions"][nid("sceImeClose")][key] = fact;
+        m
+    };
+    let forwarder = |shape: &str| json!({"shape": shape, "callee": "0x1500", "task": "ABI-71"});
+    accept(&doc, &measured());
+    accept(&doc, &with("forwarder", forwarder("tail-jump")));
+    for (key, fact) in [
+        (
+            "errno_wrapper",
+            json!({"success": "the callee's result", "errno_function_nid": nid("__error"),
+                   "callee": "0x1500", "method": "written for a test", "assumes": "nothing",
+                   "task": "ABI-43"}),
+        ),
+        ("forwarder", forwarder("errno-return")),
+        (
+            "errno_conversion",
+            json!({"call": "0x1310", "read": "0x1314", "convert": "0x1318", "task": "ABI-130"}),
+        ),
+    ] {
+        let why = return_refusal(&doc, &with(key, fact), &[]).unwrap_or_else(|| panic!("{key}"));
+        assert!(
+            why.contains("0x80020000 | errno") && why.contains("no reading makes it void"),
+            "{key}: {why}"
+        );
+        assert!(!why.contains("model-reading"), "{key}: {why}");
+    }
 }
 
 #[test]

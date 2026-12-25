@@ -105,7 +105,9 @@ backs `returns` and no measured caller reads rax after the call.
   or makes another call first reads nothing.
 - ⚠ A function with no measured caller is accepted on the reading alone: nothing measured
   contradicts it.
-- An errno-wrapper stays refused: the template's eax is measured to be its result.
+- A function that returns SCE's error conversion (`0x80020000 | errno`) stays refused, since that
+  value is measured to be its result: an errno-wrapper, a forwarder of shape `errno-return`, or a
+  recorded `errno_conversion`.
 - The measurement is not changed. The header's note and the evidence say that the `void` is a
   reading over a measured write, and the manual page that the function returns no value.
 
