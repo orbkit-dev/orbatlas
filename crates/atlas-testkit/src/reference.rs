@@ -19,6 +19,7 @@ use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
 use crate::pins::{Cache, Pins};
+use crate::temp::{Of, SharedCopy};
 
 /// The data directories [`root`] holds, those of them the commit has. A data repository holds no
 /// outputs (include/, man/ and the site are orbabi's): a test that needs them generates them.
@@ -200,31 +201,27 @@ pub fn under(dir: &str) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-/// The commit's [`DATA`] directories, extracted once (blob by blob, as [`files`] reads them, into a
-/// directory of this process's that is then renamed, so no test sees half of it) into the temporary directory under a
-/// name that holds the commit, and shared by every test binary after. ⚠ Read only: a test that
-/// changes a file copies it into a scratch directory first.
+/// The commit's [`DATA`] directories, extracted once (blob by blob, as [`files`] reads them) into
+/// the temporary directory and shared by every test binary after, until one of another commit
+/// replaces it ([`crate::temp::SharedCopy`]). ⚠ Read only: a test that changes a file copies it into a
+/// scratch directory first.
 pub fn root() -> &'static Path {
-    static ROOT: OnceLock<PathBuf> = OnceLock::new();
+    // Never dropped, so the copy stays in use for as long as this process lives.
+    static ROOT: OnceLock<SharedCopy> = OnceLock::new();
     ROOT.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("orbatlas-reference-{}", commit()));
-        if dir.join(".complete").is_file() {
-            return dir;
-        }
-        let part = crate::temp::TempDir::new().expect("fixture directory");
-        std::fs::create_dir_all(&part).expect("mkdir");
-        let paths: Vec<String> = DATA.iter().flat_map(|d| listed(d)).collect();
-        for (path, bytes) in files(&paths) {
-            let to = part.join(&path);
-            std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
-            std::fs::write(&to, bytes).expect("written");
-        }
-        std::fs::write(part.join(".complete"), commit()).expect("written");
-        // Another test binary may have finished first: its copy is the same commit's.
-        if std::fs::rename(&part, &dir).is_err() {
-            std::fs::remove_dir_all(&part).ok();
-        }
+        let copy = SharedCopy::open(Of::Reference, commit(), |part| {
+            let paths: Vec<String> = DATA.iter().flat_map(|d| listed(d)).collect();
+            for (path, bytes) in files(&paths) {
+                let to = part.join(&path);
+                std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
+                std::fs::write(&to, bytes).expect("written");
+            }
+            std::fs::write(part.join(".complete"), commit()).expect("written");
+        })
+        .unwrap_or_else(|e| panic!("the copy of the reference: {e}"));
+        let dir = copy.path();
         assert!(dir.join(".complete").is_file(), "{}", dir.display());
-        dir
+        copy
     })
+    .path()
 }

@@ -21,7 +21,8 @@
 //!
 //! It is not atlas-shared's: that crate's root is measuring code (decision-26), so a module added
 //! there moves every digest of measured/. atlas-testkit's `temp.rs` compiles this file by its path, so its tests are in
-//! `tests/scratch.rs`, not here.
+//! `tests/scratch.rs`, not here. The copies test processes share are atlas-testkit's `copies.rs`,
+//! which uses the locks and the namespace of this file.
 
 use std::fs::{self, File, TryLockError};
 use std::io;
@@ -51,13 +52,18 @@ impl Kind {
 pub struct Host {
     /// The user whose files a new one in this directory is.
     pub user: fn(&Path) -> io::Result<u32>,
-    pub try_lock: fn(&File) -> Result<(), TryLockError>,
+    pub try_lock: TryLock,
+    /// For the copies many processes use at once (atlas-testkit's `copies.rs`).
+    pub try_lock_shared: TryLock,
 }
+
+type TryLock = fn(&File) -> Result<(), TryLockError>;
 
 impl Host {
     pub const REAL: Self = Self {
         user,
         try_lock: File::try_lock,
+        try_lock_shared: File::try_lock_shared,
     };
 }
 
@@ -86,12 +92,7 @@ impl TempDir {
     #[doc(hidden)]
     pub fn new_on(host: Host, parent: &Path, kind: Kind) -> io::Result<Self> {
         let parent = fs::canonicalize(parent)?;
-        // The temporary directory may be every user's (/tmp): each has a namespace of their own.
-        let uid = (host.user)(&parent)?;
-        let namespace = parent.join(format!("orbatlas-{uid}"));
-        directory(&namespace, uid)?;
-        let scope = namespace.join(kind.name());
-        directory(&scope, uid)?;
+        let scope = scope(host, &parent, kind.name())?;
         sweep(host, &scope);
         Self::reserve(host, &scope)
     }
@@ -107,7 +108,7 @@ impl TempDir {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
                 file => file?,
             };
-            match hold(host, &file, &lock) {
+            match hold(host.try_lock, &file, &lock) {
                 Ok(true) => (),
                 // A sweep took the file first, and removes it.
                 Ok(false) => continue,
@@ -186,7 +187,7 @@ fn sweep(host: Host, scope: &Path) {
         let Ok(file) = File::options().read(true).write(true).open(&at) else {
             continue;
         };
-        if !matches!(hold(host, &file, &at), Ok(true)) {
+        if !matches!(hold(host.try_lock, &file, &at), Ok(true)) {
             continue;
         }
         let path = scope.join(name);
@@ -208,8 +209,8 @@ fn sweep(host: Host, scope: &Path) {
 /// when `path` is not that file: a symbolic link to it, or its holder has removed it and the name
 /// may be taken again.
 /// Once true it stays so, for only the holder removes a lock file.
-fn hold(host: Host, file: &File, path: &Path) -> io::Result<bool> {
-    match (host.try_lock)(file) {
+pub(super) fn hold(try_lock: TryLock, file: &File, path: &Path) -> io::Result<bool> {
+    match try_lock(file) {
         Ok(()) => (),
         Err(TryLockError::WouldBlock) => return Ok(false),
         Err(TryLockError::Error(e)) => return Err(e),
@@ -250,6 +251,17 @@ fn user(parent: &Path) -> io::Result<u32> {
         let uid = meta?.uid();
         return Ok(*UID.get_or_init(|| uid));
     }
+}
+
+/// The directory `name` of the user's namespace under `parent`, made when it is missing.
+/// `parent` may be every user's (/tmp): each has a namespace of their own.
+pub(super) fn scope(host: Host, parent: &Path, name: &str) -> io::Result<PathBuf> {
+    let uid = (host.user)(parent)?;
+    let namespace = parent.join(format!("orbatlas-{uid}"));
+    directory(&namespace, uid)?;
+    let scope = namespace.join(name);
+    directory(&scope, uid)?;
+    Ok(scope)
 }
 
 /// A directory of the namespace, `uid`'s alone, never through a symbolic link.

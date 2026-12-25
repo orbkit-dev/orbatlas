@@ -6,8 +6,13 @@
 // atlas-elftest and the tests of crates that may not depend on testkit or decomp include this file
 // by its path, so it includes the one implementation (atlas-decomp's too) the same way.
 #[allow(dead_code)]
+#[path = "copies.rs"]
+mod copies;
+#[allow(dead_code)]
 #[path = "../../atlas-decomp/src/scratch.rs"]
 mod scratch;
+#[allow(unused_imports)]
+pub use copies::{Of, SharedCopy};
 use scratch::Kind;
 use std::io;
 use std::path::{Path, PathBuf};

@@ -37,22 +37,17 @@ fn import(into: &Path) {
 /// The project made from the reference, once, shared by every test after. ⚠ Read only: a test that
 /// changes it works on [`scratch`] instead.
 pub fn project() -> &'static Path {
-    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    // Never dropped, so the copy stays in use for as long as this process lives.
+    static DIR: OnceLock<fixture_temp::SharedCopy> = OnceLock::new();
     DIR.get_or_init(|| {
-        let commit = &reference().1;
-        let dir = std::env::temp_dir().join(format!("orbatlas-project-{commit}"));
-        if dir.join("orbatlas.toml").is_file() {
-            return dir;
-        }
-        let part = fixture_temp::TempDir::new().expect("fixture directory");
-        import(&part);
-        // Another test binary may have finished first: its copy is the same commit's.
-        if std::fs::rename(&part, &dir).is_err() {
-            std::fs::remove_dir_all(&part).ok();
-        }
+        let copy =
+            fixture_temp::SharedCopy::open(fixture_temp::Of::Project, &reference().1, import)
+                .unwrap_or_else(|e| panic!("the copy of the project: {e}"));
+        let dir = copy.path();
         assert!(dir.join("orbatlas.toml").is_file(), "{}", dir.display());
-        dir
+        copy
     })
+    .path()
 }
 
 /// A project of this test's own, made from the reference under `name`, removed when dropped.
