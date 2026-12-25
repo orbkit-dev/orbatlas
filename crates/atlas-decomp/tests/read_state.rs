@@ -85,6 +85,22 @@ const CODE: &[(u64, &str, &str)] = &[
     (0x1540, "passes", "4883ec08be04000000e872ffffff4883c408c3"),
     // sub rsp,8; call eighth; add rsp,8; ret
     (0x1580, "asks", "4883ec08e8f7fdffff4883c408c3"),
+    // mov rax,[rip+0x4fea39]; mov eax,[rax+4]; imul eax,eax,3; ret
+    (0x15c0, "derf", "488b0539ea4f008b40046bc003c3"),
+    // push rbx; mov rbx,rdi; test esi,esi; je 1f; movsd xmm0,[rip+0x4fe9f0]; jmp 2f; 1: movsd xmm0,[rbx+8]; 2: mov eax,1; lea rdi,[rbx+16]; call [rbx]; call derf; mov [rbx],eax; pop rbx; ret
+    (0x1600, "kx", "534889fb85f6740af20f1005f0e94f00eb05f20f104308b801000000488d7b10ff13e899ffffff89035bc3"),
+    // sub rsp,8; mov edi,[rip+0x4feab6]; mov esi,[rip+0x4febb0]; call leaf; mov [rip+0x4feca5],eax; add rsp,8; ret
+    (0x1640, "glob", "4883ec088b3db6ea4f008b35b0eb4f00e82bfeffff8905a5ec4f004883c408c3"),
+    // mov eax,[rip+0x4fed7a]; shr eax,3; mov [rdi],eax; ret
+    (0x1680, "gcal", "8b057aed4f00c1e8038907c3"),
+    // push rbx; mov rbx,rdi; mov eax,[rip+0x4fed36]; mov [rbx+8],eax; call gcal; pop rbx; ret
+    (0x16c0, "guse", "534889fb8b0536ed4f00894308e8aeffffff5bc3"),
+    // mov rax,[rip+0x4fe8f9]; ret
+    (0x1700, "give", "488b05f9e84f00c3"),
+    // push rbx; mov rbx,rdi; call give; mov [rbx],rax; pop rbx; ret
+    (0x1740, "takes", "534889fbe8b7ffffff4889035bc3"),
+    // push rbx; mov rbx,rdi; mov rax,[rip+0x4fe875]; mov eax,[rax+4]; mov [rbx+8],eax; call give; mov [rbx],rax; pop rbx; ret
+    (0x1780, "types", "534889fb488b0575e84f008b4004894308e86affffff4889035bc3"),
 ];
 
 const FIRST: u64 = 0x1000;
@@ -104,11 +120,23 @@ const COPY: u64 = 0x13c0;
 /// `both` calls `sink` and `shift`, which `sink` calls; `user` calls `leaf` and `pass_`, which
 /// passes its arguments on to `leaf`.
 const BOTH: u64 = 0x1400;
+const LEAF: u64 = 0x1480;
 const PASS: u64 = 0x14c0;
 const USER: u64 = 0x1500;
 const PASSES: u64 = 0x1540;
 /// `asks` calls `eighth`.
 const ASKS: u64 = 0x1580;
+/// `derf` reads through the datum `kx` passes on in XMM0.
+const DERF: u64 = 0x15c0;
+const KX: u64 = 0x1600;
+/// `glob` calls `leaf` with two data and stores its answer in a third.
+const GLOB: u64 = 0x1640;
+/// `guse` stores a datum of which `gcal`, its callee, shifts what it reads.
+const GCAL: u64 = 0x1680;
+const GUSE: u64 = 0x16c0;
+/// `takes` and `types` call `give`, which returns a datum; `types` reads through it first.
+const TAKES: u64 = 0x1740;
+const TYPES: u64 = 0x1780;
 
 /// The prototype given to `merged` where a test gives it one.
 const PROTOTYPE: &str = "parse line extern int4 merged(int4 *a, int4 *b);";
@@ -118,6 +146,9 @@ const SIZED: &[&str] = &[
     "parse line extern void shift(xunknown8 value, xunknown8 *into);",
     "map addr r0x401046 xunknown4 state",
 ];
+
+/// A datum told as every import only data refers to is.
+const IMPORTED: &[&str] = &["map addr r0x500000 xunknown8 imported"];
 
 /// Patterns of the shell's `case` for the commands a control drops.
 const UNLOCKING: &str = "'prototype unlock'";
@@ -133,7 +164,7 @@ fn without(pattern: &str, kept: usize) -> (Decomp, TempDir) {
 }
 
 /// The pinned decomp behind a filter that does `what` at each command matching `pattern`, but for
-/// the first `kept` of them.
+/// the first `kept` of them. It adds a line to `starts`, in its directory, each time it starts.
 fn filtered(pattern: &str, kept: usize, what: &str) -> (Decomp, TempDir) {
     let dir = TempDir::new().unwrap();
     let mut decomp = pinned();
@@ -142,7 +173,7 @@ fn filtered(pattern: &str, kept: usize, what: &str) -> (Decomp, TempDir) {
     std::fs::write(
         &wrapper,
         format!(
-            "#!/bin/sh\nn=0\nwhile IFS= read -r line; do\n\
+            "#!/bin/sh\necho >> \"$(dirname \"$0\")/starts\"\nn=0\nwhile IFS= read -r line; do\n\
              case \"$line\" in\n\
              {pattern}) n=$((n+1)); [ $n -gt {kept} ] && {what};;\n\
              esac\nprintf '%s\\n' \"$line\"\ndone | '{binary}'\n"
@@ -476,6 +507,54 @@ fn a_failed_cleanup_costs_the_process_and_not_the_c() {
     }
 }
 
+/// decomp ending in the second reading itself is that reading's failure: it is not tried again.
+/// The control: ending in a cleanup before it, it is.
+#[test]
+fn only_a_failed_cleanup_is_worth_a_second_try() {
+    // `both`, `shift`, `sink`, and `both` again.
+    for (pattern, kept, answers, starts) in [
+        ("decompile", 3, false, 1),
+        ("decompile", 2, false, 1),
+        ("'print C globals'", 1, true, 2),
+        ("'print C globals'", 2, true, 2),
+        ("'type varnode '*", 0, true, 2),
+    ] {
+        let (ends, dir) = filtered(pattern, kept, "exit 0");
+        let mut d = open(ends, &[], &[]);
+        assert_eq!(answers, d.decompile(SHA, BOTH).is_ok(), "{pattern} {kept}");
+        let started = std::fs::read_to_string(dir.join("starts")).unwrap();
+        assert_eq!(starts, started.lines().count(), "{pattern} {kept}");
+        assert_eq!(None, d.pid(SHA));
+    }
+}
+
+/// The types and names the first reading and the callees give the image's data reach the second,
+/// as in a process that read nothing before, whichever functions were read.
+#[test]
+fn what_a_callee_makes_of_a_datum_reaches_the_caller() {
+    for (at, other, told, shows) in [
+        (KX, DERF, IMPORTED, "  int8 iVar2;"),
+        (GLOB, LEAF, &[][..], "xRam0000000000500300 = leaf(xRam"),
+        (GUSE, GCAL, &[], "= xRam0000000000500400;"),
+        // `give` recovered over the datum as told, for `takes`, is not what `types` needs.
+        (TYPES, TAKES, IMPORTED, "types(int8 *param_1)"),
+    ] {
+        for before in [&[other][..], &[at], &[at, other], &[LOAD, at, FIRST]] {
+            let (first, after) = first_and_after(&pinned(), &[], told, before, at);
+            assert!(first.c.contains(shows), "{}", first.c);
+            same(&first, &after);
+        }
+    }
+    // The control: the callee not decompiled.
+    let (control, _dir) = filtered("'lo fu derf'", 0, "line='lo fu none'");
+    let alone = read(&mut open(control, &[], IMPORTED), KX);
+    assert!(alone.c.contains("  xunknown8 xVar2;"), "{}", alone.c);
+    // And the data not put back after a function: `guse` names it as `gcal` did.
+    let (control, _dir) = without(REMOVING_GLOBALS, 0);
+    let (first, after) = first_and_after(&control, &[], &[], &[GCAL], GUSE);
+    assert_ne!(first.c, after.c);
+}
+
 /// decomp gives a type to what it was told only the size of, and keeps it for the next function.
 /// A name it was told stays: nothing of the image's data is taken for decomp's own.
 #[test]
@@ -532,7 +611,7 @@ fn no_order_of_reading_changes_any_c() {
         ),
     ];
     let all: Vec<u64> = CODE.iter().map(|(at, _, _)| *at).collect();
-    for told in [&[][..], &[PROTOTYPE], SIZED] {
+    for told in [&[][..], &[PROTOTYPE], SIZED, IMPORTED] {
         let alone: BTreeMap<u64, Arc<Decompiled>> = all
             .iter()
             .map(|at| (*at, read(&mut open(pinned(), &names, told), *at)))
@@ -549,8 +628,8 @@ fn no_order_of_reading_changes_any_c() {
                 again(&mut one, *b, &format!("after {a:#x}"));
             }
         }
-        // Each is prime to the 22 functions, so every one is read in each order.
-        for step in [1, 3, 5, 7, 9, 13] {
+        // Each is prime to the 30 functions, so every one is read in each order.
+        for step in [1, 7, 11, 13, 17, 19] {
             let mut one = open(pinned(), &names, told);
             for i in 0..2 * all.len() {
                 again(

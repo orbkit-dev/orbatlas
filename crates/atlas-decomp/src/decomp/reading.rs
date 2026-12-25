@@ -541,13 +541,15 @@ pub(super) fn forget_globals(
 /// Loads the function at `address`, by `symbol` when that name finds it, decompiles it and reads
 /// its C: the name decomp gave it, whether it was loaded by address, its tokens and its warnings.
 /// `told` is what the commands say of the function by its name. The names are taken off the function
-/// again, so that its next reading starts as this one did (ATL-107.54).
+/// again, so that its next reading starts as this one did (ATL-107.54); not where `clean` is false,
+/// for a process that goes after it.
 pub(super) fn read(
     p: &mut Process,
     symbol: Option<&str>,
     address: u64,
     renames: &[Rename],
     told: &[String],
+    clean: bool,
     deadline: Deadline,
 ) -> Result<Reading, Failure> {
     let name = symbol.map(str::to_string);
@@ -598,7 +600,7 @@ pub(super) fn read(
     };
     // What is said by name does not reach a function loaded by its address.
     let told = if by_address { &[] } else { told };
-    let untouched = if renames.is_empty() {
+    let untouched = if renames.is_empty() || !clean {
         None
     } else if gives_a_prototype(told) {
         Some(kept_symbols(p, address, deadline)?)
@@ -677,13 +679,14 @@ pub(super) fn read(
             ));
         }
     }
-    let clean = match untouched {
-        Some(before) => forget_names(p, address, told, before, deadline)
-            .or_else(|_| made_anew(p, &name, address, by_address, told, deadline)),
-        // A parameter told only its size keeps the type this reading gave it, for a caller to see.
-        None => tell(p, told, deadline),
-    }
-    .is_ok();
+    let clean = clean
+        && match untouched {
+            Some(before) => forget_names(p, address, told, before, deadline)
+                .or_else(|_| made_anew(p, &name, address, by_address, told, deadline)),
+            // A parameter told only its size keeps the type this reading gave it, for a caller to see.
+            None => tell(p, told, deadline),
+        }
+        .is_ok();
     Ok(Reading {
         name,
         by_address,
