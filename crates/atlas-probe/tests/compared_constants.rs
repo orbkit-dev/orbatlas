@@ -616,3 +616,318 @@ fn pop_rax_makes_rax_not_the_result() {
         vec![compared(2, EAX, 1, 1, 0, Some((4, Cond::E, 0x10)))]
     );
 }
+
+fn movzx(dst: Reg, src: Operand) -> Op {
+    Op::Movzx { dst, src }
+}
+fn movsx(dst: Reg, src: Operand) -> Op {
+    Op::Movsx { dst, src }
+}
+
+/// atl-107.58: a `movzx` or `movsx` from memory overwrites its register, as a `mov` from memory
+/// does: what is compared after it is what was loaded.
+#[test]
+fn an_extending_load_ends_the_registers_hold_on_the_result() {
+    for load in [
+        movzx(EAX, mem(Rbx, None, 0x10, 8)),
+        movsx(EAX, mem(Rbx, None, 0x10, 8)),
+        // `movsxd rax, [rbx]`, and a load through the result itself.
+        movsx(RAX, mem(Rbx, None, 0, 32)),
+        movzx(EAX, mem(Rax, None, 0, 16)),
+    ] {
+        assert_eq!(
+            compares(vec![load.clone(), cmp(EAX, 0x2f), jcc(Cond::E, 0xd000)]),
+            Compares {
+                compared: vec![],
+                end: End::Overwritten { at: at(0) },
+            },
+            "{load:?}"
+        );
+    }
+    // Of two registers holding it, the one loaded into ends, whichever it is.
+    let c = compares(vec![
+        mov(ECX, reg(EAX)),
+        movzx(ECX, mem(Rbx, None, 0, 8)),
+        cmp(ECX, 9),
+        cmp(EAX, 3),
+    ]);
+    assert_eq!(c.compared, vec![compared(3, EAX, 3, 3, 0, None)]);
+    assert_eq!(c.end, End::PathEnds);
+}
+
+/// The control: a copy of the result in another register is still followed past the load.
+#[test]
+fn control_a_copy_is_followed_past_an_extending_load() {
+    for load in [
+        movzx(EAX, mem(Rdi, None, 0, 8)),
+        movsx(EAX, mem(Rdi, None, 0, 16)),
+    ] {
+        assert_eq!(
+            compares(vec![
+                mov(EBX, reg(EAX)),
+                load.clone(),
+                cmp(EAX, 0x2f),
+                cmp(EBX, 7),
+                jcc(Cond::E, 0xd100),
+                movsx(EBX, mem(Rdi, None, 0, 8)),
+            ]),
+            Compares {
+                compared: vec![compared(3, EBX, 7, 7, 0, Some((4, Cond::E, 0xd100)))],
+                end: End::Overwritten { at: at(5) },
+            },
+            "{load:?}"
+        );
+    }
+}
+
+/// atl-107.58: a write of a register's low 8 or 16 bits leaves the rest what it was, so only the
+/// bits written are the result (or the result with what was taken off): a compare of more of the
+/// register compares something else.
+#[test]
+fn a_partial_write_holds_the_result_in_the_bits_it_wrote() {
+    const CL: Reg = Reg::r8(Rcx);
+    const DL: Reg = Reg::r8(Rdx);
+    const CX: Reg = Reg::r16(Rcx);
+    // `mov cl, al`: ecx's upper bits are not the result's.
+    let c = compares(vec![
+        mov(CL, reg(AL)),
+        mov(EAX, imm(0)),
+        cmp(ECX, 3),
+        test(ECX, ECX),
+        cmp(CX, 3),
+    ]);
+    assert_eq!(c.compared, vec![]);
+    // `add al, 5`: eax is not the result plus 5 where the byte carries.
+    let c = compares(vec![alu(Alu::Add, AL, imm(5)), cmp(EAX, 6)]);
+    assert_eq!(c.compared, vec![]);
+    // A wider dec of such a register is no compare either.
+    let c = compares(vec![
+        unary(Unary::Dec, AL),
+        unary(Unary::Dec, EAX),
+        jcc(Cond::E, 0xd200),
+    ]);
+    assert_eq!(c.compared, vec![]);
+
+    // The controls: the bits written are followed, through a wider copy and an extension too.
+    let c = compares(vec![
+        mov(CL, reg(AL)),
+        mov(EAX, imm(0)),
+        cmp(CL, 3),
+        mov(EDX, reg(ECX)),
+        cmp(EDX, 4),
+        cmp(DL, 5),
+        movzx(EDX, reg(CL)),
+        cmp(EDX, 6),
+    ]);
+    assert_eq!(
+        c.compared,
+        vec![
+            compared(2, CL, 3, 3, 0, None),
+            compared(5, DL, 5, 5, 0, None),
+            compared(7, EDX, 6, 6, 0, None),
+        ]
+    );
+    let c = compares(vec![alu(Alu::Add, AL, imm(5)), cmp(AL, 6)]);
+    assert_eq!(c.compared, vec![compared(1, AL, 1, 1, 0xfb, None)]);
+}
+
+/// atl-107.58: arithmetic wraps at the width it was done at, whatever width the register is
+/// compared at after an extension: `dec al; movzx eax, al; cmp eax, 0xff` is true of an `al` of 0.
+/// The value is the result's, extended as the register's was.
+#[test]
+fn narrow_arithmetic_wraps_at_its_own_width_under_an_extension() {
+    const AX: Reg = Reg::r16(Rax);
+    let one = |ops: Vec<Op>| {
+        let c = compares(ops).compared;
+        assert_eq!(c.len(), 1, "{c:?}");
+        (c[0].value, c[0].signed)
+    };
+    let zx = |r: Reg| movzx(EAX, reg(r));
+    let sx = |r: Reg| movsx(EAX, reg(r));
+    let (dec, inc) = (|r| unary(Unary::Dec, r), |r| unary(Unary::Inc, r));
+    for (name, ops, value) in [
+        ("dec al", vec![dec(AL), zx(AL), cmp(EAX, 0xff)], (0, 0)),
+        ("inc al", vec![inc(AL), zx(AL), cmp(EAX, 0)], (0xff, 0xff)),
+        (
+            "add al",
+            vec![alu(Alu::Add, AL, imm(5)), zx(AL), cmp(EAX, 1)],
+            (0xfc, 0xfc),
+        ),
+        (
+            "sub ax",
+            vec![alu(Alu::Sub, AX, imm(2)), zx(AX), cmp(EAX, 0xffff)],
+            (1, 1),
+        ),
+        ("dec al, movsx", vec![dec(AL), sx(AL), cmp(EAX, -1)], (0, 0)),
+        (
+            "inc al, movsx",
+            vec![inc(AL), sx(AL), test(EAX, EAX)],
+            (0xffff_ffff, -1),
+        ),
+        (
+            "dec al, movsx, the sign's edge",
+            vec![dec(AL), sx(AL), cmp(EAX, 0x7f)],
+            (0xffff_ff80, -0x80),
+        ),
+        // 32-bit arithmetic zeroes the upper half: it wraps at 32 bits under a 64-bit compare.
+        (
+            "inc eax",
+            vec![inc(EAX), test(RAX, RAX)],
+            (0xffff_ffff, 0xffff_ffff),
+        ),
+        (
+            "dec eax, cdqe",
+            vec![dec(EAX), movsx(RAX, reg(EAX)), cmp(RAX, 0x7fff_ffff)],
+            (0xffff_ffff_8000_0000, -0x8000_0000),
+        ),
+        // Arithmetic on both sides of the extension: al - 1, extended, less 2, is 0xfd.
+        (
+            "dec al, movzx, sub eax",
+            vec![dec(AL), zx(AL), alu(Alu::Sub, EAX, imm(2)), cmp(EAX, 0xfd)],
+            (0, 0),
+        ),
+    ] {
+        assert_eq!(one(ops), value, "{name}");
+    }
+    // The jump that reads the arithmetic after an extension is a compare with the same rule.
+    let c = compares(vec![
+        inc(AL),
+        zx(AL),
+        alu(Alu::Sub, EAX, imm(0)),
+        jcc(Cond::E, 0xd300),
+    ]);
+    assert_eq!(c.compared[0].value, 0xff);
+
+    // The controls: arithmetic at the width compared, or after the extension, is what it was.
+    assert_eq!(one(vec![dec(EAX), cmp(EAX, 0xff)]), (0x100, 0x100));
+    assert_eq!(one(vec![dec(RAX), cmp(RAX, -1)]), (0, 0));
+    assert_eq!(one(vec![zx(AL), dec(EAX), cmp(EAX, 4)]), (5, 5));
+    assert_eq!(one(vec![dec(AL), zx(AL), cmp(EAX, 4)]), (5, 5));
+    assert_eq!(one(vec![sx(AL), cmp(EAX, -3)]), (0xffff_fffd, -3));
+}
+
+/// atl-107.58: an extended register never equals an immediate its extension cannot give, so the
+/// compare says no value of the result and none is recorded; the result stays held. The control:
+/// the largest immediate it can equal.
+#[test]
+fn a_compare_an_extension_can_never_satisfy_is_not_recorded() {
+    let dec = |r| unary(Unary::Dec, r);
+    for (extend, impossible, possible) in [
+        (movzx(EAX, reg(AL)), 0x100, 0xff),
+        (movzx(EAX, reg(AL)), -1, 0xff),
+        (movsx(EAX, reg(AL)), 0x80, 0x7f),
+        (movsx(EAX, reg(AL)), 0xff, -0x80),
+    ] {
+        for before in [vec![], vec![dec(AL)]] {
+            let ops = |v| {
+                let mut ops = before.clone();
+                ops.extend([extend.clone(), cmp(EAX, v), jcc(Cond::E, 0xd400)]);
+                ops
+            };
+            let c = compares(ops(impossible));
+            assert_eq!(c.compared, vec![], "{extend:?} {impossible:#x}");
+            assert_eq!(c.end, End::PathEnds);
+            assert_eq!(compares(ops(possible)).compared.len(), 1, "{possible:#x}");
+        }
+    }
+    // al extended is at most 0xff: al - 1 in eax is never 0xff.
+    let after = |v| {
+        compares(vec![movzx(EAX, reg(AL)), dec(EAX), cmp(EAX, v)])
+            .compared
+            .len()
+    };
+    assert_eq!((after(0xff), after(0xfe), after(-1)), (0, 1, 1));
+    // A 32-bit write zeroes the upper half: rax is never negative after it.
+    let wide = |first: Op| compares(vec![first, cmp(RAX, -1)]).compared.len();
+    assert_eq!((wide(dec(EAX)), wide(dec(RAX))), (0, 1));
+}
+
+/// atl-107.58: the rule held against the machine: over every chain of up to three narrow and wide
+/// decs, incs, subs and extensions of `rax`, a value recorded makes the compare equal when the
+/// chain is run from it, and where a chain ending in an extension records none, no `al` does.
+#[test]
+fn a_recorded_value_run_through_the_code_makes_the_compare_equal() {
+    const AX: Reg = Reg::r16(Rax);
+    let write = |rax: u64, r: Reg, v: u64| match r.bits {
+        64 => v,
+        32 => v & 0xffff_ffff,
+        n => (rax & !((1 << n) - 1)) | (v & ((1 << n) - 1)),
+    };
+    let run = |ops: &[Op], rax: u64| {
+        ops.iter().fold(rax, |rax, op| match op {
+            Op::Unary { op, dst } => match (op, dst) {
+                (Unary::Dec, Operand::Reg(r)) => write(rax, *r, rax.wrapping_sub(1)),
+                (Unary::Inc, Operand::Reg(r)) => write(rax, *r, rax.wrapping_add(1)),
+                other => panic!("{other:?}"),
+            },
+            Op::Alu {
+                op: Alu::Sub,
+                dst: Operand::Reg(r),
+                src: Operand::Imm(i),
+            } => write(rax, *r, rax.wrapping_sub(*i as u64)),
+            Op::Movzx { dst, src } | Op::Movsx { dst, src } => {
+                let Operand::Reg(s) = src else {
+                    panic!("{src:?}")
+                };
+                let up = 64 - u32::from(s.bits);
+                let v = match op {
+                    Op::Movsx { .. } => (((rax << up) as i64) >> up) as u64,
+                    _ => (rax << up) >> up,
+                };
+                write(rax, *dst, v)
+            }
+            other => panic!("{other:?}"),
+        })
+    };
+    let mut steps = Vec::new();
+    for r in [AL, AX, EAX, RAX] {
+        steps.extend([
+            unary(Unary::Dec, r),
+            unary(Unary::Inc, r),
+            alu(Alu::Sub, r, imm(0x7e)),
+        ]);
+    }
+    let extensions = [
+        movzx(EAX, reg(AL)),
+        movsx(EAX, reg(AL)),
+        movsx(AX, reg(AL)),
+        movsx(EAX, reg(AX)),
+        movsx(RAX, reg(EAX)),
+    ];
+    steps.extend(extensions.clone());
+    let mut chains: Vec<Vec<Op>> = vec![vec![]];
+    for from in [0, 1, 18] {
+        let longest = chains[from..].to_vec();
+        for c in longest {
+            chains.extend(steps.iter().map(|s| [c.clone(), vec![s.clone()]].concat()));
+        }
+    }
+    let equal = |ops: &[Op], x: u64, r: Reg, i: i64| {
+        let cut = |v: u64| v << (64 - u32::from(r.bits));
+        cut(run(ops, x)) == cut(i as u64)
+    };
+    let (mut recorded, mut none) = (0, 0);
+    for ops in chains {
+        for r in [AL, AX, EAX, RAX] {
+            for i in [0, 1, 0x7f, 0x80, 0xff, 0x100, 0xffff, -1, -0x80] {
+                let mut code = ops.clone();
+                code.push(cmp(r, i));
+                match compares(code).compared.last() {
+                    Some(c) if c.at == at(ops.len()) => {
+                        assert!(equal(&ops, c.value, r, i), "{ops:?} {r:?} {i:#x} {c:?}");
+                        recorded += 1;
+                    }
+                    _ if r == EAX && ops.last().is_some_and(|l| extensions[..2].contains(l)) => {
+                        assert!(
+                            !(0..=0xff).any(|x| equal(&ops, x, r, i)),
+                            "{ops:?} {r:?} {i:#x}"
+                        );
+                        none += 1;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    assert!(recorded > 10_000 && none > 1_000, "{recorded} {none}");
+}

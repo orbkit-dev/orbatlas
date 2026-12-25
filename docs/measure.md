@@ -615,14 +615,19 @@ the next instruction, and `int3`, `ud2` and `hlt` end a path.
   call, every path through the caller's function, both ways at each conditional jump, the result
   held in `rax` and in each register it is moved into (`mov ebx, eax`), until it is overwritten, a
   call or a `ret` takes it, a switch reads it, or the path leaves the function or comes back onto
-  itself (`ends`). A compare is a `cmp` of a holder with an immediate, a `test` of one with
-  itself (0), or an `add`, `sub`, `inc` or `dec` of one whose flags a jump reads (`dec eax; je`
-  compares with 1); each is `{at, register, bits, value, signed, offset, jump}`, `offset` what
-  was taken off the result before it and `jump` the conditional jump that reads its flags
-  (`{at, condition, target}`). `complete` is false where a bound cut the walk. In
-  CUSA05952's eboot.bin, `fn_a64c30`'s call of sceImeDialogGetStatus compares the result with 0
-  (`test eax, eax; je`), 1 (`cmp eax, 1; je`) and 2 (`cmp eax, 2; jne`), and the function's own
-  code returns 0, 1 or 2 on the paths that set a constant, and a callee's value on one more.
+  itself (`ends`). A register any other instruction writes, a load (`movzx eax, byte [rbx]`) among
+  them, no longer holds it; one the result is written into in 8 or 16 bits (`mov cl, al`) holds it
+  in those alone, and a compare of more of the register is not one of the result. A compare is a
+  `cmp` of a holder with an immediate, a `test` of one with itself (0), or an `add`, `sub`, `inc`
+  or `dec` of one whose flags a jump reads (`dec eax; je` compares with 1). What was taken off
+  wraps at the width it was taken off at (`dec al; movzx eax, al; cmp eax, 0xff` compares with 0),
+  and a compare no result can make equal (0x100 of a zero-extended byte) is left out. Each is
+  `{at, register, bits, value, signed, offset, jump}`, `offset` what was taken off the result
+  before it and `jump` the conditional jump that reads its flags (`{at, condition, target}`).
+  `complete` is false where a bound cut the walk. In CUSA05952's eboot.bin, `fn_a64c30`'s call of
+  sceImeDialogGetStatus compares the result with 0 (`test eax, eax; je`), 1 (`cmp eax, 1; je`) and
+  2 (`cmp eax, 2; jne`), and the function's own code returns 0, 1 or 2 on the paths that set a
+  constant, and a callee's value on one more.
 - **`result_compares`**, per function and per corpus file: over the sites read, how many compare
   the result with a constant, each value with how many sites, how many end at a switch and how
   many were not read whole, with the method and the assumptions.

@@ -444,7 +444,7 @@
    "name": "orbatlas",
    "note": "every number in this file: atlas-probe runs each function, atlas-image reads the SCE tables for the exports and their addresses, atlas-measure loops, aggregates and writes. Each file records the digest of the sources that make its kind of fact and of the files it reads (crates/atlas-measure/build.rs), not of a git tree; the revision is its files' digests together",
    "report_schema": "orbatlas-probe/1",
-   "revision": "sha256:89527f9ab57dbe0fb0cdf37d6b6b04d92312f28a8ffc8adf835bd37d86a9f9d6"
+   "revision": "sha256:034601ed6088a4d94a68c3e35ac5edd5ad9c927dd753a3d97267c3a2c6cd70bc"
   },
   {
    "name": "x86jit",

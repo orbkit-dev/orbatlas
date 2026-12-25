@@ -369,3 +369,37 @@ fn a_compare_after_a_call_is_read_past_int_n_and_not_past_int3() {
     assert!(read.compared.is_empty(), "{read:#?}");
     assert_eq!(vec![End::PathEnds], read.ends);
 }
+
+/// atl-107.58: after a call, `movzx eax, byte [rbx]` and `movsx eax, byte [rbx]` overwrite its
+/// result, so the character compared next is not a value of it; a copy made before the load is
+/// followed on. The control: the same code with a register not the result's loaded.
+#[test]
+fn an_extending_load_after_a_call_overwrites_its_result() {
+    type Load = fn(&mut CodeAssembler);
+    let read = |load: Load| {
+        let (m, at, size) = assemble(1, |a, l| {
+            a.set_label(&mut l[0]).unwrap();
+            a.call(qword_ptr(0x40_2000)).unwrap();
+            a.mov(ebp, eax).unwrap();
+            load(a);
+            a.cmp(eax, 0x2f).unwrap();
+            a.cmp(ebp, 3).unwrap();
+            a.ret().unwrap();
+        });
+        let read = after_call(&m, TEXT, size, at[0]).unwrap();
+        read.compared.iter().map(|c| c.signed).collect::<Vec<_>>()
+    };
+    let loads: [Load; 4] = [
+        |a| a.movzx(eax, byte_ptr(rbx)).unwrap(),
+        |a| a.movsx(eax, byte_ptr(rbx)).unwrap(),
+        |a| a.movsxd(rax, dword_ptr(rbx)).unwrap(),
+        |a| a.mov(eax, dword_ptr(rbx)).unwrap(),
+    ];
+    for load in loads {
+        assert_eq!(vec![3], read(load));
+    }
+    assert_eq!(
+        vec![0x2f, 3],
+        read(|a| a.movzx(edx, byte_ptr(rbx)).unwrap())
+    );
+}

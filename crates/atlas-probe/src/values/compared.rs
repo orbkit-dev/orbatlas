@@ -6,7 +6,10 @@
 //! and every copy of it are overwritten, a call takes them, or the function returns. A
 //! `cmp` of a copy with an immediate, a `test` of one with itself, and an `add`, `sub`, `inc` or
 //! `dec` of one whose flags a conditional jump reads are each a compare, with the jump that
-//! uses it.
+//! uses it. A register written by any instruction but a copy of the result no longer holds it
+//! (`forget_writes`); one written in its low 8 or 16 bits only holds it in those (`Holder`), and a
+//! compare of more of it is none. What was taken off wraps at the width it was taken off at, and a
+//! compare of an extended register with what its extension cannot give is none either.
 //!
 //! ⚠ What it assumes: the path is the way the code went (the caller chose it at each branch). A
 //! compare says which constant the result equals when the compare's zero flag is set; what an
@@ -72,11 +75,111 @@ pub struct Compares {
     pub end: End,
 }
 
+/// What was done to the result on its way into a register, one step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Done {
+    /// `by` taken off by an `add`, `sub`, `inc` or `dec`, which wraps at its own width.
+    Taken { by: u64 },
+    /// The low `from` bits extended over the rest: by their sign, or by zeros, as a 32-bit write
+    /// does too.
+    Extended { from: u8, sign: bool },
+}
+
+/// What a register holds of the result: its low `bits` bits are the result's, with `done` to them
+/// in order. A write of 32 or 64 bits sets the whole register (64); a narrower one leaves the bits
+/// above it what they were, which the result is not in (8 or 16).
+#[derive(Debug, Clone)]
+struct Holder {
+    bits: u8,
+    /// All that was taken off together.
+    offset: u64,
+    done: Vec<Done>,
+}
+
+impl Holder {
+    /// The register once `by` is taken off it at `reg`'s width.
+    fn taken(&self, reg: Reg, by: u64) -> Holder {
+        let mut after = self.clone();
+        after.offset = after.offset.wrapping_add(by);
+        after.done.push(Done::Taken { by });
+        after.written(reg, reg, false)
+    }
+
+    /// What a register holds once the value read as `read` is written at `written`'s width,
+    /// extended by its sign or by zeros: a read wider than what is held passes on only what is.
+    fn written(&self, read: Reg, written: Reg, sign: bool) -> Holder {
+        let mut after = self.clone();
+        if read.bits < written.bits {
+            after.done.push(Done::Extended {
+                from: read.bits,
+                sign,
+            });
+        }
+        if written.bits == 32 {
+            after.done.push(Done::Extended {
+                from: 32,
+                sign: false,
+            });
+        }
+        after.bits = match written.bits {
+            _ if read.bits > self.bits => self.bits,
+            32.. => 64,
+            narrow => narrow,
+        };
+        after
+    }
+
+    /// The result where the register read as `reg` equals `value`, extended as the register was;
+    /// `None` where not all of what is read is the result, or no result makes them equal (0x100
+    /// of a zero-extended byte).
+    fn equal(&self, reg: Reg, value: u64) -> Option<u64> {
+        if reg.bits > self.bits {
+            return None;
+        }
+        // Undone from the last step back: each says the low `bits` bits of what it was done to.
+        let (mut bits, mut value) = (reg.bits, low(value, reg.bits));
+        for done in self.done.iter().rev() {
+            match *done {
+                Done::Taken { by } => value = low(value.wrapping_add(by), bits),
+                Done::Extended { from, sign } if from < bits => {
+                    if low(extended(value, from, sign), bits) != value {
+                        return None;
+                    }
+                    (bits, value) = (from, low(value, from));
+                }
+                Done::Extended { .. } => {}
+            }
+        }
+        for done in &self.done {
+            if let Done::Extended { from, sign } = *done {
+                value = extended(value, from, sign);
+            }
+        }
+        Some(low(value, reg.bits))
+    }
+}
+
+/// `value`'s low `from` bits extended to 64, by their sign or by zeros.
+fn extended(value: u64, from: u8, sign: bool) -> u64 {
+    if sign {
+        signed(value, from) as u64
+    } else {
+        low(value, from)
+    }
+}
+
 /// The constants the result of a call is compared with on `after`: the instructions after the
 /// call site, in the order the code runs them, the result in `rax` as the first one runs.
 pub fn compared_constants(after: &[Step]) -> Compares {
-    let mut holders: HashMap<Gpr, u64> = HashMap::new();
-    holders.insert(Gpr::Rax, 0);
+    let mut holders: HashMap<Gpr, Holder> = HashMap::new();
+    holders.insert(
+        Gpr::Rax,
+        Holder {
+            bits: 64,
+            offset: 0,
+            done: Vec::new(),
+        },
+    );
     let mut compared = Vec::new();
 
     for (i, step) in after.iter().enumerate() {
@@ -118,55 +221,52 @@ pub fn compared_constants(after: &[Step]) -> Compares {
                 a: Operand::Reg(r),
                 b: Operand::Imm(i),
             } => {
-                if let Some(&offset) = holders.get(&r.gpr) {
-                    let value = offset.wrapping_add(*i as u64);
-                    push(&mut compared, at, *r, value, offset, next_jcc(rest));
+                if let Some(held) = holders.get(&r.gpr) {
+                    push(&mut compared, at, *r, held, *i as u64, next_jcc(rest));
                 }
             }
             Op::Test {
                 a: Operand::Reg(x),
                 b: Operand::Reg(y),
             } if x.gpr == y.gpr => {
-                if let Some(&offset) = holders.get(&x.gpr) {
-                    push(&mut compared, at, *x, offset, offset, next_jcc(rest));
+                if let Some(held) = holders.get(&x.gpr) {
+                    push(&mut compared, at, *x, held, 0, next_jcc(rest));
                 }
             }
             _ => {}
         }
 
-        // An add, sub, inc or dec of a holder: the offset it takes off.
+        // An add, sub, inc or dec of a holder: what it takes off.
         let taken = match &step.op {
             Op::Alu {
                 op: Alu::Sub,
                 dst: Operand::Reg(r),
                 src: Operand::Imm(i),
-            } => holders
-                .get(&r.gpr)
-                .map(|&k| (*r, k.wrapping_add(*i as u64))),
+            } => Some((*r, *i as u64)),
             Op::Alu {
                 op: Alu::Add,
                 dst: Operand::Reg(r),
                 src: Operand::Imm(i),
-            } => holders
-                .get(&r.gpr)
-                .map(|&k| (*r, k.wrapping_sub(*i as u64))),
+            } => Some((*r, (*i as u64).wrapping_neg())),
             Op::Unary {
                 op: Unary::Dec,
                 dst: Operand::Reg(r),
-            } => holders.get(&r.gpr).map(|&k| (*r, k.wrapping_add(1))),
+            } => Some((*r, 1)),
             Op::Unary {
                 op: Unary::Inc,
                 dst: Operand::Reg(r),
-            } => holders.get(&r.gpr).map(|&k| (*r, k.wrapping_sub(1))),
+            } => Some((*r, 1u64.wrapping_neg())),
             _ => None,
         };
-        match taken {
-            Some((reg, offset2)) => {
-                let offset = holders[&reg.gpr];
+        match taken.and_then(|(reg, by)| Some((reg, by, holders.get(&reg.gpr)?))) {
+            Some((reg, by, held)) => {
+                // Its flags compare what it took off with what the register held: `sub eax, 3`
+                // is zero where that was 3.
                 if let Some(jump) = next_jcc(rest) {
-                    push(&mut compared, at, reg, offset2, offset, Some(jump));
+                    push(&mut compared, at, reg, held, by, Some(jump));
                 }
-                holders.insert(reg.gpr, offset2);
+                let after = held.taken(reg, by);
+                holders.insert(reg.gpr, after);
             }
             None => forget_writes(&step.op, &mut holders),
         }
@@ -186,25 +286,26 @@ pub fn compared_constants(after: &[Step]) -> Compares {
     }
 }
 
-/// One compare of `reg` (as the instruction names it) with `value`, taken off by `offset`,
-/// with the jump `jcc` that reads its flags.
+/// One compare of `reg` (as the instruction names it), which holds `held`, with `value`, with the
+/// jump `jcc` that reads its flags; none where the result cannot make them equal.
 fn push(
     compared: &mut Vec<Compared>,
     at: u64,
     reg: Reg,
+    held: &Holder,
     value: u64,
-    offset: u64,
     jcc: Option<Branch>,
 ) {
-    let value = low(value, reg.bits);
-    compared.push(Compared {
-        at,
-        reg,
-        value,
-        signed: signed(value, reg.bits),
-        offset: low(offset, reg.bits),
-        jcc,
-    });
+    if let Some(value) = held.equal(reg, value) {
+        compared.push(Compared {
+            at,
+            reg,
+            value,
+            signed: signed(value, reg.bits),
+            offset: low(held.offset, reg.bits),
+            jcc,
+        });
+    }
 }
 
 /// The jump `rest`'s first instruction that is one: the next conditional jump, or `None` where
@@ -238,7 +339,7 @@ fn next_jcc(rest: &[Step]) -> Option<Branch> {
 
 /// Whether the instruction reads a holder through a memory operand's index (`[base + holder*scale
 /// + disp]`), or a `lea` of an address indexed by one: a switch on the result.
-fn index_is_holder(op: &Op, holders: &HashMap<Gpr, u64>) -> bool {
+fn index_is_holder(op: &Op, holders: &HashMap<Gpr, Holder>) -> bool {
     let index_is = |addr: &Addr| {
         addr.index
             .is_some_and(|(gpr, _)| holders.contains_key(&gpr))
@@ -258,29 +359,35 @@ fn index_is_holder(op: &Op, holders: &HashMap<Gpr, u64>) -> bool {
 }
 
 /// The registers the instruction writes that stop being holders: a mov, movzx or movsx from a
-/// holder copies it into its destination, and every other register written loses the result.
-/// A memory destination writes no register, and `cmp`, `test`, the jumps and `ret` write none.
-fn forget_writes(op: &Op, holders: &mut HashMap<Gpr, u64>) {
+/// holder copies it into its destination, and every other register written, a load's of any kind
+/// too, loses the result. A memory destination writes no register, and `cmp`, `test`, the jumps
+/// and `ret` write none. Every operation is named, so one added to the form is placed here before
+/// it compiles.
+fn forget_writes(op: &Op, holders: &mut HashMap<Gpr, Holder>) {
     match op {
         Op::Mov {
             dst: Operand::Reg(dst),
             src: Operand::Reg(src),
-        } => {
-            copy_or_forget(*src, *dst, holders);
         }
-        Op::Movzx {
+        | Op::Movzx {
             dst,
             src: Operand::Reg(src),
+        } => copy_or_forget(*src, *dst, false, holders),
+        Op::Movsx {
+            dst,
+            src: Operand::Reg(src),
+        } => copy_or_forget(*src, *dst, true, holders),
+        Op::Mov {
+            dst: Operand::Reg(dst),
+            src: Operand::Mem { .. } | Operand::Imm(_),
+        }
+        | Op::Movzx {
+            dst,
+            src: Operand::Mem { .. } | Operand::Imm(_),
         }
         | Op::Movsx {
             dst,
-            src: Operand::Reg(src),
-        } => {
-            copy_or_forget(*src, *dst, holders);
-        }
-        Op::Mov {
-            dst: Operand::Reg(dst),
-            ..
+            src: Operand::Mem { .. } | Operand::Imm(_),
         }
         | Op::Alu {
             dst: Operand::Reg(dst),
@@ -293,7 +400,25 @@ fn forget_writes(op: &Op, holders: &mut HashMap<Gpr, u64>) {
         | Op::Lea { dst, .. } => {
             holders.remove(&dst.gpr);
         }
-        op => {
+        Op::Mov {
+            dst: Operand::Mem { .. } | Operand::Imm(_),
+            ..
+        }
+        | Op::Alu {
+            dst: Operand::Mem { .. } | Operand::Imm(_),
+            ..
+        }
+        | Op::Unary {
+            dst: Operand::Mem { .. } | Operand::Imm(_),
+            ..
+        }
+        | Op::Cmp { .. }
+        | Op::Test { .. }
+        | Op::Jcc { .. }
+        | Op::Jmp { .. } => {}
+        // Both end the reading before this is asked.
+        Op::Call { .. } | Op::Ret => {}
+        Op::Push { .. } | Op::Pop { .. } | Op::Leave | Op::Write { .. } | Op::Other { .. } => {
             for gpr in op.unfollowed().map(|u| u.writes).unwrap_or_default() {
                 holders.remove(&gpr);
             }
@@ -301,12 +426,13 @@ fn forget_writes(op: &Op, holders: &mut HashMap<Gpr, u64>) {
     }
 }
 
-/// `src` holding the result copies it into `dst`, and a `dst` written from anything else loses
-/// the result.
-fn copy_or_forget(src: Reg, dst: Reg, holders: &mut HashMap<Gpr, u64>) {
+/// `src` holding the result copies it into `dst`, extended by its `sign` or by zeros, and a `dst`
+/// written from anything else loses the result.
+fn copy_or_forget(src: Reg, dst: Reg, sign: bool, holders: &mut HashMap<Gpr, Holder>) {
     match holders.get(&src.gpr) {
-        Some(&offset) => {
-            holders.insert(dst.gpr, offset);
+        Some(held) => {
+            let copy = held.written(src, dst, sign);
+            holders.insert(dst.gpr, copy);
         }
         None => {
             holders.remove(&dst.gpr);

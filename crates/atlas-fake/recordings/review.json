@@ -576,7 +576,7 @@
         "pull_request": {
           "pr": "pr/name",
           "title": "name",
-          "head": "20972dd9b9162ea96dbdda2f3a2f981f8a3f3e88"
+          "head": "09a665abef77faff07a7ace1310e46c55e634f88"
         },
         "functions": [
           {
@@ -596,7 +596,7 @@
               "globals": 0,
               "structures": 0
             },
-            "head": "20972dd9b9162ea96dbdda2f3a2f981f8a3f3e88",
+            "head": "09a665abef77faff07a7ace1310e46c55e634f88",
             "changes": [
               0
             ],
@@ -611,7 +611,7 @@
         "pull_request": {
           "pr": "pr/model-reading",
           "title": "model reading",
-          "head": "5fe5f4ad477ed22c81639841a2557f55c0b21557"
+          "head": "6e31646b2a82479c405ce1b3773c230c6563ac29"
         },
         "functions": [
           {
@@ -631,7 +631,7 @@
               "globals": 0,
               "structures": 0
             },
-            "head": "5fe5f4ad477ed22c81639841a2557f55c0b21557",
+            "head": "6e31646b2a82479c405ce1b3773c230c6563ac29",
             "changes": [
               0
             ],
@@ -670,7 +670,7 @@
         "pull_request": {
           "pr": "pr/annotations",
           "title": "annotations",
-          "head": "26c6cfd5567dd89ce736c0837570f8a441f82126"
+          "head": "3260d71ce81c1701ff67cc4179c1e3f864fdb331"
         },
         "functions": [
           {
@@ -690,7 +690,7 @@
               "globals": 0,
               "structures": 0
             },
-            "head": "26c6cfd5567dd89ce736c0837570f8a441f82126",
+            "head": "3260d71ce81c1701ff67cc4179c1e3f864fdb331",
             "changes": [
               0,
               1
@@ -706,7 +706,7 @@
         "pull_request": {
           "pr": "pr/contradiction",
           "title": "contradiction",
-          "head": "2f0bfcf02aacc86d4a7c7c5c85b3fae923b2fa11"
+          "head": "ca0a695380bc7643ae3357ad670c52f59aad7ccd"
         },
         "functions": [
           {
@@ -726,7 +726,7 @@
               "globals": 0,
               "structures": 0
             },
-            "head": "2f0bfcf02aacc86d4a7c7c5c85b3fae923b2fa11",
+            "head": "ca0a695380bc7643ae3357ad670c52f59aad7ccd",
             "changes": [
               0
             ],
@@ -741,7 +741,7 @@
         "pull_request": {
           "pr": "pr/new-files",
           "title": "new files",
-          "head": "b05a4749debf9a14e354639ad404f50e671ff15f"
+          "head": "5792525083c38e101dd4b04e2bad139f92dc29a6"
         },
         "functions": []
       }
@@ -817,7 +817,7 @@
             },
             "lines": [
               "fetching pr/name of the project",
-              "base 0f3ecd6887cd (the merge base), head 20972dd9b916",
+              "base 33223fced1f0 (the merge base), head 09a665abef77",
               "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
               "checking each side",
@@ -986,8 +986,8 @@
           "review": {
             "review": {
               "pr": "pr/name",
-              "head": "20972dd9b9162ea96dbdda2f3a2f981f8a3f3e88",
-              "base": "0f3ecd6887cd1af275e9d2d971f6b023bf7f0db5",
+              "head": "09a665abef77faff07a7ace1310e46c55e634f88",
+              "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
               "verdict": {
                 "verdict": "accept"
               },
@@ -1248,7 +1248,7 @@
                   "path": "names/libSceTiny.yaml"
                 }
               ],
-              "summary": "Review of pr/name: base 0f3ecd6887cd (the merge base), head 20972dd9b916\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 2 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyTakesPath: changed\n      params.0.name: path -> src\n      source: params.0: name and type: reading libSceTiny.sprx 0x540\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/name: base 33223fced1f0 (the merge base), head 09a665abef77\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 2 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyTakesPath: changed\n      params.0.name: path -> src\n      source: params.0: name and type: reading libSceTiny.sprx 0x540\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [
@@ -1920,7 +1920,7 @@
                   "structures": 0
                 },
                 "open_items": 3,
-                "head": "20972dd9b9162ea96dbdda2f3a2f981f8a3f3e88",
+                "head": "09a665abef77faff07a7ace1310e46c55e634f88",
                 "changes": [
                   0
                 ],
@@ -2641,7 +2641,7 @@
                       "function": "MJ0kZzetO8g"
                     }
                   },
-                  "head": "20972dd9b9162ea96dbdda2f3a2f981f8a3f3e88",
+                  "head": "09a665abef77faff07a7ace1310e46c55e634f88",
                   "mark": {
                     "mark": "ok"
                   }
@@ -2662,7 +2662,7 @@
                       "function": "MJ0kZzetO8g"
                     }
                   },
-                  "head": "20972dd9b9162ea96dbdda2f3a2f981f8a3f3e88",
+                  "head": "09a665abef77faff07a7ace1310e46c55e634f88",
                   "mark": {
                     "mark": "returned",
                     "comment": "Please clarify this choice."
@@ -2684,7 +2684,7 @@
                       "function": "MJ0kZzetO8g"
                     }
                   },
-                  "head": "20972dd9b9162ea96dbdda2f3a2f981f8a3f3e88",
+                  "head": "09a665abef77faff07a7ace1310e46c55e634f88",
                   "mark": {
                     "mark": "returned",
                     "comment": " "
@@ -2711,7 +2711,7 @@
                       "function": "MJ0kZzetO8g"
                     }
                   },
-                  "head": "20972dd9b9162ea96dbdda2f3a2f981f8a3f3e88",
+                  "head": "09a665abef77faff07a7ace1310e46c55e634f88",
                   "mark": {
                     "mark": "unread"
                   }
@@ -2812,7 +2812,7 @@
             },
             "lines": [
               "fetching pr/model-reading of the project",
-              "base 0f3ecd6887cd (the merge base), head 5fe5f4ad477e",
+              "base 33223fced1f0 (the merge base), head 6e31646b2a82",
               "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
               "checking each side",
@@ -2981,8 +2981,8 @@
           "review": {
             "review": {
               "pr": "pr/model-reading",
-              "head": "5fe5f4ad477ed22c81639841a2557f55c0b21557",
-              "base": "0f3ecd6887cd1af275e9d2d971f6b023bf7f0db5",
+              "head": "6e31646b2a82479c405ce1b3773c230c6563ac29",
+              "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
               "verdict": {
                 "verdict": "accept"
               },
@@ -3246,7 +3246,7 @@
                   "path": "names/libSceTiny.yaml"
                 }
               ],
-              "summary": "Review of pr/model-reading: base 0f3ecd6887cd (the merge base), head 5fe5f4ad477e\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 1 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyTakesPath: changed\n      sources: params.0: name and type: reading libSceTiny.sprx 0x540; returns: measurement the synthetic module's own source -> params.0: name and type: model-reading example/model libSceTiny.sprx 0x540 push   rbp; returns: measurement the synthetic module's own source\n      source: params.0: name and type: model-reading example/model libSceTiny.sprx 0x540 push   rbp\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/model-reading: base 33223fced1f0 (the merge base), head 6e31646b2a82\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 1 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyTakesPath: changed\n      sources: params.0: name and type: reading libSceTiny.sprx 0x540; returns: measurement the synthetic module's own source -> params.0: name and type: model-reading example/model libSceTiny.sprx 0x540 push   rbp; returns: measurement the synthetic module's own source\n      source: params.0: name and type: model-reading example/model libSceTiny.sprx 0x540 push   rbp\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [
@@ -3798,7 +3798,7 @@
                   "structures": 0
                 },
                 "open_items": 3,
-                "head": "5fe5f4ad477ed22c81639841a2557f55c0b21557",
+                "head": "6e31646b2a82479c405ce1b3773c230c6563ac29",
                 "changes": [
                   0
                 ],
@@ -4423,7 +4423,7 @@
                       "function": "MJ0kZzetO8g"
                     }
                   },
-                  "head": "5fe5f4ad477ed22c81639841a2557f55c0b21557",
+                  "head": "6e31646b2a82479c405ce1b3773c230c6563ac29",
                   "mark": {
                     "mark": "ok"
                   }
@@ -4444,7 +4444,7 @@
                       "function": "MJ0kZzetO8g"
                     }
                   },
-                  "head": "5fe5f4ad477ed22c81639841a2557f55c0b21557",
+                  "head": "6e31646b2a82479c405ce1b3773c230c6563ac29",
                   "mark": {
                     "mark": "returned",
                     "comment": "Please clarify this choice."
@@ -4466,7 +4466,7 @@
                       "function": "MJ0kZzetO8g"
                     }
                   },
-                  "head": "5fe5f4ad477ed22c81639841a2557f55c0b21557",
+                  "head": "6e31646b2a82479c405ce1b3773c230c6563ac29",
                   "mark": {
                     "mark": "returned",
                     "comment": " "
@@ -4493,7 +4493,7 @@
                       "function": "MJ0kZzetO8g"
                     }
                   },
-                  "head": "5fe5f4ad477ed22c81639841a2557f55c0b21557",
+                  "head": "6e31646b2a82479c405ce1b3773c230c6563ac29",
                   "mark": {
                     "mark": "unread"
                   }
@@ -4594,7 +4594,7 @@
             },
             "lines": [
               "fetching pr/annotations of the project",
-              "base 0f3ecd6887cd (the merge base), head 26c6cfd5567d",
+              "base 33223fced1f0 (the merge base), head 3260d71ce81c",
               "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
               "checking each side",
@@ -4763,8 +4763,8 @@
           "review": {
             "review": {
               "pr": "pr/annotations",
-              "head": "26c6cfd5567dd89ce736c0837570f8a441f82126",
-              "base": "0f3ecd6887cd1af275e9d2d971f6b023bf7f0db5",
+              "head": "3260d71ce81c1701ff67cc4179c1e3f864fdb331",
+              "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
               "verdict": {
                 "verdict": "accept"
               },
@@ -5080,7 +5080,7 @@
                   "path": "annotations/ps4/11.00/libSceTiny.yaml"
                 }
               ],
-              "summary": "Review of pr/annotations: base 0f3ecd6887cd (the merge base), head 26c6cfd5567d\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 0 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (2):\n  libSceTiny\n    open reading item function:0x600 in 0x860: added\n      function: (none) -> 0x860\n      item: (none) -> function:0x600\n      reason: (none) -> A caller is needed to explain this item.\n      source: reason: reading libSceTiny.sprx 0x860\n    local review_counter in 0x860 (register RAX, at 0x864): added\n      at: (none) -> 0x864\n      function: (none) -> 0x860\n      name: (none) -> review_counter\n      register: (none) -> RAX\n      source: name: reading libSceTiny.sprx 0x860\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/annotations: base 33223fced1f0 (the merge base), head 3260d71ce81c\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 0 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (2):\n  libSceTiny\n    open reading item function:0x600 in 0x860: added\n      function: (none) -> 0x860\n      item: (none) -> function:0x600\n      reason: (none) -> A caller is needed to explain this item.\n      source: reason: reading libSceTiny.sprx 0x860\n    local review_counter in 0x860 (register RAX, at 0x864): added\n      at: (none) -> 0x864\n      function: (none) -> 0x860\n      name: (none) -> review_counter\n      register: (none) -> RAX\n      source: name: reading libSceTiny.sprx 0x860\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [
@@ -8094,7 +8094,7 @@
                   "structures": 0
                 },
                 "open_items": 10,
-                "head": "26c6cfd5567dd89ce736c0837570f8a441f82126",
+                "head": "3260d71ce81c1701ff67cc4179c1e3f864fdb331",
                 "changes": [
                   0,
                   1
@@ -9762,7 +9762,7 @@
                       "function": "VBbg0Nvry6I"
                     }
                   },
-                  "head": "26c6cfd5567dd89ce736c0837570f8a441f82126",
+                  "head": "3260d71ce81c1701ff67cc4179c1e3f864fdb331",
                   "mark": {
                     "mark": "ok"
                   }
@@ -9783,7 +9783,7 @@
                       "function": "VBbg0Nvry6I"
                     }
                   },
-                  "head": "26c6cfd5567dd89ce736c0837570f8a441f82126",
+                  "head": "3260d71ce81c1701ff67cc4179c1e3f864fdb331",
                   "mark": {
                     "mark": "returned",
                     "comment": "Please clarify this choice."
@@ -9805,7 +9805,7 @@
                       "function": "VBbg0Nvry6I"
                     }
                   },
-                  "head": "26c6cfd5567dd89ce736c0837570f8a441f82126",
+                  "head": "3260d71ce81c1701ff67cc4179c1e3f864fdb331",
                   "mark": {
                     "mark": "returned",
                     "comment": " "
@@ -9832,7 +9832,7 @@
                       "function": "VBbg0Nvry6I"
                     }
                   },
-                  "head": "26c6cfd5567dd89ce736c0837570f8a441f82126",
+                  "head": "3260d71ce81c1701ff67cc4179c1e3f864fdb331",
                   "mark": {
                     "mark": "unread"
                   }
@@ -9933,7 +9933,7 @@
             },
             "lines": [
               "fetching pr/contradiction of the project",
-              "base 0f3ecd6887cd (the merge base), head 2f0bfcf02aac",
+              "base 33223fced1f0 (the merge base), head ca0a695380bc",
               "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
               "checking each side",
@@ -10102,8 +10102,8 @@
           "review": {
             "review": {
               "pr": "pr/contradiction",
-              "head": "2f0bfcf02aacc86d4a7c7c5c85b3fae923b2fa11",
-              "base": "0f3ecd6887cd1af275e9d2d971f6b023bf7f0db5",
+              "head": "ca0a695380bc7643ae3357ad670c52f59aad7ccd",
+              "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
               "verdict": {
                 "verdict": "reject",
                 "why": [
@@ -10291,7 +10291,7 @@
                   "path": "names/libSceTiny.yaml"
                 }
               ],
-              "summary": "Review of pr/contradiction: base 0f3ecd6887cd (the merge base), head 2f0bfcf02aac\nVerdict: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 8 no longer generated\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [FAIL] check: 1 new contradiction(s), 0 file(s) that do not read\n      new: names/libSceTiny.yaml: functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n      checked: libSceTiny, the libraries it changes\n  [FAIL] generated: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 8 no longer generated\n      include/orbis/libSceTiny.h: no longer generated\n      include/orbis/libSceTiny.names.h: no longer generated\n      man/orbis/man3/sceTinyDeviceSize.3: no longer generated\n      man/orbis/man3/sceTinyErrnoWrapper.3: no longer generated\n      man/orbis/man3/sceTinyStateGet.3: no longer generated\n      man/orbis/man3/sceTinyTakesBuffer.3: no longer generated\n      man/orbis/man3/sceTinyTakesMode.3: no longer generated\n      man/orbis/man3/sceTinyTakesPath.3: no longer generated\n      refused: libSceTiny: headers: names/libSceTiny.yaml contradicts measured/ps4/libSceTiny/:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyNoSuchFunction: added\n      function: (none) -> sceTinyNoSuchFunction\n      returns: (none) -> int32_t\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/contradiction: base 33223fced1f0 (the merge base), head ca0a695380bc\nVerdict: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 8 no longer generated\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [FAIL] check: 1 new contradiction(s), 0 file(s) that do not read\n      new: names/libSceTiny.yaml: functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n      checked: libSceTiny, the libraries it changes\n  [FAIL] generated: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 8 no longer generated\n      include/orbis/libSceTiny.h: no longer generated\n      include/orbis/libSceTiny.names.h: no longer generated\n      man/orbis/man3/sceTinyDeviceSize.3: no longer generated\n      man/orbis/man3/sceTinyErrnoWrapper.3: no longer generated\n      man/orbis/man3/sceTinyStateGet.3: no longer generated\n      man/orbis/man3/sceTinyTakesBuffer.3: no longer generated\n      man/orbis/man3/sceTinyTakesMode.3: no longer generated\n      man/orbis/man3/sceTinyTakesPath.3: no longer generated\n      refused: libSceTiny: headers: names/libSceTiny.yaml contradicts measured/ps4/libSceTiny/:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyNoSuchFunction: added\n      function: (none) -> sceTinyNoSuchFunction\n      returns: (none) -> int32_t\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [
@@ -10379,7 +10379,7 @@
                   "globals": 0,
                   "structures": 0
                 },
-                "head": "2f0bfcf02aacc86d4a7c7c5c85b3fae923b2fa11",
+                "head": "ca0a695380bc7643ae3357ad670c52f59aad7ccd",
                 "changes": [
                   0
                 ],
@@ -10493,7 +10493,7 @@
                       "function": "RJ49XndouCY"
                     }
                   },
-                  "head": "2f0bfcf02aacc86d4a7c7c5c85b3fae923b2fa11",
+                  "head": "ca0a695380bc7643ae3357ad670c52f59aad7ccd",
                   "mark": {
                     "mark": "ok"
                   }
@@ -10514,7 +10514,7 @@
                       "function": "RJ49XndouCY"
                     }
                   },
-                  "head": "2f0bfcf02aacc86d4a7c7c5c85b3fae923b2fa11",
+                  "head": "ca0a695380bc7643ae3357ad670c52f59aad7ccd",
                   "mark": {
                     "mark": "returned",
                     "comment": "Please clarify this choice."
@@ -10536,7 +10536,7 @@
                       "function": "RJ49XndouCY"
                     }
                   },
-                  "head": "2f0bfcf02aacc86d4a7c7c5c85b3fae923b2fa11",
+                  "head": "ca0a695380bc7643ae3357ad670c52f59aad7ccd",
                   "mark": {
                     "mark": "returned",
                     "comment": " "
@@ -10563,7 +10563,7 @@
                       "function": "RJ49XndouCY"
                     }
                   },
-                  "head": "2f0bfcf02aacc86d4a7c7c5c85b3fae923b2fa11",
+                  "head": "ca0a695380bc7643ae3357ad670c52f59aad7ccd",
                   "mark": {
                     "mark": "unread"
                   }
@@ -10669,7 +10669,7 @@
             },
             "lines": [
               "fetching pr/new-files of the project",
-              "base 0f3ecd6887cd (the merge base), head b05a4749debf",
+              "base 33223fced1f0 (the merge base), head 5792525083c3",
               "2 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
               "checking each side",
@@ -10838,8 +10838,8 @@
           "review": {
             "review": {
               "pr": "pr/new-files",
-              "head": "b05a4749debf9a14e354639ad404f50e671ff15f",
-              "base": "0f3ecd6887cd1af275e9d2d971f6b023bf7f0db5",
+              "head": "5792525083c38e101dd4b04e2bad139f92dc29a6",
+              "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
               "verdict": {
                 "verdict": "accept"
               },
@@ -11170,7 +11170,7 @@
                   "path": "names/libSceTinyCaller.yaml"
                 }
               ],
-              "summary": "Review of pr/new-files: base 0f3ecd6887cd (the merge base), head b05a4749debf\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 2 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 0 file(s) of include/ and man/ changed, 1 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (3):\n  libSceTinyCaller\n    file annotations/ps4/11.00/libSceTinyCaller.yaml: added\n      image: (none) -> {\"path\":\"/system/common/lib/libSceTinyCaller.sprx\",\"sha256\":\"538c0545543c5d6467851549db43fb0be0ef0f2e603aa123ffe6f46ba9b20bc8\"}\n      library: (none) -> libSceTinyCaller\n      schema: (none) -> orbatlas-annotations/1\n    image structure TinyCallerStateKeptAcrossEverySecondCall: added\n      fields.0.name: (none) -> state\n      fields.0.offset: (none) -> 0\n      fields.0.size: (none) -> 8\n      fields.0.type: (none) -> uint64_t\n      id: (none) -> str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff\n      name: (none) -> TinyCallerStateKeptAcrossEverySecondCall\n      size: (none) -> 8\n      source: fields.0: name and type: reading libSceTinyCaller.sprx 0x0\n      source: structure: reading libSceTinyCaller.sprx 0x0\n    file names/libSceTinyCaller.yaml: added\n      library: (none) -> libSceTinyCaller\n      schema: (none) -> orbatlas-names/1\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/new-files: base 33223fced1f0 (the merge base), head 5792525083c3\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 2 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 0 file(s) of include/ and man/ changed, 1 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (3):\n  libSceTinyCaller\n    file annotations/ps4/11.00/libSceTinyCaller.yaml: added\n      image: (none) -> {\"path\":\"/system/common/lib/libSceTinyCaller.sprx\",\"sha256\":\"538c0545543c5d6467851549db43fb0be0ef0f2e603aa123ffe6f46ba9b20bc8\"}\n      library: (none) -> libSceTinyCaller\n      schema: (none) -> orbatlas-annotations/1\n    image structure TinyCallerStateKeptAcrossEverySecondCall: added\n      fields.0.name: (none) -> state\n      fields.0.offset: (none) -> 0\n      fields.0.size: (none) -> 8\n      fields.0.type: (none) -> uint64_t\n      id: (none) -> str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff\n      name: (none) -> TinyCallerStateKeptAcrossEverySecondCall\n      size: (none) -> 8\n      source: fields.0: name and type: reading libSceTinyCaller.sprx 0x0\n      source: structure: reading libSceTinyCaller.sprx 0x0\n    file names/libSceTinyCaller.yaml: added\n      library: (none) -> libSceTinyCaller\n      schema: (none) -> orbatlas-names/1\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [
@@ -11193,7 +11193,7 @@
                       },
                       {
                         "kind": "added",
-                        "text": " * 89527f9ab57dbe0fb0cdf37d6b6b04d92312f28a8ffc8adf835bd37d86a9f9d6 with x86jit"
+                        "text": " * 034601ed6088a4d94a68c3e35ac5edd5ad9c927dd753a3d97267c3a2c6cd70bc with x86jit"
                       },
                       {
                         "kind": "added",
@@ -11312,7 +11312,7 @@
                       },
                       {
                         "kind": "added",
-                        "text": " * 89527f9ab57dbe0fb0cdf37d6b6b04d92312f28a8ffc8adf835bd37d86a9f9d6 with x86jit"
+                        "text": " * 034601ed6088a4d94a68c3e35ac5edd5ad9c927dd753a3d97267c3a2c6cd70bc with x86jit"
                       },
                       {
                         "kind": "added",
@@ -11592,7 +11592,7 @@
                       },
                       {
                         "kind": "added",
-                        "text": " * 89527f9ab57dbe0fb0cdf37d6b6b04d92312f28a8ffc8adf835bd37d86a9f9d6 with x86jit"
+                        "text": " * 034601ed6088a4d94a68c3e35ac5edd5ad9c927dd753a3d97267c3a2c6cd70bc with x86jit"
                       },
                       {
                         "kind": "added",
@@ -11745,7 +11745,7 @@
               "job": "review_changes"
             },
             "lines": [
-              "HEAD is 0f3ecd6887cd",
+              "HEAD is 33223fced1f0",
               "2 file(s) of the data changed in the working tree, 0 outside it",
               "2 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
@@ -11915,8 +11915,8 @@
           "review": {
             "review": {
               "pr": "working tree",
-              "head": "working tree 8936063d7978",
-              "base": "0f3ecd6887cd1af275e9d2d971f6b023bf7f0db5",
+              "head": "working tree 4fbd72fe1a22",
+              "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
               "verdict": {
                 "verdict": "accept"
               },
@@ -12944,17 +12944,17 @@
             },
             "lines": [
               "committing 2 file(s): data: libSceTiny: 1 named",
-              "committed 2a2aa9b10549"
+              "committed 6fff26f6f9a8"
             ],
             "done": 1,
             "total": 1,
             "state": {
               "state": "succeeded",
-              "message": "committed 2a2aa9b10549: data: libSceTiny: 1 named"
+              "message": "committed 6fff26f6f9a8: data: libSceTiny: 1 named"
             }
           },
           "finished": {
-            "Ok": "committed 2a2aa9b10549: data: libSceTiny: 1 named"
+            "Ok": "committed 6fff26f6f9a8: data: libSceTiny: 1 named"
           },
           "project": {
             "root": "tiny-review",
@@ -13107,8 +13107,8 @@
           "review": {
             "review": {
               "pr": "working tree",
-              "head": "working tree 8936063d7978",
-              "base": "0f3ecd6887cd1af275e9d2d971f6b023bf7f0db5",
+              "head": "working tree 4fbd72fe1a22",
+              "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
               "verdict": {
                 "verdict": "accept"
               },
@@ -13449,7 +13449,7 @@
                 ],
                 "committed": [
                   {
-                    "commit": "2a2aa9b1054990c7290a623d0107d9ce622fa742",
+                    "commit": "6fff26f6f9a85d5d09e9f691ed465219b0d525e4",
                     "subject": "data: libSceTiny: 1 named",
                     "files": 2
                   }
@@ -14143,9 +14143,9 @@
             },
             "lines": [
               "committing 1 file(s): data: PS4 libSceTiny: 1 named",
-              "committed 337dfa1b9c6a",
+              "committed 77440bbc0ab4",
               "committing 1 file(s): data: other files: 1 changed otherwise",
-              "committed c39574935088"
+              "committed 7451c29eb56d"
             ],
             "done": 2,
             "total": 2,
@@ -14308,8 +14308,8 @@
           "review": {
             "review": {
               "pr": "working tree",
-              "head": "working tree 8936063d7978",
-              "base": "0f3ecd6887cd1af275e9d2d971f6b023bf7f0db5",
+              "head": "working tree 4fbd72fe1a22",
+              "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
               "verdict": {
                 "verdict": "accept"
               },
@@ -14650,12 +14650,12 @@
                 ],
                 "committed": [
                   {
-                    "commit": "337dfa1b9c6ae9ec028c0fd46a823f7cd07b85f5",
+                    "commit": "77440bbc0ab4f28828ee1487c805f6efb2ab3442",
                     "subject": "data: PS4 libSceTiny: 1 named",
                     "files": 1
                   },
                   {
-                    "commit": "c395749350886f07f2fd681f016ad523bf07dda6",
+                    "commit": "7451c29eb56d552e5d9678535b627b480b894a3a",
                     "subject": "data: other files: 1 changed otherwise",
                     "files": 1
                   }

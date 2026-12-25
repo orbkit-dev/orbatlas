@@ -42,11 +42,13 @@ pub(super) fn m_compared() -> String {
         "read from the caller's code after the call, not from the run: from the instruction after \
          each call site a run reached, every path through the caller's function (its .eh_frame \
          extent), both ways at each conditional jump, the result held in rax and in every \
-         register it is moved into, until it is overwritten, a call or a ret takes it, a switch \
-         reads it (an indirect jump, or memory indexed by it), or the path leaves the function or \
-         comes back onto itself. A compare is a cmp of a holder with an immediate, a test of one \
+         register it is moved into (a write of 8 or 16 bits holds it in the bits written only), \
+         until it is overwritten, a call or a ret takes it, a switch reads it (an \
+         indirect jump, or memory indexed by it), or the path leaves the function or comes back \
+         onto itself. A compare is a cmp of a holder with an immediate, a test of one \
          with itself, or an add, sub, inc or dec of one whose flags a conditional jump reads, each \
-         with that jump. No instruction twice on a path, at most {MAX_PATHS} paths and \
+         with that jump; what such arithmetic takes off wraps at its own width, and a compare no \
+         result can make equal is left out. No instruction twice on a path, at most {MAX_PATHS} paths and \
          {MAX_LENGTH} instructions per path (complete false where a bound cut the walk)"
     )
 }
