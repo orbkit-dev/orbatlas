@@ -1,8 +1,18 @@
 //! atl-108.21: which directories a sweep removes and which it never does. Everything happens under
 //! a directory of the test's own in the target directory, never in the real temporary directory.
-use atlas_shared::scratch::{Kind, TempDir};
-use std::fs::{self, File};
+use atlas_shared::scratch::{Host, Kind, TempDir};
+use std::cell::RefCell;
+use std::fs::{self, File, TryLockError};
+use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::channel;
+use std::time::Duration;
+
+/// The same source compiled again, as in a test that has both atlas-testkit and atlas-shared: its
+/// serials start at 0 too, so the two contend for one process's names.
+#[allow(dead_code)]
+#[path = "../src/scratch.rs"]
+mod again;
 
 /// The test's own parent, emptied on entry, so a killed run leaves one and no more.
 struct Root(PathBuf);
@@ -15,8 +25,12 @@ impl Root {
         Self(path.canonicalize().unwrap())
     }
 
+    fn namespace(&self) -> PathBuf {
+        namespace(&self.0)
+    }
+
     fn scope(&self) -> PathBuf {
-        self.0.join("orbatlas/decomp")
+        self.namespace().join("decomp")
     }
 
     fn sweep(&self) -> TempDir {
@@ -28,6 +42,10 @@ impl Drop for Root {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+fn namespace(parent: &Path) -> PathBuf {
+    parent.join(format!("orbatlas-{}", fs::metadata(parent).unwrap().uid()))
 }
 
 fn lock_of(dir: &Path) -> PathBuf {
@@ -74,7 +92,7 @@ fn a_directory_without_a_lock_or_of_another_name_or_kind_is_left_alone() {
         abandon(&scope, "notes"),
         abandon(&scope, "123-x"),
         abandon(&root.0, "atlas-decomp-123"),
-        abandon(&root.0.join("orbatlas/fixture"), "123-0"),
+        abandon(&root.namespace().join("fixture"), "123-0"),
     ];
     let dead = abandon(&scope, "123-1");
     let _next = root.sweep();
@@ -117,31 +135,155 @@ fn drop_removes_its_own_directory_and_not_one_renamed_away() {
 }
 
 #[test]
-fn a_new_directory_waits_while_another_process_looks_for_free_locks() {
-    use std::sync::mpsc::{channel, RecvTimeoutError};
-    use std::time::Duration;
-    let root = Root::new("gate");
-    drop(root.sweep());
-    let gate = File::open(root.scope().join(".lock")).unwrap();
-    gate.lock().unwrap();
+fn a_held_lock_delays_nobody() {
+    let root = Root::new("held");
+    let held = abandon(&root.scope(), "123-0");
+    // As a process holds it that is suspended while it uses, makes or sweeps the directory.
+    let holder = File::open(lock_of(&held)).unwrap();
+    holder.lock().unwrap();
     let (send, receive) = channel();
     let parent = root.0.clone();
-    let thread = std::thread::spawn(move || {
-        send.send(TempDir::new_in(&parent, Kind::Decomp)).unwrap();
-    });
-    let waiting = receive.recv_timeout(Duration::from_millis(250));
-    gate.unlock().unwrap();
-    assert!(matches!(waiting, Err(RecvTimeoutError::Timeout)));
-    // Control: with the gate open the same allocation succeeds.
-    let made = receive.recv_timeout(Duration::from_secs(30)).unwrap();
-    assert!(made.unwrap().path().exists());
-    thread.join().unwrap();
+    std::thread::spawn(move || send.send(TempDir::new_in(&parent, Kind::Decomp)));
+    let made = receive.recv_timeout(Duration::from_secs(10));
+    let kept = held.exists();
+    // Released before the assertions, so that a waiting thread ends.
+    drop(holder);
+    assert!(made.expect("no wait").unwrap().path().exists());
+    assert!(kept);
+    // Control: it goes once it is free.
+    let _next = root.sweep();
+    assert!(!held.exists());
 }
 
-#[cfg(unix)]
+thread_local! {
+    static MEANWHILE: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+}
+
+/// The real host, on which `other` happens between the next open of a lock file and its locking.
+fn meanwhile(other: impl FnOnce() + 'static) -> Host {
+    MEANWHILE.set(Some(Box::new(other)));
+    Host {
+        try_lock: |file| {
+            if let Some(other) = MEANWHILE.take() {
+                other();
+            }
+            file.try_lock()
+        },
+        ..Host::REAL
+    }
+}
+
+#[test]
+fn a_maker_whose_new_lock_is_swept_first_takes_another_name() {
+    let root = Root::new("swept-while-made");
+    let parent = root.0.clone();
+    let host = meanwhile(move || drop(TempDir::new_in(&parent, Kind::Decomp).unwrap()));
+    let made = TempDir::new_on(host, &root.0, Kind::Decomp).unwrap();
+    assert!(MEANWHILE.take().is_none(), "control: the sweep happened");
+    // The lock it holds is the file's that a sweep finds, so the directory is protected by it.
+    let there = File::open(lock_of(made.path())).expect("its lock file");
+    assert!(matches!(there.try_lock(), Err(TryLockError::WouldBlock)));
+    let _next = root.sweep();
+    assert!(made.path().exists());
+}
+
+#[test]
+fn a_sweep_leaves_a_name_that_was_taken_again_meanwhile() {
+    let root = Root::new("name-reused");
+    let dir = abandon(&root.scope(), "123-0");
+    let (send, receive) = channel();
+    let (scope, path) = (root.scope(), dir.clone());
+    // The sweep has opened the old lock file. Another one removes it, and a new owner of the same
+    // name locks a file of its own.
+    let host = meanwhile(move || {
+        let old = File::open(lock_of(&path)).unwrap();
+        fs::remove_dir_all(&path).unwrap();
+        fs::remove_file(lock_of(&path)).unwrap();
+        abandon(&scope, "123-0");
+        let holder = File::open(lock_of(&path)).unwrap();
+        holder.lock().unwrap();
+        send.send((old, holder)).unwrap();
+    });
+    let _next = TempDir::new_on(host, &root.0, Kind::Decomp).unwrap();
+    let files = receive.try_recv().expect("control: the name was reused");
+    assert!(dir.join("keep").exists());
+    // Control: it goes once its new owner is dead.
+    drop(files);
+    let _another = root.sweep();
+    assert!(!dir.exists());
+}
+
+#[test]
+fn many_makers_and_sweeps_at_once_keep_every_directory() {
+    let root = Root::new("made-while-swept");
+    let (ours, theirs) = (
+        || root.sweep(),
+        || again::TempDir::new_in(&root.0, again::Kind::Decomp).unwrap(),
+    );
+    fn check<T>(make: impl Fn() -> T, path: impl Fn(&T) -> &Path) {
+        for _ in 0..500 {
+            let dir = make();
+            fs::write(path(&dir).join("keep"), "synthetic contents").expect("not swept");
+            assert!(path(&dir).join("keep").exists() && lock_of(path(&dir)).exists());
+        }
+    }
+    std::thread::scope(|scope| {
+        for _ in 0..3 {
+            scope.spawn(|| check(ours, TempDir::path));
+            scope.spawn(|| check(theirs, again::TempDir::path));
+        }
+    });
+    assert_eq!(fs::read_dir(root.scope()).unwrap().count(), 0);
+}
+
+#[test]
+fn where_files_cannot_be_locked_a_directory_is_made_and_never_swept() {
+    let root = Root::new("no-locks");
+    let host = Host {
+        try_lock: |_| Err(TryLockError::Error(std::io::ErrorKind::Unsupported.into())),
+        ..Host::REAL
+    };
+    let dead = abandon(&root.scope(), "123-0");
+    let make = || TempDir::new_on(host, &root.0, Kind::Decomp).unwrap();
+    let (first, second) = (make(), make());
+    assert_ne!(first.path(), second.path());
+    assert!(dead.exists(), "nobody can tell that its owner is dead");
+    // Control: a sweep that can lock takes the one with a lock file, and neither of these, not
+    // even beside a free lock of the same name.
+    let beside = lock_of(first.path());
+    File::create(&beside).unwrap();
+    let locked = root.sweep();
+    assert!(!dead.exists());
+    assert!(first.path().exists() && second.path().exists());
+    fs::remove_file(beside).unwrap();
+    drop((first, second, locked));
+    assert_eq!(fs::read_dir(root.scope()).unwrap().count(), 0);
+}
+
+#[test]
+fn a_namespace_is_one_users_alone() {
+    let root = Root::new("user");
+    let dir = root.sweep();
+    assert_eq!(dir.path().parent(), Some(&*root.scope()));
+    for made in [root.namespace(), root.scope()] {
+        let mode = fs::metadata(made).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
+    // Another user of the same parent has another namespace. This one is made by us, so it is as
+    // one that somebody else made first under that user's name: refused.
+    let host = Host {
+        user: |parent| Ok(fs::metadata(parent)?.uid() + 1),
+        ..Host::REAL
+    };
+    let error = TempDir::new_on(host, &root.0, Kind::Decomp).unwrap_err();
+    assert!(error.to_string().contains("belongs to user"), "{error}");
+    // Control: with the real user the same parent serves, and only namespaces are left in it.
+    let _next = root.sweep();
+    assert_eq!(fs::read_dir(&root.0).unwrap().count(), 2);
+}
+
 #[test]
 fn a_directory_that_cannot_be_removed_stops_nobody_and_is_tried_again() {
-    use std::os::unix::fs::PermissionsExt;
     let root = Root::new("unremovable");
     let dead = abandon(&root.scope(), "123-0");
     let mode = |mode| fs::set_permissions(&dead, fs::Permissions::from_mode(mode)).unwrap();
@@ -159,10 +301,8 @@ fn a_directory_that_cannot_be_removed_stops_nobody_and_is_tried_again() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn symbolic_links_are_never_followed() {
-    use std::os::unix::fs::symlink;
     let root = Root::new("links");
     let outside = root.0.join("outside");
     let target = abandon(&outside.join("decomp"), "123-0");
@@ -181,14 +321,14 @@ fn symbolic_links_are_never_followed() {
     assert!(linked_lock.exists());
     assert!(!dead.exists(), "control: a real directory is swept");
 
-    // The namespace, the kind's directory and the gate, each a link: refused.
+    // The namespace and the kind's directory, each a link: refused.
     let parent = root.0.join("parent");
-    let ours = parent.join("orbatlas");
     let refused = || {
         assert!(TempDir::new_in(&parent, Kind::Decomp).is_err());
         assert!(keep.exists());
     };
     fs::create_dir(&parent).unwrap();
+    let ours = namespace(&parent);
     symlink(&outside, &ours).unwrap();
     refused();
     fs::remove_file(&ours).unwrap();
@@ -196,10 +336,6 @@ fn symbolic_links_are_never_followed() {
     symlink(outside.join("decomp"), ours.join("decomp")).unwrap();
     refused();
     fs::remove_file(ours.join("decomp")).unwrap();
-    fs::create_dir(ours.join("decomp")).unwrap();
-    symlink(&keep, ours.join("decomp/.lock")).unwrap();
-    refused();
     // Control: without the links the same parent serves.
-    fs::remove_file(ours.join("decomp/.lock")).unwrap();
     assert!(TempDir::new_in(&parent, Kind::Decomp).is_ok());
 }

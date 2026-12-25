@@ -124,9 +124,16 @@ fn scratch_is_removed_on_exit_and_after_a_kill_while_live_sessions_keep_theirs()
     assert!(!killed.xml.parent().unwrap().exists());
     assert!(next.xml.exists());
     next.finish();
-    let left: Vec<_> = std::fs::read_dir(root.join("orbatlas/decomp"))
-        .unwrap()
-        .map(|e| e.unwrap().file_name())
-        .collect();
-    assert_eq!(left, [".lock"], "nothing but the sweep's gate is left");
+    let scope = next.xml.parent().unwrap().parent().unwrap();
+    assert_eq!(std::fs::read_dir(scope).unwrap().count(), 0);
+}
+
+#[test]
+fn a_session_makes_the_temporary_directory_when_it_is_missing() {
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let missing = root.join("not/made/yet");
+    assert!(!root.join("not").exists(), "control: it is missing");
+    let mut owner = Owner::spawn(&missing);
+    assert!(owner.xml.starts_with(&missing) && owner.xml.exists());
+    owner.finish();
 }

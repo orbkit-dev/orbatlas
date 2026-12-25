@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 pub struct TempDir(scratch::TempDir, PathBuf);
 
 impl TempDir {
-    /// Atomically create an empty directory under `$TMPDIR/orbatlas/fixture`, and remove
+    /// Atomically create an empty directory under `$TMPDIR/orbatlas-<uid>/fixture`, and remove
     /// those whose owner is dead. A static fixture's lock is released by the OS when its process exits.
     pub fn new() -> io::Result<Self> {
         Self::new_in(&std::env::temp_dir())
