@@ -2830,7 +2830,12 @@ fn annotation_commands(
             .as_ref()
             .map(|s| s.pick.clone())
             .unwrap_or_else(|| c_of(&token.function).map_or(read.clone(), reading_of));
-        for ty in [None, Some(typed::VARIABLE_TYPE.to_string())] {
+        // A type of the size the export's table gives: another is refused (ATL-107.67).
+        let ty = match o.size {
+            Some(8) => "uint64_t",
+            _ => typed::VARIABLE_TYPE,
+        };
+        for ty in [None, Some(ty.to_string())] {
             add(Edit::Object {
                 function: token.function.clone(),
                 nid: o.nid.clone(),

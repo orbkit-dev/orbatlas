@@ -308,6 +308,37 @@ impl Req {
         }
     }
 
+    /// The function an edit that may give a global a type is made on: the globals of its image
+    /// are held to the sizes the image says (ATL-107.67).
+    pub(crate) fn types_global(&self) -> Option<FunctionId> {
+        match self {
+            Req::InImage { image, request } => request.types_global().map(|mut id| {
+                id.image = Some(image.clone());
+                id
+            }),
+            Req::Annotate {
+                lib,
+                nid,
+                target:
+                    Target::Global { .. } | Target::GlobalScalar { .. } | Target::Structure { .. },
+                ..
+            }
+            | Req::Commit {
+                lib,
+                nid,
+                target:
+                    Target::Global { .. } | Target::GlobalScalar { .. } | Target::Structure { .. },
+                ..
+            }
+            | Req::Object { lib, nid, .. }
+            | Req::Instance { lib, nid, .. }
+            | Req::Variable { lib, nid, .. }
+            | Req::Restructure { lib, nid, .. }
+            | Req::MergeRanges { lib, nid, .. } => Some(FunctionId::base(lib, nid)),
+            _ => None,
+        }
+    }
+
     pub(crate) fn library(&self) -> &str {
         match self {
             Req::InImage { request, .. } => request.library(),

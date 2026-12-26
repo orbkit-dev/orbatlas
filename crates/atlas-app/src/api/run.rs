@@ -5,6 +5,10 @@
 
 use super::requests::*;
 use super::*;
+use crate::code::global_size;
+
+/// The types of globals, and the annotations file they were read with.
+type TypedGlobals = (Vec<global_size::Typed>, Map<String, Value>);
 
 impl App {
     /// One of the workbench's edits, made: its message, or its refusal. ATL-70: an edit that is
@@ -16,7 +20,20 @@ impl App {
         }
         let lib = req.library().to_string();
         let before = self.on(&lib, |wb| Ok(wb.session.names().clone())).ok();
+        // Where the globals cannot be read the edit cannot be made: it says why itself.
+        let typed = req.types_global().and_then(|function| {
+            let was = self.typed_globals(&function).ok()?;
+            let point = self.on(&lib, |wb| Ok(wb.session.trial_point())).ok()?;
+            Some((was, point, function))
+        });
         let answer = self.run_one(req, None)?;
+        if let Some((was, point, function)) = typed {
+            // Refused, or not to be told: the edit is taken back either way.
+            if let Err(why) = self.global_sizes_hold(&function, &was) {
+                self.on(&lib, |wb| wb.session.back_to(point).map_err(refused))?;
+                return Err(why);
+            }
+        }
         if let Some(before) = before {
             self.on(&lib, |wb| {
                 wb.session.settle_takes(&before);
@@ -24,6 +41,77 @@ impl App {
             })?;
         }
         Ok(answer)
+    }
+
+    /// The types the globals `function`'s C can name have now, and the annotations they are in.
+    fn typed_globals(&self, function: &FunctionId) -> Result<TypedGlobals, Refusal> {
+        self.on_edit_shown(function, |wb, _| {
+            let mut typed = global_size::typed_exports(wb.session.names());
+            let doc = wb.session.shown_file().map(|f| f.doc.clone());
+            let doc = doc.unwrap_or_default();
+            typed.extend(global_size::typed_in(&doc));
+            Ok((typed, doc))
+        })
+    }
+
+    /// ATL-107.67: refuses the type an edit gave a global where its size is known to differ from
+    /// the size the image says the global has. `was` is what the globals had before. A type and a
+    /// size kept are not asked again, nor is a global that conflicted before and whose type is no
+    /// further from it now: an entry saved before this rule can be renamed, sourced and mended a
+    /// step at a time.
+    fn global_sizes_hold(
+        &self,
+        function: &FunctionId,
+        (was, old): &TypedGlobals,
+    ) -> Result<(), Refusal> {
+        let (typed, doc) = self.typed_globals(function)?;
+        let given: Vec<global_size::Typed> = typed
+            .into_iter()
+            .filter(|t| {
+                !was.iter()
+                    .any(|w| w.place == t.place && w.ty == t.ty && w.size == t.size)
+            })
+            .collect();
+        if given.is_empty() {
+            return Ok(());
+        }
+        self.on_edit_shown(function, |wb, _| {
+            let (Some(code), Ok(measured)) = (wb.code.as_ref(), wb.session.shown_measured()) else {
+                return Ok(());
+            };
+            let conflicts =
+                |doc, typed: &[_]| global_size::conflicts(code, &wb.session, measured, doc, typed);
+            let now = conflicts(&doc, &given);
+            if now.is_empty() {
+                return Ok(());
+            }
+            let before: Vec<_> = was
+                .iter()
+                .filter(|w| now.iter().any(|c| c.typed.place == w.place))
+                .cloned()
+                .collect();
+            let before = conflicts(old, &before);
+            let further = now.into_iter().find(|c| {
+                !before
+                    .iter()
+                    .any(|b| b.typed.place == c.typed.place && c.off <= b.off)
+            });
+            let Some(c) = further else {
+                return Ok(());
+            };
+            let laid = c.typed.laid;
+            let hint = if laid {
+                ". Give the structure its full size, or the instance its count, before it is \
+                 placed: the edits of a batch are made in their order"
+            } else {
+                ""
+            };
+            Err(Refusal::Refused {
+                // An instance's form has no type: its structure and its count say it.
+                field: (!laid).then(|| "type".into()),
+                why: format!("{}{hint}", c.why()),
+            })
+        })
     }
 
     fn run_one(&self, req: &Req, image: Option<&str>) -> Result<String, Refusal> {

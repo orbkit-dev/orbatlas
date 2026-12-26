@@ -114,6 +114,31 @@ reaches, and decomp is told it that far, rounded up to 8 bytes (with no field, n
 it). A scalar typed one pointer to it, `struct X *` or `X *`, is what reaches it: decomp is told the
 scalar as a pointer to it once it is told, `void *` before.
 
+### A global's type and the size the image gives (ATL-107.67)
+
+A type whose size is known to differ from the size its global is known to have is refused where it
+is given: by the edit in the window, by a submission and its dry run, and by a review, which says
+`global-size` for a type the pull request adds. The refusal gives both sizes and where the global's
+is from. Two things say a size:
+
+- the image's export table, for an object it exports: the type is as many bytes (a structure laid
+  over several objects may be more);
+- a loop of a function over the global, from its first byte, by a constant step to a constant end:
+  the global has at least the bytes it reaches, so a smaller type is refused and a larger one is
+  not. A loop that anything else may end says nothing (a value in the data, a count its
+  instructions do not give, a call's result), but for a search left at the entry the caller asks
+  for; nor does an access that a turn of the loop may go round, or a function with a switch.
+
+Nothing else is known, and nothing else refuses: a candidate range of measured/, the distance to the
+next global, the widest access, and the size of an edit or of an entry with no type are proposals or
+choices. No size is compared for a type of unknown size, a structure of the file whose `size` is not
+given (whatever its fields reach), an imported object, or a global whose bytes the file splits
+between several. An array of a structure is an instance with a `count`.
+
+`check` and a save read no image, so a file written before this rule reads, passes and saves as it
+did. Such an entry can be renamed, sourced and given a type no further from the global's size; one
+further from it is refused. A review reports it where the pull request adds it or changes its size.
+
 ### A field's type fills it (ATL-42)
 
 A field's type whose size this tool knows is as many bytes as the field: `int [11]` is 44, a

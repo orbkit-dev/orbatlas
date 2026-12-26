@@ -1,4 +1,6 @@
 //! The model gate over synthetic modules only. Each refusal is paired with a repaired control.
+#[path = "submit/global_size.rs"]
+mod global_size;
 #[path = "submit/local_copies.rs"]
 mod local_copies;
 #[path = "submit/local_typedefs.rs"]

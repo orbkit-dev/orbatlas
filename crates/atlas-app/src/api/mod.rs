@@ -1694,17 +1694,38 @@ impl App {
     ) -> Result<Vec<atlas_choices::names::Fault>, String> {
         let mut held = self.held.borrow_mut();
         let wb = held.workbench(library).map_err(|r| r.to_string())?;
-        wb.session.check_faults()
+        let mut faults = wb.session.check_faults()?;
+        if let Some(code) = &wb.code {
+            faults.extend(crate::code::global_size::object_faults(code, &wb.session));
+        }
+        Ok(faults)
     }
 
-    /// Evidence in a saved file, held to the review side's store and symbol context.
+    /// Evidence in a saved file, held to the review side's store and symbol context, and the
+    /// types of its globals to the sizes its image says (ATL-107.67).
     pub(crate) fn reading_faults(
         &self,
         doc: &Map<String, Value>,
         measured: &Value,
     ) -> Vec<atlas_choices::names::Fault> {
-        let held = self.held.borrow();
-        crate::reading::faults_at(doc, &[measured], Some(&held.inputs.modules), Some(&held.at)).0
+        let mut faults = {
+            let held = self.held.borrow();
+            crate::reading::faults_at(doc, &[measured], Some(&held.inputs.modules), Some(&held.at))
+                .0
+        };
+        let library = measured["library"].as_str().unwrap_or_default();
+        faults.extend(
+            self.on(library, |wb| {
+                Ok(wb
+                    .code
+                    .as_ref()
+                    .map(|code| crate::code::global_size::faults(code, &wb.session, measured, doc)))
+            })
+            .ok()
+            .flatten()
+            .unwrap_or_default(),
+        );
+        faults
     }
 
     /// The review job asked of this project (ATL-51): its pull request, the project's place and

@@ -56,8 +56,9 @@ The checks, each passing or failing, with what it found in a line:
   plain files.
 - **Conflicts**: the check before and after, over every library whose names/, annotations/ or
   measured/ the pull request changes; annotations/ held to its image, sets/ resolved. A conflict it
-  adds fails (a name that does not hash to a measured NID, a source outside the rules), and so does
-  a file that does not read. A conflict it removes is counted as gone.
+  adds fails (a name that does not hash to a measured NID, a source outside the rules, a global's
+  type of another size than [the image gives it](globals.md#what-is-it)), and so does a file that
+  does not read. A conflict it removes is counted as gone.
 - **Generated result**: include/ and man/ generated from each side, file by file. The generator
   refusing the pull request's names fails, and the files it would stop being written are listed.
 - **Measurements**: when the pull request changes measured/ (beside what the console's runs give),

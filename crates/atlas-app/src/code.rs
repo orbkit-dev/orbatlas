@@ -23,6 +23,8 @@ use atlas_external::freebsd::Syscall;
 use atlas_image::ghidra_image::{self, BinaryImage};
 use atlas_image::image::Image;
 
+pub mod global_size;
+
 pub struct Code {
     /// The store the images are looked up in, each at `<platform>/firmware/<firmware>`.
     cache: PathBuf,

@@ -29,6 +29,7 @@ pub mod corpus_source;
 pub mod error_names;
 pub mod findings;
 pub mod generator;
+pub mod global_scan;
 pub mod globals;
 pub mod history;
 pub mod image_strings;

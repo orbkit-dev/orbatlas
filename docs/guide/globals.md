@@ -94,6 +94,12 @@ An array of structures accepts an access wholly inside one element and one of it
 an unknown layout or padding does not prove a fit. A scalar keeps its single-start rule: an
 access beginning inside it is refused. These are the same checks used by submission and Save.
 
+Where the image itself says how large the global is, a type of another size is refused with both
+sizes: `uint8_t is 1 byte and the global at 0x10040 is at least 0x1c bytes: the code of fn_ba0 goes
+over it in 4 steps of 8 bytes (instruction 0xbb5)`. The image says it in its export table, for an
+object it exports, or in a loop that goes over the global to a constant end. A range proposed from
+the accesses is a guess and refuses nothing.
+
 A structure is a type: it is defined once, and any number of globals are instances of it, each with
 its own name. The C shows each by its name, with the structure's fields: `trcmem_total.name` and
 `trcmem_avail.name`. A field named on one instance is the structure's, so every instance has it. An

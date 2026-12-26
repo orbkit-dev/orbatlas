@@ -100955,7 +100955,7 @@
         "nid": "f7uOxY9mM1U",
         "library": null,
         "name": "atlas_object",
-        "ty": "uint32_t",
+        "ty": "uint64_t",
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
@@ -120828,7 +120828,7 @@
         "nid": "f7uOxY9mM1U",
         "library": null,
         "name": "atlas_object",
-        "ty": "uint32_t",
+        "ty": "uint64_t",
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
@@ -120890,7 +120890,7 @@
             },
             {
               "key": "local:stack:-0x18",
-              "label": "iStack_18",
+              "label": "uStack_18",
               "needs": [
                 "name"
               ],
@@ -134823,7 +134823,7 @@
         "nid": "f7uOxY9mM1U",
         "library": null,
         "name": "atlas_object",
-        "ty": "uint32_t",
+        "ty": "uint64_t",
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
@@ -134831,7 +134831,7 @@
         }
       },
       {
-        "Ok": "the object f7uOxY9mM1U named atlas_object (uint32_t) in names/"
+        "Ok": "the object f7uOxY9mM1U named atlas_object (uint64_t) in names/"
       }
     ],
     [
@@ -144946,7 +144946,7 @@
         "nid": "f7uOxY9mM1U",
         "library": null,
         "name": "atlas_object",
-        "ty": "uint32_t",
+        "ty": "uint64_t",
         "source": {
           "kind": "reading",
           "image": "libSceTiny.sprx",
@@ -522303,7 +522303,7 @@
                 "nid": "f7uOxY9mM1U",
                 "library": null,
                 "name": "atlas_object",
-                "ty": "uint32_t",
+                "ty": "uint64_t",
                 "source": {
                   "kind": "reading",
                   "image": "libSceTiny.sprx",
@@ -522554,7 +522554,7 @@
                   "subject": null
                 },
                 {
-                  "text": "int8",
+                  "text": "uint64_t",
                   "kind": "type",
                   "said": {
                     "kind": "guess",
@@ -522563,7 +522563,7 @@
                   },
                   "subject": {
                     "type": {
-                      "name": "int8"
+                      "name": "uint64_t"
                     }
                   }
                 },
@@ -522574,7 +522574,7 @@
                   "subject": null
                 },
                 {
-                  "text": "iStack_18",
+                  "text": "uStack_18",
                   "kind": "variable",
                   "said": null,
                   "subject": {
@@ -522788,7 +522788,7 @@
                   "subject": null
                 },
                 {
-                  "text": "iStack_18",
+                  "text": "uStack_18",
                   "kind": "variable",
                   "said": null,
                   "subject": {
@@ -522996,7 +522996,7 @@
                   "subject": null
                 },
                 {
-                  "text": "iStack_18",
+                  "text": "uStack_18",
                   "kind": "variable",
                   "said": null,
                   "subject": {

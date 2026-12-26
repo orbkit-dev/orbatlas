@@ -392,6 +392,12 @@ Quoted and listed instructions share one renderer that collapses whitespace runs
 the ends; operand spelling and instruction-start addresses must still match. A model cannot set or change ready,
 including through nested or copied entries.
 
+A global's type (`global_variable`, `global_scalar`, `global_instance`, `global`, `object`) whose
+size is known to differ from its global's is refused in the dry run and the submission with both
+sizes and where the global's is from: the image's export table, or a loop that goes over it to a
+constant end. An array of a structure is a `global_instance` with its `count`
+([annotations-schema.md](annotations-schema.md)).
+
 `global_variable` uses the desktop editor's annotations check, also used by check and Save.
 A scalar refuses an access beginning inside it. An array instead accepts measured accesses
 aligned to and as wide as one element: byte reads anywhere in `uint8_t [152]`, or four-byte
