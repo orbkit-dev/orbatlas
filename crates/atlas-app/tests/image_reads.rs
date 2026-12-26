@@ -869,3 +869,94 @@ fn caller_evidence_does_not_own_images_with_other_images_control() {
     assert_eq!(listed.unavailable_images[0].image, foreign);
     assert!(listed.unavailable_images[0].reason.contains(foreign));
 }
+
+/// atl-107.61: the queue says what is left of a function only a system image exports as its steps
+/// do. libc declares one of them, by a page written here: one step in both, and no name to give.
+/// The controls: with no list naming it, the same export is a function to name in both; and an
+/// export no page declares has steps left either way.
+#[test]
+fn a_system_images_rows_say_what_their_steps_leave_libcs_own_included() {
+    const LIBCS: &str = "getpid";
+    const OURS: &str = "fnBumps";
+    let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let flags = [
+        "-DTINY_LIBC",
+        "-fasynchronous-unwind-tables",
+        "-Wl,--eh-frame-hdr",
+    ];
+    let mut base_flags = flags.to_vec();
+    base_flags.extend(["-DTINY_VERSIONS", "-DTINY_VERSIONS_NEWER"]);
+    let base = atlas_testkit::sce::build_copy_as(
+        &root.join("base"),
+        &base_flags,
+        &["fnNoArgs"],
+        tiny::TINY,
+    )
+    .unwrap();
+    let alternate = atlas_testkit::sce::build_copy_as(
+        &root.join("alternate"),
+        &flags,
+        &["fnNoArgs", OURS, LIBCS],
+        tiny::TINY,
+    )
+    .unwrap();
+    tiny::image_reads(&root, &base, &alternate, &Settings::located().unwrap()).unwrap();
+    let pages = root.join("pages");
+    std::fs::create_dir_all(pages.join("lib/libc/sys")).unwrap();
+    std::fs::write(
+        pages.join("lib/libc/sys/getpid.2"),
+        ".Dd January 1, 2026\n.Dt GETPID 2\n.Os\n.Sh NAME\n.Nm getpid\n.Nd synthetic\n\
+         .Sh SYNOPSIS\n.Ft int\n.Fn getpid void\n",
+    )
+    .unwrap();
+    let external = root.join("external/ps4libdoc");
+    std::fs::create_dir_all(&external).unwrap();
+    let left = |known: &[&str]| {
+        let names: serde_json::Map<_, _> = known
+            .iter()
+            .map(|n| (atlas_shared::nid(n), serde_json::json!(n)))
+            .collect();
+        std::fs::write(
+            external.join("known-names.json"),
+            serde_json::json!({"schema": "ps4-abi-external/1", "source": "written for the test",
+                "path": "none", "names": names})
+            .to_string(),
+        )
+        .unwrap();
+        let mut inputs =
+            atlas_app::launch::Inputs::new(&root, root.join("store"), Settings::located().unwrap());
+        inputs.pinned_pages = false;
+        inputs.freebsd_pages = vec![(pages.to_path_buf(), "synthetic pages".into())];
+        let app = atlas_app::api::App::opened(inputs, None, None, "a system image's rows").unwrap();
+        let at = app.revision();
+        let list = app
+            .function_list(at, &atlas_api::ListQuery::of(tiny::TINY))
+            .unwrap();
+        let mut said = std::collections::BTreeMap::new();
+        for row in list.groups.iter().flat_map(|g| &g.rows) {
+            let steps = app.steps(at, &row.function).unwrap().steps;
+            let open: Vec<_> = steps
+                .iter()
+                .filter(|s| s.state != atlas_api::StepState::Done)
+                .map(|s| (s.kind.clone(), s.position, s.state))
+                .collect();
+            let queue: Vec<_> = row
+                .left
+                .iter()
+                .map(|l| (l.kind.clone(), l.position, l.state))
+                .collect();
+            assert_eq!(queue, open, "{}", row.name);
+            let kinds: Vec<String> = steps.into_iter().map(|s| s.kind).collect();
+            said.insert(row.function.function.clone(), (kinds, queue.len()));
+        }
+        assert_eq!(said.len(), 3);
+        said
+    };
+    let (libcs, ours) = (atlas_shared::nid(LIBCS), atlas_shared::nid(OURS));
+    let named = left(&[LIBCS]);
+    assert_eq!(named[&libcs].0, ["libc"]);
+    assert!(named[&ours].1 > 1, "{:?}", named[&ours]);
+    let unnamed = left(&[]);
+    assert!(unnamed[&libcs].0.contains(&"name".to_string()));
+    assert!(unnamed[&libcs].1 > 1, "{:?}", unnamed[&libcs]);
+}

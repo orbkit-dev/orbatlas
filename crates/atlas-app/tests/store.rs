@@ -1614,18 +1614,37 @@ fn fn_16ff0_passed_to_pthread_once_is_followed() {
         l.calls[call].jump
     );
 
+    // atlas-api's projection of this very C: its line, tokens and calls lie where the workbench's do.
     let id = atlas_api::FunctionId::base("libkernel", nid("sceKernelGetDirectMemorySize"));
     let c = atlas_app::api::code::function_c(&id, &p).expect("atlas-api's C");
     let api = &c.lines[line];
+    assert_eq!(l.tokens.len(), api.tokens.len());
     assert_eq!(
         Some(atlas_api::Subject::Call { call }),
         api.tokens[passed].subject
     );
     assert!(api.calls[call].passed);
-    assert_eq!(
-        Some("fn_16ff0"),
-        api.calls[call].target.as_ref().map(|t| t.function.as_str())
-    );
+    // The projection names no destination of a call; the application does, over its own C (the
+    // pinned headers told to decomp, so its lines are not this one's).
+    let own = {
+        use atlas_api::Atlas;
+        let app = kernel_app(&s);
+        app.function_c(app.revision(), &id).expect("its C")
+    };
+    let targets: Vec<_> = own
+        .lines
+        .iter()
+        .flat_map(|l| l.tokens.iter().map(move |t| (l, t)))
+        .filter(|(_, t)| t.text == "fn_16ff0")
+        .map(|(l, t)| match t.subject {
+            Some(atlas_api::Subject::Call { call }) => {
+                let call = &l.calls[call];
+                (call.passed, call.target.as_ref().map(|t| &*t.function))
+            }
+            ref other => panic!("fn_16ff0: {other:?}, no call"),
+        })
+        .collect();
+    assert_eq!(vec![(true, Some("fn_16ff0"))], targets);
 
     let menu = wb
         .token_menu(&at, CodeView::C, line, passed)

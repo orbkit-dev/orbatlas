@@ -90,9 +90,9 @@ fn token_subject(
             structure: structure.clone(),
             offset: *offset,
         })
-    } else if let Some(s) = &t.local {
+    } else if let Some(s) = crate::code::local_of(l, t) {
         Some(Subject::Local {
-            storage: storage(s),
+            storage: storage(&s),
         })
     } else if t.temporary {
         Some(Subject::Temporary)

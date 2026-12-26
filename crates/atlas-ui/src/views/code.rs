@@ -4625,13 +4625,17 @@ impl CodeView {
                 }
             }
             (Action::Uses, Some(Subject::Local { storage })) => {
-                match atlas.customize_form(rev, &local_of(storage)) {
-                    Ok(form) => {
-                        *status = Some(format!("{}: {} line(s)", form.name, form.uses.len()));
-                        self.uses = form.uses;
-                    }
-                    Err(r) => refused(r, status),
-                }
+                // From the C shown: read-only code has no form to ask (atl-107.61).
+                let of = Some(Subject::Local {
+                    storage: storage.clone(),
+                });
+                self.uses = lines
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, l)| l.tokens.iter().any(|t| t.subject == of))
+                    .map(|(i, _)| i)
+                    .collect();
+                *status = Some(format!("{}: {} line(s)", tok.text, self.uses.len()));
             }
             (Action::Value, Some(Subject::Local { storage })) => {
                 let value = tok.value.and_then(|k| {

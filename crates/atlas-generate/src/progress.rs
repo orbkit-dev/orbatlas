@@ -376,6 +376,14 @@ pub struct Entry {
     pub group: Group,
 }
 
+impl Entry {
+    /// Whether libc declares it (ps4-abi decision-17), whatever image exports it: a function only
+    /// a system image has is of [`Group::System`] in its library's rows, and is libc's all the same.
+    pub fn is_libcs(&self) -> bool {
+        queue_group(&self.row, &self.faults) == Group::Linked
+    }
+}
+
 /// A library's rows, functions by address first, then layouts by key.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Library {

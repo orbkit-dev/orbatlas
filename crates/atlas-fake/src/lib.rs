@@ -677,7 +677,13 @@ impl Fake {
                             function: c.function.clone(),
                             storage: storage.clone(),
                         };
-                        if !r.forms.iter().any(|f| f.local == local) {
+                        // Read-only code has no form, and its menu says so: refused, the person
+                        // is shown an error instead (atl-107.61).
+                        if c.banner.is_some() {
+                            if r.menus.iter().any(|(a, m)| *a == at && m.is_err()) {
+                                gaps.push(format!("no menu of the local {}", storage.words()));
+                            }
+                        } else if !r.forms.iter().any(|f| f.local == local) {
                             gaps.push(format!("no form for the local {}", storage.words()));
                         }
                     }
@@ -3138,6 +3144,25 @@ mod tests {
             query_gaps(r),
             vec!["no form for the local stack -0x10".to_string()]
         );
+        // Read-only code (atl-107.61) needs no form, and its local's menu must answer.
+        let mut r = one_local();
+        r.c[0].banner = Some("shown read-only".into());
+        r.forms.clear();
+        let form = |r: &Recording| {
+            let gaps = query_gaps(r.clone()).into_iter();
+            gaps.filter(|g| g.contains("the local")).collect::<Vec<_>>()
+        };
+        assert_eq!(form(&r), Vec::<String>::new());
+        for (_, menu) in &mut r.menus {
+            *menu = Err(Refusal::NotFound {
+                why: "no menu".into(),
+            });
+        }
+        let refused = form(&r);
+        assert!(!refused.is_empty());
+        assert!(refused
+            .iter()
+            .all(|g| g == "no menu of the local stack -0x10"));
         // Control (ATL-55.4): the function's result taken away is found.
         let mut r = one_local();
         r.results.clear();

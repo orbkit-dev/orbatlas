@@ -269,33 +269,51 @@ fn a_library_nothing_measures_is_read_only_under_its_banner() {
         .expect("a banner");
     assert!(has(&h, "Read only · libSceTinyUnmeasured"));
     assert!(has(&h, &atlas_ui::words::plain(&banner)));
-    // Nothing of it is named: a local the application offers Customize variable for is drawn
-    // with no such item in its menu.
-    let local = {
+    // Nothing of it is named: a local's menu has no Customize variable, and shows its every use.
+    let (local, said) = {
         let app = h.state();
         let rev = app.atlas.revision();
         let c = app.atlas.function_c(rev, &unmeasured).expect("the C");
-        c.lines
+        let (at, of) = c
+            .lines
             .iter()
             .enumerate()
-            .find_map(|(i, l)| {
-                l.tokens.iter().enumerate().find_map(|(j, _)| {
-                    let at = TokenAt {
-                        function: unmeasured.clone(),
-                        line: i,
-                        token: j,
-                    };
-                    app.atlas
-                        .token_menu(rev, &at)
-                        .is_ok_and(|m| {
-                            m.items
-                                .iter()
-                                .any(|x| x.action == atlas_api::Action::Customize)
-                        })
-                        .then_some(at)
+            .find_map(|(line, l)| {
+                l.tokens.iter().enumerate().find_map(|(token, t)| {
+                    let of = t.subject.clone()?;
+                    matches!(of, Subject::Local { .. }).then_some((
+                        TokenAt {
+                            function: unmeasured.clone(),
+                            line,
+                            token,
+                        },
+                        of,
+                    ))
                 })
             })
-            .expect("a local of the export")
+            .expect("a local of the export");
+        let Subject::Local { storage } = &of else {
+            unreachable!()
+        };
+        // It has no form, so its uses are not a form's (atl-107.61).
+        assert!(app
+            .atlas
+            .customize_form(
+                rev,
+                &atlas_api::LocalId {
+                    function: unmeasured.clone(),
+                    storage: storage.clone(),
+                },
+            )
+            .is_err());
+        let name = c.lines[at.line].tokens[at.token].text.clone();
+        let uses = c
+            .lines
+            .iter()
+            .filter(|l| l.tokens.iter().any(|t| t.subject.as_ref() == Some(&of)))
+            .count();
+        assert!(uses < c.lines.len(), "every line uses {name}");
+        (at, format!("{name}: {uses} line(s)"))
     };
     h.state_mut().sel.token = Some(local);
     h.run_steps(2);
@@ -308,9 +326,10 @@ fn a_library_nothing_measures_is_read_only_under_its_banner() {
     );
     assert!(has(&h, atlas_ui::views::code::NAMING_OFF));
     shot(&mut h, "unmeasured");
+    assert_ne!(h.state().status.as_deref(), Some(said.as_str()));
+    button(&mut h, "Show every use");
+    assert_eq!(h.state().status.as_deref(), Some(said.as_str()));
     // Control: the function followed from has no banner.
-    h.key_press(Key::Escape);
-    h.run_steps(2);
     button(&mut h, atlas_ui::views::code::BACK);
     assert!(!has(&h, "Read only · libSceTinyUnmeasured"));
 }

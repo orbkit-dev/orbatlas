@@ -65343,24 +65343,6 @@
           "head": "iVar1 · a local, RAX from 0x3a",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -65375,8 +65357,7 @@
             }
           ],
           "title": "iVar1",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -65431,24 +65412,6 @@
           "head": "iVar2 · a local, RAX from 0x45",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -65463,8 +65426,7 @@
             }
           ],
           "title": "iVar2",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -65519,24 +65481,6 @@
           "head": "iVar3 · a local, RAX from 0x4f",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -65551,8 +65495,7 @@
             }
           ],
           "title": "iVar3",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -65787,24 +65730,6 @@
           "head": "iVar1 · a local, RAX from 0x3a",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -65819,8 +65744,7 @@
             }
           ],
           "title": "iVar1",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -65948,24 +65872,6 @@
           "head": "iVar2 · a local, RAX from 0x45",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -65980,8 +65886,7 @@
             }
           ],
           "title": "iVar2",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -66127,24 +66032,6 @@
           "head": "iVar3 · a local, RAX from 0x4f",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -66159,8 +66046,7 @@
             }
           ],
           "title": "iVar3",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -66313,24 +66199,6 @@
           "head": "iVar3 · a local, RAX from 0x4f",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -66345,8 +66213,7 @@
             }
           ],
           "title": "iVar3",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -66383,24 +66250,6 @@
           "head": "iVar2 · a local, RAX from 0x45",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -66415,8 +66264,7 @@
             }
           ],
           "title": "iVar2",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -66453,24 +66301,6 @@
           "head": "iVar1 · a local, RAX from 0x3a",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -66485,8 +66315,7 @@
             }
           ],
           "title": "iVar1",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -67158,24 +66987,6 @@
           "head": "iVar1 · a local, RAX from 0x4",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -67190,8 +67001,7 @@
             }
           ],
           "title": "iVar1",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -67426,24 +67236,6 @@
           "head": "iVar1 · a local, RAX from 0x4",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -67458,8 +67250,7 @@
             }
           ],
           "title": "iVar1",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -67623,24 +67414,6 @@
           "head": "iVar1 · a local, RAX from 0x4",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -67655,8 +67428,7 @@
             }
           ],
           "title": "iVar1",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -70648,24 +70420,6 @@
           "head": "iVar1 · a local, RAX from 0x54b",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -70680,8 +70434,7 @@
             }
           ],
           "title": "iVar1",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -70916,24 +70669,6 @@
           "head": "iVar1 · a local, RAX from 0x54b",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -70948,8 +70683,7 @@
             }
           ],
           "title": "iVar1",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -71113,24 +70847,6 @@
           "head": "iVar1 · a local, RAX from 0x54b",
           "items": [
             {
-              "action": "customize",
-              "label": "Customize variable…",
-              "detail": "name and type, in annotations/",
-              "group": "name"
-            },
-            {
-              "action": "split",
-              "label": "Split…",
-              "detail": "its definitions and uses, or its ranges, from the instructions",
-              "group": "name"
-            },
-            {
-              "action": "split_here",
-              "label": "Split here",
-              "detail": "this value a variable of its own from here on: decomp's symbol from its first use",
-              "group": "name"
-            },
-            {
               "action": "uses",
               "label": "Show every use",
               "detail": "its lines in this function",
@@ -71145,8 +70861,7 @@
             }
           ],
           "title": "iVar1",
-          "destination": "reading",
-          "about": "A local variable in a register."
+          "about": "A local variable of code shown read-only."
         }
       }
     ],
@@ -72913,186 +72628,6 @@
           "kind": "reading",
           "image": "libSceTinyCaller.sprx",
           "at": "0x4f"
-        }
-      }
-    },
-    {
-      "local": {
-        "function": {
-          "library": "corpus:cusa-99999/eboot.bin",
-          "function": "fn_30"
-        },
-        "storage": {
-          "register": {
-            "register": "RAX",
-            "at": "0x3a"
-          }
-        }
-      },
-      "name": "iVar1",
-      "ty": "int4",
-      "array": null,
-      "types": [
-        "char",
-        "char *",
-        "const char *",
-        "int16_t",
-        "int32_t",
-        "int64_t",
-        "int8_t",
-        "size_t",
-        "uint16_t",
-        "uint32_t",
-        "uint64_t",
-        "uint8_t",
-        "void *"
-      ],
-      "uses": [
-        4,
-        9,
-        12
-      ],
-      "source": {
-        "label": "reading libSceTinyCaller.sprx 0x3a",
-        "pick": {
-          "kind": "reading",
-          "image": "libSceTinyCaller.sprx",
-          "at": "0x3a"
-        }
-      }
-    },
-    {
-      "local": {
-        "function": {
-          "library": "corpus:cusa-99999/eboot.bin",
-          "function": "fn_30"
-        },
-        "storage": {
-          "register": {
-            "register": "RAX",
-            "at": "0x45"
-          }
-        }
-      },
-      "name": "iVar2",
-      "ty": "int32_t",
-      "array": null,
-      "types": [
-        "char",
-        "char *",
-        "const char *",
-        "int16_t",
-        "int32_t",
-        "int64_t",
-        "int8_t",
-        "size_t",
-        "uint16_t",
-        "uint32_t",
-        "uint64_t",
-        "uint8_t",
-        "void *"
-      ],
-      "uses": [
-        5,
-        10,
-        12
-      ],
-      "source": {
-        "label": "reading libSceTinyCaller.sprx 0x45",
-        "pick": {
-          "kind": "reading",
-          "image": "libSceTinyCaller.sprx",
-          "at": "0x45"
-        }
-      }
-    },
-    {
-      "local": {
-        "function": {
-          "library": "corpus:cusa-99999/eboot.bin",
-          "function": "fn_30"
-        },
-        "storage": {
-          "register": {
-            "register": "RAX",
-            "at": "0x4f"
-          }
-        }
-      },
-      "name": "iVar3",
-      "ty": "int4",
-      "array": null,
-      "types": [
-        "char",
-        "char *",
-        "const char *",
-        "int16_t",
-        "int32_t",
-        "int64_t",
-        "int8_t",
-        "size_t",
-        "uint16_t",
-        "uint32_t",
-        "uint64_t",
-        "uint8_t",
-        "void *"
-      ],
-      "uses": [
-        6,
-        11,
-        12
-      ],
-      "source": {
-        "label": "reading libSceTinyCaller.sprx 0x4f",
-        "pick": {
-          "kind": "reading",
-          "image": "libSceTinyCaller.sprx",
-          "at": "0x4f"
-        }
-      }
-    },
-    {
-      "local": {
-        "function": {
-          "library": "corpus:cusa-99999/eboot.bin",
-          "function": "fn_0"
-        },
-        "storage": {
-          "register": {
-            "register": "RAX",
-            "at": "0x4"
-          }
-        }
-      },
-      "name": "iVar1",
-      "ty": "int32_t",
-      "array": null,
-      "types": [
-        "char",
-        "char *",
-        "const char *",
-        "int16_t",
-        "int32_t",
-        "int64_t",
-        "int8_t",
-        "size_t",
-        "uint16_t",
-        "uint32_t",
-        "uint64_t",
-        "uint8_t",
-        "void *"
-      ],
-      "uses": [
-        3,
-        6,
-        7
-      ],
-      "source": {
-        "label": "reading libSceTinyCaller.sprx 0x4",
-        "pick": {
-          "kind": "reading",
-          "image": "libSceTinyCaller.sprx",
-          "at": "0x4"
         }
       }
     }
@@ -133247,134 +132782,6 @@
       },
       {
         "Ok": "the name of the local at RAX from 0x4f of 0x30 set · source: reading libSceTinyCaller.sprx 0x4f"
-      }
-    ],
-    [
-      {
-        "edit": "local",
-        "local": {
-          "function": {
-            "library": "corpus:cusa-99999/eboot.bin",
-            "function": "fn_30"
-          },
-          "storage": {
-            "register": {
-              "register": "RAX",
-              "at": "0x3a"
-            }
-          }
-        },
-        "name": "atlas_local_35",
-        "ty": "int4",
-        "array": null,
-        "source": {
-          "kind": "reading",
-          "image": "libSceTinyCaller.sprx",
-          "at": "0x3a"
-        }
-      },
-      {
-        "Err": {
-          "not_found": {
-            "why": "a local whose source names no line of annotations/"
-          }
-        }
-      }
-    ],
-    [
-      {
-        "edit": "local",
-        "local": {
-          "function": {
-            "library": "corpus:cusa-99999/eboot.bin",
-            "function": "fn_30"
-          },
-          "storage": {
-            "register": {
-              "register": "RAX",
-              "at": "0x45"
-            }
-          }
-        },
-        "name": "atlas_local_36",
-        "ty": "int32_t",
-        "array": null,
-        "source": {
-          "kind": "reading",
-          "image": "libSceTinyCaller.sprx",
-          "at": "0x45"
-        }
-      },
-      {
-        "Err": {
-          "not_found": {
-            "why": "a local whose source names no line of annotations/"
-          }
-        }
-      }
-    ],
-    [
-      {
-        "edit": "local",
-        "local": {
-          "function": {
-            "library": "corpus:cusa-99999/eboot.bin",
-            "function": "fn_30"
-          },
-          "storage": {
-            "register": {
-              "register": "RAX",
-              "at": "0x4f"
-            }
-          }
-        },
-        "name": "atlas_local_37",
-        "ty": "int4",
-        "array": null,
-        "source": {
-          "kind": "reading",
-          "image": "libSceTinyCaller.sprx",
-          "at": "0x4f"
-        }
-      },
-      {
-        "Err": {
-          "not_found": {
-            "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
-          }
-        }
-      }
-    ],
-    [
-      {
-        "edit": "local",
-        "local": {
-          "function": {
-            "library": "corpus:cusa-99999/eboot.bin",
-            "function": "fn_0"
-          },
-          "storage": {
-            "register": {
-              "register": "RAX",
-              "at": "0x4"
-            }
-          }
-        },
-        "name": "atlas_local_38",
-        "ty": "int32_t",
-        "array": null,
-        "source": {
-          "kind": "reading",
-          "image": "libSceTinyCaller.sprx",
-          "at": "0x4"
-        }
-      },
-      {
-        "Err": {
-          "not_found": {
-            "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
-          }
-        }
       }
     ],
     [
@@ -470584,136 +469991,6 @@
       ],
       [
         {
-          "local": {
-            "function": {
-              "library": "corpus:cusa-99999/eboot.bin",
-              "function": "fn_30"
-            },
-            "storage": {
-              "register": {
-                "register": "RAX",
-                "at": "0x3a"
-              }
-            }
-          },
-          "name": "atlas_local_0",
-          "ty": "int4"
-        },
-        {
-          "Err": {
-            "refused": {
-              "field": null,
-              "why": "a library nothing measures is read-only: no trial"
-            }
-          }
-        }
-      ],
-      [
-        {
-          "local": {
-            "function": {
-              "library": "corpus:cusa-99999/eboot.bin",
-              "function": "fn_30"
-            },
-            "storage": {
-              "register": {
-                "register": "RAX",
-                "at": "0x45"
-              }
-            }
-          },
-          "name": "atlas_local_1",
-          "ty": "int32_t"
-        },
-        {
-          "Err": {
-            "refused": {
-              "field": null,
-              "why": "a library nothing measures is read-only: no trial"
-            }
-          }
-        }
-      ],
-      [
-        {
-          "local": {
-            "function": {
-              "library": "corpus:cusa-99999/eboot.bin",
-              "function": "fn_30"
-            },
-            "storage": {
-              "register": {
-                "register": "RAX",
-                "at": "0x4f"
-              }
-            }
-          },
-          "name": "atlas_local_2",
-          "ty": "int4"
-        },
-        {
-          "Err": {
-            "refused": {
-              "field": null,
-              "why": "a library nothing measures is read-only: no trial"
-            }
-          }
-        }
-      ],
-      [
-        {
-          "local": {
-            "function": {
-              "library": "corpus:cusa-99999/eboot.bin",
-              "function": "fn_0"
-            },
-            "storage": {
-              "register": {
-                "register": "RAX",
-                "at": "0x4"
-              }
-            }
-          },
-          "name": "atlas_local_0",
-          "ty": "int32_t"
-        },
-        {
-          "Err": {
-            "refused": {
-              "field": null,
-              "why": "a library nothing measures is read-only: no trial"
-            }
-          }
-        }
-      ],
-      [
-        {
-          "local": {
-            "function": {
-              "library": "libSceTinyUnmeasured",
-              "function": "1ZoQ5gVVHjk"
-            },
-            "storage": {
-              "register": {
-                "register": "RAX",
-                "at": "0x54b"
-              }
-            }
-          },
-          "name": "atlas_local_0",
-          "ty": "int4"
-        },
-        {
-          "Err": {
-            "refused": {
-              "field": null,
-              "why": "a library nothing measures is read-only: no trial"
-            }
-          }
-        }
-      ],
-      [
-        {
           "function": {
             "library": "libSceTiny",
             "function": "fn_ba0"
@@ -639164,29 +638441,8 @@
             "unplaced": [],
             "why": null,
             "follows": "A definition decomp keeps in a register is split by decomp itself: a symbol from its first-use address, declared and used from that value on. One it keeps in no register is shown by its name by the display only, marked so on its tokens. Definitions given one name are one variable.",
-            "source": {
-              "label": "reading libSceTinyCaller.sprx 0x3a",
-              "pick": {
-                "kind": "reading",
-                "image": "libSceTinyCaller.sprx",
-                "at": "0x3a"
-              }
-            },
-            "types": [
-              "char",
-              "char *",
-              "const char *",
-              "int16_t",
-              "int32_t",
-              "int64_t",
-              "int8_t",
-              "size_t",
-              "uint16_t",
-              "uint32_t",
-              "uint64_t",
-              "uint8_t",
-              "void *"
-            ]
+            "source": null,
+            "types": []
           }
         }
       ],
@@ -639260,29 +638516,8 @@
             "unplaced": [],
             "why": null,
             "follows": "A definition decomp keeps in a register is split by decomp itself: a symbol from its first-use address, declared and used from that value on. One it keeps in no register is shown by its name by the display only, marked so on its tokens. Definitions given one name are one variable.",
-            "source": {
-              "label": "reading libSceTinyCaller.sprx 0x45",
-              "pick": {
-                "kind": "reading",
-                "image": "libSceTinyCaller.sprx",
-                "at": "0x45"
-              }
-            },
-            "types": [
-              "char",
-              "char *",
-              "const char *",
-              "int16_t",
-              "int32_t",
-              "int64_t",
-              "int8_t",
-              "size_t",
-              "uint16_t",
-              "uint32_t",
-              "uint64_t",
-              "uint8_t",
-              "void *"
-            ]
+            "source": null,
+            "types": []
           }
         }
       ],
@@ -639353,29 +638588,8 @@
             "unplaced": [],
             "why": null,
             "follows": "A definition decomp keeps in a register is split by decomp itself: a symbol from its first-use address, declared and used from that value on. One it keeps in no register is shown by its name by the display only, marked so on its tokens. Definitions given one name are one variable.",
-            "source": {
-              "label": "reading libSceTinyCaller.sprx 0x4f",
-              "pick": {
-                "kind": "reading",
-                "image": "libSceTinyCaller.sprx",
-                "at": "0x4f"
-              }
-            },
-            "types": [
-              "char",
-              "char *",
-              "const char *",
-              "int16_t",
-              "int32_t",
-              "int64_t",
-              "int8_t",
-              "size_t",
-              "uint16_t",
-              "uint32_t",
-              "uint64_t",
-              "uint8_t",
-              "void *"
-            ]
+            "source": null,
+            "types": []
           }
         }
       ],
@@ -639449,29 +638663,8 @@
             "unplaced": [],
             "why": null,
             "follows": "A definition decomp keeps in a register is split by decomp itself: a symbol from its first-use address, declared and used from that value on. One it keeps in no register is shown by its name by the display only, marked so on its tokens. Definitions given one name are one variable.",
-            "source": {
-              "label": "reading libSceTinyCaller.sprx 0x4",
-              "pick": {
-                "kind": "reading",
-                "image": "libSceTinyCaller.sprx",
-                "at": "0x4"
-              }
-            },
-            "types": [
-              "char",
-              "char *",
-              "const char *",
-              "int16_t",
-              "int32_t",
-              "int64_t",
-              "int8_t",
-              "size_t",
-              "uint16_t",
-              "uint32_t",
-              "uint64_t",
-              "uint8_t",
-              "void *"
-            ]
+            "source": null,
+            "types": []
           }
         }
       ],

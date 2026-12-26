@@ -66,7 +66,11 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   `Loading`. After an edit (ATL-38) a view keeps showing its answer from before, marked
   "updating…", until the new one comes, and a command made from it carries that answer's revision,
   so it is refused as `Stale`. The worker answers the view the edit was made from first, then a
-  view showing `Loading`, then what answered cheap last time; a query no view asked in the last
+  view showing `Loading`, then what answered cheap last time. Of the edited view's
+  own, the first it asks after the edit is answered first, and the rest that have an answer to show
+  wait for the frame after it, which may ask for the step the edit moved to, and then keep the order
+  asked. That first one is the steps; after a click in the view, made while it is drawn, it is the
+  reading, asked below the button, and the steps wait for it (atl-107.61); a query no view asked in the last
   two frames is dropped unasked; one that answered cheap last time is waited for within the frame.
   atlas-app reads again only what an edit changes: the edited function's progress alone for its
   views (the whole list's when the list is asked), the check over the measurements read once, the

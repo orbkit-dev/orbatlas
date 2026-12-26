@@ -361,3 +361,43 @@ fn imported_listing_context_is_reused_with_uncached_and_changed_library_controls
     );
     assert!(destination.unavailable.is_some());
 }
+
+/// atl-107.61: whether the shown image holds a function is asked by every form of it, many times in
+/// its steps, and copies no measurement. The control: the view that answered it before is a copy.
+#[test]
+fn asking_a_function_of_its_own_image_projects_nothing_with_a_view_control() {
+    use atlas_api::Atlas;
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+    let mut base_flags = flags.to_vec();
+    base_flags.extend(["-DTINY_VERSIONS", "-DTINY_VERSIONS_NEWER"]);
+    let build = |name: &str, flags: &[&str], exports: &[&str]| {
+        atlas_testkit::sce::build_copy_as(&root.join(name), flags, exports, crate::tiny::TINY)
+            .unwrap()
+    };
+    let base = build("base", &base_flags, &["fnNoArgs"]);
+    let alternate = build("alternate", &flags, &["fnNoArgs", "fnBumps"]);
+    let settings = crate::settings::Settings::located().unwrap();
+    let app = crate::tiny::image_reads(&root, &base, &alternate, &settings)
+        .unwrap()
+        .app;
+    let measured =
+        atlas_format::layout::read(&root.join("measured/ps4"), crate::tiny::TINY).unwrap();
+    let own = record_image(&measured, &Value::Null);
+    let view = measured_image(&measured, own).unwrap();
+    let (held, elsewhere) = (atlas_shared::nid("fnNoArgs"), atlas_shared::nid("fnBumps"));
+    let ask = |function: &str| {
+        let function = atlas_api::FunctionId::base(crate::tiny::TINY, function);
+        app.declaration(app.revision(), &function)
+    };
+    ask(&held).unwrap();
+    for (function, holds) in [(&held, true), (&elsewhere, false)] {
+        assert_eq!(is_own_function(&measured, function), holds);
+        assert_eq!(view["functions"].get(function).is_some(), holds);
+        reset_counts();
+        assert_eq!(ask(function).is_ok(), holds);
+        assert_eq!(counts().0, 0, "{function}");
+    }
+    measured_image(&measured, own).unwrap();
+    assert_eq!(counts().0, 1);
+}

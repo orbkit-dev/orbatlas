@@ -554,7 +554,9 @@ fn build(
             steps: Vec::new(),
         };
     };
-    let linked = entry.group == Group::Linked;
+    // Not its group: a libc function only a system image exports is `System` in the queue's rows and
+    // `Linked` in its own image's, and its steps are the same in both (atl-107.61).
+    let linked = entry.is_libcs();
     let progress = &entry.row.progress;
     // ps4-abi ABI-159: a function linked by libc is libc's to declare, whole: one step, no choice to make.
     if linked {

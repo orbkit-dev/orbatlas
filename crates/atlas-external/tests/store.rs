@@ -347,23 +347,32 @@ fn external_freebsd_man_is_the_references_byte_for_byte() {
     );
     assert_eq!(differences(&generated, &committed), Vec::<String>::new());
     controls(&generated, &committed, "descriptions.tsv");
+    // The files written whatever names/ asks for: the descriptions of every pinned tree, the
+    // notices of the pages they are from, and what says how they were made.
+    let own = freebsd_carry::transpose(
+        &trees,
+        &support::bin(),
+        &|_| Ok(freebsd_carry::Wanted::default()),
+        &BTreeSet::new(),
+    )
+    .expect("transposes");
+    let own: Vec<&str> = own.keys().map(String::as_str).collect();
+    assert_eq!(own, ["LICENSE-FreeBSD", "README.md", "descriptions.tsv"]);
     // Each file names/ asks for is held: the committed ones the transposition does not write
     // when what names/ asks for of them is taken away.
-    for file in committed
+    let asked: Vec<&String> = committed
         .keys()
-        .filter(|f| !f.ends_with(".md") && f.as_str() != "descriptions.tsv")
-    {
+        .filter(|f| !own.contains(&f.as_str()))
+        .collect();
+    assert!(!asked.is_empty(), "names/ asks for no file");
+    for file in asked {
         let mut less = wanted.clone();
         less.sections.remove(file);
         let mut families = families(&names);
         families.retain(|(_, h, p)| !file.ends_with(&format!("/{h}/{p}.tsv")));
-        let generated = freebsd_carry::transpose(
-            &atlas_testkit::pins::trees::<atlas_external::Tree>(),
-            &support::bin(),
-            &|_| Ok(less.clone()),
-            &families,
-        )
-        .expect("transposes");
+        let generated =
+            freebsd_carry::transpose(&trees, &support::bin(), &|_| Ok(less.clone()), &families)
+                .expect("transposes");
         assert_eq!(
             differences(&generated, &committed),
             vec![format!("{file}: committed, not generated")]

@@ -558,3 +558,81 @@ fn a_call_of_a_second_address_is_not_followed_to_the_lowest() {
         assert_eq!(card.callee, Some(callee));
     }
 }
+
+/// atl-107.61: several exports at one address are one function, and an address in a named image
+/// answers it by the name a jump there takes: the first, but for one the image opens at another
+/// address. The control: exported under one name, it is answered by that.
+#[test]
+fn an_address_of_several_exports_is_the_function_a_jump_there_names() {
+    // Two functions of `.eh_frame`: the second's symbol is moved to the first's address.
+    const FUNCTION: &str = "sceTinyLogs";
+    const ALIAS: &str = "sceTinyPassesSecond";
+    // The object made a function, at a lower address (above).
+    const ELSEWHERE: &str = "gTinyExternal";
+    let nid = atlas_shared::nid;
+    let start_of = |raw: Vec<u8>, name: &str| {
+        let image = atlas_image::image::Image::read(raw).unwrap();
+        image.export_address(&nid(name)).unwrap()
+    };
+    let under = |made: &dyn Fn(Vec<u8>) -> Vec<u8>| {
+        let root = atlas_testkit::temp::TempDir::new().unwrap();
+        fixture_made(&root, false, true, made);
+        let app = App::opened(inputs(&root), None, None, "several exports").unwrap();
+        let at = app.revision();
+        ["base", "alternate"]
+            .into_iter()
+            .zip(["libSceTiny.sprx", "libSceTiny_sys.sprx"])
+            .map(|(build, image)| {
+                let start = atlas_testkit::sce::functions(&root.join(build).join("tiny.so"))
+                    .unwrap()[FUNCTION];
+                let module = std::fs::read(root.join(build).join("tiny.oelf")).unwrap();
+                let module = atlas_image::image::Image::read(module).unwrap();
+                let found = app
+                    .call_sites_at(at, tiny::TINY, Some(image), start)
+                    .map(|sites| {
+                        assert_eq!(sites.function.image.as_deref(), Some(image));
+                        assert_eq!(app.reading(at, &sites.function).unwrap().address, start);
+                        sites.function.function
+                    });
+                let mut exports = module.exports()[&start].clone();
+                exports.sort();
+                (exports, found)
+            })
+            .collect::<Vec<_>>()
+    };
+    let sorted = |names: [&str; 2]| {
+        let mut nids = names.map(nid);
+        nids.sort();
+        nids
+    };
+    let two = |raw: Vec<u8>| {
+        let (from, to) = (
+            start_of(raw.clone(), ALIAS),
+            start_of(raw.clone(), FUNCTION),
+        );
+        atlas_testkit::sce::move_symbols(&raw, from, to).unwrap()
+    };
+    for (exports, found) in under(&two) {
+        assert_eq!(exports, sorted([FUNCTION, ALIAS]));
+        assert_eq!(found, Ok(exports[0].clone()));
+    }
+    // The first name's place taken by one the image opens at the lower address.
+    let [first, second] = sorted([FUNCTION, ALIAS]);
+    let taken = if first == nid(FUNCTION) {
+        FUNCTION
+    } else {
+        ALIAS
+    };
+    let moved =
+        |raw: Vec<u8>| atlas_testkit::sce::export_under(&two(raw), taken, ELSEWHERE).unwrap();
+    for (exports, found) in under(&moved) {
+        let mut both = [nid(ELSEWHERE), second.clone()];
+        both.sort();
+        assert_eq!(exports, both);
+        assert_eq!(found, Ok(second.clone()));
+    }
+    for (exports, found) in under(&|raw| raw) {
+        assert_eq!(exports, [nid(FUNCTION)]);
+        assert_eq!(found, Ok(nid(FUNCTION)));
+    }
+}

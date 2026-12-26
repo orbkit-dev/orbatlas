@@ -952,6 +952,27 @@ impl Workbench {
                 if let Some(call) = t.passed.and_then(|_| l.call_of(t)).map(|i| &l.calls[i]) {
                     return Ok(call_menu(call_items(&t.text, call.jump.as_ref(), true)));
                 }
+                if let (Some(storage), Shown::Unmeasured(_)) = (t.local, shown) {
+                    // Of read-only code nothing is written: no Customize, and no form, whose source
+                    // would name an image of this session's (atl-107.61).
+                    let uses = crate::code::uses_of(&c, storage).len();
+                    let items = vec![
+                        MenuItem {
+                            count: Some(uses),
+                            ..item(
+                                "uses",
+                                "Show every use",
+                                "its lines in this function".into(),
+                                "u",
+                            )
+                        },
+                        copy(&t.text),
+                    ];
+                    let head = format!("{} · a local, {storage}", t.text);
+                    let mut m = menu("local", head, items, None);
+                    m.about = "A local variable of code shown read-only.".into();
+                    return Ok(m);
+                }
                 if let Some(storage) = t.local {
                     // ATL-55.7: how many values the decompiler merged into it, where it did.
                     let values = c.values.iter().filter(|v| v.variable == t.text).count();
@@ -1000,13 +1021,7 @@ impl Workbench {
                         }
                     };
                     items.push(item("split_here", "Split here", here, ""));
-                    let uses: Vec<usize> = c
-                        .lines
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, l)| l.tokens.iter().any(|x| x.local == Some(storage)))
-                        .map(|(i, _)| i)
-                        .collect();
+                    let uses = crate::code::uses_of(&c, storage);
                     items.push(MenuItem {
                         count: Some(uses.len()),
                         ..item(

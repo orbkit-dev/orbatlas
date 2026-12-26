@@ -17,6 +17,9 @@ pub struct Probe {
     pub inner: Box<dyn Atlas>,
     /// A UI command has captured its inputs before releasing the worker it needs.
     pub release_on_command: Option<super::time::Driver>,
+    /// The worker stopped where it reads the revision after a command it has answered: how many
+    /// reads of the revision until then (0: it is not stopped), and what lets it go on.
+    pub answered: Option<(Arc<AtomicUsize>, Mutex<mpsc::Receiver<()>>)>,
     /// Every query that reached the fake.
     pub asked: Arc<AtomicUsize>,
     /// Each query that reached the fake, by its name, in order (ATL-38).
@@ -36,6 +39,7 @@ impl Probe {
             pulls: None,
             inner,
             release_on_command: None,
+            answered: None,
             asked: asked.clone(),
             order: Arc::default(),
         };
@@ -83,6 +87,15 @@ impl Atlas for Probe {
     }
 
     fn revision(&self) -> Revision {
+        if let Some((left, go)) = &self.answered {
+            let last = left.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
+            if last == Ok(1) {
+                go.lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(10))
+                    .expect("the test lets the worker go on");
+            }
+        }
         self.inner.revision()
     }
 

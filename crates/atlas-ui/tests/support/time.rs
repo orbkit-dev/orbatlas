@@ -21,6 +21,8 @@ struct Gate {
 struct Driven {
     now: Mutex<Instant>,
     cost: Duration,
+    /// The queries whose answers cost other than `cost`.
+    named: Mutex<Vec<(&'static str, Duration)>>,
     gate: Mutex<Gate>,
     release: Condvar,
 }
@@ -33,12 +35,20 @@ impl Driver {
         let driver = Self(Arc::new(Driven {
             now: Mutex::new(Instant::now()),
             cost,
+            named: Mutex::default(),
             gate: Mutex::default(),
             release: Condvar::new(),
         }));
         let (mut probe, _) = Probe::new(fake);
         probe.driven = Some(driver.clone());
         (probe, driver)
+    }
+
+    /// What each answer of the query `name` costs from here on.
+    pub fn costs_of(&self, name: &'static str, cost: Duration) {
+        let mut named = self.0.named.lock().unwrap();
+        named.retain(|(n, _)| *n != name);
+        named.push((name, cost));
     }
 
     pub fn cached(&self, probe: Probe) -> Cached {
@@ -119,7 +129,10 @@ impl Driver {
         if gate.held && gate.query.is_none_or(|query| query == name) {
             gate.permits -= 1;
         }
-        *self.0.now.lock().unwrap() += self.0.cost;
+        let named = self.0.named.lock().unwrap();
+        let own = named.iter().find(|(n, _)| *n == name).map(|(_, c)| *c);
+        let cost = own.unwrap_or(self.0.cost);
+        *self.0.now.lock().unwrap() += cost;
     }
 }
 

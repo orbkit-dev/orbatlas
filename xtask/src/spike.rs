@@ -302,6 +302,8 @@ fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
         ..base.clone()
     })));
 
+    plans.push(reading_open_plan(r, &function, &read));
+
     plans.extend(name_plans(r, c, &read));
 
     plans.extend(structure_plans(r, c, &read));
@@ -338,6 +340,25 @@ fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
         });
     }
     Ok(plans)
+}
+
+/// atl-107.61: one item of the function's reading left open, with its reason. Of a function read
+/// whole, an item with nothing left to read: atlas-app refuses that, and the refusal is recorded as
+/// the answer, so what is left to read there never stops a recording that has run for hours.
+fn reading_open_plan(r: &Recording, function: &FunctionId, read: &Source) -> Plan {
+    let items = || {
+        r.readings
+            .iter()
+            .filter(|x| x.function == *function)
+            .flat_map(|x| &x.items)
+    };
+    let item = items().find(|i| !i.settled()).or_else(|| items().next());
+    plan(Edit::ReadingOpen {
+        function: function.clone(),
+        item: item.map(|i| i.key.clone()).unwrap_or_default(),
+        reason: Some("Needs another reading of the caller".into()),
+        source: read.clone(),
+    })
 }
 
 /// names/: the spike's function, its name, a parameter, its return, doc, error, page, arity,
@@ -1052,6 +1073,49 @@ fn code_view_plans(r: &Recording, first: &atlas_api::CustomizeForm) -> Result<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// atl-107.61: an open item of the function's reading is planned to be left open, and a function
+    /// read whole still has the command planned. The control of the first: the item it takes is the
+    /// one still open, not the first.
+    #[test]
+    fn a_function_read_whole_still_plans_an_open_reading_item() {
+        let mut r = atlas_fake::Fake::tiny().recording().clone();
+        let read = Source::Reading {
+            corpus: None,
+            image: "tiny.so".into(),
+            at: "0x0".into(),
+        };
+        let reading = r
+            .readings
+            .iter_mut()
+            .find(|x| x.items.iter().skip(1).any(|i| !i.settled()))
+            .expect("a reading with an open item past its first");
+        let function = reading.function.clone();
+        let settle = |i: &mut atlas_api::ReadingItem| {
+            i.needs.clear();
+            i.stale = None;
+        };
+        settle(&mut reading.items[0]);
+        let first = reading.items[0].key.clone();
+        let open = reading
+            .items
+            .iter()
+            .find(|i| !i.settled())
+            .map(|i| i.key.clone())
+            .expect("an open item");
+        let planned = |r: &Recording| match reading_open_plan(r, &function, &read).edit {
+            Edit::ReadingOpen { item, .. } => item,
+            other => panic!("{other:?}"),
+        };
+        assert_ne!(first, open);
+        assert_eq!(planned(&r), open);
+        for x in r.readings.iter_mut().filter(|x| x.function == function) {
+            x.items.iter_mut().for_each(settle);
+        }
+        assert_eq!(planned(&r), first);
+        r.readings.clear();
+        assert_eq!(planned(&r), "");
+    }
 
     /// The spike asks atlas-app for a batch's own answer, just as for each ordinary command.
     /// Control: leaving out that plan leaves no batch to record; two individual plans do not count.

@@ -105,6 +105,9 @@ struct Queued {
     run: Query,
     /// Asked by the view the last command was made from: answered before the others.
     first: bool,
+    /// The first the edited view asked after the change: what it shows is built on this one (the
+    /// steps, before their other sides), so it is answered before the view's others.
+    lead: bool,
     /// Asked with no answer kept to show meanwhile: its view shows Loading.
     blank: bool,
 }
@@ -125,6 +128,22 @@ struct Jobs {
     /// edited view's queries are started, so one a view drawn before it asked does not hold them
     /// (ATL-38).
     settle: Option<(u64, Instant)>,
+    lead: Lead,
+}
+
+/// Where the edited view's lead stands ([`Queued::lead`]). The frame after its answer asks what it
+/// says the view shows next (the step the edit moved to), with nothing to show meanwhile, so no
+/// other query of the view that has an answer to show starts before that frame: what its last
+/// answer cost does not say what this one will (atl-107.61).
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Lead {
+    /// The view has asked nothing since the change.
+    Open,
+    /// Asked, and the frame after its answer not drawn yet.
+    Asked,
+    /// Answered in the frame that asked it, or that frame after it is drawn.
+    #[default]
+    Done,
 }
 
 /// The longest the worker waits after an edit for the window to ask what the edited view shows.
@@ -435,8 +454,18 @@ impl Cached {
         // While the worker answers only the edited view's (after an edit), another view's query
         // with an answer to show is not waited for: the frame would spend its time on what is not
         // answered meanwhile, and the worker, its wait over, on that query before the edited
-        // view's (ATL-99: the list, drawn first, before the steps).
-        let settling = !first && lock(&self.shared.jobs).settle.is_some();
+        // view's (ATL-99: the list, drawn first, before the steps). Nor is one of the edited
+        // view's behind its lead ([`Lead`]).
+        let (lead, settling) = {
+            let jobs = lock(&self.shared.jobs);
+            let lead = first && jobs.lead == Lead::Open;
+            let settling = if first {
+                jobs.lead == Lead::Asked
+            } else {
+                jobs.settle.is_some()
+            };
+            (lead, settling)
+        };
         let wait = match (asked, &slot.answer) {
             (true, _) => Duration::ZERO,
             (false, Some(_)) if settling => Duration::ZERO,
@@ -447,24 +476,31 @@ impl Cached {
             // Asked first by another view, and now by the edited one: answered as the edited
             // view's, not after what that other view asked before it (ATL-99: the function's
             // notes, which the list asks too, waited behind the list).
-            if let Some(q) = lock(&self.shared.jobs)
-                .queries
-                .iter_mut()
-                .find(|q| q.key == key && q.at == at)
-            {
+            let mut jobs = lock(&self.shared.jobs);
+            if lead {
+                jobs.lead = Lead::Asked;
+            }
+            if let Some(q) = jobs.queries.iter_mut().find(|q| q.key == key && q.at == at) {
                 q.first = true;
+                q.lead |= lead;
             }
         }
         if !asked {
             slot.asked = Some(at);
             let blank = slot.answer.is_none();
-            lock(&self.shared.jobs).queries.push_back(Queued {
+            let mut jobs = lock(&self.shared.jobs);
+            if lead {
+                jobs.lead = Lead::Asked;
+            }
+            jobs.queries.push_back(Queued {
                 key: key.clone(),
                 at,
                 run: Box::new(move |a: &dyn Atlas| Box::new(run(a)) as Answer),
                 first,
+                lead,
                 blank,
             });
+            drop(jobs);
             self.shared.work.notify_one();
         }
         let started = self.shared.now();
@@ -481,6 +517,9 @@ impl Cached {
             };
             if let Some(got) = kept(slot, at) {
                 waited(&self.shared);
+                if lead {
+                    lock(&self.shared.jobs).lead = Lead::Done;
+                }
                 return got;
             }
             let now = self.shared.now();
@@ -541,6 +580,7 @@ impl Cached {
                     at,
                     run: Box::new(move |a: &dyn Atlas| Box::new(run(a)) as Answer),
                     first: false,
+                    lead: false,
                     blank: false,
                 });
                 self.shared.work.notify_one();
@@ -680,13 +720,15 @@ impl Drop for Cached {
 }
 
 /// The next query to answer, each in the order asked: those no interaction waits for after every
-/// other (ATL-31); before them, the edited view's first, then those whose view shows Loading, then
-/// those of a kind that answered cheap last time, then the rest (ATL-38).
+/// other (ATL-31); before them, the edited view's first, its lead before its others, then those whose
+/// view shows Loading, then those of a kind that answered cheap last time, then the rest (ATL-38).
+/// Of the edited view's, cheap or not says nothing: it asks its steps before their other sides,
+/// whichever of its queries is the lead (atl-107.61).
 fn next(queries: &mut VecDeque<Queued>, took: &HashMap<String, Duration>) -> Option<Queued> {
     let rank = |q: &Queued| {
         let last = LAST.iter().any(|l| q.key == *l);
-        let slow = took.get(name_of(&q.key)).is_some_and(|t| *t > CHEAP);
-        (last, !q.first, !q.blank, slow)
+        let slow = !q.first && took.get(name_of(&q.key)).is_some_and(|t| *t > CHEAP);
+        (last, !q.first, !q.lead, !q.blank, slow)
     };
     let i = (0..queries.len()).min_by_key(|i| rank(&queries[*i]))?;
     queries.remove(i)
@@ -714,12 +756,20 @@ fn work(mut atlas: Box<dyn Atlas>, shared: &Shared, log: Option<Instant>) {
                         jobs.settle = None;
                     }
                 }
+                if jobs.settle.is_none()
+                    && jobs.lead == Lead::Asked
+                    && !jobs.queries.iter().any(|q| q.lead)
+                {
+                    jobs.lead = Lead::Done;
+                }
                 if let Some((_, until)) = jobs.settle {
                     // The edited view's, and one a view shows Loading for that answers cheap: what
-                    // the edit moved the selection to.
+                    // the edit moved the selection to. Behind the view's lead, only what it
+                    // shows Loading for.
+                    let led = jobs.lead == Lead::Done;
                     let took = lock(&shared.took);
                     let now = |q: &Queued| {
-                        q.first
+                        (q.first && (q.lead || q.blank || led))
                             || (q.blank && took.get(name_of(&q.key)).is_some_and(|t| *t <= CHEAP))
                     };
                     let found = jobs.queries.iter().position(now);
@@ -746,11 +796,27 @@ fn work(mut atlas: Box<dyn Atlas>, shared: &Shared, log: Option<Instant>) {
         let q = match job {
             Err(change) => {
                 let before = atlas.revision();
-                change(atlas.as_mut());
                 // A window that counts its frames asks what the edited view shows next (ATL-38).
-                let frame = shared.frame.load(Ordering::SeqCst);
-                if atlas.revision() != before && frame > 0 {
-                    lock(&shared.jobs).settle = Some((frame + 1, shared.now() + SETTLE));
+                // Said before the change answers, so the frame that has its answer finds it: it
+                // does not wait for another view's query that is held here.
+                let settle = || {
+                    let frame = shared.frame.load(Ordering::SeqCst);
+                    (frame > 0).then(|| (frame + 1, shared.now() + SETTLE))
+                };
+                let kept = {
+                    let mut jobs = lock(&shared.jobs);
+                    let kept = (jobs.settle, jobs.lead);
+                    jobs.settle = settle();
+                    jobs.lead = Lead::Open;
+                    kept
+                };
+                change(atlas.as_mut());
+                let changed = atlas.revision() != before;
+                let mut jobs = lock(&shared.jobs);
+                if changed {
+                    jobs.settle = settle();
+                } else {
+                    (jobs.settle, jobs.lead) = kept;
                 }
                 continue;
             }

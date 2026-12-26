@@ -1116,6 +1116,20 @@ pub use atlas_decomp::c::{
     Call, MergedValue, Pseudo, Said, C_HEAD, PERSON_MARK,
 };
 
+/// The local `t` of the line `l` is: none for a function passed, a global or a field, whatever a
+/// local of its name is, which is all [`CToken::local`] says there.
+pub fn local_of(l: &CLine, t: &CToken) -> Option<atlas_choices::annotations::Storage> {
+    let other =
+        t.passed.is_some_and(|_| l.call_of(t).is_some()) || t.global.is_some() || t.field.is_some();
+    t.local.filter(|_| !other)
+}
+
+/// The lines of `p` the local kept in `storage` is on, as Show every use marks them.
+pub fn uses_of(p: &Pseudo, storage: atlas_choices::annotations::Storage) -> Vec<usize> {
+    let on = |l: &CLine| l.tokens.iter().any(|t| local_of(l, t) == Some(storage));
+    (0..p.lines.len()).filter(|i| on(&p.lines[*i])).collect()
+}
+
 /// A digest of everything decomp is told of an image and the C is read with (ATL-38): the XML, the
 /// facts and the annotations given, as Debug spells them, so that nothing they hold is left out.
 fn told(written: &BinaryImage, facts: &Facts, given: &atlas_decomp::c::Given) -> u64 {
@@ -2665,17 +2679,23 @@ pub(crate) fn resolve_identity(
     };
     nids.sort();
     nids.dedup();
-    if nids.len() > 1 {
-        return Err(format!(
-            "image {name} exports several functions at {start:#x}"
-        ));
-    }
-    if let Some(nid) = nids.pop() {
+    if !nids.is_empty() {
         if function.is_some() {
             return Err(format!(
                 "{library} has no unexported function starting at {start:#x}"
             ));
         }
+        // Several names of one function: the first is its identity, as a jump to it takes it
+        // (`Workbench::jump_destination`), but for a name the image opens at another address.
+        let several = nids.len() > 1;
+        let nid = nids
+            .into_iter()
+            .find(|nid| {
+                !several || !explicit || binary.is_none_or(|b| b.export_address(nid) == Some(start))
+            })
+            .ok_or_else(|| {
+                format!("image {name} opens every export at {start:#x} at another address")
+            })?;
         return Ok(resolved(nid, Some(start), None));
     }
     let end = match binary {
@@ -2717,6 +2737,16 @@ pub(crate) fn identity_in_store(
         None
     };
     resolve_identity(complete, image, explicit, target, binary.as_ref())
+}
+
+/// Whether the image `measured` was measured from holds function `nid`: what [`measured_image`]'s
+/// view of it answers, without making the view. A form asks this many times per function, and a
+/// view of libkernel is a copy of the whole measurement (atl-107.61).
+pub(crate) fn is_own_function(measured: &serde_json::Value, nid: &str) -> bool {
+    measured["functions"].get(nid).is_some_and(|record| {
+        measurement_owner(record, measurement_image(measured))
+            == record_image(measured, &serde_json::Value::Null)
+    })
 }
 
 /// Build the complete read view of one image. Every measurement follows its recorded

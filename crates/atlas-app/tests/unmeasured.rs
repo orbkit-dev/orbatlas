@@ -223,3 +223,69 @@ fn a_store_without_the_image_refuses_the_follow_and_says_what_to_copy() {
     assert_eq!("libSceTinyCaller", wb.session.library());
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// atl-107.61: a local of read-only code answers its menu: its uses and its text, and no
+/// form. Before, the reading its form offered named the session's own image at the
+/// other image's address, and the whole menu was refused. The control: a local of the session's own
+/// library is offered Customize, with a reading in its own image.
+#[test]
+fn a_local_of_read_only_code_has_a_menu_and_no_form() {
+    use atlas_app::workbench::CodeView;
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let mut wb = wb(&dir, store(&dir, true), true);
+    let local_menu = |wb: &mut Workbench, library: &str, functions: Vec<String>| {
+        functions
+            .into_iter()
+            .find_map(|function| {
+                let shown = wb.shown(library, &function).ok()?;
+                let c = wb.decompile(&shown).ok()?;
+                let (line, token) = c.lines.iter().enumerate().find_map(|(i, l)| {
+                    l.tokens
+                        .iter()
+                        .position(|t| t.local.is_some())
+                        .map(|j| (i, j))
+                })?;
+                let menu = wb
+                    .token_menu(&shown, CodeView::C, line, token)
+                    .expect("the local's menu");
+                let id = atlas_api::FunctionId::base(library, &function);
+                let reading = atlas_api::Source::Reading {
+                    corpus: None,
+                    image: "synthetic.sprx".into(),
+                    at: "0x0".into(),
+                };
+                let said = atlas_app::api::code::menu(&id, &menu, |_| Ok(reading.clone()));
+                Some((menu, said))
+            })
+            .unwrap_or_else(|| panic!("{library}: no function has a local"))
+    };
+    let customize = |m: &atlas_app::workbench::TokenMenu| {
+        m.items
+            .iter()
+            .any(|i| i.action == "customize" && i.disabled.is_none())
+    };
+    let exports = support::sce_module::EXPORTS
+        .iter()
+        .map(|n| nid(n))
+        .collect();
+    let (menu, said) = local_menu(&mut wb, "libSceTiny", exports);
+    assert!(!customize(&menu));
+    assert!(menu.local.is_none());
+    let (api, form) = said.expect("atlas-api's menu");
+    assert!(form.is_none());
+    let actions: Vec<_> = api.items.iter().map(|i| i.action).collect();
+    use atlas_api::Action;
+    assert_eq!(actions, [Action::Uses, Action::Copy]);
+    assert!(api.items[0].count > Some(0));
+
+    let own = wb.session.measured()["functions"]
+        .as_object()
+        .expect("functions")
+        .keys()
+        .cloned()
+        .collect();
+    let (menu, said) = local_menu(&mut wb, "libSceTinyCaller", own);
+    assert!(customize(&menu));
+    assert!(menu.local.expect("its form").source.is_some());
+    assert!(said.expect("atlas-api's menu").1.is_some());
+}

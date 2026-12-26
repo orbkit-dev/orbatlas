@@ -590,3 +590,64 @@ fn an_instance_of_an_image_structure_of_an_odd_size_reads_by_its_fields() {
         "{text}"
     );
 }
+
+/// atl-107.61: Show every use counts the lines the UI marks, those with the local as atlas-api names
+/// it. A field that has the name of a local is a field (ATL-23): its line is no use of the local.
+/// The control: the same field under another name, the same count, and that line held to carry the
+/// local's name.
+#[test]
+fn a_field_with_a_locals_name_is_no_use_of_the_local() {
+    use atlas_api::{FunctionId, Subject};
+    use atlas_app::{tiny, workbench::CodeView};
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let measured = placed(&dir);
+    let export = nid(tiny::TINY_STRUCTURE_LOCAL);
+    let file = dir.join("annotations/ps4/1.00/libSceTiny.yaml");
+    std::fs::create_dir_all(file.parent().expect("a parent")).expect("mkdir");
+    let given = tiny::tiny_annotations(&measured).expect("tiny's annotations");
+    // Of the local `name`: the menu's count, its form's lines, the lines atlas-api names it on, and
+    // the lines its name is on.
+    let uses = |field: &str, name: &str| {
+        let text = given.replace("\"second\"", &format!("\"{field}\""));
+        std::fs::write(&file, text).expect("written");
+        let mut wb = workbench(&dir, &measured);
+        let shown = select(&mut wb, &export);
+        let p = wb.decompile(&shown).expect("the C");
+        let id = FunctionId::base("libSceTiny", &export);
+        let c = atlas_app::api::code::function_c(&id, &p).expect("atlas-api's C");
+        let (line, token, of) = c
+            .lines
+            .iter()
+            .enumerate()
+            .find_map(|(i, l)| {
+                let is = |t: &atlas_api::Token| {
+                    t.text == name && matches!(t.subject, Some(Subject::Local { .. }))
+                };
+                let j = l.tokens.iter().position(is)?;
+                Some((i, j, l.tokens[j].subject.clone()))
+            })
+            .expect("the local");
+        let lines = |of: &dyn Fn(&atlas_api::Token) -> bool| -> Vec<usize> {
+            let on = |i: &usize| c.lines[*i].tokens.iter().any(of);
+            (0..c.lines.len()).filter(on).collect()
+        };
+        let menu = wb
+            .token_menu(&shown, CodeView::C, line, token)
+            .expect("its menu");
+        let count = menu.items.iter().find(|i| i.action == "uses");
+        (
+            count.expect("Show every use").count,
+            menu.local.expect("its form").uses,
+            lines(&|t| t.subject == of),
+            lines(&|t| t.text == name),
+        )
+    };
+    let (count, form, marked, named) = uses("bVar1", "bVar1");
+    assert_eq!(Some(marked.len()), count);
+    assert_eq!(marked, form);
+    assert_eq!(marked.len() + 1, named.len(), "no field has its name");
+    // The control.
+    let (count, _, same, named) = uses("second", "bVar1");
+    assert_eq!((Some(marked.len()), &marked), (count, &same));
+    assert_eq!(same, named);
+}

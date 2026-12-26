@@ -342,10 +342,7 @@ fn function_of(wb: &mut Workbench, lib: &str, nid: &str) -> Result<(), Refusal> 
     library(wb, lib)?;
     // Public choices retain the declared-version availability rule. An alternate edit has
     // already scoped this document to its complete image view.
-    let doc = wb.session.measured();
-    let measured = crate::code::measured_image(doc, crate::code::record_image(doc, &Value::Null))
-        .map_err(missing)?;
-    if measured["functions"].get(nid).is_some() {
+    if crate::code::is_own_function(wb.session.measured(), nid) {
         Ok(())
     } else {
         Err(missing(format!("{lib} measures no function {nid}")))
