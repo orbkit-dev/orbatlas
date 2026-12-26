@@ -54,6 +54,71 @@ fn scanned_starts_exclude_import_stubs_with_a_planted_stub_control() {
     assert!(!only_functions(&graph));
 }
 
+/// ATL-107.66: the queue's edges and the callers' list hold a conditional jump to another
+/// function's start, never one inside a function, into the middle of one, or back to its own start.
+#[test]
+fn a_conditional_jump_to_a_start_is_an_edge_with_and_without_unwind_bounds() {
+    use atlas_image::callsites::Class;
+    let own = "sceTinyConditionalTail";
+    for plain in [false, true] {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+        let (flags, also): (&[&str], &[&str]) = if plain {
+            (
+                &[
+                    "-DTINY_CONDITIONAL_TAIL",
+                    "-DTINY_CONDITIONAL_PLAIN",
+                    "-fno-asynchronous-unwind-tables",
+                    "-fno-unwind-tables",
+                ],
+                &[own, "sceTinyConditionalCallee"],
+            )
+        } else {
+            (
+                &[
+                    "-DTINY_CONDITIONAL_TAIL",
+                    "-fasynchronous-unwind-tables",
+                    "-Wl,--eh-frame-hdr",
+                ],
+                &[own],
+            )
+        };
+        let path = atlas_testkit::sce::build_exporting(&dir, flags, also).unwrap();
+        let elf = atlas_image::sce::unwrap_self(std::fs::read(path).unwrap()).unwrap();
+        let image = atlas_image::image::Image::read(elf.clone()).unwrap();
+        let evidence = crate::reading::Evidence::read(&elf, &image).unwrap();
+        assert_eq!(evidence.functions.is_empty(), plain);
+        let start = image.export_address(&atlas_shared::nid(own)).unwrap();
+        let from_own: Vec<_> = evidence
+            .calls
+            .iter()
+            .filter(|c| (start..start + 0x20).contains(&c.at))
+            .collect();
+        let [site] = from_own[..] else {
+            panic!("one jump leaves for a start: {from_own:?}")
+        };
+        assert_eq!(site.class, Class::Tail);
+        assert!(evidence.sites_to(site.target).any(|s| s == site));
+        assert_eq!(evidence.sites_to(start).count(), 0);
+        let mut graph = FunctionGraph::read(&elf, &image, &evidence).unwrap();
+        if plain {
+            assert_eq!(graph.direct_callers[&site.target], 1);
+            assert_eq!(graph.direct_callers[&start], 0);
+            continue;
+        }
+        assert_eq!(graph.edges[&start], BTreeSet::from([site.target]));
+        // As an export of its own the callee is ordered by the edge alone.
+        graph.exports.insert(site.target);
+        let depth = |g: &FunctionGraph, at: u64| {
+            let groups = g.groups();
+            groups.iter().find(|(_, _, g)| g.contains(&at)).unwrap().1
+        };
+        assert!(depth(&graph, site.target) < depth(&graph, start));
+        // Control: without the edge neither waits for the other.
+        graph.edges.remove(&start);
+        assert_eq!(depth(&graph, site.target), depth(&graph, start));
+    }
+}
+
 #[test]
 fn scanned_exports_keep_their_library_with_an_owner_removal_control() {
     let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");

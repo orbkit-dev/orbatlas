@@ -2226,3 +2226,121 @@ fn shared_tail_model_evidence_passes_submit_with_address_image_and_quote_control
     assert!(app.submit_function(good).is_ok());
     assert_ne!(app.revision(), at);
 }
+
+/// ATL-107.66: a submission may cite the function a conditional jump of its subject leads to, and
+/// neither the one that function alone calls nor the one jumped into the middle of.
+#[test]
+fn conditional_tail_evidence_passes_submit_with_transitive_and_middle_controls() {
+    let own = "sceTinyConditionalTail";
+    let root = atlas_testkit::temp::TempDir::new().unwrap();
+    let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+    let build = |dir: &str, flag, also: &[&str]| {
+        let flags: Vec<_> = flags.into_iter().chain([flag]).collect();
+        atlas_testkit::sce::build_copy_as(&root.join(dir), &flags, also, tiny::TINY).unwrap()
+    };
+    let base = build("base", "-DTINY_CONDITIONAL_TAIL", &["fnNoArgs", own]);
+    let alternate = build("alternate", "-DTINY_SDK_REACH", &["fnBumps"]);
+    let image = atlas_image::image::Image::read(std::fs::read(&base).unwrap()).unwrap();
+    let app = tiny::image_reads(&root, &base, &alternate, &support::settings())
+        .unwrap()
+        .app;
+    let nid = atlas_shared::nid(own);
+    let function = FunctionId::base(tiny::TINY, nid.clone());
+    let jumps = |lines: Vec<atlas_decomp::listing::Line>| -> Vec<_> {
+        lines.into_iter().filter_map(|l| l.jump).collect()
+    };
+    use atlas_decomp::listing::{list_export, list_range, Jump};
+    let led = jumps(list_export(&image, &nid, &Default::default()).unwrap());
+    let [_, Jump::Function {
+        address: callee,
+        end,
+        ..
+    }, Jump::Address(middle), _] = led[..]
+    else {
+        panic!("inside, a start, a middle, its own start: {led:?}")
+    };
+    let led = jumps(list_range(&image, callee, end, &Default::default()).unwrap());
+    let [Jump::Function {
+        address: second, ..
+    }] = led[..]
+    else {
+        panic!("the callee calls one function: {led:?}")
+    };
+    // The callee's one caller is the conditional jump: its card, the list, its Name dialog and its
+    // call sites count it alike. Controls: the function called once, and the one never reached at
+    // its start, only jumped into.
+    let third = image
+        .unexported_starts()
+        .filter(|at| *at <= middle)
+        .max()
+        .unwrap();
+    assert_ne!(third, middle);
+    let at = app.revision();
+    let list = app
+        .function_list(
+            at,
+            &ListQuery {
+                view: ListView::Internal,
+                ..ListQuery::of(tiny::TINY)
+            },
+        )
+        .unwrap();
+    for (address, sites) in [(callee, 1), (second, 1), (third, 0)] {
+        let id = FunctionId::base(tiny::TINY, format!("fn_{address:x}"));
+        let direct = app.summary(at, &id).unwrap().direct;
+        if sites == 0 {
+            assert_eq!(direct, Some(DirectCalls::NotCalled { passed: 0 }));
+        } else {
+            assert_eq!(direct, Some(DirectCalls::Called { sites }));
+        }
+        let mut rows = list.groups.iter().flat_map(|g| &g.rows);
+        let row = rows.find(|r| r.function == id).unwrap();
+        assert_eq!(row.callers, Some(sites));
+        assert_eq!(app.internal(at, &id).unwrap().callers, sites);
+    }
+    for (address, accepted) in [(callee, true), (second, false), (middle, false)] {
+        let listing = app
+            .assembly_range(
+                app.revision(),
+                &AssemblyRange {
+                    library: tiny::TINY.into(),
+                    image: None,
+                    address,
+                    count: Some(1),
+                    end: None,
+                },
+            )
+            .unwrap();
+        let mut edits = reasons(&app, &function, true);
+        assert!(!edits.is_empty());
+        for edit in &mut edits {
+            let Edit::ReadingOpen { source, .. } = edit else {
+                unreachable!()
+            };
+            *source = Source::ModelReading {
+                model: "synthetic/model".into(),
+                image: listing.image.clone(),
+                at: format!("{address:#x}"),
+                insn: listing.lines[0].instruction.clone(),
+            };
+        }
+        let preview = app
+            .preview_submit_function(SubmitFunction {
+                against: app.revision(),
+                function: function.clone(),
+                model: "synthetic/model".into(),
+                batch: Edit::Batch { edits },
+            })
+            .unwrap();
+        assert_eq!(
+            preview.refusal.is_none(),
+            accepted,
+            "{address:#x}: {:?}",
+            preview.refusal
+        );
+        if !accepted {
+            let why = format!("{:?}", preview.refusal);
+            assert!(why.contains("and its direct callees"), "{why}");
+        }
+    }
+}

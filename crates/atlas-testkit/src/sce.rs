@@ -1220,6 +1220,7 @@ pub fn build_thunk_caller(out: &Path) -> Result<PathBuf, String> {
                 "sceTinyThunkTwoCaller",
                 "sceTinyThunkTrailingCaller",
                 "sceTinyThunkAliasCaller",
+                "sceTinyThunkConditionalCaller",
                 "sceTinyCallerOne",
             ],
             imports_from: Some(MODULE),

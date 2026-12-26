@@ -1405,6 +1405,62 @@ __asm__(
 );
 #endif
 
+#ifdef TINY_CONDITIONAL_TAIL
+/* ATL-107.66: a function whose conditional jumps lead inside itself, to another function's start,
+ * into the middle of a third and back to its own start. The callee calls a function nothing else
+ * reaches. They lie before it: an export's listing reads on to the furthest jump ahead.
+ * With TINY_CONDITIONAL_PLAIN no unwind table lists any of them. */
+#ifdef TINY_CONDITIONAL_PLAIN
+#define TINY_BEGIN(name) ".type " name ",@function\n" name ":\n"
+#define TINY_END(name) ".size " name ", .-" name "\n"
+#else
+#define TINY_BEGIN(name) ".type " name ",@function\n" name ":\n.cfi_startproc\n"
+#define TINY_END(name) ".cfi_endproc\n.size " name ", .-" name "\n"
+#endif
+__asm__(
+    ".pushsection .text\n"
+    ".p2align 4\n"
+    TINY_BEGIN("tiny_conditional_callee")
+    "call tiny_conditional_second\n"
+    "addl $7, %eax\n"
+    "ret\n"
+    TINY_END("tiny_conditional_callee")
+    ".p2align 4\n"
+    TINY_BEGIN("tiny_conditional_second")
+    "movl $9, %eax\n"
+    "ret\n"
+    TINY_END("tiny_conditional_second")
+    ".p2align 4\n"
+    TINY_BEGIN("tiny_conditional_third")
+    "movl $11, %eax\n"
+    ".Ltiny_conditional_middle:\n"
+    "addl $13, %eax\n"
+    "ret\n"
+    TINY_END("tiny_conditional_third")
+    ".p2align 4\n"
+    ".globl sceTinyConditionalTail\n"
+    TINY_BEGIN("sceTinyConditionalTail")
+    ".Ltiny_conditional_start:\n"
+    "testl %edi, %edi\n"
+    "je .Ltiny_conditional_inside\n"
+    "cmpl $1, %edi\n"
+    "je tiny_conditional_callee\n"
+    "cmpl $2, %edi\n"
+    "jl .Ltiny_conditional_middle\n"
+    "decl %edi\n"
+    "jne .Ltiny_conditional_start\n"
+    ".Ltiny_conditional_inside:\n"
+    "xorl %eax, %eax\n"
+    "ret\n"
+    TINY_END("sceTinyConditionalTail")
+    /* Names to export the callee under where no unwind table lists its start. */
+    ".globl sceTinyConditionalCallee\n"
+    ".type sceTinyConditionalCallee,@function\n"
+    ".set sceTinyConditionalCallee, tiny_conditional_callee\n"
+    ".popsection\n"
+);
+#endif
+
 #ifdef TINY_READONLY_GLOBAL
 /* A RIP-relative load from read-only data, absent from the writable-global scan.
  * Inline assembly prevents constant folding without making the data writable. */

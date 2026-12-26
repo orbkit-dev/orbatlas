@@ -146,6 +146,72 @@ pub(crate) struct Evidence {
     import_callers: std::collections::BTreeMap<(String, String), BTreeSet<u64>>,
 }
 
+/// The conditional jumps that leave a function for the start of another, or for an import's PLT
+/// entry: tail calls on a condition. The call-site scan reports unconditional ones alone, and what
+/// is measured rests on it, so these are read beside it, from the same linear decode. A jump
+/// inside its function, back to its start included, or into the middle of another is a branch.
+fn conditional_tails(
+    image: &Image,
+    functions: &[(u64, u64)],
+    starts: &BTreeSet<u64>,
+) -> (Vec<callsites::Site>, Vec<callsites::Direct>) {
+    use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction};
+    let slots: std::collections::BTreeMap<_, _> = image
+        .imports()
+        .iter()
+        .enumerate()
+        .map(|(i, import)| ((&import.nid, &import.library), i))
+        .collect();
+    let (mut to_imports, mut to_starts) = (Vec::new(), Vec::new());
+    let mut insn = Instruction::default();
+    for segment in image.module().segments.iter().filter(|s| s.executable) {
+        let mut decoder = Decoder::with_ip(64, &segment.data, segment.vaddr, DecoderOptions::NONE);
+        while decoder.can_decode() {
+            decoder.decode_out(&mut insn);
+            if insn.flow_control() != FlowControl::ConditionalBranch {
+                continue;
+            }
+            let (at, target) = (insn.ip(), insn.near_branch_target());
+            let import = image
+                .plt()
+                .get(&target)
+                .and_then(|(nid, library)| slots.get(&(nid, library)));
+            if import.is_none() && !starts.contains(&target) {
+                continue;
+            }
+            let function = functions
+                .partition_point(|f| f.0 <= at)
+                .checked_sub(1)
+                .map(|i| functions[i])
+                .filter(|f| at < f.1);
+            // Without unwind bounds a site belongs to the nearest start before it.
+            let inside = match function {
+                Some((start, end)) => (start..end).contains(&target),
+                None => starts.range(..=at).next_back() == Some(&target),
+            };
+            if inside {
+                continue;
+            }
+            let class = callsites::Class::Tail;
+            match import {
+                Some(&import) => to_imports.push(callsites::Site {
+                    at,
+                    class,
+                    import,
+                    function,
+                }),
+                None => to_starts.push(callsites::Direct {
+                    at,
+                    class,
+                    target,
+                    function,
+                }),
+            }
+        }
+    }
+    (to_imports, to_starts)
+}
+
 impl Evidence {
     pub(crate) fn read(elf: &[u8], image: &Image) -> Result<Self, String> {
         let parsed = callsites::Image::parse(elf)?;
@@ -157,8 +223,13 @@ impl Evidence {
             .collect();
         #[cfg(test)]
         caller::SCANS.with(|count| count.set(count.get() + 1));
-        let (import_sites, calls) =
+        let (mut import_sites, mut calls) =
             parsed.sites_and_direct(&(0..parsed.imports.len()).collect(), &starts);
+        let (to_imports, to_starts) = conditional_tails(image, &functions, &starts);
+        import_sites.extend(to_imports);
+        import_sites.sort_by_key(|s| (s.at, s.import));
+        calls.extend(to_starts);
+        calls.sort_by_key(|c| (c.at, c.target));
         let thunks = image
             .exports()
             .keys()

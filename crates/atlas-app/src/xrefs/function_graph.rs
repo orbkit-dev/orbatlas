@@ -18,6 +18,7 @@ pub(crate) struct FunctionGraph {
     pub export_ids: BTreeMap<(String, String), u64>,
     pub imports: Vec<(u64, String, String)>,
     pub edges: BTreeMap<u64, BTreeSet<u64>>,
+    /// How many direct calls and jumps of the image reach each node.
     pub direct_callers: BTreeMap<u64, usize>,
 }
 
@@ -42,6 +43,7 @@ impl FunctionGraph {
         }
         let mut graph = Self {
             image: atlas_shared::sha256(elf),
+            direct_callers: nodes.keys().map(|a| (*a, 0)).collect(),
             nodes,
             exports: image.exports().keys().copied().collect(),
             export_ids: exports
@@ -50,7 +52,6 @@ impl FunctionGraph {
                 .filter(|e| e.is_function)
                 .map(|e| ((e.library, e.nid), e.address))
                 .collect(),
-            direct_callers: image.exports().keys().map(|a| (*a, 0)).collect(),
             ..Self::default()
         };
         for site in &evidence.import_sites {

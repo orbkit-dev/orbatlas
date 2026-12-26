@@ -191,6 +191,10 @@ fn signature_forms_and_gate_require_a_thunk_and_its_import_bound_caller() {
         let checked = ask(&app, &thunk, part, &caller);
         assert!(checked.refused.is_none(), "{part}: {checked:?}");
     }
+    // ATL-107.66: a caller whose one way to the import is a conditional jump calls it too.
+    let conditional = source(&app, tiny::TINY_CALLER, "sceTinyThunkConditionalCaller");
+    let checked = ask(&app, &thunk, "returns", &conditional);
+    assert!(checked.refused.is_none(), "{checked:?}");
     // Same image has the import, but these functions do not call this NID.
     for name in [
         "sceTinyCallerOne",

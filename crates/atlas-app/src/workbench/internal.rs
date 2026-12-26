@@ -133,7 +133,7 @@ impl Workbench {
     pub(crate) fn internal_rows_of(&self, measured: &Value) -> Result<Vec<InternalRow>, String> {
         let code = self.code.as_ref().ok_or(Self::NO_CODE)?;
         let annotated = self.session.read_annotations_file(measured)?;
-        code.instructions(&self.session, measured, |image, naming| {
+        code.instructions_and_callers(&self.session, measured, |image, naming, callers| {
             Ok(image
                 .unexported_starts()
                 .map(|address| InternalRow {
@@ -143,7 +143,7 @@ impl Workbench {
                         .map(|(text, _)| text),
                     address,
                     name: naming.labels.get(&address).cloned(),
-                    callers: image.unexported(address).map_or(0, |(_, n)| n),
+                    callers: callers.get(&address).copied().unwrap_or(0),
                 })
                 .collect())
         })
@@ -173,8 +173,8 @@ impl Workbench {
         };
         let key = crate::code::Code::key(&self.session, measured, &Default::default());
         let (callers, names, measured_said) =
-            code.instructions(&self.session, measured, |image, naming| {
-                let callers = image.unexported(start).map_or(0, |(_, n)| n);
+            code.instructions_and_callers(&self.session, measured, |image, naming, callers| {
+                let callers = callers.get(&start).copied().unwrap_or(0);
                 let mut names: Vec<InternalName> = Vec::new();
                 let mut offer = |n: InternalName| {
                     if annotations.labels.get(&start) != Some(&n.name)

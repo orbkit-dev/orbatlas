@@ -117,4 +117,17 @@ int32_t sceTinyThunkAliasCaller(int32_t *out)
 {
 	return sceTinyThunkAlias(out) + out[0];
 }
+
+/* ATL-107.66: its only way to the thunk is a conditional jump to the import's PLT entry. */
+__asm__(".pushsection .text\n"
+        ".globl sceTinyThunkConditionalCaller\n"
+        ".type sceTinyThunkConditionalCaller, @function\n"
+        "sceTinyThunkConditionalCaller:\n.cfi_startproc\n"
+        "testq %rdi, %rdi\n"
+        "jne sceTinyThunk@PLT\n"
+        "xorl %eax, %eax\n"
+        "ret\n"
+        ".cfi_endproc\n"
+        ".size sceTinyThunkConditionalCaller, .-sceTinyThunkConditionalCaller\n"
+        ".popsection\n");
 #endif

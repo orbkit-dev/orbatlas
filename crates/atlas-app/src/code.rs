@@ -79,10 +79,10 @@ struct Opened {
     evidence: crate::reading::Evidence,
     image: Image,
     objects: Vec<atlas_decomp::objects::Exported>,
-    /// ATL-59.11: how many direct calls and jumps of the image reach each export, counted as the
-    /// image counts its unexported starts' ([`Image::unexported`]); none where the image lists no
-    /// function.
-    exported_callers: BTreeMap<u64, usize>,
+    /// ATL-59.11: how many direct calls and jumps of the image reach each function start, an
+    /// export or not, a conditional jump counted (ATL-107.66), which [`Image::unexported`]'s own
+    /// count leaves out; none where the image lists no function.
+    direct_callers: BTreeMap<u64, usize>,
     graph: Result<crate::xrefs::FunctionGraph, String>,
     /// ATL-103: `[start, end)` of every function `.eh_frame` lists, sorted, an export's as an
     /// unexported one's; none where the image lists none.
@@ -138,7 +138,7 @@ fn open_from(
     let objects = atlas_decomp::objects::exported(&elf, &image);
     let evidence = crate::reading::Evidence::read(&elf, &image)?;
     let graph = crate::xrefs::FunctionGraph::read(&elf, &image, &evidence);
-    let exported_callers = if image.unexported_starts().next().is_some() {
+    let direct_callers = if image.unexported_starts().next().is_some() {
         graph
             .as_ref()
             .map(|g| g.direct_callers.clone())
@@ -151,7 +151,7 @@ fn open_from(
         evidence,
         image,
         objects,
-        exported_callers,
+        direct_callers,
         graph,
         functions,
     })
@@ -2074,10 +2074,7 @@ impl Code {
         start: u64,
     ) -> Option<usize> {
         self.with_opened_of(session, measured, Vec::new(), |o, _| {
-            Ok(o.image
-                .unexported(start)
-                .map(|(_, n)| n)
-                .or_else(|| o.exported_callers.get(&start).copied()))
+            Ok(o.direct_callers.get(&start).copied())
         })
         .ok()
         .flatten()
@@ -2282,6 +2279,18 @@ impl Code {
         f: impl FnOnce(&Image, &Naming) -> Result<R, String>,
     ) -> Result<R, String> {
         self.with_image_of(session, measured, Vec::new(), f)
+    }
+
+    /// As [`Self::instructions`], with [`Self::direct_callers`] of every function start.
+    pub(crate) fn instructions_and_callers<R>(
+        &self,
+        session: &Session,
+        measured: &serde_json::Value,
+        f: impl FnOnce(&Image, &Naming, &BTreeMap<u64, usize>) -> Result<R, String>,
+    ) -> Result<R, String> {
+        self.with_opened_of(session, measured, Vec::new(), |o, naming| {
+            f(&o.image, naming, &o.direct_callers)
+        })
     }
 }
 

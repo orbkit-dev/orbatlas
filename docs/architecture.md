@@ -1020,7 +1020,15 @@ Every explicit model source must name the submitted model; the existing workbenc
 holds it to its image, instruction start, function scope and quotation. Model evidence must
 lie in the described function or a direct callee, except that decoded instruction starts
 outside every measured function and export listing in that image are also accepted (shared
-tails). Other functions retain the `reading-outside-function` refusal. A model cannot
+tails). A direct callee is a function whose start the described function's code calls or jumps
+to, on a condition or not (ATL-107.66): `reading::Evidence` holds those edges once, for this
+check, an image's own call sites and the queue's order. A jump inside the function or into the
+middle of another gives none. An image's direct-call counts (the summary card, the internal
+functions' list and the Name dialog) are taken from the same edges. These still use atlas-image's
+own scan, which `measured/` rests on, and can miss a conditional tail caller: the callers list of
+an export of a base image and MCP `xrefs` of one (the index of atlas-measure's `xrefs`), the
+"site(s) of the image call it" note of the listing and of a jump's destination, and the summary's
+"calls it" entries, which read call instructions alone. Other functions retain the `reading-outside-function` refusal. A model cannot
 change ready through direct, nested or copied entries.
 
 For public return, arity and parameter name/type choices only (ATL-107.47), a whole function

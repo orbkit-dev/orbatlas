@@ -32,14 +32,18 @@ impl Fixture {
     }
 
     fn with_flags(platform: &str, extra: &[&str]) -> Self {
+        Self::exporting(platform, extra, &[])
+    }
+
+    fn exporting(platform: &str, extra: &[&str], also: &[&str]) -> Self {
         let temp = atlas_testkit::temp::TempDir::new().unwrap();
         let root = temp.path().to_path_buf();
         let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
         let flags: Vec<_> = flags.iter().copied().chain(extra.iter().copied()).collect();
         let path = if platform == "ps5" {
-            atlas_testkit::sce::build_ps5(&root.join("build"), &flags)
+            atlas_testkit::sce::build_ps5_exporting(&root.join("build"), &flags, also)
         } else {
-            atlas_testkit::sce::build(&root.join("build"), &flags)
+            atlas_testkit::sce::build_exporting(&root.join("build"), &flags, also)
         }
         .unwrap();
         let raw = std::fs::read(path).unwrap();
@@ -66,7 +70,7 @@ impl Fixture {
 
     fn workbench(&self) -> Workbench {
         let path = NamesPath::new(self.root.join("names/libSceTiny.yaml")).unwrap();
-        let names = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny", "functions": (["sceTinyTakesPath", "fnNoArgs", "sceTinySdkViaCallee", "sceTinySdkGatedCallee", "sceKernelGetCompiledSdkVersion"].map(|name| json!({"function": name})))});
+        let names = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny", "functions": (["sceTinyTakesPath", "fnNoArgs", "sceTinySdkViaCallee", "sceTinySdkGatedCallee", "sceKernelGetCompiledSdkVersion", "sceTinyConditionalTail"].into_iter().filter(|name| self.measured["functions"].get(nid(name)).is_some()).map(|name| json!({"function": name})).collect::<Vec<_>>())});
         let text = atlas_choices::names::write(names.as_object().unwrap(), "");
         let session = Session::from_parts(path, self.measured.clone(), Some(&text))
             .unwrap()
@@ -570,6 +574,88 @@ fn models_may_read_the_function_and_direct_callees_but_not_unrelated_or_transiti
         // Same address and instruction, now describing the function containing it.
         f.check(name, &f.source(name, true), true, "");
         f.check("sceTinySdkViaCallee", &f.source(name, false), true, "");
+    }
+}
+
+/// ATL-107.66: a conditional jump to another function's start makes it a direct callee, as an
+/// unconditional one does. Outside stay the function jumped into the middle of and the one only
+/// the callee calls; without the jump the callee is outside too.
+#[test]
+fn a_conditional_jump_to_a_functions_start_makes_it_a_direct_callee() {
+    use listing::Jump;
+    let own = "sceTinyConditionalTail";
+    for platform in ["ps4", "ps5"] {
+        let mut f = Fixture::exporting(platform, &["-DTINY_CONDITIONAL_TAIL"], &[own]);
+        let jumps = |lines: &[listing::Line]| -> Vec<(u64, Jump)> {
+            lines
+                .iter()
+                .filter_map(|l| Some((l.address?, l.jump.clone()?)))
+                .collect()
+        };
+        let led = jumps(&f.lines(own));
+        let [(_, Jump::Local(_)), (
+            site,
+            Jump::Function {
+                address: callee,
+                end,
+                ..
+            },
+        ), (_, Jump::Address(middle)), (_, Jump::Export { address: back, .. })] = led[..]
+        else {
+            panic!("inside, a start, a middle, its own start: {led:?}")
+        };
+        assert_eq!(Some(back), f.image.export_address(&nid(own)));
+        let called = listing::list_range(&f.image, callee, end, &Default::default()).unwrap();
+        let [(
+            _,
+            Jump::Function {
+                address: second, ..
+            },
+        )] = jumps(&called)[..]
+        else {
+            panic!("the callee calls one function: {called:?}")
+        };
+        let template = f.source(own, true);
+        let source = |f: &Fixture, at: u64| {
+            let segment = f.image.module().segment_at(at).unwrap();
+            let end = segment.vaddr + segment.memsz;
+            let lines =
+                listing::list_range_prefix(&f.image, at, end, &Default::default(), 1).unwrap();
+            let line = lines.iter().find(|l| l.address == Some(at)).unwrap();
+            let mut source = template.clone();
+            source["at"] = json!(format!("{at:#x}"));
+            source["insn"] = json!(reading::instruction(line));
+            source
+        };
+        f.check(own, &source(&f, callee), true, "");
+        for outside in [middle, second] {
+            f.check(own, &source(&f, outside), false, "at");
+        }
+
+        // Control: the same module with that jump taken away.
+        let path = f
+            .root
+            .join(format!("{platform}/firmware/test/libSceTiny.sprx"));
+        let mut raw = std::fs::read(&path).unwrap();
+        let segment = f.image.module().segment_at(site).unwrap();
+        let code = segment.data[(site - segment.vaddr) as usize..][..6].to_vec();
+        let size = if code[0] == 0x0f { 6 } else { 2 };
+        let window = &segment.data[(site - segment.vaddr) as usize - 5..][..5 + size];
+        let found: Vec<_> = raw
+            .windows(window.len())
+            .enumerate()
+            .filter(|(_, w)| *w == window)
+            .map(|(i, _)| i + 5)
+            .collect();
+        let [offset] = found[..] else {
+            panic!("the jump's bytes appear once: {found:?}")
+        };
+        raw[offset..offset + size].fill(0x90);
+        std::fs::write(&path, &raw).unwrap();
+        f.measured["image"]["sha256"] = json!(atlas_shared::sha256(&raw));
+        f.image = Image::read(raw).unwrap();
+        f.check(own, &source(&f, callee), false, "at");
+        f.check(own, &source(&f, site), true, "");
     }
 }
 
