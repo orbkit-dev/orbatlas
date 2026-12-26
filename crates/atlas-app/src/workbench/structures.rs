@@ -345,15 +345,27 @@ impl Workbench {
             .structure(name)
             .ok_or_else(|| format!("no structure of {path} is named {name:?}"))?
             .clone();
-        let measured = self.session.shown_measured()?.clone();
-        let accesses = self.structure_accesses(&a, &s, &measured);
-        let doc = &file.doc;
-        let entry = doc
+        let entry = file
+            .doc
             .get("structures")
             .and_then(|v| v.as_array())
             .and_then(|l| l.iter().find(|e| e["name"].as_str() == Some(&s.name)))
             .cloned()
             .unwrap_or_default();
+        let faults = file
+            .faults()
+            .into_iter()
+            .filter_map(|f| {
+                let about = fault_of(&file.doc, &f.at, &s.name)?;
+                Some((about, f.code.to_string(), f.message))
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        // What follows can load a library, which registers its documents beside this one.
+        drop(file);
+        let measured = self.session.shown_measured()?.clone();
+        let accesses = self.structure_accesses(&a, &s, &measured);
         let sourced = |name: &str| {
             let field = entry["fields"]
                 .as_array()
@@ -430,14 +442,14 @@ impl Workbench {
                     ) {
                         continue;
                     }
-                    if let Ok(panel) =
-                        code.split_panel(&self.session, &measured, local.function, local.storage)
-                    {
+                    let panel =
+                        code.split_panel(&self.session, &measured, local.function, local.storage);
+                    if let (Ok(panel), Some(file)) = (panel, self.session.shown_file()) {
                         slot_members(
                             &mut proposals,
                             &panel.ranges,
                             &fields,
-                            doc,
+                            &file.doc,
                             &local.name,
                             &image,
                         );
@@ -459,16 +471,6 @@ impl Workbench {
                 row.proposals.extend(proposals);
             }
         }
-        let faults = file
-            .faults()
-            .into_iter()
-            .filter_map(|f| {
-                let about = fault_of(doc, &f.at, &s.name)?;
-                Some((about, f.code.to_string(), f.message))
-            })
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .collect();
         let mut users: Vec<String> = Vec::new();
         let mut first: Vec<&RowAccess> = accesses.iter().collect();
         first.sort_by_key(|x| x.at);

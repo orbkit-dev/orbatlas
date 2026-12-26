@@ -28,16 +28,53 @@ const SIZE: u64 = 0x38;
 fn placed(dir: &Path) -> serde_json::Value {
     let module =
         support::sce_module::build_structures(&dir.join("build")).expect("structures.c builds");
+    measured_as(dir, &module, "libSceStructures")
+}
+
+/// `module` placed in the store under `dir` as [`IMAGE`] and measured as `library`.
+fn measured_as(dir: &Path, module: &Path, library: &str) -> serde_json::Value {
     let placed = dir.join("ps4/firmware/1.00/system/common/lib").join(IMAGE);
     std::fs::create_dir_all(placed.parent().expect("a parent")).expect("mkdir");
-    std::fs::copy(&module, &placed).expect("placed");
+    std::fs::copy(module, &placed).expect("placed");
     let options = atlas_measure::ingest::Options {
-        library: "libSceStructures".into(),
+        library: library.into(),
         firmware: Some("1.00".into()),
         source_path: Some(format!("/system/common/lib/{IMAGE}")),
         ..Default::default()
     };
     atlas_measure::ingest::ingest(&placed, &options).expect("ingests")
+}
+
+/// `measured` in the measured/ under `dir`, which [`reopened`] reads.
+fn write_measured(dir: &Path, measured: &serde_json::Value) {
+    let library = measured["library"].as_str().expect("a library");
+    let to = dir.join("measured/ps4").join(library);
+    atlas_app::tiny::write_measured(&to, measured, atlas_format::layout::Family::Library)
+        .expect("written");
+}
+
+/// libkernel measured as exporting `function` alone.
+fn write_libkernel(dir: &Path, function: &str) {
+    write_measured(
+        dir,
+        &json!({"schema": atlas_format::schema::MEASURED, "library": "libkernel",
+            "image": {"platform": "ps4", "firmware": "1.00", "name": "libkernel.sprx",
+                "source_path": "/system/common/lib/libkernel.sprx", "sha256": "1".repeat(64)},
+            "functions": {nid(function): {"address": "0x10"}}}),
+    );
+}
+
+/// `library` opened from what is written under `dir`, no other library opened, any other there
+/// to load.
+fn reopened(dir: &Path, library: &str) -> Workbench {
+    let path = NamesPath::new(dir.join(format!("names/{library}.yaml"))).expect("a names path");
+    let session = Session::open(path, &dir.join("measured/ps4").join(library))
+        .expect("opens")
+        .with_tools(support::tools().clone())
+        .with_annotations(&dir.join("annotations"))
+        .expect("annotations/");
+    let code = Code::open(dir, session.measured()).with_ghidra(support::settings().decomp);
+    Workbench::new(session).with_code(code)
 }
 
 fn workbench(dir: &Path, measured: &serde_json::Value) -> Workbench {
@@ -118,13 +155,12 @@ fn lookup(wb: &Workbench, shown: &Shown) -> u64 {
         .expect("an internal function called")
 }
 
-#[test]
-fn a_structure_s_gap_is_made_fields_its_accesses_and_a_prototype_propose() {
-    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
-
-    let measured = placed(&dir);
-    let at = cache(&measured);
-    let mut wb = workbench(&dir, &measured);
+/// sceStructuresInit shown, `Cache` laid over its cache with its name field alone and the internal
+/// function it is passed to typed: the workbench, the function, the cache's address and the
+/// function's.
+fn laid(dir: &Path, measured: &serde_json::Value) -> (Workbench, Shown, u64, u64) {
+    let at = cache(measured);
+    let mut wb = workbench(dir, measured);
     let shown = wb
         .shown("libSceStructures", &nid("sceStructuresInit"))
         .expect("listed");
@@ -163,6 +199,15 @@ fn a_structure_s_gap_is_made_fields_its_accesses_and_a_prototype_propose() {
     };
     wb.type_unexported(&shown, f, Some(prototype), &reading(f))
         .expect("typed");
+    (wb, shown, at, code_at)
+}
+
+#[test]
+fn a_structure_s_gap_is_made_fields_its_accesses_and_a_prototype_propose() {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+
+    let measured = placed(&dir);
+    let (mut wb, shown, at, code_at) = laid(&dir, &measured);
 
     // The C before: the gap's bytes by their offset, the MIB's address as one into the variable.
     let before = c(&wb, &shown);
@@ -332,6 +377,116 @@ fn a_structure_s_gap_is_made_fields_its_accesses_and_a_prototype_propose() {
     assert!(written.contains("\"type\":\"int32_t [11]\""), "{written}");
 }
 
+/// atl-107.60: the view reads what the functions its accesses pass an address to are told, which
+/// loads libkernel, the library the image imports from: with its measurement there to load and
+/// nothing opened yet, the view opens, the same as with no library to load. The control: libkernel's
+/// annotations are the session's only after the view, and never where nothing measures libkernel,
+/// so it is the view that loads it.
+#[test]
+fn a_structure_opens_while_its_c_loads_the_library_it_calls_into() {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let measured = placed(&dir);
+    let (mut wb, shown, ..) = laid(&dir, &measured);
+    wb.save(&[]);
+    let alone = wb.image_structure(&shown, "Cache").expect("the structure");
+    assert!(
+        alone.rows[1]
+            .proposals
+            .iter()
+            .any(|p| p.name == "mib" && p.fact.contains("mibp")),
+        "{:?}",
+        alone.rows
+    );
+
+    write_measured(&dir, &measured);
+    let neighbour = dir.join("annotations/ps4/1.00/libkernel.yaml");
+    for loads in [false, true] {
+        if loads {
+            write_libkernel(&dir, "sceStructuresLookup");
+        }
+        let mut wb = reopened(&dir, "libSceStructures");
+        let shown = wb
+            .shown("libSceStructures", &nid("sceStructuresInit"))
+            .expect("listed");
+        assert!(wb.session.file_of(&neighbour).is_none());
+        let view = wb.image_structure(&shown, "Cache").expect("the view opens");
+        assert_eq!(alone, view);
+        assert_eq!(loads, wb.session.file_of(&neighbour).is_some());
+    }
+}
+
+/// atl-107.60: a union no global is of reads no access and no call, so the C of the function whose
+/// stack slot it types is the first thing its view asks for, and what loads libkernel. The member
+/// proposed is of the type libkernel's names/ gives the parameter the slot is passed to. The
+/// control: with nothing measuring libkernel the slot's reads alone type it, and nothing is loaded.
+#[test]
+fn a_union_opens_while_the_c_of_its_slot_loads_the_library_it_calls_into() {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let module =
+        support::sce_module::build_canary(&dir.join("build")).expect("synthetic slot module");
+    let measured = measured_as(&dir, &module, "libSceCanary");
+    let mut wb = workbench(&dir, &measured);
+    let time = nid("sceCanaryTime");
+    let shown = wb.shown("libSceCanary", &time).expect("listed");
+    let function = wb.shown_address(&shown).expect("its start");
+    println!("{}", c(&wb, &shown));
+    // The slot passed to clock_gettime with its constant clock, not the stack protector's.
+    let storage = wb
+        .decompile(&shown)
+        .expect("the C")
+        .lines
+        .iter()
+        .filter(|l| l.text().contains("(0xf,"))
+        .flat_map(|l| &l.tokens)
+        .find_map(|t| t.local)
+        .expect("the slot clock_gettime fills");
+    let local = |part| Target::Local {
+        function,
+        storage,
+        part,
+    };
+    let by = SourceWith::Pick(reading(function));
+    wb.commit_annotation(&shown, Target::Structure { size: 16 }, "Scratch", &by)
+        .expect("empty type");
+    wb.restructure(&shown, "Scratch", Change::Kind { union: true })
+        .expect("union");
+    wb.commit_annotation(&shown, local(Part::Name), "scratch", &by)
+        .expect("named");
+    wb.commit_annotation(&shown, local(Part::Type), "union Scratch", &by)
+        .expect("typed");
+    wb.save(&[]);
+
+    write_measured(&dir, &measured);
+    std::fs::write(
+        dir.join("names/libkernel.yaml"),
+        "schema: \"orbatlas-names/1\"\nlibrary: \"libkernel\"\n\nfunctions:\n\
+         - function: \"clock_gettime\"\n  returns: \"int32_t\"\n  params:\n  \
+         - {\"name\": \"clock\", \"type\": \"int32_t\"}\n  \
+         - {\"name\": \"time\", \"type\": \"int64_t *\"}\n",
+    )
+    .expect("written");
+    let neighbour = dir.join("annotations/ps4/1.00/libkernel.yaml");
+    for (loads, ty) in [(false, "uint64_t"), (true, "int64_t")] {
+        if loads {
+            write_libkernel(&dir, "clock_gettime");
+        }
+        let mut wb = reopened(&dir, "libSceCanary");
+        let shown = wb.shown("libSceCanary", &time).expect("listed");
+        assert!(wb.session.file_of(&neighbour).is_none());
+        let view = wb
+            .image_structure(&shown, "Scratch")
+            .expect("the view opens");
+        let proposed: Vec<_> = view.rows.iter().flat_map(|r| &r.proposals).collect();
+        assert!(
+            proposed
+                .iter()
+                .any(|p| (p.size, p.ty.as_deref()) == (8, Some(ty))),
+            "{ty}: {proposed:#?}"
+        );
+        assert_eq!(loads, wb.session.file_of(&neighbour).is_some());
+    }
+}
+
 #[test]
 fn an_empty_union_offers_a_reused_slots_members_before_any_is_added() {
     let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
@@ -347,19 +502,7 @@ fn an_empty_union_offers_a_reused_slots_members_before_any_is_added() {
         &["sceTinySplitsSlot", "ioctl", "open"],
     )
     .expect("synthetic slot module builds");
-    let placed = dir.join("ps4/firmware/1.00/system/common/lib").join(IMAGE);
-    std::fs::create_dir_all(placed.parent().expect("a parent")).expect("mkdir");
-    std::fs::copy(module, &placed).expect("placed");
-    let measured = atlas_measure::ingest::ingest(
-        &placed,
-        &atlas_measure::ingest::Options {
-            library: "libSceTiny".into(),
-            firmware: Some("1.00".into()),
-            source_path: Some(format!("/system/common/lib/{IMAGE}")),
-            ..Default::default()
-        },
-    )
-    .expect("ingests");
+    let measured = measured_as(&dir, &module, "libSceTiny");
     let mut wb = workbench(&dir, &measured);
     let export = wb
         .shown("libSceTiny", &nid("sceTinySplitsSlot"))

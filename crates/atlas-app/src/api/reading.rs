@@ -151,6 +151,43 @@ pub(super) fn reading(
         .transpose()
         .map_err(unread)?
         .unwrap_or_default();
+    let entry = wb
+        .session
+        .function_entry(&function.function)
+        .map(|i| &wb.session.list("functions")[i]);
+    // Read the exact prototype sent to decomp, with its names/ precedence and image scope.
+    // A second libc lookup could settle names that the displayed C never received.
+    let declared = if matches!(shown, Shown::Export(_) | Shown::InImage { end: None, .. }) {
+        wb.code
+            .as_ref()
+            .map(|code| {
+                code.function_at(
+                    &wb.session,
+                    measured,
+                    &Jump::Export {
+                        address: c.address,
+                        nids: vec![function.function.clone()],
+                    },
+                )
+            })
+            .transpose()
+            .map_err(refused)?
+            .flatten()
+    } else {
+        None
+    };
+    // Exported and imported objects among the globals no annotation names.
+    let mut objects = BTreeMap::new();
+    for token in c.lines.iter().flat_map(|l| &l.tokens) {
+        let Some(Subject::Global { address }) = &token.subject else {
+            continue;
+        };
+        if a.global_at(*address).is_none() && !objects.contains_key(address) {
+            let object = wb.global_at(shown, *address).ok().and_then(|p| p.object);
+            objects.insert(*address, object);
+        }
+    }
+    // Held only from here: what is asked above can load a library, which registers its documents.
     let file = wb.session.read_annotations_file(measured).map_err(unread)?;
     let f = file.as_deref();
     let mut items = BTreeMap::<String, ReadingItem>::new();
@@ -181,31 +218,6 @@ pub(super) fn reading(
                 item.needs.push(need);
             }
         }
-    };
-    let entry = wb
-        .session
-        .function_entry(&function.function)
-        .map(|i| &wb.session.list("functions")[i]);
-    // Read the exact prototype sent to decomp, with its names/ precedence and image scope.
-    // A second libc lookup could settle names that the displayed C never received.
-    let declared = if matches!(shown, Shown::Export(_) | Shown::InImage { end: None, .. }) {
-        wb.code
-            .as_ref()
-            .map(|code| {
-                code.function_at(
-                    &wb.session,
-                    measured,
-                    &Jump::Export {
-                        address: c.address,
-                        nids: vec![function.function.clone()],
-                    },
-                )
-            })
-            .transpose()
-            .map_err(refused)?
-            .flatten()
-    } else {
-        None
     };
     // atl-107.56: why a parameter has not the name or the type a person's prototype gives it.
     let not_applied = |t: &atlas_api::Token, label: String| {
@@ -296,17 +308,13 @@ pub(super) fn reading(
                         needs.push(Need::Type);
                     }
                     // Exported/imported objects use the same names/ choices as their editor.
-                    if g.is_none() {
-                        if let Ok(p) = wb.global_at(shown, *address) {
-                            if let Some(o) = p.object {
-                                needs.clear();
-                                if !o.person || !chosen(&o.name) {
-                                    needs.push(Need::Name);
-                                }
-                                if o.ty.as_deref().is_none_or(|t| t.trim().is_empty()) {
-                                    needs.push(Need::Type);
-                                }
-                            }
+                    if let Some(Some(o)) = objects.get(address) {
+                        needs.clear();
+                        if !o.person || !chosen(&o.name) {
+                            needs.push(Need::Name);
+                        }
+                        if o.ty.as_deref().is_none_or(|t| t.trim().is_empty()) {
+                            needs.push(Need::Type);
                         }
                     }
                     put(

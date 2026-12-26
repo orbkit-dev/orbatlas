@@ -27,6 +27,9 @@ mod review;
 mod run;
 pub mod structures;
 pub(crate) mod submit;
+#[cfg(test)]
+#[path = "../../tests/api/unloaded_library.rs"]
+mod unloaded_library_tests;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};

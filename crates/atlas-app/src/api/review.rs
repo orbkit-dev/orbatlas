@@ -11,8 +11,6 @@ impl App {
         self.on_shown_function(&c.function, |wb, shown| {
             let p = wb.decompile(shown).map_err(unread)?;
             let measured = shown.measured(&wb.session).map_err(unread)?;
-            let file = wb.session.read_annotations_file(measured).map_err(unread)?;
-            let locals = file.as_deref().map_or(&[][..], |f| f.list("locals"));
             // The type card supplies the resolved declaration's origin. Look up its persistent
             // ID there; a same-named type from another origin cannot lend its identity.
             let mut structures = BTreeMap::new();
@@ -37,10 +35,13 @@ impl App {
                     (ids.len() == 1).then(|| ids.into_iter().next().unwrap())
                 };
                 let id = match described.source {
-                    atlas_choices::described::Source::Annotations => find(
-                        file.as_deref().map_or(&[], |f| f.list("structures")),
-                        "name",
-                    ),
+                    // Held for this lookup alone: describing the next type can load a library,
+                    // which registers its documents.
+                    atlas_choices::described::Source::Annotations => wb
+                        .session
+                        .read_annotations_file(measured)
+                        .map_err(unread)?
+                        .and_then(|f| find(f.list("structures"), "name")),
                     atlas_choices::described::Source::Names { library } => wb
                         .session
                         .with_library(&library, |l| {
@@ -65,6 +66,8 @@ impl App {
                     );
                 }
             }
+            let file = wb.session.read_annotations_file(measured).map_err(unread)?;
+            let locals = file.as_deref().map_or(&[][..], |f| f.list("locals"));
             Ok(identifier_subjects(c, &p, locals, &structures))
         })
     }
