@@ -2447,7 +2447,11 @@ fn mcp_mends_every_stale_variable_reason_and_the_function_leaves_the_queue() {
             let answer = batch(&app, vec![edit]);
             let answer = mcp::submit_tests::submitted(&mut app, &answer);
             assert_eq!(answer["isError"], true, "{status:?}: {answer}");
-            assert!(answer.to_string().contains("stale"), "{answer}");
+            let said = match status {
+                ReadingOpenStatus::Orphan => "has no such item",
+                _ => "stale",
+            };
+            assert!(answer.to_string().contains(said), "{answer}");
             assert_eq!(read(), broken, "a refusal writes nothing");
         }
         let answer = batch(&app, mended);

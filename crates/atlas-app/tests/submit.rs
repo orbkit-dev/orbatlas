@@ -213,7 +213,8 @@ fn reasons(app: &App, function: &FunctionId, include_steps: bool) -> Vec<Edit> {
         .collect()
 }
 
-/// `edits` without the reasons for variables their own C no longer has: one the batch names, say.
+/// `edits` without the reasons for variables and locals their own C no longer has: a variable the
+/// batch names, say, or a register nothing reads once the function returns nothing.
 fn of_the_resulting_c(app: &App, function: &FunctionId, mut edits: Vec<Edit>) -> Vec<Edit> {
     let preview = app
         .preview_submit_function(SubmitFunction {
@@ -225,10 +226,14 @@ fn of_the_resulting_c(app: &App, function: &FunctionId, mut edits: Vec<Edit>) ->
             },
         })
         .unwrap();
-    edits.retain(|e| {
-        !matches!(e, Edit::ReadingOpen { item, .. } if item.starts_with("variable:")
-            && preview.reading.items.iter().all(|i| i.key != *item))
-    });
+    let gone = |key: &str| {
+        let item = preview.reading.items.iter().find(|i| i.key == key);
+        match item.map(|i| i.stale.as_ref().map(|s| s.status)) {
+            Some(status) => status == Some(atlas_api::ReadingOpenStatus::Orphan),
+            None => key.starts_with("variable:"),
+        }
+    };
+    edits.retain(|e| !matches!(e, Edit::ReadingOpen { item, .. } if gone(item)));
     edits
 }
 
@@ -251,7 +256,7 @@ fn a_reason_for_a_variable_the_batch_names_is_refused_with_its_removal_as_contro
     let revision = app.revision();
     let found = issues(submit(&mut app, &function, batch.clone()));
     assert!(
-        found.iter().any(|i| i.why.contains("has no such variable")
+        found.iter().any(|i| i.why.contains("has no such item")
             && matches!(&i.item, SubmitItem::Edit { path, .. } if *path == [at])),
         "{found:?}"
     );

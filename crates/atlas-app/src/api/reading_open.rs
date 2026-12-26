@@ -1,4 +1,5 @@
 //! Variable reasons are bound to what the current C says of a variable, never to its name alone.
+//! A local's storage is its identity, so its reason only needs the C to still have it.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -6,6 +7,36 @@ use atlas_api::{FunctionId, ReadingItem, ReadingOpenStatus as Status, Refusal, S
 use atlas_decomp::{c::Pseudo, decomp::TokenKind};
 use atlas_format::conventions::address;
 use serde_json::{json, Value};
+
+use super::reading::local_key;
+
+fn is_local(key: &str) -> bool {
+    key.starts_with("local:")
+}
+
+/// The keys `entries` keep a reason for at `function`, listed by its reading or not.
+pub(super) fn saved_keys(entries: &[Value], function: u64) -> impl Iterator<Item = &str> {
+    entries
+        .iter()
+        .filter(move |e| e["function"].as_str().and_then(address) == Some(function))
+        .filter_map(|e| e["item"].as_str())
+}
+
+/// The storage keys of every local the C has, a named range of a slot beside its slot. The items
+/// do not say it: definitions that share a name are one item, under the first one's key.
+pub(super) fn locals(p: &Pseudo) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for token in p.lines.iter().flat_map(|l| &l.tokens) {
+        // A field is no local, whatever a local of its name is.
+        let Some(storage) = token.local.as_ref().filter(|_| token.field.is_none()) else {
+            continue;
+        };
+        let storage = super::code::storage(storage);
+        found.insert(local_key(&storage, None));
+        found.insert(local_key(&storage, token.local_range));
+    }
+    found
+}
 
 /// What the C said of a variable. A part the C does not give (an undeclared `&stack0x...` has no
 /// type, an unused declaration no instruction) is absent, in the file too: absence is compared
@@ -107,31 +138,39 @@ pub(super) fn for_reason(p: &Pseudo, key: &str) -> Value {
     fingerprints(p).remove(key).unwrap_or_default().value()
 }
 
-/// The item a variable's key names, refused where the C has no such variable.
-pub(super) fn in_c<'a>(
-    reading: &'a atlas_api::Reading,
+/// A new reason under `key` refused where the C has neither the variable nor the local.
+pub(super) fn in_c(
+    reading: &atlas_api::Reading,
+    locals: &BTreeSet<String>,
     key: &str,
-) -> Result<&'a ReadingItem, atlas_api::Refusal> {
-    reading.items.iter().find(|i| i.key == key).ok_or_else(|| {
-        super::refused("the C these choices give has no such variable: read it again and give the reason under its current key, or none if the variable is named now")
-    })
+) -> Result<(), Refusal> {
+    let item = reading.items.iter().find(|i| i.key == key);
+    let orphan = |i: &ReadingItem| i.stale.as_ref().is_some_and(|s| s.status == Status::Orphan);
+    if item.map_or(!locals.contains(key), orphan) {
+        return Err(super::refused(
+            "the current C, with these choices, has no such item: give no reason for this key, \
+             and remove a saved one with `reason: null`",
+        ));
+    }
+    Ok(())
 }
 
 /// Asked where a reason is applied, after the batch's earlier edits: one of them may have removed
 /// the stale reason (which allows a new one) or changed the C (which may take the key away).
 pub(super) fn check_reason(
     reading: &atlas_api::Reading,
+    locals: &BTreeSet<String>,
     key: &str,
     reason: Option<&str>,
-) -> Result<(), atlas_api::Refusal> {
+) -> Result<(), Refusal> {
     if reason.is_none() {
         return Ok(());
     }
-    let item = in_c(reading, key)?;
+    in_c(reading, locals, key)?;
+    let item = reading.items.iter().find(|i| i.key == key);
     if item
-        .stale
-        .as_ref()
-        .is_some_and(|s| matches!(s.status, Status::Orphan | Status::Moved))
+        .and_then(|i| i.stale.as_ref())
+        .is_some_and(|s| s.status == Status::Moved)
     {
         return Err(super::refused("this reading key is stale; remove its old reason and re-read the current C before writing a new reason"));
     }
@@ -152,6 +191,33 @@ pub(crate) struct Unverified {
 }
 
 impl super::App {
+    /// Whether a reason is saved for `key` of `function`, whatever its reading lists: definitions
+    /// that share a name are one item.
+    pub(super) fn has_saved_reason(
+        &self,
+        function: &FunctionId,
+        key: &str,
+    ) -> Result<bool, Refusal> {
+        self.on_shown_function(function, |wb, shown| {
+            let measured = shown.measured(&wb.session).map_err(super::unread)?;
+            let at = wb.shown_address(shown).map_err(super::unread)?;
+            let file = wb
+                .session
+                .read_annotations_file(measured)
+                .map_err(super::unread)?;
+            Ok(file.is_some_and(|f| saved_keys(f.list("reading_open"), at).any(|k| k == key)))
+        })
+    }
+
+    /// A new reason for `key` refused where the C of `function` does not have it.
+    pub(super) fn key_in_c(&self, function: &FunctionId, key: &str) -> Result<(), Refusal> {
+        self.on_shown_function(function, |wb, shown| {
+            let reading = super::reading::reading(wb, shown, function)?;
+            let p = wb.decompile(shown).map_err(super::refused)?;
+            in_c(&reading, &locals(&p), key)
+        })
+    }
+
     /// Whether `library` is measured in the image `image`.
     pub(crate) fn has_image(&self, library: &str, image: &str) -> bool {
         self.on_code(library, |wb| {
@@ -234,22 +300,22 @@ pub(super) fn apply(
     entries: &[Value],
     function: u64,
     current: &BTreeMap<String, Fingerprint>,
+    locals: &BTreeSet<String>,
 ) {
     for entry in entries {
         if entry["function"].as_str().and_then(address) != Some(function) {
             continue;
         }
-        let Some(key) = entry["item"]
-            .as_str()
-            .filter(|k| k.starts_with("variable:"))
-        else {
+        let Some(key) = entry["item"].as_str().filter(|k| atlas_api::is_of_c(k)) else {
             continue;
         };
         let Some(reason) = entry["reason"].as_str() else {
             continue;
         };
-        let status = if !items.contains_key(key) {
+        let status = if !items.contains_key(key) && !locals.contains(key) {
             Some(Status::Orphan)
+        } else if is_local(key) {
+            None
         } else {
             let now = current.get(key).cloned().unwrap_or_default();
             match Fingerprint::read(&entry["fingerprint"]) {
@@ -261,7 +327,7 @@ pub(super) fn apply(
         if let Some(status) = status {
             let item = items.entry(key.into()).or_insert_with(|| ReadingItem {
                 key: key.into(),
-                label: key.trim_start_matches("variable:").into(),
+                label: key.split_once(':').map_or(key, |(_, name)| name).into(),
                 needs: Vec::new(),
                 left_open: None,
                 stale: None,
@@ -399,10 +465,16 @@ mod tests {
             image: "synthetic.sprx".into(),
             address: 0x10,
             items: vec![],
+            unlisted_reasons: vec![],
         };
         let key = "variable:uVar1";
+        let none = BTreeSet::new();
         // The C lost the key (an earlier edit of the batch changed it): no reason is written.
-        assert!(check_reason(&reading, key, Some("New reason")).is_err());
+        assert!(check_reason(&reading, &none, key, Some("New reason")).is_err());
+        // Control: a local the C has under another definition's name is not said to be gone.
+        let local = "local:stack:-0x28";
+        assert!(in_c(&reading, &none, local).is_err());
+        assert!(in_c(&reading, &BTreeSet::from([local.into()]), local).is_ok());
         for (stale, allowed) in [
             (None, true),
             (Some(Status::Unverified), true),
@@ -411,12 +483,12 @@ mod tests {
         ] {
             reading.items = vec![item(stale)];
             assert_eq!(
-                check_reason(&reading, key, Some("New reason")).is_ok(),
+                check_reason(&reading, &none, key, Some("New reason")).is_ok(),
                 allowed,
                 "{stale:?}"
             );
             assert!(
-                check_reason(&reading, key, None).is_ok(),
+                check_reason(&reading, &none, key, None).is_ok(),
                 "a reason can always be removed: {stale:?}"
             );
         }
@@ -442,6 +514,7 @@ mod tests {
             std::slice::from_ref(&entry),
             0x10,
             &BTreeMap::new(),
+            &BTreeSet::new(),
         );
         assert_eq!(items[key].stale.as_ref().unwrap().status, Status::Moved);
         assert!(!items[key].settled());
@@ -452,26 +525,119 @@ mod tests {
             Fingerprint::read(&entry["fingerprint"]).unwrap(),
         )]);
         items.get_mut(key).unwrap().stale = None;
-        apply(&mut items, std::slice::from_ref(&entry), 0x10, &current);
+        apply(
+            &mut items,
+            std::slice::from_ref(&entry),
+            0x10,
+            &current,
+            &BTreeSet::new(),
+        );
         assert!(items[key].stale.is_none());
         assert!(items[key].settled());
         // A variable the C says nothing of is verified by the empty fingerprint its save records,
         // so its function does not come back for ever.
         let mut silent = entry.clone();
         silent["fingerprint"] = json!({});
-        apply(&mut items, &[silent], 0x10, &BTreeMap::new());
+        apply(
+            &mut items,
+            &[silent],
+            0x10,
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+        );
         assert!(items[key].stale.is_none());
         // Control: without any fingerprint the same entry is unverified.
         let mut legacy = entry.clone();
         legacy.as_object_mut().unwrap().remove("fingerprint");
-        apply(&mut items, &[legacy], 0x10, &BTreeMap::new());
+        apply(
+            &mut items,
+            &[legacy],
+            0x10,
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+        );
         assert_eq!(
             items[key].stale.as_ref().unwrap().status,
             Status::Unverified
         );
         items.get_mut(key).unwrap().stale = None;
         // A reason at another function never produces an orphan here.
-        apply(&mut items, &[entry], 0x11, &BTreeMap::new());
+        apply(
+            &mut items,
+            &[entry],
+            0x11,
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+        );
         assert!(items[key].stale.is_none());
+    }
+
+    #[test]
+    fn a_local_reason_is_an_orphan_only_where_neither_an_item_nor_the_c_has_its_storage() {
+        use atlas_choices::annotations::Storage;
+        let slot = Storage::Stack { offset: -0x28 };
+        let mut named = token(TokenKind::Variable, "shared_name", Some(0x20));
+        named.local = Some(slot);
+        named.local_range = Some((0x20, 0x30));
+        let mut field = token(TokenKind::Variable, "local_18", Some(0x24));
+        field.local = Some(Storage::Stack { offset: -0x18 });
+        field.field = Some(("Synthetic".into(), 8));
+        let mut p = Pseudo {
+            name: "synthetic".into(),
+            address: 0x10,
+            said: Said::Guess("synthetic".into()),
+            lines: vec![CLine {
+                tokens: vec![named, field],
+                ..Default::default()
+            }],
+            warnings: vec![],
+            annotations: vec![],
+            values: vec![],
+            folds: vec![],
+        };
+        let (slot, range) = ("local:stack:-0x28", "local:stack:-0x28:from:0x20:to:0x30");
+        let field = "local:stack:-0x18";
+        assert_eq!(locals(&p), BTreeSet::from([slot.into(), range.into()]));
+        let said = |p: &Pseudo, key: &str, listed: bool| {
+            let mut items = BTreeMap::new();
+            if listed {
+                items.insert(
+                    key.to_string(),
+                    ReadingItem {
+                        key: key.into(),
+                        label: "shared_name".into(),
+                        needs: vec![],
+                        left_open: Some("Old reason".into()),
+                        stale: None,
+                    },
+                );
+            }
+            let entry = json!({"function":"0x10","item":key,"reason":"Old reason"});
+            apply(&mut items, &[entry], 0x10, &fingerprints(p), &locals(p));
+            items.remove(key)
+        };
+        // In the C and not listed: nothing is said of it, and no item is made up.
+        assert_eq!(said(&p, slot, false), None);
+        assert_eq!(said(&p, range, false), None);
+        // Listed: its reason stays as it is, settled item or not, without a fingerprint.
+        for key in [slot, field] {
+            let item = said(&p, key, true).unwrap();
+            assert!(item.stale.is_none() && item.left_open.is_some(), "{item:?}");
+        }
+        // Another range, a field that has a local's name, and the same keys once the C lost them.
+        let gone = |p: &Pseudo, key: &str| {
+            let item = said(p, key, false).expect(key);
+            assert_eq!(item.stale.unwrap().status, Status::Orphan, "{key}");
+            assert_eq!(format!("local:{}", item.label), key);
+        };
+        gone(&p, "local:stack:-0x28:from:0x40:to:0x50");
+        gone(&p, field);
+        p.lines[0].tokens[0].local_range = None;
+        gone(&p, range);
+        assert_eq!(said(&p, slot, false), None);
+        p.lines.clear();
+        gone(&p, slot);
+        // Control: the other kinds of keys are not compared here.
+        assert_eq!(said(&p, "function:0x40", false), None);
     }
 }

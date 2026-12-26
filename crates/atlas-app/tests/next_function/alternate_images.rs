@@ -93,6 +93,7 @@ fn alternate_image_exports_are_queued_with_recorded_identity_and_base_scan_contr
                         image: "synthetic.sprx".into(),
                         address: 0,
                         items: Vec::new(),
+                        unlisted_reasons: vec![],
                     })
                 }
             };

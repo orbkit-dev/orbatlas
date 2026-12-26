@@ -497,12 +497,21 @@ impl App {
                                 && step.kind != "ready"
                                 && (step.state != atlas_api::StepState::Done || reason.is_none())
                         })
+                } else if atlas_api::is_of_c(item)
+                    && reason.is_none()
+                    && self.has_saved_reason(function, item)?
+                {
+                    // Listed or not: a later edit of the batch may be what makes it an orphan.
+                    true
                 } else {
-                    // Whether a variable's key is stale is asked where the reason is applied:
-                    // an earlier edit of the same batch may remove the stale reason.
                     let reading = self.reading_of(function)?;
-                    if item.starts_with("variable:") {
-                        super::reading_open::in_c(&reading, item)?;
+                    // Whether a listed key is stale is asked where the reason is applied: an
+                    // earlier edit of the same batch may remove the stale reason.
+                    if atlas_api::is_of_c(item)
+                        && reason.is_some()
+                        && !reading.items.iter().any(|i| i.key == *item)
+                    {
+                        self.key_in_c(function, item)?;
                     }
                     reading
                         .items

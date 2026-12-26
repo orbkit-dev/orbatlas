@@ -4276,8 +4276,8 @@ fn libkernel_queue_conflict_facts_cost() {
     );
 }
 
-/// Variable reasons in committed reference annotations are checked only after decompiling their
-/// exact platform, firmware and image. The store and reference stay read only; the control plants
+/// Variable and local reasons in committed reference annotations are checked only after decompiling
+/// their exact platform, firmware and image. The store and reference stay read only; the control plants
 /// an orphan in a private copy and asks the identical Atlas::reading path to diagnose it.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
@@ -4303,7 +4303,7 @@ fn reference_variable_reading_reasons_still_mean_the_current_c() {
             .filter(|e| {
                 e["item"]
                     .as_str()
-                    .is_some_and(|s| s.starts_with("variable:"))
+                    .is_some_and(|s| s.starts_with("variable:") || s.starts_with("local:"))
             })
             .filter_map(|e| {
                 e["function"]

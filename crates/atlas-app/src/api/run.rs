@@ -55,14 +55,16 @@ impl App {
                     )
                     .map_err(field_refused)?;
                 let address = wb.shown_address(shown).map_err(unread)?;
-                if item.starts_with("variable:") && reason.is_some() {
+                if atlas_api::is_of_c(item) && reason.is_some() {
                     let function = FunctionId {
                         library: lib.clone(),
                         function: nid.clone(),
                         image: image.map(str::to_string),
                     };
                     let reading = super::reading::reading(wb, shown, &function)?;
-                    super::reading_open::check_reason(&reading, item, reason.as_deref())?;
+                    let p = wb.decompile(shown).map_err(refused)?;
+                    let locals = super::reading_open::locals(&p);
+                    super::reading_open::check_reason(&reading, &locals, item, reason.as_deref())?;
                 }
                 let fingerprint = if item.starts_with("variable:") && reason.is_some() {
                     let p = wb.decompile(shown).map_err(refused)?;

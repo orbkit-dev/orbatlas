@@ -85,6 +85,7 @@ fn copy_storage(original: &FunctionC, seeded: &FunctionC, register: &str) -> Sto
 fn submission(app: &App, function: &FunctionId, mut edits: Vec<Edit>) -> SubmitFunction {
     let mut baseline_reasons = reasons(app, function, true);
     baseline_reasons.append(&mut edits);
+    let baseline_reasons = of_the_resulting_c(app, function, baseline_reasons);
     let mut submission = SubmitFunction {
         against: app.revision(),
         function: function.clone(),
@@ -344,4 +345,250 @@ fn split_loop_copy_without_its_isolating_choice_is_refused_even_with_open_reason
     assert!(preview.refusal.is_none(), "{:?}", preview.refusal);
     assert!(preview.c.matches("sleb_next").count() > 1);
     app.submit_function(good).unwrap();
+}
+
+fn left_open(app: &App, function: &FunctionId, keys: &[String]) -> Vec<Edit> {
+    keys.iter()
+        .map(|key| Edit::ReadingOpen {
+            function: function.clone(),
+            item: key.clone(),
+            reason: Some("Needs a synthetic caller".into()),
+            source: source(app, function),
+        })
+        .collect()
+}
+
+/// Taking the choice that isolates a loop's copy back takes the copy's storage out of the C: its
+/// saved reason is an orphan the submission is refused for, until the batch removes it. The
+/// reason of the pointer the C keeps is the control.
+#[test]
+fn a_local_s_reason_is_an_orphan_once_the_choice_that_shows_the_local_is_taken_back() {
+    let dir = project_with_flags(false, true);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f("sceTinyLocalLoops");
+    let (original, pointer) = seed(&mut app, &function);
+    let seeded = app.function_c(app.revision(), &function).unwrap();
+    let copy = key(&copy_storage(&original, &seeded, "RSI"));
+    let kept = key(&pointer);
+    submit_all(&mut app, &function);
+    let status = |app: &App, key: &str| {
+        let read = app.reading(app.revision(), &function).unwrap();
+        let item = read.items.into_iter().find(|i| i.key == key);
+        item.map(|i| i.stale.map(|s| s.status))
+    };
+    assert_eq!(status(&app, &copy), Some(None));
+    assert_eq!(status(&app, &kept), Some(None));
+    let take_back = Edit::SplitLocal {
+        function: function.clone(),
+        parts: vec![SplitPart {
+            storage: pointer,
+            range: None,
+            name: String::new(),
+            ty: None,
+        }],
+        source: source(&app, &function),
+    };
+    run(&mut app, take_back);
+    assert_eq!(
+        status(&app, &copy),
+        Some(Some(atlas_api::ReadingOpenStatus::Orphan))
+    );
+    assert_eq!(status(&app, &kept), Some(None));
+    let removal = |app: &App| {
+        let mut edits = left_open(app, &function, std::slice::from_ref(&copy));
+        if let Edit::ReadingOpen { reason, .. } = &mut edits[0] {
+            *reason = None;
+        }
+        edits.remove(0)
+    };
+    // Control: the same submission without the removal is refused for the orphan alone.
+    let missing = left_open(&app, &function, std::slice::from_ref(&kept));
+    let found = issues(submit(&mut app, &function, missing.clone()));
+    assert!(
+        found.iter().any(
+            |i| i.why.contains("orphan") && i.item == SubmitItem::Reading { key: copy.clone() }
+        ),
+        "{found:?}"
+    );
+    let mut mended = vec![removal(&app)];
+    mended.extend(missing);
+    submit(&mut app, &function, mended).unwrap();
+    assert_eq!(status(&app, &copy), None);
+}
+
+/// Two definitions given one name are one settled item, under the first one's key. The reason
+/// saved for the other is of a local the C still has, so it is no orphan.
+#[test]
+fn a_reason_of_a_local_listed_under_another_s_name_is_no_orphan() {
+    let dir = project_with_flags(false, true);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    hidden_reason(&mut app, &f("sceTinyLocalLoops"));
+}
+
+/// The second loop's pointer given a reason and then the first one's name, so that no item says
+/// the reason: both storages, the first loop's first.
+fn hidden_reason(app: &mut App, function: &FunctionId) -> [Storage; 2] {
+    let (original, pointer) = seed(app, function);
+    let seeded = app.function_c(app.revision(), function).unwrap();
+    let copy = copy_storage(&original, &seeded, "RSI");
+    let of_copy = key(&copy);
+    let reasons = left_open(app, function, std::slice::from_ref(&of_copy));
+    run(app, Edit::Batch { edits: reasons });
+    // As seed names and types the first loop's pointer.
+    let named = Edit::SplitLocal {
+        function: function.clone(),
+        parts: vec![SplitPart {
+            storage: copy.clone(),
+            range: None,
+            name: "uleb_next".into(),
+            ty: Some("uint8_t *".into()),
+        }],
+        source: source(app, function),
+    };
+    run(app, named);
+    let c = app.function_c(app.revision(), function).unwrap();
+    assert!(
+        c.lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .any(|t| t.text == "uleb_next"
+                && matches!(&t.subject, Some(Subject::Local { storage }) if *storage == copy)),
+        "the C has the copy under the shared name:\n{}",
+        text(&c.lines)
+    );
+    let read = app.reading(app.revision(), function).unwrap();
+    assert!(read.items.iter().all(|i| i.stale.is_none()), "{read:?}");
+    assert!(
+        read.items.iter().all(|i| i.key != of_copy),
+        "the case this is about: the copy is not listed: {read:?}"
+    );
+    assert_eq!(read.unlisted_reasons, [of_copy]);
+    [pointer, copy]
+}
+
+/// A reason no item says is removed alone, and wherever the batch that makes it an orphan removes
+/// it. Controls: without the removal the batch is refused for the orphan, a key with nothing saved
+/// is refused, and Undo brings the reason back to be removed again.
+#[test]
+fn a_reason_no_item_says_is_removed_alone_and_at_any_place_of_the_batch() {
+    let dir = project_with_flags(false, true);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f("sceTinyLocalLoops");
+    let storages = hidden_reason(&mut app, &function);
+    let hidden = key(&storages[1]);
+    submit_all(&mut app, &function);
+    let source_of = source(&app, &function);
+    let removal = |key: &str| Edit::ReadingOpen {
+        function: function.clone(),
+        item: key.into(),
+        reason: None,
+        source: source_of.clone(),
+    };
+    let refused = |app: &mut App, key: &str| {
+        let command = Command {
+            against: app.revision(),
+            edit: removal(key),
+        };
+        let why = format!("{:?}", app.command(command).unwrap_err());
+        assert!(why.contains("not an open reading item"), "{why}");
+    };
+
+    // The reading says that there is one, and not once only other kinds of reasons are left.
+    let has = |app: &App| {
+        app.reading(app.revision(), &function)
+            .unwrap()
+            .has_c_reasons()
+    };
+    assert!(has(&app));
+    let of_c: Vec<_> = app
+        .reading(app.revision(), &function)
+        .unwrap()
+        .items
+        .iter()
+        .filter(|i| i.left_open.is_some())
+        .map(|i| i.key.clone())
+        .collect();
+    assert!(of_c
+        .iter()
+        .all(|k| k.starts_with("variable:") || k.starts_with("local:")));
+    let edits: Vec<_> = of_c.iter().map(|k| removal(k)).collect();
+    assert!(!edits.is_empty());
+    run(&mut app, Edit::Batch { edits });
+    assert!(has(&app), "the one no item says is still saved");
+    run(&mut app, removal(&hidden));
+    assert!(!has(&app), "the reasons of the form's steps are left");
+    run(&mut app, Edit::Undo);
+    run(&mut app, Edit::Undo);
+
+    // Alone, by a command and by a submission.
+    for submitted in [false, true] {
+        if submitted {
+            submit(&mut app, &function, vec![removal(&hidden)]).unwrap();
+        } else {
+            run(&mut app, removal(&hidden));
+        }
+        refused(&mut app, &hidden);
+        run(&mut app, Edit::Undo);
+    }
+    refused(&mut app, "local:stack:-0x7f8");
+    refused(&mut app, "variable:vanished_synthetic_variable");
+
+    // Both names taken back: the C merges the two pointers again.
+    let mut back = vec![Edit::SplitLocal {
+        function: function.clone(),
+        parts: storages
+            .iter()
+            .map(|storage| SplitPart {
+                storage: storage.clone(),
+                range: None,
+                name: String::new(),
+                ty: None,
+            })
+            .collect(),
+        source: source(&app, &function),
+    }];
+    let preview = app
+        .preview_submit_function(SubmitFunction {
+            against: app.revision(),
+            function: function.clone(),
+            model: "synthetic/model".into(),
+            batch: Edit::Batch {
+                edits: back.clone(),
+            },
+        })
+        .unwrap();
+    let open = preview.reading.items.iter().filter(|i| !i.settled());
+    let open = open.filter(|i| !i.has_reason()).map(|i| i.key.clone());
+    let open: Vec<_> = open.collect();
+    back.extend(left_open(&app, &function, &open));
+    let found = issues(submit(&mut app, &function, back.clone()));
+    let orphan = SubmitItem::Reading {
+        key: hidden.clone(),
+    };
+    assert!(
+        matches!(&found[..], [one] if one.item == orphan && one.why.contains("orphan")),
+        "{found:?}"
+    );
+    for at in [0, back.len()] {
+        let mut batch = back.clone();
+        batch.insert(at, removal(&hidden));
+        submit(&mut app, &function, batch).unwrap_or_else(|why| panic!("{at}: {why:?}"));
+        let read = app.reading(app.revision(), &function).unwrap();
+        assert!(read.may_submit() && read.items.iter().all(|i| i.key != hidden));
+        run(&mut app, Edit::Undo);
+    }
+    // The reason is back: the names alone make it an orphan again.
+    run(&mut app, back.swap_remove(0));
+    let read = app.reading(app.revision(), &function).unwrap();
+    let item = read.items.iter().find(|i| i.key == hidden).unwrap();
+    assert_eq!(
+        item.stale.as_ref().unwrap().reason,
+        "Needs a synthetic caller"
+    );
+}
+
+/// Every open item of the function and its form left open.
+fn submit_all(app: &mut App, function: &FunctionId) {
+    let edits = reasons(app, function, true);
+    submit(app, function, edits).unwrap();
 }

@@ -385,6 +385,7 @@ fn void_read_in_the_code_reaches_the_c_with_a_read_result_control() {
         ] {
             edits.push(edit);
         }
+        let edits = of_the_resulting_c(&app, &function, edits);
         let result = submit(&mut app, &function, edits);
         (result, text(&app, &function))
     };

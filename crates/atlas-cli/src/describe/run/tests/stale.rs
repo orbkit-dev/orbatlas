@@ -18,13 +18,19 @@ fn add_reason(root: &Path, entry: &Value) {
     .unwrap();
 }
 
-/// A saved variable reason the current C has no variable for.
-fn orphan(read: &atlas_api::Reading) -> Value {
+const VARIABLE: &str = "variable:vanished_synthetic_variable";
+const LOCAL: &str = "local:stack:-0x7f8";
+
+/// A saved reason the current C has no variable or no local for, as its save writes it.
+fn orphan(read: &atlas_api::Reading, key: &str) -> Value {
     let at = format!("{:#x}", read.address);
-    json!({"function":at, "item":"variable:vanished_synthetic_variable",
+    let mut entry = json!({"function":at, "item":key,
         "reason":"An earlier synthetic reason",
-        "sources":[{"for":["reason"],"kind":"reading","image":read.image,"at":at}],
-        "fingerprint":{"type":"struct SyntheticGone *","first_use":"0x1"}})
+        "sources":[{"for":["reason"],"kind":"reading","image":read.image,"at":at}]});
+    if key == VARIABLE {
+        entry["fingerprint"] = json!({"type":"struct SyntheticGone *","first_use":"0x1"});
+    }
+    entry
 }
 
 /// The reasons of the open variables are saved, one of them then made stale by hand; the answer's
@@ -32,6 +38,16 @@ fn orphan(read: &atlas_api::Reading) -> Value {
 /// without that step is the control the gate refuses.
 #[test]
 fn a_typed_answer_clears_stale_variable_reasons_with_its_pure_conversion_as_control() {
+    typed_answer_clears(VARIABLE);
+}
+
+/// The same with a local's reason as the only one saved: no variable's reason leads to it.
+#[test]
+fn a_typed_answer_clears_a_local_s_orphan_reason_with_its_pure_conversion_as_control() {
+    typed_answer_clears(LOCAL);
+}
+
+fn typed_answer_clears(gone: &str) {
     let mut fixture = Fixture::new();
     let scope = Scope::read(&fixture.source, tiny::TINY).unwrap();
     // An internal function whose parameters are the open variables.
@@ -54,10 +70,19 @@ fn a_typed_answer_clears_stale_variable_reasons_with_its_pure_conversion_as_cont
         image: read.image.clone(),
         at: format!("{:#x}", read.address),
     };
+    let saved = |i: &atlas_api::ReadingItem| Edit::ReadingOpen {
+        function: id.function.clone(),
+        item: i.key.clone(),
+        reason: Some("An earlier synthetic reason".into()),
+        source: source.clone(),
+    };
+    let own = format!("function:{:#x}", read.address);
+    let other = read.items.iter().filter(|i| i.key == own).map(saved);
+    let other = other.collect();
     let edits = read
         .items
         .iter()
-        .filter(|i| i.key.starts_with("variable:"))
+        .filter(|i| gone == VARIABLE && i.key.starts_with("variable:"))
         .map(|i| Edit::ReadingOpen {
             function: id.function.clone(),
             item: i.key.clone(),
@@ -65,6 +90,8 @@ fn a_typed_answer_clears_stale_variable_reasons_with_its_pure_conversion_as_cont
             source: source.clone(),
         })
         .collect();
+    // An internal callee's reason is saved beside, so the file has its section either way.
+    let edits = if gone == VARIABLE { edits } else { other };
     for edit in [Edit::Batch { edits }, Edit::Save { confirmed: vec![] }] {
         app.command(Command {
             against: app.revision(),
@@ -72,7 +99,7 @@ fn a_typed_answer_clears_stale_variable_reasons_with_its_pure_conversion_as_cont
         })
         .unwrap();
     }
-    add_reason(&root, &orphan(&read));
+    add_reason(&root, &orphan(&read, gone));
     git_at(&root, &["add", "."]);
     git_at(&root, &["commit", "-m", "Earlier synthetic reasons"]);
     fixture.source = fixture.app_at(&root, &id, 701).unwrap();
@@ -106,9 +133,9 @@ fn a_typed_answer_clears_stale_variable_reasons_with_its_pure_conversion_as_cont
         })
         .map(|i| i.key)
         .collect();
-    assert!(stale.contains("variable:vanished_synthetic_variable"));
+    assert!(stale.contains(gone));
     assert!(
-        stale.len() > 1,
+        stale.len() > usize::from(gone == VARIABLE),
         "the answer's own choices make a saved reason stale: {stale:?}"
     );
     assert!(app.submit_function(submission).is_err());
@@ -124,19 +151,164 @@ fn a_typed_answer_clears_stale_variable_reasons_with_its_pure_conversion_as_cont
     assert!(read.items.iter().all(|i| i.stale.is_none()));
 }
 
+/// A local given a reason and then another local's name is not listed, so the reading before the
+/// answer says nothing of it. A batch that takes both names back makes it an orphan: the converter
+/// removes it, and the batch without the removal is the control the gate refuses.
+#[test]
+fn the_converter_clears_a_reason_the_reading_did_not_list_with_its_batch_alone_as_control() {
+    use atlas_api::{FunctionId, ReviewFunctionId, SplitPart, Storage, Subject};
+    let name = "sceTinyLocalLoops";
+    let fixture = Fixture::with(&["-DTINY_LOCAL_LOOPS"], &[name]);
+    let nid = fixture.source.nid_of(fixture.source.revision(), name);
+    let function = FunctionId::base(tiny::TINY, nid.unwrap());
+    let id = ReviewFunctionId {
+        platform: "ps4".into(),
+        firmware: "11.00".into(),
+        function: function.clone(),
+    };
+    let root = fixture.dir.path().join(tiny::REPO);
+    let mut app = fixture.app_at(&root, &id, 720).unwrap();
+    let first = context(&app, &function).unwrap();
+    let (address, insn) = instructions(&first.assembly).into_iter().next().unwrap();
+    let source = Source::ModelReading {
+        model: "synthetic/model".into(),
+        image: first.c.image.clone().unwrap(),
+        at: format!("{address:#x}"),
+        insn: insn.to_string(),
+    };
+    let pointers = |app: &App| {
+        let c = app.function_c(app.revision(), &function).unwrap();
+        let mut found: Vec<Storage> = Vec::new();
+        for t in c.lines.iter().flat_map(|l| &l.tokens) {
+            match &t.subject {
+                Some(Subject::Local { storage })
+                    if matches!(storage, Storage::Register { register, .. } if register == "RSI")
+                        && !found.contains(storage) =>
+                {
+                    found.push(storage.clone())
+                }
+                _ => {}
+            }
+        }
+        found
+    };
+    let named = |storages: &[Storage], name: &str| Edit::SplitLocal {
+        function: function.clone(),
+        parts: storages
+            .iter()
+            .map(|storage| SplitPart {
+                storage: storage.clone(),
+                range: None,
+                name: name.into(),
+                ty: (!name.is_empty()).then(|| "uint8_t *".into()),
+            })
+            .collect(),
+        source: source.clone(),
+    };
+    let left_open = |key: &str| Edit::ReadingOpen {
+        function: function.clone(),
+        item: key.into(),
+        reason: Some("An earlier synthetic reason".into()),
+        source: source.clone(),
+    };
+    let run = |app: &mut App, edit: Edit| {
+        let against = app.revision();
+        app.command(Command { against, edit }).unwrap();
+    };
+    let one = pointers(&app)[..1].to_vec();
+    run(&mut app, named(&one, "next_byte"));
+    let both = pointers(&app);
+    let copy = both.iter().find(|s| **s != one[0]);
+    let copy = copy.expect("naming one pointer shows the other").clone();
+    let Storage::Register { register, at } = &copy else {
+        unreachable!()
+    };
+    let hidden = format!("local:register:{register}:{at}");
+    run(&mut app, left_open(&hidden));
+    run(&mut app, named(std::slice::from_ref(&copy), "next_byte"));
+    let read = context(&app, &function).unwrap();
+    assert!(
+        !read.reading.has_reasons(),
+        "the case this is about: no item says the reason: {:?}",
+        read.reading
+    );
+
+    let submission = |app: &App, edits: Vec<Edit>| SubmitFunction {
+        against: app.revision(),
+        function: function.clone(),
+        model: "synthetic/model".into(),
+        batch: Edit::Batch { edits },
+    };
+    let mut edits = vec![named(&[one[0].clone(), copy.clone()], "")];
+    let preview = app
+        .preview_submit_function(submission(&app, edits.clone()))
+        .unwrap();
+    let open = preview.reading.items.iter();
+    let open = open.filter(|i| !i.settled() && i.stale.is_none());
+    edits.extend(open.map(|i| left_open(&i.key)));
+    let steps = preview.steps.unwrap().steps;
+    let steps = steps.iter().filter(|s| {
+        use atlas_api::StepState::{Done, Waiting};
+        s.form && s.kind != "ready" && !matches!(s.state, Done | Waiting)
+    });
+    edits.extend(steps.map(|s| left_open(&atlas_api::words::step_key(s))));
+    let refusal = app.submit_function(submission(&app, edits.clone()));
+    let refusal = format!("{:?}", refusal.unwrap_err());
+    assert!(
+        refusal.contains(&hidden) && refusal.contains("orphan"),
+        "{refusal}"
+    );
+
+    let choice = |value: Value| json!({"value":value,"confidence":0.5,"evidence":[{"address":address,"instruction":insn}]});
+    let answer = json!({"name":choice(json!(name)),
+        "signature":choice(json!({"return_type":"int","parameter_types":[],"variadic":false})),
+        "parameters":[],"locals":[],"internal_functions":[],"globals":[],"open_items":[]});
+    let answer = typed::parse(&answer.to_string(), &instructions(&read.assembly)).unwrap();
+    let mut proposal = batch::Proposal {
+        answer: typed::TypedAnswer::First(answer),
+        batch: Edit::Batch {
+            edits: edits.clone(),
+        },
+    };
+    // Control: with the function's own reading from before anything was saved no preview is made,
+    // or it would have found this same orphan.
+    let nothing_saved = &first.reading;
+    assert!(!nothing_saved.has_c_reasons() && read.reading.has_c_reasons());
+    batch::remove_stale_reasons(&app, nothing_saved, "synthetic/model", &mut proposal).unwrap();
+    assert_eq!(
+        proposal.batch,
+        Edit::Batch {
+            edits: edits.clone()
+        }
+    );
+    batch::remove_stale_reasons(&app, &read.reading, "synthetic/model", &mut proposal).unwrap();
+    let Edit::Batch { edits: converted } = &proposal.batch else {
+        unreachable!()
+    };
+    assert!(
+        matches!(&converted[0], Edit::ReadingOpen { item, reason: None, .. } if *item == hidden)
+    );
+    assert_eq!(converted[1..], edits[..]);
+    app.submit_function(submission(&app, converted.clone()))
+        .unwrap();
+    let read = app.reading(app.revision(), &function).unwrap();
+    assert!(read.may_submit() && read.items.iter().all(|i| i.key != hidden));
+}
+
 /// The first pass's accepted function with one more saved reason: skipped before any request.
 /// The same reference without that reason is the control, sent and accepted.
 #[test]
 fn doc_pass_skips_a_function_with_a_stale_reason_with_its_removal_as_control() {
-    for stale in [true, false] {
+    for gone in [Some(VARIABLE), Some(LOCAL), None] {
+        let stale = gone.is_some();
         let f = Fixture::new();
         let (scope, id, first, _) = doc_pass::first_pass(&f);
         doc_pass::merge(&f);
         let root = f.dir.path().join(tiny::REPO);
-        if stale {
+        if let Some(gone) = gone {
             let app = f.app_at(&root, &id, 710).unwrap();
             let read = app.reading(app.revision(), &id.function).unwrap();
-            add_reason(&root, &orphan(&read));
+            add_reason(&root, &orphan(&read, gone));
             git_at(&root, &["add", "."]);
             git_at(&root, &["commit", "-m", "An earlier synthetic reason"]);
         }
@@ -155,11 +327,10 @@ fn doc_pass_skips_a_function_with_a_stale_reason_with_its_removal_as_control() {
             usize::from(!stale),
             "a skipped function is not counted to the limit"
         );
-        if stale {
+        if let Some(gone) = gone {
             let why = &report.skipped.iter().find(|s| s.id == id).unwrap().reason;
             assert!(
-                why.contains("variable:vanished_synthetic_variable")
-                    && why.contains(Status::Orphan.words()),
+                why.contains(gone) && why.contains(Status::Orphan.words()),
                 "{why}"
             );
             // Its C is read, which finds the stale reason, only once the run reaches it: a run

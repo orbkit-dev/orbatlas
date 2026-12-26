@@ -198,6 +198,8 @@ fn only_missing_fingerprints_of_variables_in_the_c_are_filled() {
         last["fingerprint"] = json!({"type":"struct AnotherSynthetic *","first_use":"0xfffffff0"});
         moved = Some(last.clone());
         entries.push(like(&at, GONE, &template));
+        // A local's reason has no fingerprint, orphan or not: neither counted nor written.
+        entries.push(like(&at, "local:stack:-0x7f8", &template));
         // No function lies at the one, none starts at the other.
         entries.push(like("0x1", KEY, &template));
         entries.push(like(&inside, KEY, &template));

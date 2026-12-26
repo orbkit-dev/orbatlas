@@ -109,9 +109,9 @@ Removing the reason makes the ordinary submission gate refuse
 the open doc item. Every reason carries the choosing model's `ModelReading` source, as
 other choices do.
 
-A saved reason for a variable can go [stale](mcp.md#variable-reasons-and-changed-c), also through
-the answer's own names and types. A typed answer cannot remove a reason, so the converter does:
-it previews the batch through the ordinary gate and puts first the removal of every variable
+A saved reason for a variable or a local can go [stale](mcp.md#variable-reasons-and-changed-c), also through
+the answer's own names and types. A typed answer cannot remove a reason, so the converter does,
+for a function that has one saved: it previews the batch through the ordinary gate and puts first the removal of every such
 reason the resulting C shows as orphan or moved. A reason the answer gives under a moved key
 replaces the old one, and an item left without a reason is refused as any other. An unverified
 reason is not removed: the answer confirms it by giving a reason under that key again, or the
@@ -128,7 +128,7 @@ stays on its branch. This does not fetch or merge the reference automatically.
 A function is selected only when its name, arity, return type and every parameter
 step are done in that reference, and at least one documentation step remains open
 with exactly `documentation pass`. Completed documentation and steps left open for
-another reason are protected. A function with a stale variable reason (orphan, moved or
+another reason are protected. A function with a stale variable or local reason (orphan, moved or
 unverified) is skipped when the run reaches it: this pass may not change it and the gate would
 refuse every answer. Its reason in `skipped` names the keys; the first pass, MCP or the GUI mends
 them. It does not count to `--limit`, and its C is not read when the limit ends the run before it.
@@ -418,7 +418,7 @@ enters the prefix. This allows provider prefix caching; it does not guarantee a
 cache hit or pad a request to a provider's cache threshold.
 
 Stdout contains `answer` (the typed JSON answer) and `batch` (the pure
-`Edit::Batch` conversion, with the removals of stale variable reasons first). Every choice contains `value`, `confidence`
+`Edit::Batch` conversion, with the removals of stale reasons first). Every choice contains `value`, `confidence`
 (from zero to one), and nonempty `evidence` with an integer `address` and an
 `instruction` from the supplied assembly (excluding the address column and notes;
 whitespace runs collapse to one space and ends are trimmed for comparison). The

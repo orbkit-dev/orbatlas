@@ -211,18 +211,18 @@ pub(super) fn convert(
 }
 
 /// A typed answer gives reasons but cannot remove one. The application's own preview of the batch
-/// says which saved variable reasons its C no longer has or shows as another variable; their
-/// removals go first, so a reason the answer gives under such a key is a new one. An item left
-/// without a reason is still refused by the gate. An unverified reason is not removed: the answer
-/// confirms it by giving it again.
+/// says which saved reasons are of a variable or a local its C no longer has, or of a key that is
+/// another variable now. Their removals go first, so a reason the answer gives under such a key is
+/// a new one. A preview costs seconds, so only a function that has such a reason saved gets one. An
+/// item left without a reason is still refused by the
+/// gate. An unverified reason is not removed: the answer confirms it by giving it again.
 pub(super) fn remove_stale_reasons(
     atlas: &dyn Atlas,
     reading: &atlas_api::Reading,
     model: &str,
     proposal: &mut Proposal,
 ) -> Result<(), String> {
-    let saved = |i: &atlas_api::ReadingItem| i.key.starts_with("variable:") && i.has_reason();
-    if !reading.items.iter().any(saved) {
+    if !reading.has_c_reasons() {
         return Ok(());
     }
     let super::answer::TypedAnswer::First(answer) = &proposal.answer else {

@@ -625,7 +625,7 @@ fn documentation_queue(
     })
 }
 
-/// The documentation pass may not touch a variable's reason, so with a stale one the gate would
+/// The documentation pass may not touch a variable's or a local's reason, so with a stale one the gate would
 /// refuse every answer. This reads the function's C: asked only of a function the run reaches.
 fn no_stale_reasons(source: &dyn Atlas, function: &FunctionId) -> Result<(), String> {
     let reading = source

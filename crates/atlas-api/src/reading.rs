@@ -24,7 +24,8 @@ impl ReadingNeed {
     }
 }
 
-/// Why a saved variable reason cannot apply to the current C.
+/// Why a saved reason of a variable or a local cannot apply to the current C. A local's storage
+/// is its identity: its reason is an orphan or it applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadingOpenStatus {
@@ -71,12 +72,21 @@ impl ReadingItem {
     }
 }
 
+/// Whether a reading key is of a variable or a local, which a change of the C can take away.
+pub fn is_of_c(key: &str) -> bool {
+    key.starts_with("local:") || key.starts_with("variable:")
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reading {
     pub function: FunctionId,
     pub image: String,
     pub address: u64,
     pub items: Vec<ReadingItem>,
+    /// The keys of variables and locals that have a reason saved which no item says: locals that
+    /// share a name are one item, under the first one's key.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unlisted_reasons: Vec<String>,
 }
 impl Reading {
     pub fn complete(&self) -> bool {
@@ -92,6 +102,11 @@ impl Reading {
     /// Items with a saved reason, applied or stale: what a review reads this function's C for.
     pub fn has_reasons(&self) -> bool {
         self.items.iter().any(ReadingItem::has_reason)
+    }
+    /// Whether a reason is saved, listed or not, that a change of the C can make stale.
+    pub fn has_c_reasons(&self) -> bool {
+        !self.unlisted_reasons.is_empty()
+            || self.items.iter().any(|i| is_of_c(&i.key) && i.has_reason())
     }
     pub fn open(&self) -> usize {
         self.items.iter().filter(|i| !i.settled()).count()

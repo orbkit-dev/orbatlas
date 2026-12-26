@@ -12,6 +12,7 @@ fn reasons_allow_submission_without_settling_a_reading() {
             left_open: None,
             stale: None,
         }],
+        unlisted_reasons: vec![],
     };
     assert!(!r.complete());
     assert!(!r.may_submit());
@@ -56,6 +57,7 @@ fn review_counts_current_needs_even_when_a_settled_item_keeps_its_reason() {
                 left_open: Some("Needs a caller".into()),
                 stale: None,
             }],
+            unlisted_reasons: vec![],
         }],
     };
     assert_eq!(review.open_reading_items(), 0);
@@ -95,6 +97,7 @@ fn stale_reasons_never_settle_or_grant_submission_even_after_the_need_disappears
             left_open: Some("Old reason".into()),
             stale: None,
         }],
+        unlisted_reasons: vec![],
     };
     assert!(reading.complete() && reading.may_submit());
     for status in [Status::Orphan, Status::Moved, Status::Unverified] {
@@ -117,4 +120,31 @@ fn stale_reasons_never_settle_or_grant_submission_even_after_the_need_disappears
     // Control: the exact same row with the stale mark removed grants submission again.
     reading.items[0].stale = None;
     assert!(reading.complete() && reading.may_submit());
+}
+
+#[test]
+fn only_a_saved_reason_of_a_variable_or_a_local_can_go_stale_listed_or_not() {
+    let reading = |key: &str, reason: Option<&str>, unlisted: &[&str]| Reading {
+        function: FunctionId::base("synthetic", "fn_10"),
+        image: "synthetic.sprx".into(),
+        address: 16,
+        items: vec![ReadingItem {
+            key: key.into(),
+            label: key.into(),
+            needs: vec![],
+            left_open: reason.map(str::to_string),
+            stale: None,
+        }],
+        unlisted_reasons: unlisted.iter().map(|k| k.to_string()).collect(),
+    };
+    let (variable, local) = ("variable:uVar1", "local:stack:-0x28");
+    for key in [variable, local] {
+        assert!(reading(key, Some("Old reason"), &[]).has_c_reasons());
+        // Controls: nothing saved, and then one no item says.
+        assert!(!reading(key, None, &[]).has_c_reasons());
+        assert!(reading(key, None, &[local]).has_c_reasons());
+    }
+    // Control: a reason of another kind.
+    let other = reading("function:0x40", Some("Old reason"), &[]);
+    assert!(other.has_reasons() && !other.has_c_reasons());
 }

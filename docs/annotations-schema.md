@@ -220,7 +220,8 @@ and their functions return to the queue. Re-saving an unverified reason adds its
 fingerprint, and `atlas-cli fill-reading-fingerprints` does it for every reason saved before there
 were any; replacing a moved or orphan reason first requires removing it. A part the
 C does not give (an undeclared stack area has no type) is absent, and absence is compared
-like any other answer. Stable storage keys need no fingerprint. See [MCP's variable reason rules](mcp.md#variable-reasons-and-changed-c).
+like any other answer. A `local:` key is its storage and needs no
+fingerprint: its reason is an orphan once the C has no local there, and otherwise applies. See [MCP's variable reason rules](mcp.md#variable-reasons-and-changed-c).
 
 The reader, writer and checker in atlas-choices preserve and validate the section. The session
 saves, undoes and reviews it like every annotation. Review shows the reason as an open reading

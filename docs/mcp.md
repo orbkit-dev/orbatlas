@@ -479,8 +479,8 @@ left out: an undeclared `&stack0x...` has no `type`, a declaration no instructio
 no `first_use`, and a variable with neither records `{}`. An absent part is compared like
 any other, so such a variable can be left open and is not returned again until the C says
 something else of it. Nothing is invented from the function start or a neighbouring token,
-and a change of a variable recorded as `{}` that leaves it without both parts is not seen. Storage keys such as `local:register:...` need no
-fingerprint. The schema addition is optional and keeps existing files readable.
+and a change of a variable recorded as `{}` that leaves it without both parts is not seen. A `local:` key is
+the local's storage, which is its identity, so its reason needs no fingerprint. The schema addition is optional and keeps existing files readable.
 
 Where C is read, the ordinary `Atlas::reading` path compares saved variable reasons
 with the current items. `function_steps`, the GUI reading and review, submission and
@@ -491,6 +491,14 @@ and leaves `left_open` empty. Even an otherwise settled item cannot use a stale 
 to pass submission. Orphans remain explicit reading rows. The queue returns functions
 holding any of these entries.
 
+A `local:` reason is an orphan by the same path once the C has no local in that storage, or in
+that named range of it. Where the C has the local, the reason stays as it is, named or not: it is
+never moved or unverified. Two definitions given one name are listed as one item, under the first
+one's key, and the other's reason is no orphan either.
+
+`reason: null` removes any reason saved for a `variable:` or `local:` key of the function, listed
+or not, at any place in a batch. One for an unlisted key that has nothing saved is refused.
+
 A new reason on an orphan or moved key refuses through the same gate used by the GUI
 and MCP `submit_function`, including dry runs. Re-read the current C, remove the stale
 reason (`reason: null`) and write one for the variable's current key; one batch may hold
@@ -499,7 +507,9 @@ both, the removal first. A key the current C does not have takes no reason.
 In a submission a `variable:` key means the variable of the resulting C, the one its dry run
 shows, wherever the batch holds the reason. Naming a variable takes its generated key out of
 that C, so the batch gives no reason for it, and removes the one saved before if there is one:
-the gate refuses either left in place and says which.
+the gate refuses either left in place and says which. A `local:` key keeps its meaning when the
+local is named. A choice that takes the local out of the C makes its reason an orphan, saved
+before or given in the same batch, and the submission is refused until the batch leaves it out.
 
 Re-saving an unverified entry directly adds its fingerprint. “Returned once” means once
 until that re-reading is saved: repeated reads do not consume the work, and reopening after the fingerprint
@@ -525,7 +535,7 @@ the old text, and overwriting the file from there takes the new fingerprints awa
 
 `atlas-cli check` remains a form check and does not decompile. The ignored atlas-app
 store test `reference_variable_reading_reasons_still_mean_the_current_c` audits all
-variable reasons from the committed reference HEAD against C in their exact images,
+variable and local reasons from the committed reference HEAD against C in their exact images,
 using the same reading path. It fails on orphan and moved reasons and prints how many are
 unverified. Run it with `ORBATLAS_STORE=/path/to/your/store
 RUSTC_WRAPPER= cargo xtask store-tests`; the store is read only, and absence of

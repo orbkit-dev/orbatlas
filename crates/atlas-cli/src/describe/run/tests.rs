@@ -118,9 +118,15 @@ fn stale_external_save_is_reported_but_only_annotations_commit_with_clean_contro
 
 impl Fixture {
     fn new() -> Self {
+        Self::with(&[], &[])
+    }
+    /// Over tiny built with more flags, and the exports they add.
+    fn with(more: &[&str], exports: &[&'static str]) -> Self {
         let dir = TempDir::new().unwrap();
         let out = dir.path().join("build");
-        let (flags, also) = tiny::flags();
+        let (mut flags, mut also) = tiny::flags();
+        flags.extend(more.iter().map(|f| f.to_string()));
+        also.extend(exports);
         let flags: Vec<_> = flags.iter().map(String::as_str).collect();
         let apart = out.join("unmeasured");
         let modules = tiny::Modules {

@@ -3012,6 +3012,7 @@ mod tests {
                 image: "synthetic.sprx".into(),
                 address: 0x10,
                 items: vec![],
+                unlisted_reasons: vec![],
             }],
             revision: Some(Revision(3)),
             c: vec![FunctionC {

@@ -13,7 +13,8 @@ fn chosen(name: &str) -> bool {
             .is_none_or(|s| u64::from_str_radix(s, 16).is_err())
 }
 
-fn local_key(storage: &atlas_api::Storage, range: Option<(u64, u64)>) -> String {
+/// The key of a local by its storage, and by the range of it a person named.
+pub(super) fn local_key(storage: &atlas_api::Storage, range: Option<(u64, u64)>) -> String {
     let mut key = match storage {
         atlas_api::Storage::Stack { offset } => format!("local:stack:{offset}"),
         atlas_api::Storage::Register { register, at } => format!("local:register:{register}:{at}"),
@@ -373,12 +374,20 @@ pub(super) fn reading(
         f.map_or(&[], |f| f.list("reading_open")),
         c.address,
         &super::reading_open::fingerprints(&p),
+        &super::reading_open::locals(&p),
     );
+    let saved = f.map_or(&[][..], |f| f.list("reading_open"));
+    let unlisted_reasons = super::reading_open::saved_keys(saved, c.address)
+        .filter(|key| atlas_api::is_of_c(key))
+        .filter(|key| !items.get(*key).is_some_and(ReadingItem::has_reason))
+        .map(str::to_string)
+        .collect();
     Ok(Reading {
         function: function.clone(),
         image: c.image.clone().unwrap_or_default(),
         address: c.address,
         items: items.into_values().collect(),
+        unlisted_reasons,
     })
 }
 

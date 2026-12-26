@@ -2057,7 +2057,8 @@ fn retained_reason_counts_only_while_unresolved(platform: &str, names_only: bool
         assert!(!item.sources.is_empty());
     }
     if platform == "ps4" && !names_only {
-        // The function's only reason names a variable its C lacks: it is counted all the same.
+        // The function's only reason names a variable or a local its C lacks: it is counted all
+        // the same, and the detail says why.
         let path = std::env::current_dir()
             .unwrap()
             .join(format!("annotations/ps4/11.00/{}.yaml", tiny::TINY));
@@ -2065,17 +2066,27 @@ fn retained_reason_counts_only_while_unresolved(platform: &str, names_only: bool
         let mut doc = atlas_choices::annotations::read(&text).unwrap();
         let address = format!("{:#x}", reading.address);
         let entries = doc["reading_open"].as_array_mut().unwrap();
-        let own: Vec<_> = entries
-            .iter_mut()
-            .filter(|e| e["function"] == address)
-            .collect();
-        assert_eq!(own.len(), 1);
-        for entry in own {
-            entry["item"] = serde_json::json!("variable:vanished_synthetic_variable");
+        let mut own = entries.iter().enumerate();
+        let (own, _) = own.find(|(_, e)| e["function"] == address).unwrap();
+        assert_eq!(
+            entries.iter().filter(|e| e["function"] == address).count(),
+            1
+        );
+        for gone in ["variable:vanished_synthetic_variable", "local:stack:-0x7f8"] {
+            doc["reading_open"][own]["item"] = serde_json::json!(gone);
+            std::fs::write(&path, atlas_choices::annotations::write(&doc, "")).unwrap();
+            let stale = mine_reviewed(&mut app);
+            assert_eq!(stale.open_reading_items(), 1, "{stale:?}");
+            let change = stale
+                .changes
+                .iter()
+                .find(|c| c.function.as_ref() == Some(&function))
+                .unwrap();
+            let detail = app.review_detail(app.revision(), change.id).unwrap();
+            let item = detail.open_items.iter().find(|i| i.key == gone).unwrap();
+            assert_eq!(item.stale, Some(atlas_api::ReadingOpenStatus::Orphan));
+            assert_eq!(item.open, Some(true));
         }
-        std::fs::write(&path, atlas_choices::annotations::write(&doc, "")).unwrap();
-        let stale = mine_reviewed(&mut app);
-        assert_eq!(stale.open_reading_items(), 1, "{stale:?}");
     }
 }
 

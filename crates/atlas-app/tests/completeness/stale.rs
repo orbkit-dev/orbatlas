@@ -121,7 +121,11 @@ fn orphan_moved_and_legacy_variable_reasons_return_work_until_verified_again() {
                     edit: edit.clone(),
                 })
                 .unwrap_err();
-            assert!(format!("{refusal:?}").contains("stale"));
+            let said = match status {
+                Status::Orphan => "has no such item",
+                _ => "stale",
+            };
+            assert!(format!("{refusal:?}").contains(said), "{refusal:?}");
             assert_eq!(changed.revision(), revision);
             assert_eq!(changed.unsaved(changed.revision()).unwrap(), before);
             // The very same edit through the model gate refuses as well, including dry runs.
@@ -200,4 +204,183 @@ fn orphan_moved_and_legacy_variable_reasons_return_work_until_verified_again() {
         assert_eq!(reading(&restored, &function), justified);
         assert!(queue(&restored).functions.is_empty());
     }
+}
+
+/// A storage key the C has not is an orphan, its removal accepted alone and in a batch through
+/// both gates and a new reason under it refused. The reason of a local the C has is the control
+/// all along: it has no fingerprint, applies, and is never called moved or unverified.
+#[test]
+fn a_local_reason_whose_storage_left_the_c_is_an_orphan_only_a_removal_is_taken_for() {
+    let dir = project();
+    let function = f(tiny::TINY_FUNCTION);
+    let selection = NextFunctionSelection::Functions(vec![function.clone()]);
+    let path = dir
+        .join(tiny::REPO)
+        .join(format!("annotations/ps4/11.00/{}.yaml", tiny::TINY));
+    let queued = |app: &App| {
+        let next = app.next_function_selected(app.revision(), &selection, &[]);
+        !next.unwrap().functions.is_empty()
+    };
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let source = source(&app.listing(app.revision(), &function).unwrap(), true);
+    let reason = |key: &str, text: Option<&str>| Edit::ReadingOpen {
+        function: function.clone(),
+        item: key.into(),
+        reason: text.map(str::to_string),
+        source: source.clone(),
+    };
+    let open = reading(&app, &function);
+    // The form's steps too, so that a submission of the removals alone lacks nothing else.
+    let steps = app.steps(app.revision(), &function).unwrap().steps;
+    let steps = steps.iter().filter(|s| {
+        use atlas_api::StepState::{Done, Waiting};
+        s.form && s.kind != "ready" && !matches!(s.state, Done | Waiting)
+    });
+    let edits = open.items.iter().filter(|i| !i.settled());
+    let edits = edits
+        .map(|i| i.key.clone())
+        .chain(steps.map(atlas_api::words::step_key))
+        .map(|key| reason(&key, Some("Needs a synthetic caller")))
+        .collect();
+    run(&mut app, Edit::Batch { edits });
+    run(&mut app, Edit::Save { confirmed: vec![] });
+    let justified = reading(&app, &function);
+    let kept = justified
+        .items
+        .iter()
+        .find(|i| i.key.starts_with("local:register:"))
+        .expect("tiny keeps a local in a register");
+    assert!(justified.may_submit() && !queued(&app));
+
+    let good = atlas_choices::annotations::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let gone = [
+        "local:stack:-0x7f8",
+        "local:register:RBX:0xfffffff0",
+        "local:stack:-0x7f8:from:0x1:to:0x2",
+    ];
+    let mut old = good.clone();
+    let entries = old["reading_open"].as_array_mut().unwrap();
+    let template = entries.iter().find(|e| e["item"] == *kept.key).unwrap();
+    let template = template.clone();
+    assert!(template.get("fingerprint").is_none());
+    for key in gone {
+        let mut entry = template.clone();
+        entry["item"] = json!(key);
+        entry["reason"] = json!("An earlier synthetic reason");
+        entries.push(entry);
+    }
+    std::fs::write(&path, atlas_choices::annotations::write(&old, "")).unwrap();
+    let opened = || tiny::open(&dir, &support::settings()).unwrap();
+    let submission = |app: &App, edits: Vec<Edit>| SubmitFunction {
+        against: app.revision(),
+        function: function.clone(),
+        model: "synthetic/model".into(),
+        batch: Edit::Batch { edits },
+    };
+
+    let mut app = opened();
+    let read = reading(&app, &function);
+    for key in gone {
+        let item = read.items.iter().find(|i| i.key == key);
+        let item = item.unwrap_or_else(|| panic!("{key} is not said: {read:?}"));
+        let stale = item.stale.as_ref().unwrap();
+        assert_eq!(stale.status, Status::Orphan, "{key}");
+        assert_eq!(stale.reason, "An earlier synthetic reason");
+        assert!(item.left_open.is_none() && !item.settled());
+        // A new reason under the key is refused, and nothing changes.
+        let revision = app.revision();
+        let new = reason(key, Some("A new synthetic reason"));
+        let command = Command {
+            against: revision,
+            edit: new.clone(),
+        };
+        let refusal = app.command(command).unwrap_err();
+        assert!(
+            format!("{refusal:?}").contains("has no such item"),
+            "{refusal:?}"
+        );
+        let replaced = Edit::Batch {
+            edits: vec![reason(key, None), new.clone()],
+        };
+        let command = Command {
+            against: revision,
+            edit: replaced,
+        };
+        let refusal = app.command(command).unwrap_err();
+        assert!(
+            format!("{refusal:?}").contains("has no such item"),
+            "{refusal:?}"
+        );
+        assert!(app.submit_function(submission(&app, vec![new])).is_err());
+        assert_eq!(app.revision(), revision);
+    }
+    // The one the C has is as it was, beside them.
+    assert!(read.items.contains(kept));
+    assert_eq!(read.items.len(), justified.items.len() + gone.len());
+    assert!(!read.may_submit() && queued(&app));
+
+    // Removed one by one, then in one batch, then by a model's submission of nothing else.
+    for key in gone {
+        run(&mut app, reason(key, None));
+        assert!(reading(&app, &function).items.iter().all(|i| i.key != key));
+    }
+    assert_eq!(reading(&app, &function), justified);
+    let removals = || gone.iter().map(|key| reason(key, None)).collect::<Vec<_>>();
+    let mut app = opened();
+    let edits = removals();
+    run(&mut app, Edit::Batch { edits });
+    assert_eq!(reading(&app, &function), justified);
+    let mut app = opened();
+    // Control: with one left in place the submission is refused, naming it.
+    let two = submission(&app, removals()[1..].to_vec());
+    let refusal = format!("{:?}", app.submit_function(two).unwrap_err());
+    assert!(
+        refusal.contains(gone[0]) && refusal.contains("orphan"),
+        "{refusal}"
+    );
+    assert!(!refusal.contains(gone[1]), "{refusal}");
+    app.submit_function(submission(&app, removals())).unwrap();
+    run(&mut app, Edit::Save { confirmed: vec![] });
+    let app = opened();
+    assert_eq!(reading(&app, &function), justified);
+    assert!(!queued(&app));
+    let saved = atlas_choices::annotations::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved, good);
+}
+
+/// Without a decompiler nothing is known of the C: the reading is refused, never full of orphans.
+#[test]
+fn a_c_that_cannot_be_read_makes_no_reason_an_orphan() {
+    let dir = project();
+    let function = f(tiny::TINY_FUNCTION);
+    let mut settings = support::settings();
+    let read = |settings| {
+        let app = tiny::open(&dir, settings).unwrap();
+        app.reading(app.revision(), &function)
+    };
+    let mut app = tiny::open(&dir, &settings).unwrap();
+    let source = source(&app.listing(app.revision(), &function).unwrap(), true);
+    let local = reading(&app, &function).items;
+    let local = local.iter().find(|i| i.key.starts_with("local:")).unwrap();
+    let edit = Edit::ReadingOpen {
+        function: function.clone(),
+        item: local.key.clone(),
+        reason: Some("Needs a synthetic caller".into()),
+        source,
+    };
+    run(&mut app, edit);
+    run(&mut app, Edit::Save { confirmed: vec![] });
+    drop(app);
+    let good = read(&settings).unwrap();
+    assert!(good.items.iter().all(|i| i.stale.is_none()));
+    settings.decomp.binary = dir.join("no-such-decompiler");
+    // The C kept from the readings above would answer without the decompiler.
+    let app = tiny::open(&dir, &settings).unwrap();
+    let selection = NextFunctionSelection::Functions(vec![function.clone()]);
+    let result = app.reading(app.revision(), &function);
+    assert!(result.is_err(), "{result:?}");
+    let next = app
+        .next_function_selected(app.revision(), &selection, &[])
+        .unwrap();
+    assert!(next.functions.is_empty() && !next.not_answerable.is_empty());
 }

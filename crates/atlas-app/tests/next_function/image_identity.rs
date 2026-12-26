@@ -178,6 +178,7 @@ fn alternate_exports_and_internals_are_queued_and_listed_with_dropped_image_cont
                 image: "synthetic".into(),
                 address: 0,
                 items: vec![],
+                unlisted_reasons: vec![],
             })
         });
         assert!(next.functions.iter().any(|f| f.id.function == *id));
