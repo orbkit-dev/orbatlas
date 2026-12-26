@@ -126,7 +126,9 @@ pub struct App {
     reads: RefCell<Option<(Revision, FunctionId, std::sync::Arc<function::Reads>)>>,
     /// The pull request under review, once a review job has finished (ATL-51).
     review: Option<Box<crate::commands::review::Held>>,
-    pull_requests: RefCell<Box<dyn crate::model_batch::PullRequests + Send>>,
+    pull_requests: crate::commands::review::Service,
+    /// What the list of pull requests last read of each.
+    pub(crate) pulls_read: crate::commands::review::pulls::Kept,
     /// ATL-59.12: what each Find over a library found, by the revision it was found at, the last
     /// few kept.
     found: RefCell<Vec<(Revision, atlas_api::LibraryFound)>>,
@@ -775,7 +777,10 @@ impl App {
             preview: RefCell::default(),
             reads: RefCell::default(),
             review: None,
-            pull_requests: RefCell::new(Box::new(crate::model_batch::GhPullRequests)),
+            pulls_read: Default::default(),
+            pull_requests: std::sync::Arc::new(std::sync::Mutex::new(Box::new(
+                crate::model_batch::GhPullRequests,
+            ))),
             found: RefCell::default(),
             announced: RefCell::default(),
             counted_sets: RefCell::default(),
@@ -1717,6 +1722,7 @@ impl App {
             place: held.place(),
             inputs: held.inputs.clone(),
             cache,
+            service: self.pull_requests.clone(),
         })
     }
 
@@ -1725,7 +1731,7 @@ impl App {
         mut self,
         service: impl crate::model_batch::PullRequests + Send + 'static,
     ) -> Self {
-        self.pull_requests = RefCell::new(Box::new(service));
+        self.pull_requests = std::sync::Arc::new(std::sync::Mutex::new(Box::new(service)));
         self
     }
 

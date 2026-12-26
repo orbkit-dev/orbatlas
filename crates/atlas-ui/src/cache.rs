@@ -1452,6 +1452,17 @@ impl Atlas for Cached {
         })
     }
 
+    fn review_call_sites(
+        &self,
+        at: Revision,
+        function: &atlas_api::ReviewFunctionId,
+    ) -> Result<atlas_api::CallSites, Refusal> {
+        let function = function.clone();
+        self.ask(key!("review_call_sites", &function), at, move |a| {
+            a.review_call_sites(at, &function)
+        })
+    }
+
     fn merge_review(&mut self, mut merge: atlas_api::MergeReview) -> Result<Applied, Refusal> {
         let view = lock(&self.shared.drawn).view;
         if let Some(shown) = view.and_then(|v| self.views().updating(v)) {

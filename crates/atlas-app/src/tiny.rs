@@ -1873,6 +1873,7 @@ impl crate::model_batch::PullRequests for ReviewPullRequests {
                 pr: pr.into(),
                 title: pr.trim_start_matches("pr/").replace('-', " "),
                 head: review_git(project, &["rev-parse", pr])?.trim().to_string(),
+                base: String::new(),
             })
         })
         .collect()

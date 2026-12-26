@@ -172,6 +172,7 @@ impl Atlas for Probe {
         review_functions(at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal>;
         review_function_after(at: Revision, f: &atlas_api::ReviewFunctionId) -> Result<atlas_api::ReviewDetail, Refusal>;
         review_function_detail(at: Revision, f: &atlas_api::ReviewFunctionId) -> Result<atlas_api::ReviewDetail, Refusal>;
+        review_call_sites(at: Revision, f: &atlas_api::ReviewFunctionId) -> Result<atlas_api::CallSites, Refusal>;
         review_detail(at: Revision, c: usize) -> Result<atlas_api::ReviewDetail, Refusal>;
         result(at: Revision, f: &FunctionId) -> Result<atlas_api::FunctionResult, Refusal>;
         preview_edit(at: Revision, e: &atlas_api::Edit) -> Result<atlas_api::EditPreview, Refusal>;

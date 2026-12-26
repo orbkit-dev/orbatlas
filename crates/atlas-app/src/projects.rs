@@ -579,6 +579,13 @@ impl Atlas for Closed {
     ) -> Result<ReviewDetail, Refusal> {
         none()
     }
+    fn review_call_sites(
+        &self,
+        _at: Revision,
+        _function: &ReviewFunctionId,
+    ) -> Result<CallSites, Refusal> {
+        none()
+    }
     fn mark_review(&mut self, _mark: MarkReview) -> Result<Applied, Refusal> {
         none()
     }

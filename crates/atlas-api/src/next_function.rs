@@ -26,6 +26,17 @@ pub struct NextFunction {
     /// Images whose functions could not be enumerated. Other images still contribute work.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unavailable_images: Vec<crate::UnavailableImage>,
+    /// Pull requests with returned functions that could not be read now. Their returns are in the
+    /// queue as they were last known.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread_pull_requests: Vec<UnreadPullRequest>,
+}
+
+/// A pull request that could not be read again, and why.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct UnreadPullRequest {
+    pub pr: String,
+    pub reason: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

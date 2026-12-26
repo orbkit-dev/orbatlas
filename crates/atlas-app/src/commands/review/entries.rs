@@ -7,8 +7,11 @@
 //! global by its image address, a local by its function and storage, a set by its name), and each
 //! part of an entry that differs said before and after, with the entry's sources.
 
+use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::rc::Rc;
 
 use atlas_api::{ChangeKind, ChangeState, ChangedFile, FieldChange, FunctionId, ReviewChange};
 use serde_json::{Map, Value};
@@ -19,7 +22,7 @@ type EntryOwners = BTreeMap<usize, BTreeSet<atlas_api::ReviewFunctionId>>;
 type OwnershipOutputs<'a> = (&'a mut EntryOwners, &'a mut OwnershipTransfers);
 
 /// What the pull request changes in the files read entry by entry.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub(crate) struct Changes {
     pub changes: Vec<ReviewChange>,
     /// Adoption and ID replacement transfer every existing owner to the new key.
@@ -125,15 +128,62 @@ fn measured_library(path: &str) -> Option<String> {
     atlas_format::layout::library_of(rel).map(|(_, l)| l)
 }
 
-fn read(dir: &Path, rel: &str) -> Option<Result<String, String>> {
-    let path = dir.join(rel);
-    path.is_file()
-        .then(|| std::fs::read_to_string(&path).map_err(|e| format!("{rel}: {e}")))
+/// Whether a file of this path is read entry by entry.
+pub(super) fn reads(path: &str) -> bool {
+    of(path).is_some()
+}
+
+/// Files of a commit, by path: each one's blob and what it holds.
+pub(super) type Blobs = BTreeMap<String, (String, Vec<u8>)>;
+
+/// One side of a comparison (atl-107.64): the directory whose measured/ is the side's, a name of
+/// that measured/ (the same name, the same files), and the side's other files, below the
+/// directory too where it is laid out whole, else the ones given.
+pub(super) struct Side<'a> {
+    dir: &'a Path,
+    measured: Cow<'a, str>,
+    files: Option<&'a Blobs>,
+}
+
+impl<'a> Side<'a> {
+    pub fn laid_out(dir: &'a Path) -> Side<'a> {
+        Side {
+            dir,
+            measured: dir.to_string_lossy(),
+            files: None,
+        }
+    }
+
+    /// The side of a commit that is not laid out.
+    pub fn of_commit(dir: &'a Path, measured: &'a str, files: &'a Blobs) -> Side<'a> {
+        Side {
+            dir,
+            measured: measured.into(),
+            files: Some(files),
+        }
+    }
+
+    fn read(&self, rel: &str) -> Option<Result<Cow<'a, str>, String>> {
+        if let Some(files) = self.files {
+            let (_, bytes) = files.get(rel)?;
+            return Some(
+                std::str::from_utf8(bytes)
+                    .map(Cow::Borrowed)
+                    .map_err(|_| format!("{rel}: stream did not contain valid UTF-8")),
+            );
+        }
+        let path = self.dir.join(rel);
+        path.is_file().then(|| {
+            std::fs::read_to_string(&path)
+                .map(Cow::Owned)
+                .map_err(|e| format!("{rel}: {e}"))
+        })
+    }
 }
 
 /// A side's file read by `reader`: what it reads as, or why it does not.
 fn parsed<T>(
-    text: Option<Result<String, String>>,
+    text: Option<Result<Cow<'_, str>, String>>,
     what: &str,
     reader: impl Fn(&str) -> Result<T, String>,
 ) -> (Option<T>, Option<String>) {
@@ -202,130 +252,196 @@ pub(crate) fn changes(
     files: &[ChangedFile],
     store: Option<&Path>,
 ) -> Changes {
-    let mut out = Changes::default();
-    for f in files {
-        if let Some(lib) = measured_library(&f.path) {
-            out.libraries.insert(lib);
+    Reader::new(store).changes(&Side::laid_out(base), &Side::laid_out(head), files)
+}
+
+/// What names the addresses a file's entries are read with: the measured/ they are of, and what
+/// of the file chooses them (its path's platform, firmware and library, an annotation's header).
+type AddressesOf = (String, String);
+
+/// Reads sides entry by entry, keeping what it read of measured/: the commits of a pull request
+/// are nearly all on the same one (atl-107.64).
+pub(super) struct Reader<'s> {
+    store: Option<&'s Path>,
+    libraries: RefCell<BTreeMap<AddressesOf, Option<String>>>,
+    addresses: RefCell<BTreeMap<AddressesOf, Rc<Addresses>>>,
+}
+
+impl<'s> Reader<'s> {
+    pub fn new(store: Option<&'s Path>) -> Reader<'s> {
+        Reader {
+            store,
+            libraries: RefCell::default(),
+            addresses: RefCell::default(),
         }
-        let Some(of) = of(&f.path) else { continue };
-        let (before, after) = (read(base, &f.path), read(head, &f.path));
-        let mut unreadable = |e: Option<String>| {
-            if let Some(e) = e {
-                out.unreadable.push(format!("{}: {e}", f.path));
+    }
+
+    /// Forgets what it read of any measured/ but these.
+    pub fn only(&mut self, measured: &[&str]) {
+        let kept = |of: &AddressesOf| measured.contains(&of.0.as_str());
+        self.libraries.get_mut().retain(|of, _| kept(of));
+        self.addresses.get_mut().retain(|of, _| kept(of));
+    }
+
+    fn addresses(
+        &self,
+        side: &Side<'_>,
+        chosen: String,
+        read: impl FnOnce() -> Addresses,
+    ) -> Rc<Addresses> {
+        self.addresses
+            .borrow_mut()
+            .entry((side.measured.to_string(), chosen))
+            .or_insert_with(|| Rc::new(read()))
+            .clone()
+    }
+
+    /// The library a side measures an annotation's image as.
+    fn library(
+        &self,
+        side: &Side<'_>,
+        platform: &str,
+        firmware: &str,
+        doc: &Map<String, Value>,
+    ) -> Option<String> {
+        self.libraries
+            .borrow_mut()
+            .entry((side.measured.to_string(), header(platform, firmware, doc)))
+            .or_insert_with(|| {
+                crate::commands::check::annotation_library(side.dir, platform, firmware, doc).ok()
+            })
+            .clone()
+    }
+
+    /// Everything `files` changes between two sides, entry by entry.
+    pub fn changes(&self, base: &Side<'_>, head: &Side<'_>, files: &[ChangedFile]) -> Changes {
+        let store = self.store;
+        let mut out = Changes::default();
+        for f in files {
+            if let Some(lib) = measured_library(&f.path) {
+                out.libraries.insert(lib);
             }
-        };
-        match &of {
-            Of::Names { platform, library } => {
-                let what = "does not read as names/";
-                let (b, _) = parsed(before, what, |t| {
-                    atlas_choices::names::read(t).map_err(|e| e.to_string())
-                });
-                let (a, e) = parsed(after, what, |t| {
-                    atlas_choices::names::read(t).map_err(|e| e.to_string())
-                });
-                unreadable(e);
-                out.libraries.insert(library.clone());
-                let label = match platform {
-                    Some(p) => format!("{p}/{library}"),
-                    None => library.clone(),
-                };
-                let ids = platform.is_none().then_some(library.as_str());
-                let addresses = Addresses::on_names(
-                    head,
-                    platform
+            let Some(of) = of(&f.path) else { continue };
+            let (before, after) = (base.read(&f.path), head.read(&f.path));
+            let mut unreadable = |e: Option<String>| {
+                if let Some(e) = e {
+                    out.unreadable.push(format!("{}: {e}", f.path));
+                }
+            };
+            match &of {
+                Of::Names { platform, library } => {
+                    let what = "does not read as names/";
+                    let (b, _) = parsed(before, what, |t| {
+                        atlas_choices::names::read(t).map_err(|e| e.to_string())
+                    });
+                    let (a, e) = parsed(after, what, |t| {
+                        atlas_choices::names::read(t).map_err(|e| e.to_string())
+                    });
+                    unreadable(e);
+                    out.libraries.insert(library.clone());
+                    let label = match platform {
+                        Some(p) => format!("{p}/{library}"),
+                        None => library.clone(),
+                    };
+                    let ids = platform.is_none().then_some(library.as_str());
+                    let on = platform
                         .as_deref()
-                        .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM),
-                    library,
-                    store,
-                );
-                let files = (f.path.as_str(), b.as_ref(), a.as_ref());
-                out.reading_functions.extend(names(
-                    &label,
-                    ids,
-                    &addresses,
-                    files,
-                    &mut out.changes,
-                    &mut out.entry_keys,
-                    (&mut out.entry_owners, &mut out.transitions),
-                ));
-            }
-            Of::Annotations {
-                platform,
-                firmware,
-                library,
-            } => {
-                let what = "does not read as annotations/";
-                let (b, _) = parsed(before, what, |t| {
-                    atlas_choices::annotations::read(t).map_err(|e| e.to_string())
-                });
-                let (a, e) = parsed(after, what, |t| {
-                    atlas_choices::annotations::read(t).map_err(|e| e.to_string())
-                });
-                unreadable(e);
-                let resolved_library = a.as_ref().or(b.as_ref()).and_then(|doc| {
-                    crate::commands::check::annotation_library(head, platform, firmware, doc)
-                        .or_else(|_| {
-                            crate::commands::check::annotation_library(
-                                base, platform, firmware, doc,
-                            )
-                        })
-                        .ok()
-                });
-                let library = resolved_library.as_deref().unwrap_or(library);
-                out.libraries.insert(library.to_string());
-                // The C is the reference firmware's, so only its annotations are shown in it.
-                let at_reference = platform == atlas_format::conventions::DEFAULT_PLATFORM
-                    && firmware == atlas_format::conventions::REFERENCE;
-                let addresses = Addresses::on_annotation(
-                    head,
+                        .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
+                    let addresses = self.addresses(head, format!("names {on} {library}"), || {
+                        Addresses::on_names(head.dir, on, library, store)
+                    });
+                    let files = (f.path.as_str(), b.as_ref(), a.as_ref());
+                    out.reading_functions.extend(names(
+                        &label,
+                        ids,
+                        &addresses,
+                        files,
+                        &mut out.changes,
+                        &mut out.entry_keys,
+                        (&mut out.entry_owners, &mut out.transitions),
+                    ));
+                }
+                Of::Annotations {
                     platform,
                     firmware,
                     library,
-                    a.as_ref().or(b.as_ref()),
-                    store,
-                );
-                out.libraries
-                    .extend(addresses.peers.iter().map(|peer| peer.library.clone()));
-                let files = (f.path.as_str(), b.as_ref(), a.as_ref());
-                let start = out.changes.len();
-                out.reading_functions.extend(annotations(
-                    library,
-                    &addresses,
-                    files,
-                    &mut out.changes,
-                    &mut out.entry_keys,
-                    (&mut out.entry_owners, &mut out.transitions),
-                ));
-                for (id, change) in out.changes.iter_mut().enumerate().skip(start) {
-                    change.id = id;
-                    if !at_reference {
-                        change.function = None;
+                } => {
+                    let what = "does not read as annotations/";
+                    let (b, _) = parsed(before, what, |t| {
+                        atlas_choices::annotations::read(t).map_err(|e| e.to_string())
+                    });
+                    let (a, e) = parsed(after, what, |t| {
+                        atlas_choices::annotations::read(t).map_err(|e| e.to_string())
+                    });
+                    unreadable(e);
+                    let resolved_library = a.as_ref().or(b.as_ref()).and_then(|doc| {
+                        self.library(head, platform, firmware, doc)
+                            .or_else(|| self.library(base, platform, firmware, doc))
+                    });
+                    let library = resolved_library.as_deref().unwrap_or(library);
+                    out.libraries.insert(library.to_string());
+                    // The C is the reference firmware's, so only its annotations are shown in it.
+                    let at_reference = platform == atlas_format::conventions::DEFAULT_PLATFORM
+                        && firmware == atlas_format::conventions::REFERENCE;
+                    let doc = a.as_ref().or(b.as_ref());
+                    let chosen = doc.map(|d| header(platform, firmware, d));
+                    let chosen = format!("annotations {library} {chosen:?} {platform} {firmware}");
+                    let addresses = self.addresses(head, chosen, || {
+                        Addresses::on_annotation(head.dir, platform, firmware, library, doc, store)
+                    });
+                    out.libraries
+                        .extend(addresses.peers.iter().map(|peer| peer.library.clone()));
+                    let files = (f.path.as_str(), b.as_ref(), a.as_ref());
+                    let start = out.changes.len();
+                    out.reading_functions.extend(annotations(
+                        library,
+                        &addresses,
+                        files,
+                        &mut out.changes,
+                        &mut out.entry_keys,
+                        (&mut out.entry_owners, &mut out.transitions),
+                    ));
+                    for (id, change) in out.changes.iter_mut().enumerate().skip(start) {
+                        change.id = id;
+                        if !at_reference {
+                            change.function = None;
+                        }
                     }
                 }
+                Of::Set { name } => {
+                    let what = "does not read as a set";
+                    let (b, _) = parsed(before, what, |t| atlas_choices::sets::read(name, t));
+                    let (a, e) = parsed(after, what, |t| atlas_choices::sets::read(name, t));
+                    unreadable(e);
+                    set(name, &f.path, b.as_ref(), a.as_ref(), &mut out.changes);
+                }
             }
-            Of::Set { name } => {
-                let what = "does not read as a set";
-                let (b, _) = parsed(before, what, |t| atlas_choices::sets::read(name, t));
-                let (a, e) = parsed(after, what, |t| atlas_choices::sets::read(name, t));
-                unreadable(e);
-                set(name, &f.path, b.as_ref(), a.as_ref(), &mut out.changes);
+        }
+        // Library by library, each file's entries in its order.
+        out.changes.sort_by(|a, b| a.library.cmp(&b.library));
+        let entry_keys = std::mem::take(&mut out.entry_keys);
+        let entry_owners = std::mem::take(&mut out.entry_owners);
+        for (id, c) in out.changes.iter_mut().enumerate() {
+            if let Some(key) = entry_keys.get(&c.id) {
+                out.entry_keys.insert(id, key.clone());
             }
+            if let Some(owners) = entry_owners.get(&c.id) {
+                out.entry_owners.insert(id, owners.clone());
+            }
+            c.id = id;
         }
+        out
     }
-    // Library by library, each file's entries in its order.
-    out.changes.sort_by(|a, b| a.library.cmp(&b.library));
-    let entry_keys = std::mem::take(&mut out.entry_keys);
-    let entry_owners = std::mem::take(&mut out.entry_owners);
-    for (id, c) in out.changes.iter_mut().enumerate() {
-        if let Some(key) = entry_keys.get(&c.id) {
-            out.entry_keys.insert(id, key.clone());
-        }
-        if let Some(owners) = entry_owners.get(&c.id) {
-            out.entry_owners.insert(id, owners.clone());
-        }
-        c.id = id;
-    }
-    out
+}
+
+/// What of an annotation file chooses the measurement it is held to.
+fn header(platform: &str, firmware: &str, doc: &Map<String, Value>) -> String {
+    let part = |k: &str| doc.get(k).map(Value::to_string).unwrap_or_default();
+    format!(
+        "{platform} {firmware} {} {}",
+        part("library"),
+        part("image")
+    )
 }
 
 /// The exports of a library's measurement on one side, by address: what an address of names/'

@@ -2359,6 +2359,24 @@ impl Atlas for Fake {
             .map(atlas_api::ReviewDetail::without_c_alignment)
     }
 
+    fn review_call_sites(
+        &self,
+        at: Revision,
+        function: &atlas_api::ReviewFunctionId,
+    ) -> Result<atlas_api::CallSites, Refusal> {
+        self.at(at)?;
+        self.recording
+            .review
+            .as_ref()
+            .and_then(|r| r.function_callers.iter().find(|(id, _)| id == function))
+            .map(|(_, answer)| answer.clone())
+            .unwrap_or_else(|| {
+                Err(Refusal::NotFound {
+                    why: "not recorded: this review function's callers".into(),
+                })
+            })
+    }
+
     fn merge_review(
         &mut self,
         merge: atlas_api::MergeReview,

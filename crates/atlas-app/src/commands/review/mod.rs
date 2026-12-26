@@ -15,11 +15,13 @@ mod checks;
 pub(crate) mod choices;
 pub(crate) mod commit;
 mod entries;
+#[cfg(test)]
+mod history_tests;
 pub(crate) mod marks;
 #[cfg(test)]
 mod ownership_tests;
 pub(crate) mod pulls;
-pub use marks::{returned, Returned};
+pub use marks::{returned, Returned, ReturnedWork};
 pub(crate) mod git;
 pub(crate) mod lines;
 pub(crate) mod mine;
@@ -27,6 +29,8 @@ pub(crate) mod mine;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
+use std::time::Duration;
 
 use atlas_api::{
     Atlas, DiffKind, DiffLine, Outcome, Review, ReviewChange, ReviewCheck, ReviewDetail, Verdict,
@@ -58,6 +62,37 @@ pub(crate) struct Ask {
     /// The project's inputs: each side is opened with them, at its own root.
     pub inputs: Inputs,
     pub cache: PathBuf,
+    /// Who hosts the pull requests: asked which branch one merges into (atl-107.64).
+    pub service: Service,
+}
+
+/// The project's pull request service, asked by the session and by a review's own thread.
+pub(crate) type Service = Arc<Mutex<Box<dyn crate::model_batch::PullRequests + Send>>>;
+
+/// The branch pull request `n` of the project at `root` merges into, by its service. Neither the
+/// wait for another asking to end nor the service's own outlasts `stop`.
+pub(crate) fn merges_into(
+    service: &Service,
+    root: &Path,
+    n: u64,
+    stop: &dyn Fn() -> bool,
+) -> Result<String, String> {
+    let mut asked = loop {
+        match service.try_lock() {
+            Ok(asked) => break asked,
+            Err(TryLockError::Poisoned(e)) => break e.into_inner(),
+            Err(TryLockError::WouldBlock) if stop() => return Err("cancelled".into()),
+            Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(20)),
+        }
+    };
+    asked.base(root, &n.to_string(), stop)
+}
+
+/// The service, one asking at a time.
+pub(crate) fn asked(
+    service: &Service,
+) -> MutexGuard<'_, Box<dyn crate::model_batch::PullRequests + Send>> {
+    service.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// A review made: the answer, and the two sides open.
@@ -85,6 +120,9 @@ pub(crate) struct Held {
     pub made: Made,
     details: RefCell<BTreeMap<usize, ReviewDetail>>,
     function_details: RefCell<BTreeMap<(atlas_api::ReviewFunctionId, bool), ReviewDetail>>,
+    /// The head opened on each platform and firmware a function's callers were asked on that
+    /// the review did not open it on (atl-107.64).
+    opened: RefCell<BTreeMap<(String, String), App>>,
 }
 
 impl Held {
@@ -93,6 +131,7 @@ impl Held {
             made,
             details: RefCell::default(),
             function_details: RefCell::default(),
+            opened: RefCell::default(),
         }
     }
 
@@ -256,7 +295,16 @@ pub(crate) fn run(
         .canonicalize()
         .map_err(|e| format!("the review cache: {e}"))?;
     let (sides, working) = match &ask.of {
-        Of::Pull(pr) => (git::fetch(&ask.place.root, pr, &cache, line)?, None),
+        Of::Pull(pr) => (
+            git::fetch(
+                &ask.place.root,
+                pr,
+                &cache,
+                &mut |n| merges_into(&ask.service, &ask.place.root, n, cancelled),
+                line,
+            )?,
+            None,
+        ),
         Of::WorkingTree { .. } => {
             let (sides, changed) = git::working(&ask.place.root, &cache, line)?;
             (sides, Some(changed))
@@ -332,55 +380,60 @@ pub(crate) fn run(
         .refused
         .iter()
         .filter(|r| touched.iter().any(|t| r.starts_with(&format!("{t}:"))))
+        .chain(&sides.together)
         .cloned()
         .collect();
-    let mut found: Vec<ReviewCheck> = vec![checks::files(&sides.files, &refused)];
-    line("checking each side".into());
-    let mut check = checks::contradictions(
-        primary,
-        (Some(&base), &sides.base_dir),
-        (&head, &sides.head_dir),
-        &changed.libraries,
-        &sides.files,
-        &changed.unreadable,
-    );
-    if let Some((b, h, libraries)) = &ps5 {
-        let on = checks::contradictions(
-            OTHER,
-            (b.as_ref(), &sides.base_dir),
-            (h, &sides.head_dir),
-            libraries,
-            &[],
-            &[],
+    // Nothing changed is nothing to check: no check passes of it (atl-107.64).
+    let mut found: Vec<ReviewCheck> = Vec::new();
+    if sides.nothing.is_none() {
+        found.push(checks::files(&sides.files, &refused));
+        line("checking each side".into());
+        let mut check = checks::contradictions(
+            primary,
+            (Some(&base), &sides.base_dir),
+            (&head, &sides.head_dir),
+            &changed.libraries,
+            &sides.files,
+            &changed.unreadable,
         );
-        check = checks::merged(check, on, OTHER);
+        if let Some((b, h, libraries)) = &ps5 {
+            let on = checks::contradictions(
+                OTHER,
+                (b.as_ref(), &sides.base_dir),
+                (h, &sides.head_dir),
+                libraries,
+                &[],
+                &[],
+            );
+            check = checks::merged(check, on, OTHER);
+        }
+        found.push(check);
+        step(4);
+        stop()?;
+        line("generating include/ and man/ from each side".into());
+        let mut generated = checks::generated(&checks::outputs(&base), &checks::outputs(&head));
+        if let Some((b, h, _)) = &ps5 {
+            let before = match b {
+                Some(b) => checks::outputs(b),
+                None => Err("HEAD measures nothing on PS5".to_string()),
+            };
+            let on = checks::generated(&before, &checks::outputs(h));
+            generated = checks::merged(generated, on, OTHER);
+        }
+        found.push(generated);
+        step(5);
+        stop()?;
+        line("measured/ and the console's runs".into());
+        found.push(checks::measured(
+            &sides.files,
+            &sides.head_dir,
+            &ask.place,
+            cancelled,
+            line,
+        ));
+        stop()?;
+        found.push(checks::hardware(&sides.files, &sides.head_dir));
     }
-    found.push(check);
-    step(4);
-    stop()?;
-    line("generating include/ and man/ from each side".into());
-    let mut generated = checks::generated(&checks::outputs(&base), &checks::outputs(&head));
-    if let Some((b, h, _)) = &ps5 {
-        let before = match b {
-            Some(b) => checks::outputs(b),
-            None => Err("HEAD measures nothing on PS5".to_string()),
-        };
-        let on = checks::generated(&before, &checks::outputs(h));
-        generated = checks::merged(generated, on, OTHER);
-    }
-    found.push(generated);
-    step(5);
-    stop()?;
-    line("measured/ and the console's runs".into());
-    found.push(checks::measured(
-        &sides.files,
-        &sides.head_dir,
-        &ask.place,
-        cancelled,
-        line,
-    ));
-    stop()?;
-    found.push(checks::hardware(&sides.files, &sides.head_dir));
     step(6);
     // A side's path as a job's lines say it from the home (`~/…`) is taken off too.
     let home = ask.place.home.as_deref();
@@ -411,10 +464,10 @@ pub(crate) fn run(
         .filter(|c| c.outcome != Outcome::Pass)
         .map(|c| format!("{} {}: {}", c.check, c.outcome.words(), c.said))
         .collect();
-    let verdict = if why.is_empty() {
-        Verdict::Accept
-    } else {
-        Verdict::Reject { why }
+    let verdict = match &sides.nothing {
+        Some(why) => Verdict::Nothing { why: why.clone() },
+        None if why.is_empty() => Verdict::Accept,
+        None => Verdict::Reject { why },
     };
     let pr = match &ask.of {
         Of::Pull(pr) => match git::from(pr)? {
@@ -494,6 +547,7 @@ pub(crate) fn run(
         pr,
         head: sides.head.clone(),
         base: sides.base.clone(),
+        against: sides.against.clone(),
         verdict,
         checks: found,
         changes: changed.changes,
@@ -541,15 +595,18 @@ pub(crate) fn run(
 pub fn summary(r: &Review) -> String {
     let mut out = vec![
         format!(
-            "Review of {}: base {} (the merge base), head {}",
+            "Review of {}: base {} (the merge base with {}), head {}",
             r.pr,
             git::short(&r.base),
+            r.against,
             git::short(&r.head)
         ),
         format!("Verdict: {}", r.verdict.words()),
         String::new(),
-        "Checks:".to_string(),
     ];
+    if !r.checks.is_empty() {
+        out.push("Checks:".to_string());
+    }
     for c in &r.checks {
         out.push(format!("  [{}] {}: {}", c.outcome.words(), c.check, c.said));
         if c.outcome != Outcome::Pass {
@@ -713,6 +770,49 @@ impl Held {
             .borrow_mut()
             .insert(key, detail.clone());
         Ok(detail)
+    }
+
+    /// Every call site of a function of the review, on the function's own platform and firmware
+    /// whatever the project is opened on, its callers named as the pull request names them
+    /// (atl-107.64).
+    pub fn call_sites(
+        &self,
+        id: &atlas_api::ReviewFunctionId,
+    ) -> Result<atlas_api::CallSites, atlas_api::Refusal> {
+        let missing = |why: String| atlas_api::Refusal::NotFound { why };
+        if !self.made.functions.iter().any(|f| &f.id == id) {
+            return Err(missing("this review has no such function".into()));
+        }
+        let on = |side: &App| {
+            side.project(side.revision()).is_ok_and(|p| {
+                p.platform == id.platform
+                    && (id.firmware.is_empty() || p.firmware.as_deref() == Some(&id.firmware))
+            })
+        };
+        let ask = |side: &App| {
+            let mut sites = side.call_sites(side.revision(), &id.function)?;
+            let top = format!("{}/", self.made.head_dir.display());
+            for problem in &mut sites.problems {
+                *problem = problem.replace(&top, "");
+            }
+            Ok(sites)
+        };
+        let ps5 = self.made.ps5.as_ref().map(|(_, head)| head);
+        if let Some(side) = std::iter::once(&self.made.head).chain(ps5).find(|s| on(s)) {
+            return ask(side);
+        }
+        let key = (id.platform.clone(), id.firmware.clone());
+        if !self.opened.borrow().contains_key(&key) {
+            let inputs = Inputs {
+                platform: Some(id.platform.clone()),
+                firmware: (!id.firmware.is_empty()).then(|| id.firmware.clone()),
+                ..self.made.inputs.clone()
+            };
+            let side = open_side(&inputs, &self.made.head_dir, &id.function.library, "head")
+                .map_err(missing)?;
+            self.opened.borrow_mut().insert(key.clone(), side);
+        }
+        ask(&self.opened.borrow()[&key])
     }
 
     fn align_detail(&self, mut detail: ReviewDetail) -> ReviewDetail {
@@ -1020,8 +1120,7 @@ impl Held {
     }
 }
 
-/// Group the existing entry diff by function. A model commit describes its submitted function;
-/// its globals and internal callees are owned by that submission too.
+/// The functions of a pull request, by its history ([`owned`]).
 fn functions(
     root: &Path,
     cache: &Path,
@@ -1029,11 +1128,25 @@ fn functions(
     changes: &entries::Changes,
     store: Option<&Path>,
 ) -> Result<Vec<atlas_api::ReviewFunction>, String> {
+    Ok(owned(
+        git::history(root, cache, sides, store)?,
+        sides,
+        changes,
+    ))
+}
+
+/// Group the existing entry diff by function. A model commit describes its submitted function;
+/// its globals and internal callees are owned by that submission too.
+fn owned(
+    history: Vec<git::CommitEntries>,
+    sides: &git::Sides,
+    changes: &entries::Changes,
+) -> Vec<atlas_api::ReviewFunction> {
     use atlas_api::{ReviewFunction, ReviewFunctionId};
     let mut functions: BTreeMap<ReviewFunctionId, ReviewFunction> = BTreeMap::new();
     let mut owners: BTreeMap<_, BTreeSet<ReviewFunctionId>> = BTreeMap::new();
     let mut model_ids = BTreeSet::new();
-    for (commit, message, changed) in git::history(root, cache, sides, store)? {
+    for (commit, message, changed) in history {
         let model = model_function(&message, &changed, &sides.head_dir);
         let (mut model_run, mut unreadable) = crate::model_batch::read_model_run(&message);
         unreadable |= has_model_metadata(&message)
@@ -1095,7 +1208,7 @@ fn functions(
     for function in functions.values_mut() {
         summarize(function, changes);
     }
-    Ok(functions.into_values().collect())
+    functions.into_values().collect()
 }
 
 /// Summaries count changed entries once and take only the subject function's own name.
@@ -1300,6 +1413,7 @@ fn model_function(
 
 #[cfg(test)]
 mod function_tests {
+    use super::history_tests::functions;
     use super::*;
     use serde_json::json;
 
@@ -1887,7 +2001,14 @@ mod function_tests {
             first = run(&["rev-parse", "HEAD"]);
         }
         run(&["checkout", "--quiet", "base"]);
-        let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
+        let sides = git::fetch(
+            &root,
+            "batch",
+            &cache,
+            &mut history_tests::no_host,
+            &mut |_| {},
+        )
+        .unwrap();
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
         let before = functions(&root, &cache, &sides, &changes, None).unwrap();
         assert_eq!(before.len(), 2);
@@ -1928,7 +2049,14 @@ mod function_tests {
         run(&["commit", "--quiet", "-m", "alpha correction"]);
         let correction = run(&["rev-parse", "HEAD"]);
         run(&["checkout", "--quiet", "base"]);
-        let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
+        let sides = git::fetch(
+            &root,
+            "batch",
+            &cache,
+            &mut history_tests::no_host,
+            &mut |_| {},
+        )
+        .unwrap();
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
         let after = marks::get(
             &path,

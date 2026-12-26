@@ -1367,52 +1367,55 @@ impl ReviewView {
             ui.add_space(t.space.small);
             ui.separator();
         };
-        section(ui, "Who calls it", "measured callers in your project");
-        // These are the existing project's measured xrefs, explicitly labelled. Review's C and
-        // outgoing calls below come from the PR head; no extra decompiler path is introduced.
+        section(
+            ui,
+            "Who calls it",
+            &format!(
+                "measured callers, {}",
+                words::review_function_image(&function.id)
+            ),
+        );
+        // Asked of the review on the function's own platform and firmware, whatever the project
+        // is opened on (atl-107.64). The measured accesses below are the project's own.
         let same_session = atlas.project(atlas.revision()).is_ok_and(|project| {
             project.platform == function.id.platform
                 && project.firmware.as_deref() == Some(function.id.firmware.as_str())
         });
-        if same_session {
-            match atlas.call_sites(atlas.revision(), &function.id.function) {
-                Ok(sites) => {
-                    let mut callers: Vec<(String, String, usize)> = Vec::new();
-                    for group in &sites.groups {
-                        for site in &group.sites {
-                            let name = site
-                                .caller
-                                .as_ref()
-                                .map(|(name, _)| name.clone())
-                                .unwrap_or_else(|| "caller not identified".into());
-                            match callers
-                                .iter_mut()
-                                .find(|(n, image, _)| *n == name && *image == site.image)
-                            {
-                                Some(caller) => caller.2 += 1,
-                                None => callers.push((name, site.image.clone(), 1)),
-                            }
+        match atlas.review_call_sites(atlas.revision(), &function.id) {
+            Ok(sites) => {
+                let mut callers: Vec<(String, String, usize)> = Vec::new();
+                for group in &sites.groups {
+                    for site in &group.sites {
+                        let name = site
+                            .caller
+                            .as_ref()
+                            .map(|(name, _)| name.clone())
+                            .unwrap_or_else(|| "caller not identified".into());
+                        match callers
+                            .iter_mut()
+                            .find(|(n, image, _)| *n == name && *image == site.image)
+                        {
+                            Some(caller) => caller.2 += 1,
+                            None => callers.push((name, site.image.clone(), 1)),
                         }
                     }
-                    for (name, image, n) in &callers {
-                        let sites = if *n == 1 {
-                            "1 site".to_string()
-                        } else {
-                            format!("{n} sites")
-                        };
-                        entry(ui, name, &format!("{image} · {sites}"));
-                    }
-                    if sites.count() == 0 {
-                        small(ui, "No recorded callers.", Ink::Muted);
-                    }
-                    for problem in &sites.problems {
-                        small(ui, &words::plain(problem), Ink::Muted);
-                    }
                 }
-                Err(why) => small(ui, &words::refusal(&why), Ink::Muted),
+                for (name, image, n) in &callers {
+                    let sites = if *n == 1 {
+                        "1 site".to_string()
+                    } else {
+                        format!("{n} sites")
+                    };
+                    entry(ui, name, &format!("{image} · {sites}"));
+                }
+                if sites.count() == 0 {
+                    small(ui, "No recorded callers.", Ink::Muted);
+                }
+                for problem in &sites.problems {
+                    small(ui, &words::plain(problem), Ink::Muted);
+                }
             }
-        } else {
-            small(ui, "Measured callers unavailable: project platform or firmware differs from this review.", Ink::Muted);
+            Err(why) => small(ui, &words::refusal(&why), Ink::Muted),
         }
         rule(ui);
         section(ui, "It calls", "");

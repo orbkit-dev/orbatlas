@@ -535,6 +535,8 @@ pub const TAB_MANUAL: &str = "Manual page";
 pub const TAB_C: &str = "C";
 pub const VERDICT: &str = "Verdict";
 pub const ACCEPT: &str = "Accept";
+pub const NOTHING_TO_REVIEW: &str = "Nothing to review";
+pub const NOTHING_TO_COMMIT: &str = "Nothing to commit";
 pub const REJECT: &str = "Reject";
 pub const COPY_SUMMARY: &str = "Copy the summary";
 pub const COPY_NOTE: &str = "to paste into the pull request";
@@ -667,10 +669,16 @@ pub fn committed_head(commit: &str, files: usize) -> String {
     format!("{} · {n}", &commit[..commit.len().min(12)])
 }
 
-/// The base the review is held to: `base b902ebf77ced → head 459c1967fe07`.
-pub fn base_head(base: &str, head: &str) -> String {
+/// The base the review is held to and what it is the merge base with: `compared with main · base
+/// b902ebf77ced → head 459c1967fe07`.
+pub fn base_head(against: &str, base: &str, head: &str) -> String {
     let short = |c: &str| c[..c.len().min(12)].to_string();
-    format!("base {} → head {}", short(base), short(head))
+    let sides = format!("base {} → head {}", short(base), short(head));
+    if against.is_empty() {
+        sides
+    } else {
+        format!("compared with {against} · {sides}")
+    }
 }
 
 /// A check's name, by its id.

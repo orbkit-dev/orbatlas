@@ -117,6 +117,14 @@ fn gone(r: &Review) -> (Vec<&str>, Vec<&str>) {
         .unwrap_or_default()
 }
 
+/// Why there is nothing to review, where it changes no file.
+fn nothing(r: &Review) -> Option<&str> {
+    match &r.verdict {
+        Verdict::Nothing { why } => Some(why),
+        _ => None,
+    }
+}
+
 /// How many files the result changes.
 fn changed(r: &Review) -> usize {
     r.checks
@@ -481,12 +489,16 @@ impl ReviewView {
             items: review
                 .map(|r| ListItem {
                     title: &r.pr,
-                    note: if mine.is_some() {
+                    note: if nothing(r).is_some() {
+                        words::NOTHING_TO_COMMIT.to_lowercase()
+                    } else if mine.is_some() {
                         words::mine_note(matches!(r.verdict, Verdict::Accept), failing)
                     } else {
                         words::review_note(matches!(r.verdict, Verdict::Accept), failing)
                     },
-                    ink: if matches!(r.verdict, Verdict::Accept) {
+                    ink: if nothing(r).is_some() {
+                        Ink::Soft
+                    } else if matches!(r.verdict, Verdict::Accept) {
                         Ink::Green
                     } else {
                         Ink::RedSoft
@@ -803,7 +815,11 @@ impl ReviewView {
                     what.push(format!("by {}", models.join(", ")));
                 }
                 small(ui, &what.join(" · "), Ink::Soft);
-                small(ui, &words::base_head(&r.base, &r.head), Ink::Muted);
+                small(
+                    ui,
+                    &words::base_head(&r.against, &r.base, &r.head),
+                    Ink::Muted,
+                );
                 // The bar: ok, returned and unread in their colours.
                 let (bar, _) = ui.allocate_exact_size(
                     egui::vec2(ui.available_width(), 5.0),
@@ -847,6 +863,10 @@ impl ReviewView {
                 ui.add(egui::Label::new(job).wrap()).widget_info(|| {
                     egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &progress)
                 });
+                if nothing(r).is_some() {
+                    small(ui, &words::NOTHING_TO_REVIEW.to_lowercase(), Ink::Soft);
+                    return;
+                }
                 let accept = matches!(r.verdict, Verdict::Accept);
                 let (mark, ink) = if accept {
                     ("✓", Ink::Green)
@@ -1222,7 +1242,8 @@ impl ReviewView {
             return;
         }
         let Some(change) = open else {
-            small(ui, &words::accept_text(&r.changes), Ink::Soft);
+            let text = nothing(r).map_or_else(|| words::accept_text(&r.changes), words::plain);
+            small(ui, &text, Ink::Soft);
             return;
         };
         // Every result of a selected function shares the annotation fold's exact image request.
@@ -1438,8 +1459,19 @@ impl ReviewView {
     ) {
         let accept = matches!(r.verdict, Verdict::Accept);
         let (checks, count) = Self::rows(r);
-        let text = words::mine_text(accept, r.files.len(), m.outside.len());
-        let (look, ink, title) = if accept && m.outside.is_empty() {
+        // Nothing changed was not checked: no count of checks, no list of them.
+        let count = if checks.is_empty() {
+            String::new()
+        } else {
+            count
+        };
+        let text = nothing(r).map_or_else(
+            || words::mine_text(accept, r.files.len(), m.outside.len()),
+            words::plain,
+        );
+        let (look, ink, title) = if nothing(r).is_some() {
+            (CardLook::Plain, Ink::Bright, words::NOTHING_TO_COMMIT)
+        } else if accept && m.outside.is_empty() {
             (CardLook::Good, Ink::Green, words::READY_TO_COMMIT)
         } else {
             (CardLook::Bad, Ink::RedSoft, words::NOT_READY)
@@ -1491,6 +1523,9 @@ impl ReviewView {
             ui.push_id("review-commit", |ui| {
                 self.commit(ui, m, atlas, jobs, status)
             });
+        }
+        if nothing(r).is_some() {
+            return;
         }
         // What it changes, library by library: what each was named, retyped, made ready, taken
         // across and annotated, the files of no one library apart.
@@ -1640,7 +1675,10 @@ impl ReviewView {
         let conflicted = conflicts(r);
         let (_, refused) = gone(r);
         let first = conflicted.first().copied();
-        let text = if accept {
+        let nothing = nothing(r);
+        let text = if let Some(why) = nothing {
+            words::plain(why)
+        } else if accept {
             words::accept_text(&r.changes)
         } else {
             words::reject_text(
@@ -1656,7 +1694,9 @@ impl ReviewView {
                 .ok()
                 .map(|d| d.choices.iter().map(|c| c.warnings.len()).sum::<usize>())
         });
-        let (fill, line, ink, title) = if accept {
+        let (fill, line, ink, title) = if nothing.is_some() {
+            (c.raised, c.line_strong, c.bright, words::NOTHING_TO_REVIEW)
+        } else if accept {
             (c.green_fill, c.green_line, c.green, words::ACCEPT)
         } else {
             (c.red_fill, c.red_line, c.red_soft, words::REJECT)
@@ -1677,7 +1717,9 @@ impl ReviewView {
                             .font(t.bold_in(ui.ctx(), t.text.heading))
                             .color(ink),
                     );
-                    small(ui, &count, Ink::Muted);
+                    if nothing.is_none() {
+                        small(ui, &count, Ink::Muted);
+                    }
                     if let Some(n) = warnings.filter(|n| *n > 0) {
                         let w = if n == 1 { "warning" } else { "warnings" };
                         small(ui, &format!("· {n} {w}"), Ink::Amber);
@@ -1736,7 +1778,9 @@ impl ReviewView {
                     check(ui, mark, colour, &said, &said);
                 }
                 ui.add_space(t.space.tight);
-                self.merge(ui, atlas, r);
+                if nothing.is_none() {
+                    self.merge(ui, atlas, r);
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = t.space.gap;
                     copy = ui

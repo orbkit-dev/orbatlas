@@ -1333,6 +1333,14 @@ fn image_loops_keep_mcp_rows_with_both_present_and_each_binary_removed_controls(
     });
     assert_ne!(next_text(next.clone()), "nothing left");
     next.unavailable_images.clear();
+    // Nor is it nothing where a pull request with returned functions could not be read.
+    next.unread_pull_requests
+        .push(atlas_api::UnreadPullRequest {
+            pr: "7".into(),
+            reason: "synthetic service away".into(),
+        });
+    assert!(next_text(next.clone()).contains("synthetic service away"));
+    next.unread_pull_requests.clear();
     assert_eq!(next_text(next), "nothing left");
 }
 

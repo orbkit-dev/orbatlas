@@ -827,6 +827,9 @@ is unread while earlier decisions and return comments remain in its history. Ret
 a nonempty comment. `atlas_app::review::returned(project)` is the describe queue's one reader of
 returned functions and their comments. Reopening a review refreshes its current function heads;
 a mark refuses if the pull request changed since the reviewer read it.
+A pull request that cannot be read (its service away, its base branch gone) stops no other: its
+returns stay in the queue as last known, and `NextFunction::unread_pull_requests` says which and
+why. MCP and the describe run's report carry it.
 The returned queue fetches only reviews with current return decisions and ignores deleted local
 review references, so a finished historical review cannot block a live return.
 
@@ -838,6 +841,27 @@ review recording, where local branches stand in for hosted requests. The Review 
 listed request through the existing Review job.
 Opening Review and its Refresh pull requests action re-ask that API list, including at the same
 local revision: publication, correction and closure can happen outside the GUI.
+
+A pull request reviewed by its number is compared with the branch it merges into, which its
+service names (`PullRequests::base`, `PullRequestHead::base`), never with what the project has
+checked out; a branch, a commit or a clone is compared with the project's HEAD. `Review::against`
+says which, and `Verdict::Nothing` why there is nothing to review (atl-107.64). Only the base and
+the head are laid out. `review::git::history` reads the commits between them from git's objects:
+the files a commit changes as blobs, its measured/ from whichever side has the same tree. For a
+commit whose measured/ neither side has, the tree is made beside the sides, each file the base has
+too a link to it, two at most, and removed at the end. Nothing of the cache is opened to be written
+again: every file is a new one, so none is written through a link. A path that is one name on this
+disk with another of its tree (`PS4` and `ps4`) is not written, and the files check fails on it. A
+tree that a process left behind when it ended is removed when its lock is free. `entries::Reader` reads every commit and keeps what it
+resolved of a measured/ by that tree's name. `history_tests` holds the result to the history read
+from a tree laid out per commit. `mark_review` fetches the head alone; the list and the
+returned queue keep each pull request's functions while its base, its head and the store's files
+stay the same, and apply the marks to them. A merge needs the branch and the merge base that were
+reviewed as well as the head; a branch that only went on has the same merge base, and whether the
+change still applies there is the service's to say. An asking of `gh` ends after 60 seconds, or
+with the review's Cancel.
+`Atlas::review_call_sites` answers who calls a reviewed function from the review's own head, opened
+on the function's platform and firmware.
 
 Every changed names function stays in the review list, including an entry absent from the
 measurements. Its detail reports that C was not found in its image; resolving no function must

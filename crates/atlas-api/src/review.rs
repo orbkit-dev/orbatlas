@@ -27,6 +27,10 @@ pub struct Review {
     /// base is HEAD and the head [`WORKING_TREE`] and the digest of its changed files.
     pub head: String,
     pub base: String,
+    /// What `base` is the merge base with: the branch the pull request merges into, as its host
+    /// names it, or in words the project's HEAD.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub against: String,
     pub verdict: Verdict,
     /// Every check, in the order they ran.
     pub checks: Vec<ReviewCheck>,
@@ -153,6 +157,9 @@ pub struct PullRequestHead {
     pub pr: String,
     pub title: String,
     pub head: String,
+    /// The branch it merges into; empty where the service does not say.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub base: String,
 }
 
 /// One row of Review's open pull requests, with all of its functions and their decisions.
@@ -256,6 +263,8 @@ pub enum Verdict {
     Accept,
     /// A check fails, or cannot be verified here: each said.
     Reject { why: Vec<String> },
+    /// It changes no file, so nothing was checked: why.
+    Nothing { why: String },
 }
 
 impl Verdict {
@@ -263,6 +272,7 @@ impl Verdict {
         match self {
             Verdict::Accept => "accept: every check passes".into(),
             Verdict::Reject { why } => format!("reject: {}", why.join("; ")),
+            Verdict::Nothing { why } => format!("nothing to review: {why}"),
         }
     }
 }

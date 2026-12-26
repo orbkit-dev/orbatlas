@@ -4,6 +4,7 @@
 //! Ownership follows the format's entry identity through ordinary corrections, even when the
 //! annotation directly describes a different function from the one that submitted it.
 
+use super::history_tests::functions;
 use super::*;
 use atlas_api::{ChangeKind, MarkReview, ReviewFunction, ReviewMark, Revision};
 use serde_json::{json, Value};
@@ -228,7 +229,14 @@ fn correction(entry: Entry) {
     let second = submit("beta");
     run(&["checkout", "--quiet", "base"]);
     let read = || {
-        let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
+        let sides = git::fetch(
+            &root,
+            "batch",
+            &cache,
+            &mut history_tests::no_host,
+            &mut |_| {},
+        )
+        .unwrap();
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
         (
             functions(&root, &cache, &sides, &changes, None).unwrap(),
@@ -472,7 +480,14 @@ fn shared_structure_correction(correction: Correction, model: bool, persistent: 
     let unrelated = commit(Some("gamma"));
     run(&["checkout", "--quiet", "base"]);
     let read = || {
-        let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
+        let sides = git::fetch(
+            &root,
+            "batch",
+            &cache,
+            &mut history_tests::no_host,
+            &mut |_| {},
+        )
+        .unwrap();
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
         (
             functions(&root, &cache, &sides, &changes, None).unwrap(),
@@ -518,6 +533,7 @@ fn shared_structure_correction(correction: Correction, model: bool, persistent: 
             pr: "batch".into(),
             title: "Synthetic shared entries".into(),
             head: unrelated.clone(),
+            base: String::new(),
         },
         functions,
     };
@@ -905,7 +921,14 @@ fn structure_lineage_run(
     write(&doc);
     commit("Verify structure identity or copy its version");
     let read = || {
-        let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
+        let sides = git::fetch(
+            &root,
+            "batch",
+            &cache,
+            &mut history_tests::no_host,
+            &mut |_| {},
+        )
+        .unwrap();
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
         functions(&root, &cache, &sides, &changes, None).unwrap()
     };
@@ -1154,7 +1177,14 @@ fn retake_lineage(first_edit: bool, target: &str, preserve: bool) {
     let retaken = commit("Retake the source after its ID assignment");
     run(&["checkout", "--quiet", "base"]);
     let read = || {
-        let sides = git::fetch(&root, "batch", &cache, &mut |_| {}).unwrap();
+        let sides = git::fetch(
+            &root,
+            "batch",
+            &cache,
+            &mut history_tests::no_host,
+            &mut |_| {},
+        )
+        .unwrap();
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
         (
             functions(&root, &cache, &sides, &changes, None).unwrap(),

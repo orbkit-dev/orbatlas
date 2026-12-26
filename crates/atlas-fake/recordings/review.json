@@ -817,7 +817,7 @@
             },
             "lines": [
               "fetching pr/name of the project",
-              "base 33223fced1f0 (the merge base), head 09a665abef77",
+              "base 33223fced1f0 (the merge base with the project's HEAD, on main), head 09a665abef77",
               "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
               "checking each side",
@@ -988,6 +988,7 @@
               "pr": "pr/name",
               "head": "09a665abef77faff07a7ace1310e46c55e634f88",
               "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
+              "against": "the project's HEAD, on main",
               "verdict": {
                 "verdict": "accept"
               },
@@ -1248,7 +1249,7 @@
                   "path": "names/libSceTiny.yaml"
                 }
               ],
-              "summary": "Review of pr/name: base 33223fced1f0 (the merge base), head 09a665abef77\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 2 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyTakesPath: changed\n      params.0.name: path -> src\n      source: params.0: name and type: reading libSceTiny.sprx 0x540\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/name: base 33223fced1f0 (the merge base with the project's HEAD, on main), head 09a665abef77\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 2 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyTakesPath: changed\n      params.0.name: path -> src\n      source: params.0: name and type: reading libSceTiny.sprx 0x540\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [
@@ -2628,6 +2629,229 @@
                 }
               ]
             ],
+            "function_callers": [
+              [
+                {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "MJ0kZzetO8g"
+                  }
+                },
+                {
+                  "Ok": {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    },
+                    "groups": [
+                      {
+                        "source": {
+                          "source": "own"
+                        },
+                        "sites": [
+                          {
+                            "image": "libSceTiny.sprx",
+                            "library": [
+                              "libSceTiny",
+                              true
+                            ],
+                            "caller": [
+                              "sceTinyPassesSecond",
+                              1360
+                            ],
+                            "caller_nid": "1ZoQ5gVVHjk",
+                            "at": 1371,
+                            "kind": "call",
+                            "record": {
+                              "record": "not_reached",
+                              "why": "not_recorded"
+                            },
+                            "opens": {
+                              "library": "libSceTiny",
+                              "function": "1ZoQ5gVVHjk"
+                            }
+                          },
+                          {
+                            "image": "libSceTiny.sprx",
+                            "library": [
+                              "libSceTiny",
+                              true
+                            ],
+                            "caller": [
+                              "JC2T1OVVGgc",
+                              1392
+                            ],
+                            "caller_nid": "JC2T1OVVGgc",
+                            "at": 1402,
+                            "kind": "call",
+                            "record": {
+                              "record": "not_reached",
+                              "why": "not_recorded"
+                            },
+                            "opens": {
+                              "library": "libSceTiny",
+                              "function": "JC2T1OVVGgc"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "source": {
+                          "source": "libraries"
+                        },
+                        "sites": [
+                          {
+                            "image": "libSceTinyCaller.sprx",
+                            "library": [
+                              "libSceTinyCaller",
+                              true
+                            ],
+                            "caller": [
+                              "ojRZtAEqu7w",
+                              0
+                            ],
+                            "caller_nid": "ojRZtAEqu7w",
+                            "at": 4,
+                            "kind": "call",
+                            "record": {
+                              "record": "reached",
+                              "arguments": [],
+                              "result": {
+                                "use": "read",
+                                "at": 16,
+                                "bits": 32,
+                                "address": false
+                              },
+                              "counted": true
+                            },
+                            "opens": {
+                              "library": "libSceTinyCaller",
+                              "function": "ojRZtAEqu7w"
+                            }
+                          },
+                          {
+                            "image": "libSceTinyCaller.sprx",
+                            "library": [
+                              "libSceTinyCaller",
+                              true
+                            ],
+                            "caller": [
+                              "B93woHfYt+A",
+                              48
+                            ],
+                            "caller_nid": "B93woHfYt+A",
+                            "at": 69,
+                            "kind": "call",
+                            "record": {
+                              "record": "reached",
+                              "arguments": [
+                                {
+                                  "position": 0,
+                                  "written": {
+                                    "by": "instruction",
+                                    "at": 66,
+                                    "bits": 64
+                                  },
+                                  "address": false,
+                                  "zero": false
+                                }
+                              ],
+                              "result": {
+                                "use": "read",
+                                "at": 74,
+                                "bits": 32,
+                                "address": false
+                              },
+                              "counted": true
+                            },
+                            "opens": {
+                              "library": "libSceTinyCaller",
+                              "function": "B93woHfYt+A"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "source": {
+                          "source": "corpus",
+                          "corpus": "cusa-99999",
+                          "kind": {
+                            "kind": "title",
+                            "title": "CUSA99999"
+                          }
+                        },
+                        "name": "retail title CUSA99999, synthetic: tiny_caller.c as its eboot.bin",
+                        "sites": [
+                          {
+                            "image": "eboot.bin",
+                            "title": "CUSA99999",
+                            "caller": [
+                              "fn_0",
+                              0
+                            ],
+                            "at": 4,
+                            "kind": "call",
+                            "record": {
+                              "record": "reached",
+                              "arguments": [],
+                              "result": {
+                                "use": "read",
+                                "at": 16,
+                                "bits": 32,
+                                "address": false
+                              },
+                              "counted": true
+                            },
+                            "opens": {
+                              "library": "corpus:cusa-99999/eboot.bin",
+                              "function": "fn_0"
+                            }
+                          },
+                          {
+                            "image": "eboot.bin",
+                            "title": "CUSA99999",
+                            "caller": [
+                              "fn_30",
+                              48
+                            ],
+                            "at": 69,
+                            "kind": "call",
+                            "record": {
+                              "record": "reached",
+                              "arguments": [
+                                {
+                                  "position": 0,
+                                  "written": {
+                                    "by": "instruction",
+                                    "at": 66,
+                                    "bits": 64
+                                  },
+                                  "address": false,
+                                  "zero": false
+                                }
+                              ],
+                              "result": {
+                                "use": "read",
+                                "at": 74,
+                                "bits": 32,
+                                "address": false
+                              },
+                              "counted": true
+                            },
+                            "opens": {
+                              "library": "corpus:cusa-99999/eboot.bin",
+                              "function": "fn_30"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            ],
             "marks": [
               [
                 {
@@ -2812,7 +3036,7 @@
             },
             "lines": [
               "fetching pr/model-reading of the project",
-              "base 33223fced1f0 (the merge base), head 6e31646b2a82",
+              "base 33223fced1f0 (the merge base with the project's HEAD, on main), head 6e31646b2a82",
               "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
               "checking each side",
@@ -2983,6 +3207,7 @@
               "pr": "pr/model-reading",
               "head": "6e31646b2a82479c405ce1b3773c230c6563ac29",
               "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
+              "against": "the project's HEAD, on main",
               "verdict": {
                 "verdict": "accept"
               },
@@ -3246,7 +3471,7 @@
                   "path": "names/libSceTiny.yaml"
                 }
               ],
-              "summary": "Review of pr/model-reading: base 33223fced1f0 (the merge base), head 6e31646b2a82\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 1 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyTakesPath: changed\n      sources: params.0: name and type: reading libSceTiny.sprx 0x540; returns: measurement the synthetic module's own source -> params.0: name and type: model-reading example/model libSceTiny.sprx 0x540 push   rbp; returns: measurement the synthetic module's own source\n      source: params.0: name and type: model-reading example/model libSceTiny.sprx 0x540 push   rbp\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/model-reading: base 33223fced1f0 (the merge base with the project's HEAD, on main), head 6e31646b2a82\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 1 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyTakesPath: changed\n      sources: params.0: name and type: reading libSceTiny.sprx 0x540; returns: measurement the synthetic module's own source -> params.0: name and type: model-reading example/model libSceTiny.sprx 0x540 push   rbp; returns: measurement the synthetic module's own source\n      source: params.0: name and type: model-reading example/model libSceTiny.sprx 0x540 push   rbp\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [
@@ -4410,6 +4635,229 @@
                 }
               ]
             ],
+            "function_callers": [
+              [
+                {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "MJ0kZzetO8g"
+                  }
+                },
+                {
+                  "Ok": {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "MJ0kZzetO8g"
+                    },
+                    "groups": [
+                      {
+                        "source": {
+                          "source": "own"
+                        },
+                        "sites": [
+                          {
+                            "image": "libSceTiny.sprx",
+                            "library": [
+                              "libSceTiny",
+                              true
+                            ],
+                            "caller": [
+                              "sceTinyPassesSecond",
+                              1360
+                            ],
+                            "caller_nid": "1ZoQ5gVVHjk",
+                            "at": 1371,
+                            "kind": "call",
+                            "record": {
+                              "record": "not_reached",
+                              "why": "not_recorded"
+                            },
+                            "opens": {
+                              "library": "libSceTiny",
+                              "function": "1ZoQ5gVVHjk"
+                            }
+                          },
+                          {
+                            "image": "libSceTiny.sprx",
+                            "library": [
+                              "libSceTiny",
+                              true
+                            ],
+                            "caller": [
+                              "JC2T1OVVGgc",
+                              1392
+                            ],
+                            "caller_nid": "JC2T1OVVGgc",
+                            "at": 1402,
+                            "kind": "call",
+                            "record": {
+                              "record": "not_reached",
+                              "why": "not_recorded"
+                            },
+                            "opens": {
+                              "library": "libSceTiny",
+                              "function": "JC2T1OVVGgc"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "source": {
+                          "source": "libraries"
+                        },
+                        "sites": [
+                          {
+                            "image": "libSceTinyCaller.sprx",
+                            "library": [
+                              "libSceTinyCaller",
+                              true
+                            ],
+                            "caller": [
+                              "ojRZtAEqu7w",
+                              0
+                            ],
+                            "caller_nid": "ojRZtAEqu7w",
+                            "at": 4,
+                            "kind": "call",
+                            "record": {
+                              "record": "reached",
+                              "arguments": [],
+                              "result": {
+                                "use": "read",
+                                "at": 16,
+                                "bits": 32,
+                                "address": false
+                              },
+                              "counted": true
+                            },
+                            "opens": {
+                              "library": "libSceTinyCaller",
+                              "function": "ojRZtAEqu7w"
+                            }
+                          },
+                          {
+                            "image": "libSceTinyCaller.sprx",
+                            "library": [
+                              "libSceTinyCaller",
+                              true
+                            ],
+                            "caller": [
+                              "B93woHfYt+A",
+                              48
+                            ],
+                            "caller_nid": "B93woHfYt+A",
+                            "at": 69,
+                            "kind": "call",
+                            "record": {
+                              "record": "reached",
+                              "arguments": [
+                                {
+                                  "position": 0,
+                                  "written": {
+                                    "by": "instruction",
+                                    "at": 66,
+                                    "bits": 64
+                                  },
+                                  "address": false,
+                                  "zero": false
+                                }
+                              ],
+                              "result": {
+                                "use": "read",
+                                "at": 74,
+                                "bits": 32,
+                                "address": false
+                              },
+                              "counted": true
+                            },
+                            "opens": {
+                              "library": "libSceTinyCaller",
+                              "function": "B93woHfYt+A"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "source": {
+                          "source": "corpus",
+                          "corpus": "cusa-99999",
+                          "kind": {
+                            "kind": "title",
+                            "title": "CUSA99999"
+                          }
+                        },
+                        "name": "retail title CUSA99999, synthetic: tiny_caller.c as its eboot.bin",
+                        "sites": [
+                          {
+                            "image": "eboot.bin",
+                            "title": "CUSA99999",
+                            "caller": [
+                              "fn_0",
+                              0
+                            ],
+                            "at": 4,
+                            "kind": "call",
+                            "record": {
+                              "record": "reached",
+                              "arguments": [],
+                              "result": {
+                                "use": "read",
+                                "at": 16,
+                                "bits": 32,
+                                "address": false
+                              },
+                              "counted": true
+                            },
+                            "opens": {
+                              "library": "corpus:cusa-99999/eboot.bin",
+                              "function": "fn_0"
+                            }
+                          },
+                          {
+                            "image": "eboot.bin",
+                            "title": "CUSA99999",
+                            "caller": [
+                              "fn_30",
+                              48
+                            ],
+                            "at": 69,
+                            "kind": "call",
+                            "record": {
+                              "record": "reached",
+                              "arguments": [
+                                {
+                                  "position": 0,
+                                  "written": {
+                                    "by": "instruction",
+                                    "at": 66,
+                                    "bits": 64
+                                  },
+                                  "address": false,
+                                  "zero": false
+                                }
+                              ],
+                              "result": {
+                                "use": "read",
+                                "at": 74,
+                                "bits": 32,
+                                "address": false
+                              },
+                              "counted": true
+                            },
+                            "opens": {
+                              "library": "corpus:cusa-99999/eboot.bin",
+                              "function": "fn_30"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            ],
             "marks": [
               [
                 {
@@ -4594,7 +5042,7 @@
             },
             "lines": [
               "fetching pr/annotations of the project",
-              "base 33223fced1f0 (the merge base), head 3260d71ce81c",
+              "base 33223fced1f0 (the merge base with the project's HEAD, on main), head 3260d71ce81c",
               "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
               "checking each side",
@@ -4765,6 +5213,7 @@
               "pr": "pr/annotations",
               "head": "3260d71ce81c1701ff67cc4179c1e3f864fdb331",
               "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
+              "against": "the project's HEAD, on main",
               "verdict": {
                 "verdict": "accept"
               },
@@ -5080,7 +5529,7 @@
                   "path": "annotations/ps4/11.00/libSceTiny.yaml"
                 }
               ],
-              "summary": "Review of pr/annotations: base 33223fced1f0 (the merge base), head 3260d71ce81c\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 0 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (2):\n  libSceTiny\n    open reading item function:0x600 in 0x860: added\n      function: (none) -> 0x860\n      item: (none) -> function:0x600\n      reason: (none) -> A caller is needed to explain this item.\n      source: reason: reading libSceTiny.sprx 0x860\n    local review_counter in 0x860 (register RAX, at 0x864): added\n      at: (none) -> 0x864\n      function: (none) -> 0x860\n      name: (none) -> review_counter\n      register: (none) -> RAX\n      source: name: reading libSceTiny.sprx 0x860\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/annotations: base 33223fced1f0 (the merge base with the project's HEAD, on main), head 3260d71ce81c\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 0 file(s) of include/ and man/ changed, 0 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (2):\n  libSceTiny\n    open reading item function:0x600 in 0x860: added\n      function: (none) -> 0x860\n      item: (none) -> function:0x600\n      reason: (none) -> A caller is needed to explain this item.\n      source: reason: reading libSceTiny.sprx 0x860\n    local review_counter in 0x860 (register RAX, at 0x864): added\n      at: (none) -> 0x864\n      function: (none) -> 0x860\n      name: (none) -> review_counter\n      register: (none) -> RAX\n      source: name: reading libSceTiny.sprx 0x860\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [
@@ -9749,6 +10198,52 @@
                 }
               ]
             ],
+            "function_callers": [
+              [
+                {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "VBbg0Nvry6I"
+                  }
+                },
+                {
+                  "Ok": {
+                    "function": {
+                      "library": "libSceTiny",
+                      "function": "VBbg0Nvry6I"
+                    },
+                    "groups": [
+                      {
+                        "source": {
+                          "source": "own"
+                        },
+                        "sites": []
+                      },
+                      {
+                        "source": {
+                          "source": "libraries"
+                        },
+                        "sites": []
+                      },
+                      {
+                        "source": {
+                          "source": "corpus",
+                          "corpus": "cusa-99999",
+                          "kind": {
+                            "kind": "title",
+                            "title": "CUSA99999"
+                          }
+                        },
+                        "name": "retail title CUSA99999, synthetic: tiny_caller.c as its eboot.bin",
+                        "sites": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            ],
             "marks": [
               [
                 {
@@ -9933,7 +10428,7 @@
             },
             "lines": [
               "fetching pr/contradiction of the project",
-              "base 33223fced1f0 (the merge base), head ca0a695380bc",
+              "base 33223fced1f0 (the merge base with the project's HEAD, on main), head ca0a695380bc",
               "1 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
               "checking each side",
@@ -10104,6 +10599,7 @@
               "pr": "pr/contradiction",
               "head": "ca0a695380bc7643ae3357ad670c52f59aad7ccd",
               "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
+              "against": "the project's HEAD, on main",
               "verdict": {
                 "verdict": "reject",
                 "why": [
@@ -10291,7 +10787,7 @@
                   "path": "names/libSceTiny.yaml"
                 }
               ],
-              "summary": "Review of pr/contradiction: base 33223fced1f0 (the merge base), head ca0a695380bc\nVerdict: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 8 no longer generated\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [FAIL] check: 1 new contradiction(s), 0 file(s) that do not read\n      new: names/libSceTiny.yaml: functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n      checked: libSceTiny, the libraries it changes\n  [FAIL] generated: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 8 no longer generated\n      include/orbis/libSceTiny.h: no longer generated\n      include/orbis/libSceTiny.names.h: no longer generated\n      man/orbis/man3/sceTinyDeviceSize.3: no longer generated\n      man/orbis/man3/sceTinyErrnoWrapper.3: no longer generated\n      man/orbis/man3/sceTinyStateGet.3: no longer generated\n      man/orbis/man3/sceTinyTakesBuffer.3: no longer generated\n      man/orbis/man3/sceTinyTakesMode.3: no longer generated\n      man/orbis/man3/sceTinyTakesPath.3: no longer generated\n      refused: libSceTiny: headers: names/libSceTiny.yaml contradicts measured/ps4/libSceTiny/:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyNoSuchFunction: added\n      function: (none) -> sceTinyNoSuchFunction\n      returns: (none) -> int32_t\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/contradiction: base 33223fced1f0 (the merge base with the project's HEAD, on main), head ca0a695380bc\nVerdict: reject: check FAIL: 1 new contradiction(s), 0 file(s) that do not read; generated FAIL: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 8 no longer generated\n\nChecks:\n  [pass] files: 1 file(s) changed, each a plain file\n  [FAIL] check: 1 new contradiction(s), 0 file(s) that do not read\n      new: names/libSceTiny.yaml: functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n      checked: libSceTiny, the libraries it changes\n  [FAIL] generated: the generator refuses 1 library(ies) of the pull request; 0 file(s) of include/ and man/ changed, 0 new, 8 no longer generated\n      include/orbis/libSceTiny.h: no longer generated\n      include/orbis/libSceTiny.names.h: no longer generated\n      man/orbis/man3/sceTinyDeviceSize.3: no longer generated\n      man/orbis/man3/sceTinyErrnoWrapper.3: no longer generated\n      man/orbis/man3/sceTinyStateGet.3: no longer generated\n      man/orbis/man3/sceTinyTakesBuffer.3: no longer generated\n      man/orbis/man3/sceTinyTakesMode.3: no longer generated\n      man/orbis/man3/sceTinyTakesPath.3: no longer generated\n      refused: libSceTiny: headers: names/libSceTiny.yaml contradicts measured/ps4/libSceTiny/:\n  functions.sceTinyNoSuchFunction: not-measured: nothing in the measurements is RJ49XndouCY, the NID of this name. Either the name is misspelled, or it belongs to another library, or it is genuinely unmeasured and must say so with `unmeasured: true`\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (1):\n  libSceTiny\n    function sceTinyNoSuchFunction: added\n      function: (none) -> sceTinyNoSuchFunction\n      returns: (none) -> int32_t\n      source: returns: measurement the synthetic module's own source\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [
@@ -10476,6 +10972,25 @@
                         "after": "sceTinyNoSuchFunction"
                       }
                     ]
+                  }
+                }
+              ]
+            ],
+            "function_callers": [
+              [
+                {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "function": {
+                    "library": "libSceTiny",
+                    "function": "RJ49XndouCY"
+                  }
+                },
+                {
+                  "Err": {
+                    "not_found": {
+                      "why": "libSceTiny measures no function RJ49XndouCY"
+                    }
                   }
                 }
               ]
@@ -10669,7 +11184,7 @@
             },
             "lines": [
               "fetching pr/new-files of the project",
-              "base 33223fced1f0 (the merge base), head 5792525083c3",
+              "base 33223fced1f0 (the merge base with the project's HEAD, on main), head 5792525083c3",
               "2 file(s) changed; reading names/, annotations/ and sets/ on each side",
               "opening each side as a project, read only",
               "checking each side",
@@ -10840,6 +11355,7 @@
               "pr": "pr/new-files",
               "head": "5792525083c38e101dd4b04e2bad139f92dc29a6",
               "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
+              "against": "the project's HEAD, on main",
               "verdict": {
                 "verdict": "accept"
               },
@@ -11170,7 +11686,7 @@
                   "path": "names/libSceTinyCaller.yaml"
                 }
               ],
-              "summary": "Review of pr/new-files: base 33223fced1f0 (the merge base), head 5792525083c3\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 2 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 0 file(s) of include/ and man/ changed, 1 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (3):\n  libSceTinyCaller\n    file annotations/ps4/11.00/libSceTinyCaller.yaml: added\n      image: (none) -> {\"path\":\"/system/common/lib/libSceTinyCaller.sprx\",\"sha256\":\"538c0545543c5d6467851549db43fb0be0ef0f2e603aa123ffe6f46ba9b20bc8\"}\n      library: (none) -> libSceTinyCaller\n      schema: (none) -> orbatlas-annotations/1\n    image structure TinyCallerStateKeptAcrossEverySecondCall: added\n      fields.0.name: (none) -> state\n      fields.0.offset: (none) -> 0\n      fields.0.size: (none) -> 8\n      fields.0.type: (none) -> uint64_t\n      id: (none) -> str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff\n      name: (none) -> TinyCallerStateKeptAcrossEverySecondCall\n      size: (none) -> 8\n      source: fields.0: name and type: reading libSceTinyCaller.sprx 0x0\n      source: structure: reading libSceTinyCaller.sprx 0x0\n    file names/libSceTinyCaller.yaml: added\n      library: (none) -> libSceTinyCaller\n      schema: (none) -> orbatlas-names/1\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
+              "summary": "Review of pr/new-files: base 33223fced1f0 (the merge base with the project's HEAD, on main), head 5792525083c3\nVerdict: accept: every check passes\n\nChecks:\n  [pass] files: 2 file(s) changed, each a plain file\n  [pass] check: no new contradiction (0 before, 0 after)\n  [pass] generated: 0 file(s) of include/ and man/ changed, 1 new, 0 no longer generated\n  [pass] measured: measured/ is not changed, but for what the console's runs give\n  [pass] hardware: no console run is added or changed\n\nChanges (3):\n  libSceTinyCaller\n    file annotations/ps4/11.00/libSceTinyCaller.yaml: added\n      image: (none) -> {\"path\":\"/system/common/lib/libSceTinyCaller.sprx\",\"sha256\":\"538c0545543c5d6467851549db43fb0be0ef0f2e603aa123ffe6f46ba9b20bc8\"}\n      library: (none) -> libSceTinyCaller\n      schema: (none) -> orbatlas-annotations/1\n    image structure TinyCallerStateKeptAcrossEverySecondCall: added\n      fields.0.name: (none) -> state\n      fields.0.offset: (none) -> 0\n      fields.0.size: (none) -> 8\n      fields.0.type: (none) -> uint64_t\n      id: (none) -> str_6a27a12b5fc9a0da9f147202a3021a65ce83cdf9e28ae890bbcc3bd59939dbff\n      name: (none) -> TinyCallerStateKeptAcrossEverySecondCall\n      size: (none) -> 8\n      source: fields.0: name and type: reading libSceTinyCaller.sprx 0x0\n      source: structure: reading libSceTinyCaller.sprx 0x0\n    file names/libSceTinyCaller.yaml: added\n      library: (none) -> libSceTinyCaller\n      schema: (none) -> orbatlas-names/1\n\nReviewed locally by orbatlas: the pull request was read and checked, nothing of it was run.\n"
             },
             "details": [
               [
@@ -11694,6 +12210,7 @@
             ],
             "functions": [],
             "function_details": [],
+            "function_callers": [],
             "marks": [],
             "merges": [
               {
@@ -11917,6 +12434,7 @@
               "pr": "working tree",
               "head": "working tree 4fbd72fe1a22",
               "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
+              "against": "HEAD",
               "verdict": {
                 "verdict": "accept"
               },
@@ -12924,6 +13442,7 @@
             ],
             "functions": [],
             "function_details": [],
+            "function_callers": [],
             "marks": [],
             "merges": []
           }
@@ -13109,6 +13628,7 @@
               "pr": "working tree",
               "head": "working tree 4fbd72fe1a22",
               "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
+              "against": "HEAD",
               "verdict": {
                 "verdict": "accept"
               },
@@ -14123,6 +14643,7 @@
             ],
             "functions": [],
             "function_details": [],
+            "function_callers": [],
             "marks": [],
             "merges": []
           }
@@ -14310,6 +14831,7 @@
               "pr": "working tree",
               "head": "working tree 4fbd72fe1a22",
               "base": "33223fced1f0ec0b3ea38a90269c5ddea5f53532",
+              "against": "HEAD",
               "verdict": {
                 "verdict": "accept"
               },
@@ -15329,6 +15851,7 @@
             ],
             "functions": [],
             "function_details": [],
+            "function_callers": [],
             "marks": [],
             "merges": []
           }

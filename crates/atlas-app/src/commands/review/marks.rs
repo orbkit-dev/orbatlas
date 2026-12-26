@@ -6,7 +6,9 @@
 
 use std::path::{Path, PathBuf};
 
-use atlas_api::{MarkReview, ReviewFunction, ReviewFunctionId, ReviewMark, ReviewMarkAt};
+use atlas_api::{
+    MarkReview, ReviewFunction, ReviewFunctionId, ReviewMark, ReviewMarkAt, UnreadPullRequest,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Default, Serialize, Deserialize)]
@@ -110,46 +112,68 @@ pub(crate) fn set(
 /// A returned pull request, function, and the comment the queue shows.
 pub type Returned = (String, ReviewFunctionId, String);
 
+/// The functions returned, and the pull requests that could not be read again, for which the
+/// functions are those known when it was last reviewed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReturnedWork {
+    pub functions: Vec<Returned>,
+    pub unread: Vec<UnreadPullRequest>,
+}
+
 /// The describe queue's one path to returned functions and their latest comments.
 /// Its project is the same App the review opened, with the same configured review session store.
-pub fn returned(project: &crate::api::App) -> Result<Vec<Returned>, String> {
+/// A pull request that cannot be read stops no other: its returns are told as last known, and why.
+pub fn returned(project: &crate::api::App) -> Result<ReturnedWork, String> {
     let ask = project
         .review_ask(super::Of::Pull(String::new()))
         .map_err(|e| e.to_string())?;
-    let store_path = path(&ask.cache, &ask.place.root);
+    let root = &ask.place.root;
+    let store_path = path(&ask.cache, root);
     let store = read(&store_path)?;
-    let mut out = Vec::new();
+    let mut out = ReturnedWork::default();
     for (pr, remembered) in &store.current {
-        let mut candidates = remembered.clone();
-        apply(&store, pr, &mut candidates);
-        if !candidates
+        let mut known = remembered.clone();
+        apply(&store, pr, &mut known);
+        if !known
             .iter()
             .any(|f| matches!(f.mark, ReviewMark::Returned { .. }))
         {
             continue;
         }
-        let sides = match super::git::fetch(&ask.place.root, pr, &ask.cache, &mut |_| {}) {
-            Ok(sides) => sides,
-            Err(_) if super::git::retired(&ask.place.root, pr)? => continue,
-            Err(why) => return Err(why),
-        };
-        let changes = super::entries::changes(
-            &sides.base_dir,
-            &sides.head_dir,
-            &sides.files,
-            Some(&ask.inputs.modules),
-        );
-        let mut functions = super::functions(
-            &ask.place.root,
+        let now = super::git::fetch(
+            root,
+            pr,
             &ask.cache,
-            &sides,
-            &changes,
-            Some(&ask.inputs.modules),
-        )?;
-        apply(&store, pr, &mut functions);
+            &mut |n| super::merges_into(&ask.service, root, n, &|| false),
+            &mut |_| {},
+        )
+        .and_then(|sides| {
+            super::pulls::functions(
+                root,
+                &ask.cache,
+                Some(&ask.inputs.modules),
+                &project.pulls_read,
+                pr,
+                &sides,
+            )
+        });
+        let functions = match now {
+            Ok(mut functions) => {
+                apply(&store, pr, &mut functions);
+                functions
+            }
+            Err(_) if super::git::retired(root, pr).unwrap_or(false) => continue,
+            Err(why) => {
+                out.unread.push(UnreadPullRequest {
+                    pr: pr.clone(),
+                    reason: why,
+                });
+                known
+            }
+        };
         for function in functions {
             if let ReviewMark::Returned { comment } = function.mark {
-                out.push((pr.clone(), function.id, comment));
+                out.functions.push((pr.clone(), function.id, comment));
             }
         }
     }

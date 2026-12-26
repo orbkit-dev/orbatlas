@@ -39,6 +39,7 @@ fn review_counts_current_needs_even_when_a_settled_item_keeps_its_reason() {
         pr: "synthetic".into(),
         head: "head".into(),
         base: "base".into(),
+        against: "main".into(),
         verdict: atlas_api::Verdict::Accept,
         checks: vec![],
         changes: vec![],

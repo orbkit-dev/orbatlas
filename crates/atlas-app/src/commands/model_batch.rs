@@ -10,6 +10,8 @@ use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
 
 use atlas_api::{
     Atlas, Command as EditCommand, Committed, Edit, FunctionId, Job, StartJob, Started,
@@ -84,6 +86,16 @@ pub trait PullRequests {
     fn list(&mut self, _project: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
         Err("pull request listing unavailable".into())
     }
+    /// The branch pull request `pr` merges into, by its name alone. `stop` is asked while the
+    /// service has not answered: true ends the wait, refused.
+    fn base(
+        &mut self,
+        _project: &Path,
+        _pr: &str,
+        _stop: &dyn Fn() -> bool,
+    ) -> Result<String, String> {
+        Err("the pull request service does not say".into())
+    }
     /// Merge exactly this head; the service must refuse a head that moved.
     fn merge(&mut self, _project: &Path, _pr: &str, _head: &str) -> Result<String, String> {
         Err("pull request merging unavailable".into())
@@ -119,12 +131,6 @@ impl PullRequests for GhPullRequests {
     }
     fn list(&mut self, project: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
         #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Repository {
-            name_with_owner: String,
-            url: String,
-        }
-        #[derive(Deserialize)]
         struct Head {
             sha: String,
         }
@@ -133,34 +139,21 @@ impl PullRequests for GhPullRequests {
             number: u64,
             title: String,
             head: Head,
+            base: Base,
         }
-        let origin = git(project, &["remote", "get-url", "origin"])?;
-        let repository = gh(
-            project,
-            &["repo", "view", &origin, "--json", "nameWithOwner,url"],
-        )?;
-        let repository: Repository =
-            serde_json::from_str(&repository).map_err(|e| format!("gh repo view: {e}"))?;
-        let host = repository
-            .url
-            .strip_prefix("https://")
-            .or_else(|| repository.url.strip_prefix("http://"))
-            .and_then(|u| u.split('/').next())
-            .ok_or("gh repo view returned no host")?;
-        let endpoint = format!(
-            "repos/{}/pulls?state=open&per_page=100",
-            repository.name_with_owner
-        );
+        let (host, repository) = hosted(project, NEVER)?;
+        let endpoint = format!("repos/{repository}/pulls?state=open&per_page=100");
         let listed = gh(
             project,
             &[
                 "api",
                 "--hostname",
-                host,
+                &host,
                 "--paginate",
                 "--slurp",
                 &endpoint,
             ],
+            NEVER,
         )?;
         let pages: Vec<Vec<Listed>> =
             serde_json::from_str(&listed).map_err(|e| format!("gh pull requests: {e}"))?;
@@ -171,8 +164,27 @@ impl PullRequests for GhPullRequests {
                 pr: p.number.to_string(),
                 title: p.title,
                 head: p.head.sha,
+                base: p.base.name,
             })
             .collect())
+    }
+
+    fn base(
+        &mut self,
+        project: &Path,
+        pr: &str,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<String, String> {
+        #[derive(Deserialize)]
+        struct Asked {
+            base: Base,
+        }
+        let (host, repository) = hosted(project, stop)?;
+        let endpoint = format!("repos/{repository}/pulls/{pr}");
+        let asked = gh(project, &["api", "--hostname", &host, &endpoint], stop)?;
+        serde_json::from_str::<Asked>(&asked)
+            .map(|p| p.base.name)
+            .map_err(|e| format!("gh pull request {pr}: {e}"))
     }
 
     fn merge(&mut self, project: &Path, pr: &str, head: &str) -> Result<String, String> {
@@ -190,20 +202,118 @@ impl PullRequests for GhPullRequests {
                 "--",
                 pr,
             ],
+            NEVER,
         )
+        .map_err(|e| match e.strip_suffix(NO_ANSWER) {
+            // Stopped here, not there: what the host did of it is not known.
+            Some(_) => format!("{e}; it may have merged: refresh the pull requests"),
+            None => e,
+        })
     }
 }
 
-fn gh(project: &Path, args: &[&str]) -> Result<String, String> {
+/// The branch a pull request merges into, as GitHub's API says it.
+#[derive(Deserialize)]
+struct Base {
+    #[serde(rename = "ref")]
+    name: String,
+}
+
+/// The host and the `owner/name` of the project's origin.
+fn hosted(project: &Path, stop: &dyn Fn() -> bool) -> Result<(String, String), String> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Repository {
+        name_with_owner: String,
+        url: String,
+    }
+    let origin = git(project, &["remote", "get-url", "origin"])?;
+    let repository = gh(
+        project,
+        &["repo", "view", &origin, "--json", "nameWithOwner,url"],
+        stop,
+    )?;
+    let repository: Repository =
+        serde_json::from_str(&repository).map_err(|e| format!("gh repo view: {e}"))?;
+    let host = repository
+        .url
+        .strip_prefix("https://")
+        .or_else(|| repository.url.strip_prefix("http://"))
+        .and_then(|u| u.split('/').next())
+        .ok_or("gh repo view returned no host")?;
+    Ok((host.to_string(), repository.name_with_owner))
+}
+
+/// How long one asking of `gh` may take, and what its refusal then ends with.
+const LIMIT: Duration = Duration::from_secs(60);
+const NO_ANSWER: &str = "it did not answer in time and was stopped";
+
+/// An asking that only the time ends.
+const NEVER: &dyn Fn() -> bool = &|| false;
+
+fn gh(project: &Path, args: &[&str], stop: &dyn Fn() -> bool) -> Result<String, String> {
     let mut command = Command::new("gh");
     atlas_shared::git::without_git_env(&mut command, std::env::vars_os());
-    let out = command
-        .current_dir(project)
-        .args(args)
+    command.current_dir(project).args(args);
+    output(answered(&mut command, LIMIT, stop, "gh")?, "gh")
+}
+
+/// What `command` answers, killed after `limit` or once `stop` says so. Its output is read beside
+/// it, and a program it started that keeps the output open is not waited for either.
+fn answered(
+    command: &mut Command,
+    limit: Duration,
+    stop: &dyn Fn() -> bool,
+    said: &str,
+) -> Result<std::process::Output, String> {
+    fn read(mut from: impl std::io::Read + Send + 'static) -> Receiver<Vec<u8>> {
+        let (to, all) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let _ = from.read_to_end(&mut bytes);
+            let _ = to.send(bytes);
+        });
+        all
+    }
+    let since = Instant::now();
+    let failed = |e: std::io::Error| format!("{said}: {e}");
+    let mut child = command
         .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("gh: {e}"))?;
-    output(out, "gh")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(failed)?;
+    let stdout = child.stdout.take().map(read);
+    let stderr = child.stderr.take().map(read);
+    let (mut status, mut read) = (None, [None, None]);
+    loop {
+        if status.is_none() {
+            status = child.try_wait().map_err(failed)?;
+        }
+        for (bytes, from) in read.iter_mut().zip([&stdout, &stderr]) {
+            if bytes.is_none() {
+                *bytes = from.as_ref().and_then(|from| from.try_recv().ok());
+            }
+        }
+        if let (Some(status), [Some(stdout), Some(stderr)]) = (status, &mut read) {
+            return Ok(std::process::Output {
+                status,
+                stdout: std::mem::take(stdout),
+                stderr: std::mem::take(stderr),
+            });
+        }
+        let why = if stop() {
+            "cancelled"
+        } else if since.elapsed() >= limit {
+            NO_ANSWER
+        } else {
+            std::thread::sleep(Duration::from_millis(10));
+            continue;
+        };
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(format!("{said}: {why}"));
+    }
 }
 
 /// An in-process batch handle. A failed save, review or hook does not count a function. A
@@ -644,6 +754,36 @@ fn output(out: std::process::Output, command: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A program that does not answer is stopped at the limit or by a cancel, one it started that
+    /// keeps the output open too. The control: one that answers in time.
+    #[test]
+    fn a_service_that_does_not_answer_is_stopped() {
+        let sh = |script: &str, limit: u64, stop: bool| {
+            let since = Instant::now();
+            let answer = answered(
+                Command::new("sh").args(["-c", script]),
+                Duration::from_millis(limit),
+                &|| stop,
+                "gh",
+            );
+            assert!(since.elapsed() < Duration::from_secs(10), "{script}");
+            answer.and_then(|out| output(out, "gh"))
+        };
+        let late = Err(format!("gh: {NO_ANSWER}"));
+        assert_eq!(sh("exec sleep 20", 100, false), late);
+        assert_eq!(sh("sleep 20 & echo early", 300, false), late);
+        assert_eq!(
+            sh("exec sleep 20", 60_000, true),
+            Err("gh: cancelled".into())
+        );
+        assert_eq!(sh("echo main", 60_000, false), Ok("main".into()));
+        let refused = sh("echo no such pull request >&2; exit 1", 60_000, false);
+        assert_eq!(refused, Err("gh: no such pull request".into()));
+        // More than a pipe holds.
+        let long = sh("head -c 300000 /dev/zero | tr '\\0' x", 60_000, false);
+        assert_eq!(long.unwrap().len(), 300_000);
+    }
 
     #[test]
     fn submitted_image_is_retained_in_commit_metadata_with_legacy_control() {

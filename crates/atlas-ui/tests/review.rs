@@ -944,3 +944,74 @@ fn function_results_share_the_selected_image_for_names_annotations_and_all_tabs(
         }
     }
 }
+
+/// atl-107.64: a review with nothing changed says so and why, and neither accepts nor merges; the
+/// card says what a pull request is compared with. The control: the same review accepted.
+#[test]
+fn a_review_with_nothing_changed_is_no_accept_and_says_why() {
+    let why = "its head is already in main, the branch it merges into";
+    for nothing in [true, false] {
+        let mut v = Fake::review().recording().clone();
+        let (_, answer) = v
+            .jobs
+            .iter_mut()
+            .find(|(job, _)| matches!(job, atlas_api::Job::Review { pr } if pr == "pr/name"))
+            .unwrap();
+        let record = answer.as_mut().unwrap().review.as_mut().unwrap();
+        record.review.against = "main".into();
+        if nothing {
+            record.review.verdict = atlas_api::Verdict::Nothing { why: why.into() };
+            record.review.checks.clear();
+            record.review.changes.clear();
+            record.review.files.clear();
+            record.functions = Some(Vec::new());
+        }
+        let mut h = over_recording(v);
+        assert!(matches!(
+            review(&mut h, "pr/name"),
+            JobState::Succeeded { .. }
+        ));
+        assert!(any_contains(&h, "compared with main · base "));
+        assert_eq!(has(&h, words::NOTHING_TO_REVIEW), nothing);
+        assert_eq!(any_contains(&h, why), nothing);
+        assert_eq!(has(&h, words::ACCEPT), !nothing);
+        assert_eq!(any_contains(&h, "every check passes"), !nothing);
+        assert_eq!(any_contains(&h, words::MERGE_NOT_READY), !nothing);
+        assert!(!has(&h, words::REJECT));
+    }
+}
+
+/// The working tree the same: nothing saved since HEAD is nothing to commit.
+#[test]
+fn a_working_tree_with_nothing_changed_offers_no_commit() {
+    let why = "no file of the data differs from HEAD";
+    for nothing in [true, false] {
+        let mut v = Fake::review().recording().clone();
+        let (_, answer) = v
+            .jobs
+            .iter_mut()
+            .find(|(job, _)| matches!(job, atlas_api::Job::ReviewChanges))
+            .unwrap();
+        let record = answer.as_mut().unwrap().review.as_mut().unwrap();
+        if nothing {
+            record.review.verdict = atlas_api::Verdict::Nothing { why: why.into() };
+            record.review.checks.clear();
+            record.review.changes.clear();
+            record.review.files.clear();
+        }
+        let mut h = over_recording(v);
+        button(&mut h, words::REVIEW_MINE);
+        for _ in 0..400 {
+            if h.state().jobs.ended.is_some() {
+                break;
+            }
+            h.run_steps(1);
+        }
+        h.run_steps(4);
+        assert_eq!(has(&h, words::NOTHING_TO_COMMIT), nothing);
+        assert_eq!(any_contains(&h, why), nothing);
+        assert_eq!(has(&h, words::READY_TO_COMMIT), !nothing);
+        assert_eq!(any_contains(&h, words::COMMIT_NOTE), !nothing);
+        assert!(!has(&h, words::NOT_READY));
+    }
+}

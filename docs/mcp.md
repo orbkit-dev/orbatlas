@@ -217,6 +217,8 @@ the library queue. A set export absent from the selected platform or firmware is
 members continue. Only libraries reached from the targets are loaded at the selected session's
 platform and firmware. A reached library unavailable there is reported in `not_answerable`
 with its reason; an unrelated library measured only at another firmware is never opened.
+A pull request with returned functions that cannot be read now is told in `unread_pull_requests`
+with its reason; its returns stay in the queue as last known.
 Unknown or malformed sets refuse. Library selectors retain the whole-library
 queue, including unrelated internals. Describe's first pass uses this same target selection.
 Ordinary work comes only from the selected session's targets and transitive callees.

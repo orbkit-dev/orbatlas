@@ -9,8 +9,18 @@ use atlas_api::{
 
 impl App {
     pub(crate) fn next_function_of(&self, libraries: &[String]) -> Result<NextFunction, Refusal> {
+        self.with_returned(|returned| self.next_function_returned(libraries, returned))
+    }
+
+    /// The queue over the functions returned now, with the pull requests that could not be read.
+    fn with_returned(
+        &self,
+        queue: impl FnOnce(Vec<crate::review::Returned>) -> Result<NextFunction, Refusal>,
+    ) -> Result<NextFunction, Refusal> {
         let returned = crate::review::returned(self).map_err(refused)?;
-        self.next_function_returned(libraries, returned)
+        let mut next = queue(returned.functions)?;
+        next.unread_pull_requests = returned.unread;
+        Ok(next)
     }
 
     fn next_function_returned(
@@ -26,8 +36,7 @@ impl App {
         libraries: &[String],
         attempted: &[ReviewFunctionId],
     ) -> Result<NextFunction, Refusal> {
-        let returned = crate::review::returned(self).map_err(refused)?;
-        self.next_function_run(libraries, returned, attempted, None)
+        self.with_returned(|returned| self.next_function_run(libraries, returned, attempted, None))
     }
 
     pub(crate) fn next_function_selection(
@@ -131,8 +140,9 @@ impl App {
             }
         }
         let libraries: Vec<_> = libraries.into_iter().collect();
-        let returned = crate::review::returned(self).map_err(refused)?;
-        self.next_function_run(&libraries, returned, attempted, Some(&targets))
+        self.with_returned(|returned| {
+            self.next_function_run(&libraries, returned, attempted, Some(&targets))
+        })
     }
 
     fn next_function_run(

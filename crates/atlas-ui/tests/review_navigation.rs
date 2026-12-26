@@ -228,7 +228,11 @@ fn local_annotation_functions_remain_reachable_without_hosted_discovery() {
                 Ok("decision kept".into()),
             ));
         }
-        let base_head = words::base_head(&review.review.base, &review.review.head);
+        let base_head = words::base_head(
+            &review.review.against,
+            &review.review.base,
+            &review.review.head,
+        );
         recording.review = Some(review);
         recording.pull_requests = Some(Err(atlas_api::Refusal::NotFound {
             why: "synthetic hosted discovery unavailable".into(),
@@ -303,7 +307,11 @@ fn unified_review_c_draws_each_before_line_above_its_after_line() {
 fn the_opened_reviews_changes_and_base_to_head_are_visible_before_hosted_requests() {
     let mut recording = Fake::review().recording().clone();
     let review = recorded("pr/name");
-    let base_head = words::base_head(&review.review.base, &review.review.head);
+    let base_head = words::base_head(
+        &review.review.against,
+        &review.review.base,
+        &review.review.head,
+    );
     let change = words::review_function_row(&review.functions.as_ref().unwrap()[0]);
     recording.review = Some(review);
     let mut h = over(recording, (1440.0, 900.0));

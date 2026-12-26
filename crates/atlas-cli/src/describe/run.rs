@@ -114,6 +114,9 @@ struct Report {
     skipped: Vec<NextFunctionUnavailable>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     unavailable_images: Vec<atlas_api::UnavailableImage>,
+    /// Pull requests with returned functions that could not be read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    unread_pull_requests: Vec<atlas_api::UnreadPullRequest>,
     functions: Vec<FunctionRun>,
     pull_requests: Vec<String>,
     error: Option<String>,
@@ -125,6 +128,12 @@ impl Report {
         self.unavailable_images.extend(images);
         self.unavailable_images.sort();
         self.unavailable_images.dedup();
+    }
+
+    fn retain_unread_pull_requests(&mut self, pulls: Vec<atlas_api::UnreadPullRequest>) {
+        self.unread_pull_requests.extend(pulls);
+        self.unread_pull_requests.sort();
+        self.unread_pull_requests.dedup();
     }
 }
 
@@ -296,6 +305,7 @@ fn drive(
             scope.queue(source, &attempted).map_err(|e| e.to_string())?
         };
         report.retain_unavailable_images(next.unavailable_images);
+        report.retain_unread_pull_requests(next.unread_pull_requests);
         for unavailable in next.not_answerable {
             if (scope.selection.is_some()
                 || scope
@@ -658,6 +668,7 @@ fn documentation_queue_for(
         // unrelated libraries. Public rows below still include complete readings.
         let discovered = scope.queue(source, &[]).map_err(|e| e.to_string())?;
         report.retain_unavailable_images(discovered.unavailable_images);
+        report.retain_unread_pull_requests(discovered.unread_pull_requests);
         report.skipped.extend(discovered.not_answerable);
     }
     let project = source

@@ -1789,6 +1789,18 @@ pub trait Atlas: Send {
             why: "function review after view unavailable".into(),
         })
     }
+    /// Every call site of a function of the open review, on the function's own platform and
+    /// firmware, whatever the project is opened on ([`Atlas::call_sites`] answers for that).
+    fn review_call_sites(
+        &self,
+        _at: Revision,
+        _function: &ReviewFunctionId,
+    ) -> Result<CallSites, Refusal> {
+        Err(Refusal::Refused {
+            field: None,
+            why: "function review callers unavailable".into(),
+        })
+    }
     /// Revalidate the current heads and marks, then merge through the PR service.
     fn merge_review(&mut self, _merge: MergeReview) -> Result<Applied, Refusal> {
         Err(Refusal::Refused {

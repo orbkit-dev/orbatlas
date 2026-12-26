@@ -439,7 +439,9 @@ fn callers_calls_and_global_accesses_have_missing_context_controls() {
     ] {
         let mut recording = recording(true, false);
         let review = recording.review.as_mut().unwrap();
-        let function = review.functions.as_ref().unwrap()[0].id.function.clone();
+        let id = review.functions.as_ref().unwrap()[0].id.clone();
+        let function = id.function.clone();
+        review.function_callers.clear();
         let detail = review.function_details[0].1.as_mut().unwrap();
         if present {
             detail.after_c[2].calls.push(atlas_api::Call {
@@ -474,10 +476,10 @@ fn callers_calls_and_global_accesses_have_missing_context_controls() {
                     site.caller = Some(("synthetic_caller".into(), 0x200));
                 }
             }
-            recording
-                .code_views
-                .call_sites
-                .push((function.clone(), Ok(sites)));
+            // The review's own answer, on the function's image (atl-107.64): the project's list
+            // stays empty.
+            let review = recording.review.as_mut().unwrap();
+            review.function_callers.push((id, Ok(sites)));
             recording.code_views.summaries.push((
                 function.clone(),
                 Ok(atlas_api::Summary {
@@ -515,14 +517,18 @@ fn callers_calls_and_global_accesses_have_missing_context_controls() {
                 h.query_all_by_label_contains(value).next().is_some(),
                 present
                     && (scope == "matching"
-                        || matches!(value, "synthetic_callee" | "g_synthetic_state")),
+                        || matches!(
+                            value,
+                            "synthetic_caller" | "synthetic_callee" | "g_synthetic_state"
+                        )),
                 "{value} in {scope}"
             );
         }
+        // Control: callers the review cannot answer say so, never "none recorded".
         assert_eq!(
-            h.query_by_label_contains("Measured callers unavailable:")
+            h.query_by_label_contains("this review function's callers")
                 .is_some(),
-            scope != "matching"
+            !present
         );
         assert_eq!(
             h.query_by_label_contains("Measured accesses unavailable:")

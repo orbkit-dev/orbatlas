@@ -22,11 +22,19 @@ what changed…** in [Project](project.md) ask the same. It takes:
 
 What you saved and did not commit is reviewed by **Review what I changed**: [below](#reviewing-what-you-changed-and-committing-it).
 
-The pull request is fetched into a repository of its own under `~/.cache/orbatlas-review/`. Its
-base is the merge base of the pull request and your project's `HEAD`. Each side, the base and the
-pull request, is written out there as plain files. Your working tree is only read (its `HEAD` and
-its `origin`): nothing in it changes. A symbolic link, a submodule or a path that leaves the side's
-directory is never written, and the review says so.
+The pull request is fetched into a repository of its own under `~/.cache/orbatlas-review/`, and
+compared from its base, a merge base:
+
+- a pull request by its **number**: with the branch it is to be merged into, as GitHub says it
+  (asked with `gh`), fetched from `origin`. It does not matter which branch your project is on;
+- a **branch**, a **commit** or a **clone's path**: with your project's `HEAD`. Be on the branch it
+  is to be merged into.
+
+The pull request's card and the summary say what it is compared with. Each side, the base and the
+pull request, is written out there as plain files, and nothing is for the commits between them,
+however many. Your working tree is only read (its `HEAD` and its `origin`): nothing in it changes.
+A symbolic link, a submodule or a path that leaves the side's directory is never written, and the
+review says so.
 
 The review runs as a [job](jobs.md), in its row under the pull request (*Reviewing pr/name…*), with
 **Cancel**. When it ends, Review shows it.
@@ -38,7 +46,9 @@ The review runs as a [job](jobs.md), in its row under the pull request (*Reviewi
 On the right is the **verdict**, for the whole pull request: **Accept** when every check passes,
 **Reject** when one does not, with what that pull request does in a sentence and how many checks
 pass. **Copy the summary** copies the verdict, each check and a note for each change as text, ready
-to paste where you answer the pull request.
+to paste where you answer the pull request. A pull request that changes no file is neither: the
+verdict is **Nothing to review**, with why (it is already in the branch it merges into, your project
+is on its own branch, or its commits undo one another), and no check is run.
 
 The checks, each passing or failing, with what it found in a line:
 
@@ -127,12 +137,15 @@ for the model, **Mark ok (O)**, which keeps an OK for this function at this comm
 (R)**, which returns it with the comment and needs one, **Unread**, which removes the current
 decision, and **Next unread (N)**, which moves on without changing a decision. Shortcuts do not run
 while typing in a field. Earlier decisions remain under **Review history**. Once every function is
-OK and the checks pass, **Merge pull request** asks for confirmation before accepting the batch.
+OK and the checks pass, **Merge pull request** asks for confirmation before accepting the batch. If the
+pull request was given another branch to merge into since the review, or its base moved, the merge
+is refused: review it again. New commits on that branch alone do not ask for that.
 
 On the right, the verdict box holds the checks, each with its mark, and the naming rule's warnings
 for the function open, then merging and **Copy the summary**. **Who calls it**, **It calls** and
-**Globals it touches** follow. Callers and measured global accesses are labelled as measurements
-in your project; outgoing calls and the globals' choices come from the PR's after C and choices.
+**Globals it touches** follow. Callers are measured on the function's own platform and firmware,
+whichever your project is open on, and named as the pull request names them. Measured global
+accesses are labelled as measurements in your project; outgoing calls and the globals' choices come from the PR's after C and choices.
 Missing context is reported rather than inferred.
 
 # Reviewing what you changed, and committing it
@@ -155,7 +168,8 @@ copied.
 The checks are the pull request's (files, conflicts before and after, include/ and man/ generated
 from each side file by file, measured/ made again from your store when you changed it, the
 console's runs), and so is the list of changes, each opened as a pull request's is. The verdict
-says **Ready to commit** when every check passes, **Not ready to commit** when one does not.
+says **Ready to commit** when every check passes, **Not ready to commit** when one does not, and
+**Nothing to commit** when no file of the data differs from `HEAD`.
 
 **By library** counts what your files change, a row per platform and library (`PS4 ·
 libkernel`): the entries **named** (added, or a name given), **retyped**, **made ready**, **taken

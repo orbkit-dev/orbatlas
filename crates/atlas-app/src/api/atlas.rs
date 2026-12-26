@@ -1564,7 +1564,8 @@ impl Atlas for App {
             &ask.place.root,
             &ask.cache,
             Some(&ask.inputs.modules),
-            self.pull_requests.borrow_mut().as_mut(),
+            &self.pull_requests,
+            &self.pulls_read,
         )
         .map_err(refused)
     }
@@ -1591,6 +1592,15 @@ impl Atlas for App {
             .map_err(missing)
     }
 
+    fn review_call_sites(
+        &self,
+        at: Revision,
+        function: &atlas_api::ReviewFunctionId,
+    ) -> Result<atlas_api::CallSites, Refusal> {
+        self.at(at)?;
+        self.reviewing()?.call_sites(function)
+    }
+
     fn merge_review(&mut self, merge: atlas_api::MergeReview) -> Result<Applied, Refusal> {
         self.at(merge.against)?;
         let review = self.reviewing()?.review();
@@ -1601,7 +1611,8 @@ impl Atlas for App {
             Some(&ask.inputs.modules),
             review,
             &merge,
-            self.pull_requests.borrow_mut().as_mut(),
+            &self.pull_requests,
+            &self.pulls_read,
         )
         .map_err(refused)?;
         if let Some(review) = self.review.as_mut() {
@@ -1642,9 +1653,9 @@ impl Atlas for App {
         let ask = self.review_ask(crate::review::Of::Pull(mark.pr.clone()))?;
         // Refresh the fetched head before deciding: an external correction must not be approved
         // from the C and choices of an earlier commit.
-        let sides = crate::review::git::fetch(&ask.place.root, &mark.pr, &ask.cache, &mut |_| {})
-            .map_err(refused)?;
-        if sides.head != review.review().head {
+        let head =
+            crate::review::git::head(&ask.place.root, &mark.pr, &ask.cache).map_err(refused)?;
+        if head != review.review().head {
             return Err(refused("the pull request changed: review it again"));
         }
         crate::review::marks::set(

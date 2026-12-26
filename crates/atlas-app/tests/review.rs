@@ -655,6 +655,59 @@ fn what_i_changed_is_reviewed_against_head_its_unsaved_edits_named_and_left_out(
     assert!(again.mine.expect("mine").unsaved.is_empty());
 }
 
+/// atl-107.64: nothing changed is no accept, whichever way it is reviewed: it says why, no check is
+/// said to pass, and nothing merges or commits. The control is every other test here, each over
+/// something changed; one pull request is reviewed at the end with the same project.
+#[test]
+fn a_review_with_nothing_changed_says_why_and_accepts_nothing() {
+    let _l = lock();
+    let mut app = open();
+    git(&["stash", "--include-untracked", "--quiet"]);
+    let mine = mine_reviewed(&mut app);
+    git(&["stash", "pop", "--quiet"]);
+    let head = git(&["rev-parse", "HEAD"]).trim().to_string();
+    ran(&mut app, Job::Review { pr: "HEAD".into() }).unwrap();
+    let pull = app.review(app.revision()).unwrap();
+    for (r, said) in [
+        (&mine, "no file of the data differs from HEAD"),
+        (&pull, "already in the project's HEAD, on main"),
+    ] {
+        let Verdict::Nothing { why } = &r.verdict else {
+            panic!("{:?}", r.verdict)
+        };
+        assert!(why.contains(said), "{why}");
+        assert!(r.files.is_empty() && r.checks.is_empty(), "{:?}", r.checks);
+        assert!(!r.summary.contains("accept"), "{}", r.summary);
+    }
+    assert_eq!(pull.base, head);
+    assert!(
+        pull.summary.contains("nothing to review"),
+        "{}",
+        pull.summary
+    );
+    let why = app
+        .merge_review(atlas_api::MergeReview {
+            against: app.revision(),
+            pr: "HEAD".into(),
+            head,
+        })
+        .unwrap_err()
+        .to_string();
+    assert!(why.contains("nothing to merge"), "{why}");
+    // Control: the same project's pull request that changes a name is accepted, its base said.
+    ran(
+        &mut app,
+        Job::Review {
+            pr: tiny::PR_NAME.into(),
+        },
+    )
+    .unwrap();
+    let r = app.review(app.revision()).unwrap();
+    assert_eq!(r.verdict, Verdict::Accept, "{}", r.summary);
+    assert_eq!(r.against, "the project's HEAD, on main");
+    assert!(r.summary.contains(&r.against), "{}", r.summary);
+}
+
 /// ATL-72 #2: a commit made from the review, as the person (the repository's identity, his
 /// configuration, no trailer), of the files the review read; refused while a file outside the
 /// data is changed (named and left alone) and when HEAD moved, made once they are put back;
@@ -1339,6 +1392,7 @@ fn a_model_commits_each_function_as_its_author_and_the_limit_opens_one_pr() {
         pr: batch.worktree().display().to_string(),
         title: "Synthetic model batch".into(),
         head: remote_head.clone(),
+        base: String::new(),
     }]));
     let listed = listed_app.pull_requests(listed_app.revision()).unwrap();
     assert_eq!(listed[0].functions.len(), 2);
@@ -2298,7 +2352,7 @@ fn function_marks_reopen_and_returned_exposes_the_comment_on_one_path() {
     let kept = app.review_functions(app.revision()).unwrap();
     assert_eq!(kept[0].mark, request.mark);
     assert_eq!(
-        atlas_app::review::returned(&app).unwrap(),
+        atlas_app::review::returned(&app).unwrap().functions,
         vec![(
             name.into(),
             functions[0].id.clone(),
@@ -2330,7 +2384,10 @@ fn function_marks_reopen_and_returned_exposes_the_comment_on_one_path() {
     request.head = functions[0].head.clone();
     request.mark = ReviewMark::Unread;
     app.mark_review(request).unwrap();
-    assert!(atlas_app::review::returned(&app).unwrap().is_empty());
+    assert!(atlas_app::review::returned(&app)
+        .unwrap()
+        .functions
+        .is_empty());
     // Removing the actual review decision restores bottom-up work and skips this complete export.
     assert_eq!(app.next_function(app.revision(), &scope).unwrap(), ordinary);
 
@@ -2362,7 +2419,7 @@ fn function_marks_reopen_and_returned_exposes_the_comment_on_one_path() {
     .unwrap();
     git(&["branch", "-D", name]);
     assert_eq!(
-        atlas_app::review::returned(&live).unwrap(),
+        atlas_app::review::returned(&live).unwrap().functions,
         vec![(
             other.into(),
             f.id.clone(),
@@ -2379,7 +2436,10 @@ fn function_marks_reopen_and_returned_exposes_the_comment_on_one_path() {
         mark: ReviewMark::Ok,
     })
     .unwrap();
-    assert!(atlas_app::review::returned(&live).unwrap().is_empty());
+    assert!(atlas_app::review::returned(&live)
+        .unwrap()
+        .functions
+        .is_empty());
 }
 
 #[derive(Clone)]
@@ -2406,6 +2466,7 @@ fn every_open_pull_request_lists_its_functions_and_marks_without_a_service_page_
             pr,
             title: format!("Synthetic request {i}"),
             head: git(&["rev-parse", tiny::PR_NAME]).trim().into(),
+            base: String::new(),
         });
     }
     let (_, mut app) = reviewed(&pulls[0].pr);
@@ -2687,6 +2748,113 @@ fn a_ps5_pull_function_opens_its_own_images_c_without_a_reference_jump() {
         .any(|l| l.here.as_ref().is_some_and(|s| s.contains("review_path"))));
 }
 
+/// atl-107.64: who calls a function of the review is asked on the function's own platform, the
+/// project open on another.
+#[test]
+fn who_calls_a_reviewed_ps5_function_is_answered_by_a_project_open_on_ps4() {
+    let _l = lock();
+    // A project of its own, at the first commit: other tests of this process commit in theirs.
+    let own = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let dir: &Path = &own;
+    for entry in std::fs::read_dir(both()).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_name() != tiny::REPO {
+            std::os::unix::fs::symlink(entry.path(), dir.join(entry.file_name())).unwrap();
+        }
+    }
+    let root = dir.join(tiny::REPO);
+    let from = both().join(tiny::REPO);
+    let first = repo_git(&from, &["rev-list", "--max-parents=0", "main"]);
+    let (from, to) = (from.to_str().unwrap(), root.to_str().unwrap());
+    repo_git(dir, &["clone", "--quiet", "--no-checkout", from, to]);
+    repo_git(&root, &["checkout", "--quiet", "-B", "main", &first]);
+    let image = |platform: &str| {
+        let measured =
+            atlas_format::layout::read(&root.join("measured").join(platform), tiny::TINY).unwrap();
+        let raw = atlas_measure::module_cache::find(&root.join(tiny::STORE), None, &measured)
+            .expect("the synthetic image");
+        let image = atlas_image::image::Image::read(raw).unwrap();
+        let starts: Vec<u64> = image.unexported_starts().collect();
+        (measured, starts)
+    };
+    let ((_, ps4), (measured, ps5)) = (image("ps4"), image("ps5"));
+    // The same function asked in a project open on PS5: what the review is to answer.
+    let mut on_ps5 = tiny::open_both(dir, &support::settings()).unwrap();
+    on_ps5
+        .select(atlas_api::Select {
+            against: on_ps5.revision(),
+            selection: atlas_api::Selection {
+                platform: "ps5".into(),
+            },
+        })
+        .unwrap();
+    let (address, expected) = ps5
+        .into_iter()
+        .filter(|a| !ps4.contains(a))
+        .find_map(|a| {
+            let id = atlas_api::FunctionId::base(tiny::TINY, format!("fn_{a:x}"));
+            let sites = on_ps5.call_sites(on_ps5.revision(), &id).ok()?;
+            (sites.count() > 0).then_some((a, sites))
+        })
+        .expect("an unexported function PS5 alone has, with a caller");
+    let mut doc = atlas_choices::annotations::empty(
+        tiny::TINY,
+        measured["image"]["source_path"].as_str().unwrap(),
+        measured["image"]["sha256"].as_str().unwrap(),
+    );
+    doc.insert(
+        "functions".into(),
+        serde_json::json!([{"address": format!("{address:#x}"), "name": "synthetic_callee",
+            "sources": [{"for": ["name"], "kind": "model-reading", "model": "Synthetic Model",
+                "image": "libSceTiny.sprx", "at": format!("{address:#x}"), "insn": "push rbp"}]}]),
+    );
+    repo_git(
+        &root,
+        &["checkout", "--quiet", "-b", "review-ps5-callers", "main"],
+    );
+    let file = root.join(format!("annotations/ps5/7.00/{}.yaml", tiny::TINY));
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, atlas_choices::annotations::write(&doc, "")).unwrap();
+    repo_git(&root, &["add", "--all"]);
+    repo_git(
+        &root,
+        &[
+            "-c",
+            "user.name=Synthetic Reviewer",
+            "-c",
+            "user.email=reviewer@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "-m",
+            "Name a PS5 function",
+        ],
+    );
+    repo_git(&root, &["checkout", "--quiet", "main"]);
+    let mut app = tiny::open_both(dir, &support::settings()).unwrap();
+    assert_eq!(app.project(app.revision()).unwrap().platform, "ps4");
+    ran(
+        &mut app,
+        Job::Review {
+            pr: "review-ps5-callers".into(),
+        },
+    )
+    .unwrap();
+    let functions = app.review_functions(app.revision()).unwrap();
+    assert_eq!(functions.len(), 1, "{functions:?}");
+    let id = &functions[0].id;
+    assert_eq!(id.platform, "ps5");
+    let sites = app.review_call_sites(app.revision(), id).unwrap();
+    assert_eq!(sites, expected);
+    // Controls: the project's own platform still answers for itself alone, and a function the
+    // review does not have is refused, never looked for on another image.
+    assert!(app.call_sites(app.revision(), &id.function).is_err());
+    let mut wrong = id.clone();
+    wrong.platform = "ps4".into();
+    assert!(app.review_call_sites(app.revision(), &wrong).is_err());
+}
+
 #[derive(Default)]
 struct MergeState {
     pulls: Vec<atlas_api::PullRequestHead>,
@@ -2743,6 +2911,7 @@ fn merge_requires_every_current_function_ok_and_accepts_only_the_reviewed_head()
             pr: pr.clone(),
             title: "Synthetic batch".into(),
             head: head.clone(),
+            base: String::new(),
         }],
         ..Default::default()
     }));
@@ -2785,7 +2954,7 @@ fn merge_requires_every_current_function_ok_and_accepts_only_the_reviewed_head()
         .to_string();
     assert!(why.contains(&second.name) && why.contains("returned"));
     assert_eq!(
-        atlas_app::review::returned(&reviewer).unwrap(),
+        atlas_app::review::returned(&reviewer).unwrap().functions,
         vec![(pr.clone(), second.id.clone(), "Explain the argument".into())]
     );
     mark(&mut reviewer, second, ReviewMark::Ok);
@@ -2910,6 +3079,7 @@ fn merge_refuses_failing_checks_and_reviews_with_no_functions() {
                 pr: pr.into(),
                 title: "Synthetic request".into(),
                 head: review.head.clone(),
+                base: String::new(),
             }],
             ..Default::default()
         }));
@@ -3204,7 +3374,7 @@ fn an_older_firmware_model_submission_reviews_its_own_c_and_returns_its_exact_im
     })
     .unwrap();
     assert_eq!(
-        atlas_app::review::returned(&app).unwrap(),
+        atlas_app::review::returned(&app).unwrap().functions,
         vec![(pr, submitted.id.clone(), "Recheck the older local.".into())]
     );
     repo_git(&root, &["checkout", "--quiet", "main"]);
@@ -3313,7 +3483,7 @@ fn renaming_a_submitted_callee_clears_the_returned_queue_and_keeps_its_comment_i
         .unwrap();
     // Control: an unchanged submission really is returned with its comment on the queue path.
     assert_eq!(
-        atlas_app::review::returned(&reviewer).unwrap(),
+        atlas_app::review::returned(&reviewer).unwrap().functions,
         vec![(
             pr.clone(),
             functions[0].id.clone(),
@@ -3329,7 +3499,10 @@ fn renaming_a_submitted_callee_clears_the_returned_queue_and_keeps_its_comment_i
     function["name"] = "corrected_errno_callee".into();
     write(&annotations);
     let corrected = commit("Rename the submitted internal callee");
-    assert!(atlas_app::review::returned(&reviewer).unwrap().is_empty());
+    assert!(atlas_app::review::returned(&reviewer)
+        .unwrap()
+        .functions
+        .is_empty());
     let (_, reviewer) = reviewed(&pr);
     let functions = reviewer.review_functions(reviewer.revision()).unwrap();
     assert_eq!(functions.len(), 1);
@@ -3403,4 +3576,307 @@ fn returned_identity_without_image_keeps_base_refusal_and_comment_with_list_remo
         "control: dropping the list silently loses the return"
     );
     layout::write(&path, &original, Family::Library, &|_| "0".repeat(64), None).unwrap();
+}
+
+/// What the host of one pull request holds: how it lists it, the branch it merges into or why the
+/// host does not say, and whether it was asked to merge it.
+struct HostedPull {
+    listed: atlas_api::PullRequestHead,
+    into: Result<String, String>,
+    merged: bool,
+}
+
+#[derive(Clone)]
+struct Hosted(std::sync::Arc<Mutex<HostedPull>>);
+
+impl Hosted {
+    /// Pull request `number` of the review project, at `head`, merging into `into`.
+    fn new(number: &str, head: &str, into: &str) -> Hosted {
+        let root = scratch().join(tiny::REVIEW).join(tiny::REPO);
+        if !git(&["remote"]).contains("origin") {
+            repo_git(&root, &["remote", "add", "origin", root.to_str().unwrap()]);
+        }
+        repo_git(
+            &root,
+            &["update-ref", &format!("refs/pull/{number}/head"), head],
+        );
+        let pull = atlas_api::PullRequestHead {
+            pr: number.into(),
+            title: "Synthetic".into(),
+            head: head.into(),
+            base: into.into(),
+        };
+        Hosted(std::sync::Arc::new(Mutex::new(HostedPull {
+            listed: pull,
+            into: Ok(into.into()),
+            merged: false,
+        })))
+    }
+
+    fn merges_into(&self, branch: &str) {
+        let mut state = self.0.lock().unwrap();
+        state.listed.base = branch.into();
+        state.into = Ok(branch.into());
+    }
+}
+
+impl atlas_app::model_batch::PullRequests for Hosted {
+    fn create(&mut self, _: &atlas_app::model_batch::PullRequest) -> Result<String, String> {
+        Err("this test opens no pull request".into())
+    }
+    fn list(&mut self, _: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
+        Ok(vec![self.0.lock().unwrap().listed.clone()])
+    }
+    fn base(&mut self, _: &Path, pr: &str, _: &dyn Fn() -> bool) -> Result<String, String> {
+        let state = self.0.lock().unwrap();
+        assert_eq!(pr, state.listed.pr);
+        state.into.clone()
+    }
+    fn merge(&mut self, _: &Path, _: &str, _: &str) -> Result<String, String> {
+        self.0.lock().unwrap().merged = true;
+        Ok(String::new())
+    }
+}
+
+/// A commit with `parent`'s files and nothing changed.
+fn went_on(parent: &str) -> String {
+    let root = scratch().join(tiny::REVIEW).join(tiny::REPO);
+    let who = [
+        "-c",
+        "user.name=Tiny Owner",
+        "-c",
+        "user.email=tiny-owner@example.invalid",
+    ];
+    let tree = format!("{parent}^{{tree}}");
+    let mut args = who.to_vec();
+    args.extend([
+        "commit-tree",
+        "-p",
+        parent,
+        "-m",
+        "The branch went on",
+        &tree,
+    ]);
+    repo_git(&root, &args)
+}
+
+/// atl-107.64: the review is of the head against a base, so a merge needs both as reviewed: a pull
+/// request retargeted, or whose merge base moved, is reviewed again. The control: a branch that
+/// only went on keeps the merge base, and the pull request merges.
+#[test]
+fn a_merge_needs_the_base_that_was_reviewed() {
+    let _l = lock();
+    let main = git(&["rev-parse", "main"]).trim().to_string();
+    let named = git(&["rev-parse", tiny::PR_NAME]).trim().to_string();
+    let head = went_on(&named);
+    let set = |branch: &str, at: &str| {
+        git(&["branch", "--force", branch, at]);
+        assert_eq!(git(&["rev-parse", branch]).trim(), at);
+    };
+    set("merge-into", &main);
+    set("merge-elsewhere", &main);
+    let host = Hosted::new("41", &head, "merge-into");
+    let mut app = open().with_pull_requests(host.clone());
+    ran(&mut app, Job::Review { pr: "41".into() }).unwrap();
+    let r = app.review(app.revision()).unwrap();
+    assert_eq!((r.against.as_str(), &r.base), ("merge-into", &main));
+    for f in app.review_functions(app.revision()).unwrap() {
+        app.mark_review(atlas_api::MarkReview {
+            against: app.revision(),
+            pr: "41".into(),
+            function: f.id,
+            head: f.head,
+            mark: atlas_api::ReviewMark::Ok,
+        })
+        .unwrap();
+    }
+    let merge = |app: &mut atlas_app::api::App| {
+        app.merge_review(atlas_api::MergeReview {
+            against: app.revision(),
+            pr: "41".into(),
+            head: head.clone(),
+        })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    };
+    host.merges_into("merge-elsewhere");
+    let why = merge(&mut app).unwrap_err();
+    assert!(
+        why.contains("now merges into merge-elsewhere") && why.contains("review it again"),
+        "{why}"
+    );
+    host.merges_into("merge-into");
+    set("merge-into", &named);
+    let why = merge(&mut app).unwrap_err();
+    assert!(why.contains("the base of pull request 41 moved"), "{why}");
+    assert!(why.contains("review it again"), "{why}");
+    assert!(
+        !host.0.lock().unwrap().merged,
+        "the service was asked to merge"
+    );
+    set("merge-into", &went_on(&main));
+    merge(&mut app).unwrap();
+    assert!(host.0.lock().unwrap().merged);
+}
+
+/// atl-107.64: one pull request that cannot be read stops the queue of no other. Its returned
+/// functions stay in it as last known, and it is told with why. The control: read again, it is not.
+#[test]
+fn a_pull_request_that_cannot_be_read_keeps_its_returns_and_stops_no_other() {
+    let _l = lock();
+    let head = git(&["rev-parse", tiny::PR_NAME]).trim().to_string();
+    git(&["branch", "--force", "returned-live", tiny::PR_NAME]);
+    let host = Hosted::new("42", &head, "main");
+    let mut app = open().with_pull_requests(host.clone());
+    let mut ids = Vec::new();
+    let mut mark = |app: &mut atlas_app::api::App, mark: atlas_api::ReviewMark| {
+        for pr in ["42", "returned-live"] {
+            ran(app, Job::Review { pr: pr.into() }).unwrap();
+            let f = app.review_functions(app.revision()).unwrap()[0].clone();
+            ids.push(f.id.clone());
+            app.mark_review(atlas_api::MarkReview {
+                against: app.revision(),
+                pr: pr.into(),
+                function: f.id,
+                head: f.head,
+                mark: mark.clone(),
+            })
+            .unwrap();
+        }
+    };
+    let comment = "Explain the path".to_string();
+    mark(
+        &mut app,
+        atlas_api::ReviewMark::Returned {
+            comment: comment.clone(),
+        },
+    );
+    let ours = |work: &atlas_app::review::ReturnedWork| -> Vec<String> {
+        work.functions
+            .iter()
+            .filter(|(pr, _, said)| (pr == "42" || pr == "returned-live") && *said == comment)
+            .map(|(pr, _, _)| pr.clone())
+            .collect()
+    };
+    let read = atlas_app::review::returned(&app).unwrap();
+    assert_eq!(ours(&read), ["42", "returned-live"]);
+    assert_eq!(read.unread, []);
+    // The service away, then a branch that is gone.
+    for (into, said) in [
+        (
+            Err("gh: No such file or directory".to_string()),
+            "No such file",
+        ),
+        (
+            Ok("a-branch-that-is-gone".to_string()),
+            "a-branch-that-is-gone",
+        ),
+    ] {
+        host.0.lock().unwrap().into = into;
+        let away = atlas_app::review::returned(&app).unwrap();
+        assert_eq!(away.functions, read.functions);
+        assert_eq!(away.unread.len(), 1, "{:?}", away.unread);
+        assert_eq!(away.unread[0].pr, "42");
+        assert!(away.unread[0].reason.contains(said), "{:?}", away.unread);
+        let next = app
+            .next_function(app.revision(), &[tiny::TINY.into()])
+            .unwrap();
+        assert_eq!(next.unread_pull_requests, away.unread);
+        assert!(next.counts.returned > 0);
+    }
+    host.merges_into("main");
+    assert_eq!(atlas_app::review::returned(&app).unwrap(), read);
+    mark(&mut app, atlas_api::ReviewMark::Unread);
+    assert!(ours(&atlas_app::review::returned(&app).unwrap()).is_empty());
+}
+
+/// atl-107.64: a names file that is one name on this disk with another of the tree is not laid out,
+/// so nothing else of the review reads it: the files check alone says so, rejects, and the service
+/// is never asked to merge. The control is the same pull request without that file.
+#[test]
+fn a_file_that_falls_together_with_another_is_rejected_and_never_merged() {
+    let _l = lock();
+    let root = scratch().join(tiny::REVIEW).join(tiny::REPO);
+    let named = git(&["rev-parse", tiny::PR_NAME]).trim().to_string();
+    let file = format!("names/{}.yaml", tiny::TINY);
+    let twin = format!("names/{}.yaml", tiny::TINY.to_uppercase());
+    let one = root.join(&twin).exists();
+    // By an index of its own, told the disk tells names apart: the project's is not touched.
+    let index = scratch().join("index-of-the-twin");
+    let plumb = |args: &[&str]| {
+        let out = atlas_testkit::git::git()
+            .env("GIT_INDEX_FILE", &index)
+            .arg("-C")
+            .arg(&root)
+            .args(["-c", "core.ignorecase=false"])
+            .args(["-c", "user.name=Tiny Owner"])
+            .args(["-c", "user.email=tiny-owner@example.invalid"])
+            .args(args)
+            .output()
+            .expect("git");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    plumb(&["read-tree", &named]);
+    let blob = plumb(&["rev-parse", &format!("main:{file}")]);
+    plumb(&[
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        &format!("100644,{blob},{twin}"),
+    ]);
+    let tree = plumb(&["write-tree"]);
+    let both = plumb(&["commit-tree", "-p", &named, "-m", "Another spelling", &tree]);
+    let listed = plumb(&["ls-tree", "-r", "--name-only", &both]);
+    assert!(listed.lines().any(|l| l == file) && listed.lines().any(|l| l == twin));
+    for (number, head, rejected) in [("43", &both, one), ("44", &named, false)] {
+        let host = Hosted::new(number, head, "main");
+        let mut app = open().with_pull_requests(host.clone());
+        ran(&mut app, Job::Review { pr: number.into() }).unwrap();
+        let r = app.review(app.revision()).unwrap();
+        let files = outcome(&r, "files");
+        if rejected {
+            assert_eq!(files, Outcome::Fail, "{}", r.summary);
+            assert!(matches!(r.verdict, Verdict::Reject { .. }), "{}", r.summary);
+            assert!(
+                r.summary.contains(&format!("{twin}: another path")),
+                "{}",
+                r.summary
+            );
+        } else {
+            assert_eq!(files, Outcome::Pass, "{}", r.summary);
+        }
+        for f in app.review_functions(app.revision()).unwrap() {
+            app.mark_review(atlas_api::MarkReview {
+                against: app.revision(),
+                pr: number.into(),
+                function: f.id,
+                head: f.head,
+                mark: atlas_api::ReviewMark::Ok,
+            })
+            .unwrap();
+        }
+        let merged = app.merge_review(atlas_api::MergeReview {
+            against: app.revision(),
+            pr: number.into(),
+            head: head.clone(),
+        });
+        if rejected {
+            let why = merged.unwrap_err().to_string();
+            assert!(why.contains("a review check fails"), "{why}");
+        } else if number == "44" {
+            merged.unwrap();
+        }
+        if rejected || number == "44" {
+            assert_eq!(host.0.lock().unwrap().merged, !rejected);
+        }
+    }
+    // Control: the disk of the owner's Mac takes the two for one name.
+    if cfg!(target_os = "macos") {
+        assert!(one);
+    }
 }

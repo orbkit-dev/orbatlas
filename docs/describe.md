@@ -246,7 +246,8 @@ same conversation, following the model's exact answer. Its JSON is identical to
 MCP's `structuredContent`: every missing item and refused source keeps its identity,
 shared GUI label, source and reason. The corrected whole answer goes through the
 same converter and gate again. Only this function's conversation grows. Queue entries
-marked `not_answerable` are skipped with their identities and reasons.
+marked `not_answerable` are skipped with their identities and reasons. The report lists in
+`unread_pull_requests` each pull request with returned functions that could not be read.
 
 `--max-refusals N` counts gate refusals per function at each typed rung and defaults
 to **3**, allowing an initial submission and two corrections before spending more calls requires an

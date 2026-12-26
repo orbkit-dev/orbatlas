@@ -542,6 +542,7 @@ fn next_text(next: atlas_api::NextFunction) -> String {
     if next.functions.is_empty()
         && next.not_answerable.is_empty()
         && next.unavailable_images.is_empty()
+        && next.unread_pull_requests.is_empty()
     {
         "nothing left".into()
     } else {
