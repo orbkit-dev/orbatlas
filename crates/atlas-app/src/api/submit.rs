@@ -157,7 +157,7 @@ impl App {
                 }
                 if let Some(file) = wb.session.shown_file() {
                     let mut doc = file.doc.clone();
-                    for (section, entries) in &mut doc {
+                    for (section, entries) in doc.iter_mut() {
                         let Some(entries) = entries.as_array_mut() else {
                             continue;
                         };

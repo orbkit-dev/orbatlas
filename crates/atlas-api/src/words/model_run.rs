@@ -102,6 +102,7 @@ mod tests {
             model_run_unreadable: true,
             summary: Default::default(),
             open_items: None,
+            open_items_pending: false,
         };
         assert_eq!(
             review_model_run(&function),

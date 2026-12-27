@@ -83,7 +83,12 @@ impl Publisher for GitPublisher {
 /// The PR service boundary: tests record requests here and never call GitHub.
 pub trait PullRequests {
     fn create(&mut self, request: &PullRequest) -> Result<String, String>;
-    fn list(&mut self, _project: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
+    /// The open pull requests. `stop` is asked as [`PullRequests::base`] asks it.
+    fn list(
+        &mut self,
+        _project: &Path,
+        _stop: &dyn Fn() -> bool,
+    ) -> Result<Vec<atlas_api::PullRequestHead>, String> {
         Err("pull request listing unavailable".into())
     }
     /// The branch pull request `pr` merges into, by its name alone. `stop` is asked while the
@@ -129,10 +134,16 @@ impl PullRequests for GhPullRequests {
             .map_err(|e| format!("gh pr create: {e}"))?;
         output(out, "gh pr create")
     }
-    fn list(&mut self, project: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
+    fn list(
+        &mut self,
+        project: &Path,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Vec<atlas_api::PullRequestHead>, String> {
         #[derive(Deserialize)]
         struct Head {
             sha: String,
+            #[serde(rename = "ref")]
+            name: String,
         }
         #[derive(Deserialize)]
         struct Listed {
@@ -141,7 +152,7 @@ impl PullRequests for GhPullRequests {
             head: Head,
             base: Base,
         }
-        let (host, repository) = hosted(project, NEVER)?;
+        let (host, repository) = hosted(project, stop)?;
         let endpoint = format!("repos/{repository}/pulls?state=open&per_page=100");
         let listed = gh(
             project,
@@ -153,7 +164,7 @@ impl PullRequests for GhPullRequests {
                 "--slurp",
                 &endpoint,
             ],
-            NEVER,
+            stop,
         )?;
         let pages: Vec<Vec<Listed>> =
             serde_json::from_str(&listed).map_err(|e| format!("gh pull requests: {e}"))?;
@@ -165,6 +176,7 @@ impl PullRequests for GhPullRequests {
                 title: p.title,
                 head: p.head.sha,
                 base: p.base.name,
+                branch: p.head.name,
             })
             .collect())
     }
@@ -255,22 +267,56 @@ fn gh(project: &Path, args: &[&str], stop: &dyn Fn() -> bool) -> Result<String, 
     let mut command = Command::new("gh");
     atlas_shared::git::without_git_env(&mut command, std::env::vars_os());
     command.current_dir(project).args(args);
-    output(answered(&mut command, LIMIT, stop, "gh")?, "gh")
+    let out = answered(&mut command, Limit::InAll(LIMIT), stop, "gh")?;
+    output(out, "gh")
 }
 
-/// What `command` answers, killed after `limit` or once `stop` says so. Its output is read beside
+/// `child` asked to end, so git takes its lock files away, and killed where it does not.
+fn end(child: &mut std::process::Child) {
+    let asked = Command::new("kill")
+        .args(["-TERM", &child.id().to_string()])
+        .stderr(Stdio::null())
+        .status();
+    let since = Instant::now();
+    while asked.is_ok() && since.elapsed() < Duration::from_secs(1) {
+        if !matches!(child.try_wait(), Ok(None)) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// How long a program is waited for: in all, or from what it last wrote.
+#[derive(Clone, Copy)]
+pub(crate) enum Limit {
+    InAll(Duration),
+    Silent(Duration),
+}
+
+/// What `command` answers, ended after `limit` or once `stop` says so. Its output is read beside
 /// it, and a program it started that keeps the output open is not waited for either.
-fn answered(
+pub(crate) fn answered(
     command: &mut Command,
-    limit: Duration,
+    limit: Limit,
     stop: &dyn Fn() -> bool,
     said: &str,
 ) -> Result<std::process::Output, String> {
-    fn read(mut from: impl std::io::Read + Send + 'static) -> Receiver<Vec<u8>> {
+    type Last = std::sync::Arc<std::sync::Mutex<Instant>>;
+    fn read(mut from: impl std::io::Read + Send + 'static, last: Last) -> Receiver<Vec<u8>> {
         let (to, all) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-            let _ = from.read_to_end(&mut bytes);
+            let (mut bytes, mut part) = (Vec::new(), [0; 16 * 1024]);
+            loop {
+                match from.read(&mut part) {
+                    Ok(0) => break,
+                    Ok(n) => bytes.extend_from_slice(&part[..n]),
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(_) => break,
+                }
+                *last.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+            }
             let _ = to.send(bytes);
         });
         all
@@ -283,8 +329,13 @@ fn answered(
         .stderr(Stdio::piped())
         .spawn()
         .map_err(failed)?;
-    let stdout = child.stdout.take().map(read);
-    let stderr = child.stderr.take().map(read);
+    let last: Last = std::sync::Arc::new(std::sync::Mutex::new(since));
+    let stdout = child.stdout.take().map(|out| read(out, last.clone()));
+    let stderr = child.stderr.take().map(|err| read(err, last.clone()));
+    let late = || match limit {
+        Limit::InAll(limit) => since.elapsed() >= limit,
+        Limit::Silent(limit) => last.lock().unwrap_or_else(|e| e.into_inner()).elapsed() >= limit,
+    };
     let (mut status, mut read) = (None, [None, None]);
     loop {
         if status.is_none() {
@@ -304,14 +355,13 @@ fn answered(
         }
         let why = if stop() {
             "cancelled"
-        } else if since.elapsed() >= limit {
+        } else if late() {
             NO_ANSWER
         } else {
             std::thread::sleep(Duration::from_millis(10));
             continue;
         };
-        let _ = child.kill();
-        let _ = child.wait();
+        end(&mut child);
         return Err(format!("{said}: {why}"));
     }
 }
@@ -763,7 +813,7 @@ mod tests {
             let since = Instant::now();
             let answer = answered(
                 Command::new("sh").args(["-c", script]),
-                Duration::from_millis(limit),
+                Limit::InAll(Duration::from_millis(limit)),
                 &|| stop,
                 "gh",
             );
@@ -783,6 +833,28 @@ mod tests {
         // More than a pipe holds.
         let long = sh("head -c 300000 /dev/zero | tr '\\0' x", 60_000, false);
         assert_eq!(long.unwrap().len(), 300_000);
+    }
+
+    /// One that goes on writing is waited for however long it takes. The controls: a limit in all
+    /// ends it, and so does the same limit once it writes no more.
+    #[test]
+    fn a_program_that_goes_on_is_not_ended_for_its_length() {
+        let sh = |script: &str, limit: Limit| {
+            answered(
+                Command::new("sh").args(["-c", script]),
+                limit,
+                &|| false,
+                "git",
+            )
+            .map(|out| out.stderr.len())
+        };
+        let slow = "for i in 1 2 3 4 5 6 7 8 9 10; do printf . >&2; sleep 0.3; done";
+        let limit = Duration::from_secs(2);
+        let late = Err(format!("git: {NO_ANSWER}"));
+        assert_eq!(sh(slow, Limit::Silent(limit)), Ok(10));
+        assert_eq!(sh(slow, Limit::InAll(limit)), late);
+        let stalls = "printf . >&2; exec sleep 20";
+        assert_eq!(sh(stalls, Limit::Silent(limit)), late);
     }
 
     #[test]

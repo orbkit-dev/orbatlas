@@ -21,14 +21,14 @@ pub(super) fn functions(
     changes: &entries::Changes,
     store: Option<&Path>,
 ) -> Result<Vec<atlas_api::ReviewFunction>, String> {
-    let read = git::history(root, cache, sides, store)?;
+    let read = git::history(root, cache, sides, store, &|| Ok(()))?;
     let laid_out = git::history_laid_out(root, cache, sides, store)?;
     assert!(
         !read.is_empty(),
         "a history with no commit compares nothing"
     );
     assert_eq!(read, laid_out);
-    let functions = super::functions(root, cache, sides, changes, store)?;
+    let functions = super::functions(root, cache, sides, changes, store, &|| Ok(()))?;
     assert_eq!(functions, owned(laid_out, sides, changes));
     Ok(functions)
 }
@@ -98,7 +98,7 @@ impl Repo {
     }
 }
 
-fn git_in(dir: &Path, args: &[&str]) -> String {
+pub(super) fn git_in(dir: &Path, args: &[&str]) -> String {
     let out = atlas_shared::git::git()
         .current_dir(dir)
         .args([
@@ -154,6 +154,7 @@ impl Repo {
                 into.map(str::to_string).map_err(str::to_string)
             },
             &mut |_| {},
+            &git::Turn::first(&|| Ok(())),
         )
     }
 }
@@ -263,7 +264,15 @@ fn the_review_cache_does_not_grow_with_the_commits_of_a_pull_request() {
         let sides = repo.fetch(&repo.origin(), "batch", Err("")).unwrap();
         let before = held(&repo.cache());
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
-        let read = super::functions(&repo.origin(), &repo.cache(), &sides, &changes, None).unwrap();
+        let read = super::functions(
+            &repo.origin(),
+            &repo.cache(),
+            &sides,
+            &changes,
+            None,
+            &|| Ok(()),
+        )
+        .unwrap();
         assert_eq!(read.len(), 1);
         // Nothing is left behind, and no file of a side was written through a link to it.
         assert_eq!(held(&repo.cache()), before);
@@ -278,7 +287,7 @@ fn the_review_cache_does_not_grow_with_the_commits_of_a_pull_request() {
 }
 
 #[test]
-fn the_head_asked_before_a_decision_is_the_one_now_and_lays_nothing_out() {
+fn the_head_asked_before_a_decision_is_the_one_now() {
     let (repo, _, head) = pull_request();
     let clone = repo.clone_on("naming");
     let ask = || git::head(&clone, "7", &repo.cache()).unwrap();
@@ -289,6 +298,83 @@ fn the_head_asked_before_a_decision_is_the_one_now_and_lays_nothing_out() {
     let corrected = repo.commit("alpha correction");
     repo.git(&["update-ref", "refs/pull/7/head", &corrected]);
     assert_eq!(ask(), corrected);
+    // It is the head a fetch has, and one that is not there is said.
+    let sides = repo.fetch(&clone, "7", Ok("main")).unwrap();
+    assert_eq!(sides.head, corrected);
+    let missing = git::head(&clone, "8", &repo.cache()).unwrap_err();
+    assert!(missing.contains("refs/pull/8/head"), "{missing}");
+}
+
+/// `ask` on a thread of its own: a test of a limit fails without it, and does not wait for ever.
+fn in_time<T: Send + 'static>(ask: impl FnOnce() -> T + Send + 'static) -> T {
+    let (told, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || told.send(ask()));
+    let limit = Duration::from_secs(20);
+    answer.recv_timeout(limit).expect("it was not given up")
+}
+
+#[test]
+fn a_remote_that_never_answers_is_given_up() {
+    use crate::model_batch::Limit;
+    let repo = Repo::new();
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = silent.local_addr().unwrap().port();
+    let url = format!("git://127.0.0.1:{port}/synthetic");
+    let limit = Duration::from_millis(400);
+    let late = "did not answer in time";
+    let (at, from) = (repo.origin().join(".git"), url.clone());
+    let named = in_time(move || git::named(&at, &from, "refs/heads/main", limit));
+    assert!(named.as_ref().is_err_and(|e| e.contains(late)), "{named:?}");
+    // A fetch, which has no limit in all, for its silence.
+    let (at, from) = (repo.origin().join(".git"), url.clone());
+    let fetched = in_time(move || {
+        let turn = git::Turn::first(&|| Ok(()));
+        git::remote(&at, &["fetch", &from], Limit::Silent(limit), &turn)
+    });
+    assert!(fetched.is_err_and(|e| e.contains(late)));
+    // Why it was stopped is what was said then, whatever is so once git has ended.
+    let at = repo.origin().join(".git");
+    let why = in_time(move || {
+        let asked = std::cell::Cell::new(0);
+        let once = || {
+            asked.set(asked.get() + 1);
+            match asked.get() {
+                3 => Err("another goes first".to_string()),
+                _ => Ok(()),
+            }
+        };
+        let turn = git::Turn::first(&once);
+        git::remote(&at, &["fetch", &url], Limit::Silent(limit * 20), &turn)
+    });
+    assert_eq!(why, Err("another goes first".into()));
+}
+
+#[test]
+fn ssh_is_run_as_the_person_has_it_and_never_asks() {
+    use std::os::unix::fs::PermissionsExt;
+    let repo = Repo::new();
+    let (ssh, said) = (repo.dir.join("ssh"), repo.dir.join("said"));
+    let script = format!("#!/bin/sh\necho \"$@\" >> '{}'\nexit 1\n", said.display());
+    std::fs::write(&ssh, script).unwrap();
+    std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let own = format!("{} -i synthetic", ssh.display());
+    repo.git(&["config", "core.sshCommand", &own]);
+    let at = repo.origin().join(".git");
+    let limit = Duration::from_secs(10);
+    let asked = git::named(&at, "ssh://host.invalid/x", "refs/heads/main", limit);
+    assert!(asked.is_err());
+    let said = std::fs::read_to_string(said).unwrap();
+    assert!(
+        said.contains("-i synthetic") && said.contains("BatchMode=yes"),
+        "{said}"
+    );
+}
+
+#[test]
+fn the_head_asked_lays_nothing_out() {
+    let (repo, _, head) = pull_request();
+    let clone = repo.clone_on("naming");
+    assert_eq!(git::head(&clone, "7", &repo.cache()), Ok(head));
     let project = std::fs::read_dir(repo.cache()).unwrap().next().unwrap();
     assert_eq!(held(&project.unwrap().path()), BTreeMap::new());
 }
@@ -354,7 +440,7 @@ fn a_history_reads_as_it_did_from_a_tree_laid_out_per_commit() {
     let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
     // Compared inside, commit by commit and function by function.
     functions(&repo.origin(), &repo.cache(), &sides, &changes, None).unwrap();
-    let history = git::history(&repo.origin(), &repo.cache(), &sides, None).unwrap();
+    let history = git::history(&repo.origin(), &repo.cache(), &sides, None, &|| Ok(())).unwrap();
     assert_eq!(history.len(), 10);
     // Control: each commit was read on its own measured/, which neither side has: there 0x30 is
     // beta in the first and no export's in the second.
@@ -376,7 +462,11 @@ impl crate::model_batch::PullRequests for Host {
     fn create(&mut self, _: &crate::model_batch::PullRequest) -> Result<String, String> {
         Err("this test only lists".into())
     }
-    fn list(&mut self, _: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
+    fn list(
+        &mut self,
+        _: &Path,
+        _: &dyn Fn() -> bool,
+    ) -> Result<Vec<atlas_api::PullRequestHead>, String> {
         Ok(vec![self.0.clone()])
     }
 }
@@ -390,14 +480,20 @@ fn the_list_reads_a_pull_request_again_only_when_a_side_of_it_moves() {
     let kept = pulls::Kept::default();
     let store = repo.dir.join("store/ps4/firmware");
     std::fs::create_dir_all(&store).unwrap();
+    let plant = || {
+        let mut kept = kept.lock().unwrap();
+        let read = Arc::get_mut(kept.get_mut("7").unwrap()).unwrap();
+        read.functions[0].name = "kept".into();
+    };
     let list = |head: &str, base: &str| {
         let host = Host(atlas_api::PullRequestHead {
             pr: "7".into(),
             title: "Synthetic".into(),
             head: head.into(),
             base: base.into(),
+            branch: String::new(),
         });
-        let service: Service = Arc::new(Mutex::new(Box::new(host)));
+        let service: Service = Service::new(host);
         pulls::list(&clone, &repo.cache(), Some(&store), &service, &kept)
             .map(|mut l| l.remove(0).functions)
     };
@@ -417,7 +513,7 @@ fn the_list_reads_a_pull_request_again_only_when_a_side_of_it_moves() {
     )
     .unwrap();
     // Planted in what was kept: told by the next list, with the mark made since.
-    kept.borrow_mut().get_mut("7").unwrap().functions[0].name = "kept".into();
+    plant();
     let again = list(&head, "main").unwrap();
     assert_eq!(again[0].name, "kept");
     assert_eq!(again[0].mark, atlas_api::ReviewMark::Ok);
@@ -429,8 +525,8 @@ fn the_list_reads_a_pull_request_again_only_when_a_side_of_it_moves() {
     assert!(list(&head, "naming").unwrap_or_default().is_empty());
     let back = list(&head, "main").unwrap();
     assert_ne!(back[0].name, "kept");
-    assert_eq!(kept.borrow()["7"].of.base, main);
-    kept.borrow_mut().get_mut("7").unwrap().functions[0].name = "kept".into();
+    assert_eq!(kept.lock().unwrap()["7"].of.base, main);
+    plant();
     repo.git(&["checkout", "--quiet", "naming"]);
     repo.names("corrected", "before");
     let corrected = repo.commit("alpha correction");
@@ -508,7 +604,8 @@ fn names_that_fall_together_on_the_disk_never_write_over_a_side() {
         let sides = repo.fetch(&repo.origin(), "batch", Err("")).unwrap();
         assert_eq!(sides.base, base);
         assert_eq!(sides.together, Vec::<String>::new());
-        let history = git::history(&repo.origin(), &repo.cache(), &sides, None).unwrap();
+        let history =
+            git::history(&repo.origin(), &repo.cache(), &sides, None, &|| Ok(())).unwrap();
         assert_eq!(history.len(), 3);
         assert_eq!(texts(&sides.base_dir), of_base, "{twin}");
         // At the head: told each time it is reviewed, kept as well as laid out.
@@ -601,7 +698,7 @@ fn a_history_left_behind_is_never_written_into() {
     std::fs::write(another.join(".held"), "").unwrap();
     stay.extend([read, another]);
     let before = held(below);
-    let history = git::history(&repo.origin(), &repo.cache(), &sides, None).unwrap();
+    let history = git::history(&repo.origin(), &repo.cache(), &sides, None, &|| Ok(())).unwrap();
     assert_eq!(history.len(), 3);
     assert!(!dead.exists());
     let mut after = before;
@@ -623,7 +720,7 @@ fn a_cancel_ends_the_wait_for_the_service() {
             Ok("main".into())
         }
     }
-    let service: Service = Arc::new(Mutex::new(Box::new(Says)));
+    let service: Service = Service::new(Says);
     let root = Path::new(".");
     let busy = asked(&service);
     let why = std::thread::scope(|s| {

@@ -102,6 +102,41 @@ fn subject_of(at: &str) -> (String, Option<String>) {
     (subject, nid)
 }
 
+/// What the checks take of one side on one platform, so that it need not stay open beside the
+/// others (atl-107.65).
+pub(crate) struct Checked {
+    faults: Vec<Fault>,
+    outputs: Result<Outputs, String>,
+}
+
+impl Checked {
+    /// `side`, whose files lie at `root`, checked and then generated from; `next` is told between
+    /// the two, and ends it.
+    pub fn of(
+        platform: &str,
+        side: &App,
+        root: &Path,
+        libraries: &BTreeSet<String>,
+        files: &[ChangedFile],
+        next: &mut dyn FnMut() -> Result<(), String>,
+    ) -> Result<Checked, String> {
+        let faults = faults(platform, side, root, libraries, files);
+        next()?;
+        Ok(Checked {
+            faults,
+            outputs: outputs(side),
+        })
+    }
+
+    /// A side that measures nothing on the platform.
+    pub fn none(why: &str) -> Checked {
+        Checked {
+            faults: Vec::new(),
+            outputs: Err(why.to_string()),
+        }
+    }
+}
+
 /// What a side's check says of the libraries, annotations files and sets given, each fault as
 /// `<file>: <at>: <code>: <message>`.
 fn faults(
@@ -210,25 +245,19 @@ fn faults(
 /// `check`: each fault the head's check finds and the base's does not, over every library,
 /// annotations file and set the pull request changes; and every head file that does not read.
 pub(crate) fn contradictions(
-    platform: &str,
-    base: (Option<&App>, &Path),
-    head: (&App, &Path),
+    base: &Checked,
+    head: &Checked,
     libraries: &BTreeSet<String>,
-    files: &[ChangedFile],
     unreadable: &[String],
 ) -> ReviewCheck {
-    let before = match base.0 {
-        Some(b) => faults(platform, b, base.1, libraries, files),
-        None => Vec::new(),
-    };
-    let after = faults(platform, head.0, head.1, libraries, files);
+    let (before, after) = (&base.faults, &head.faults);
     let mut was: BTreeMap<&str, usize> = BTreeMap::new();
-    for f in &before {
+    for f in before {
         *was.entry(f.key.as_str()).or_default() += 1;
     }
     let mut new = Vec::new();
     let mut conflicts = Vec::new();
-    for f in &after {
+    for f in after {
         match was.get_mut(f.key.as_str()) {
             Some(n) if *n > 0 => *n -= 1,
             _ => {
@@ -238,11 +267,11 @@ pub(crate) fn contradictions(
         }
     }
     let mut now: BTreeMap<&str, usize> = BTreeMap::new();
-    for f in &after {
+    for f in after {
         *now.entry(f.key.as_str()).or_default() += 1;
     }
     let mut fixed = Vec::new();
-    for f in &before {
+    for f in before {
         match now.get_mut(f.key.as_str()) {
             Some(n) if *n > 0 => *n -= 1,
             _ => fixed.push(f.shown.clone()),
@@ -300,7 +329,7 @@ pub(crate) struct Outputs {
 
 /// Every library's headers and manual pages generated from `side`, as the live preview generates
 /// them (ATL-17), unsaved edits none.
-pub(crate) fn outputs(side: &App) -> Result<Outputs, String> {
+fn outputs(side: &App) -> Result<Outputs, String> {
     let made = side
         .with_preview(|p, g| -> Result<Outputs, String> {
             let tree = atlas_generate::platform::Target::of_dir(&g.paths.measured);
@@ -344,11 +373,8 @@ pub(crate) fn outputs(side: &App) -> Result<Outputs, String> {
 
 /// `generated`: include/ and man/ as each side generates them, file by file; the generator
 /// refusing the head where it took the base fails.
-pub(crate) fn generated(
-    base: &Result<Outputs, String>,
-    head: &Result<Outputs, String>,
-) -> ReviewCheck {
-    let (b, h) = match (base, head) {
+pub(crate) fn generated(base: &Checked, head: &Checked) -> ReviewCheck {
+    let (b, h) = match (&base.outputs, &head.outputs) {
         (_, Err(e)) => {
             return check(
                 "generated",

@@ -535,7 +535,7 @@ impl Session {
                 .unwrap_or_else(|| nid.to_string())
             });
         export
-            .or_else(|| self.labels_of(measured).get(&start).cloned())
+            .or_else(|| self.label_of(measured, start))
             .unwrap_or_else(|| format!("fn_{start:x}"))
     }
 
@@ -1393,7 +1393,7 @@ mod proposal_tests {
                     .iter()
                     .map(|(key, value)| format!("{key}: {value}\n"))
                     .collect::<String>();
-                session.shown_annotations().unwrap().doc = core::read(&text).unwrap();
+                session.shown_annotations().unwrap().doc = core::read(&text).unwrap().into();
                 for address in [0x1234, 0x1237] {
                     let why = session.global_proposal_if_accessed(address).unwrap_err();
                     assert!(

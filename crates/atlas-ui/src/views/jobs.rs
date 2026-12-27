@@ -100,6 +100,15 @@ impl Form {
 struct Running {
     started: Started,
     last: JobProgress,
+    /// Whether the pull request it has listed was opened while its checks run (atl-107.65);
+    /// none before it is listed.
+    opened: Option<bool>,
+}
+
+impl Running {
+    fn opened(&self) -> bool {
+        self.opened == Some(true)
+    }
 }
 
 /// A job that ended, finished: its last progress, and what finishing it answered (the message
@@ -174,9 +183,15 @@ impl JobsView {
 
     /// `job` started now, against the revision the project is at; a refusal stays on the form,
     /// which opens with it where none was open, or beside the button of a job of no form
-    /// (ATL-55.3: never in the status bar). One job runs at a time.
+    /// (ATL-55.3: never in the status bar). One job runs at a time; another review takes the place
+    /// of one open and still being checked, which ends (atl-107.65).
     pub fn start(&mut self, atlas: &mut dyn Atlas, job: Job, status: &mut Option<String>) {
-        if self.running.is_some() {
+        let replaces = matches!(job, Job::Review { .. } | Job::ReviewChanges);
+        if self
+            .running
+            .as_ref()
+            .is_some_and(|r| !(r.opened() && replaces))
+        {
             self.refused = Some((job, crate::words::ANOTHER_JOB.into()));
             return;
         }
@@ -192,7 +207,11 @@ impl JobsView {
                 self.refused = None;
                 self.ended = None;
                 *status = Some(format!("{}…", job.words()));
-                self.running = Some(Running { started, last });
+                self.running = Some(Running {
+                    started,
+                    last,
+                    opened: None,
+                });
             }
             Err(r) => {
                 let (field, why) = match r {
@@ -256,11 +275,20 @@ impl JobsView {
         };
         run.last = run.started.watch.progress();
         if !run.last.state.ended() {
+            // atl-107.65: the pull request is listed, so it opens now, and its checks go on.
+            if run.opened.is_none() && run.started.watch.listed() {
+                let opened = atlas.open_review(run.started.id).is_ok();
+                run.opened = Some(opened);
+                self.reviewed = opened;
+            }
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
             return;
         }
         let finished = atlas.finish_job(run.started.id);
-        if finished.is_ok() && matches!(run.last.job, Job::Review { .. } | Job::ReviewChanges) {
+        if finished.is_ok()
+            && !run.opened()
+            && matches!(run.last.job, Job::Review { .. } | Job::ReviewChanges)
+        {
             self.reviewed = true;
         }
         let finished = finished

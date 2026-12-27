@@ -5,6 +5,7 @@
 //! Keep them beside the project's fetched reviews, outside the orbdata checkout.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 use atlas_api::{
     MarkReview, ReviewFunction, ReviewFunctionId, ReviewMark, ReviewMarkAt, UnreadPullRequest,
@@ -27,6 +28,22 @@ struct Record {
 pub(crate) fn path(cache: &Path, root: &Path) -> PathBuf {
     let key = atlas_shared::sha256(root.to_string_lossy().as_bytes());
     cache.join(&key[..16]).join("session.json")
+}
+
+/// Held from reading the store to writing it: a review's job keeps its functions while the
+/// person marks one (atl-107.65).
+static WRITING: Mutex<()> = Mutex::new(());
+
+fn writing() -> MutexGuard<'static, ()> {
+    WRITING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `functions` as they are kept: open items still being read then are not known.
+fn known(mut functions: Vec<ReviewFunction>) -> Vec<ReviewFunction> {
+    for f in &mut functions {
+        f.open_items_pending = false;
+    }
+    functions
 }
 
 fn read(path: &Path) -> Result<Store, String> {
@@ -75,9 +92,10 @@ pub(crate) fn remember(
     pr: &str,
     functions: Vec<ReviewFunction>,
 ) -> Result<(), String> {
+    let _writing = writing();
     let mut store = read(path)?;
     store.current.retain(|(p, _)| p != pr);
-    store.current.push((pr.to_string(), functions));
+    store.current.push((pr.to_string(), known(functions)));
     write(path, &store)
 }
 
@@ -95,6 +113,7 @@ pub(crate) fn set(
     {
         return Err("the function or its head changed: review it again".into());
     }
+    let _writing = writing();
     let mut store = read(path)?;
     store.records.push(Record {
         pr: request.pr.clone(),
@@ -105,7 +124,7 @@ pub(crate) fn set(
         },
     });
     store.current.retain(|(pr, _)| pr != &request.pr);
-    store.current.push((request.pr.clone(), functions));
+    store.current.push((request.pr.clone(), known(functions)));
     write(path, &store)
 }
 
@@ -146,6 +165,7 @@ pub fn returned(project: &crate::api::App) -> Result<ReturnedWork, String> {
             &ask.cache,
             &mut |n| super::merges_into(&ask.service, root, n, &|| false),
             &mut |_| {},
+            &super::git::Turn::first(&|| Ok(())),
         )
         .and_then(|sides| {
             super::pulls::functions(
@@ -155,6 +175,7 @@ pub fn returned(project: &crate::api::App) -> Result<ReturnedWork, String> {
                 &project.pulls_read,
                 pr,
                 &sides,
+                &|| Ok(()),
             )
         });
         let functions = match now {
@@ -214,6 +235,7 @@ mod tests {
             model_run: None,
             summary: Default::default(),
             open_items: None,
+            open_items_pending: false,
             model_run_unreadable: false,
         }]
     }

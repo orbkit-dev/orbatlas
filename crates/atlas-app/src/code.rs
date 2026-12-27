@@ -25,6 +25,19 @@ use atlas_image::image::Image;
 
 pub mod global_size;
 
+/// atl-107.65: the C several projects opened at one root read, by the library's image and its
+/// sha256, what decomp was told of it ([`told`]) and the function's address: what one read, another need not.
+#[derive(Clone, Debug, Default)]
+pub struct SharedC(Arc<std::sync::Mutex<SharedRead>>);
+
+type SharedRead = BTreeMap<(String, String, u64, u64), Arc<Pseudo>>;
+
+impl SharedC {
+    fn read(&self) -> std::sync::MutexGuard<'_, SharedRead> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
 pub struct Code {
     /// The store the images are looked up in, each at `<platform>/firmware/<firmware>`.
     cache: PathBuf,
@@ -58,6 +71,7 @@ pub struct Code {
     facts: RefCell<BTreeMap<String, (ReadKey, Arc<Facts>)>>,
     /// ATL-84: the callers' C kept across runs, of the images of caller corpora alone.
     kept: RefCell<crate::commands::kept_c::Kept>,
+    shared: Option<SharedC>,
 }
 
 /// Resolution and decoded evidence share the existing identity/digest image cache.
@@ -192,6 +206,7 @@ impl Code {
             unmeasured: RefCell::new(BTreeMap::new()),
             facts: RefCell::new(BTreeMap::new()),
             kept: RefCell::new(crate::commands::kept_c::Kept::none()),
+            shared: None,
         }
     }
 
@@ -1321,7 +1336,21 @@ impl Code {
                 return Ok(Arc::clone(c));
             }
         }
-        let result = self.read(session, measured, address);
+        let shared = self.shared.as_ref().and_then(|shared| {
+            let sha256 = measured["image"]["sha256"].as_str()?;
+            let told = self.told_now(&library)?;
+            Some((shared, (library.clone(), sha256.to_string(), told, address)))
+        });
+        let read = shared
+            .as_ref()
+            .and_then(|(shared, key)| shared.read().get(key).cloned());
+        let result = match read {
+            Some(c) => Ok(c),
+            None => self.read(session, measured, address),
+        };
+        if let (Ok(c), Some((shared, key))) = (&result, shared) {
+            shared.read().insert(key, Arc::clone(c));
+        }
         if let Some((_, Ok(open))) = self.reader.borrow_mut().open.get_mut(&library) {
             open.c.insert(address, result.clone());
         }
@@ -1409,6 +1438,22 @@ impl Code {
                 &crate::commands::kept_c::digest(&decompiler),
             );
         }
+        self
+    }
+
+    /// Every failure to read a function's C forgotten, so the next asking reads it again: a review
+    /// keeps its sides open while nothing of them changes (atl-107.65).
+    pub(crate) fn forget_failures(&self) {
+        for (_, open) in self.reader.borrow_mut().open.values_mut() {
+            if let Ok(open) = open {
+                open.c.retain(|_, c| c.is_ok());
+            }
+        }
+    }
+
+    /// atl-107.65: the C read shared with the other projects given `shared`.
+    pub(crate) fn with_shared(mut self, shared: Option<SharedC>) -> Code {
+        self.shared = shared;
         self
     }
 

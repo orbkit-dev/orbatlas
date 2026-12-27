@@ -4,7 +4,7 @@ mod support;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use atlas_api::{Atlas, Job, Refusal, StartJob};
+use atlas_api::{Atlas, Job, KnownPullRequests, Refusal, StartJob};
 use atlas_fake::{Fake, ReviewRecord};
 use atlas_ui::cache::Cached;
 use atlas_ui::{words, AtlasUi, Tab};
@@ -342,4 +342,218 @@ fn switching_reviews_keeps_the_requested_function_until_its_delayed_list_arrives
         assert!(h.query_by_label_contains(other).is_none());
         assert!(h.query_by_label(&before_decision).is_none());
     }
+}
+
+/// atl-107.65: a function of the review still being read is loading and asked again, and the
+/// worker answers others meanwhile. The control: read, it is answered, once.
+#[test]
+fn a_function_not_read_yet_holds_no_other_query() {
+    let ready = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let reviewed = recorded("pr/name");
+    let mut recording = Fake::review().recording().clone();
+    recording.review = Some(reviewed.clone());
+    let (mut probe, _) = Probe::new(Fake::new(recording));
+    probe.ready = Some(ready.clone());
+    let order = probe.order.clone();
+    let cached = Cached::background(Box::new(probe), None, Duration::ZERO);
+    let views = cached.views();
+    let at = cached.revision();
+    let id = reviewed.functions.unwrap()[0].id.clone();
+    let count = |name: &str| order.lock().unwrap().iter().filter(|q| **q == name).count();
+    wait_for(|| {
+        views.frame();
+        let after = cached.review_function_after(at, &id);
+        views.drawn();
+        assert_eq!(after, Err(Refusal::Loading));
+        (count("review_ready") > 2).then_some(())
+    });
+    assert_eq!(count("review_function_after"), 0);
+    wait_for(|| {
+        views.frame();
+        let _ = cached.review_function_after(at, &id);
+        let review = cached.review(at).ok();
+        views.drawn();
+        review
+    });
+    ready.store(true, std::sync::atomic::Ordering::SeqCst);
+    wait_for(|| {
+        views.frame();
+        let after = cached.review_function_after(at, &id).ok();
+        views.drawn();
+        after
+    });
+    assert_eq!(count("review_function_after"), 1);
+}
+
+/// atl-107.65: a function whose C or callers could not be read is asked again when it is opened again, not
+/// while it is shown. The control: one that was read is asked once.
+#[test]
+fn a_c_that_could_not_be_read_is_asked_again_when_opened_again() {
+    for unread in [true, false] {
+        let mut reviewed = recorded("pr/name");
+        if unread {
+            let detail = reviewed.function_details[0].1.as_mut().unwrap();
+            detail.c_unread = vec![atlas_api::ReviewSide::After];
+            reviewed.function_callers[0].1 = Err(Refusal::NotFound {
+                why: atlas_api::words::REVIEW_READ_FAILED.into(),
+            });
+        }
+        let mut recording = Fake::review().recording().clone();
+        recording.review = Some(reviewed.clone());
+        let (probe, _) = Probe::new(Fake::new(recording));
+        let order = probe.order.clone();
+        let cached = Cached::background(Box::new(probe), None, Duration::ZERO);
+        let views = cached.views();
+        let at = cached.revision();
+        let id = reviewed.functions.unwrap()[0].id.clone();
+        let count = || {
+            let order = order.lock().unwrap();
+            let asked = |of: &str| order.iter().filter(|q| **q == of).count();
+            (asked("review_function_after"), asked("review_call_sites"))
+        };
+        let shown = || {
+            wait_for(|| {
+                views.frame();
+                let after = cached.review_function_after(at, &id).ok();
+                let callers = cached.review_call_sites(at, &id);
+                views.drawn();
+                after.filter(|_| callers != Err(Refusal::Loading))
+            });
+        };
+        for _ in 0..10 {
+            shown();
+        }
+        assert_eq!(count(), (1, 1));
+        for _ in 0..4 {
+            views.frame();
+            views.drawn();
+        }
+        shown();
+        let again = 1 + usize::from(unread);
+        assert_eq!(count(), (again, again));
+    }
+}
+
+/// atl-107.65: the list of pull requests takes as long as the host and their histories do, and the
+/// window is held by none of it: a review job starts, ends and is shown while the list is read.
+/// The control: a backend that answers the whole list alone holds the job's end until it has.
+#[test]
+fn a_review_ends_and_is_shown_while_the_list_of_pull_requests_is_slow() {
+    for whole in [false, true] {
+        let (mut probe, driver) = Driver::new(Fake::review(), Duration::ZERO);
+        driver.hold_query("pull_requests");
+        if !whole {
+            probe.known = Some(Arc::new(Mutex::new(KnownPullRequests {
+                pulls: Vec::new(),
+                asking: true,
+            })));
+        }
+        let cached = Cached::background(Box::new(probe), None, Duration::ZERO);
+        let views = cached.views();
+        let mut at = cached.revision();
+        let mut cached = cached;
+        let job = Job::Review {
+            pr: "pr/name".into(),
+        };
+        let started = cached.start_job(StartJob { against: at, job }).unwrap();
+        wait_for(|| started.watch.progress().state.ended().then_some(()));
+        let list = if whole {
+            "pull_requests"
+        } else {
+            "pull_requests_known"
+        };
+        wait_for(|| {
+            views.frame();
+            let _ = cached.pull_requests(at);
+            views.drawn();
+            (driver.started(list) > 0).then_some(())
+        });
+        let (told, ended) = mpsc::channel();
+        let finishing = std::thread::spawn(move || {
+            let finished = cached.finish_job(started.id);
+            told.send(()).unwrap();
+            finished.unwrap();
+            cached
+        });
+        let held = ended.recv_timeout(Duration::from_millis(500)).is_err();
+        assert_eq!(held, whole, "the job's end waits for the list");
+        if whole {
+            driver.release();
+        }
+        let cached = finishing.join().unwrap();
+        at = cached.revision();
+        let shown = wait_for(|| {
+            views.frame();
+            let review = cached.review(at).ok();
+            views.drawn();
+            review
+        });
+        assert_eq!(shown.pr, "pr/name");
+    }
+}
+
+/// The window over the same slow list: it names each pull request with its functions said to be
+/// not read, goes on drawing while a review job runs and ends, and shows that review.
+#[test]
+fn the_window_draws_while_the_list_is_slow_and_a_review_ends() {
+    // A window that waits for the list is stuck in a frame: its thread is not waited for.
+    let (told, drawn) = mpsc::channel();
+    let window = std::thread::spawn(move || {
+        draws_while_the_list_is_slow();
+        let _ = told.send(());
+    });
+    match drawn.recv_timeout(Duration::from_secs(60)) {
+        Err(mpsc::RecvTimeoutError::Timeout) => panic!("the window waits for the list"),
+        _ => window
+            .join()
+            .unwrap_or_else(|e| std::panic::resume_unwind(e)),
+    }
+}
+
+fn draws_while_the_list_is_slow() {
+    let mut fake = Fake::tiny().recording().clone();
+    let reviews = Fake::review().recording().clone();
+    let mut pulls = reviews.pull_requests.clone().unwrap().unwrap();
+    for pull in &mut pulls {
+        pull.functions.clear();
+        pull.functions_pending = true;
+        pull.pull_request.branch = "synthetic-branch".into();
+    }
+    let whole = reviews.pull_requests.clone().unwrap().unwrap();
+    fake.project = reviews.project;
+    fake.jobs = reviews.jobs;
+    fake.review = None;
+    let (mut probe, driver) = Driver::new(Fake::new(fake).paced(4), Duration::ZERO);
+    driver.hold_query("pull_requests");
+    let known = Arc::new(Mutex::new(KnownPullRequests {
+        pulls,
+        asking: false,
+    }));
+    probe.known = Some(known.clone());
+    let mut app = AtlasUi::in_background(Box::new(probe), None, Duration::ZERO);
+    app.show_tab(atlas_ui::Tab::Review);
+    app.review_given = Some("pr/name".into());
+    let mut h = egui_kittest::Harness::builder()
+        .with_size((1440.0, 1500.0))
+        .build_ui_state(|ui, app: &mut AtlasUi| app.ui(ui), app);
+    wait_for(|| {
+        h.run_steps(1);
+        h.state().jobs.ended.is_some().then_some(())
+    });
+    wait_for(|| {
+        h.run_steps(1);
+        h.query_by_label("pull request pr/name").map(|_| ())
+    });
+    let unread = |h: &egui_kittest::Harness<'_, AtlasUi>| {
+        h.query_all_by_label_contains(words::FUNCTIONS_NOT_READ)
+            .count()
+    };
+    assert_eq!(unread(&h), whole.len() - 1, "each but the one reviewed");
+    assert!(h.query_all_by_label_contains("synthetic-branch").count() > 0);
+    // Control: once they are read the list says so no more, with no refresh asked for.
+    known.lock().unwrap().pulls = whole;
+    wait_for(|| {
+        h.run_steps(1);
+        (unread(&h) == 0).then_some(())
+    });
 }

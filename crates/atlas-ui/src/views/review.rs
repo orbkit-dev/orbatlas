@@ -125,6 +125,16 @@ fn nothing(r: &Review) -> Option<&str> {
     }
 }
 
+/// Whether the checks still run, where the review has no verdict (atl-107.65): not every one has
+/// ended, or never will.
+fn undecided(r: &Review) -> Option<bool> {
+    match r.verdict {
+        Verdict::Checking => Some(true),
+        Verdict::Unfinished { .. } => Some(false),
+        _ => None,
+    }
+}
+
 /// How many files the result changes.
 fn changed(r: &Review) -> usize {
     r.checks
@@ -292,7 +302,7 @@ fn function_row(ui: &mut Ui, f: &atlas_api::ReviewFunction, selected: bool) -> b
                 let (open, colour) = match f.open_items {
                     Some(0) => ("nothing open".to_string(), c.muted),
                     Some(n) => (format!("{n} open"), c.amber),
-                    None => ("open count unavailable".to_string(), c.muted),
+                    None => (words::open_unknown(f).to_string(), c.muted),
                 };
                 // One line, so it reads (and is found) as what it changes and what it leaves open.
                 let font = t.font(t.text.small);
@@ -867,6 +877,12 @@ impl ReviewView {
                     small(ui, &words::NOTHING_TO_REVIEW.to_lowercase(), Ink::Soft);
                     return;
                 }
+                if let Some(running) = undecided(r) {
+                    let note = words::undecided_note(running, r.checks.len(), failing);
+                    let ink = if failing > 0 { Ink::RedSoft } else { Ink::Soft };
+                    small(ui, &note, ink);
+                    return;
+                }
                 let accept = matches!(r.verdict, Verdict::Accept);
                 let (mark, ink) = if accept {
                     ("✓", Ink::Green)
@@ -926,8 +942,11 @@ impl ReviewView {
                     .collect();
                 let mut items = vec![ListItem {
                     title: &title,
-                    note: String::new(),
-                    ink: Ink::Soft,
+                    note: words::pull_request_note(pull),
+                    ink: match pull.unread {
+                        Some(_) => Ink::RedSoft,
+                        None => Ink::Soft,
+                    },
                     aside: None,
                     selected: false,
                     label: title.clone(),
@@ -1317,6 +1336,11 @@ impl ReviewView {
             small(ui, words::MERGED_REVIEW, Ink::Green);
             return;
         }
+        if undecided(review).is_some() {
+            self.merge_asking = false;
+            small(ui, words::MERGE_NOT_CHECKED, Ink::Muted);
+            return;
+        }
         let offered = matches!(review.verdict, Verdict::Accept)
             && atlas
                 .pull_requests(atlas.revision())
@@ -1400,6 +1424,13 @@ impl ReviewView {
                     .label("Open reading items")
                     .show(ui);
             }
+            if let Some(why) = &r.readings_unread {
+                InfoCard::new(CardLook::Partial)
+                    .title(words::OPEN_ITEMS_UNREAD, false)
+                    .part(CardPart::Text(&words::open_items_unread(why), Ink::Muted))
+                    .label(words::OPEN_ITEMS_UNREAD)
+                    .show(ui);
+            }
         };
         if let Some(m) = &r.mine {
             open_card(ui);
@@ -1411,11 +1442,13 @@ impl ReviewView {
             self.pull_verdict(ui, r, atlas, status);
         }
         self.function_context(ui, atlas, r);
-        if r.mine.is_none() {
+        let rejected = matches!(r.verdict, Verdict::Reject { .. });
+        if r.mine.is_none() && !rejected {
             open_card(ui);
         }
         if accept {
-            if open > 0 {
+            // Open items still being read, or never read, are not none (atl-107.65).
+            if open > 0 || r.readings_pending || r.readings_unread.is_some() {
                 return;
             }
             let sources: Vec<String> = r.changes.iter().flat_map(|c| c.sources.clone()).collect();
@@ -1427,6 +1460,10 @@ impl ReviewView {
             return;
         }
         self.why_it_fails(ui, r);
+        // What to fix comes first.
+        if r.mine.is_none() && rejected {
+            open_card(ui);
+        }
     }
 
     /// The checks as rows, and how many pass.
@@ -1440,7 +1477,12 @@ impl ReviewView {
                 note: words::check_note(&c.check, c.outcome, c.found.as_ref(), &c.said),
             })
             .collect();
-        let count = crate::blocks::check_list::passing(&rows);
+        // Of checks still running, how many ended: those that pass are not the review's yet.
+        let count = if r.pending.is_empty() {
+            crate::blocks::check_list::passing(&rows)
+        } else {
+            words::checks_ended(rows.len(), rows.len() + r.pending.len())
+        };
         (rows, count)
     }
 
@@ -1678,6 +1720,10 @@ impl ReviewView {
         let nothing = nothing(r);
         let text = if let Some(why) = nothing {
             words::plain(why)
+        } else if let Verdict::Unfinished { why } = &r.verdict {
+            words::plain(why)
+        } else if undecided(r).is_some() {
+            words::checking_text(&r.pending)
         } else if accept {
             words::accept_text(&r.changes)
         } else {
@@ -1696,6 +1742,13 @@ impl ReviewView {
         });
         let (fill, line, ink, title) = if nothing.is_some() {
             (c.raised, c.line_strong, c.bright, words::NOTHING_TO_REVIEW)
+        } else if let Some(running) = undecided(r) {
+            let title = if running {
+                words::CHECKING
+            } else {
+                words::NO_VERDICT
+            };
+            (c.raised, c.line_strong, c.bright, title)
         } else if accept {
             (c.green_fill, c.green_line, c.green, words::ACCEPT)
         } else {
@@ -1767,6 +1820,10 @@ impl ReviewView {
                         &format!("{} · {}", row.label, row.note),
                         &format!("{mark} {}: {}", row.label, row.note),
                     );
+                }
+                let functions = atlas.review_functions(atlas.revision()).unwrap_or_default();
+                if let Some(read) = words::open_items_read(&functions) {
+                    small(ui, &read, Ink::Muted);
                 }
                 if let Some(n) = warnings {
                     let said = format!("Naming rule · {n} warnings");

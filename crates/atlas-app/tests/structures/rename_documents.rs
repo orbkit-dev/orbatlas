@@ -81,7 +81,7 @@ fn alternate_layout_rename_uses_catalog_documents_with_base_rename_control() {
         docs[&older_path].doc["locals"][0]["type"],
         "AlternateAfter *"
     );
-    assert_eq!(docs[&base_path].doc, docs[&base_path].saved_document());
+    assert_eq!(*docs[&base_path].doc, docs[&base_path].saved_document());
     assert!(!docs[&base_path].dirty);
     assert_eq!(std::fs::read(&base_path).unwrap(), base_bytes);
     drop(docs);

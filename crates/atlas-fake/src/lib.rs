@@ -2280,7 +2280,7 @@ impl Atlas for Fake {
             .review
             .as_ref()
             .map(|r| {
-                let mut review = r.review.clone();
+                let mut review = self.early().map_or_else(|| r.review.clone(), |e| e.review);
                 review.merged |= self.closed_pulls.contains(&review.pr);
                 review
             })
@@ -2399,6 +2399,12 @@ impl Atlas for Fake {
                 why: "open and review this pull request's current head before merging it".into(),
             });
         }
+        if self.early().is_some() {
+            return Err(Refusal::Refused {
+                field: None,
+                why: "nothing is merged before every check has ended".into(),
+            });
+        }
         let marks = self
             .marked_functions(
                 &merge.pr,
@@ -2438,9 +2444,12 @@ impl Atlas for Fake {
             .ok_or_else(|| Refusal::NotFound {
                 why: jobs::NO_REVIEW.into(),
             })?;
-        let functions = review.functions.clone().ok_or_else(|| Refusal::NotFound {
-            why: "not recorded: function decisions".into(),
-        })?;
+        let functions = self
+            .early()
+            .map_or_else(|| review.functions.clone(), |e| e.functions)
+            .ok_or_else(|| Refusal::NotFound {
+                why: "not recorded: function decisions".into(),
+            })?;
         Ok(self.marked_functions(&review.review.pr, functions))
     }
 
@@ -2780,6 +2789,10 @@ impl Atlas for Fake {
 
     fn start_job(&mut self, start: atlas_api::StartJob) -> Result<atlas_api::Started, Refusal> {
         self.start(start)
+    }
+
+    fn open_review(&mut self, id: atlas_api::JobId) -> Result<Applied, Refusal> {
+        self.open_listed(id)
     }
 
     fn finish_job(&mut self, id: atlas_api::JobId) -> Result<Applied, Refusal> {

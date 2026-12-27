@@ -1545,7 +1545,7 @@ impl Atlas for App {
 
     fn review(&self, at: Revision) -> Result<atlas_api::Review, Refusal> {
         self.at(at)?;
-        Ok(self.reviewing()?.review().clone())
+        Ok(self.reviewing()?.review())
     }
 
     fn review_detail(
@@ -1554,20 +1554,39 @@ impl Atlas for App {
         change: usize,
     ) -> Result<atlas_api::ReviewDetail, Refusal> {
         self.at(at)?;
-        self.reviewing()?.detail(change).map_err(missing)
+        self.reviewing()?
+            .live()
+            .detail(&atlas_api::ReviewAsk::Change(change))
     }
 
     fn pull_requests(&self, at: Revision) -> Result<Vec<atlas_api::PullRequestReview>, Refusal> {
         self.at(at)?;
         let ask = self.review_ask(crate::review::Of::Pull(String::new()))?;
-        crate::review::pulls::list(
+        let pulls = crate::review::pulls::list(
             &ask.place.root,
             &ask.cache,
             Some(&ask.inputs.modules),
             &self.pull_requests,
             &self.pulls_read,
         )
-        .map_err(refused)
+        .map_err(refused)?;
+        self.stop_moved(&pulls);
+        Ok(pulls)
+    }
+
+    fn pull_requests_known(
+        &self,
+        at: Revision,
+        asked: u64,
+    ) -> Result<atlas_api::KnownPullRequests, Refusal> {
+        self.at(at)?;
+        let ask = self.review_ask(crate::review::Of::Pull(String::new()))?;
+        let known = self.listing.known(ask, (asked, at))?;
+        // Heads named before are not those the host has now.
+        if !known.asking {
+            self.stop_moved(&known.pulls);
+        }
+        Ok(known)
     }
 
     fn review_function_detail(
@@ -1577,8 +1596,8 @@ impl Atlas for App {
     ) -> Result<atlas_api::ReviewDetail, Refusal> {
         self.at(at)?;
         self.reviewing()?
-            .function_detail(function, true)
-            .map_err(missing)
+            .live()
+            .detail(&atlas_api::ReviewAsk::Compared(function.clone()))
     }
 
     fn review_function_after(
@@ -1588,8 +1607,8 @@ impl Atlas for App {
     ) -> Result<atlas_api::ReviewDetail, Refusal> {
         self.at(at)?;
         self.reviewing()?
-            .function_detail(function, false)
-            .map_err(missing)
+            .live()
+            .detail(&atlas_api::ReviewAsk::After(function.clone()))
     }
 
     fn review_call_sites(
@@ -1598,7 +1617,19 @@ impl Atlas for App {
         function: &atlas_api::ReviewFunctionId,
     ) -> Result<atlas_api::CallSites, Refusal> {
         self.at(at)?;
-        self.reviewing()?.call_sites(function)
+        self.reviewing()?.live().call_sites(function)
+    }
+
+    fn review_ready(&self, at: Revision, ask: &atlas_api::ReviewAsk) -> Result<bool, Refusal> {
+        self.at(at)?;
+        self.reviewing()?.live().ready(ask)
+    }
+
+    fn open_review(&mut self, id: JobId) -> Result<Applied, Refusal> {
+        let shown = self.jobs.listed(id)?;
+        self.keep_review(shown)?;
+        self.history.changed();
+        self.applied("the pull request is open; its checks are still running".into())
     }
 
     fn merge_review(&mut self, merge: atlas_api::MergeReview) -> Result<Applied, Refusal> {
@@ -1609,27 +1640,30 @@ impl Atlas for App {
             &ask.place.root,
             &ask.cache,
             Some(&ask.inputs.modules),
-            review,
+            &review,
             &merge,
             &self.pull_requests,
             &self.pulls_read,
         )
         .map_err(refused)?;
-        if let Some(review) = self.review.as_mut() {
-            review.made.review.merged = true;
+        if let Some(review) = self.review.as_ref() {
+            review.live().change(|r| r.merged = true);
         }
+        // The branch it merged into moved, and others may be compared with it.
+        self.listing.read_again();
         self.history.changed();
         self.applied(message)
     }
 
     fn review_functions(&self, at: Revision) -> Result<Vec<atlas_api::ReviewFunction>, Refusal> {
         self.at(at)?;
-        let review = self.reviewing()?;
-        let ask = self.review_ask(crate::review::Of::Pull(review.review().pr.clone()))?;
+        let live = self.reviewing()?.live();
+        let pr = live.with(|r| r.pr.clone());
+        let ask = self.review_ask(crate::review::Of::Pull(pr.clone()))?;
         crate::review::marks::get(
             &crate::review::marks::path(&ask.cache, &ask.place.root),
-            &review.review().pr,
-            review.made.functions.clone(),
+            &pr,
+            live.functions(),
         )
         .map_err(refused)
     }
@@ -1643,27 +1677,31 @@ impl Atlas for App {
                 why: "returning a function needs a comment".into(),
             });
         }
-        let review = self.reviewing()?;
-        if review.review().mine.is_some() || review.review().merged || review.review().pr != mark.pr
-        {
+        let live = self.reviewing()?.live();
+        if live.with(|r| r.mine.is_some() || r.merged || r.pr != mark.pr) {
             return Err(refused(
                 "open this pull request before marking its function",
             ));
         }
         let ask = self.review_ask(crate::review::Of::Pull(mark.pr.clone()))?;
-        // Refresh the fetched head before deciding: an external correction must not be approved
-        // from the C and choices of an earlier commit.
-        let head =
-            crate::review::git::head(&ask.place.root, &mark.pr, &ask.cache).map_err(refused)?;
-        if head != review.review().head {
-            return Err(refused("the pull request changed: review it again"));
+        // The head now, before deciding: an external correction must not be approved from the C and
+        // choices of an earlier commit. It waits for no fetch, the list's or a review's.
+        let head = crate::review::git::head(&ask.place.root, &mark.pr, &ask.cache)
+            .map_err(|why| refused(atlas_api::words::mark_not_recorded(&why)))?;
+        if live.with(|r| r.head != head) {
+            live.stop(crate::review::live::MOVED);
+            return Err(refused(crate::review::live::MOVED));
         }
         crate::review::marks::set(
             &crate::review::marks::path(&ask.cache, &ask.place.root),
             &mark,
-            review.made.functions.clone(),
+            live.functions(),
         )
         .map_err(refused)?;
+        live.marked(
+            &mark.function,
+            matches!(mark.mark, atlas_api::ReviewMark::Unread),
+        );
         self.history.changed();
         self.applied("function review kept".into())
     }
@@ -1715,7 +1753,7 @@ impl Atlas for App {
                 .map_err(|e| refused(format!("{message}: not applied ({e}); nothing changed")))?;
         }
         if let jobs::Staged::Review(made) = staged {
-            self.keep_review(*made);
+            self.keep_review(made)?;
             self.history.changed();
             return self.applied(message);
         }

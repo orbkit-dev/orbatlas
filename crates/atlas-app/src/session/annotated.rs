@@ -152,6 +152,13 @@ impl Session {
         }
     }
 
+    /// [`Self::labels_of`]'s name of the function at `start`.
+    pub fn label_of(&self, measured: &Value, start: u64) -> Option<String> {
+        let file = self.read_annotations_file(measured).ok()??;
+        let read = file.read().ok()?;
+        read.labels.get(&start).cloned()
+    }
+
     /// The path of the annotations file of the image `measured` was measured from.
     pub fn annotations_path(&self, measured: &Value) -> Option<PathBuf> {
         self.annotation_key(measured).ok().flatten()

@@ -37,7 +37,28 @@ A symbolic link, a submodule or a path that leaves the side's directory is never
 review says so.
 
 The review runs as a [job](jobs.md), in its row under the pull request (*Reviewing pr/name…*), with
-**Cancel**. When it ends, Review shows it.
+**Cancel**. As soon as what the pull request changes is read, Review opens it, and you can read its
+functions and mark them while the checks still run. Until they end, the verdict is **Checking**,
+which names the checks that have not ended, a function whose open items are not counted yet says
+*open items not read yet*, and nothing can be merged. The next unread function is read while you read
+this one, so it opens at once.
+
+**Cancel** then leaves the pull request open: you can go on reading, and review it again for the rest.
+Before every check has ended it has **No verdict** and cannot be merged. After that only open items
+are still being read: the verdict stays, and *Open items not all read* says that a function without a
+count may have some. Starting another review ends the one being checked, and so does a pull request
+that got new commits meanwhile.
+
+The other **open pull requests** are listed as soon as the host names them, each with its title and
+branches. Their functions are read afterwards, one pull request at a time and not while a review is
+made; until then a pull request says *functions not read yet*. You can start its review without
+waiting for them.
+
+When the C of a side could not be read, for example because the decompiler took too long, the function
+says that the C before or after *is not known*, and compares nothing. Leave the function and open it
+again to have it read again.
+Its open items cannot be counted then either, so the review says
+*Open items not all read*: review the pull request again to have them counted.
 
 ## The verdict and the checks
 
@@ -83,7 +104,8 @@ and how far the review has got: a bar and coloured counts of **ok**, **returned*
 functions, then whether every check passes. Under **Functions** each row has its decision's dot
 and its new name, the old function identity and image below it, what it changes (name, prototype,
 counts of locals, globals and structures) and how many items it leaves open. The open count is
-unknown when the reading could not be opened. Click a function, or use **J / K** for next /
+unknown when the reading could not be opened, and *not read yet* while the review still counts them.
+Click a function, or use **J / K** for next /
 previous and **N** for next unread. Changes that do not belong to a listed function are listed
 under **Not tied to one function**.
 

@@ -32,14 +32,25 @@ pub struct Review {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub against: String,
     pub verdict: Verdict,
-    /// Every check, in the order they ran.
+    /// Every check that has ended, in the order they ran.
     pub checks: Vec<ReviewCheck>,
+    /// The checks not ended yet, by name: nothing is known of them (atl-107.65). Empty once
+    /// every check has.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending: Vec<String>,
     /// What it changes, library by library, each entry once.
     pub changes: Vec<ReviewChange>,
     /// Head readings of changed functions that retain explicit reasons. A retained reason
     /// is historical evidence; only the reading's remaining needs say it is still open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub readings: Vec<crate::Reading>,
+    /// The readings are still being made, so `readings` holds none yet (atl-107.65).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub readings_pending: bool,
+    /// Why the open items of some of its functions are not known and will not be: `readings` and
+    /// the functions' counts say nothing of those, so none is not said of them (atl-107.65).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readings_unread: Option<String>,
     /// Every file it changes, as git says it (`A`, `M`, `D`, a rename's `R`).
     pub files: Vec<ChangedFile>,
     /// The verdict, the checks and a note per change, as text to copy; for the working tree, the
@@ -56,6 +67,11 @@ pub struct Review {
 }
 
 impl Review {
+    /// Whether anything of it is still to come: a check, or the changed functions' readings.
+    pub fn is_pending(&self) -> bool {
+        !self.pending.is_empty() || self.readings_pending
+    }
+
     /// Explicitly reasoned items still unresolved in the reviewed head's current C.
     pub fn open_reading_items(&self) -> usize {
         self.readings
@@ -73,6 +89,19 @@ pub struct ReviewFunctionId {
     /// Empty only for a names entry whose library is unmeasured.
     pub firmware: String,
     pub function: FunctionId,
+}
+
+/// What the Review view opens of a review: what [`crate::Atlas::review_ready`] is asked of.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ReviewAsk {
+    /// [`crate::Atlas::review_function_after`].
+    After(ReviewFunctionId),
+    /// [`crate::Atlas::review_function_detail`].
+    Compared(ReviewFunctionId),
+    /// [`crate::Atlas::review_call_sites`].
+    Callers(ReviewFunctionId),
+    /// [`crate::Atlas::review_detail`].
+    Change(usize),
 }
 
 /// The person's decision; returning a function requires a comment.
@@ -103,9 +132,12 @@ pub struct ReviewFunction {
     /// What this PR changes. The old fn_<start> or NID remains in id.function.function.
     #[serde(default)]
     pub summary: ReviewFunctionSummary,
-    /// None when the head's reading could not be opened.
+    /// None when the head's reading could not be opened, or is not read yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open_items: Option<usize>,
+    /// Its open items are not read yet (atl-107.65): their number is not known, never none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub open_items_pending: bool,
     pub head: String,
     /// Entry numbers in Review::changes, including annotations owned by this batch function.
     pub changes: Vec<usize>,
@@ -160,13 +192,38 @@ pub struct PullRequestHead {
     /// The branch it merges into; empty where the service does not say.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub base: String,
+    /// Its own branch; empty where the service does not say.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub branch: String,
 }
 
 /// One row of Review's open pull requests, with all of its functions and their decisions.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PullRequestReview {
     pub pull_request: PullRequestHead,
+    /// None are known while `functions_pending`, or where it is `unread`.
     pub functions: Vec<ReviewFunction>,
+    /// Whether its functions are still to be read (atl-107.65): an empty list is not none then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub functions_pending: bool,
+    /// Why its functions could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread: Option<String>,
+}
+
+/// What is known of the open pull requests now ([`crate::Atlas::pull_requests_known`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KnownPullRequests {
+    pub pulls: Vec<PullRequestReview>,
+    /// Whether the host is being asked again: `pulls` are those it named before.
+    pub asking: bool,
+}
+
+impl KnownPullRequests {
+    /// Whether more is to come.
+    pub fn is_pending(&self) -> bool {
+        self.asking || self.pulls.iter().any(|p| p.functions_pending)
+    }
 }
 
 /// Merge the reviewed head, after every function at that head has been marked OK.
@@ -179,7 +236,9 @@ pub struct MergeReview {
 
 impl PullRequestReview {
     pub fn all_ok(&self) -> bool {
-        !self.functions.is_empty() && self.functions.iter().all(|f| f.mark == ReviewMark::Ok)
+        !self.functions_pending
+            && !self.functions.is_empty()
+            && self.functions.iter().all(|f| f.mark == ReviewMark::Ok)
     }
 }
 
@@ -265,6 +324,10 @@ pub enum Verdict {
     Reject { why: Vec<String> },
     /// It changes no file, so nothing was checked: why.
     Nothing { why: String },
+    /// Not every check has ended: there is no verdict yet ([`Review::pending`], atl-107.65).
+    Checking,
+    /// The checks were stopped before every one ended, so there is no verdict: why.
+    Unfinished { why: String },
 }
 
 impl Verdict {
@@ -273,6 +336,10 @@ impl Verdict {
             Verdict::Accept => "accept: every check passes".into(),
             Verdict::Reject { why } => format!("reject: {}", why.join("; ")),
             Verdict::Nothing { why } => format!("nothing to review: {why}"),
+            Verdict::Checking => "no verdict yet: the checks are running".into(),
+            Verdict::Unfinished { why } => {
+                format!("no verdict: the checks did not all end ({why})")
+            }
         }
     }
 }
@@ -489,6 +556,14 @@ pub struct ChangedFile {
     pub path: String,
 }
 
+/// A side of a review.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewSide {
+    Before,
+    After,
+}
+
 /// One change opened: what its function's header, manual page and C are before and after.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReviewDetail {
@@ -509,6 +584,10 @@ pub struct ReviewDetail {
     /// Complete before-C, independent of the optional alignment.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub before_c: Vec<String>,
+    /// The sides whose C could not be read, the notes saying why: what it says there is not known,
+    /// so no line of the other is added or removed, and the two are not aligned.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub c_unread: Vec<ReviewSide>,
     /// What could not be shown, and why.
     pub notes: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

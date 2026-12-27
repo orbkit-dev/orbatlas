@@ -14,6 +14,7 @@
 //! file it is measuring may run on unseen, its output never applied.
 
 use std::collections::BTreeMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -24,6 +25,7 @@ use atlas_project::{Locator, Project, Store};
 
 use super::in_project::{self, Context, Ran};
 use super::Io;
+use crate::commands::review::live::Shown as Review;
 
 /// The directory a job writes into, beside the project's data, removed when it is finished.
 pub const STAGING: &str = ".orbatlas-job";
@@ -58,7 +60,7 @@ pub(crate) enum Staged {
         root: PathBuf,
     },
     /// A pull request reviewed (ATL-51): nothing of the project changes; the session keeps it.
-    Review(Box<crate::commands::review::Made>),
+    Review(Arc<Review>),
     /// Commits made from the working tree's review (ATL-72): the project's files are as they
     /// were; the session's review keeps them.
     Committed(Vec<atlas_api::Committed>),
@@ -167,6 +169,9 @@ pub(crate) struct Shared {
     progress: Mutex<JobProgress>,
     cancelled: AtomicBool,
     staged: Mutex<Option<Staged>>,
+    /// The pull request a review running has listed, open to the session before the checks end
+    /// (atl-107.65).
+    listed: Mutex<Option<Arc<Review>>>,
     /// Where it writes, if anywhere: removed when it ends unapplied and when it is finished.
     staging: Option<PathBuf>,
 }
@@ -192,6 +197,11 @@ impl Shared {
 
     /// The thread's end: what it made kept for finishing, or its staging removed.
     fn end(&self, got: Result<(Staged, String), String>) {
+        let listed = lock(&self.listed).take();
+        // A review open while its job failed has no verdict, however the job ended.
+        if let (Some(review), Err(why)) = (listed, &got) {
+            review.0.stop(why);
+        }
         let mut p = lock(&self.progress);
         if p.state == JobState::Cancelled {
             self.discard();
@@ -231,6 +241,10 @@ impl JobWatch for Watch {
     /// already taken, or a failure, stays what it was.
     fn cancel(&self) {
         self.0.cancelled.store(true, Ordering::SeqCst);
+        // Said at once where the review is open: the check running now ends unseen.
+        if let Some(review) = &*lock(&self.0.listed) {
+            review.0.stop("cancelled");
+        }
         let mut p = lock(&self.0.progress);
         match p.state {
             // The thread sees the state when it ends and discards what it made (Shared::end).
@@ -243,6 +257,10 @@ impl JobWatch for Watch {
             }
             JobState::Failed { .. } | JobState::Cancelled => {}
         }
+    }
+
+    fn listed(&self) -> bool {
+        lock(&self.0.listed).is_some()
     }
 }
 
@@ -352,6 +370,18 @@ impl Place {
 /// What a job's thread runs: its lines through the `Io`, its end what finishing applies.
 type Body = Box<dyn FnOnce(&Shared, &mut Io<'_>) -> Result<(Staged, String), String> + Send>;
 
+/// What a job that panicked failed with.
+fn failure(panic: &(dyn std::any::Any + Send)) -> String {
+    let said = panic
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| panic.downcast_ref::<&str>().copied());
+    match said {
+        Some(said) => format!("orbatlas's own error: {said}"),
+        None => "orbatlas's own error".into(),
+    }
+}
+
 /// The jobs of a project open.
 #[derive(Default)]
 pub(crate) struct Jobs {
@@ -359,7 +389,41 @@ pub(crate) struct Jobs {
     jobs: BTreeMap<u64, Arc<Shared>>,
 }
 
+/// The project closed: a review's work ends with it (atl-107.65), since it writes nothing the
+/// project reads.
+impl Drop for Jobs {
+    fn drop(&mut self) {
+        for shared in self.jobs.values() {
+            let review = matches!(
+                lock(&shared.progress).job,
+                Job::Review { .. } | Job::ReviewChanges
+            );
+            if review {
+                Watch(Arc::clone(shared)).cancel();
+            }
+        }
+    }
+}
+
 impl Jobs {
+    /// The review job `id` has listed while it runs.
+    pub fn listed(&self, id: JobId) -> Result<Arc<Review>, Refusal> {
+        self.jobs
+            .get(&id.0)
+            .and_then(|s| lock(&s.listed).clone())
+            .ok_or_else(|| refused(None, "this job has no pull request listed and running"))
+    }
+
+    /// A pull request still being checked, stopped for another to be reviewed (atl-107.65).
+    fn stop_listed(&self) {
+        for shared in self.jobs.values() {
+            let watch = Watch(Arc::clone(shared));
+            if watch.listed() {
+                watch.cancel();
+            }
+        }
+    }
+
     /// The job running now, if one is: one runs at a time, a Find beside it (ATL-59.12), which
     /// writes nothing.
     pub fn running(&self) -> Option<Job> {
@@ -401,6 +465,7 @@ impl Jobs {
             }),
             cancelled: AtomicBool::new(false),
             staged: Mutex::new(None),
+            listed: Mutex::new(None),
             staging,
         });
         let worker = shared.clone();
@@ -414,13 +479,12 @@ impl Jobs {
                     buf: Vec::new(),
                 };
                 let (mut out, mut err) = (line(&worker), line(&worker));
-                let got = body(
-                    &worker,
-                    &mut Io {
-                        out: &mut out,
-                        err: &mut err,
-                    },
-                );
+                let mut io = Io {
+                    out: &mut out,
+                    err: &mut err,
+                };
+                let body = AssertUnwindSafe(|| body(&worker, &mut io));
+                let got = catch_unwind(body).unwrap_or_else(|panic| Err(failure(&*panic)));
                 err.rest();
                 out.rest();
                 worker.end(got);
@@ -756,34 +820,34 @@ pub(crate) fn start_review(
     job: &Job,
     ask: crate::commands::review::Ask,
 ) -> Result<Started, Refusal> {
+    if let crate::commands::review::Of::Pull(pr) = &ask.of {
+        if let Err(e) = crate::commands::review::git::from(pr) {
+            return Err(refused(Some("pr"), e));
+        }
+    }
+    jobs.stop_listed();
     if let Some(running) = jobs.running() {
         return Err(refused(
             None,
             format!("{}: one job at a time", running.words()),
         ));
     }
-    if let crate::commands::review::Of::Pull(pr) = &ask.of {
-        if let Err(e) = crate::commands::review::git::from(pr) {
-            return Err(refused(Some("pr"), e));
-        }
-    }
     let shown = ask.place.shown(Path::new("/nonexistent"));
     let total = crate::commands::review::STEPS;
     let body: Body = Box::new(move |shared, io| {
         let mut line = |l: String| io.err(&l);
         let step = |n: u32| shared.counted(n as usize, total as usize);
-        crate::commands::review::run(&ask, &mut line, &step, &|| shared.cancelled()).map(|made| {
-            let message = if made.review.mine.is_some() {
-                format!("what you changed reviewed: {}", made.review.verdict.words())
+        let listed = |review: &Arc<Review>| *lock(&shared.listed) = Some(Arc::clone(review));
+        let cancelled = || shared.cancelled();
+        let review = crate::commands::review::run(&ask, &mut line, &step, &cancelled, &listed)?;
+        let message = review.0.with(|r| {
+            if r.mine.is_some() {
+                format!("what you changed reviewed: {}", r.verdict.words())
             } else {
-                format!(
-                    "the pull request {} reviewed: {}",
-                    made.review.pr,
-                    made.review.verdict.words()
-                )
-            };
-            (Staged::Review(Box::new(made)), message)
-        })
+                format!("the pull request {} reviewed: {}", r.pr, r.verdict.words())
+            }
+        });
+        Ok((Staged::Review(review), message))
     });
     Ok(jobs.spawn(job.clone(), Some(total), None, shown, body))
 }
@@ -1078,6 +1142,7 @@ mod tests {
                 state: JobState::Running,
             }),
             cancelled: AtomicBool::new(false),
+            listed: Mutex::new(None),
             staged: Mutex::new(None),
             staging: None,
         });

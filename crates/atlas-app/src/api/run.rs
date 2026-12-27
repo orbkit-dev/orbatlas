@@ -47,7 +47,7 @@ impl App {
     fn typed_globals(&self, function: &FunctionId) -> Result<TypedGlobals, Refusal> {
         self.on_edit_shown(function, |wb, _| {
             let mut typed = global_size::typed_exports(wb.session.names());
-            let doc = wb.session.shown_file().map(|f| f.doc.clone());
+            let doc = wb.session.shown_file().map(|f| Map::clone(&f.doc));
             let doc = doc.unwrap_or_default();
             typed.extend(global_size::typed_in(&doc));
             Ok((typed, doc))

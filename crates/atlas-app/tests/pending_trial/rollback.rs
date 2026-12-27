@@ -126,6 +126,6 @@ fn pending_trial_restores_after_panic_with_changed_c_control() {
     assert!(app.unsaved(app.revision()).unwrap().is_empty());
     for (path, file) in before.annotations.iter().filter(|(_, file)| file.dirty) {
         let saved = std::fs::read_to_string(path).unwrap();
-        assert_eq!(atlas_choices::annotations::read(&saved).unwrap(), file.doc);
+        assert_eq!(atlas_choices::annotations::read(&saved).unwrap(), *file.doc);
     }
 }

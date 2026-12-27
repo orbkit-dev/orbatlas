@@ -914,6 +914,27 @@ pub const OPEN_PULL_REQUESTS: &str = "Open pull requests";
 pub const REFRESH_PULL_REQUESTS: &str = "Refresh pull requests";
 pub const REVIEW_NO_CHOICE_SOURCE: &str = "No source for this choice.";
 pub const NO_OPEN_PULL_REQUESTS: &str = "There are no open pull requests.";
+/// atl-107.65: a pull request named by the host whose functions are still to be read.
+pub const FUNCTIONS_NOT_READ: &str = "functions not read yet";
+/// What the list says under a pull request: whether its functions are known, and its branches,
+/// where the host names them.
+pub fn pull_request_note(pull: &atlas_api::PullRequestReview) -> String {
+    let head = &pull.pull_request;
+    let mut parts = Vec::new();
+    match (head.branch.is_empty(), head.base.is_empty()) {
+        (false, false) => parts.push(format!("{} into {}", head.branch, head.base)),
+        (false, true) => parts.push(head.branch.clone()),
+        (true, false) => parts.push(format!("into {}", head.base)),
+        (true, true) => {}
+    }
+    if pull.functions_pending {
+        parts.push(FUNCTIONS_NOT_READ.into());
+    }
+    if let Some(why) = &pull.unread {
+        parts.push(format!("its functions cannot be read: {}", plain(why)));
+    }
+    parts.join(" · ")
+}
 pub fn pull_request_title(pr: &str, title: &str) -> String {
     format!("Pull request {pr} · {title}")
 }
@@ -972,6 +993,8 @@ pub const MERGE_EXPLAIN: &str =
 pub const MERGE_YES: &str = "Merge and accept";
 pub const MERGED_REVIEW: &str = "This batch has been merged and accepted.";
 pub const MERGE_NOT_READY: &str = "Mark every function ok before merging.";
+/// While a check has not ended, or where one never will (atl-107.65).
+pub const MERGE_NOT_CHECKED: &str = "Nothing can be merged before every check has ended.";
 
 pub fn review_fold(label: &str, open: bool) -> String {
     format!("{} {label}", if open { "▾" } else { "▸" })
@@ -995,9 +1018,10 @@ pub fn review_function_summary(f: &atlas_api::ReviewFunction) -> String {
             changes.push(format!("{count} {label}"));
         }
     }
-    let open = f
-        .open_items
-        .map_or("open count unavailable".into(), |n| format!("{n} open"));
+    let open = match f.open_items {
+        Some(n) => format!("{n} open"),
+        None => open_unknown(f).into(),
+    };
     format!(
         "← {} · {}\n{} · {} · ● {}",
         f.id.function.function,
@@ -1009,6 +1033,47 @@ pub fn review_function_summary(f: &atlas_api::ReviewFunction) -> String {
 }
 
 pub const REVIEW_NEXT: &str = "Next unread";
+
+/// Why a function's open items have no number: not read yet, or not to be read.
+pub fn open_unknown(f: &atlas_api::ReviewFunction) -> &'static str {
+    if f.open_items_pending {
+        "open items not read yet"
+    } else {
+        "open count unavailable"
+    }
+}
+
+/// How far the open items of a pull request are read, while they are (atl-107.65).
+pub fn open_items_read(functions: &[atlas_api::ReviewFunction]) -> Option<String> {
+    let left = functions.iter().filter(|f| f.open_items_pending).count();
+    (left > 0).then(|| {
+        format!(
+            "Open items read in {} of {} functions",
+            functions.len() - left,
+            functions.len()
+        )
+    })
+}
+
+pub const OPEN_ITEMS_UNREAD: &str = "Open items not all read";
+
+/// What is not known of a review's open items, where they will not be read (atl-107.65).
+pub fn open_items_unread(why: &str) -> String {
+    format!(
+        "{}. A function without a count may have open items. Review it again to try once more.",
+        cap(why)
+    )
+}
+
+/// What stands where a side's C could not be read: neither gone nor empty (atl-107.65).
+pub fn c_not_known(sides: &[atlas_api::ReviewSide]) -> &'static str {
+    use atlas_api::ReviewSide::{After, Before};
+    match (sides.contains(&Before), sides.contains(&After)) {
+        (true, true) => "The C before and after is not known: it could not be read. Leave the function and open it again to try again.",
+        (true, false) => "The C before is not known: it could not be read, so nothing is compared. Leave the function and open it again to try again.",
+        _ => "The C after is not known: it could not be read, so nothing is compared. Leave the function and open it again to try again.",
+    }
+}
 
 pub fn review_progress(functions: &[atlas_api::ReviewFunction]) -> String {
     let ok = functions

@@ -129,6 +129,8 @@ pub struct App {
     pull_requests: crate::commands::review::Service,
     /// What the list of pull requests last read of each.
     pub(crate) pulls_read: crate::commands::review::pulls::Kept,
+    /// The list of them as the window is shown it, read on its own thread (atl-107.65).
+    pub(crate) listing: crate::commands::review::listing::Listing,
     /// ATL-59.12: what each Find over a library found, by the revision it was found at, the last
     /// few kept.
     found: RefCell<Vec<(Revision, atlas_api::LibraryFound)>>,
@@ -732,6 +734,27 @@ impl App {
         App::opened(inputs, store, Some(library), root)
     }
 
+    /// The C of every function that could not be read is read again when it is asked for.
+    pub(crate) fn forget_c_failures(&self) {
+        let held = self.held.borrow();
+        if let Some(code) = held.workbench.as_ref().and_then(|wb| wb.code.as_ref()) {
+            code.forget_failures();
+        }
+    }
+
+    /// `library` shown, or why it cannot be, in [`App::open`]'s words: a side of a review is asked
+    /// of one library after another (atl-107.65).
+    pub(crate) fn show(&self, library: &str) -> Result<(), String> {
+        let mut held = self.held.borrow_mut();
+        if !atlas_format::layout::is_measured(&held.measured_file(library)) {
+            return Err(format!("no library {library} is measured"));
+        }
+        held.workbench(library).map(|_| ()).map_err(|r| match r {
+            Refusal::NotFound { why } | Refusal::Refused { why, .. } => why,
+            r => r.to_string(),
+        })
+    }
+
     /// [`App::open`], with no library open where `library` is none (ATL-64): a project that
     /// measures nothing yet answers its project, its store and its jobs, and every query of a
     /// library refuses until one is measured.
@@ -778,9 +801,10 @@ impl App {
             reads: RefCell::default(),
             review: None,
             pulls_read: Default::default(),
-            pull_requests: std::sync::Arc::new(std::sync::Mutex::new(Box::new(
+            listing: Default::default(),
+            pull_requests: crate::commands::review::Service::new(
                 crate::model_batch::GhPullRequests,
-            ))),
+            ),
             found: RefCell::default(),
             announced: RefCell::default(),
             counted_sets: RefCell::default(),
@@ -1744,7 +1768,37 @@ impl App {
             inputs: held.inputs.clone(),
             cache,
             service: self.pull_requests.clone(),
+            kept: self.pulls_read.clone(),
+            reviewing: self.listing.reviewing.clone(),
         })
+    }
+
+    /// The review open stopped where `pulls`, as the host names them now, have another head of its
+    /// pull request: its checks are of no use then.
+    pub(crate) fn stop_moved(&self, pulls: &[atlas_api::PullRequestReview]) {
+        let Some(live) = self.review.as_ref().map(|r| r.live()) else {
+            return;
+        };
+        let moved = |r: &atlas_api::Review| {
+            pulls
+                .iter()
+                .any(|p| p.pull_request.pr == r.pr && p.pull_request.head != r.head)
+        };
+        let newer = |r: &atlas_api::Review| {
+            let named = pulls.iter().find(|p| p.pull_request.pr == r.pr);
+            named.map(|p| (p.pull_request.head.clone(), r.head.clone()))
+        };
+        if live.with(moved) {
+            // Just after a push the host may still name the head before it.
+            let ask = self.review_ask(crate::commands::review::Of::Pull(String::new()));
+            if let (Some((named, reviewed)), Ok(ask)) = (live.with(newer), ask) {
+                let root = &ask.place.root;
+                if crate::review::git::behind(&ask.cache, root, &named, &reviewed) {
+                    return;
+                }
+            }
+            live.stop(crate::review::live::MOVED);
+        }
     }
 
     /// Replace the PR service boundary, for a synthetic project or another hosting adapter.
@@ -1752,7 +1806,8 @@ impl App {
         mut self,
         service: impl crate::model_batch::PullRequests + Send + 'static,
     ) -> Self {
-        self.pull_requests = std::sync::Arc::new(std::sync::Mutex::new(Box::new(service)));
+        self.pull_requests = crate::commands::review::Service::new(service);
+        self.listing = Default::default();
         self
     }
 
@@ -1837,9 +1892,16 @@ impl App {
             .map(|started| (started, excluded))
     }
 
-    /// A review job's end kept (ATL-51).
-    pub(crate) fn keep_review(&mut self, made: crate::commands::review::Made) {
-        self.review = Some(Box::new(crate::commands::review::Held::new(made)));
+    /// A review job's review kept (ATL-51): the one opened while it ran, or opened now.
+    pub(crate) fn keep_review(
+        &mut self,
+        shown: std::sync::Arc<crate::commands::review::live::Shown>,
+    ) -> Result<(), Refusal> {
+        if !self.review.as_ref().is_some_and(|held| held.is(&shown)) {
+            let held = crate::commands::review::Held::new(shown).map_err(refused)?;
+            self.review = Some(Box::new(held));
+        }
+        Ok(())
     }
 
     /// How many times the list's marks were built, and how many functions decomp read the C of

@@ -12,8 +12,12 @@ pub struct Probe {
     pub driven: Option<super::time::Driver>,
     /// Release a named query's replies one at a time, independently of frame timing.
     pub reply: Option<(&'static str, Mutex<mpsc::Receiver<()>>)>,
+    /// Whether the review's functions are read (atl-107.65), where a test says.
+    pub ready: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// External pull request state can change without a local edit.
     pub pulls: Option<Arc<Mutex<Vec<atlas_api::PullRequestReview>>>>,
+    /// What is known of the open pull requests, where a test says it apart from the whole list.
+    pub known: Option<Arc<Mutex<atlas_api::KnownPullRequests>>>,
     pub inner: Box<dyn Atlas>,
     /// A UI command has captured its inputs before releasing the worker it needs.
     pub release_on_command: Option<super::time::Driver>,
@@ -36,7 +40,9 @@ impl Probe {
         let p = Probe {
             driven: None,
             reply: None,
+            ready: None,
             pulls: None,
+            known: None,
             inner,
             release_on_command: None,
             answered: None,
@@ -77,6 +83,17 @@ macro_rules! via {
 }
 
 impl Atlas for Probe {
+    fn pull_requests_known(&self, at: Revision, _: u64) -> Result<KnownPullRequests, Refusal> {
+        if let Some(known) = &self.known {
+            self.ask("pull_requests_known");
+            return Ok(known.lock().unwrap().clone());
+        }
+        Ok(KnownPullRequests {
+            pulls: self.pull_requests(at)?,
+            asking: false,
+        })
+    }
+
     fn pull_requests(&self, at: Revision) -> Result<Vec<atlas_api::PullRequestReview>, Refusal> {
         let pulls = self.pulls.as_ref().map(|p| p.lock().unwrap().clone());
         self.ask("pull_requests");
@@ -197,6 +214,18 @@ impl Atlas for Probe {
 
     fn start_job(&mut self, start: atlas_api::StartJob) -> Result<atlas_api::Started, Refusal> {
         self.inner.start_job(start)
+    }
+
+    fn review_ready(&self, at: Revision, ask: &ReviewAsk) -> Result<bool, Refusal> {
+        self.ask("review_ready");
+        match &self.ready {
+            Some(ready) => Ok(ready.load(Ordering::SeqCst)),
+            None => self.inner.review_ready(at, ask),
+        }
+    }
+
+    fn open_review(&mut self, id: atlas_api::JobId) -> Result<Applied, Refusal> {
+        self.inner.open_review(id)
     }
 
     fn finish_job(&mut self, id: atlas_api::JobId) -> Result<Applied, Refusal> {

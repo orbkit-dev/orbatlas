@@ -235,6 +235,7 @@ fn correction(entry: Entry) {
             &cache,
             &mut history_tests::no_host,
             &mut |_| {},
+            &git::Turn::first(&|| Ok(())),
         )
         .unwrap();
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
@@ -486,6 +487,7 @@ fn shared_structure_correction(correction: Correction, model: bool, persistent: 
             &cache,
             &mut history_tests::no_host,
             &mut |_| {},
+            &git::Turn::first(&|| Ok(())),
         )
         .unwrap();
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
@@ -534,8 +536,11 @@ fn shared_structure_correction(correction: Correction, model: bool, persistent: 
             title: "Synthetic shared entries".into(),
             head: unrelated.clone(),
             base: String::new(),
+            branch: String::new(),
         },
         functions,
+        functions_pending: false,
+        unread: None,
     };
     // Control: reopening unchanged submissions preserves all three approvals and permits merge.
     assert!(pull(marks::get(&path, "batch", read().0).unwrap()).all_ok());
@@ -818,7 +823,7 @@ fn structure_lineage_run(
                 },
             )
             .unwrap();
-        doc = json!(editing.doc);
+        doc = json!(*editing.doc);
         assert_eq!(doc["structures"][0]["id"], expected);
         assert!(atlas_choices::structure_id::same_entry(
             &committed,
@@ -927,6 +932,7 @@ fn structure_lineage_run(
             &cache,
             &mut history_tests::no_host,
             &mut |_| {},
+            &git::Turn::first(&|| Ok(())),
         )
         .unwrap();
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
@@ -1183,6 +1189,7 @@ fn retake_lineage(first_edit: bool, target: &str, preserve: bool) {
             &cache,
             &mut history_tests::no_host,
             &mut |_| {},
+            &git::Turn::first(&|| Ok(())),
         )
         .unwrap();
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
@@ -1198,7 +1205,7 @@ fn retake_lineage(first_edit: bool, target: &str, preserve: bool) {
         .filter(|f| previous_owners.contains(&f.id.function.function))
         .collect();
     assert_eq!(before.len(), 2);
-    let history = git::history(&root, &cache, &sides, None).unwrap();
+    let history = git::history(&root, &cache, &sides, None, &|| Ok(())).unwrap();
     let changed = &history
         .iter()
         .find(|(sha, _, _)| sha == &retaken)
@@ -1296,7 +1303,7 @@ fn a_details_choice_keeps_the_function_it_is_of_with_shared_and_ownerless_contro
         choices: vec![],
     };
     let own = id("fn_100");
-    let of = |c: &atlas_api::ReviewChange| super::choice_function(c, &own);
+    let of = |c: &atlas_api::ReviewChange| super::sides::choice_function(c, &own);
     assert_eq!(of(&change(Some("fn_200"), None)), Some(id("fn_200")));
     assert_eq!(of(&change(Some("fn_100"), None)), Some(own.clone()));
     // An entry of several firmwares has no one owner: the function it is of says whose it is.

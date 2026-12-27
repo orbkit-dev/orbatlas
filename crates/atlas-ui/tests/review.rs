@@ -35,11 +35,19 @@ fn over_recording(v: atlas_fake::Recording) -> Harness<'static, AtlasUi> {
 }
 
 fn over_recording_rendered(v: atlas_fake::Recording, gpu: bool) -> Harness<'static, AtlasUi> {
+    over_fake(v, gpu, |fake| fake.paced(4))
+}
+
+fn over_fake(
+    v: atlas_fake::Recording,
+    gpu: bool,
+    paced: impl FnOnce(Fake) -> Fake,
+) -> Harness<'static, AtlasUi> {
     let mut r = Fake::tiny().recording().clone();
     r.project = v.project;
     r.jobs = v.jobs;
     r.pull_requests = v.pull_requests;
-    let mut app = AtlasUi::new(Box::new(Fake::new(r).paced(4)));
+    let mut app = AtlasUi::new(Box::new(paced(Fake::new(r))));
     app.show_tab(Tab::Review);
     // Tall enough that the result column's cards are in view whole: what is clicked is seen.
     let mut h = if gpu {
@@ -1013,5 +1021,126 @@ fn a_working_tree_with_nothing_changed_offers_no_commit() {
         assert_eq!(has(&h, words::READY_TO_COMMIT), !nothing);
         assert_eq!(any_contains(&h, words::COMMIT_NOTE), !nothing);
         assert!(!has(&h, words::NOT_READY));
+    }
+}
+
+/// `pr/name`'s review as recorded, changed by `change`.
+fn with_review(change: impl Fn(&mut atlas_fake::ReviewRecord)) -> atlas_fake::Recording {
+    let mut recording = Fake::review().recording().clone();
+    for (job, answer) in &mut recording.jobs {
+        if matches!(job, atlas_api::Job::Review { pr } if pr == "pr/name") {
+            change(answer.as_mut().unwrap().review.as_mut().unwrap());
+        }
+    }
+    recording
+}
+
+/// atl-107.65: every check passed and the open items are being read, or never were: nothing says
+/// that nothing is left. The control: they were read, and there is none.
+#[test]
+fn open_items_not_read_are_never_none() {
+    for (pending, unread) in [(true, None), (false, Some("cancelled")), (false, None)] {
+        let mut h = over_recording(with_review(|r| {
+            r.review.readings_pending = pending;
+            r.review.readings_unread = unread.map(str::to_string);
+        }));
+        review(&mut h, "pr/name");
+        assert!(has(&h, words::ACCEPT), "every check passed");
+        let read = !pending && unread.is_none();
+        assert_eq!(has(&h, words::NOTHING_TO_FIX), read, "{pending} {unread:?}");
+        assert_eq!(has(&h, words::OPEN_ITEMS_UNREAD), unread.is_some());
+    }
+}
+
+/// atl-107.65: a side's C that could not be read is said to be unknown, never removed or added.
+/// The control: nothing says so of one that was read.
+#[test]
+fn a_c_that_could_not_be_read_is_not_shown_as_removed() {
+    use atlas_api::ReviewSide::After;
+    for unread in [vec![After], vec![]] {
+        let mut h = over_recording(with_review(|r| {
+            let detail = r.function_details[0].1.as_mut().unwrap();
+            if !unread.is_empty() {
+                detail.after_c.clear();
+                detail.c.clear();
+                detail.c_rows.clear();
+            }
+            detail.c_unread = unread.clone();
+        }));
+        review(&mut h, "pr/name");
+        button(&mut h, words::TAB_C);
+        let unknown = !unread.is_empty();
+        assert_eq!(has(&h, words::c_not_known(&[After])), unknown);
+        button(&mut h, "Diff");
+        assert_eq!(has(&h, words::c_not_known(&[After])), unknown);
+        assert_eq!(has(&h, "- int32_t sceTinyTakesPath(char *path)"), !unknown);
+        button(&mut h, words::REVIEW_BEFORE);
+        assert!(has(&h, "  int32_t sceTinyTakesPath(char *path)"));
+    }
+}
+
+/// atl-107.65: the pull request is read while its checks run. What is not known is said to be so,
+/// never as none or as passed, and nothing merges. The control: its checks ended, the same review
+/// has its verdict and merges.
+#[test]
+fn a_pull_request_is_read_while_its_checks_run_and_nothing_passes_or_merges_yet() {
+    for cancel in [false, true] {
+        let recording = Fake::review().recording().clone();
+        let mut h = over_fake(recording, false, |fake| fake.paced(12).listing_early(6));
+        button(&mut h, words::REVIEW_ONE);
+        type_into(&mut h, words::REVIEW_FIELD, "pr/name");
+        button(&mut h, words::REVIEW_START);
+        for _ in 0..400 {
+            if has(&h, words::CHECKING) {
+                break;
+            }
+            h.run_steps(1);
+        }
+        h.run_steps(2);
+        assert!(h.state().jobs.running(), "opened before its checks ended");
+        assert!(has(&h, words::CHECKING));
+        assert!(has(&h, &words::checks_ended(0, 5)));
+        assert!(any_contains(&h, "Not ended yet: Files, Conflicts"));
+        assert!(any_contains(&h, "checking · 0 ended"));
+        assert!(any_contains(&h, "open items not read yet"));
+        assert!(any_contains(&h, "Open items read in 0 of 1 functions"));
+        for wrong in ["0 open", "every check passes", "0 of 0"] {
+            assert!(!any_contains(&h, wrong), "{wrong}");
+        }
+        for wrong in [words::ACCEPT, words::REJECT, words::NOTHING_TO_FIX] {
+            assert!(!has(&h, wrong), "{wrong}");
+        }
+        // The function is read and marked, and the mark merges nothing.
+        assert!(has(&h, words::REVIEW_COMMENT));
+        button(&mut h, words::REVIEW_OK);
+        assert!(h.state().jobs.running());
+        assert!(any_contains(&h, words::MERGE_NOT_CHECKED));
+        assert!(!has(&h, words::MERGE_REVIEW));
+        if cancel {
+            button(&mut h, "Cancel the review");
+            // The review is asked again within REVIEW_AGAIN.
+            let since = std::time::Instant::now();
+            while has(&h, words::CHECKING) && since.elapsed().as_secs() < 20 {
+                h.run_steps(1);
+            }
+            h.run_steps(4);
+            assert!(has(&h, words::NO_VERDICT) && !has(&h, words::CHECKING));
+            assert!(any_contains(&h, "no verdict · the checks were stopped"));
+            assert!(has(&h, words::OPEN_ITEMS_UNREAD));
+            assert!(any_contains(&h, words::MERGE_NOT_CHECKED));
+            assert!(!has(&h, words::MERGE_REVIEW) && !has(&h, words::ACCEPT));
+            continue;
+        }
+        for _ in 0..800 {
+            if !h.state().jobs.running() {
+                break;
+            }
+            h.run_steps(1);
+        }
+        h.run_steps(4);
+        assert!(has(&h, words::ACCEPT) && !has(&h, words::CHECKING));
+        assert!(has(&h, "5 of 5 pass"));
+        assert!(!any_contains(&h, "not read yet"));
+        assert!(has(&h, words::MERGE_REVIEW), "the mark given before counts");
     }
 }

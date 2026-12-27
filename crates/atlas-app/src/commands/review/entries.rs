@@ -265,7 +265,13 @@ pub(super) struct Reader<'s> {
     store: Option<&'s Path>,
     libraries: RefCell<BTreeMap<AddressesOf, Option<String>>>,
     addresses: RefCell<BTreeMap<AddressesOf, Rc<Addresses>>>,
+    /// The last version of each file read from a blob, by its path: what one commit leaves is
+    /// what the next that changes the file starts from (atl-107.65). One version a file is kept.
+    documents: RefCell<BTreeMap<String, (String, Rc<Document>)>>,
 }
+
+/// What a file of names/ or annotations/ reads as, or why it does not.
+type Document = (Option<Map<String, Value>>, Option<String>);
 
 impl<'s> Reader<'s> {
     pub fn new(store: Option<&'s Path>) -> Reader<'s> {
@@ -273,7 +279,36 @@ impl<'s> Reader<'s> {
             store,
             libraries: RefCell::default(),
             addresses: RefCell::default(),
+            documents: RefCell::default(),
         }
+    }
+
+    /// The file `path` of a side as `read` reads it, a blob read before not read again.
+    fn document(
+        &self,
+        side: &Side<'_>,
+        path: &str,
+        what: &str,
+        read: impl Fn(&str) -> Result<Map<String, Value>, String>,
+    ) -> Rc<Document> {
+        let blob = side.files.and_then(|files| files.get(path)).map(|(b, _)| b);
+        if let Some(blob) = blob {
+            if let Some((_, known)) = self
+                .documents
+                .borrow()
+                .get(path)
+                .filter(|(of, _)| of == blob)
+            {
+                return known.clone();
+            }
+        }
+        let document = Rc::new(parsed(side.read(path), what, read));
+        if let Some(blob) = blob {
+            self.documents
+                .borrow_mut()
+                .insert(path.into(), (blob.clone(), document.clone()));
+        }
+        document
     }
 
     /// Forgets what it read of any measured/ but these.
@@ -322,7 +357,6 @@ impl<'s> Reader<'s> {
                 out.libraries.insert(lib);
             }
             let Some(of) = of(&f.path) else { continue };
-            let (before, after) = (base.read(&f.path), head.read(&f.path));
             let mut unreadable = |e: Option<String>| {
                 if let Some(e) = e {
                     out.unreadable.push(format!("{}: {e}", f.path));
@@ -331,13 +365,11 @@ impl<'s> Reader<'s> {
             match &of {
                 Of::Names { platform, library } => {
                     let what = "does not read as names/";
-                    let (b, _) = parsed(before, what, |t| {
-                        atlas_choices::names::read(t).map_err(|e| e.to_string())
-                    });
-                    let (a, e) = parsed(after, what, |t| {
-                        atlas_choices::names::read(t).map_err(|e| e.to_string())
-                    });
-                    unreadable(e);
+                    let read = |t: &str| atlas_choices::names::read(t).map_err(|e| e.to_string());
+                    let before = self.document(base, &f.path, what, read);
+                    let after = self.document(head, &f.path, what, read);
+                    let (b, a) = (&before.0, &after.0);
+                    unreadable(after.1.clone());
                     out.libraries.insert(library.clone());
                     let label = match platform {
                         Some(p) => format!("{p}/{library}"),
@@ -367,13 +399,12 @@ impl<'s> Reader<'s> {
                     library,
                 } => {
                     let what = "does not read as annotations/";
-                    let (b, _) = parsed(before, what, |t| {
-                        atlas_choices::annotations::read(t).map_err(|e| e.to_string())
-                    });
-                    let (a, e) = parsed(after, what, |t| {
-                        atlas_choices::annotations::read(t).map_err(|e| e.to_string())
-                    });
-                    unreadable(e);
+                    let read =
+                        |t: &str| atlas_choices::annotations::read(t).map_err(|e| e.to_string());
+                    let before = self.document(base, &f.path, what, read);
+                    let after = self.document(head, &f.path, what, read);
+                    let (b, a) = (&before.0, &after.0);
+                    unreadable(after.1.clone());
                     let resolved_library = a.as_ref().or(b.as_ref()).and_then(|doc| {
                         self.library(head, platform, firmware, doc)
                             .or_else(|| self.library(base, platform, firmware, doc))
@@ -410,8 +441,12 @@ impl<'s> Reader<'s> {
                 }
                 Of::Set { name } => {
                     let what = "does not read as a set";
-                    let (b, _) = parsed(before, what, |t| atlas_choices::sets::read(name, t));
-                    let (a, e) = parsed(after, what, |t| atlas_choices::sets::read(name, t));
+                    let (b, _) = parsed(base.read(&f.path), what, |t| {
+                        atlas_choices::sets::read(name, t)
+                    });
+                    let (a, e) = parsed(head.read(&f.path), what, |t| {
+                        atlas_choices::sets::read(name, t)
+                    });
                     unreadable(e);
                     set(name, &f.path, b.as_ref(), a.as_ref(), &mut out.changes);
                 }
@@ -455,6 +490,34 @@ struct Addresses {
     store: Option<std::path::PathBuf>,
     peers: Vec<Addresses>,
     versions: Vec<Addresses>,
+    /// What [`Addresses::function`] and [`Addresses::export`] answered, by what they were asked:
+    /// the commits of a pull request name the same functions again and again (atl-107.65).
+    functions: RefCell<BTreeMap<String, Option<FunctionId>>>,
+    exports: RefCell<BTreeMap<String, FunctionId>>,
+}
+
+/// The entries of the sides compared that a measurement's scope selects, each side's document
+/// resolved once per measurement rather than once per entry (atl-107.65).
+#[derive(Default)]
+struct Scopes<'m>(RefCell<BTreeMap<ScopesOf, crate::versions::EntryScopes<'m>>>);
+
+/// The document and the measurement, each by its place: both outlive the comparison.
+type ScopesOf = (*const Map<String, Value>, *const Value);
+
+impl<'m> Scopes<'m> {
+    fn select(
+        &self,
+        doc: &'m Map<String, Value>,
+        section: &str,
+        entry: &Value,
+        measured: &'m Value,
+    ) -> bool {
+        self.0
+            .borrow_mut()
+            .entry((std::ptr::from_ref(doc), std::ptr::from_ref(measured)))
+            .or_insert_with(|| crate::versions::EntryScopes::new(doc, measured))
+            .contains(section, entry)
+    }
 }
 
 fn address(s: &str) -> Option<u64> {
@@ -485,17 +548,16 @@ impl Addresses {
         declared
     }
 
-    fn scoped<'a>(
-        &'a self,
+    fn scoped<'a, 'm: 'a>(
+        &'m self,
+        scopes: &'a Scopes<'m>,
         section: &'a str,
         entry: &'a Value,
-        doc: &'a Map<String, Value>,
-    ) -> impl Iterator<Item = &'a Addresses> {
+        doc: &'m Map<String, Value>,
+    ) -> impl Iterator<Item = &'m Addresses> + 'a {
         std::iter::once(self)
             .chain(&self.versions)
-            .filter(|addresses| {
-                crate::versions::entry_at_firmware(doc, section, entry, &addresses.complete)
-            })
+            .filter(move |addresses| scopes.select(doc, section, entry, &addresses.complete))
     }
 
     fn on(
@@ -572,13 +634,21 @@ impl Addresses {
             complete,
             measured: doc,
             store: store.map(Path::to_path_buf),
-            peers: Vec::new(),
-            versions: Vec::new(),
+            ..Default::default()
         }
     }
 
     /// The function at `at`: its export, else the unexported start; none where nothing was read.
     fn function(&self, at: &str) -> Option<FunctionId> {
+        if let Some(known) = self.functions.borrow().get(at) {
+            return known.clone();
+        }
+        let found = self.function_at(at);
+        self.functions.borrow_mut().insert(at.into(), found.clone());
+        found
+    }
+
+    fn function_at(&self, at: &str) -> Option<FunctionId> {
         if self.library.is_empty() {
             return None;
         }
@@ -615,6 +685,15 @@ impl Addresses {
     /// Keep a changed public entry even when its function cannot be opened. Measurement
     /// ownership still identifies its image; the detail reports the failed lookup there.
     fn export(&self, name: &str) -> FunctionId {
+        if let Some(known) = self.exports.borrow().get(name) {
+            return known.clone();
+        }
+        let found = self.export_named(name);
+        self.exports.borrow_mut().insert(name.into(), found.clone());
+        found
+    }
+
+    fn export_named(&self, name: &str) -> FunctionId {
         let nid = atlas_shared::nid(name);
         let record = &self.complete["functions"][&nid];
         let image =
@@ -764,6 +843,7 @@ fn keyed<'v>(
     key: &dyn Fn(&Value) -> Option<(String, String)>,
 ) -> Vec<(String, Keyed<'v>)> {
     let mut out: Vec<(String, Keyed<'v>)> = Vec::new();
+    let mut given = BTreeSet::new();
     for (i, e) in list
         .and_then(Value::as_array)
         .into_iter()
@@ -771,9 +851,10 @@ fn keyed<'v>(
         .enumerate()
     {
         let (mut k, subject) = key(e).unwrap_or_else(|| (format!("#{i}"), format!("entry {i}")));
-        if out.iter().any(|(o, _)| *o == k) {
+        if given.contains(&k) {
             k = format!("{k}#{i}");
         }
+        given.insert(k.clone());
         out.push((k, Keyed { subject, entry: e }));
     }
     out
@@ -791,11 +872,11 @@ struct List<'a> {
 /// One file's lists compared, entry by entry, after the file itself where it is added or removed
 /// whole or its own keys (every top-level key but its lists: `schema`, `library`, `image`)
 /// change: one change of the file, those keys its fields, never a change of each.
-fn compare(
+fn compare<'m>(
     library: &str,
     lists: &[List<'_>],
-    addresses: &Addresses,
-    sides: Sides<'_>,
+    (addresses, scopes): (&'m Addresses, &Scopes<'m>),
+    sides: Sides<'m>,
     out: &mut Vec<ReviewChange>,
     entry_keys: &mut BTreeMap<usize, String>,
     entry_owners: &mut BTreeMap<usize, BTreeSet<atlas_api::ReviewFunctionId>>,
@@ -834,22 +915,26 @@ fn compare(
     for l in lists {
         let b = keyed(before.and_then(|m| m.get(l.key)), l.keyed);
         let a = keyed(after.and_then(|m| m.get(l.key)), l.keyed);
-        let mut keys: Vec<&String> = b.iter().map(|(k, _)| k).collect();
-        for (k, _) in &a {
-            if !keys.contains(&k) {
-                keys.push(k);
+        let by_key = |list: &'_ [(String, Keyed<'m>)]| -> BTreeMap<String, usize> {
+            let mut at = BTreeMap::new();
+            for (i, (k, _)) in list.iter().enumerate() {
+                at.entry(k.clone()).or_insert(i);
             }
-        }
+            at
+        };
+        let (in_b, in_a) = (by_key(&b), by_key(&a));
+        let mut keys: Vec<&String> = b.iter().map(|(k, _)| k).collect();
+        keys.extend(a.iter().map(|(k, _)| k).filter(|k| !in_b.contains_key(*k)));
         for k in keys {
-            let was = b.iter().find(|(x, _)| x == k).map(|(_, e)| e);
-            let now = a.iter().find(|(x, _)| x == k).map(|(_, e)| e);
+            let was = in_b.get(k).map(|i| &b[*i].1);
+            let now = in_a.get(k).map(|i| &a[*i].1);
             if let Some(mut change) = entry_change(library, file, l, was, now) {
                 change.id = out.len();
                 let mut owners = BTreeSet::new();
                 if let Some(entry) = now.or(was) {
                     let doc =
                         if now.is_some() { after } else { before }.expect("an entry's document");
-                    for scoped in addresses.scoped(l.key, entry.entry, doc) {
+                    for scoped in addresses.scoped(scopes, l.key, entry.entry, doc) {
                         if let Some(identity) = reading_identity(file, scoped, l.kind, entry.entry)
                         {
                             if matches!(of(file), Some(Of::Annotations { .. })) {
@@ -893,6 +978,9 @@ fn entry_change(
     was: Option<&Keyed<'_>>,
     now: Option<&Keyed<'_>>,
 ) -> Option<ReviewChange> {
+    if was.map(|e| e.entry) == now.map(|e| e.entry) {
+        return None;
+    }
     let mut parts = [BTreeMap::new(), BTreeMap::new()];
     let mut sources = [Vec::new(), Vec::new()];
     for (i, side) in [was, now].iter().enumerate() {
@@ -903,9 +991,6 @@ fn entry_change(
             let s = if i == 0 { s0 } else { s1 };
             flat(e.entry, "", p, s);
         }
-    }
-    if was.map(|e| e.entry) == now.map(|e| e.entry) {
-        return None;
     }
     let mut keys: BTreeSet<&String> = parts[0].keys().collect();
     keys.extend(parts[1].keys());
@@ -958,11 +1043,11 @@ fn str_of<'v>(e: &'v Value, k: &str) -> Option<&'v str> {
 /// names/<library>.yaml compared: its functions, structures, labels, constant sets, bindings and
 /// objects. `ids`: the library a function's identity is in, where the file is the reference
 /// platform's.
-fn names(
+fn names<'m>(
     library: &str,
     ids: Option<&str>,
-    addresses: &Addresses,
-    sides: Sides<'_>,
+    addresses: &'m Addresses,
+    sides: Sides<'m>,
     out: &mut Vec<ReviewChange>,
     entry_keys: &mut BTreeMap<usize, String>,
     ownership: OwnershipOutputs<'_>,
@@ -970,6 +1055,7 @@ fn names(
     let (entry_owners, adoptions) = ownership;
     let (structure_keys, transfers) = structure_associations(sides, false);
     adoptions.extend(transfers);
+    let scopes = Scopes::default();
     let function_key = |e: &Value| {
         let name = str_of(e, "function")?;
         let scope: Vec<String> = ["when", "from"]
@@ -986,7 +1072,7 @@ fn names(
     let export = |e: &Value| {
         let library = ids?;
         let name = str_of(e, "function")?;
-        if !crate::versions::entry_at_firmware(
+        if !scopes.select(
             sides
                 .2
                 .filter(|doc| {
@@ -1014,7 +1100,7 @@ fn names(
     };
     let label_function = |e: &Value| {
         ids?;
-        if !crate::versions::entry_at_firmware(
+        if !scopes.select(
             sides
                 .2
                 .filter(|doc| {
@@ -1099,7 +1185,7 @@ fn names(
     compare(
         library,
         &lists,
-        addresses,
+        (addresses, &scopes),
         sides,
         out,
         entry_keys,
@@ -1109,10 +1195,10 @@ fn names(
 
 /// annotations/<platform>/<firmware>/<library>.yaml compared: its structures, globals, functions
 /// and locals.
-fn annotations(
+fn annotations<'m>(
     library: &str,
-    addresses: &Addresses,
-    sides: Sides<'_>,
+    addresses: &'m Addresses,
+    sides: Sides<'m>,
     out: &mut Vec<ReviewChange>,
     entry_keys: &mut BTreeMap<usize, String>,
     ownership: OwnershipOutputs<'_>,
@@ -1120,6 +1206,7 @@ fn annotations(
     let (entry_owners, adoptions) = ownership;
     let (structure_keys, transfers) = structure_associations(sides, true);
     adoptions.extend(transfers);
+    let scopes = Scopes::default();
     let name_key = |e: &Value| {
         let name = str_of(e, "name")?;
         Some((
@@ -1197,7 +1284,7 @@ fn annotations(
     compare(
         library,
         &lists,
-        addresses,
+        (addresses, &scopes),
         sides,
         out,
         entry_keys,
@@ -1923,17 +2010,20 @@ mod tests {
     #[test]
     fn shared_image_addresses_prefer_the_exporting_library_with_internal_control() {
         let nid = atlas_shared::nid("sceSyntheticPeer");
-        let mut addresses = Addresses {
+        let first = || Addresses {
             library: "libSyntheticFirst".into(),
             complete: serde_json::json!({"library":"libSyntheticFirst", "functions":{}}),
             measured: serde_json::json!({"functions":{}}),
             ..Default::default()
         };
+        let mut addresses = first();
         assert_eq!(
             addresses.function("0x10"),
             Some(FunctionId::base("libSyntheticFirst", "fn_10"))
         );
         let measured = serde_json::json!({"library":"libSyntheticPeer", "functions":{(&nid):{"address":"0x10"}}});
+        // Addresses are asked once they are whole, and keep what they answered.
+        addresses = first();
         addresses.peers.push(Addresses {
             library: "libSyntheticPeer".into(),
             complete: measured.clone(),
@@ -1944,5 +2034,40 @@ mod tests {
             addresses.function("0x10"),
             Some(FunctionId::base("libSyntheticPeer", nid))
         );
+    }
+    /// atl-107.65: a version of a file is read once however many commits begin or end with it, and
+    /// one version a file is kept. The controls: another blob, and a side laid out, are read.
+    #[test]
+    fn a_version_of_a_file_is_read_once_in_a_history() {
+        let path = "names/libSynthetic.yaml";
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+        let blobs = |blob: &str, text: &str| -> Blobs {
+            BTreeMap::from([(path.into(), (blob.into(), text.as_bytes().to_vec()))])
+        };
+        let (first, second) = (blobs("1", "first"), blobs("2", "second"));
+        let reader = Reader::new(None);
+        let reads = std::cell::Cell::new(0);
+        let read = |side: &Side<'_>| {
+            let document = reader.document(side, path, "synthetic", |text| {
+                reads.set(reads.get() + 1);
+                Ok(Map::from_iter([("text".to_string(), text.into())]))
+            });
+            document.0.as_ref().map(|d| d["text"].clone())
+        };
+        let side = |files| Side::of_commit(&dir, "measured", files);
+        assert_eq!(read(&side(&first)), Some("first".into()));
+        assert_eq!(read(&side(&first)), Some("first".into()));
+        assert_eq!(reads.get(), 1);
+        assert_eq!(read(&side(&second)), Some("second".into()));
+        assert_eq!(read(&side(&second)), Some("second".into()));
+        assert_eq!(reads.get(), 2);
+        assert_eq!(read(&side(&first)), Some("first".into()));
+        assert_eq!((reads.get(), reader.documents.borrow().len()), (3, 1));
+        std::fs::create_dir_all(dir.join("names")).unwrap();
+        std::fs::write(dir.join(path), "laid out").unwrap();
+        for _ in 0..2 {
+            assert_eq!(read(&Side::laid_out(&dir)), Some("laid out".into()));
+        }
+        assert_eq!(reads.get(), 5);
     }
 }

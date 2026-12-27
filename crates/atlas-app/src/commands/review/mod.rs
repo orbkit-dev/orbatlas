@@ -17,6 +17,10 @@ pub(crate) mod commit;
 mod entries;
 #[cfg(test)]
 mod history_tests;
+pub(crate) mod listing;
+pub(crate) mod live;
+#[cfg(test)]
+mod live_tests;
 pub(crate) mod marks;
 #[cfg(test)]
 mod ownership_tests;
@@ -25,16 +29,16 @@ pub use marks::{returned, Returned, ReturnedWork};
 pub(crate) mod git;
 pub(crate) mod lines;
 pub(crate) mod mine;
+mod sides;
+mod turns;
 
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::Duration;
 
-use atlas_api::{
-    Atlas, DiffKind, DiffLine, Outcome, Review, ReviewChange, ReviewCheck, ReviewDetail, Verdict,
-};
+use atlas_api::{Outcome, Review, ReviewChange, ReviewCheck, Verdict};
 
 use crate::api::App;
 use crate::commands::jobs::Place;
@@ -64,10 +68,86 @@ pub(crate) struct Ask {
     pub cache: PathBuf,
     /// Who hosts the pull requests: asked which branch one merges into (atl-107.64).
     pub service: Service,
+    /// The entries the list of pull requests read (atl-107.65).
+    pub kept: pulls::Kept,
+    /// How many reviews are being made: the list reads no history meanwhile (atl-107.65).
+    pub reviewing: Arc<AtomicUsize>,
+}
+
+impl Ask {
+    fn is_pull(&self) -> bool {
+        matches!(self.of, Of::Pull(_))
+    }
 }
 
 /// The project's pull request service, asked by the session and by a review's own thread.
-pub(crate) type Service = Arc<Mutex<Box<dyn crate::model_batch::PullRequests + Send>>>;
+/// It answers one asking at a time; the list gives way to any other (atl-107.65).
+#[derive(Clone)]
+pub(crate) struct Service {
+    host: Arc<Mutex<Host>>,
+    /// How many askings other than the list wait for it.
+    waiting: Arc<AtomicUsize>,
+}
+
+type Host = Box<dyn crate::model_batch::PullRequests + Send>;
+
+/// One more of `count` until it is dropped.
+pub(crate) struct Counted<'a>(&'a AtomicUsize);
+
+impl<'a> Counted<'a> {
+    fn one(count: &'a AtomicUsize) -> Counted<'a> {
+        count.fetch_add(1, Ordering::SeqCst);
+        Counted(count)
+    }
+}
+
+impl Drop for Counted<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl Service {
+    pub fn new(host: impl crate::model_batch::PullRequests + Send + 'static) -> Service {
+        Service {
+            host: Arc::new(Mutex::new(Box::new(host))),
+            waiting: Arc::default(),
+        }
+    }
+
+    /// The open pull requests of the project at `root`, for the list the window shows: stopped
+    /// where another asking waits, and asked again after it.
+    fn list(
+        &self,
+        root: &Path,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Vec<atlas_api::PullRequestHead>, String> {
+        let waited = || self.waiting.load(Ordering::SeqCst) > 0;
+        loop {
+            if stop() {
+                return Err("cancelled".into());
+            }
+            if !waited() {
+                let host = match self.host.try_lock() {
+                    Ok(host) => Some(host),
+                    Err(TryLockError::Poisoned(e)) => Some(e.into_inner()),
+                    Err(TryLockError::WouldBlock) => None,
+                };
+                if let Some(mut host) = host {
+                    let gave_way = std::cell::Cell::new(false);
+                    let got = host.list(root, &|| {
+                        gave_way.set(gave_way.get() || waited());
+                        gave_way.get() || stop()
+                    });
+                    if got.is_ok() || !gave_way.get() {
+                        return got;
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
 
 /// The branch pull request `n` of the project at `root` merges into, by its service. Neither the
 /// wait for another asking to end nor the service's own outlasts `stop`.
@@ -77,8 +157,9 @@ pub(crate) fn merges_into(
     n: u64,
     stop: &dyn Fn() -> bool,
 ) -> Result<String, String> {
+    let _waiting = Counted::one(&service.waiting);
     let mut asked = loop {
-        match service.try_lock() {
+        match service.host.try_lock() {
             Ok(asked) => break asked,
             Err(TryLockError::Poisoned(e)) => break e.into_inner(),
             Err(TryLockError::WouldBlock) if stop() => return Err("cancelled".into()),
@@ -89,25 +170,9 @@ pub(crate) fn merges_into(
 }
 
 /// The service, one asking at a time.
-pub(crate) fn asked(
-    service: &Service,
-) -> MutexGuard<'_, Box<dyn crate::model_batch::PullRequests + Send>> {
-    service.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-/// A review made: the answer, and the two sides open.
-pub(crate) struct Made {
-    pub review: Review,
-    pub functions: Vec<atlas_api::ReviewFunction>,
-    pub inputs: Inputs,
-    pub base: App,
-    pub head: App,
-    pub base_dir: PathBuf,
-    pub head_dir: PathBuf,
-    /// The working tree as it was reviewed (ATL-72): what a commit from it is held to.
-    pub working: Option<git::Changed>,
-    /// ATL-72: each side opened on PS5 too, where PS5's files changed (HEAD may have none).
-    pub ps5: Option<(Option<App>, App)>,
+pub(crate) fn asked(service: &Service) -> MutexGuard<'_, Host> {
+    let _waiting = Counted::one(&service.waiting);
+    service.host.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// A commit asked of the review: its message and its files.
@@ -115,35 +180,38 @@ pub(crate) type Asked = (String, Vec<String>);
 /// Why a commit is refused, and the field it is about.
 pub(crate) type Unasked = (Option<&'static str>, String);
 
-/// A review the session holds: what the job made, and each change opened, kept.
+/// A review the session holds, made or still being made ([`live`]).
 pub(crate) struct Held {
-    pub made: Made,
-    details: RefCell<BTreeMap<usize, ReviewDetail>>,
-    function_details: RefCell<BTreeMap<(atlas_api::ReviewFunctionId, bool), ReviewDetail>>,
-    /// The head opened on each platform and firmware a function's callers were asked on that
-    /// the review did not open it on (atl-107.64).
-    opened: RefCell<BTreeMap<(String, String), App>>,
+    shown: Arc<live::Shown>,
 }
 
 impl Held {
-    pub fn new(made: Made) -> Held {
-        Held {
-            made,
-            details: RefCell::default(),
-            function_details: RefCell::default(),
-            opened: RefCell::default(),
-        }
+    /// The review `shown` open in the session: its functions are read as they are asked.
+    pub fn new(shown: Arc<live::Shown>) -> Result<Held, String> {
+        shown.0.answer()?;
+        Ok(Held { shown })
     }
 
-    pub fn review(&self) -> &Review {
-        &self.made.review
+    pub fn live(&self) -> &live::Live {
+        &self.shown.0
+    }
+
+    /// Whether this is the review `shown` is.
+    pub fn is(&self, shown: &Arc<live::Shown>) -> bool {
+        Arc::ptr_eq(&self.shown, shown)
+    }
+
+    pub fn review(&self) -> Review {
+        self.live().review()
     }
 
     /// The commits made from it kept (ATL-72), after the ones made before.
     pub fn committed(&mut self, made: Vec<atlas_api::Committed>) {
-        if let Some(m) = self.made.review.mine.as_mut() {
-            m.committed.extend(made);
-        }
+        self.live().change(|r| {
+            if let Some(m) = r.mine.as_mut() {
+                m.committed.extend(made);
+            }
+        });
     }
 
     /// ATL-72: what a commit from this review commits, `now` the working tree as it is: the HEAD
@@ -158,8 +226,8 @@ impl Held {
         per_library: bool,
         edited: &[(usize, String)],
     ) -> Result<(String, Vec<Asked>), Unasked> {
-        let r = &self.made.review;
-        let (Some(mine), Some(then)) = (&r.mine, &self.made.working) else {
+        let r = &self.review();
+        let (Some(mine), Some(then)) = (&r.mine, &self.live().working) else {
             return Err((
                 None,
                 "only what you changed is committed from here: Review what I changed first".into(),
@@ -274,14 +342,20 @@ fn first_library(
         .or_else(|| measured.into_iter().next())
 }
 
+/// The checks of a review, in the order they run.
+const CHECKS: [&str; 5] = ["files", "check", "generated", "measured", "hardware"];
+
 /// The review of `ask.pr`: each step told to `line`, `step` told how many are done, `cancelled`
-/// asked between them.
+/// asked between them. It is given to `listed` once its entries are read, and changes as the
+/// checks and the open items are done ([`live`]): it is made when this returns.
 pub(crate) fn run(
     ask: &Ask,
     line: &mut dyn FnMut(String),
     step: &dyn Fn(u32),
     cancelled: &dyn Fn() -> bool,
-) -> Result<Made, String> {
+    listed: &dyn Fn(&Arc<live::Shown>),
+) -> Result<Arc<live::Shown>, String> {
+    let _reviewing = Counted::one(&ask.reviewing);
     let stop = || {
         if cancelled() {
             Err("cancelled".to_string())
@@ -294,20 +368,25 @@ pub(crate) fn run(
         .cache
         .canonicalize()
         .map_err(|e| format!("the review cache: {e}"))?;
-    let (sides, working) = match &ask.of {
-        Of::Pull(pr) => (
-            git::fetch(
+    let (pr, sides, working) = match &ask.of {
+        Of::Pull(pr) => {
+            let sides = git::fetch(
                 &ask.place.root,
                 pr,
                 &cache,
                 &mut |n| merges_into(&ask.service, &ask.place.root, n, cancelled),
                 line,
-            )?,
-            None,
-        ),
+                &git::Turn::first(&stop),
+            )?;
+            let pr = match git::from(pr)? {
+                git::From::Pull(number) => number.to_string(),
+                _ => pr.trim().to_string(),
+            };
+            (pr, sides, None)
+        }
         Of::WorkingTree { .. } => {
             let (sides, changed) = git::working(&ask.place.root, &cache, line)?;
-            (sides, Some(changed))
+            (atlas_api::WORKING_TREE.to_string(), sides, Some(changed))
         }
     };
     step(1);
@@ -316,15 +395,45 @@ pub(crate) fn run(
         "{} file(s) changed; reading names/, annotations/ and sets/ on each side",
         sides.files.len()
     ));
-    let changed = entries::changes(
-        &sides.base_dir,
-        &sides.head_dir,
-        &sides.files,
-        Some(&ask.inputs.modules),
-    );
+    let store = Some(ask.inputs.modules.as_path());
+    let (changed, functions) = if working.is_none() {
+        let root = &ask.place.root;
+        pulls::read_entries(root, &cache, store, &ask.kept, &pr, &sides, &stop)?
+    } else {
+        let changed = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, store);
+        (Arc::new(changed), Vec::new())
+    };
     step(2);
     stop()?;
-    line("opening each side as a project, read only".into());
+    let laid = laid(ask, &cache, &sides, &changed)?;
+    let shown = list(ask, &pr, &sides, working, &changed, functions, laid)?;
+    if ask.is_pull() {
+        listed(&shown);
+    }
+    let made = checked(ask, &cache, &sides, &changed, &shown.0, line, step, &|| {
+        shown.0.stopped().map_or_else(stop, Err)
+    });
+    if let Err(why) = made {
+        shown.0.stop(&why);
+        return Err(why);
+    }
+    if ask.is_pull() {
+        marks::remember(
+            &marks::path(&ask.cache, &ask.place.root),
+            &pr,
+            shown.0.functions(),
+        )?;
+    }
+    Ok(shown)
+}
+
+/// What the sides are opened from: the platform measured on both, and each side's first library.
+fn laid(
+    ask: &Ask,
+    cache: &Path,
+    sides: &git::Sides,
+    changed: &entries::Changes,
+) -> Result<sides::Laid, String> {
     let primary = [atlas_format::conventions::DEFAULT_PLATFORM, OTHER]
         .into_iter()
         .find(|platform| {
@@ -343,98 +452,166 @@ pub(crate) fn run(
     };
     // The sides' cross-references are kept apart from the project's.
     inputs.xrefs_cache = Some(cache.join("xrefs"));
-    let base = open_side(&inputs, &sides.base_dir, &base_library, "base")?;
-    let head = open_side(&inputs, &sides.head_dir, &library, "head")?;
     // ATL-72: PS5's files changed, each side opened on PS5 too (the base may have none).
     let other: BTreeSet<String> = sides
         .files
         .iter()
+        .filter(|_| primary != OTHER)
         .filter_map(|f| mine::of_file(&f.path))
         .filter(|(p, _)| p == OTHER)
         .map(|(_, l)| l)
         .collect();
-    let ps5 = if other.is_empty() || primary == OTHER {
-        None
-    } else {
-        let on = Inputs {
-            platform: Some(OTHER.to_string()),
-            ..inputs.clone()
-        };
-        let open = |dir: &Path, shown: &str| -> Result<App, String> {
-            let measured = atlas_generate::generate::measured_libraries(&dir.join("measured/ps5"));
-            let library = other
-                .iter()
-                .find(|l| measured.contains(*l))
-                .cloned()
-                .or_else(|| measured.into_iter().next())
-                .ok_or_else(|| format!("the {shown} side measures no library on PS5"))?;
-            open_side(&on, dir, &library, shown)
-        };
-        let head = open(&sides.head_dir, "head")?;
-        Some((open(&sides.base_dir, "base").ok(), head, other))
-    };
-    step(3);
-    stop()?;
-    let touched: Vec<String> = sides.files.iter().map(|f| f.path.clone()).collect();
-    let refused: Vec<String> = sides
-        .refused
-        .iter()
-        .filter(|r| touched.iter().any(|t| r.starts_with(&format!("{t}:"))))
-        .chain(&sides.together)
-        .cloned()
-        .collect();
+    Ok(sides::Laid::new(
+        inputs,
+        (sides.base_dir.clone(), base_library),
+        (sides.head_dir.clone(), library),
+        changed.libraries.clone(),
+        other,
+    ))
+}
+
+/// The review with its entries read and nothing checked: no check has a verdict yet, and no
+/// function its open items.
+fn list(
+    ask: &Ask,
+    pr: &str,
+    sides: &git::Sides,
+    working: Option<git::Changed>,
+    changed: &entries::Changes,
+    mut functions: Vec<atlas_api::ReviewFunction>,
+    laid: sides::Laid,
+) -> Result<Arc<live::Shown>, String> {
     // Nothing changed is nothing to check: no check passes of it (atl-107.64).
-    let mut found: Vec<ReviewCheck> = Vec::new();
-    if sides.nothing.is_none() {
-        found.push(checks::files(&sides.files, &refused));
-        line("checking each side".into());
-        let mut check = checks::contradictions(
-            primary,
-            (Some(&base), &sides.base_dir),
-            (&head, &sides.head_dir),
-            &changed.libraries,
-            &sides.files,
-            &changed.unreadable,
-        );
-        if let Some((b, h, libraries)) = &ps5 {
-            let on = checks::contradictions(
-                OTHER,
-                (b.as_ref(), &sides.base_dir),
-                (h, &sides.head_dir),
-                libraries,
-                &[],
-                &[],
-            );
-            check = checks::merged(check, on, OTHER);
+    let (verdict, pending) = match &sides.nothing {
+        Some(why) => (Verdict::Nothing { why: why.clone() }, Vec::new()),
+        None => (
+            Verdict::Checking,
+            CHECKS.iter().map(ToString::to_string).collect(),
+        ),
+    };
+    let mut review = Review {
+        pr: pr.to_string(),
+        head: sides.head.clone(),
+        base: sides.base.clone(),
+        against: sides.against.clone(),
+        verdict,
+        checks: Vec::new(),
+        pending,
+        changes: changed.changes.clone(),
+        readings: Vec::new(),
+        readings_pending: true,
+        readings_unread: None,
+        files: sides.files.clone(),
+        summary: String::new(),
+        mine: None,
+        merged: false,
+    };
+    match (&ask.of, &working) {
+        (Of::WorkingTree { unsaved }, Some(changed)) => {
+            let mut m = mine::mine(&review.changes, &review.files);
+            m.unsaved = unsaved.clone();
+            m.outside = changed.outside.clone();
+            review.summary = m.message.clone();
+            review.mine = Some(m);
         }
-        found.push(check);
-        step(4);
-        stop()?;
-        line("generating include/ and man/ from each side".into());
-        let mut generated = checks::generated(&checks::outputs(&base), &checks::outputs(&head));
-        if let Some((b, h, _)) = &ps5 {
-            let before = match b {
-                Some(b) => checks::outputs(b),
-                None => Err("HEAD measures nothing on PS5".to_string()),
-            };
-            let on = checks::generated(&before, &checks::outputs(h));
-            generated = checks::merged(generated, on, OTHER);
-        }
-        found.push(generated);
-        step(5);
-        stop()?;
-        line("measured/ and the console's runs".into());
-        found.push(checks::measured(
-            &sides.files,
-            &sides.head_dir,
-            &ask.place,
-            cancelled,
-            line,
-        ));
-        stop()?;
-        found.push(checks::hardware(&sides.files, &sides.head_dir));
+        _ => review.summary = summary(&review),
     }
-    step(6);
+    let mut unread = BTreeSet::new();
+    if ask.is_pull() {
+        let path = marks::path(&ask.cache, &ask.place.root);
+        marks::remember(&path, pr, functions.clone())?;
+        unread = marks::get(&path, pr, functions.clone())?
+            .into_iter()
+            .filter(|f| f.mark == atlas_api::ReviewMark::Unread)
+            .map(|f| f.id)
+            .collect();
+    }
+    for f in &mut functions {
+        f.open_items_pending = true;
+    }
+    let reasoned = changed
+        .reading_functions
+        .iter()
+        .filter(|(_, firmware, _)| !firmware.is_empty())
+        .map(
+            |(platform, firmware, function)| atlas_api::ReviewFunctionId {
+                platform: platform.clone(),
+                firmware: firmware.clone(),
+                function: function.clone(),
+            },
+        )
+        .collect();
+    live::Live::list(laid, working, review, functions, unread, reasoned).map(Arc::new)
+}
+
+/// The base and the head, checked and generated from.
+type Pair = (checks::Checked, checks::Checked);
+
+/// Both sides on the platform the review is of, then both on PS5 where its files changed beside:
+/// one side is open at a time over the review cache `cache`, and none once this returns (atl-107.65).
+fn platforms(
+    cache: &Path,
+    laid: &sides::Laid,
+    sides: &git::Sides,
+    line: &mut dyn FnMut(String),
+    stop: &dyn Fn() -> Result<(), String>,
+) -> Result<(Pair, Option<Pair>), String> {
+    // A review that took another's place waits for the side that one still has open.
+    let _open = turns::take(cache, turns::Of::Checks, false, &|| {
+        #[cfg(test)]
+        live_tests::saw(cache, live_tests::Seen::Queued);
+        stop()
+    })?;
+    line("opening each side as a project, read only".into());
+    let (mut checking, mut generating) = (false, false);
+    let mut side = |app: App, platform: &str, dir: &Path, libraries, files: &[_]| {
+        stop()?;
+        if !std::mem::replace(&mut checking, true) {
+            line("checking each side".into());
+        }
+        checks::Checked::of(platform, &app, dir, libraries, files, &mut || {
+            if !std::mem::replace(&mut generating, true) {
+                line("generating include/ and man/ from each side".into());
+            }
+            stop()
+        })
+    };
+    let (platform, files) = (laid.inputs.platform(), &sides.files);
+    let changed = &laid.changed;
+    let base = side(laid.base()?, platform, &sides.base_dir, changed, files)?;
+    let head = side(laid.head()?, platform, &sides.head_dir, changed, files)?;
+    if laid.other.is_empty() {
+        return Ok(((base, head), None));
+    }
+    // The base may measure nothing on PS5.
+    let before = match laid.other_base() {
+        Ok(app) => side(app, OTHER, &sides.base_dir, &laid.other, &[])?,
+        Err(_) => checks::Checked::none("HEAD measures nothing on PS5"),
+    };
+    let after = side(laid.other_head()?, OTHER, &sides.head_dir, &laid.other, &[])?;
+    Ok(((base, head), Some((before, after))))
+}
+
+/// Every check of the review run and said to `live` as it ends, then its verdict, and every
+/// function's open items waited for.
+#[allow(clippy::too_many_arguments)]
+fn checked(
+    ask: &Ask,
+    cache: &Path,
+    sides: &git::Sides,
+    changed: &entries::Changes,
+    live: &live::Live,
+    line: &mut dyn FnMut(String),
+    step: &dyn Fn(u32),
+    stop: &dyn Fn() -> Result<(), String>,
+) -> Result<(), String> {
+    let cancelled = || stop().is_err();
+    #[cfg(test)]
+    {
+        live_tests::held(&ask.place.root, stop)?;
+        live_tests::planted(&sides.head_dir, live_tests::Plant::Check);
+    }
+    let laid = &live.laid;
     // A side's path as a job's lines say it from the home (`~/…`) is taken off too.
     let home = ask.place.home.as_deref();
     let tilde = |p: &Path| {
@@ -452,143 +629,65 @@ pub(crate) fn run(
         }
         s.replace(&cache.display().to_string(), "<review cache>")
     };
-    for c in &mut found {
+    let mut why: Vec<String> = Vec::new();
+    let mut ended = |mut c: ReviewCheck| {
         c.said = shown(std::mem::take(&mut c.said));
         c.lines = std::mem::take(&mut c.lines)
             .into_iter()
             .map(shown)
             .collect();
+        if c.outcome != Outcome::Pass {
+            why.push(format!("{} {}: {}", c.check, c.outcome.words(), c.said));
+        }
+        live.checked(c);
+    };
+    if sides.nothing.is_none() {
+        let touched: Vec<String> = sides.files.iter().map(|f| f.path.clone()).collect();
+        let refused: Vec<String> = sides
+            .refused
+            .iter()
+            .filter(|r| touched.iter().any(|t| r.starts_with(&format!("{t}:"))))
+            .chain(&sides.together)
+            .cloned()
+            .collect();
+        ended(checks::files(&sides.files, &refused));
+        let (review, ps5) = platforms(cache, laid, sides, line, stop)?;
+        let mut check = checks::contradictions(
+            &review.0,
+            &review.1,
+            &changed.libraries,
+            &changed.unreadable,
+        );
+        let mut generated = checks::generated(&review.0, &review.1);
+        if let Some((base, head)) = &ps5 {
+            let on = checks::contradictions(base, head, &laid.other, &[]);
+            check = checks::merged(check, on, OTHER);
+            generated = checks::merged(generated, checks::generated(base, head), OTHER);
+        }
+        drop((review, ps5));
+        ended(check);
+        step(4);
+        ended(generated);
+        step(5);
+        stop()?;
+        line("measured/ and the console's runs".into());
+        let measured =
+            checks::measured(&sides.files, &sides.head_dir, &ask.place, &cancelled, line);
+        // One cancelled is not one that ended.
+        stop()?;
+        ended(measured);
+        ended(checks::hardware(&sides.files, &sides.head_dir));
     }
-    let why: Vec<String> = found
-        .iter()
-        .filter(|c| c.outcome != Outcome::Pass)
-        .map(|c| format!("{} {}: {}", c.check, c.outcome.words(), c.said))
-        .collect();
-    let verdict = match &sides.nothing {
+    stop()?;
+    live.decided(match &sides.nothing {
         Some(why) => Verdict::Nothing { why: why.clone() },
         None if why.is_empty() => Verdict::Accept,
         None => Verdict::Reject { why },
-    };
-    let pr = match &ask.of {
-        Of::Pull(pr) => match git::from(pr)? {
-            git::From::Pull(number) => number.to_string(),
-            _ => pr.trim().to_string(),
-        },
-        Of::WorkingTree { .. } => atlas_api::WORKING_TREE.to_string(),
-    };
-    // Resolve each changed function once from the reviewed head. Reason diffs alone cannot
-    // tell whether a later choice settled an item, or whether an unchanged reason stays open.
-    let mut readings = Vec::new();
-    let mut reading_heads = BTreeMap::new();
-    for (platform, firmware, function) in &changed.reading_functions {
-        let side = reading_heads
-            .entry((platform.clone(), firmware.clone()))
-            .or_insert_with(|| {
-                let on = Inputs {
-                    platform: Some(platform.clone()),
-                    firmware: Some(firmware.clone()),
-                    ..inputs.clone()
-                };
-                open_side(&on, &sides.head_dir, &function.library, "head").ok()
-            });
-        if let Some(reading) = side
-            .as_ref()
-            .and_then(|head| head.reading(head.revision(), function).ok())
-        {
-            if reading.has_reasons() {
-                readings.push(reading);
-            }
-        }
-    }
-    let mut functions = if working.is_none() {
-        functions(
-            &ask.place.root,
-            &cache,
-            &sides,
-            &changed,
-            Some(&ask.inputs.modules),
-        )?
-    } else {
-        Vec::new()
-    };
-    for function in &mut functions {
-        let id = &function.id;
-        let side = reading_heads
-            .entry((id.platform.clone(), id.firmware.clone()))
-            .or_insert_with(|| {
-                let on = Inputs {
-                    platform: Some(id.platform.clone()),
-                    firmware: (!id.firmware.is_empty()).then(|| id.firmware.clone()),
-                    ..inputs.clone()
-                };
-                open_side(&on, &sides.head_dir, &id.function.library, "head").ok()
-            });
-        if let Some(head) = side {
-            if let Ok(Some(name)) = head.review_function_name(&id.function) {
-                function.name = name;
-            }
-            function.open_items = head.reading(head.revision(), &id.function).ok().map(|r| {
-                r.open()
-                    + head
-                        .steps(head.revision(), &id.function)
-                        .ok()
-                        .map_or(0, |s| {
-                            s.steps
-                                .iter()
-                                .filter(|s| {
-                                    s.kind != "ready" && s.state != atlas_api::StepState::Done
-                                })
-                                .count()
-                        })
-            });
-        }
-    }
-    let mut review = Review {
-        pr,
-        head: sides.head.clone(),
-        base: sides.base.clone(),
-        against: sides.against.clone(),
-        verdict,
-        checks: found,
-        changes: changed.changes,
-        readings,
-        files: sides.files.clone(),
-        summary: String::new(),
-        mine: None,
-        merged: false,
-    };
-    match (&ask.of, &working) {
-        (Of::WorkingTree { unsaved }, Some(changed)) => {
-            let mut m = mine::mine(&review.changes, &review.files);
-            m.unsaved = unsaved.clone();
-            m.outside = changed.outside.clone();
-            review.summary = m.message.clone();
-            review.mine = Some(m);
-        }
-        _ => review.summary = summary(&review),
-    }
-    line(review.verdict.words());
-    let functions = if working.is_none() {
-        marks::remember(
-            &marks::path(&ask.cache, &ask.place.root),
-            &review.pr,
-            functions.clone(),
-        )?;
-        functions
-    } else {
-        Vec::new()
-    };
-    Ok(Made {
-        inputs,
-        functions,
-        review,
-        base,
-        head,
-        base_dir: sides.base_dir,
-        head_dir: sides.head_dir,
-        working,
-        ps5: ps5.map(|(b, h, _)| (b, h)),
-    })
+    });
+    step(6);
+    live.read_all(&cancelled)?;
+    line(live.with(|r| r.verdict.words()));
+    Ok(())
 }
 
 /// The review as text to copy: the verdict, each check, and a note per change.
@@ -651,475 +750,6 @@ pub fn summary(r: &Review) -> String {
     text
 }
 
-/// The C of `f` on a side, as lines of text; why not, where it has none.
-fn c_of(side: &App, f: &atlas_api::FunctionId) -> Result<atlas_api::FunctionC, String> {
-    let c = side.function_c(side.revision(), f).map_err(|r| match r {
-        atlas_api::Refusal::NotFound { why } => format!(
-            "not found in {}: {why}",
-            f.image.as_deref().unwrap_or("its base image")
-        ),
-        other => other.to_string(),
-    })?;
-    Ok(c)
-}
-
-/// The function a change's choices are of, in the detail of `id`: its one owner, or where an
-/// entry serves several firmwares (so names no one owner) the function it is of, on `id`'s.
-fn choice_function(
-    change: &ReviewChange,
-    id: &atlas_api::ReviewFunctionId,
-) -> Option<atlas_api::ReviewFunctionId> {
-    if change.owner.is_some() {
-        return change.owner.clone();
-    }
-    let f = change.function.as_ref()?;
-    if f.library == id.function.library && f.function == id.function.function {
-        return Some(id.clone());
-    }
-    Some(atlas_api::ReviewFunctionId {
-        function: f.clone(),
-        ..id.clone()
-    })
-}
-
-impl Held {
-    /// Change `id` opened: its library's headers and its function's manual page compared, and its
-    /// function's C on each side. Read once, then kept.
-    pub fn detail(&self, id: usize) -> Result<ReviewDetail, String> {
-        if let Some(d) = self.details.borrow().get(&id) {
-            return Ok(d.clone());
-        }
-        let change = self
-            .made
-            .review
-            .changes
-            .get(id)
-            .ok_or_else(|| format!("the review has no change {id}"))?;
-        let d = self.detail_of(change, true);
-        self.details.borrow_mut().insert(id, d.clone());
-        Ok(d)
-    }
-
-    pub fn function_detail(
-        &self,
-        id: &atlas_api::ReviewFunctionId,
-        align_c: bool,
-    ) -> Result<ReviewDetail, String> {
-        let key = (id.clone(), align_c);
-        if let Some(detail) = self.function_details.borrow().get(&key) {
-            return Ok(detail.clone());
-        }
-        // A tab switch reuses the already opened function instead of decompiling it again.
-        let other = self
-            .function_details
-            .borrow()
-            .get(&(id.clone(), !align_c))
-            .cloned();
-        if let Some(detail) = other {
-            let detail = if align_c {
-                self.align_detail(detail)
-            } else {
-                detail.without_c_alignment()
-            };
-            self.function_details
-                .borrow_mut()
-                .insert(key, detail.clone());
-            return Ok(detail);
-        }
-        let function = self
-            .made
-            .functions
-            .iter()
-            .find(|f| &f.id == id)
-            .ok_or("this review has no such function")?;
-        let mut change = ReviewChange {
-            id: function.changes.first().copied().unwrap_or(0),
-            library: id.function.library.clone(),
-            file: String::new(),
-            kind: atlas_api::ChangeKind::Function,
-            subject: function.name.clone(),
-            state: atlas_api::ChangeState::Changed,
-            function: Some(id.function.clone()),
-            owner: Some(id.clone()),
-            fields: vec![],
-            choices: Vec::new(),
-            sources: vec![],
-        };
-        change.choices = function
-            .changes
-            .iter()
-            .filter_map(|id| self.made.review.changes.get(*id))
-            .flat_map(|c| {
-                let of = choice_function(c, id);
-                c.choices.iter().cloned().map(move |mut choice| {
-                    choice.function.clone_from(&of);
-                    choice
-                })
-            })
-            .collect();
-        let detail = self.detail_of(&change, false);
-        self.function_details
-            .borrow_mut()
-            .insert((id.clone(), false), detail.clone());
-        let detail = if align_c {
-            self.align_detail(detail)
-        } else {
-            detail
-        };
-        self.function_details
-            .borrow_mut()
-            .insert(key, detail.clone());
-        Ok(detail)
-    }
-
-    /// Every call site of a function of the review, on the function's own platform and firmware
-    /// whatever the project is opened on, its callers named as the pull request names them
-    /// (atl-107.64).
-    pub fn call_sites(
-        &self,
-        id: &atlas_api::ReviewFunctionId,
-    ) -> Result<atlas_api::CallSites, atlas_api::Refusal> {
-        let missing = |why: String| atlas_api::Refusal::NotFound { why };
-        if !self.made.functions.iter().any(|f| &f.id == id) {
-            return Err(missing("this review has no such function".into()));
-        }
-        let on = |side: &App| {
-            side.project(side.revision()).is_ok_and(|p| {
-                p.platform == id.platform
-                    && (id.firmware.is_empty() || p.firmware.as_deref() == Some(&id.firmware))
-            })
-        };
-        let ask = |side: &App| {
-            let mut sites = side.call_sites(side.revision(), &id.function)?;
-            let top = format!("{}/", self.made.head_dir.display());
-            for problem in &mut sites.problems {
-                *problem = problem.replace(&top, "");
-            }
-            Ok(sites)
-        };
-        let ps5 = self.made.ps5.as_ref().map(|(_, head)| head);
-        if let Some(side) = std::iter::once(&self.made.head).chain(ps5).find(|s| on(s)) {
-            return ask(side);
-        }
-        let key = (id.platform.clone(), id.firmware.clone());
-        if !self.opened.borrow().contains_key(&key) {
-            let inputs = Inputs {
-                platform: Some(id.platform.clone()),
-                firmware: (!id.firmware.is_empty()).then(|| id.firmware.clone()),
-                ..self.made.inputs.clone()
-            };
-            let side = open_side(&inputs, &self.made.head_dir, &id.function.library, "head")
-                .map_err(missing)?;
-            self.opened.borrow_mut().insert(key.clone(), side);
-        }
-        ask(&self.opened.borrow()[&key])
-    }
-
-    fn align_detail(&self, mut detail: ReviewDetail) -> ReviewDetail {
-        let top = format!("{}/", self.made.head_dir.display());
-        let text = detail
-            .after_c
-            .iter()
-            .map(|line| {
-                line.tokens
-                    .iter()
-                    .map(|t| t.text.as_str())
-                    .collect::<String>()
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-            .replace(&top, "");
-        let after: Vec<_> = text.lines().map(str::to_string).collect();
-        let (rows, fallback) = lines::c_alignment(&detail.before_c, &after);
-        detail.c = lines::c_diff(&rows);
-        detail.c_rows = rows;
-        if fallback {
-            detail.notes.push(lines::C_ALIGNMENT_FALLBACK.into());
-        }
-        detail
-    }
-
-    fn detail_of(&self, change: &ReviewChange, align_c: bool) -> ReviewDetail {
-        let mut notes = Vec::new();
-        let exact = change.owner.as_ref();
-        let opened = exact
-            .map(|id| {
-                let inputs = Inputs {
-                    platform: Some(id.platform.clone()),
-                    firmware: (!id.firmware.is_empty()).then(|| id.firmware.clone()),
-                    ..self.made.inputs.clone()
-                };
-                Ok::<_, String>((
-                    open_side(&inputs, &self.made.base_dir, &id.function.library, "base")?,
-                    open_side(&inputs, &self.made.head_dir, &id.function.library, "head")?,
-                ))
-            })
-            .transpose();
-        let opened = match opened {
-            Ok(sides) => sides,
-            Err(why) => {
-                return ReviewDetail {
-                    change: change.id,
-                    header: vec![],
-                    manual: vec![],
-                    c: vec![],
-                    choices: Vec::new(),
-                    open_items: Vec::new(),
-                    after_c: Vec::new(),
-                    after_image: None,
-                    renamed: Vec::new(),
-                    before_name: None,
-                    before_c: Vec::new(),
-                    c_rows: vec![],
-                    notes: vec![why],
-                }
-            }
-        };
-        // ATL-72: a change of PS5's files is shown from the sides opened on PS5.
-        let (base, head) = if let Some((base, head)) = &opened {
-            (base, head)
-        } else if self.made.inputs.platform() == OTHER {
-            (&self.made.base, &self.made.head)
-        } else {
-            match (change.library.split_once('/'), &self.made.ps5) {
-                (Some((p, _)), Some((Some(b), h))) if p == OTHER => (b, h),
-                (Some((p, _)), _) if p == OTHER => {
-                    return ReviewDetail {
-                        change: change.id,
-                        header: Vec::new(),
-                        manual: Vec::new(),
-                        c: Vec::new(),
-                        choices: Vec::new(),
-                        open_items: Vec::new(),
-                        after_c: Vec::new(),
-                        after_image: None,
-                        renamed: Vec::new(),
-                        before_name: None,
-                        before_c: Vec::new(),
-                        c_rows: Vec::new(),
-                        notes: vec![
-                            "HEAD measures nothing on PS5: there is no before to show".into()
-                        ],
-                    };
-                }
-                _ => (&self.made.base, &self.made.head),
-            }
-        };
-        // ATL-72: a set of functions has no header of its own.
-        if change.kind == atlas_api::ChangeKind::Set {
-            return ReviewDetail {
-                change: change.id,
-                header: Vec::new(),
-                manual: Vec::new(),
-                c: Vec::new(),
-                choices: Vec::new(),
-                open_items: Vec::new(),
-                after_c: Vec::new(),
-                after_image: None,
-                renamed: Vec::new(),
-                before_name: None,
-                before_c: Vec::new(),
-                c_rows: Vec::new(),
-                notes: vec!["a set of functions is of no one library: no header of its own".into()],
-            };
-        }
-        let library = change.library.rsplit('/').next().unwrap_or(&change.library);
-        let headers = |side: &App| {
-            side.with_preview(|p, g| {
-                let tree = atlas_generate::platform::Target::of_dir(&g.paths.measured);
-                p.headers(g, library).map(|h| (tree, h))
-            })
-            .map_err(|r| r.to_string())
-            .and_then(|h| h)
-        };
-        // A file's change shows its library's header whole where it differs, not a word of it.
-        let word = if change.kind == atlas_api::ChangeKind::File {
-            String::new()
-        } else {
-            change
-                .subject
-                .split_whitespace()
-                .next()
-                .unwrap_or_default()
-                .to_string()
-        };
-        let mut header = Vec::new();
-        match (headers(base), headers(head)) {
-            (Ok((_, b)), Ok((tree, h))) => {
-                let mut names: Vec<&String> = b.keys().collect();
-                for n in h.keys() {
-                    if !names.contains(&n) {
-                        names.push(n);
-                    }
-                }
-                for n in names {
-                    let (x, y) = (
-                        b.get(n).map_or("", String::as_str),
-                        h.get(n).map_or("", String::as_str),
-                    );
-                    let d = lines::mentioning(lines::diff(x, y, 3), &word);
-                    if !d.is_empty() {
-                        header.push(DiffLine {
-                            kind: DiffKind::Skipped,
-                            text: format!("include/{}", tree.header(n)),
-                        });
-                        header.extend(d);
-                    }
-                }
-                if header.is_empty() {
-                    notes.push(format!("{library}'s headers are the same on both sides"));
-                }
-            }
-            (b, h) => {
-                for (side, r) in [("base", b), ("pull request", h)] {
-                    if let Err(e) = r {
-                        notes.push(format!("the {side}'s headers: {e}"));
-                    }
-                }
-            }
-        }
-        let mut manual = Vec::new();
-        let mut c = Vec::new();
-        let mut c_rows = Vec::new();
-        let mut before_name = None;
-        let mut before_c = Vec::new();
-        let mut after_c = Vec::new();
-        let mut after_image = None;
-        let mut after_subjects = Vec::new();
-        let mut before_code = Vec::new();
-        let mut before_subjects = Vec::new();
-        let mut open_items = Vec::new();
-        if let Some(f) = &change.function {
-            before_name = base
-                .review_function_name(f)
-                .ok()
-                .map(|name| name.unwrap_or_else(|| f.function.clone()));
-            let page = |side: &App| -> Option<String> {
-                side.with_preview(|p, g| p.manuals(g, library))
-                    .ok()?
-                    .ok()?
-                    .into_iter()
-                    .find(|m| m.nid == f.function)
-                    .map(|m| m.text)
-            };
-            match (page(base), page(head)) {
-                (None, None) => {
-                    notes.push("no manual page is generated for it on either side".into())
-                }
-                (b, h) => {
-                    manual = lines::diff(b.as_deref().unwrap_or(""), h.as_deref().unwrap_or(""), 3);
-                    if manual.is_empty() {
-                        notes.push("its manual page is the same on both sides".into());
-                    }
-                }
-            }
-            let shown = |dir: &Path, l: Vec<String>| -> Vec<String> {
-                let d = format!("{}/", dir.display());
-                l.into_iter().map(|x| x.replace(&d, "")).collect()
-            };
-            let mut c_side = |side: &App, dir: &Path, name: &str| match c_of(side, f) {
-                Ok(c) => {
-                    let text = shown(
-                        dir,
-                        c.lines
-                            .iter()
-                            .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect())
-                            .collect(),
-                    );
-                    if name == "pull request" {
-                        match side.review_choice_subjects(&c) {
-                            Ok(subjects) => after_subjects = subjects,
-                            Err(why) => notes.push(format!("the pull request's C subjects: {why}")),
-                        }
-                        after_c = c.lines;
-                        after_image = c.image;
-                    } else {
-                        match side.review_base_subjects(&c) {
-                            Ok(subjects) => before_subjects = subjects,
-                            Err(why) => notes.push(format!("the base's C subjects: {why}")),
-                        }
-                        before_code = c.lines;
-                    }
-                    Some(text.join("\n"))
-                }
-                Err(e) => {
-                    notes.push(format!("the {name}'s C: {e}"));
-                    None
-                }
-            };
-            let before = c_side(base, &self.made.base_dir, "base");
-            let after = c_side(head, &self.made.head_dir, "pull request");
-            match head.review_open_items(f) {
-                Ok(items) => open_items = items,
-                Err(why) => notes.push(format!("the pull request's open items: {why}")),
-            }
-            if before.is_some() || after.is_some() {
-                let before_lines = before
-                    .as_deref()
-                    .unwrap_or("")
-                    .lines()
-                    .map(str::to_string)
-                    .collect::<Vec<_>>();
-                let after_lines = after
-                    .as_deref()
-                    .unwrap_or("")
-                    .lines()
-                    .map(str::to_string)
-                    .collect::<Vec<_>>();
-                if align_c {
-                    let (rows, fallback) = lines::c_alignment(&before_lines, &after_lines);
-                    c_rows = rows;
-                    c = lines::c_diff(&c_rows);
-                    if fallback {
-                        notes.push(lines::C_ALIGNMENT_FALLBACK.into());
-                    }
-                }
-                before_c = before_lines;
-                if before == after && before.is_some() {
-                    notes.push("its C is the same on both sides".into());
-                }
-            }
-        } else {
-            notes.push(format!(
-                "a {} is of no one function: its header is shown",
-                change.kind.words()
-            ));
-        }
-        // What could not be shown names a side's file from the side's top.
-        let tops = [&self.made.base_dir, &self.made.head_dir];
-        let notes = notes
-            .into_iter()
-            .map(|n| {
-                tops.iter()
-                    .fold(n, |n, d| n.replace(&format!("{}/", d.display()), ""))
-            })
-            .collect();
-        let mut choices = change.choices.clone();
-        let renamed = choices::locate(
-            &mut choices,
-            after_image.as_deref(),
-            &after_c,
-            &after_subjects,
-        );
-        choices::guess(&mut choices, &before_code, &before_subjects);
-        ReviewDetail {
-            change: change.id,
-            header,
-            manual,
-            c,
-            c_rows,
-            before_name,
-            before_c,
-            choices,
-            open_items,
-            after_c,
-            after_image,
-            renamed,
-            notes,
-        }
-    }
-}
-
 /// The functions of a pull request, by its history ([`owned`]).
 fn functions(
     root: &Path,
@@ -1127,9 +757,10 @@ fn functions(
     sides: &git::Sides,
     changes: &entries::Changes,
     store: Option<&Path>,
+    stop: &dyn Fn() -> Result<(), String>,
 ) -> Result<Vec<atlas_api::ReviewFunction>, String> {
     Ok(owned(
-        git::history(root, cache, sides, store)?,
+        git::history(root, cache, sides, store, stop)?,
         sides,
         changes,
     ))
@@ -1265,6 +896,7 @@ fn advance_heads(
                 model_run: None,
                 summary: Default::default(),
                 open_items: None,
+                open_items_pending: false,
                 model_run_unreadable: false,
             });
     }
@@ -1428,6 +1060,7 @@ mod function_tests {
             changes: changes.changes.iter().map(|c| c.id).collect(),
             summary: Default::default(),
             open_items: None,
+            open_items_pending: false,
             mark: atlas_api::ReviewMark::Unread,
             history: vec![],
             model_run: None,
@@ -1682,6 +1315,7 @@ mod function_tests {
             changes: vec![0, 1, 2, 3],
             summary: ReviewFunctionSummary::default(),
             open_items: None,
+            open_items_pending: false,
             mark: atlas_api::ReviewMark::Unread,
             history: vec![],
             model_run: None,
@@ -2007,6 +1641,7 @@ mod function_tests {
             &cache,
             &mut history_tests::no_host,
             &mut |_| {},
+            &git::Turn::first(&|| Ok(())),
         )
         .unwrap();
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);
@@ -2055,6 +1690,7 @@ mod function_tests {
             &cache,
             &mut history_tests::no_host,
             &mut |_| {},
+            &git::Turn::first(&|| Ok(())),
         )
         .unwrap();
         let changes = entries::changes(&sides.base_dir, &sides.head_dir, &sides.files, None);

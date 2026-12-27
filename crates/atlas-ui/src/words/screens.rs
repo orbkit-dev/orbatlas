@@ -538,6 +538,10 @@ pub const ACCEPT: &str = "Accept";
 pub const NOTHING_TO_REVIEW: &str = "Nothing to review";
 pub const NOTHING_TO_COMMIT: &str = "Nothing to commit";
 pub const REJECT: &str = "Reject";
+/// The verdict's title while a check has not ended, and where the checks were stopped
+/// (atl-107.65).
+pub const CHECKING: &str = "Checking";
+pub const NO_VERDICT: &str = "No verdict";
 pub const COPY_SUMMARY: &str = "Copy the summary";
 pub const COPY_NOTE: &str = "to paste into the pull request";
 pub const CHECKS: &str = "Checks";
@@ -984,6 +988,34 @@ pub fn diff_note(file: &str, lines: usize) -> String {
 
 pub const MANUAL_SOURCE: &str = "Shown as the source the page is built from.";
 pub const C_AS_READ: &str = "as a reader of this image sees it.";
+
+/// A pull request with no verdict: how many checks ended and fail, in its card (atl-107.65).
+pub fn undecided_note(running: bool, ended: usize, failing: usize) -> String {
+    let mut out = if running {
+        format!("checking · {ended} ended")
+    } else {
+        "no verdict · the checks were stopped".into()
+    };
+    match failing {
+        0 => {}
+        1 => out.push_str(" · 1 fails"),
+        n => out.push_str(&format!(" · {n} fail")),
+    }
+    out
+}
+
+pub fn checks_ended(ended: usize, all: usize) -> String {
+    format!("{ended} of {all} ended")
+}
+
+/// What a verdict not said yet says: the checks that have not ended.
+pub fn checking_text(pending: &[String]) -> String {
+    let names: Vec<&str> = pending.iter().map(|c| check_label(c)).collect();
+    format!(
+        "Not ended yet: {}. The functions can be read meanwhile.",
+        names.join(", ")
+    )
+}
 
 /// What a review's item in the queue says: `reject · 2 checks fail`.
 pub fn review_note(pass: bool, failing: usize) -> String {

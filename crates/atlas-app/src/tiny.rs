@@ -1859,7 +1859,11 @@ impl crate::model_batch::PullRequests for ReviewPullRequests {
         Err("the review fixture opens no new pull request".into())
     }
 
-    fn list(&mut self, project: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
+    fn list(
+        &mut self,
+        project: &Path,
+        _: &dyn Fn() -> bool,
+    ) -> Result<Vec<atlas_api::PullRequestHead>, String> {
         [
             PR_NAME,
             PR_MODEL,
@@ -1874,13 +1878,14 @@ impl crate::model_batch::PullRequests for ReviewPullRequests {
                 title: pr.trim_start_matches("pr/").replace('-', " "),
                 head: review_git(project, &["rev-parse", pr])?.trim().to_string(),
                 base: String::new(),
+                branch: String::new(),
             })
         })
         .collect()
     }
     fn merge(&mut self, project: &Path, pr: &str, head: &str) -> Result<String, String> {
         if !self
-            .list(project)?
+            .list(project, &|| false)?
             .iter()
             .any(|p| p.pr == pr && p.head == head)
         {

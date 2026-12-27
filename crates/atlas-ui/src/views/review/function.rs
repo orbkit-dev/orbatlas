@@ -7,7 +7,7 @@
 
 use atlas_api::{
     Atlas, Origin, Review, ReviewChoice, ReviewChoiceKind, ReviewChoiceSource, ReviewDetail,
-    ReviewFunction, ReviewFunctionId, Source,
+    ReviewFunction, ReviewFunctionId, ReviewSide, Source,
 };
 use egui::text::LayoutJob;
 use egui::{Id, Key, RichText, Ui};
@@ -1103,12 +1103,28 @@ impl ReviewView {
             }
             &compared
         };
+        let unread = |side| detail.c_unread.contains(&side);
         match self.code_mode {
+            CodeMode::Before if unread(ReviewSide::Before) => {
+                small(ui, words::c_not_known(&[ReviewSide::Before]), Ink::Amber);
+            }
+            CodeMode::Diff if !detail.c_unread.is_empty() => {
+                small(ui, words::c_not_known(&detail.c_unread), Ink::Amber);
+            }
+            CodeMode::After if unread(ReviewSide::After) => {
+                small(ui, words::c_not_known(&[ReviewSide::After]), Ink::Amber);
+            }
             CodeMode::Before => {
-                let lines = detail
-                    .c_rows
-                    .iter()
-                    .filter_map(|r| r.here.as_ref())
+                // Not aligned where the other side is not known: the C read is shown all the same.
+                let aligned = detail.c_rows.iter().filter_map(|r| r.here.as_ref());
+                let alone = detail.before_c.iter();
+                let alone = alone.take(if detail.c_unread.is_empty() {
+                    0
+                } else {
+                    usize::MAX
+                });
+                let lines = aligned
+                    .chain(alone)
                     .map(|s| (Mark::Context, s.clone()))
                     .collect::<Vec<_>>();
                 if lines.is_empty() {

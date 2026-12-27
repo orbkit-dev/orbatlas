@@ -267,6 +267,17 @@ pub fn take_reading(items: &[ReadingItem]) -> String {
     )
 }
 
+/// Why a mark was refused where the pull request's head could not be asked (atl-107.65).
+pub fn mark_not_recorded(why: &str) -> String {
+    format!(
+        "Nothing was recorded: the pull request's head now could not be asked ({why}). Try again."
+    )
+}
+
+/// What stands for an answer of a review that orbatlas failed to make: asked again, it is made
+/// again (atl-107.65).
+pub const REVIEW_READ_FAILED: &str = "reading it failed: orbatlas's own error";
+
 /// Large changed middles use a bounded replacement display, retaining both complete texts.
 pub const REVIEW_ALIGNMENT_FALLBACK: &str =
     "Large C change: the changed middle is shown as a replacement; common ends are retained.";

@@ -77,7 +77,11 @@ fn open() -> atlas_app::api::App {
 
 /// `pr` reviewed by the Review job of a fresh project: its review, and the project.
 fn reviewed(pr: &str) -> (Review, atlas_app::api::App) {
-    let mut app = open();
+    reviewed_by(open(), pr)
+}
+
+/// [`reviewed`], of a project open already.
+fn reviewed_by(mut app: atlas_app::api::App, pr: &str) -> (Review, atlas_app::api::App) {
     let against = app.revision();
     let started = app
         .start_job(StartJob {
@@ -1393,6 +1397,7 @@ fn a_model_commits_each_function_as_its_author_and_the_limit_opens_one_pr() {
         title: "Synthetic model batch".into(),
         head: remote_head.clone(),
         base: String::new(),
+        branch: String::new(),
     }]));
     let listed = listed_app.pull_requests(listed_app.revision()).unwrap();
     assert_eq!(listed[0].functions.len(), 2);
@@ -2449,7 +2454,11 @@ impl atlas_app::model_batch::PullRequests for ListedPulls {
     fn create(&mut self, _: &atlas_app::model_batch::PullRequest) -> Result<String, String> {
         Err("this test only lists pull requests".into())
     }
-    fn list(&mut self, _: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
+    fn list(
+        &mut self,
+        _: &Path,
+        _: &dyn Fn() -> bool,
+    ) -> Result<Vec<atlas_api::PullRequestHead>, String> {
         Ok(self.0.clone())
     }
 }
@@ -2467,6 +2476,7 @@ fn every_open_pull_request_lists_its_functions_and_marks_without_a_service_page_
             title: format!("Synthetic request {i}"),
             head: git(&["rev-parse", tiny::PR_NAME]).trim().into(),
             base: String::new(),
+            branch: String::new(),
         });
     }
     let (_, mut app) = reviewed(&pulls[0].pr);
@@ -2531,6 +2541,94 @@ fn after_detail_defers_alignment_and_keeps_both_texts_with_comparison_control() 
     let mut missing = id;
     missing.function.function = "fn_deadbeef".into();
     assert!(app.review_function_after(app.revision(), &missing).is_err());
+}
+
+/// atl-107.65: a C decomp did not read is not known: no line is said to be gone or new, and it is
+/// read again when it is asked for again.
+#[test]
+fn a_c_that_was_not_read_is_unknown_and_read_when_asked_again() {
+    use std::os::unix::fs::PermissionsExt;
+    let _l = lock();
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let mut settings = support::settings();
+    let (fails, wrapper) = (dir.join("fails"), dir.join("decomp"));
+    let real = settings.decomp.binary.display().to_string();
+    let script = format!(
+        "#!/bin/sh\n[ -e '{}' ] && exit 3\nexec '{real}' \"$@\"\n",
+        fails.display()
+    );
+    std::fs::write(&wrapper, script).unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(&fails, "").unwrap();
+    settings.decomp.binary = wrapper;
+    let app = tiny::open_review(&scratch().join(tiny::REVIEW), &settings).unwrap();
+    let (review, app) = reviewed_by(app, tiny::PR_ANNOTATIONS);
+    let functions = app.review_functions(app.revision()).unwrap();
+    let id = functions[0].id.clone();
+    // Its one function's open items were not read: they are not none.
+    assert!(functions.len() == 1 && functions[0].open_items.is_none());
+    let why = review.readings_unread.expect("said");
+    assert!(why.contains("those of 1 function(s)"), "{why}");
+    let compared = || app.review_function_detail(app.revision(), &id).unwrap();
+    let unread = compared();
+    let both = vec![atlas_api::ReviewSide::Before, atlas_api::ReviewSide::After];
+    assert_eq!(unread.c_unread, both, "{:?}", unread.notes);
+    assert!(unread.c.is_empty() && unread.c_rows.is_empty());
+    // Asked again it is read again, by either thread's sides, and still is not known.
+    for _ in 0..3 {
+        assert_eq!(compared().c_unread, both);
+    }
+    // Control: decomp answers again, and the same review has the C a first reading has.
+    std::fs::remove_file(&fails).unwrap();
+    let read = compared();
+    assert!(read.c_unread.is_empty() && !read.c_rows.is_empty());
+    let (review, first) = reviewed(tiny::PR_ANNOTATIONS);
+    assert_eq!(review.readings_unread, None);
+    let functions = first.review_functions(first.revision()).unwrap();
+    assert!(functions[0].open_items.is_some());
+    let first = first.review_function_detail(first.revision(), &id).unwrap();
+    assert_eq!(read, first);
+}
+
+/// atl-107.65: a function no library exports has no steps, which is not a reading that failed.
+#[test]
+fn a_function_with_no_steps_is_read_as_the_others_are() {
+    let _l = lock();
+    let mut app = open();
+    let callee = tiny::TINY_COPY_ERRNO_CALLEE.0;
+    let function = atlas_api::FunctionId::base(tiny::TINY, format!("fn_{callee:x}"));
+    // Control: its steps are refused, and its reading is not.
+    let steps = app.steps(app.revision(), &function);
+    assert!(matches!(steps, Err(atlas_api::Refusal::NotFound { .. })));
+    let reading = app.reading(app.revision(), &function).unwrap();
+    let item = reading.items.iter().find(|i| !i.settled()).unwrap();
+    for edit in [
+        atlas_api::Edit::ReadingOpen {
+            function: function.clone(),
+            item: item.key.clone(),
+            reason: Some("Needs another caller".into()),
+            source: atlas_api::Source::Reading {
+                corpus: None,
+                image: reading.image.clone(),
+                at: format!("{:#x}", reading.address),
+            },
+        },
+        atlas_api::Edit::Save { confirmed: vec![] },
+    ] {
+        let against = app.revision();
+        app.command(atlas_api::Command { against, edit }).unwrap();
+    }
+    let branch = "pr/internal";
+    git_as(&["checkout", "--quiet", "-b", branch]);
+    git_as(&["add", "annotations"]);
+    git_as(&["commit", "--quiet", "-m", "A synthetic internal function"]);
+    git_as(&["checkout", "--quiet", "main"]);
+    let (review, app) = reviewed(branch);
+    git_as(&["branch", "--quiet", "-D", branch]);
+    let functions = app.review_functions(app.revision()).unwrap();
+    let own = functions.iter().find(|f| f.id.function == function);
+    assert_eq!(own.unwrap().open_items, Some(reading.open()));
+    assert_eq!(review.readings_unread, None);
 }
 
 #[test]
@@ -2868,7 +2966,11 @@ impl atlas_app::model_batch::PullRequests for MergeService {
     fn create(&mut self, _: &atlas_app::model_batch::PullRequest) -> Result<String, String> {
         Err("this test only lists and merges".into())
     }
-    fn list(&mut self, _: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
+    fn list(
+        &mut self,
+        _: &Path,
+        _: &dyn Fn() -> bool,
+    ) -> Result<Vec<atlas_api::PullRequestHead>, String> {
         Ok(self.0.lock().unwrap().pulls.clone())
     }
     fn merge(&mut self, _: &Path, pr: &str, head: &str) -> Result<String, String> {
@@ -2912,6 +3014,7 @@ fn merge_requires_every_current_function_ok_and_accepts_only_the_reviewed_head()
             title: "Synthetic batch".into(),
             head: head.clone(),
             base: String::new(),
+            branch: String::new(),
         }],
         ..Default::default()
     }));
@@ -3080,6 +3183,7 @@ fn merge_refuses_failing_checks_and_reviews_with_no_functions() {
                 title: "Synthetic request".into(),
                 head: review.head.clone(),
                 base: String::new(),
+                branch: String::new(),
             }],
             ..Default::default()
         }));
@@ -3605,6 +3709,7 @@ impl Hosted {
             title: "Synthetic".into(),
             head: head.into(),
             base: into.into(),
+            branch: String::new(),
         };
         Hosted(std::sync::Arc::new(Mutex::new(HostedPull {
             listed: pull,
@@ -3624,7 +3729,11 @@ impl atlas_app::model_batch::PullRequests for Hosted {
     fn create(&mut self, _: &atlas_app::model_batch::PullRequest) -> Result<String, String> {
         Err("this test opens no pull request".into())
     }
-    fn list(&mut self, _: &Path) -> Result<Vec<atlas_api::PullRequestHead>, String> {
+    fn list(
+        &mut self,
+        _: &Path,
+        _: &dyn Fn() -> bool,
+    ) -> Result<Vec<atlas_api::PullRequestHead>, String> {
         Ok(vec![self.0.lock().unwrap().listed.clone()])
     }
     fn base(&mut self, _: &Path, pr: &str, _: &dyn Fn() -> bool) -> Result<String, String> {
@@ -3879,4 +3988,70 @@ fn a_file_that_falls_together_with_another_is_rejected_and_never_merged() {
     if cfg!(target_os = "macos") {
         assert!(one);
     }
+}
+
+/// atl-107.65: a function opened after others, or read ahead, answers as it does opened first of a
+/// review of its own: the sides kept open and the C shared between threads change nothing of it.
+#[test]
+fn functions_opened_one_after_another_answer_as_each_does_opened_first() {
+    let _l = lock();
+    let clone = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let repo = scratch().join(tiny::REVIEW).join(tiny::REPO);
+    let at = clone.join("both");
+    repo_git(
+        &clone,
+        &[
+            "clone",
+            "--quiet",
+            repo.to_str().expect("path"),
+            at.to_str().expect("path"),
+        ],
+    );
+    for branch in [tiny::PR_NAME, tiny::PR_ANNOTATIONS] {
+        repo_git(
+            &at,
+            &[
+                "-c",
+                "user.name=Synthetic Reviewer",
+                "-c",
+                "user.email=reviewer@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "merge",
+                "--quiet",
+                "--no-ff",
+                "-m",
+                "both changes",
+                &format!("origin/{branch}"),
+            ],
+        );
+    }
+    let pr = at.to_str().expect("path");
+    let read = |app: &atlas_app::api::App, id: &atlas_api::ReviewFunctionId| {
+        let at = app.revision();
+        (
+            app.review_function_after(at, id).unwrap(),
+            app.review_function_detail(at, id).unwrap(),
+            app.review_call_sites(at, id),
+        )
+    };
+    let (review, app) = reviewed(pr);
+    let ids: Vec<_> = app
+        .review_functions(app.revision())
+        .unwrap()
+        .into_iter()
+        .map(|f| f.id)
+        .collect();
+    assert!(ids.len() > 1, "{ids:?}");
+    let after_others: Vec<_> = ids.iter().map(|id| read(&app, id)).collect();
+    for (id, kept) in ids.iter().zip(&after_others).rev() {
+        let (again, own) = reviewed(pr);
+        assert_eq!(&read(&own, id), kept, "{id:?}");
+        assert_eq!(again, review);
+    }
+    // Control: each has C, and not the other's.
+    assert!(after_others
+        .iter()
+        .all(|(after, ..)| !after.after_c.is_empty()));
+    assert_ne!(after_others[0].0.after_c, after_others[1].0.after_c);
 }

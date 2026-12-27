@@ -1754,16 +1754,43 @@ pub trait Atlas: Send {
     fn preview_edit(&self, at: Revision, edit: &Edit) -> Result<EditPreview, Refusal>;
     /// ATL-51: the pull request under review, once a [`Job::Review`] has finished; none before.
     /// ATL-72: or the working tree, once a [`Job::ReviewChanges`] has, with the commits a
-    /// [`Job::Commit`] made from it.
+    /// [`Job::Commit`] made from it. atl-107.65: a pull request opened before its checks ended
+    /// ([`Atlas::open_review`]) says which have not ([`Review::pending`]), and is asked again at the
+    /// same revision until nothing of it is to come.
     fn review(&self, at: Revision) -> Result<Review, Refusal>;
     /// One change of the review opened: its function's header, manual page and C before and
     /// after.
     fn review_detail(&self, at: Revision, change: usize) -> Result<ReviewDetail, Refusal>;
+    /// Whether `ask` of the review is answered at once now (atl-107.65). Where it is not, it is
+    /// being read from then on, before anything read ahead, and asked again; one not asked again
+    /// is dropped. The query itself waits for its answer.
+    fn review_ready(&self, _at: Revision, _ask: &ReviewAsk) -> Result<bool, Refusal> {
+        Ok(true)
+    }
+    /// The pull request a running [`Job::Review`] has listed, opened before its checks end
+    /// (atl-107.65): the session's review from then on, which [`Atlas::finish_job`] completes.
+    fn open_review(&mut self, _job: JobId) -> Result<Applied, Refusal> {
+        Err(Refusal::Refused {
+            field: None,
+            why: "a review opens when its job has finished".into(),
+        })
+    }
     /// Every open pull request of the project's orbdata origin and its current function marks.
     fn pull_requests(&self, _at: Revision) -> Result<Vec<PullRequestReview>, Refusal> {
         Err(Refusal::Refused {
             field: None,
             why: "pull request listing unavailable".into(),
+        })
+    }
+    /// The open pull requests as far as they are known now (atl-107.65), without waiting for the
+    /// host or for a history: [`Refusal::Loading`] until the host has named them, then each with
+    /// its functions or `functions_pending`. Asked again while [`KnownPullRequests::is_pending`]
+    /// is so; another `asked`, or a new revision, asks the host anew. Reading goes on only while
+    /// this is asked.
+    fn pull_requests_known(&self, at: Revision, _asked: u64) -> Result<KnownPullRequests, Refusal> {
+        Ok(KnownPullRequests {
+            pulls: self.pull_requests(at)?,
+            asking: false,
         })
     }
     /// One batch function opened through the existing review detail path, on its own image.

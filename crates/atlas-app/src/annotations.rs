@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use atlas_choices::annotations::{self as core, Annotations, Storage};
 use atlas_choices::names::{parse_address, Fault};
@@ -183,13 +184,52 @@ pub enum Reshape {
     },
 }
 
+/// An annotations document, and what it says as last read ([`File::read`]): the names of an image's
+/// functions are asked of it once per global of a reading (atl-107.65), and reading it is slow.
+/// Any change forgets what was read.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Doc {
+    map: Map<String, Value>,
+    read: std::cell::RefCell<Option<Arc<Annotations>>>,
+}
+
+impl From<Map<String, Value>> for Doc {
+    fn from(map: Map<String, Value>) -> Doc {
+        Doc {
+            map,
+            read: Default::default(),
+        }
+    }
+}
+
+impl PartialEq for Doc {
+    fn eq(&self, other: &Doc) -> bool {
+        self.map == other.map
+    }
+}
+
+impl std::ops::Deref for Doc {
+    type Target = Map<String, Value>;
+
+    fn deref(&self) -> &Map<String, Value> {
+        &self.map
+    }
+}
+
+impl std::ops::DerefMut for Doc {
+    fn deref_mut(&mut self) -> &mut Map<String, Value> {
+        self.read.get_mut().take();
+        &mut self.map
+    }
+}
+
 /// One image's annotations file, as read and as edited.
 #[derive(Clone)]
 pub(crate) struct File {
     pub path: AnnotationsPath,
     /// The image it is for, as measured: see [`image_of`].
-    image: std::sync::Arc<Value>,
-    pub doc: Map<String, Value>,
+    image: Arc<Value>,
+    pub doc: Doc,
     preamble: String,
     on_disk: Option<String>,
     reported: Option<Option<String>>,
@@ -267,8 +307,8 @@ impl File {
         }
         Ok(File {
             path,
-            image: std::sync::Arc::new(image_of(measured)),
-            doc,
+            image: Arc::new(image_of(measured)),
+            doc: doc.into(),
             preamble,
             on_disk,
             reported: None,
@@ -298,6 +338,14 @@ impl File {
 
     /// What it says, where it is this image's; else why nothing of it is applied (ps4-abi decision-38).
     pub fn annotations(&self) -> Result<Annotations, String> {
+        self.read().map(|a| (*a).clone())
+    }
+
+    /// As [`Self::annotations`], read once until the document changes.
+    pub fn read(&self) -> Result<Arc<Annotations>, String> {
+        if let Some(read) = &*self.doc.read.borrow() {
+            return Ok(Arc::clone(read));
+        }
         if self.doc.get("image").and_then(|i| i["path"].as_str())
             != self.image["image"]["source_path"].as_str()
         {
@@ -306,7 +354,11 @@ impl File {
                 self.shown()
             ));
         }
-        core::for_image(&self.doc, self.sha256()).map_err(|why| format!("{}: {why}", self.shown()))
+        let read = core::for_image(&self.doc, self.sha256())
+            .map(Arc::new)
+            .map_err(|why| format!("{}: {why}", self.shown()))?;
+        *self.doc.read.borrow_mut() = Some(Arc::clone(&read));
+        Ok(read)
     }
 
     /// Whether the file on disk exists or an edit made one.
@@ -914,9 +966,9 @@ impl File {
     fn rename_structure(&mut self, name: &str, to: &str) -> Result<(), Refusal> {
         let before = self.doc.clone();
         let mut trial = self.clone();
-        let mut doc = Value::Object(trial.doc);
+        let mut doc = Value::Object(trial.doc.map);
         rename_references(&mut doc, name, to);
-        trial.doc = doc.as_object().expect("a document").clone();
+        trial.doc = doc.as_object().expect("a document").clone().into();
         if let Some(j) = trial.structure_index(name) {
             if let Some(s) = trial.list_mut("structures")?[j].as_object_mut() {
                 s.insert("name".into(), json!(to));
@@ -1928,7 +1980,7 @@ impl File {
         if !self.doc.contains_key("library") {
             doc.remove("library");
         }
-        self.doc = doc;
+        self.doc = doc.into();
         self.preamble = preamble;
         self.on_disk = now;
         self.reported = None;
@@ -2383,5 +2435,30 @@ mod structure_identity_tests {
         // The global editor's structure creation uses the same allocator.
         file.set_global(0x100, 8, "GlobalType").unwrap();
         assert!(atlas_choices::structure_id::check(&file.doc).is_empty());
+    }
+    /// atl-107.65: what the file says is read once until its document changes; any change
+    /// of it forgets what was read. The control: unchanged, the same reading is given.
+    #[test]
+    fn a_file_is_read_again_only_after_a_change() {
+        let measured = json!({"library":"libSynthetic", "image":{"source_path":"libSynthetic.sprx",
+            "sha256":"a".repeat(64), "platform":"ps4", "firmware":"11.00"}});
+        let temp = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+        let root = temp.join("annotations");
+        let mut file = File::open(&root, "ps4", "11.00", &measured).unwrap();
+        let empty = file.read().unwrap();
+        assert!(Arc::ptr_eq(&empty, &file.read().unwrap()));
+        file.doc.insert(
+            "functions".into(),
+            json!([{"address":"0x100", "name":"synthetic_helper"}]),
+        );
+        let named = file.read().unwrap();
+        assert_ne!(*empty, *named);
+        assert_eq!(*named, file.annotations().unwrap());
+        // A copy keeps what was read, and its own change is its own.
+        let mut copy = file.clone();
+        assert!(Arc::ptr_eq(&named, &copy.read().unwrap()));
+        copy.doc.remove("functions");
+        assert_ne!(*copy.read().unwrap(), *named);
+        assert!(Arc::ptr_eq(&named, &file.read().unwrap()));
     }
 }

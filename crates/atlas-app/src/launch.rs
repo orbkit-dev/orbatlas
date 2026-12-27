@@ -214,6 +214,9 @@ pub struct Inputs {
     /// ATL-84: where the callers' C is kept across runs (`~/.cache/orbatlas-c`, [`crate::commands::kept_c`]);
     /// `None` keeps none.
     pub c_cache: Option<PathBuf>,
+    /// atl-107.65: the C read by the projects a review opens at one side's root, each function's
+    /// once; `None` shares none.
+    pub shared_c: Option<crate::code::SharedC>,
     /// What git is given beside the environment for a commit from the review (ATL-72): nothing
     /// for the person, whose own HOME, identity and hooks git reads; a test's HOME and fixed
     /// dates, so no configuration of the machine is read and a synthetic commit is the same
@@ -245,6 +248,7 @@ impl Inputs {
             sweep_cache: None,
             review_cache: None,
             c_cache: None,
+            shared_c: None,
             git_env: Vec::new(),
         }
     }
@@ -402,7 +406,8 @@ pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench,
     code = code
         .with_ghidra(settings.decomp.clone())
         .with_timeout(inputs.decomp_timeout)
-        .with_kept(inputs.c_cache.as_deref());
+        .with_kept(inputs.c_cache.as_deref())
+        .with_shared(inputs.shared_c.clone());
     let xrefs = Xrefs::new(Config {
         modules: inputs.modules.clone(),
         corpora: inputs.corpora.clone(),

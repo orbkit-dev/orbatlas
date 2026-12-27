@@ -23,9 +23,13 @@ use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::Mutex;
+use std::time::Duration;
 
 use atlas_api::ChangedFile;
+
+use super::turns;
+use crate::model_batch::Limit;
 
 /// git, every GIT_* variable of this process cleared, no hook run, nothing prompted, and nothing
 /// of a repository's own configuration that runs a program (fsmonitor) honoured.
@@ -167,6 +171,8 @@ pub(crate) struct Sides {
 /// The bare repository a project's reviews fetch into, under `cache`: one per project, named by
 /// the project's path.
 fn bare(cache: &Path, root: &Path) -> Result<PathBuf, String> {
+    static MAKING: Mutex<()> = Mutex::new(());
+    let _making = MAKING.lock().unwrap_or_else(|e| e.into_inner());
     let key = &atlas_shared::sha256(root.display().to_string().as_bytes())[..16];
     let dir = cache.join(key).join("repo.git");
     if !dir.join("HEAD").is_file() {
@@ -187,12 +193,48 @@ fn bare(cache: &Path, root: &Path) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// How long a pull request's head may take to be named: a decision, and the window, wait for it.
+const HEAD_LIMIT: Duration = Duration::from_secs(5);
+
+/// How long a fetch may receive nothing and say nothing: one that goes on, however slowly, is not
+/// ended, since git begins a fetch that was ended from its start again.
+const FETCH_SILENT: Duration = Duration::from_secs(120);
+
+/// What a fetch that gave way to another's says.
+pub(crate) const GAVE_WAY: &str = "another review fetches first";
+
+/// When what a fetch is for ends it: the person's own, or the list's, which gives way to them.
+pub(crate) struct Turn<'a> {
+    pub stop: &'a dyn Fn() -> Result<(), String>,
+    /// The review cache whose repository is let go of once anything else waits for it.
+    pub gives_way: Option<&'a Path>,
+}
+
+impl Turn<'_> {
+    pub fn first(stop: &dyn Fn() -> Result<(), String>) -> Turn<'_> {
+        Turn {
+            stop,
+            gives_way: None,
+        }
+    }
+
+    /// Whether to go on, and why not.
+    pub fn go_on(&self) -> Result<(), String> {
+        (self.stop)()?;
+        let waited = |cache| turns::waited(cache, turns::Of::Repository);
+        if self.gives_way.is_some_and(waited) {
+            return Err(GAVE_WAY.into());
+        }
+        Ok(())
+    }
+}
+
 /// Every review of this process fetches into the same refs of the cache's repository and lays its
 /// sides out in the same places, so one at a time does: a job and the list of pull requests run
-/// side by side.
-fn alone() -> MutexGuard<'static, ()> {
-    static CACHE: Mutex<()> = Mutex::new(());
-    CACHE.lock().unwrap_or_else(|e| e.into_inner())
+/// side by side. The list lets go of it for any other (atl-107.65).
+fn alone(cache: &Path, turn: &Turn<'_>) -> Result<turns::Taken, String> {
+    let gives_way = turn.gives_way.is_some();
+    turns::take(cache, turns::Of::Repository, gives_way, &|| turn.go_on())
 }
 
 /// `root` is the top of its git repository, or why a review cannot read its history.
@@ -210,18 +252,82 @@ fn is_top(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The ssh git runs: the one the person configured, told never to ask on a terminal or in a window.
+/// Another program than OpenSSH's is left as it is, since it may not know the option.
+fn ssh(configured: &str) -> Option<String> {
+    let command = match configured.trim() {
+        "" => "ssh",
+        command => command,
+    };
+    let program = command.split_whitespace().next().unwrap_or("");
+    let program = program.trim_matches(['"', '\'']);
+    (Path::new(program).file_name()? == "ssh").then(|| format!("{command} -oBatchMode=yes"))
+}
+
+/// `git <args>` in the bare repository `repo`, which may ask a network: ended by `limit`, or once
+/// `turn` says so.
+pub(super) fn remote(
+    repo: &Path,
+    args: &[&str],
+    limit: Limit,
+    turn: &Turn<'_>,
+) -> Result<Vec<u8>, String> {
+    let said = format!("git {}", args.first().copied().unwrap_or(""));
+    let mut c = git();
+    let configured = run(repo, true, &["config", "--get", "core.sshCommand"]).map(text);
+    if let Some(ssh) = ssh(&configured.unwrap_or_default()) {
+        c.env("GIT_SSH_COMMAND", ssh);
+    }
+    // Its progress is told from why it failed by its words.
+    c.env("LC_ALL", "C");
+    c.arg("--git-dir").arg(repo).args(args);
+    // Why it was stopped, as it was said then: it may be so no more once git has ended.
+    let why = std::cell::RefCell::new(None);
+    let stop = || match turn.go_on() {
+        Ok(()) => false,
+        Err(said) => {
+            why.replace(Some(said));
+            true
+        }
+    };
+    let out = crate::model_batch::answered(&mut c, limit, &stop, &said);
+    let out = out.map_err(|e| why.take().unwrap_or(e))?;
+    if !out.status.success() {
+        return Err(format!("{said}: {}", failure(&text(out.stderr))));
+    }
+    Ok(out.stdout)
+}
+
+/// Why git failed, from what it wrote with its progress.
+fn failure(said: &str) -> String {
+    let progress = |line: &&str| {
+        let line = line.trim_start_matches("remote: ");
+        let step = line.split(':').next().unwrap_or("");
+        line.is_empty()
+            || line.starts_with("From ")
+            || line.starts_with("Total ")
+            || (line.contains(':') && step.ends_with(" objects"))
+            || (line.contains(':') && step.ends_with(" deltas"))
+            || line.starts_with("Checking connectivity")
+    };
+    let lines = said.split(['\n', '\r']).map(str::trim);
+    let kept: Vec<&str> = lines.filter(|line| !progress(line)).collect();
+    kept.join("\n")
+}
+
 /// `refspecs` of `source` fetched into the review cache's repository.
-fn fetched(repo: &Path, source: &str, refspecs: &[&str]) -> Result<(), String> {
+fn fetched(repo: &Path, source: &str, refspecs: &[&str], turn: &Turn<'_>) -> Result<(), String> {
+    // Its progress says that it goes on, over any transport.
     let mut args = vec![
         "fetch",
-        "--quiet",
+        "--progress",
         "--no-tags",
         "--no-write-fetch-head",
         "--end-of-options",
         source,
     ];
     args.extend(refspecs);
-    run(repo, true, &args).map(drop)
+    remote(repo, &args, Limit::Silent(FETCH_SILENT), turn).map(drop)
 }
 
 /// Where a pull request's head is fetched from.
@@ -289,15 +395,59 @@ fn commit_of(repo: &Path, name: &str) -> Result<String, String> {
     }
 }
 
-/// The head of `pr` as it is now, fetched; nothing is laid out.
+/// The head of `pr` as it is now: named by where it comes from, nothing fetched or laid out, so
+/// a decision waits for no fetch (atl-107.65).
 pub(crate) fn head(root: &Path, pr: &str, cache: &Path) -> Result<String, String> {
     let from = from(pr)?;
     is_top(root)?;
     let source = source(root, &from)?;
-    let _alone = alone();
-    let repo = bare(cache, root)?;
-    fetched(&repo, &source.url, &[&source.refspec])?;
-    commit_of(&repo, HEAD)
+    match &from {
+        From::Pull(n) => named(
+            &bare(cache, root)?,
+            &source.url,
+            &format!("refs/pull/{n}/head"),
+            HEAD_LIMIT,
+        ),
+        // `source` resolved it: `+<commit>:<ref>`.
+        From::Local(_) => {
+            let commit = source.refspec.trim_start_matches('+');
+            Ok(commit.split(':').next().unwrap_or(commit).to_string())
+        }
+        From::Clone(at) => {
+            let commit = run(at, false, &["rev-parse", "--verify", "HEAD^{commit}"])?;
+            Ok(text(commit))
+        }
+    }
+}
+
+/// The commit `reference` of the repository at `url` is, asked for no longer than `limit`.
+pub(super) fn named(
+    repo: &Path,
+    url: &str,
+    reference: &str,
+    limit: Duration,
+) -> Result<String, String> {
+    let args = ["ls-remote", "--quiet", "--end-of-options", url, reference];
+    let answer = text(remote(
+        repo,
+        &args,
+        Limit::InAll(limit),
+        &Turn::first(&|| Ok(())),
+    )?);
+    answer
+        .lines()
+        .filter_map(|l| l.split_once('\t'))
+        .find(|(commit, name)| *name == reference && is_commit(commit))
+        .map(|(commit, _)| commit.to_string())
+        .ok_or_else(|| format!("origin has no {reference}"))
+}
+
+/// Whether the cache's repository has `old` as a commit `new` was made from: a host that still
+/// names it is behind, and nothing moved.
+pub(crate) fn behind(cache: &Path, root: &Path, old: &str, new: &str) -> bool {
+    old != new
+        && bare(cache, root)
+            .is_ok_and(|repo| run(&repo, true, &["merge-base", "--is-ancestor", old, new]).is_ok())
 }
 
 /// The project's HEAD in words: the branch it is on, if any.
@@ -311,13 +461,14 @@ fn head_words(root: &Path) -> String {
 /// The pull request `pr` of the project at `root` (the top of its git repository), fetched into
 /// the review cache `cache`, its merge base with the branch it merges into (`into`; the project's
 /// HEAD where `pr` is no number) found, and both sides written under the cache. `line` is told
-/// each step.
+/// each step; `turn` says when it is to end.
 pub(crate) fn fetch(
     root: &Path,
     pr: &str,
     cache: &Path,
     into: MergesInto<'_>,
     line: &mut dyn FnMut(String),
+    turn: &Turn<'_>,
 ) -> Result<Sides, String> {
     let from = from(pr)?;
     is_top(root)?;
@@ -336,7 +487,9 @@ pub(crate) fn fetch(
         }
         _ => None,
     };
-    let _alone = alone();
+    let _alone = alone(cache, turn)?;
+    #[cfg(test)]
+    super::live_tests::fetching(root, turn)?;
     let repo = bare(cache, root)?;
     line(format!("fetching {}", source.said));
     let against = match &branch {
@@ -345,6 +498,7 @@ pub(crate) fn fetch(
                 &repo,
                 &source.url,
                 &[&source.refspec, &format!("+refs/heads/{branch}:{BASE}")],
+                turn,
             )?;
             branch.clone()
         }
@@ -358,8 +512,9 @@ pub(crate) fn fetch(
                 &repo,
                 &root.display().to_string(),
                 &[&format!("+{tip}:{BASE}")],
+                turn,
             )?;
-            fetched(&repo, &source.url, &[&source.refspec])?;
+            fetched(&repo, &source.url, &[&source.refspec], turn)?;
             head_words(root)
         }
     };
@@ -392,8 +547,8 @@ pub(crate) fn fetch(
         (_, false) => format!("its commits leave every file as {against} has it"),
     });
     let trees = cache.join(repo.parent().and_then(Path::file_name).unwrap_or_default());
-    let (base_dir, _, known) = laid_out(&repo, &base, &trees)?;
-    let (head_dir, refused, mut together) = laid_out(&repo, &head, &trees)?;
+    let (base_dir, _, known) = laid_out(&repo, &base, &trees, turn)?;
+    let (head_dir, refused, mut together) = laid_out(&repo, &head, &trees, turn)?;
     // What fell together at the base too is not of this pull request, unless it changes that very
     // file: what it says then is nowhere in the side the checks read.
     together.retain(|t| {
@@ -649,16 +804,18 @@ pub(crate) fn working(
     line: &mut dyn FnMut(String),
 ) -> Result<(Sides, Changed), String> {
     let changed = working_changes(root)?;
-    let _alone = alone();
+    let turn = Turn::first(&|| Ok(()));
+    let _alone = alone(cache, &turn)?;
     let repo = bare(cache, root)?;
     line(format!("HEAD is {}", short(&changed.head)));
     fetched(
         &repo,
         &root.display().to_string(),
         &[&format!("+{}:refs/review/tip", changed.head)],
+        &turn,
     )?;
     let trees = cache.join(repo.parent().and_then(Path::file_name).unwrap_or_default());
-    let (base_dir, _, _) = laid_out(&repo, &changed.head, &trees)?;
+    let (base_dir, _, _) = laid_out(&repo, &changed.head, &trees, &turn)?;
     line(format!(
         "{} file(s) of the data changed in the working tree, {} outside it",
         changed.files.len(),
@@ -867,6 +1024,7 @@ fn laid_out(
     repo: &Path,
     commit: &str,
     trees: &Path,
+    turn: &Turn<'_>,
 ) -> Result<(PathBuf, Vec<String>, Vec<String>), String> {
     let dir = trees.join(commit);
     let (blobs, refused) = listed(repo, commit)?;
@@ -876,7 +1034,10 @@ fn laid_out(
     let staging = trees.join(format!("{commit}.part-{}", std::process::id()));
     absent(&staging)?;
     let mut placer = Placer::new(&staging)?;
-    write_blobs(repo, &blobs, &mut placer)?;
+    if let Err(why) = write_blobs(repo, &blobs, &mut placer, turn) {
+        let _ = absent(&staging);
+        return Err(why);
+    }
     let together = placer.together;
     let mut done = commit.to_string();
     for t in &together {
@@ -909,6 +1070,7 @@ fn write_blobs(
     repo: &Path,
     blobs: &[(String, String)],
     placer: &mut Placer<'_>,
+    turn: &Turn<'_>,
 ) -> Result<(), String> {
     let mut objects = Objects::open(repo)?;
     let mut stdin = objects.asks.take().ok_or("git cat-file: no input")?;
@@ -922,6 +1084,10 @@ fn write_blobs(
     });
     let mut done = Ok(());
     for (object, path) in blobs {
+        done = turn.go_on();
+        if done.is_err() {
+            break;
+        }
         let bytes = match objects.next(object) {
             Ok(b) => b,
             Err(e) => {
@@ -1318,11 +1484,13 @@ pub(super) type CommitEntries = (String, String, super::entries::Changes);
 /// What each commit of the pull request changes from its first parent, the oldest first. The files
 /// a commit changes are read from git's objects and measured/ from a side that has the same
 /// ([`Measured`]): no commit is laid out, and what this writes does not grow with their number.
+/// `stop` is asked before each commit.
 pub(super) fn history(
     root: &Path,
     cache: &Path,
     sides: &Sides,
     store: Option<&Path>,
+    stop: &dyn Fn() -> Result<(), String>,
 ) -> Result<Vec<CommitEntries>, String> {
     use super::entries::{self, Reader, Side};
     let repo = bare(cache, root)?;
@@ -1333,6 +1501,7 @@ pub(super) fn history(
     let mut reader = Reader::new(store);
     let mut out = Vec::new();
     for commit in commits {
+        stop()?;
         let mut texts = [BTreeMap::new(), BTreeMap::new()];
         for t in &commit.files {
             if !entries::reads(&t.file.path) {
@@ -1377,6 +1546,7 @@ pub(super) fn history_laid_out(
 ) -> Result<Vec<CommitEntries>, String> {
     let repo = bare(cache, root)?;
     let trees = cache.join("laid-out");
+    let turn = Turn::first(&|| Ok(()));
     let commits = text(run(
         &repo,
         true,
@@ -1391,8 +1561,8 @@ pub(super) fn history_laid_out(
     for commit in commits.lines() {
         let parent = text(run(&repo, true, &["rev-parse", &format!("{commit}^1")])?);
         let message = text(run(&repo, true, &["show", "-s", "--format=%B", commit])?);
-        let (before, _, _) = laid_out(&repo, &parent, &trees)?;
-        let (after, _, _) = laid_out(&repo, commit, &trees)?;
+        let (before, _, _) = laid_out(&repo, &parent, &trees, &turn)?;
+        let (after, _, _) = laid_out(&repo, commit, &trees, &turn)?;
         let files = changed(&repo, &parent, commit)?;
         out.push((
             commit.to_string(),
@@ -1451,5 +1621,29 @@ mod tests {
         ] {
             assert!(!writable(bad), "{bad}");
         }
+    }
+}
+
+#[cfg(test)]
+mod remote_tests {
+    use super::*;
+
+    #[test]
+    fn why_git_failed_is_told_without_its_progress() {
+        let said = "remote: Enumerating objects: 9, done.\nremote: Counting objects: 10% (1/9)\r\
+                    remote: Counting objects: 100% (9/9), done.\nReceiving objects: 20% (2/9)\r\
+                    remote: Repository not found.\nfatal: the remote end hung up";
+        let why = "remote: Repository not found.\nfatal: the remote end hung up";
+        assert_eq!(failure(said), why);
+    }
+
+    #[test]
+    fn the_ssh_of_the_person_is_kept_and_asks_nothing() {
+        let batch = |command: &str| Some(format!("{command} -oBatchMode=yes"));
+        assert_eq!(ssh(""), batch("ssh"));
+        let own = "/usr/bin/ssh -i synthetic";
+        assert_eq!(ssh(own), batch(own));
+        // Control: another program may not know the option.
+        assert_eq!(ssh("plink -batch"), None);
     }
 }

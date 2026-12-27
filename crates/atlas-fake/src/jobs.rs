@@ -79,9 +79,49 @@ struct Replay {
     cancelled: AtomicBool,
     /// Finished: its result taken, so a cancel no longer changes it.
     finished: AtomicBool,
+    /// How many reads of its watch until a review is listed, where it is before it ends.
+    listed: Option<usize>,
 }
 
+/// The checks of a review, as atlas-app names those that have not ended.
+const CHECKS: [&str; 5] = ["files", "check", "generated", "measured", "hardware"];
+
 impl Replay {
+    /// Whether a pull request is listed while its checks run (atl-107.65).
+    fn is_listed(&self) -> bool {
+        let reads = *self.reads.lock().unwrap_or_else(|e| e.into_inner());
+        self.listed.is_some_and(|after| reads >= after)
+            && self.now().state == JobState::Running
+            && matches!(self.record.progress.job, Job::Review { .. })
+    }
+
+    /// The review opened before its checks end: nothing they or the open items answer is in it.
+    fn early(&self) -> Option<ReviewRecord> {
+        let mut early = self.record.review.clone()?;
+        let cancelled = self.cancelled.load(Ordering::SeqCst);
+        early.review.checks.clear();
+        early.review.readings.clear();
+        early.review.readings_pending = !cancelled;
+        early.review.readings_unread = cancelled.then(|| "cancelled".to_string());
+        early.review.pending = if cancelled {
+            Vec::new()
+        } else {
+            CHECKS.map(str::to_string).to_vec()
+        };
+        early.review.verdict = if cancelled {
+            atlas_api::Verdict::Unfinished {
+                why: format!("cancelled; not checked: {}", CHECKS.join(", ")),
+            }
+        } else {
+            atlas_api::Verdict::Checking
+        };
+        for f in early.functions.iter_mut().flatten() {
+            f.open_items = None;
+            f.open_items_pending = !cancelled;
+        }
+        Some(early)
+    }
+
     fn state(&self, shown: usize) -> JobState {
         if self.cancelled.load(Ordering::SeqCst) {
             JobState::Cancelled
@@ -134,6 +174,10 @@ impl JobWatch for Watch {
             self.0.cancelled.store(true, Ordering::SeqCst);
         }
     }
+
+    fn listed(&self) -> bool {
+        self.0.is_listed()
+    }
 }
 
 /// The jobs a fake has started.
@@ -144,6 +188,10 @@ pub(crate) struct Jobs {
     started: BTreeMap<u64, Arc<Replay>>,
     /// How many reads of a watch each line of a job takes ([`Fake::paced`]).
     pace: usize,
+    /// How many reads of its watch until a pull request is listed ([`Fake::listing`]).
+    listed: Option<usize>,
+    /// The review opened before its checks ended.
+    early: Option<Arc<Replay>>,
     /// What each Find finished found, by the revision it ran at (ATL-59.12).
     pub(crate) found: Vec<(Revision, atlas_api::LibraryFound)>,
 }
@@ -172,6 +220,35 @@ impl Fake {
         self
     }
 
+    /// The same fake, a pull request listed after `reads` reads of its review's watch, before its
+    /// checks end (atl-107.65).
+    pub fn listing_early(mut self, reads: usize) -> Fake {
+        self.jobs.listed = Some(reads);
+        self
+    }
+
+    /// The review open before its checks ended, as it is now.
+    pub(crate) fn early(&self) -> Option<ReviewRecord> {
+        self.jobs.early.as_ref()?.early()
+    }
+
+    pub(crate) fn open_listed(&mut self, id: JobId) -> Result<Applied, Refusal> {
+        let replay = self
+            .jobs
+            .started
+            .get(&id.0)
+            .filter(|r| r.is_listed())
+            .cloned()
+            .ok_or_else(|| refused("this job has no pull request listed and running"))?;
+        self.recording.review = replay.early();
+        self.jobs.early = Some(replay);
+        self.revision = Revision(self.revision.0 + 1);
+        Ok(Applied {
+            revision: self.revision,
+            message: "the pull request is open; its checks are still running".into(),
+        })
+    }
+
     /// The recorded answer to `job`, where one is.
     pub fn job_answer(&self, job: &Job) -> Option<&Result<JobRecord, Refusal>> {
         self.recording
@@ -183,6 +260,12 @@ impl Fake {
 
     pub(crate) fn start(&mut self, start: StartJob) -> Result<Started, Refusal> {
         self.at(start.against)?;
+        // Another review takes the place of one listed and still being checked.
+        if matches!(start.job, Job::Review { .. } | Job::ReviewChanges) {
+            for listed in self.jobs.started.values().filter(|r| r.is_listed()) {
+                listed.cancelled.store(true, Ordering::SeqCst);
+            }
+        }
         let finding = matches!(start.job, Job::Find { .. });
         if let Some(r) = self.jobs.started.values().find(|r| {
             r.now().state == JobState::Running
@@ -212,6 +295,7 @@ impl Fake {
             pace: self.jobs.pace,
             cancelled: AtomicBool::new(false),
             finished: AtomicBool::new(false),
+            listed: self.jobs.listed,
         });
         self.jobs.started.insert(self.jobs.next, replay.clone());
         Ok(Started {
@@ -276,6 +360,7 @@ impl Fake {
             self.base.progress = Some(p.clone());
         }
         if let Some(r) = &replay.record.review {
+            self.jobs.early = None;
             self.recording.review = Some(r.clone());
             self.base.review = Some(r.clone());
         }
@@ -451,6 +536,48 @@ mod tests {
         fake.finish_job(started.id).expect("finished");
         let r = fake.review(fake.revision()).expect("a review");
         assert!(matches!(r.verdict, atlas_api::Verdict::Reject { .. }));
+    }
+
+    /// atl-107.65: listed, a pull request opens before its checks end, and what is not known is
+    /// said so; cancelled, it has no verdict. The control: finished, it is the review recorded.
+    #[test]
+    fn a_listed_review_opens_with_nothing_known_of_its_checks() {
+        for cancel in [true, false] {
+            let mut fake = Fake::review().paced(4).listing_early(2);
+            let job = Job::Review {
+                pr: "pr/name".into(),
+            };
+            let started = start(&mut fake, job).expect("recorded");
+            assert!(!started.watch.listed());
+            assert!(fake.open_review(started.id).is_err(), "not listed yet");
+            while !started.watch.listed() {
+                assert!(!started.watch.progress().state.ended());
+            }
+            fake.open_review(started.id).expect("listed");
+            let review = fake.review(fake.revision()).expect("open");
+            assert_eq!(review.verdict, atlas_api::Verdict::Checking);
+            assert_eq!(review.pending, CHECKS);
+            assert!(review.checks.is_empty() && !review.changes.is_empty());
+            let functions = fake.review_functions(fake.revision()).expect("listed");
+            assert!(functions
+                .iter()
+                .all(|f| f.open_items.is_none() && f.open_items_pending));
+            if cancel {
+                started.watch.cancel();
+                let review = fake.review(fake.revision()).expect("still open");
+                assert!(matches!(
+                    review.verdict,
+                    atlas_api::Verdict::Unfinished { .. }
+                ));
+                assert!(!review.is_pending());
+                continue;
+            }
+            while !started.watch.progress().state.ended() {}
+            fake.finish_job(started.id).expect("finished");
+            let review = fake.review(fake.revision()).expect("a review");
+            assert_eq!(review.verdict, atlas_api::Verdict::Accept);
+            assert!(!review.is_pending());
+        }
     }
 
     #[test]

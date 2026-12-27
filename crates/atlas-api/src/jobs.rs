@@ -180,6 +180,11 @@ pub trait JobWatch: Send + Sync {
     /// Ask it to stop. It is [`JobState::Cancelled`] from then on, and what it made is never
     /// applied; the work it is in the middle of may run on until its next step, unseen.
     fn cancel(&self);
+    /// Whether a review still running has read its entries, so it can be opened before its checks
+    /// end ([`crate::Atlas::open_review`], atl-107.65).
+    fn listed(&self) -> bool {
+        false
+    }
 }
 
 /// A job started: its number, and its watch.

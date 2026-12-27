@@ -23,9 +23,10 @@ use atlas_api::{
     CodeLine, Command, Configure, Configured, ConstantList, ConstantSet, CustomizeForm,
     Declaration, EvidenceEntry, Family, FamilyYield, FillIn, FormFor, FunctionC, FunctionId,
     FunctionList, FunctionPages, GlobalProposal, HeaderPreview, HeaderProposal, History, JobId,
-    Layout, Layouts, ListQuery, Listing, LocalId, ManualPage, PageId, PreviewFile, Project,
-    ProjectProgress, Proposals, Range, Refusal, Revision, SourceForm, StartJob, Started, StepAt,
-    StepList, Steps, TokenAt, TokenMenu, TrialAsk, TypeAt, TypeCard, Versions, View,
+    KnownPullRequests, Layout, Layouts, ListQuery, Listing, LocalId, ManualPage, PageId,
+    PreviewFile, Project, ProjectProgress, Proposals, Range, Refusal, Revision, SourceForm,
+    StartJob, Started, StepAt, StepList, Steps, TokenAt, TokenMenu, TrialAsk, TypeAt, TypeCard,
+    Versions, View,
 };
 
 /// Milliseconds since the epoch, as [`LOG_VAR`]'s lines carry them, so a script can time them from
@@ -94,10 +95,16 @@ struct Slot {
 
 /// The queries the worker answers only when no other is waiting (ATL-31): what takes long and
 /// no interaction waits for, so the function list and the code are never asked after it.
-const LAST: &[&str] = &["progress"];
+const LAST: &[&str] = &["progress", "pull_requests"];
 
 /// How often a progress still computing is asked again.
 pub const PROGRESS_AGAIN: Duration = Duration::from_millis(250);
+
+/// How often a function of the review not read yet is asked again (atl-107.65).
+pub const READY_AGAIN: Duration = Duration::from_millis(100);
+
+/// How often a review whose checks or open items are still to come is asked again (atl-107.65).
+pub const REVIEW_AGAIN: Duration = Duration::from_millis(500);
 
 struct Queued {
     key: String,
@@ -588,6 +595,61 @@ impl Cached {
         }
     }
 
+    /// `run`'s answer once the review has it ([`Atlas::review_ready`], atl-107.65): until then it
+    /// is [`Refusal::Loading`] and asked again, and the worker is held by none of it.
+    fn once_ready<T, F>(
+        &self,
+        key: String,
+        at: Revision,
+        ask: atlas_api::ReviewAsk,
+        run: F,
+    ) -> Result<T, Refusal>
+    where
+        T: Clone + Send + 'static,
+        F: FnOnce(&dyn Atlas) -> Result<T, Refusal> + Clone + Send + 'static,
+    {
+        if matches!(self.backend, Backend::Inline(_)) {
+            return self.ask(key, at, run);
+        }
+        let run = move |a: &dyn Atlas| match a.review_ready(at, &ask)? {
+            true => run(a),
+            false => Err(Refusal::Loading),
+        };
+        let got = self.ask(key.clone(), at, run.clone());
+        if loading(&got) {
+            self.again(key, at, READY_AGAIN, run);
+            self.draw_after(READY_AGAIN);
+        }
+        got
+    }
+
+    /// A function's detail or callers that could not be read are let go of once no view showed them for two
+    /// frames: opened again, they are read again (atl-107.65).
+    fn read_again(&self, key: &str) {
+        let frame = self.shared.frame.load(Ordering::SeqCst);
+        let mut slots = lock(&self.shared.slots);
+        let left = slots.get(key).is_some_and(|s| {
+            let answer = s.answer.as_ref().map(|(_, answer)| answer);
+            let detail =
+                answer.and_then(|a| a.downcast_ref::<Result<atlas_api::ReviewDetail, Refusal>>());
+            let callers =
+                answer.and_then(|a| a.downcast_ref::<Result<atlas_api::CallSites, Refusal>>());
+            let failed = atlas_api::words::REVIEW_READ_FAILED;
+            let unread = matches!(detail, Some(Ok(d)) if !d.c_unread.is_empty())
+                || matches!(callers, Some(Err(Refusal::NotFound { why })) if why == failed);
+            unread && s.asked.is_none() && s.frame + 2 < frame
+        });
+        if left {
+            slots.remove(key);
+        }
+    }
+
+    fn draw_after(&self, wait: Duration) {
+        if let Some(ctx) = &self.shared.wake {
+            ctx.request_repaint_after(wait);
+        }
+    }
+
     /// `change` applied to the backend, waited for. A new revision keeps every answer, to be shown
     /// until its view asks it again (ATL-38); what was asked for the revision before is dropped, and
     /// so is the answer of a query no view asked in the last two frames.
@@ -726,7 +788,7 @@ impl Drop for Cached {
 /// whichever of its queries is the lead (atl-107.61).
 fn next(queries: &mut VecDeque<Queued>, took: &HashMap<String, Duration>) -> Option<Queued> {
     let rank = |q: &Queued| {
-        let last = LAST.iter().any(|l| q.key == *l);
+        let last = LAST.contains(&name_of(&q.key));
         let slow = !q.first && took.get(name_of(&q.key)).is_some_and(|t| *t > CHEAP);
         (last, !q.first, !q.lead, !q.blank, slow)
     };
@@ -1420,14 +1482,28 @@ impl Atlas for Cached {
     }
 
     fn review(&self, at: Revision) -> Result<atlas_api::Review, Refusal> {
-        self.ask(key!("review"), at, move |a| a.review(at))
+        let got = self.ask(key!("review"), at, move |a| a.review(at));
+        if got.as_ref().is_ok_and(atlas_api::Review::is_pending) {
+            self.again(key!("review"), at, REVIEW_AGAIN, move |a| a.review(at));
+            self.draw_after(REVIEW_AGAIN);
+        }
+        got
     }
 
     fn pull_requests(&self, at: Revision) -> Result<Vec<atlas_api::PullRequestReview>, Refusal> {
         let generation = self.shared.pull_requests_generation.load(Ordering::SeqCst);
-        self.ask(key!("pull_requests", generation), at, move |a| {
-            a.pull_requests(at)
-        })
+        let key = key!("pull_requests", generation);
+        // What is known of them now, never waited for: the worker answers a command meanwhile.
+        let run = move |a: &dyn Atlas| a.pull_requests_known(at, generation);
+        let got = self.ask(key.clone(), at, run);
+        let pending = got
+            .as_ref()
+            .map_or_else(|e| *e == Refusal::Loading, KnownPullRequests::is_pending);
+        if pending {
+            self.again(key, at, REVIEW_AGAIN, run);
+            self.draw_after(REVIEW_AGAIN);
+        }
+        got.map(|known| known.pulls)
     }
 
     fn review_function_detail(
@@ -1436,7 +1512,10 @@ impl Atlas for Cached {
         function: &atlas_api::ReviewFunctionId,
     ) -> Result<atlas_api::ReviewDetail, Refusal> {
         let function = function.clone();
-        self.ask(key!("review_function_detail", &function), at, move |a| {
+        let ask = atlas_api::ReviewAsk::Compared(function.clone());
+        let key = key!("review_function_detail", &function);
+        self.read_again(&key);
+        self.once_ready(key, at, ask, move |a| {
             a.review_function_detail(at, &function)
         })
     }
@@ -1447,7 +1526,10 @@ impl Atlas for Cached {
         function: &atlas_api::ReviewFunctionId,
     ) -> Result<atlas_api::ReviewDetail, Refusal> {
         let function = function.clone();
-        self.ask(key!("review_function_after", &function), at, move |a| {
+        let ask = atlas_api::ReviewAsk::After(function.clone());
+        let key = key!("review_function_after", &function);
+        self.read_again(&key);
+        self.once_ready(key, at, ask, move |a| {
             a.review_function_after(at, &function)
         })
     }
@@ -1458,9 +1540,10 @@ impl Atlas for Cached {
         function: &atlas_api::ReviewFunctionId,
     ) -> Result<atlas_api::CallSites, Refusal> {
         let function = function.clone();
-        self.ask(key!("review_call_sites", &function), at, move |a| {
-            a.review_call_sites(at, &function)
-        })
+        let ask = atlas_api::ReviewAsk::Callers(function.clone());
+        let key = key!("review_call_sites", &function);
+        self.read_again(&key);
+        self.once_ready(key, at, ask, move |a| a.review_call_sites(at, &function))
     }
 
     fn merge_review(&mut self, mut merge: atlas_api::MergeReview) -> Result<Applied, Refusal> {
@@ -1477,11 +1560,14 @@ impl Atlas for Cached {
         // under the previous review's key while the review query itself is still updating.
         let (review, at) = answered(at, || self.review(at));
         let review = review?;
-        self.ask(
-            key!("review_functions", &review.pr, &review.head),
-            at,
-            move |a| a.review_functions(at),
-        )
+        let key = key!("review_functions", &review.pr, &review.head);
+        let got = self.ask(key.clone(), at, move |a| a.review_functions(at));
+        let pending = |f: &Vec<atlas_api::ReviewFunction>| f.iter().any(|f| f.open_items_pending);
+        if got.as_ref().is_ok_and(pending) {
+            self.again(key, at, REVIEW_AGAIN, move |a| a.review_functions(at));
+            self.draw_after(REVIEW_AGAIN);
+        }
+        got
     }
 
     fn mark_review(&mut self, mut mark: atlas_api::MarkReview) -> Result<Applied, Refusal> {
@@ -1497,9 +1583,10 @@ impl Atlas for Cached {
         at: Revision,
         change: usize,
     ) -> Result<atlas_api::ReviewDetail, Refusal> {
-        self.ask(key!("review_detail", change), at, move |a| {
-            a.review_detail(at, change)
-        })
+        let ask = atlas_api::ReviewAsk::Change(change);
+        let key = key!("review_detail", change);
+        self.read_again(&key);
+        self.once_ready(key, at, ask, move |a| a.review_detail(at, change))
     }
 
     /// ATL-38: made from a view that is or was last frame shown an answer older than the revision
@@ -1527,6 +1614,10 @@ impl Atlas for Cached {
     /// Started on the worker, as a command is; its watch is then read without it (ATL-12).
     fn start_job(&mut self, start: StartJob) -> Result<Started, Refusal> {
         self.change(move |a| a.start_job(start))
+    }
+
+    fn open_review(&mut self, id: JobId) -> Result<Applied, Refusal> {
+        self.change(move |a| a.open_review(id))
     }
 
     fn finish_job(&mut self, id: JobId) -> Result<Applied, Refusal> {

@@ -112,33 +112,44 @@ pub enum Failure {
     Unexpected { command: String, output: String },
 }
 
+/// How each [`Failure`] is said, by its first words.
+const DID_NOT_START: &str = "decomp did not start";
+pub const TIMED_OUT: &str = "decomp timed out";
+const DIED: &str = "decomp died";
+const REFUSED: &str = "decomp refused";
+const ANSWERED: &str = "decomp answered";
+
+/// Whether `said`, why a function has no C, is a [`Failure`] of decomp's: the function may have
+/// one, and it is not known.
+pub fn failed(said: &str) -> bool {
+    [DID_NOT_START, TIMED_OUT, DIED, REFUSED, ANSWERED]
+        .iter()
+        .any(|words| said.contains(words))
+}
+
 impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Failure::Start(why) => write!(f, "decomp did not start: {why}"),
+            Failure::Start(why) => write!(f, "{DID_NOT_START}: {why}"),
             Failure::Timeout { command, after } => {
-                write!(f, "decomp timed out after {after:?} on `{command}`")
+                write!(f, "{TIMED_OUT} after {after:?} on `{command}`")
             }
             Failure::Died {
                 command,
                 status,
                 stderr,
             } => {
-                write!(f, "decomp died ({status}) on `{command}`")?;
+                write!(f, "{DIED} ({status}) on `{command}`")?;
                 if !stderr.trim().is_empty() {
                     write!(f, ": {}", stderr.trim())?;
                 }
                 Ok(())
             }
             Failure::Refused { command, output } => {
-                write!(f, "decomp refused `{command}`: {}", output.trim())
+                write!(f, "{REFUSED} `{command}`: {}", output.trim())
             }
             Failure::Unexpected { command, output } => {
-                write!(
-                    f,
-                    "decomp answered `{command}` unexpectedly: {}",
-                    output.trim()
-                )
+                write!(f, "{ANSWERED} `{command}` unexpectedly: {}", output.trim())
             }
         }
     }
@@ -549,6 +560,33 @@ mod tests {
 
     /// atl-107.56: any name is written as an attribute holds it and read back as given. The control:
     /// the symbol not named again keeps its line.
+    #[test]
+    fn every_failure_is_told_from_a_function_that_is_not_there() {
+        let (command, output) = (String::from("decompile"), String::from("synthetic"));
+        let failures = [
+            Failure::Start("synthetic".into()),
+            Failure::Timeout {
+                command: command.clone(),
+                after: DEFAULT_TIMEOUT,
+            },
+            Failure::Died {
+                command: command.clone(),
+                status: "1".into(),
+                stderr: String::new(),
+            },
+            Failure::Refused {
+                command: command.clone(),
+                output: output.clone(),
+            },
+            Failure::Unexpected { command, output },
+        ];
+        for failure in failures {
+            assert!(failed(&format!("the C: {failure}")), "{failure}");
+        }
+        // Control: what is said of a function a side does not have.
+        assert!(!failed("not found in its base image: no function"));
+    }
+
     #[test]
     fn a_renamed_symbol_reads_back_as_it_was_given() {
         let line = |at: u64, name: &str| {

@@ -127,7 +127,7 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   listing; it may name a data object, and its refusal remains in the card and menu.
 - **Jobs** (ATL-12) are what takes minutes: a store add, a library measured, measured/
   regenerated, a pull request reviewed (ATL-51: `review` and `review_detail` answer it once the
-  job finished; each side is opened as a project of its own, read only, so the check, the
+  job finished, or once it is listed, [below](#a-review-while-it-is-made-atl-10765); each side is opened as a project of its own, read only, so the check, the
   generation and the C go through one path); ATL-72: the working tree reviewed against HEAD (`ReviewChanges`, its saved files only, the session's unsaved edits named and left out, `Review::mine` what they change per platform and library and the commit messages) and committed from it (`Commit`: git in the project as the person, his identity and hooks, only the files reviewed, refused while a check fails, HEAD or a file moved since, or a file outside the data is changed), a library's C searched (ATL-59.12: Find over the
   whole library; the job reads the C on its own thread with a decomp of its own, reusing the C the
   session read, and the C it reads is kept by the session when it is finished; it runs beside any
@@ -866,7 +866,7 @@ on the function's platform and firmware.
 Every changed names function stays in the review list, including an entry absent from the
 measurements. Its detail reports that C was not found in its image; resolving no function must
 never discard a contradictory entry.
-`review_function_detail` opens one listed function through `Held::detail_of`, including a function
+`review_function_detail` opens one listed function through `review::sides::Open`, including a function
 whose image the original entry row could not navigate to. Names choices keep each field and its
 sources; annotations fold under the submitted function and open as its C before and after.
 `review::lines::c_rows` is the C alignment shared with `code_comparison`; the unified review C is
@@ -913,12 +913,89 @@ instruction addresses in the same image only.
 A completed review clears the GUI's earlier progress and cancellation strips.
 
 `merge_review` re-reads the service's open request and the current per-function heads, and names
-every function still unread or returned. It refuses a moved reviewed head, a failed review check
+every function still unread or returned. It refuses a moved reviewed head, a review with a check that failed or has not ended,
 and a review with no functions. Only then does it call `PullRequests::merge` with the exact head;
 the gh adapter uses `--match-head-commit`, so a correction racing the service call is refused too.
 A service failure leaves the review unmerged and may be retried. Success sets `Review::merged`
 and is acceptance; it writes no ready flag. The GUI offers Merge only for the current reviewed
 head with every function OK and asks in an AskCard before sending it.
+
+### A review while it is made (atl-107.65)
+
+Once a review job has read a pull request's entries its watch says `JobWatch::listed`, and
+`Atlas::open_review` opens it in the session: its functions are listed and opened while the checks
+run. What is not known yet is a state of the types, never an empty list or a zero: `Review::pending`
+names the checks not ended, `Verdict::Checking` is no verdict, `Verdict::Unfinished` says why there
+never will be one, `Review::readings_pending` and `ReviewFunction::open_items_pending` say the
+readings and the open items are still to come. The answer changes at the same revision while
+anything is pending, so the front end asks it again until nothing is. A mark given meanwhile counts;
+a merge is refused before every check has ended. The working tree's review opens when its job ends,
+as before.
+
+What was given up is said too. `Review::readings_unread` says why some open items never came
+(Cancel, a head that moved, a reading that failed: one decomp timed out in, or an error of
+orbatlas's own), so none is never said of a function not read; a verdict given before a Cancel
+stays, since every check had ended. `ReviewDetail::c_unread` names the sides whose C decomp failed
+to read: nothing is compared with it, no line is said to be gone or new, and it is read again when
+the function is opened again. A job that panics ends as failed with the panic's words, and a review
+it had listed ends `Unfinished`; a panic of the thread ahead leaves the function to the reader, one
+in what the person opens is said and read again when it is opened again, and one in a function's
+open items leaves them unread.
+
+`review::live::Live` holds the review and the two threads beside the job's: the reader answers what
+the person opens, the last opened first; the one ahead reads the next unread function (as Next
+unread goes), then each function's name and open items, which the job waits for. Each opens sides of
+its own (`review::sides::Open`) and keeps them between functions, so neither waits for the other.
+`Atlas::review_ready` says whether a query would be answered at once, and has it read where not: the
+window's worker asks that, answers `Loading` and goes on to its other queries, and never waits for a
+function.
+
+What is read once: a pull request's entries, by the list and the review (`pulls::Kept`); each
+version of a file of names/ and annotations/ in the history, and the scopes and identities of its
+entries (`entries::Reader`); a function's C on each side, whichever thread reads it
+(`code::SharedC`); an annotation file's typed reading, until the document is changed
+(`annotations::Doc`).
+
+What is held: a thread keeps the sides of the two versions (platform and firmware) asked last; 64
+opened functions are kept, the one asked least recently let go of first; the checks open one side on
+one platform at a time over a review cache (`review::turns`), and none is left before measured/ is
+measured again. So up to eight sides of the two threads and one of the checks are open at once. A
+side has no limit of its own (its measurements, its images open in decomp, their cross-references),
+and the C shared between the threads grows with the functions read. The checks do not use the
+threads' sides: they read the review's own platform at its reference firmware, a thread each
+function's version, and an `App` belongs to one thread. Everything goes when another review is
+opened or the project closes. Cancel, another review, a head that moved (found by the list or by a
+mark) and a closed project end the checks and the reading ahead (`Live::stop`); a review already
+open stays readable, with no verdict.
+
+The list of pull requests holds nothing up either. The window asks `Atlas::pull_requests_known`,
+which answers what is known now: `Loading` until the host has named them, then each one's number,
+title and branches with `functions_pending` until its history is read, or why it could not be
+(`unread`). `review::listing::Listing` asks the host and reads the histories on a thread of its own,
+one pull request at a time, only while the list is asked for and no review is being made; a review
+that starts has it give up the history it is reading. What the review read comes first, since it
+costs nothing. Of the host's service the list is the last served: it is stopped for any other asking
+and asks again (`review::Service`). A pull request read at the head and branch it still has is not
+fetched again after a mark; a refresh, a merge and a store that changed have each read again. The
+entries of the pull request read last alone are held; of the others only their functions.
+`Atlas::pull_requests` is the same list waited for whole.
+
+One fetch of the review cache's repository runs at a time, with the sides it writes out
+(`git::alone`, by `review::turns`). The list's gives way: it ends once anything else of this process
+waits for the repository, and is made again after. A fetch ends when git has said nothing for 2
+minutes (its progress is asked for, so this holds over http and ssh), or when its review is stopped,
+never for its length: git would begin again from the start. ssh is run as the person has configured
+it, in batch mode, so it asks nothing. A mark needs none of it: the head is asked of the remote by
+name (`git::head`, `git ls-remote`, 5 seconds at most) and nothing is fetched. Where the remote does
+not answer the mark is refused, and says that nothing was recorded. A host that names a head the
+reviewed one was made from is behind, and the review goes on; one put back to such a commit is found
+by the next mark or merge.
+
+A merge still waits, and the window with it: for the service to name the open pull requests and the
+branch, and to merge (a minute at most each); for a fetch of a review that has the repository; for
+its own fetch; and for the history of the pull request where the head moved since it was read. The
+last three take 10 minutes at most together, and then nothing is merged. It does not wait for the
+list.
 
 The returned tuple carries `ReviewFunctionId`, retaining the platform and firmware. The describe
 loop asks `returned` of the source project whose review session the owner uses, before opening a
