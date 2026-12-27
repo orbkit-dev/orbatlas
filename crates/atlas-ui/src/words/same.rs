@@ -126,11 +126,39 @@ pub fn same_difference(d: &SameDifference) -> String {
     )
 }
 
+/// The texts taken as the same strings, for a person to see that they are strings: at most
+/// [`TEXTS_SHOWN`], each cut at [`TEXT_SHOWN`] characters. Nothing where there is none.
+fn same_texts(c: &CodeThere) -> String {
+    if c.texts.is_empty() {
+        return String::new();
+    }
+    let mut shown: Vec<String> = Vec::new();
+    for t in &c.texts {
+        let cut: String = t.text.chars().take(TEXT_SHOWN).collect();
+        let more = if cut.len() < t.text.len() { "…" } else { "" };
+        let said = format!("\"{cut}{more}\"");
+        if !shown.contains(&said) {
+            shown.push(said);
+        }
+    }
+    let rest = shown.len().saturating_sub(TEXTS_SHOWN);
+    shown.truncate(TEXTS_SHOWN);
+    let rest = match rest {
+        0 => String::new(),
+        n => format!(" and {n} more"),
+    };
+    format!("; read as the same text: {}{rest}", shown.join(", "))
+}
+
+const TEXTS_SHOWN: usize = 3;
+const TEXT_SHOWN: usize = 40;
+
 /// The take's line of the code on the other platform (decision-31 point 7): `the same code there,
-/// identical`; `the same code there, same references: 2 places differ`; `other code there`.
+/// identical`; `the same code there, same references: 2 places differ`; `other code there`. After
+/// a level, the texts taken as the same ([`same_texts`]).
 pub fn code_there(c: &CodeThere) -> String {
-    match c.level {
-        None => "other code there".into(),
+    let said = match c.level {
+        None => return "other code there".into(),
         Some(SameLevel::Identical) => "the same code there, identical".into(),
         Some(l) => {
             let places = match c.differs.len() {
@@ -139,7 +167,8 @@ pub fn code_there(c: &CodeThere) -> String {
             };
             format!("the same code there, {}: {places}", same_level(l))
         }
-    }
+    };
+    said + &same_texts(c)
 }
 
 #[cfg(test)]
@@ -217,7 +246,13 @@ mod tests {
             "at +0x10: data at 0x10048 here, data at 0x10048 there",
             same_difference(&d)
         );
-        let c = |level, differs: Vec<SameDifference>| code_there(&CodeThere { level, differs });
+        let c = |level, differs: Vec<SameDifference>| {
+            code_there(&CodeThere {
+                level,
+                differs,
+                texts: Vec::new(),
+            })
+        };
         assert_eq!(
             "the same code there, same references: 1 place differs",
             c(Some(SameLevel::SameReferences), vec![d.clone()])
@@ -227,6 +262,33 @@ mod tests {
             c(Some(SameLevel::Identical), vec![])
         );
         assert_eq!("other code there", c(None, vec![]));
+        // A text taken as the same is shown, once, cut, and the rest counted.
+        let said = |texts: &[&str]| {
+            let texts = texts.iter().map(|t| atlas_api::SameText {
+                offset: 0,
+                here: 0x4a0,
+                there: 0x4b0,
+                text: t.to_string(),
+            });
+            code_there(&CodeThere {
+                level: Some(SameLevel::Identical),
+                differs: vec![],
+                texts: texts.collect(),
+            })
+        };
+        assert_eq!(
+            "the same code there, identical; read as the same text: \"open\"",
+            said(&["open", "open"])
+        );
+        let long = "x".repeat(41);
+        assert_eq!(
+            format!(
+                "the same code there, identical; read as the same text: \"{}…\", \"b\", \"c\" and 1 \
+                 more",
+                "x".repeat(40)
+            ),
+            said(&[&long, "b", "c", "d"])
+        );
         for l in [
             SameLevel::Identical,
             SameLevel::SameReferences,

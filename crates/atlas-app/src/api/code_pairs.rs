@@ -8,50 +8,53 @@
 //!   across platforms shows. Equal shapes have equal instruction lengths, so the pairs are made by
 //!   the offset from each start, and an offset the two listings do not share refuses the answer.
 //! - Each side is read as a session on its platform reads it: its own names, annotations and
-//!   firmware ([`crate::Session::begin_across`]), by the range listing a quotation is checked
-//!   against, over the extent the comparison read.
-//! - What the other side needs (its measurement, names and image, and both images' bodies) is kept
-//!   while the library is the one asked about, and let go of with it ([`Held::let_beside_go`]).
+//!   firmware, by the range listing a quotation is checked against, over the extent the comparison
+//!   read. The other side is read from its files as they are on disk at each call
+//!   ([`crate::Session::open_beside`]), as another program's session there reads them; what this
+//!   session holds unsaved for that platform is neither read nor touched.
+//! - What the other side needs (which image, where each function starts, its names, and both
+//!   images' code) is kept while the library is the one asked about, and let go of with it
+//!   ([`Held::let_beside_go`]).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use atlas_api::{
     CodeBeside, CodePairs, CodeSide, FunctionId, InstructionAt, InstructionPair, ReferenceAt,
     ReferencePair, Refusal, SameTarget,
 };
-use atlas_measure::identity::{Body, ImageCode, NotRead};
+use atlas_measure::identity::{Body, NotRead};
 use serde_json::Value;
 
 use super::{refused, App, Held};
+use crate::same_code::ReadCode;
 use crate::workbench::Workbench;
+use crate::BesideLibrary;
 
 /// What the pairs of one library opened that the session did not hold.
 pub(super) struct Beside {
     library: String,
-    /// The images whose bodies it read, by [`image_key`](crate::code::image_key).
+    /// The library on each other platform asked about, with the firmware it was asked at.
+    there: BTreeMap<String, (Option<String>, BesideLibrary)>,
+    /// The images whose code it read, by [`image_key`](crate::code::image_key).
     codes: BTreeSet<String>,
     /// The images the code view opened for it, by the same key.
     images: BTreeSet<String>,
-    /// The platforms whose copy of the library it opened, each at the revision it was opened at.
-    across: BTreeMap<String, u64>,
-    /// The annotations files read with them.
-    documents: BTreeSet<PathBuf>,
 }
 
 impl Beside {
+    fn of(library: &str) -> Beside {
+        Beside {
+            library: library.to_string(),
+            there: BTreeMap::new(),
+            codes: BTreeSet::new(),
+            images: BTreeSet::new(),
+        }
+    }
+
     pub(super) fn is_of(&self, library: &str) -> bool {
         self.library == library
     }
-}
-
-/// What the session holds of a library and `other`'s copy of it, before and after an answer.
-struct Holds {
-    codes: BTreeSet<String>,
-    images: BTreeSet<String>,
-    across: Option<u64>,
-    documents: BTreeSet<PathBuf>,
 }
 
 /// A function as one platform's session reads it.
@@ -132,10 +135,10 @@ fn instructions(
 }
 
 /// The body at `side`'s start, or why there is none.
-fn body<'c>(code: &'c ImageCode, side: &Side) -> Result<&'c Body, String> {
-    code.bodies.get(&side.start).ok_or_else(|| {
+fn body<'c>(code: &'c ReadCode, side: &Side) -> Result<&'c Body, String> {
+    code.code.bodies.get(&side.start).ok_or_else(|| {
         let at = side.start;
-        match code.not_read.get(&at) {
+        match code.code.not_read.get(&at) {
             Some(NotRead::Plt) => format!("{at:#x} lies in the image's stubs for its imports"),
             Some(NotRead::Undecodable) => {
                 format!("the function at {at:#x} does not decode as code from its start to its end")
@@ -180,59 +183,22 @@ fn paired(
 }
 
 impl Held {
-    fn holds(&self, library: &str, other: &str) -> Holds {
-        let wb = self.workbench.as_ref();
-        let (across, documents) = wb
-            .map(|wb| wb.session.across_state(other, library))
-            .unwrap_or_default();
-        Holds {
-            codes: self.codes.keys().cloned().collect(),
-            images: wb
-                .and_then(|wb| wb.code.as_ref())
-                .map(|c| c.images_open())
-                .unwrap_or_default(),
-            across,
-            documents,
-        }
+    /// The images read for their code and those the code view has open.
+    fn images_held(&self) -> (BTreeSet<String>, BTreeSet<String>) {
+        let code = self.workbench.as_ref().and_then(|wb| wb.code.as_ref());
+        (
+            self.codes.keys().cloned().collect(),
+            code.map(|c| c.images_open()).unwrap_or_default(),
+        )
     }
 
-    /// What an answer about `library` and `other` opened, `before` being what was held then.
-    fn note_beside(&mut self, library: &str, other: &str, before: &Holds) {
-        let now = self.holds(library, other);
-        let b = self.beside.get_or_insert_with(|| Beside {
-            library: library.to_string(),
-            codes: BTreeSet::new(),
-            images: BTreeSet::new(),
-            across: BTreeMap::new(),
-            documents: BTreeSet::new(),
-        });
-        let new = |now: BTreeSet<String>, before: &BTreeSet<String>| -> Vec<String> {
-            now.difference(before).cloned().collect()
-        };
-        b.codes.extend(new(now.codes, &before.codes));
-        b.images.extend(new(now.images, &before.images));
-        b.documents
-            .extend(now.documents.difference(&before.documents).cloned());
-        if let (None, Some(revision)) = (before.across, now.across) {
-            b.across.insert(other.to_string(), revision);
-        }
-    }
-
-    /// What the pairs of a library opened, let go of. The other platform's copy stays where it
-    /// changed since: a take was sent there, or an edit put back.
+    /// What the pairs of a library opened, let go of.
     pub(super) fn let_beside_go(&mut self) {
         let Some(b) = self.beside.take() else {
             return;
         };
         self.codes.retain(|key, _| !b.codes.contains(key));
-        let Some(wb) = self.workbench.as_mut() else {
-            return;
-        };
-        for (other, revision) in &b.across {
-            wb.session
-                .close_across(other, &b.library, *revision, &b.documents);
-        }
-        if let Some(code) = &wb.code {
+        if let Some(code) = self.workbench.as_ref().and_then(|wb| wb.code.as_ref()) {
             for key in &b.images {
                 code.close_image(key);
             }
@@ -241,8 +207,8 @@ impl Held {
 }
 
 impl App {
-    /// `f` over the workbench with `library`'s copy on `other` current, at the firmware a session
-    /// opened there starts at.
+    /// `f` over the workbench with `library` as a session on `other` opened at `firmware` reads its
+    /// code current, its names and annotations as their files are now.
     fn on_other<T>(
         &self,
         library: &str,
@@ -251,18 +217,28 @@ impl App {
         f: impl FnOnce(&mut Workbench) -> Result<T, String>,
     ) -> Result<T, Refusal> {
         let (names, measured) = self.across_paths(library, other);
-        self.on(library, |wb| {
-            wb.session
-                .open_across(other, names, &measured)
-                .map_err(refused)?;
-            let context = wb.session.begin_across(other).map_err(refused)?;
-            if let Some(fw) = firmware.filter(|fw| wb.session.measured_at(fw).is_some()) {
-                wb.session.selection.firmware = fw.to_string();
-            }
+        let held = self
+            .held
+            .borrow_mut()
+            .beside
+            .as_mut()
+            .and_then(|b| b.there.remove(other))
+            .filter(|(at, _)| at.as_deref() == firmware);
+        let (there, out) = self.on(library, |wb| {
+            let there = match held {
+                Some((_, mut there)) => there.refresh().map(|()| there),
+                None => wb.session.open_beside(other, names, &measured, firmware),
+            };
+            let there = there.map_err(refused)?;
+            let context = wb.session.begin_beside(there).map_err(refused)?;
             let out = f(wb);
-            wb.session.end_across(other, context).map_err(refused)?;
-            out.map_err(refused)
-        })
+            Ok((wb.session.end_beside(context).map_err(refused)?, out))
+        })?;
+        if let Some(b) = &mut self.held.borrow_mut().beside {
+            let at = firmware.map(str::to_string);
+            b.there.insert(other.to_string(), (at, there));
+        }
+        out.map_err(refused)
     }
 
     /// `function`'s code on the session's platform beside its code on `other`, what it opens noted.
@@ -274,9 +250,18 @@ impl App {
         let library = function.library.as_str();
         // The library current first: what another one's pairs opened goes with it.
         self.on(library, |_| Ok(()))?;
-        let before = self.held.borrow().holds(library, other);
+        let (codes, images) = {
+            let mut held = self.held.borrow_mut();
+            held.beside.get_or_insert_with(|| Beside::of(library));
+            held.images_held()
+        };
         let out = self.pairs_of(function, other);
-        self.held.borrow_mut().note_beside(library, other, &before);
+        let mut held = self.held.borrow_mut();
+        let now = held.images_held();
+        if let Some(b) = &mut held.beside {
+            b.codes.extend(now.0.difference(&codes).cloned());
+            b.images.extend(now.1.difference(&images).cloned());
+        }
         out
     }
 
@@ -315,7 +300,10 @@ impl App {
                 image: None,
                 start: None,
             };
-            let why = format!("{library} is not measured on {other}");
+            let why = format!(
+                "{library} is not measured on {other}: Measure it there in Project, or run \
+                 atlas-cli measure --library {library} --platform {other}"
+            );
             return Ok(answer(there, CodeBeside::NotMeasured { why }));
         }
         // A missing export is an answer, with the image that lacks it.
@@ -343,7 +331,7 @@ impl App {
             Ok(both) => both,
             Err(code) => return Ok(answer(there.shown, code)),
         };
-        let bodies = |code: &'_ Arc<ImageCode>, side: &Side| {
+        let bodies = |code: &'_ Arc<ReadCode>, side: &Side| {
             body(code, side)
                 .cloned()
                 .map_err(|why| CodeBeside::NotRead {
@@ -367,20 +355,36 @@ impl App {
             crate::same_code::named_there(&mut compared, library, &mut |l, n| held.name_of(l, n));
         }
         let offsets = compared.differs.iter().map(|d| d.offset).collect();
-        let reference = |side: &Side, body: &Body, offset: u64, target: SameTarget| ReferenceAt {
-            at: hex(side.start + offset),
-            text: match &target {
-                SameTarget::String { address } => body.strings.get(address).cloned(),
-                _ => None,
-            },
-            target,
+        let reference = |code: &ReadCode, side: &Side, offset: u64, target: SameTarget| {
+            let at = side.start + offset;
+            ReferenceAt {
+                at: hex(at),
+                text: match &target {
+                    SameTarget::String { address } | SameTarget::Data { address } => {
+                        code.text_at(side.start, at, *address)
+                    }
+                    _ => None,
+                },
+                target,
+            }
         };
+        let texts = compared
+            .texts
+            .into_iter()
+            .map(|t| {
+                let string = |address| SameTarget::String { address };
+                ReferencePair {
+                    here: reference(&a, &here, t.offset, string(t.here)),
+                    there: reference(&b, &there, t.offset, string(t.there)),
+                }
+            })
+            .collect();
         let differs = compared
             .differs
             .into_iter()
             .map(|d| ReferencePair {
-                here: reference(&here, &x, d.offset, d.here),
-                there: reference(&there, &y, d.offset, d.there),
+                here: reference(&a, &here, d.offset, d.here),
+                there: reference(&b, &there, d.offset, d.there),
             })
             .collect();
         let ours = self.on(library, |wb| {
@@ -396,6 +400,7 @@ impl App {
                 level,
                 instructions: x.instructions,
                 differs,
+                texts,
                 pairs,
             },
         ))

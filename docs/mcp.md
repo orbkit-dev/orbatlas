@@ -179,7 +179,9 @@ as the desktop, without looking up another declaration.
 on the other platform the project holds (`there`), for a description of one side to be written for
 the other. `other` names that platform, `ps4` or `ps5`; it works from either side. `here` is read
 at the session's firmware; `there` at the first firmware the project needs of that platform, or its
-newest measured one where that one is not measured. For example, in a PS5 session:
+newest measured one where that one is not measured. `there` is spelled with that platform's names
+and annotations as their files are on disk at each call, never with this session's unsaved edits
+of them. For example, in a PS5 session:
 
 ```json
 {"library":"libSceTiny","function":"<NID>","other":"ps4"}
@@ -192,20 +194,26 @@ the function, each side's `platform`, `firmware`, `image` and `start`, and how t
 - `paired`: the same instructions, by the comparison the take across platforms shows
   (decision-31 point 7), with its `level`. `identical`: every reference names the same thing.
   `same_references`: every import and export is the same one, and the rest is not shown the same.
-  `same_instructions`: some import or export is another. `instructions`, `references_differ` and
-  `pairs` are counts.
+  `same_instructions`: some import or export is another. `instructions`, `references_differ`,
+  `same_texts` and `pairs` are counts. The level is of the function's own instructions and what
+  they name: what a callee, an import or the kernel does on each platform is not compared, and may
+  differ under an `identical` one.
 - `different`: other instructions. Nothing is paired. An immediate or a field's offset that
   differs is another instruction, and so is the short form of a jump beside its long form.
 - `not_exported`, `not_measured`: the library there does not export the function from its base
-  image, or is not measured there.
+  image, or is not measured there; the latter says how to measure it.
 - `not_read`: `platform`'s image is not in the store, or it has no unwind entry for the function,
   as assembly may not. Nothing is known of whether the code is the same.
 
 Then a line `{"reference":{"here":...,"there":...}}` for each reference not shown to be the same,
 each side with its instruction's address, its `target` (an import, an export, an internal function,
-a string or data) and a string's `text`. A global, a constant in read-only data and an internal
+a string or data) and the `text` its bytes read as, where it only takes their address. A global, a constant in read-only data and an internal
 function are always listed: the comparison cannot show that two of them are the same one. Read what
-they hold before a claim is carried over. Then a line
+they hold before a claim is carried over. A string counts as the same one only where the instruction
+takes its address, it has at least 4 characters and the two texts are equal up to the first NUL;
+any other is listed as data. Each text taken so has a line `{"same_text":{"here":...,"there":...}}`:
+read it, since a table can begin with bytes that look like a text, and its rest is not compared.
+Then a line
 `{"pair":{"here":{"at","insn"},"there":{"at","insn"}}}` for each instruction, in order, with
 `"differs":true` where a reference line is about it. A side's `at` and `insn`, with that side's
 `image`, are what a `model-reading` source on that platform cites. Never cite the other side's:
@@ -213,8 +221,10 @@ that address is another place there, and the gate takes it where the same instru
 stand at it. A pair is a place to read, not a source for the claim: a batch for the other platform is
 built, submitted in a session on it and reviewed as any other. Internal functions and alternate
 images are refused. The listing ends at 4000 instructions, so a longer function has fewer `pairs`
-than `instructions`. The tool writes nothing; the other platform's image and measurement stay in
-memory until another library is asked about.
+than `instructions`. The tool writes nothing. Both images' code, and of the other
+platform's measurement which image it is of and where its functions start, stay in memory until
+another library is asked about. An image that could not be read is tried again once its file
+changes.
 
 `next_function` takes either `{"library":"libSceTiny"}` or
 `{"libraries":["libSceTiny","libSceTinyCaller"]}`. It first answers a function returned by the

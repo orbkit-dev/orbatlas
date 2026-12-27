@@ -47,6 +47,7 @@ pub mod result_values;
 pub mod same_code;
 mod session;
 mod type_rename;
+pub(crate) use session::BesideLibrary;
 pub use session::{NameList, ProposedName};
 pub mod sets;
 pub mod settings;
@@ -609,6 +610,64 @@ impl Library {
         lib.firmwares = roots.into_iter().map(|r| r.firmware).collect();
         lib.platform = platform;
         lib.reference = reference;
+        Ok(lib)
+    }
+
+    /// `library` as its code is listed and nothing more, at `firmware` where a root of the platform
+    /// of `measured_dir` measures it, else at the newest: of its measurement, which image it is of
+    /// and where each function starts. A whole one is hundreds of megabytes in memory.
+    fn open_code(
+        path: NamesPath,
+        measured_dir: &Path,
+        library: &str,
+        firmware: Option<&str>,
+    ) -> Result<Library, String> {
+        let read = |dir: &Path| {
+            atlas_generate::generate::image_for(dir, library).map_err(|e| e.to_string())
+        };
+        let platform = measured_dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| atlas_shared::platforms::is_platform(n))
+            .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
+            .to_string();
+        let mut measured = read(measured_dir)?;
+        let reference = measured["image"]["firmware"]
+            .as_str()
+            .unwrap_or(atlas_format::conventions::REFERENCE)
+            .to_string();
+        let mut roots = atlas_generate::roots::of_platform(measured_dir, &reference)?;
+        roots.retain(|r| atlas_format::layout::has_library(&r.dir, library));
+        let root = roots
+            .iter()
+            .find(|r| Some(r.firmware.as_str()) == firmware)
+            .or(roots.last());
+        if let Some(root) = root.filter(|r| r.dir != measured_dir) {
+            measured = read(&root.dir)?;
+        }
+        let firmware = measured["image"]["firmware"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        if let Some(doc) = measured.as_object_mut() {
+            doc.retain(|section, value| {
+                section == "image"
+                    || section == "other_images"
+                    || section == "functions"
+                    || !(value.is_object() || value.is_array())
+            });
+        }
+        // Which image holds each function, and its start there; the facts are not read.
+        for (_, record) in measured["functions"].as_object_mut().into_iter().flatten() {
+            if let Some(record) = record.as_object_mut() {
+                record.retain(|_, value| value.is_string());
+            }
+        }
+        let existing = on_disk(&path)?;
+        let mut lib = Library::new(path, measured, existing.as_deref())?;
+        lib.firmwares = vec![firmware.clone()];
+        lib.reference = firmware;
+        lib.platform = platform;
         Ok(lib)
     }
 

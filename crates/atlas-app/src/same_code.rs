@@ -20,13 +20,18 @@
 //!   compares two functions of one platform's images ([`atlas_format::identity::Target`]'s
 //!   `names_the_same`, strings by their text), except that a function nothing exports is never
 //!   shown the same across platforms: the classes of one platform say nothing of the other's.
+//!   What the image calls a string is only what its bytes up to the first NUL look like, and a
+//!   table can begin so. Across platforms it is held to more ([`ReadCode`]): an instruction that
+//!   reads the bytes themselves reads data, a text under [`TEXT_MIN`] characters shows no string,
+//!   and each text taken as the same is said ([`CodeThere::texts`]).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use atlas_api::{CodeThere, FunctionId, SameAs, SameCode, SameDifference, SameLevel, SameTarget};
 use atlas_format::identity::{self as model, ClassList, Identity, Level, Member, Target};
+use atlas_measure::identity::{Body, ImageCode};
 
 /// A name for a NID, where one is known: the library whose image exports it (where one is
 /// measured from it) and the NID.
@@ -306,30 +311,124 @@ impl Read {
     }
 }
 
+/// How many characters a text needs to be shown a string across platforms: a small number in a
+/// table reads as up to three and a NUL.
+pub const TEXT_MIN: usize = 4;
+
+/// An image read for its code compared across platforms.
+#[derive(Debug, Clone)]
+pub struct ReadCode {
+    pub code: ImageCode,
+    /// The instructions that read or write the bytes their reference names, by address, where
+    /// those bytes look like a string: any but a `lea`, which only takes the address.
+    reads: BTreeSet<u64>,
+}
+
+impl ReadCode {
+    /// `code` with no instruction that reads the bytes of a string: a test's.
+    #[cfg(test)]
+    pub(crate) fn of(code: ImageCode) -> ReadCode {
+        ReadCode {
+            code,
+            reads: BTreeSet::new(),
+        }
+    }
+
+    /// The image `raw` named `name` ([`atlas_measure::identity::read`]).
+    pub fn read(name: &str, raw: Vec<u8>) -> Result<ReadCode, String> {
+        let elf = atlas_image::sce::unwrap_self(raw)?;
+        let image = atlas_image::image::Image::read(elf.clone())?;
+        let code = atlas_measure::identity::read(name, elf)?;
+        let is_lea = |at: u64| {
+            let seg = image.module().segment_at(at).ok()?;
+            let bytes = seg.data.get(usize::try_from(at - seg.vaddr).ok()?..)?;
+            let bytes = &bytes[..bytes.len().min(15)];
+            let options = iced_x86::DecoderOptions::NONE;
+            let insn = iced_x86::Decoder::with_ip(64, bytes, at, options).decode();
+            Some(insn.mnemonic() == iced_x86::Mnemonic::Lea)
+        };
+        let reads = code
+            .bodies
+            .values()
+            .flat_map(|b| {
+                b.references
+                    .iter()
+                    .filter(|r| matches!(r.target, Target::String(_)))
+                    .map(|r| b.start + u64::from(r.offset))
+            })
+            .filter(|at| is_lea(*at) != Some(true))
+            .collect();
+        Ok(ReadCode { code, reads })
+    }
+
+    /// The text at `address`, which the instruction at `at` of the function at `start` takes the
+    /// address of, where its bytes look like one; none for an instruction that reads the bytes.
+    pub fn text_at(&self, start: u64, at: u64, address: u64) -> Option<String> {
+        let body = self.code.bodies.get(&start)?;
+        (!self.reads.contains(&at))
+            .then(|| body.strings.get(&address).cloned())
+            .flatten()
+    }
+
+    /// [`Self::text_at`] of the reference of `body` at `offset`; none where it names no string.
+    fn text(&self, body: &Body, offset: u32, target: &Target) -> Option<String> {
+        match target {
+            Target::String(address) => {
+                self.text_at(body.start, body.start + u64::from(offset), address.0)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// What a reference is shown to name across platforms: a string only where [`ReadCode::text`]
+/// gives a text long enough, else the data at its address.
+fn shown(target: &Target, text: Option<&str>) -> Target {
+    match target {
+        Target::String(at) if text.is_none_or(|t| t.len() < TEXT_MIN) => Target::Data(*at),
+        t => t.clone(),
+    }
+}
+
 /// decision-31 point 7: the function at `there_at` of `there` (another platform's image of the
 /// library) against the one at `here_at` of `here`: its level, or none where its instructions are
 /// not the same, and below identical the references that differ. `None` where either image gives
 /// no body there.
 pub fn code_there(
-    here: &atlas_measure::identity::ImageCode,
+    here: &ReadCode,
     here_at: u64,
-    there: &atlas_measure::identity::ImageCode,
+    there: &ReadCode,
     there_at: u64,
 ) -> Option<CodeThere> {
-    let (a, b) = (here.bodies.get(&here_at)?, there.bodies.get(&there_at)?);
+    let a = here.code.bodies.get(&here_at)?;
+    let b = there.code.bodies.get(&there_at)?;
     if a.shape != b.shape || a.references.len() != b.references.len() {
         return Some(CodeThere {
             level: None,
             differs: Vec::new(),
+            texts: Vec::new(),
         });
     }
-    let mut differs = Vec::new();
+    let (mut differs, mut texts) = (Vec::new(), Vec::new());
     let mut named = false;
     for (x, y) in a.references.iter().zip(&b.references) {
-        let alike = match (&x.target, &y.target) {
-            (Target::String(_), Target::String(_)) => {
-                let (s, t) = (a.text(&x.target), b.text(&y.target));
-                s.is_some() && s == t
+        let s = here.text(a, x.offset, &x.target);
+        let t = there.text(b, y.offset, &y.target);
+        let (h, o) = (
+            shown(&x.target, s.as_deref()),
+            shown(&y.target, t.as_deref()),
+        );
+        let alike = match (&h, &o) {
+            (Target::String(here), Target::String(there)) => {
+                if s == t {
+                    texts.push(atlas_api::SameText {
+                        offset: u64::from(x.offset),
+                        here: here.0,
+                        there: there.0,
+                        text: s.clone().unwrap_or_default(),
+                    });
+                }
+                s == t
             }
             (Target::Function(_), Target::Function(_)) => false,
             (h, t) => h.names_the_same(t),
@@ -338,8 +437,8 @@ pub fn code_there(
             named |= x.target.is_named() || y.target.is_named();
             differs.push(SameDifference {
                 offset: u64::from(x.offset),
-                here: target(&x.target),
-                there: target(&y.target),
+                here: target(&h),
+                there: target(&o),
             });
         }
     }
@@ -353,16 +452,13 @@ pub fn code_there(
     Some(CodeThere {
         level: Some(level),
         differs,
+        texts,
     })
 }
 
 /// The start of the export `nid` of `library` in `image`, else of `nid` for any library of it;
 /// none where it exports no `nid`.
-pub fn export_at(
-    image: &atlas_measure::identity::ImageCode,
-    nid: &str,
-    library: &str,
-) -> Option<u64> {
+pub fn export_at(image: &ImageCode, nid: &str, library: &str) -> Option<u64> {
     let at = |of: &dyn Fn(&(String, String)) -> bool| {
         image
             .exports
@@ -377,11 +473,11 @@ pub fn export_at(
 mod tests {
     use super::*;
     use atlas_format::identity::Address;
-    use atlas_measure::identity::{Body, ImageCode, Reference};
+    use atlas_measure::identity::Reference;
     use std::collections::BTreeMap;
 
     /// An image of one function at 0x100, of `shape`, with `refs` and the strings' texts.
-    fn image(shape: u8, refs: Vec<Target>, strings: &[(u64, &str)]) -> ImageCode {
+    fn image(shape: u8, refs: Vec<Target>, strings: &[(u64, &str)]) -> ReadCode {
         let body = Body {
             start: 0x100,
             end: 0x140,
@@ -398,7 +494,7 @@ mod tests {
             strings: strings.iter().map(|(a, t)| (*a, t.to_string())).collect(),
             jump_only: None,
         };
-        ImageCode {
+        ReadCode::of(ImageCode {
             name: "libSceInvented.sprx".into(),
             platform: atlas_image::sce::Platform::Ps4,
             exports: BTreeMap::from([(
@@ -409,7 +505,7 @@ mod tests {
             bodies: BTreeMap::from([(0x100, body)]),
             not_read: BTreeMap::new(),
             no_extent_exports: Vec::new(),
-        }
+        })
     }
 
     fn import(nid: &str) -> Target {
@@ -419,7 +515,7 @@ mod tests {
         }
     }
 
-    fn level(a: &ImageCode, b: &ImageCode) -> Option<CodeThere> {
+    fn level(a: &ReadCode, b: &ReadCode) -> Option<CodeThere> {
         code_there(a, 0x100, b, 0x100)
     }
 
@@ -455,6 +551,42 @@ mod tests {
         let c = level(&here, &text).expect("both read");
         assert_eq!(Some(SameLevel::SameReferences), c.level);
         assert_eq!(4, c.differs[0].offset);
+    }
+
+    /// Bytes that read as a text are taken for a string only where an instruction takes their
+    /// address and the text is long enough, and that text is said. The control is the first case.
+    #[test]
+    fn a_table_that_begins_like_a_text_is_data() {
+        let string =
+            |text: &str| image(1, vec![Target::String(Address(0x9000))], &[(0x9000, text)]);
+        let c = level(&string("abcd"), &string("abcd")).expect("both read");
+        assert_eq!(Some(SameLevel::Identical), c.level);
+        let said: Vec<_> = c
+            .texts
+            .iter()
+            .map(|t| (t.offset, t.text.as_str()))
+            .collect();
+        assert_eq!(vec![(0, "abcd")], said);
+        // Read by the instruction itself, on either side.
+        let mut loaded = string("abcd");
+        loaded.reads.insert(0x100);
+        let data = vec![SameDifference {
+            offset: 0,
+            here: SameTarget::Data { address: 0x9000 },
+            there: SameTarget::Data { address: 0x9000 },
+        }];
+        let c = level(&loaded, &loaded).expect("both read");
+        assert_eq!(
+            (Some(SameLevel::SameReferences), &data),
+            (c.level, &c.differs)
+        );
+        assert!(c.texts.is_empty());
+        // Too short: a table of small numbers reads so.
+        let c = level(&string("F"), &string("F")).expect("both read");
+        assert_eq!(
+            (Some(SameLevel::SameReferences), &data),
+            (c.level, &c.differs)
+        );
     }
 
     /// A function nothing exports is never the same across platforms: the same references at

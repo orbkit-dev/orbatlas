@@ -1577,13 +1577,32 @@ fn code_pairs_lists_every_pair_and_reference_over_pages_with_refusals_and_remove
         .expect("a pair of functions with a global recorded");
     let (function, other) = (function.clone(), other.clone());
     let answer = answer.as_mut().unwrap();
-    let CodeBeside::Paired { pairs, .. } = &mut answer.code else {
+    let CodeBeside::Paired {
+        pairs,
+        texts,
+        differs,
+        ..
+    } = &mut answer.code
+    else {
         unreachable!()
     };
+    // And a text taken as the same on both sides.
+    let mut text = differs[0].clone();
+    for side in [&mut text.here, &mut text.there] {
+        side.target = SameTarget::String { address: 0x4a0 };
+        side.text = Some("invented".into());
+    }
+    texts.push(text);
     let one = pairs[0].clone();
     pairs.resize(450, one);
     let expected = answer.clone();
-    let CodeBeside::Paired { pairs, differs, .. } = &expected.code else {
+    let CodeBeside::Paired {
+        pairs,
+        texts,
+        differs,
+        ..
+    } = &expected.code
+    else {
         unreachable!()
     };
     let fake = Fake::new(recording.clone());
@@ -1613,11 +1632,10 @@ fn code_pairs_lists_every_pair_and_reference_over_pages_with_refusals_and_remove
         .collect();
     assert_eq!(&shown, pairs);
     // An address of a target is written in hexadecimal, as every other address is.
-    let shown: Vec<ReferencePair> = lines
-        .iter()
-        .filter(|l| l["reference"].is_object())
-        .map(|l| {
-            let mut pair = l["reference"].clone();
+    let listed = |of: &str| -> Vec<ReferencePair> {
+        let rows = lines.iter().filter(|l| l[of].is_object());
+        rows.map(|l| {
+            let mut pair = l[of].clone();
             for side in ["here", "there"] {
                 let at = &mut pair[side]["target"]["address"];
                 if let Some(hex) = at.as_str() {
@@ -1627,9 +1645,12 @@ fn code_pairs_lists_every_pair_and_reference_over_pages_with_refusals_and_remove
             }
             serde_json::from_value(pair).unwrap()
         })
-        .collect();
-    assert_eq!(&shown, differs);
-    assert_eq!(lines.len(), 1 + differs.len() + pairs.len());
+        .collect()
+    };
+    assert_eq!(&listed("reference"), differs);
+    assert_eq!(&listed("same_text"), texts);
+    assert_eq!(head["code"]["same_texts"], texts.len());
+    assert_eq!(lines.len(), 1 + differs.len() + texts.len() + pairs.len());
 
     // Code that differs is its first line alone.
     let mut different = recording.clone();
@@ -1668,4 +1689,14 @@ fn code_pairs_lists_every_pair_and_reference_over_pages_with_refusals_and_remove
         .find(|t| t["name"] == "code_pairs")
         .unwrap();
     assert_eq!(tool["annotations"]["readOnlyHint"], true);
+    // The description is all a client sees of what the comparison does not cover.
+    let said = tool["description"].as_str().unwrap();
+    for limit in [
+        "what a callee, an import or the kernel does is not compared",
+        "the side of its own platform only",
+        "fewer than instructions",
+        "up to its first NUL",
+    ] {
+        assert!(said.contains(limit), "{limit}");
+    }
 }

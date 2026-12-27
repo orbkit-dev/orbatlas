@@ -77,16 +77,32 @@ pub struct Code {
 /// Resolution and decoded evidence share the existing identity/digest image cache.
 struct CachedImage {
     opened: Result<Opened, String>,
+    /// Its file as it was when it was opened: one that did not open is tried again once it changed.
+    stamp: Stamp,
     sources: BTreeMap<(PathBuf, String), Result<Arc<crate::reading::SourceMeasurement>, String>>,
 }
 
 impl CachedImage {
-    fn new(opened: Result<Opened, String>) -> Self {
+    fn open(cache: &Path, home: Option<&Path>, measured: &serde_json::Value) -> Self {
+        let stamp = stamp(cache, home, measured);
         Self {
-            opened,
+            opened: open_from(cache, home, measured),
+            stamp,
             sources: BTreeMap::new(),
         }
     }
+}
+
+/// An image's file as it is now: its length and when it was written; none where there is none.
+pub(crate) type Stamp = Option<(u64, Option<std::time::SystemTime>)>;
+
+/// The [`Stamp`] of the file the image `measured` was measured from is looked for at.
+pub(crate) fn stamp(cache: &Path, home: Option<&Path>, measured: &serde_json::Value) -> Stamp {
+    let path = atlas_measure::module_cache::Wanted::of(cache, home, measured)
+        .ok()?
+        .path;
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.len(), meta.modified().ok()))
 }
 
 /// An image read for its code, and the data objects it exports (ATL-16), which the image's own
@@ -188,7 +204,7 @@ impl Code {
     /// The image `measured` was measured from, looked up in the store at `cache`
     /// (`<store>/<platform>/firmware/<firmware>`, ps4-abi decision-32, ATL-66.2).
     pub fn open(cache: &Path, measured: &serde_json::Value) -> Code {
-        let image = CachedImage::new(open_from(cache, None, measured));
+        let image = CachedImage::open(cache, None, measured);
         Code {
             cache: cache.to_path_buf(),
             home: None,
@@ -628,9 +644,9 @@ impl Code {
         root: Option<&Path>,
     ) -> Result<Arc<crate::reading::SourceMeasurement>, String> {
         let mut images = self.images.borrow_mut();
-        let cached = images.entry(image_key(owner)).or_insert_with(|| {
-            CachedImage::new(open_from(&self.cache, self.home.as_deref(), owner))
-        });
+        let cached = images
+            .entry(image_key(owner))
+            .or_insert_with(|| CachedImage::open(&self.cache, self.home.as_deref(), owner));
         cached
             .sources
             .entry((
@@ -665,20 +681,21 @@ impl Code {
             .retain(|(read, _), _| read.image != key);
     }
 
-    /// The image `measured` was measured from, opened when first asked for.
+    /// The image `measured` was measured from, opened when first asked for, and again after a
+    /// failure once its file changed.
     fn opened<'i>(
         &self,
         images: &'i mut BTreeMap<String, CachedImage>,
         measured: &serde_json::Value,
     ) -> Result<&'i Opened, String> {
-        images
+        let (cache, home) = (self.cache.as_path(), self.home.as_deref());
+        let held = images
             .entry(image_key(measured))
-            .or_insert_with(|| {
-                CachedImage::new(open_from(&self.cache, self.home.as_deref(), measured))
-            })
-            .opened
-            .as_ref()
-            .map_err(Clone::clone)
+            .or_insert_with(|| CachedImage::open(cache, home, measured));
+        if held.opened.is_err() && held.stamp != stamp(cache, home, measured) {
+            *held = CachedImage::open(cache, home, measured);
+        }
+        held.opened.as_ref().map_err(Clone::clone)
     }
 
     /// A reading checked with the same listing and naming as the code view.

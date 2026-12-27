@@ -708130,7 +708130,7 @@
           },
           "code": {
             "is": "not_measured",
-            "why": "libSceTiny is not measured on ps5"
+            "why": "libSceTiny is not measured on ps5: Measure it there in Project, or run atlas-cli measure --library libSceTiny --platform ps5"
           }
         }
       }
@@ -708161,7 +708161,7 @@
           },
           "code": {
             "is": "not_measured",
-            "why": "libSceTinyCaller is not measured on ps5"
+            "why": "libSceTinyCaller is not measured on ps5: Measure it there in Project, or run atlas-cli measure --library libSceTinyCaller --platform ps5"
           }
         }
       }

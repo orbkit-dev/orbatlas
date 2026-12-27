@@ -25,6 +25,44 @@ pub(crate) struct AcrossContext {
     moved: Vec<(String, String)>,
 }
 
+/// A library as a session on another platform reads its code ([`Session::open_beside`]), with its
+/// annotations files.
+pub(crate) struct BesideLibrary {
+    lib: Library,
+    documents: std::collections::BTreeMap<PathBuf, annotations::File>,
+}
+
+/// What the session held while a [`BesideLibrary`] is current.
+pub(crate) struct BesideContext {
+    key: (String, String),
+    across: std::collections::BTreeMap<(String, String), Library>,
+    documents: std::collections::BTreeMap<PathBuf, annotations::File>,
+    context: AcrossContext,
+}
+
+impl BesideLibrary {
+    #[cfg(test)]
+    pub(crate) fn measured(&self) -> &Value {
+        &self.lib.measured
+    }
+
+    /// Its names and annotations read again where another program changed their files, as a save
+    /// tells it: by the text on disk against the text read.
+    pub(crate) fn refresh(&mut self) -> Result<(), String> {
+        if on_disk(&self.lib.path)? != self.lib.on_disk {
+            self.lib.discard()?;
+        }
+        for (path, file) in &mut self.documents {
+            if on_disk_at(path)?.as_deref() != file.read_text() {
+                // No new revision: a listing reads the labels each time, and what is kept by
+                // the revision here is the measurement's view, which holds none.
+                file.discard()?;
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Session {
     /// The current library's name.
     pub fn library(&self) -> &str {
@@ -1047,39 +1085,69 @@ impl Session {
         Ok(())
     }
 
-    /// The revision of `library`'s copy on `platform`, where the session holds one, and the paths
-    /// of the annotations files it holds (atl-107.73).
-    pub(crate) fn across_state(
+    /// The current library as a session on `platform` reads its code from the files as they are on
+    /// disk: its names at `names` and the measurement of `firmware` below `measured_dir`, the
+    /// newest where that one is not measured. It is no copy of [`Self::open_across`]'s: the session
+    /// does not hold it, so no edit, undo or save meets it.
+    pub(crate) fn open_beside(
         &self,
         platform: &str,
-        library: &str,
-    ) -> (Option<u64>, std::collections::BTreeSet<PathBuf>) {
-        let key = (platform.to_string(), library.to_string());
-        let documents = self.annotation_documents.borrow().keys().cloned().collect();
-        (self.across.get(&key).map(|l| l.revision), documents)
+        names: PathBuf,
+        measured_dir: &Path,
+        firmware: Option<&str>,
+    ) -> Result<BesideLibrary, String> {
+        if platform == self.lib.platform {
+            return Err(format!("the session is on {platform}"));
+        }
+        let mut lib = Library::open_code(
+            NamesPath::new(names)?,
+            measured_dir,
+            self.library(),
+            firmware,
+        )?;
+        let mut documents = std::collections::BTreeMap::new();
+        if let Some(root) = &self.annotations_root {
+            for file in lib.attach_annotations(root)? {
+                documents.insert(file.path.as_path().to_path_buf(), file);
+            }
+        }
+        Ok(BesideLibrary { lib, documents })
     }
 
-    /// `library`'s copy on `platform` let go of where it is as it was opened, at `revision`, and
-    /// of `documents` each that nothing changed. One that changed stays, with its files.
-    pub(crate) fn close_across(
-        &mut self,
-        platform: &str,
-        library: &str,
-        revision: u64,
-        documents: &std::collections::BTreeSet<PathBuf>,
-    ) {
-        let key = (platform.to_string(), library.to_string());
-        if self
-            .across
-            .get(&key)
-            .is_none_or(|l| l.dirty || l.revision != revision)
-        {
-            return;
+    /// Make `beside` current, as a session on its platform has it current, until
+    /// [`Self::end_beside`]. The copies and annotations the session itself holds are set aside.
+    pub(crate) fn begin_beside(&mut self, beside: BesideLibrary) -> Result<BesideContext, String> {
+        let BesideLibrary { lib, documents } = beside;
+        let key = (lib.platform.clone(), lib.name().to_string());
+        let platform = key.0.clone();
+        let across = std::mem::replace(
+            &mut self.across,
+            std::collections::BTreeMap::from([(key.clone(), lib)]),
+        );
+        let documents = self.annotation_documents.replace(documents);
+        match self.begin_across(&platform) {
+            Ok(context) => Ok(BesideContext {
+                key,
+                across,
+                documents,
+                context,
+            }),
+            Err(why) => {
+                self.across = across;
+                self.annotation_documents.replace(documents);
+                Err(why)
+            }
         }
-        self.across.remove(&key);
-        self.annotation_documents
-            .get_mut()
-            .retain(|path, file| file.dirty || !documents.contains(path));
+    }
+
+    /// The viewer's library, copies and annotations as [`Self::begin_beside`] found them.
+    pub(crate) fn end_beside(&mut self, at: BesideContext) -> Result<BesideLibrary, String> {
+        let ended = self.end_across(&at.key.0, at.context);
+        let lib = std::mem::replace(&mut self.across, at.across).remove(&at.key);
+        let documents = self.annotation_documents.replace(at.documents);
+        ended?;
+        let lib = lib.ok_or_else(|| format!("{}'s copy on {} is gone", at.key.1, at.key.0))?;
+        Ok(BesideLibrary { lib, documents })
     }
 
     /// The current library's names on `platform` as the session holds them, unsaved edits

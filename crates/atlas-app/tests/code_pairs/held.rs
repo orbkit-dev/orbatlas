@@ -7,7 +7,7 @@ use super::*;
 use crate::{settings::Settings, tiny};
 use atlas_api::Atlas;
 use atlas_measure::identity::body::{of_bytes, Names};
-use atlas_measure::identity::Target;
+use atlas_measure::identity::{ImageCode, Target};
 
 #[path = "project.rs"]
 mod project;
@@ -23,8 +23,8 @@ impl Names for Nothing {
     }
 }
 
-fn code(start: u64, bytes: &[u8]) -> ImageCode {
-    ImageCode {
+fn code(start: u64, bytes: &[u8]) -> ReadCode {
+    ReadCode::of(ImageCode {
         name: "libSceInvented.sprx".into(),
         platform: atlas_image::sce::Platform::Ps4,
         exports: BTreeMap::new(),
@@ -32,7 +32,7 @@ fn code(start: u64, bytes: &[u8]) -> ImageCode {
         bodies: BTreeMap::from([(start, of_bytes(bytes, start, &Nothing).unwrap())]),
         not_read: BTreeMap::new(),
         no_extent_exports: Vec::new(),
-    }
+    })
 }
 
 fn at(start: u64, offsets: &[u64]) -> Vec<(u64, InstructionAt)> {
@@ -95,23 +95,22 @@ fn listings_that_do_not_line_up_refuse_the_answer() {
 #[test]
 fn what_the_pairs_opened_goes_with_the_library() {
     let settings = Settings::located().unwrap();
-    let (_dir, both) = project::build(&settings, project::CHANGES, true);
-    let app = tiny::open_both(&both, &settings).unwrap();
+    let project = project::build(&settings, project::CHANGES, true);
+    let app = tiny::open_both(&project.both, &settings).unwrap();
     let revision = app.revision();
     let f = FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TAKE_REFUSED));
     // The session's own image, opened by its listing.
     app.listing(revision, &f).unwrap();
     let held = || {
-        let h = app.held.borrow().holds(tiny::TINY, "ps5");
-        (h.codes, h.images, h.across, h.documents)
+        let held = app.held.borrow();
+        let there = held.beside.as_ref().map(|b| b.there.len());
+        (held.images_held(), there)
     };
     let before = held();
     let first = app.code_pairs(revision, &f, "ps5").unwrap();
     let during = held();
-    assert_eq!(2, during.0.len());
-    assert_eq!(before.1.len() + 1, during.1.len());
-    assert!(before.2.is_none() && during.2.is_some());
-    assert!(during.3.len() > before.3.len());
+    assert_eq!((2, Some(1)), (during.0 .0.len(), during.1));
+    assert_eq!(before.0 .1.len() + 1, during.0 .1.len());
     // Asked again, the same library: nothing more, nothing less.
     assert_eq!(first, app.code_pairs(revision, &f, "ps5").unwrap());
     app.listing(revision, &f).unwrap();
@@ -119,13 +118,31 @@ fn what_the_pairs_opened_goes_with_the_library() {
     let caller = FunctionId::base(tiny::TINY_CALLER, atlas_shared::nid(tiny::SET_CALLER));
     app.steps(revision, &caller).unwrap();
     let after = held();
-    assert_eq!((&before.0, &before.2), (&after.0, &after.2));
-    assert!(
-        before.1.is_subset(&after.1)
-            && during.1.difference(&before.1).all(|k| !after.1.contains(k))
-    );
-    assert!(during.3.difference(&before.3).all(|d| !after.3.contains(d)));
-    assert!(app.held.borrow().beside.is_none());
+    assert_eq!((&before.0 .0, None), (&after.0 .0, after.1));
+    let opened: Vec<_> = during.0 .1.difference(&before.0 .1).collect();
+    assert!(before.0 .1.is_subset(&after.0 .1));
+    assert!(opened.iter().all(|k| !after.0 .1.contains(*k)));
     // And read again when asked again.
     assert_eq!(first, app.code_pairs(revision, &f, "ps5").unwrap());
+}
+
+/// Of the other side's measurement only what its listing needs is kept: which image it is of and
+/// where its functions start. The control: the session's own measurement holds the facts.
+#[test]
+fn the_other_sides_facts_are_not_kept() {
+    let settings = Settings::located().unwrap();
+    let project = project::build(&settings, project::CHANGES, true);
+    let app = tiny::open_both(&project.both, &settings).unwrap();
+    let nid = atlas_shared::nid(tiny::TAKE_REFUSED);
+    let f = FunctionId::base(tiny::TINY, nid.as_str());
+    app.code_pairs(app.revision(), &f, "ps5").unwrap();
+    let held = app.held.borrow();
+    let own = held.workbench.as_ref().unwrap().session.measured();
+    assert!(own["functions"][&nid]["arity"].is_object());
+    let there = &held.beside.as_ref().unwrap().there["ps5"].1;
+    let kept = there.measured();
+    assert!(kept["functions"][&nid]["address"].is_string());
+    let mut records = kept["functions"].as_object().unwrap().values();
+    assert!(records.all(|r| r.as_object().unwrap().values().all(|v| v.is_string())));
+    assert!(kept.get("structures").is_none());
 }

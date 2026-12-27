@@ -64,7 +64,8 @@ The owner took every recommendation of the plan's section 9 on 2026-10-19.
    note.
 7. **Q7, PS4 and PS5.** Equal code on both platforms is shown only in the take across platforms
    (decision-20), computed by the app, and never written to measured/. A take stays a person's
-   step.
+   step. Since atl-107.73 (approved by the owner on 2026-12-27) the read-only MCP tool `code_pairs`
+   shows it too: it writes nothing, and a take stays a person's step.
 8. **Q8, level 2.** Candidates are not measured. Their code is in no digest group, and they are
    never presented as a measurement.
 9. **Q9, level 3.** No code before level 2 is built. A scratch study on synthetic pairs and one

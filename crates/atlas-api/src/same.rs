@@ -115,6 +115,20 @@ pub struct CodeThere {
     pub level: Option<SameLevel>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub differs: Vec<SameDifference>,
+    /// Every text taken as the same string on both platforms, for a person to see: a table can
+    /// begin with bytes that read as one, and nothing past its first NUL is compared.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts: Vec<SameText>,
+}
+
+/// A text a function takes the address of on both platforms, taken as the same string: the offset
+/// of its instruction from the function's start, and the text's address on each.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct SameText {
+    pub offset: u64,
+    pub here: u64,
+    pub there: u64,
+    pub text: String,
 }
 
 /// atl-107.73: one platform's side of an exported function's code beside the other's: the platform
@@ -149,7 +163,8 @@ pub struct InstructionPair {
     pub differs: bool,
 }
 
-/// What one side's instruction refers to: where it is, what it names, and the text of a string.
+/// What one side's instruction refers to: where it is, what it names, and, where it only takes an
+/// address whose bytes read as a text, that text, which need not be a string.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ReferenceAt {
     pub at: String,
@@ -170,12 +185,15 @@ pub struct ReferencePair {
 #[serde(tag = "is", rename_all = "snake_case")]
 pub enum CodeBeside {
     /// The same instructions, by [`CodeThere`]'s own comparison: its level, how many instructions
-    /// the function has, every reference that differs, and the instructions in pairs, in order.
+    /// the function has, every reference that differs, every text taken as the same string (its
+    /// bytes up to the first NUL alone were compared), and the instructions in pairs, in order.
     /// Fewer pairs than `instructions` where a listing ends before the function does.
     Paired {
         level: SameLevel,
         instructions: u64,
         differs: Vec<ReferencePair>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        texts: Vec<ReferencePair>,
         pairs: Vec<InstructionPair>,
     },
     /// Other instructions: nothing is paired.

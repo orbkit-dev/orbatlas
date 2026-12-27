@@ -441,11 +441,15 @@ hashing queries have no function-image measurement.
   them. A match is evidence and never a name: no proposal and no edit comes of it.
   `OtherSide::code` (`CodeThere`) is the export's code on the other platform against this one's,
   read from both images when the side is asked (`same_code::code_there`), never written, and
-  said on the step card's side of that platform. `Atlas::code_pairs` (atl-107.73, `CodePairs`,
+  said on the step card's side of that platform, with the texts taken as the same string
+  (`CodeThere::texts`): bytes an instruction reads itself, and a text under 4 characters, are data,
+  whose sameness is not shown. `Atlas::code_pairs` (atl-107.73, `CodePairs`,
   MCP's `code_pairs`) adds to that same comparison the instructions in pairs by their offset and
-  both sides of each reference that differs, each side listed in its own platform's context
-  (`Session::begin_across`), so a source there quotes it as it is; what it opens for that is let go
-  of when another library is current (`Held::let_beside_go`).
+  both sides of each reference that differs, each side listed in its own platform's context,
+  so a source there quotes it as it is. The other side is a library of its own
+  (`Session::open_beside`, `begin_beside`), read from its files and read again when they change, so
+  the session's unsaved edits there are neither read nor touched; what the pairs open is let go of
+  when another library is current (`Held::let_beside_go`).
 - **Stage 7** (ATL-55.9): Structures, Constants and Module state on the same blocks. `ByteMap`
   (a structure's bytes, what touches each, a shade per field, the step's bytes outlined),
   `FieldTable` (offset, bytes, the field's declaration, what the code does there; a click or a

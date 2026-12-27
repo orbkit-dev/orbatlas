@@ -266,8 +266,25 @@ extern int32_t sceTinyLog(const char *text);
 #define TINY_LOG_TEXT "tiny: nothing to open"
 #endif
 
+/* atl-107.73: read-only tables whose first bytes read as a text and a NUL. -DTINY_LOGS_TABLE=<n>
+ * passes one that begins like "F" and holds n after it in place of the text;
+ * -DTINY_LOADS_TABLE=<n> loads one that begins like "abcd", whole, its n after the NUL. */
+#ifdef TINY_LOGS_TABLE
+__attribute__((aligned(16), visibility("hidden"))) const int32_t tiny_logs_table[4] = {
+	0x46, TINY_LOGS_TABLE, 7, 9};
+#undef TINY_LOG_TEXT
+#define TINY_LOG_TEXT ((const char *)tiny_logs_table)
+#endif
+#ifdef TINY_LOADS_TABLE
+__attribute__((aligned(16), visibility("hidden"), used)) const int32_t tiny_loads_table[4] = {
+	0x64636261, 0, TINY_LOADS_TABLE, 9};
+#endif
+
 int32_t sceTinyLogs(int32_t x)
 {
+#ifdef TINY_LOADS_TABLE
+	__asm__ volatile("movups tiny_loads_table(%%rip), %%xmm0" : : : "xmm0");
+#endif
 	return sceTinyLog(TINY_LOG_TEXT) + x;
 }
 
@@ -611,11 +628,18 @@ int32_t sceTinyPassesField(struct TinyObject *o)
 	return r;
 }
 
+/* atl-107.73: -DTINY_OTHER_CALLEE calls another export with the same instructions. */
+#ifdef TINY_OTHER_CALLEE
+#define TINY_BUFFER_CALLEE sceTinyTakesPath
+#else
+#define TINY_BUFFER_CALLEE sceTinyTakesBuffer
+#endif
+
 int32_t sceTinyPassesFieldComputed(struct TinyObject *o)
 {
 	int32_t sum = o->mode + o->kind;
 	sceTinyLogf("tiny: open failed, mode=%d", sum);
-	int32_t r = sceTinyTakesMode(sum) + sceTinyTakesBuffer(o->path + 1);
+	int32_t r = sceTinyTakesMode(sum) + TINY_BUFFER_CALLEE(o->path + 1);
 	o->done = 0x1122334455667788;
 	return r;
 }

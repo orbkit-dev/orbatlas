@@ -89,14 +89,15 @@ struct Held {
     /// ATL-100.7: the identity kind's files read, until a job or a selection.
     identity: crate::same_code::Read,
     /// ATL-100.7 (decision-31 point 7): each image read for its code, by [`crate::code::image_key`],
-    /// for the code compared across platforms; or why it does not read.
-    codes: std::collections::HashMap<String, ImageCode>,
+    /// for the code compared across platforms; or why it does not read, with its file as it was
+    /// then: a file that changed since is read again.
+    codes: std::collections::HashMap<String, (crate::code::Stamp, ImageCode)>,
     /// atl-107.73: what the instructions set beside another platform's opened, for one library.
     beside: Option<code_pairs::Beside>,
 }
 
 /// An image's bodies, or why the image is not there or does not read.
-type ImageCode = Result<std::sync::Arc<atlas_measure::identity::ImageCode>, String>;
+type ImageCode = Result<std::sync::Arc<crate::same_code::ReadCode>, String>;
 
 /// A names file as read, shared.
 type NamesDoc = std::sync::Arc<Map<String, Value>>;
@@ -550,22 +551,26 @@ impl Held {
         let there = self.image_code(&there).ok()?;
         let mut code = crate::same_code::code_there(
             &here,
-            crate::same_code::export_at(&here, nid, library)?,
+            crate::same_code::export_at(&here.code, nid, library)?,
             &there,
-            crate::same_code::export_at(&there, nid, library)?,
+            crate::same_code::export_at(&there.code, nid, library)?,
         )?;
         crate::same_code::named_there(&mut code, library, &mut |l, n| self.name_of(l, n));
         Some(code)
     }
 
     /// The image `measured` was measured from read for its code, read once; or why it is not in the
-    /// store or does not read.
+    /// store or does not read, until its file changes.
     fn image_code(&mut self, measured: &Value) -> ImageCode {
         let key = crate::code::image_key(measured);
-        if let Some(c) = self.codes.get(&key) {
-            return c.clone();
-        }
         let (store, home) = (&self.inputs.modules, self.inputs.home.as_deref());
+        let stamp = || crate::code::stamp(store, home, measured);
+        match self.codes.get(&key) {
+            Some((_, Ok(code))) => return Ok(code.clone()),
+            Some((was, Err(why))) if *was == stamp() => return Err(why.clone()),
+            _ => {}
+        }
+        let was = stamp();
         let read = atlas_measure::module_cache::find(store, home, measured).and_then(|raw| {
             let path = atlas_measure::module_cache::Wanted::of(store, home, measured)?.path;
             let name = path
@@ -573,9 +578,9 @@ impl Held {
                 .ok_or_else(|| format!("{} names no file", path.display()))?
                 .to_string_lossy()
                 .into_owned();
-            atlas_measure::identity::read(&name, raw).map(std::sync::Arc::new)
+            crate::same_code::ReadCode::read(&name, raw).map(std::sync::Arc::new)
         });
-        self.codes.insert(key, read.clone());
+        self.codes.insert(key, (was, read.clone()));
         read
     }
 
