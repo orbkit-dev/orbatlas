@@ -126,3 +126,51 @@ fn caller_sources_share_one_scan_per_image_in_gate_check_and_save_with_uncached_
     assert!(code.reading_image(&fixture.owner, |_, _| ()).is_ok());
     assert_eq!(counts().0, 1);
 }
+
+#[test]
+fn a_check_names_the_image_once_whatever_its_sources_with_a_per_source_control() {
+    use crate::reading::ReadingAbout;
+    let fixture = Fixture::new();
+    let nid = atlas_shared::nid("sceTinyThunk");
+    let source = json!({"kind": "reading", "for": ["returns"], "image": "libSceTiny.sprx",
+        "at": fixture.owner["functions"][&nid]["address"]});
+    let views = |f: &dyn Fn()| {
+        OPENED_VIEWS.with(|count| count.set(0));
+        f();
+        OPENED_VIEWS.with(Cell::get)
+    };
+    let session = |sources: usize| {
+        let doc = json!({"schema": atlas_choices::names::SCHEMA, "library": tiny::TINY,
+            "functions": [{"function": "sceTinyThunk", "returns": "int32_t",
+                "sources": vec![source.clone(); sources]}]});
+        Session::from_parts(
+            crate::NamesPath::new(fixture.root.join("names/libSceTiny.yaml")).unwrap(),
+            fixture.owner.clone(),
+            Some(&atlas_choices::names::write(doc.as_object().unwrap(), "")),
+        )
+        .unwrap()
+        .with_images(fixture.root.join("store"), None)
+    };
+    for sources in [1, 32] {
+        let session = session(sources);
+        assert_eq!(
+            views(&|| assert!(session.check_faults().unwrap().is_empty())),
+            1,
+            "{sources} sources"
+        );
+    }
+    // The control: the names made for each source go over that count.
+    let session = session(32);
+    let code = Code::open(&fixture.root.join("store"), &fixture.owner);
+    let described = crate::reading::subject(Some("sceTinyThunk"), &fixture.owner);
+    let each = views(&|| {
+        for _ in 0..32 {
+            let quoted = code.quoted(&session, None);
+            assert_eq!(
+                quoted.verdict(&source, described.clone(), ReadingAbout::Code),
+                crate::corpus_source::Verdict::Holds
+            );
+        }
+    });
+    assert_eq!(each, 32);
+}

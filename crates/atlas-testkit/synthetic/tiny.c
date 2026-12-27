@@ -1616,3 +1616,53 @@ struct TinyPrototypeInfo *sceTinyPrototypeInfo(void)
 	return info;
 }
 #endif
+
+#ifdef TINY_DIRECT_CALLS
+/* ATL-107.63: what makes tiny_direct_callee a direct callee, one function for each case.
+ *
+ *   sceTinyDirectTail     jumps to it, and that jump is its last instruction.
+ *   sceTinyDirectAddress  the control: takes its address and calls nothing.
+ *   sceTinyDirectOperand  the control: a constant of its holds the bytes of a call to it. The byte
+ *                         of data before it takes its first four bytes into one instruction of a
+ *                         linear decode, which then reads the constant as code.
+ *   sceTinyDirectOver     the control: no unwind table lists it, and it jumps into the function
+ *                         after it, so an export's listing reads on over tiny_direct_next's call.
+ */
+#define TINY_DIRECT_FN(name, body)                                                                  \
+	".type " name ", @function\n" name ":\n"                                                     \
+	"	.cfi_startproc\n" body "	.cfi_endproc\n"                                           \
+	".size " name ", .-" name "\n"
+__asm__(
+    ".pushsection .text\n"
+    ".p2align 4\n"
+    TINY_DIRECT_FN("tiny_direct_callee", "movl $9, %eax\nret\n")
+    ".p2align 4\n"
+    ".globl sceTinyDirectTail\n"
+    TINY_DIRECT_FN("sceTinyDirectTail", "xorl %edi, %edi\njmp tiny_direct_callee\n")
+    ".p2align 4\n"
+    ".globl sceTinyDirectAddress\n"
+    TINY_DIRECT_FN("sceTinyDirectAddress", "leaq tiny_direct_callee(%rip), %rax\nret\n")
+    ".p2align 4\n"
+    ".byte 0xb8\n"
+    ".globl sceTinyDirectOperand\n"
+    TINY_DIRECT_FN("sceTinyDirectOperand",
+        "xorl %eax, %eax\n"
+        ".byte 0x48, 0xb8, 0xe8\n"
+        ".long tiny_direct_callee - . - 4\n"
+        ".byte 0x90, 0x90, 0x90\n"
+        "ret\n")
+    ".p2align 4\n"
+    ".globl sceTinyDirectOver\n"
+    ".type sceTinyDirectOver, @function\n"
+    "sceTinyDirectOver:\n"
+    "testl %edi, %edi\n"
+    "jne .Ltiny_direct_inside\n"
+    "ret\n"
+    ".size sceTinyDirectOver, .-sceTinyDirectOver\n"
+    TINY_DIRECT_FN("tiny_direct_next",
+        "call tiny_direct_callee\n"
+        ".Ltiny_direct_inside:\n"
+        "ret\n")
+    ".popsection\n"
+);
+#endif

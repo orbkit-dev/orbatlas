@@ -1134,6 +1134,14 @@ place: it is refused after an edit that does the step and taken before one. A ba
 one decompilation for the C before its first edit and one for each edit that changes the C, as in
 the listed order: a second try reads a C the next edit or the checks read too.
 
+Every saved source of the function's names and annotations files is held to the image again at each
+submission, and again at each save (atl-107.63): a name in one entry is quoted by another's source,
+and a file can change under the session, so no verdict is kept. What makes this cheap is
+that a source costs its own instruction and not the library. `reading::Evidence` finds the
+instruction with `listing::Decoded`, a listing's instructions by the image alone, and writes that
+one instruction's text with the names; `code::Quoted` holds the names of an image for one check,
+made from the documents that check is given and dropped with it.
+
 `Atlas::preview_submit_function` runs this same gate inside the GUI's pending-edit
 transaction and returns its refusal, rendered model C and steps/reading from the
 trial. It restores choices, reader and view caches on every result, never adopts

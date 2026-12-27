@@ -647,13 +647,23 @@ impl Code {
         f: impl FnOnce(&Image, &crate::reading::Evidence) -> R,
     ) -> Result<R, String> {
         let mut images = self.images.borrow_mut();
-        let cached = images.entry(image_key(measured)).or_insert_with(|| {
-            CachedImage::new(open_from(&self.cache, self.home.as_deref(), measured))
-        });
-        cached
+        self.opened(&mut images, measured)
+            .map(|o| f(&o.image, &o.evidence))
+    }
+
+    /// The image `measured` was measured from, opened when first asked for.
+    fn opened<'i>(
+        &self,
+        images: &'i mut BTreeMap<String, CachedImage>,
+        measured: &serde_json::Value,
+    ) -> Result<&'i Opened, String> {
+        images
+            .entry(image_key(measured))
+            .or_insert_with(|| {
+                CachedImage::new(open_from(&self.cache, self.home.as_deref(), measured))
+            })
             .opened
             .as_ref()
-            .map(|o| f(&o.image, &o.evidence))
             .map_err(Clone::clone)
     }
 
@@ -689,37 +699,40 @@ impl Code {
                 })
                 .unwrap_or_else(crate::corpus_source::Verdict::Unverified);
         }
-        self.reading_verdict_with_labels(session, source, described, about, None)
+        self.quoted(session, None).verdict(source, described, about)
     }
 
-    pub(crate) fn reading_verdict_with_labels(
+    /// What the readings in the image `session` shows are held to: its code, listed with the names
+    /// the session has now. It is made for one check and dropped with it, so a check of many
+    /// sources names the image's functions once and the next check names them again. `labels` are
+    /// those of the document the sources are of, in place of the session's.
+    pub(crate) fn quoted(
         &self,
         session: &Session,
-        source: &serde_json::Value,
-        described: crate::reading::Subject,
-        about: crate::reading::ReadingAbout,
-        labels: Option<&BTreeMap<u64, String>>,
-    ) -> crate::corpus_source::Verdict {
-        use crate::corpus_source::Verdict;
-        let measured = match session.shown_measured() {
-            Ok(m) => m,
-            Err(e) => return Verdict::Unverified(e),
+        labels: Option<BTreeMap<u64, String>>,
+    ) -> Quoted<'_> {
+        let shown = session.shown_measured();
+        let read = |measured| {
+            #[cfg(test)]
+            OPENED_VIEWS.with(|count| count.set(count.get() + 1));
+            let view = self.image_view(session, measured)?;
+            let view = view.as_ref();
+            // Why there is no image is why the reading is not verified, before any name.
+            self.reading_image(view, |_, _| ())?;
+            let mut naming = self.naming(session, view, Vec::new());
+            if let Some(labels) = labels {
+                naming.image.labels = labels;
+            }
+            Ok((image_key(view), naming))
         };
-        crate::reading::persisted_source(source, measured["image"]["name"].as_str(), || {
-            self.with_opened_of(session, measured, Vec::new(), |o, naming| {
-                let mut quoted;
-                let naming = if let Some(labels) = labels {
-                    quoted = naming.clone();
-                    quoted.image.labels = labels.clone();
-                    &quoted
-                } else {
-                    naming
-                };
-                Ok(o.evidence
-                    .verify(&o.image, naming, source, described, about))
-            })
-            .unwrap_or_else(Verdict::Unverified)
-        })
+        Quoted {
+            code: self,
+            image: shown
+                .as_ref()
+                .map(|m| m["image"]["name"].as_str().map(str::to_string))
+                .map_err(Clone::clone),
+            read: shown.and_then(read),
+        }
     }
 
     /// Whether `address` is a function start of the current library's image that it does not
@@ -838,10 +851,8 @@ impl Code {
             if !segment.executable
                 || opened
                     .evidence
-                    .lines(&opened.image, naming, range.address)?
-                    .is_none_or(|(_, lines)| {
-                        !lines.iter().any(|line| line.address == Some(range.address))
-                    })
+                    .listed(&opened.image, range.address)?
+                    .is_none()
             {
                 return Err(format!(
                     "{:#x} starts no instruction in the image's listing",
@@ -1086,14 +1097,17 @@ impl Code {
         let view = self.image_view(session, measured)?;
         let measured = view.as_ref();
         let mut images = self.images.borrow_mut();
-        let image = images
-            .entry(image_key(measured))
-            .or_insert_with(|| {
-                CachedImage::new(open_from(&self.cache, self.home.as_deref(), measured))
-            })
-            .opened
-            .as_ref()
-            .map_err(Clone::clone)?;
+        let image = self.opened(&mut images, measured)?;
+        f(image, &self.naming(session, measured, args))
+    }
+
+    /// The names the code of the image `measured` names is listed with, `measured` its own view.
+    fn naming<'a>(
+        &'a self,
+        session: &Session,
+        measured: &serde_json::Value,
+        args: Vec<Option<String>>,
+    ) -> Naming<'a> {
         // A library nothing measures: ps4libdoc's names for its exports (ps4-abi ABI-136.22).
         let mut names = self.unmeasured_names(measured);
         // This library's own names: what ps4libdoc gives, and over it what names/ writes, which
@@ -1111,7 +1125,7 @@ impl Code {
         for entry in atlas_choices::entries::Names::functions_of(session.names()) {
             names.insert(entry.nid(), entry.function);
         }
-        let naming = Naming {
+        Naming {
             image: atlas_image::image::Naming {
                 names,
                 more_names: Some(&self.names),
@@ -1122,8 +1136,44 @@ impl Code {
             syscalls: &self.syscalls,
             args,
             errno: Some(crate::generator::errno_of),
+        }
+    }
+}
+
+/// The readings of one image held to its code, listed with one session's names ([`Code::quoted`]).
+pub(crate) struct Quoted<'a> {
+    code: &'a Code,
+    /// The name of the image shown, which a source has to give, or why none is.
+    image: Result<Option<String>, String>,
+    /// The image's key and its names, or why it does not read.
+    read: Result<(String, Naming<'a>), String>,
+}
+
+impl Quoted<'_> {
+    pub(crate) fn verdict(
+        &self,
+        source: &serde_json::Value,
+        described: crate::reading::Subject,
+        about: crate::reading::ReadingAbout,
+    ) -> crate::corpus_source::Verdict {
+        use crate::corpus_source::Verdict;
+        let image = match &self.image {
+            Ok(image) => image.as_deref(),
+            Err(why) => return Verdict::Unverified(why.clone()),
         };
-        f(image, &naming)
+        crate::reading::persisted_source(source, image, || {
+            let (key, naming) = match &self.read {
+                Ok(read) => read,
+                Err(why) => return Verdict::Unverified(why.clone()),
+            };
+            match self.code.images.borrow().get(key).map(|i| &i.opened) {
+                Some(Ok(o)) => o
+                    .evidence
+                    .verify(&o.image, naming, source, described, about),
+                Some(Err(why)) => Verdict::Unverified(why.clone()),
+                None => Verdict::Unverified(format!("{key} is no longer open")),
+            }
+        })
     }
 }
 

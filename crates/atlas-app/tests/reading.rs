@@ -70,7 +70,7 @@ impl Fixture {
 
     fn workbench(&self) -> Workbench {
         let path = NamesPath::new(self.root.join("names/libSceTiny.yaml")).unwrap();
-        let names = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny", "functions": (["sceTinyTakesPath", "fnNoArgs", "sceTinySdkViaCallee", "sceTinySdkGatedCallee", "sceKernelGetCompiledSdkVersion", "sceTinyConditionalTail"].into_iter().filter(|name| self.measured["functions"].get(nid(name)).is_some()).map(|name| json!({"function": name})).collect::<Vec<_>>())});
+        let names = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny", "functions": (["sceTinyTakesPath", "fnNoArgs", "sceTinySdkViaCallee", "sceTinySdkGatedCallee", "sceKernelGetCompiledSdkVersion", "sceTinyConditionalTail", "sceTinyDirectTail", "sceTinyDirectAddress", "sceTinyDirectOperand", "sceTinyDirectOver"].into_iter().filter(|name| self.measured["functions"].get(nid(name)).is_some()).map(|name| json!({"function": name})).collect::<Vec<_>>())});
         let text = atlas_choices::names::write(names.as_object().unwrap(), "");
         let session = Session::from_parts(path, self.measured.clone(), Some(&text))
             .unwrap()
@@ -93,6 +93,17 @@ impl Fixture {
             source["insn"] = json!(reading::instruction(line));
         }
         source
+    }
+
+    /// A model's reading of the instruction at `at`, quoted as a listing of it alone prints it.
+    fn model_at(&self, at: u64) -> Value {
+        let segment = self.image.module().segment_at(at).unwrap();
+        let end = segment.vaddr + segment.memsz;
+        let lines =
+            listing::list_range_prefix(&self.image, at, end, &Default::default(), 1).unwrap();
+        let line = lines.iter().find(|l| l.address == Some(at)).unwrap();
+        json!({"kind": "model-reading", "model": "example/model", "image": "libSceTiny.sprx",
+            "at": format!("{at:#x}"), "insn": reading::instruction(line)})
     }
 
     fn check(&self, function: &str, source: &Value, accepted: bool, field: &str) {
@@ -615,21 +626,9 @@ fn a_conditional_jump_to_a_functions_start_makes_it_a_direct_callee() {
         else {
             panic!("the callee calls one function: {called:?}")
         };
-        let template = f.source(own, true);
-        let source = |f: &Fixture, at: u64| {
-            let segment = f.image.module().segment_at(at).unwrap();
-            let end = segment.vaddr + segment.memsz;
-            let lines =
-                listing::list_range_prefix(&f.image, at, end, &Default::default(), 1).unwrap();
-            let line = lines.iter().find(|l| l.address == Some(at)).unwrap();
-            let mut source = template.clone();
-            source["at"] = json!(format!("{at:#x}"));
-            source["insn"] = json!(reading::instruction(line));
-            source
-        };
-        f.check(own, &source(&f, callee), true, "");
+        f.check(own, &f.model_at(callee), true, "");
         for outside in [middle, second] {
-            f.check(own, &source(&f, outside), false, "at");
+            f.check(own, &f.model_at(outside), false, "at");
         }
 
         // Control: the same module with that jump taken away.
@@ -654,8 +653,68 @@ fn a_conditional_jump_to_a_functions_start_makes_it_a_direct_callee() {
         std::fs::write(&path, &raw).unwrap();
         f.measured["image"]["sha256"] = json!(atlas_shared::sha256(&raw));
         f.image = Image::read(raw).unwrap();
-        f.check(own, &source(&f, callee), false, "at");
-        f.check(own, &source(&f, site), true, "");
+        f.check(own, &f.model_at(callee), false, "at");
+        f.check(own, &f.model_at(site), true, "");
+    }
+}
+
+/// ATL-107.63: which site makes a function a direct callee. The accepted one is a jump that is the
+/// function's last instruction. Each refused function has a site of the image's scan inside its
+/// listing that names the same callee, and is no call of its own: an address taken, a constant the
+/// scan reads as a call, and a call of the function after it, which the listing reads on over.
+#[test]
+fn a_last_tail_jump_makes_a_direct_callee_and_three_sites_that_are_no_call_of_its_own_do_not() {
+    use atlas_image::callsites::{self, Class};
+    let owns = [
+        "sceTinyDirectTail",
+        "sceTinyDirectAddress",
+        "sceTinyDirectOperand",
+        "sceTinyDirectOver",
+    ];
+    for platform in ["ps4", "ps5"] {
+        let f = Fixture::exporting(platform, &["-DTINY_DIRECT_CALLS"], &owns);
+        let raw = std::fs::read(
+            f.root
+                .join(format!("{platform}/firmware/test/libSceTiny.sprx")),
+        )
+        .unwrap();
+        let start = |name: &str| f.image.export_address(&nid(name)).unwrap();
+        let tail = f.lines("sceTinyDirectTail");
+        let Some(listing::Jump::Function {
+            address: callee, ..
+        }) = tail.last().unwrap().jump
+        else {
+            panic!("the last instruction jumps to a function: {tail:?}")
+        };
+        let parsed = callsites::Image::parse(&raw).unwrap();
+        let (_, sites) = parsed.sites_and_direct(&Default::default(), &[callee].into());
+        let source = f.model_at(callee);
+        // The function, its site's class, whether its listing has an instruction there, and
+        // whether the site is its own.
+        for (own, class, listed, owned, accepted) in [
+            (owns[0], Class::Tail, true, true, true),
+            (owns[1], Class::Ref, true, true, false),
+            (owns[2], Class::Call, false, true, false),
+            (owns[3], Class::Call, true, false, false),
+        ] {
+            let lines: Vec<_> = f.lines(own).iter().filter_map(|l| l.address).collect();
+            let within = lines[0]..=*lines.last().unwrap();
+            let [site] = sites
+                .iter()
+                .filter(|s| within.contains(&s.at))
+                .collect::<Vec<_>>()[..]
+            else {
+                panic!("{own}: one site in its listing: {sites:?}")
+            };
+            assert_eq!(site.class, class, "{own}");
+            assert_eq!(lines.contains(&site.at), listed, "{own}");
+            assert_eq!(
+                site.function.map(|f| f.0) == Some(start(own)),
+                owned,
+                "{own}"
+            );
+            f.check(own, &source, accepted, "at");
+        }
     }
 }
 

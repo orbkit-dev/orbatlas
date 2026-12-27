@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use atlas_decomp::listing::{self, Jump, Line, Mark, Naming, SpanKind};
+use atlas_decomp::listing::{self, Decoded, Jump, Line, Mark, Naming, SpanKind};
 use atlas_image::image::{self, Image};
 use atlas_testkit::nid;
 use serde_json::{json, Value};
@@ -685,4 +685,156 @@ fn bounded_range_reuses_listing_and_stops_before_a_split_instruction() {
         repaired.iter().any(|line| line.address == Some(pair[0])),
         "control restores the complete instruction bytes"
     );
+}
+
+/// A line's instruction alone, as its spans say it before the notes.
+fn printed(line: &Line) -> String {
+    line.spans[..line.note_at.unwrap_or(line.spans.len())]
+        .iter()
+        .skip(1)
+        .map(|s| s.text.as_str())
+        .collect()
+}
+
+/// Every instruction of `lines` starts one in `code` with the same text, and nothing else does.
+fn same(image: &Image, naming: &Naming, lines: &[Line], code: &Decoded) -> Vec<String> {
+    let listed: Vec<_> = lines.iter().filter(|l| l.address.is_some()).collect();
+    let (first, last) = code.bounds().expect("instructions");
+    let starts: Vec<_> = (first..=last).filter(|&at| code.starts(at)).collect();
+    assert_eq!(
+        starts,
+        listed.iter().filter_map(|l| l.address).collect::<Vec<_>>()
+    );
+    assert!(!code.starts(last + 1) && code.text(image, naming, last + 1).is_none());
+    listed
+        .iter()
+        .map(|line| {
+            let text = code.text(image, naming, line.address.unwrap()).unwrap();
+            assert_eq!(text, printed(line));
+            text
+        })
+        .collect()
+}
+
+#[test]
+fn a_decoded_listing_says_each_instruction_as_the_listing_prints_it_with_other_names_as_control() {
+    let image = Image::read(unwound().clone()).expect("tiny's image");
+    let mut names = naming();
+    let mut texts = Vec::new();
+    for (start, end) in image
+        .unexported_starts()
+        .map(|s| (s, image.unexported(s).unwrap().0))
+        .collect::<Vec<_>>()
+    {
+        names.image.labels.insert(start, format!("own_{start:x}"));
+        let whole = listing::list_range(&image, start, end, &names).unwrap();
+        let code = Decoded::range(&image, start, end).unwrap();
+        texts.extend(same(&image, &names, &whole, &code));
+        let short = listing::list_range_prefix(&image, start, end, &names, 3).unwrap();
+        let code = Decoded::range_prefix(&image, start, end, 3).unwrap();
+        texts.extend(same(&image, &names, &short, &code));
+    }
+    for nids in image.exports().values() {
+        let lines = listing::list_export(&image, &nids[0], &names).unwrap();
+        let code = Decoded::export(&image, &nids[0]).unwrap();
+        texts.extend(same(&image, &names, &lines, &code));
+    }
+    // What is compared holds a name of each kind: a label, an import or export, a local label and
+    // the errno template's own.
+    for kind in ["own_", ".L", ".errno_failure"] {
+        assert!(texts.iter().any(|t| t.contains(kind)), "{kind}");
+    }
+    let mut named = names.image.names.values();
+    assert!(named.any(|n| texts.iter().any(|t| t.contains(n))));
+    assert!(Decoded::export(&image, "no such NID").is_err());
+    // The control: under other names an instruction reads otherwise.
+    let (at, own) = image
+        .exports()
+        .values()
+        .find_map(|nids| {
+            let lines = listing::list_export(&image, &nids[0], &names).unwrap();
+            let line = lines.iter().find(|l| printed(l).contains("own_"))?;
+            Some((line.address.unwrap(), nids[0].clone()))
+        })
+        .expect("an export calls an unexported function");
+    let code = Decoded::export(&image, &own).unwrap();
+    assert_ne!(
+        code.text(&image, &names, at),
+        code.text(&image, &naming(), at)
+    );
+}
+
+/// Which jumps get a local label, against text written out here: [`Decoded`] and the listing share
+/// the rule, so comparing them with each other says nothing of it. The code is the first loop of
+/// tiny.c's sceTinyLocalLoops, whose last instruction jumps back to its first.
+#[test]
+fn a_loop_is_labelled_in_a_whole_listing_and_not_in_a_prefix_or_from_its_own_start() {
+    let flags = [
+        "-DTINY_LOCAL_LOOPS",
+        "-fasynchronous-unwind-tables",
+        "-Wl,--eh-frame-hdr",
+    ];
+    let own = "sceTinyLocalLoops";
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let path = atlas_testkit::sce::build_exporting(&dir, &flags, &[own]).expect("tiny builds");
+    let image = Image::read(std::fs::read(path).expect("tiny.oelf")).expect("tiny's image");
+    let start = address(&image, own);
+    // Five instructions of 14 bytes come before the loop, whose last starts 26 bytes in.
+    let (head, js, end) = (start + 14, start + 40, start + 42);
+    let written = |above: &str, target: &str| -> Vec<String> {
+        let code = [
+            (0, "movzx  r8d, byte ptr [rsi-1]"),
+            (5, "inc    rsi"),
+            (8, "mov    eax, r8d"),
+            (11, "and    eax, 0x7f"),
+            (14, "shl    rax, cl"),
+            (17, "or     rdx, rax"),
+            (20, "add    ecx, 7"),
+            (23, "test   r8b, r8b"),
+        ];
+        let mut out: Vec<_> = (!above.is_empty())
+            .then(|| above.to_string())
+            .into_iter()
+            .collect();
+        out.extend(code.map(|(at, text)| format!("{:>8x}  {text}", head + at)));
+        out.push(format!("{js:>8x}  js     {target}"));
+        out
+    };
+    // The loop's lines, any label's included, without the notes.
+    let shown = |lines: &[Line]| -> Vec<String> {
+        let text = |l: &Line| -> String {
+            let upto = l.note_at.unwrap_or(l.spans.len());
+            l.spans[..upto].iter().map(|s| s.text.as_str()).collect()
+        };
+        let last = lines.iter().position(|l| l.address == Some(js));
+        let lines = &lines[..=last.expect("the jump back")];
+        let before = lines
+            .iter()
+            .rposition(|l| l.address.is_some_and(|at| at < head));
+        let from = before.map_or(0, |i| i + 1);
+        lines[from..].iter().map(text).collect()
+    };
+    let names = Naming::default();
+    let label = format!(".L{head:x}");
+    let plain = format!("{head:#x}");
+
+    // The control: a whole listing labels the loop's head, and the jump says the label.
+    let whole = listing::list_export(&image, &nid(own), &names).unwrap();
+    assert_eq!(shown(&whole), written(&format!("{label}:"), &label));
+    let code = Decoded::export(&image, &nid(own)).unwrap();
+    let said = |code: &Decoded| code.text(&image, &names, js).unwrap();
+    assert_eq!(said(&code), format!("js     {label}"));
+
+    // The same instructions as a bounded prefix.
+    let prefix = listing::list_range_prefix(&image, start, end, &names, 14).unwrap();
+    assert_eq!(shown(&prefix), written("", &plain));
+    let code = Decoded::range_prefix(&image, start, end, 14).unwrap();
+    assert_eq!(said(&code), format!("js     {plain}"));
+
+    // Listed from the loop's head, the jump leads to the listing's own start: the title alone
+    // stands above it.
+    let from = listing::list_range(&image, head, end, &names).unwrap();
+    assert_eq!(shown(&from), written(&format!("fn_{head:x}:"), &plain));
+    let code = Decoded::range(&image, head, end).unwrap();
+    assert_eq!(said(&code), format!("js     {plain}"));
 }

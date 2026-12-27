@@ -58,9 +58,8 @@ pub(crate) fn signature_caller(
     let library = owner["library"].as_str()?;
     let function = code
         .reading_image(measured, |image, evidence| {
-            let naming = Naming::default();
-            evidence.lines(image, &naming, address).ok()??;
-            let function = evidence.function_start(image, &naming, address)?;
+            evidence.listed(image, address).ok()??;
+            let function = evidence.function_start(image, address)?;
             evidence
                 .import_callers
                 .get(&(library.into(), nid.into()))?

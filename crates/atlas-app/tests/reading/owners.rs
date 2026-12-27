@@ -1,6 +1,7 @@
 //! Every schema entry's persisted evidence, with the other image as its control.
 use super::*;
 use atlas_api::{Atlas, FunctionId};
+use atlas_decomp::listing;
 use serde_json::json;
 
 fn settings() -> crate::settings::Settings {

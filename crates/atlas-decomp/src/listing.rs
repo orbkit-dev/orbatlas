@@ -438,11 +438,141 @@ pub fn list_range_prefix(
 /// The listing of the function the image exports as `nid`, found by its own export table: the code
 /// of a library nothing measures (ps4-abi ABI-136.22), so no mark of a measurement is drawn.
 pub fn list_export(image: &Image, nid: &str, naming: &Naming) -> Result<Vec<Line>, String> {
-    let address = image
-        .export_address(nid)
-        .ok_or_else(|| format!("the image exports no function {nid}"))?;
+    let address = exported(image, nid)?;
     let measured = serde_json::json!({"functions": {nid: {"address": format!("{address:#x}")}}});
     list_to(image, nid, &measured, naming, None)
+}
+
+/// A listing's instructions as the image alone decides them: which addresses start one. The names
+/// are laid over the one instruction whose text is asked ([`Self::text`]), so a check of many
+/// sources never writes a function's lines for each. [`list_range`], [`list_range_prefix`] and
+/// [`list_export`] list exactly these instructions, with exactly this text.
+pub struct Decoded {
+    /// The function's start, which no label names.
+    address: u64,
+    insns: Vec<Instruction>,
+    /// A bounded prefix has no local labels.
+    prefix: bool,
+}
+
+impl Decoded {
+    /// What [`list_range`] lists.
+    pub fn range(image: &Image, start: u64, end: u64) -> Result<Decoded, String> {
+        Self::read(image, "", start, Some(end), None)
+    }
+
+    /// What [`list_range_prefix`] lists.
+    pub fn range_prefix(
+        image: &Image,
+        start: u64,
+        end: u64,
+        count: usize,
+    ) -> Result<Decoded, String> {
+        Self::read(image, "", start, Some(end), Some(count))
+    }
+
+    /// What [`list_export`] lists.
+    pub fn export(image: &Image, nid: &str) -> Result<Decoded, String> {
+        Self::read(image, nid, exported(image, nid)?, None, None)
+    }
+
+    fn read(
+        image: &Image,
+        nid: &str,
+        address: u64,
+        end: Option<u64>,
+        prefix: Option<usize>,
+    ) -> Result<Decoded, String> {
+        let insns = match end {
+            Some(end) => decode_range_count(image, address, end, prefix)?,
+            None => image
+                .decode(address, LIMIT)
+                .map_err(|e| format!("{nid} at {address:#x}: {e}"))?,
+        };
+        Ok(Decoded {
+            address,
+            insns,
+            prefix: prefix.is_some(),
+        })
+    }
+
+    /// The instruction that starts at `address`: they are decoded one after another, in order.
+    fn at(&self, address: u64) -> Option<&Instruction> {
+        let i = self
+            .insns
+            .binary_search_by_key(&address, Instruction::ip)
+            .ok()?;
+        self.insns.get(i)
+    }
+
+    /// Whether an instruction of the listing starts at `address`.
+    pub fn starts(&self, address: u64) -> bool {
+        self.at(address).is_some()
+    }
+
+    /// The first and the last instruction's address; `None` where the listing has none.
+    pub fn bounds(&self) -> Option<(u64, u64)> {
+        Some((self.insns.first()?.ip(), self.insns.last()?.ip()))
+    }
+
+    /// Whether `target`, a branch of the listing's own, gets a label in it.
+    fn labelled(&self, target: u64) -> bool {
+        !self.prefix && target != self.address && self.starts(target)
+    }
+
+    /// The instruction at `address` as its line prints it, without the address and the notes;
+    /// `None` where none starts there.
+    pub fn text(&self, image: &Image, naming: &Naming, address: u64) -> Option<String> {
+        let insn = self.at(address)?;
+        let mut symbols = symbols(image, naming, std::slice::from_ref(insn));
+        for t in named_addresses(insn) {
+            // A data operand takes a label too, where a branch of the function gives the address one.
+            if !symbols.contains_key(&t)
+                && self.labelled(t)
+                && self.insns.iter().any(|i| direct_target(i) == Some(t))
+            {
+                let failure = failure_path(image, naming, self.address, &self.insns);
+                symbols.insert(t, (local_label(t, failure), FormatterTextKind::Label));
+            }
+        }
+        let mut output = Output(Vec::new());
+        formatter(symbols).format(insn, &mut output);
+        Some(output.0.into_iter().map(|s| s.text).collect())
+    }
+}
+
+/// A local label's text: the errno template's failure path by what it is.
+fn local_label(target: u64, failure: Option<u64>) -> String {
+    if Some(target) == failure {
+        ".errno_failure".to_string()
+    } else {
+        format!(".L{target:x}")
+    }
+}
+
+/// Where the errno template's failure path of seven instructions starts (ps4-abi ABI-43); `None`
+/// where the function at `address` is no errno template.
+fn failure_path(
+    image: &Image,
+    naming: &Naming,
+    address: u64,
+    insns: &[Instruction],
+) -> Option<u64> {
+    naming
+        .errno
+        .and_then(|recognise| recognise(image, address))?;
+    match insns.get(4).map(Instruction::mnemonic) {
+        Some(Mnemonic::Js) => insns.get(4).and_then(direct_target),
+        Some(Mnemonic::Je) => insns.get(5).map(Instruction::ip),
+        _ => None,
+    }
+}
+
+/// Where the image exports `nid`, by its own export table.
+fn exported(image: &Image, nid: &str) -> Result<u64, String> {
+    image
+        .export_address(nid)
+        .ok_or_else(|| format!("the image exports no function {nid}"))
 }
 
 /// The bytes of `[start, end)` as [`Image::bytes_from`] reads them (its segment's, zero past the
@@ -525,45 +655,23 @@ fn list_to_count(
 ) -> Result<Vec<Line>, String> {
     let record = measured["functions"][nid].function();
     let address = at(&record.address).ok_or_else(|| format!("{nid}: no measured address"))?;
-    let insns = match end {
-        Some(end) => decode_range_count(image, address, end, prefix)?,
-        None => image
-            .decode(address, LIMIT)
-            .map_err(|e| format!("{nid} at {address:#x}: {e}"))?,
-    };
-    let (start, end) = (address, insns.last().map_or(address, Instruction::next_ip));
-    let starts: BTreeSet<u64> = insns.iter().map(Instruction::ip).collect();
+    let decoded = Decoded::read(image, nid, address, end, prefix)?;
+    let insns = &decoded.insns;
 
-    // The errno template (ps4-abi ABI-43): its callee's call, and its failure path of seven instructions.
+    // The errno template (ps4-abi ABI-43): its callee's call, and its failure path.
     let errno = naming.errno.and_then(|recognise| recognise(image, address));
-    let failure = errno.and_then(|_| match insns.get(4).map(Instruction::mnemonic) {
-        Some(Mnemonic::Js) => insns.get(4).and_then(direct_target),
-        Some(Mnemonic::Je) => insns.get(5).map(Instruction::ip),
-        _ => None,
-    });
+    let failure = failure_path(image, naming, address, insns);
 
-    let mut symbols = symbols(image, naming);
-    let mut locals = BTreeSet::new();
-    for insn in &insns {
-        if let Some(t) =
-            direct_target(insn).filter(|t| prefix.is_none() && (start..end).contains(t))
-        {
-            if starts.contains(&t) && t != start {
-                locals.insert(t);
-            }
-        }
-    }
-    let label = |t: u64| {
-        if Some(t) == failure {
-            ".errno_failure".to_string()
-        } else {
-            format!(".L{t:x}")
-        }
-    };
+    let mut symbols = symbols(image, naming, insns);
+    let locals: BTreeSet<u64> = insns
+        .iter()
+        .filter_map(direct_target)
+        .filter(|t| decoded.labelled(*t))
+        .collect();
     for t in &locals {
         symbols
             .entry(*t)
-            .or_insert_with(|| (label(*t), FormatterTextKind::Label));
+            .or_insert_with(|| (local_label(*t, failure), FormatterTextKind::Label));
     }
 
     let mut formatter = formatter(symbols);
@@ -591,7 +699,10 @@ fn list_to_count(
         if locals.contains(&ip) {
             out.push(Line::plain(
                 None,
-                vec![span(SpanKind::Label, format!("{}:", label(ip)))],
+                vec![span(
+                    SpanKind::Label,
+                    format!("{}:", local_label(ip, failure)),
+                )],
             ));
         }
         let mut output = Output(vec![span(SpanKind::Address, format!("{ip:>8x}  "))]);
@@ -607,7 +718,7 @@ fn list_to_count(
         if insn.mnemonic() == Mnemonic::Syscall {
             let nr = match measured_nr.get(&ip) {
                 Some(nr) => Some((*nr, "")),
-                None => static_syscall(&insns, index, &locals)
+                None => static_syscall(insns, index, &locals)
                     .map(|nr| (nr, " (read from the instruction stream)")),
             };
             if let Some((nr, how)) = nr {
@@ -654,24 +765,50 @@ fn list_to_count(
     Ok(out)
 }
 
-/// Every function the image names, by its address: its exports, its imports through their PLT
-/// entries and GOT slots, and the starts of its unexported functions.
-fn symbols(image: &Image, naming: &Naming) -> BTreeMap<u64, (String, FormatterTextKind)> {
+/// The addresses `insn` may print a name for: its branch target, or its rip-relative operand.
+fn named_addresses(insn: &Instruction) -> impl Iterator<Item = u64> {
+    direct_target(insn).into_iter().chain(
+        insn.is_ip_rel_memory_operand()
+            .then(|| insn.ip_rel_memory_address()),
+    )
+}
+
+/// The name the image gives the function at `address`: an import through its GOT slot or PLT entry,
+/// an export, or the start of an unexported function; `None` where nothing there is named.
+fn symbol(image: &Image, naming: &Naming, address: u64) -> Option<String> {
+    if let Some((import, _)) = image
+        .got()
+        .get(&address)
+        .or_else(|| image.plt().get(&address))
+    {
+        return Some(naming.function(import));
+    }
+    if let Some(nids) = image.exports().get(&address) {
+        return Some(
+            nids.iter()
+                .find_map(|n| naming.name(n))
+                .unwrap_or_else(|| nids.join("/")),
+        );
+    }
+    image
+        .unexported(address)
+        .map(|_| naming.unexported(address))
+}
+
+/// The names of what `insns` refer to, by address. Only those: a name for every function of the
+/// image, made for each listing, cost more than the listing.
+fn symbols(
+    image: &Image,
+    naming: &Naming,
+    insns: &[Instruction],
+) -> BTreeMap<u64, (String, FormatterTextKind)> {
     let mut symbols = BTreeMap::new();
-    for (at, nids) in image.exports() {
-        let name = nids
-            .iter()
-            .find_map(|n| naming.name(n))
-            .unwrap_or_else(|| nids.join("/"));
-        symbols.insert(*at, (name, FormatterTextKind::Function));
-    }
-    for (at, (import, _)) in image.plt().iter().chain(image.got()) {
-        symbols.insert(*at, (naming.function(import), FormatterTextKind::Function));
-    }
-    for at in image.unexported_starts() {
-        symbols
-            .entry(at)
-            .or_insert_with(|| (naming.unexported(at), FormatterTextKind::Function));
+    for at in insns.iter().flat_map(named_addresses) {
+        if let std::collections::btree_map::Entry::Vacant(entry) = symbols.entry(at) {
+            if let Some(name) = symbol(image, naming, at) {
+                entry.insert((name, FormatterTextKind::Function));
+            }
+        }
     }
     symbols
 }

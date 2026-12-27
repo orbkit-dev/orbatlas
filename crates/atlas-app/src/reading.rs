@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use atlas_decomp::listing::{self, Line, Naming};
+use atlas_decomp::listing::{Decoded, Line, Naming};
 use atlas_image::{callsites, image::Image};
 use serde_json::Value;
 
@@ -297,7 +297,7 @@ impl Evidence {
                 &import.library,
                 site.function
                     .map(|(start, _)| start)
-                    .or_else(|| evidence.function_start(image, &Naming::default(), site.at)),
+                    .or_else(|| evidence.function_start(image, site.at)),
             ) {
                 evidence
                     .import_callers
@@ -314,7 +314,7 @@ impl Evidence {
     }
 
     /// Ownership is independent of the alignment anchor used for an unowned range.
-    fn function_start(&self, image: &Image, naming: &Naming, address: u64) -> Option<u64> {
+    fn function_start(&self, image: &Image, address: u64) -> Option<u64> {
         if let Some(&(start, _)) = self
             .functions
             .iter()
@@ -324,21 +324,16 @@ impl Evidence {
             return Some(start);
         }
         for (&start, nids) in image.exports().range(..=address).rev() {
-            if listing::list_export(image, &nids[0], naming)
-                .is_ok_and(|lines| lines.iter().any(|line| line.address == Some(address)))
-            {
+            if Decoded::export(image, &nids[0]).is_ok_and(|code| code.starts(address)) {
                 return Some(start);
             }
         }
         None
     }
 
-    pub(crate) fn lines(
-        &self,
-        image: &Image,
-        naming: &Naming,
-        address: u64,
-    ) -> Result<Option<(u64, Vec<Line>)>, String> {
+    /// The listing the instruction at `address` is read in, by the image alone; `None` where no
+    /// listing has an instruction that starts there.
+    pub(crate) fn listed(&self, image: &Image, address: u64) -> Result<Option<Decoded>, String> {
         let bounds = self
             .functions
             .iter()
@@ -346,19 +341,19 @@ impl Evidence {
             .find(|&&(start, end)| start <= address && address < end)
             .copied();
         if let Some((start, end)) = bounds {
-            if let Ok(lines) = listing::list_range(image, start, end, naming) {
-                if lines.iter().any(|line| line.address == Some(address)) {
-                    return Ok(Some((start, lines)));
+            if let Ok(code) = Decoded::range(image, start, end) {
+                if code.starts(address) {
+                    return Ok(Some(code));
                 }
             }
         }
         // Images without unwind bounds still have the listing of each export. Decode from
         // its established start, never from the address supplied by the reading.
         if bounds.is_none() {
-            for (&start, nids) in image.exports().range(..=address).rev() {
-                if let Ok(lines) = listing::list_export(image, &nids[0], naming) {
-                    if lines.iter().any(|line| line.address == Some(address)) {
-                        return Ok(Some((start, lines)));
+            for (_, nids) in image.exports().range(..=address).rev() {
+                if let Ok(code) = Decoded::export(image, &nids[0]) {
+                    if code.starts(address) {
+                        return Ok(Some(code));
                     }
                 }
             }
@@ -392,11 +387,11 @@ impl Evidence {
                 .min(segment.vaddr.saturating_add(segment.memsz))
         });
         loop {
-            let lines = listing::list_range_prefix(image, anchor, end, naming, 513)?;
-            if lines.iter().any(|line| line.address == Some(address)) {
-                return Ok(Some((anchor, lines)));
+            let code = Decoded::range_prefix(image, anchor, end, 513)?;
+            if code.starts(address) {
+                return Ok(Some(code));
             }
-            let Some(next) = lines.iter().filter_map(|line| line.address).next_back() else {
+            let Some((_, next)) = code.bounds() else {
                 break;
             };
             if next <= anchor || next > address {
@@ -405,6 +400,32 @@ impl Evidence {
             anchor = next;
         }
         Ok(None)
+    }
+
+    /// Whether the code listed at `own` calls or jumps to the function at `start` (ATL-107.66).
+    fn calls_directly(&self, image: &Image, own: u64, start: u64) -> bool {
+        let Some(code) = self.listed(image, own).ok().flatten() else {
+            return false;
+        };
+        let Some((first, last)) = code.bounds() else {
+            return false;
+        };
+        // The sites are sorted by where they are.
+        let from = self.calls.partition_point(|c| c.at < first);
+        self.calls[from..]
+            .iter()
+            .take_while(|c| c.at <= last)
+            .any(|c| {
+                c.class != callsites::Class::Ref
+                    && c.target == start
+                    && code.starts(c.at)
+                    && c.function.map(|f| f.0).or_else(|| {
+                        // Without unwind bounds a site belongs to the nearest start before it.
+                        let listed = self.functions.iter().map(|f| f.0).filter(|&s| s <= c.at);
+                        let exports = image.exports().range(..=c.at).next_back();
+                        listed.max().max(exports.map(|(&s, _)| s))
+                    }) == Some(own)
+            })
     }
 
     pub(crate) fn verify(
@@ -443,18 +464,11 @@ impl Evidence {
                 )
             }
         }
-        let found = match self.lines(image, naming, address) {
+        let found = match self.listed(image, address) {
             Ok(found) => found,
             Err(why) => return refused("address-not-instruction", "at", why),
         };
-        let Some((_, lines)) = found else {
-            return refused(
-                "address-not-instruction",
-                "at",
-                format!("{address:#x} starts no instruction in the image's listing"),
-            );
-        };
-        let Some(line) = lines.iter().find(|l| l.address == Some(address)) else {
+        let Some(code) = found else {
             return refused(
                 "address-not-instruction",
                 "at",
@@ -468,32 +482,8 @@ impl Evidence {
             };
             // Only code outside every measured function and export listing gains the
             // shared-tail exception. Owned instructions retain the original model scope.
-            if let (Some(own), Some(start)) =
-                (described, self.function_start(image, naming, address))
-            {
-                let own_lines = self
-                    .lines(image, naming, own)
-                    .ok()
-                    .flatten()
-                    .map(|(_, l)| l)
-                    .unwrap_or_default();
-                let starts: BTreeSet<_> = self
-                    .functions
-                    .iter()
-                    .map(|f| f.0)
-                    .chain(image.exports().keys().copied())
-                    .collect();
-                let direct = self.calls.iter().any(|c| {
-                    let caller = c
-                        .function
-                        .map(|f| f.0)
-                        .or_else(|| starts.range(..=c.at).next_back().copied());
-                    c.class != callsites::Class::Ref
-                        && c.target == start
-                        && caller == Some(own)
-                        && own_lines.iter().any(|line| line.address == Some(c.at))
-                });
-                if start != own && !direct {
+            if let (Some(own), Some(start)) = (described, self.function_start(image, address)) {
+                if start != own && !self.calls_directly(image, own, start) {
                     return refused(
                         "reading-outside-function",
                         "at",
@@ -501,7 +491,11 @@ impl Evidence {
                     );
                 }
             }
-            let printed = normalize_instruction(&instruction(line));
+            let printed = normalize_instruction(
+                &code
+                    .text(image, naming, address)
+                    .expect("the listing has the instruction"),
+            );
             let quoted = source["insn"].as_str().map(normalize_instruction);
             // Bounded ranges use stable target spellings rather than window-local labels.
             // Alignment was established above; this formats that same verified instruction.
@@ -511,14 +505,10 @@ impl Evidence {
                     .segment_at(address)
                     .map(|s| s.vaddr.saturating_add(s.memsz))
                     .unwrap_or(address);
-                listing::list_range_prefix(image, address, end, naming, 1)
+                Decoded::range_prefix(image, address, end, 1)
                     .ok()
-                    .and_then(|lines| {
-                        lines
-                            .iter()
-                            .find(|line| line.address == Some(address))
-                            .map(|line| normalize_instruction(&instruction(line)))
-                    })
+                    .and_then(|code| code.text(image, naming, address))
+                    .map(|text| normalize_instruction(&text))
             } else {
                 None
             };
@@ -1008,7 +998,9 @@ pub(crate) fn source_faults_in<'a>(
     if readings.is_empty() {
         return (faults, pending);
     }
-    let mut sessions = std::collections::BTreeMap::new();
+    // Per version and image, what its readings are held to. Made for this check from the documents
+    // given to it, and dropped with it: another check never reads names from before an edit.
+    let mut read_in = std::collections::BTreeMap::new();
     let known = root
         .map(|root| root.join("external/ps4libdoc"))
         .filter(|external| external.is_dir())
@@ -1108,7 +1100,7 @@ pub(crate) fn source_faults_in<'a>(
                 let verification_complete = measured.complete.as_ref();
                 let measured = measured.selected.as_ref();
                 let key = (i, crate::code::canonical_image(image).to_string());
-                let read = sessions.entry(key).or_insert_with(|| {
+                let read = read_in.entry(key).or_insert_with(|| {
                 let store = store.ok_or(
                     "no store is read (--store, ORBATLAS_STORE or the configuration's store)",
                 )?;
@@ -1174,10 +1166,19 @@ pub(crate) fn source_faults_in<'a>(
                 session.editing_annotations = session.open_edit_annotations(measured)?;
                 session.original_measurement = Some(verification_complete.clone());
                 session.lib.measured = measured.clone();
-                Ok::<_, String>(session)
+                let labels = annotations.then(|| {
+                    atlas_choices::annotations::for_image(
+                        doc,
+                        measured["image"]["sha256"].as_str().unwrap_or(""),
+                    )
+                    .map(|a| a.labels)
+                    .unwrap_or_default()
+                });
+                let code = code.as_ref().expect("a store has its code");
+                Ok::<_, String>(code.quoted(&session, labels))
             });
                 match read {
-                    Ok(session) => {
+                    Ok(quoted) => {
                         let described =
                             caller_start
                                 .map(|start| Ok(Some(start)))
@@ -1191,23 +1192,7 @@ pub(crate) fn source_faults_in<'a>(
                                         measured,
                                     )
                                 });
-                        let labels = annotations.then(|| {
-                            atlas_choices::annotations::for_image(
-                                doc,
-                                measured["image"]["sha256"].as_str().unwrap_or(""),
-                            )
-                            .map(|a| a.labels)
-                            .unwrap_or_default()
-                        });
-                        code.as_ref()
-                            .expect("verification session requires a store")
-                            .reading_verdict_with_labels(
-                                session,
-                                c.source,
-                                described,
-                                c.about,
-                                labels.as_ref(),
-                            )
+                        quoted.verdict(c.source, described, c.about)
                     }
                     Err(why) => Verdict::Unverified(why.clone()),
                 }

@@ -13,6 +13,8 @@ mod prototype_types;
 mod readonly;
 #[path = "submit/shared_names.rs"]
 mod shared_names;
+#[path = "submit/source_again.rs"]
+mod source_again;
 mod support;
 use atlas_api::*;
 use atlas_app::{api::App, tiny};
