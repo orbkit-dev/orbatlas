@@ -240,14 +240,9 @@ fn choice_evidence(choice: &ReviewChoice) -> String {
 /// `xunknown1 (*param_1) [32]`.
 pub(super) fn declared(ty: Option<&str>, name: Option<&str>) -> Option<String> {
     match (ty, name) {
-        (Some(ty), Some(name)) => Some(if ty.contains("(*)") {
-            ty.replacen("(*)", &format!("(*{name})"), 1)
-        } else if ty.ends_with('*') {
-            format!("{ty}{name}")
-        } else if let Some(at) = ty.find('[') {
-            format!("{} {name}{}", ty[..at].trim_end(), &ty[at..])
-        } else {
-            format!("{ty} {name}")
+        (Some(ty), Some(name)) => Some(match ty.find('[').filter(|_| !ty.contains('(')) {
+            Some(at) => format!("{} {name}{}", ty[..at].trim_end(), &ty[at..]),
+            None => atlas_api::declared(ty, name),
         }),
         (Some(one), None) | (None, Some(one)) => Some(one.to_string()),
         (None, None) => None,

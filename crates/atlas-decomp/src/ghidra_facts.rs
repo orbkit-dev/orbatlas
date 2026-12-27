@@ -122,7 +122,16 @@ pub fn read_back(parts: &[(String, Part)]) -> Option<Signature> {
     let said = |p: &(String, Part)| p.1 != Part::Punctuation;
     let returns = parts.first().filter(|p| said(p))?.0.clone();
     let open = parts.iter().position(|p| !said(p) && p.0 == "(")?;
-    let close = parts.iter().rposition(|p| !said(p) && p.0 == ");")?;
+    let close = parts
+        .iter()
+        .rposition(|p| !said(p) && matches!(p.0.as_str(), ");" | ")"))?;
+    // What a returned function pointer's own list is, written after the function's.
+    let after: String = parts[close + 1..]
+        .iter()
+        .filter(|p| said(p))
+        .map(|p| p.0.as_str())
+        .collect();
+    let returns = format!("{returns}{after}");
     let mut groups: Vec<Vec<&(String, Part)>> = vec![Vec::new()];
     for p in parts.get(open + 1..close)? {
         if !said(p) && p.0 == ", " {
@@ -150,7 +159,8 @@ pub fn read_back(parts: &[(String, Part)]) -> Option<Signature> {
                 let mut spelling = ty.0.clone();
                 let mut name = None;
                 for p in rest {
-                    if p.0.starts_with('[') {
+                    // An array's count and a function pointer's list stand after the name.
+                    if p.0.starts_with(['[', ')']) {
                         spelling.push_str(&p.0);
                     } else if !p.0.is_empty() {
                         name = Some(p.0.clone());
@@ -730,7 +740,7 @@ mod tests {
         assert_eq!(Ok(("WithGap *".into(), false)), mapped("struct WithGap *"));
         assert_eq!(Ok(("void *".into(), true)), mapped("struct stat *"));
         assert_eq!(Ok(("void **".into(), true)), mapped("struct stat **"));
-        assert_eq!(Ok(("void *".into(), true)), mapped("void *(*)(void *)"));
+        assert_eq!(Ok(("void *".into(), true)), mapped("struct missing *"));
         assert_eq!(Ok(("int4 *".into(), true)), mapped("int[2]"));
         assert_eq!(Ok(("off_t".into(), false)), mapped("off_t"));
         assert_eq!(Ok(("pid_t".into(), false)), mapped("pid_t"));

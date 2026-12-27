@@ -392,6 +392,10 @@ impl Prototype {
                 .collect::<Vec<_>>()
                 .join(", ")
         };
+        if crate::described::has_signature(&self.returns) {
+            // The function's list stands with its name, inside the type it returns.
+            return join_declarator(&self.returns, &format!("{name}({params})"));
+        }
         format!("{}({params})", join_declarator(&self.returns, name))
     }
 }
@@ -399,6 +403,9 @@ impl Prototype {
 /// A type and a name as C writes them: `char *p`, `int x`.
 fn join_declarator(ty: &str, name: &str) -> String {
     let ty = ty.trim();
+    if crate::described::has_signature(ty) {
+        return crate::described::declare(ty, Some(name));
+    }
     if let Some(open) = ty
         .find('[')
         .filter(|_| atlas_shared::types::array(ty).is_some())
@@ -1065,6 +1072,18 @@ fn is_type_spelling(t: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ' ' | '*'))
 }
 
+/// Why `t` is no type of a prototype, which is a type as names/ spells one ([`is_type_spelling`])
+/// or a function pointer (atl-107.71), what is known of it after a colon; `None` where it is one.
+fn prototype_type_fault(t: &str) -> Option<String> {
+    if !crate::described::has_signature(t) {
+        return (!is_type_spelling(t)).then(String::new);
+    }
+    match crate::described::FunctionPointer::read(t) {
+        Ok(_) => None,
+        Err(why) => Some(format!(". Read as a function pointer, {why}")),
+    }
+}
+
 /// Every contradiction in an annotations file, and what waits. `measured` is the measurement of
 /// the image it names, where there is one: then its library and its image are held to it, and no
 /// unexported function's address may be an export's.
@@ -1251,11 +1270,11 @@ fn check_functions(f: &mut Faults, doc: &Map<String, Value>, exports: &BTreeMap<
 fn check_prototype(f: &mut Faults, at: &str, entry: &Map<String, Value>) {
     let returns = entry.get("returns");
     if let Some(r) = returns {
-        if !r.as_str().is_some_and(is_type_spelling) {
+        if let Some(why) = r.as_str().map_or(Some(String::new()), prototype_type_fault) {
             f.add(
                 format!("{at}.returns"),
                 "bad-type",
-                format!("{r} is not a type as names/ spells one: `void`, `int32_t`, `char *`"),
+                format!("{r} is not a type as names/ spells one: `void`, `int32_t`, `char *`{why}"),
             );
         }
     }
@@ -1290,12 +1309,16 @@ fn check_prototype(f: &mut Faults, at: &str, entry: &Map<String, Value>) {
         };
         f.unknown_keys(&here, p, PARAM_KEYS, "a parameter");
         let ty = p.get("type").and_then(Value::as_str);
-        if !ty.is_some_and(|t| is_type_spelling(t) && t.trim() != "void") {
+        let fault = match ty.filter(|t| t.trim() != "void") {
+            Some(t) => prototype_type_fault(t),
+            None => Some(String::new()),
+        };
+        if let Some(why) = fault {
             f.add(
                 format!("{here}.type"),
                 "bad-type",
                 format!(
-                    "{} is not a parameter's type as names/ spells one: `int32_t`, `char *`",
+                    "{} is not a parameter's type as names/ spells one: `int32_t`, `char *`{why}",
                     p.get("type").unwrap_or(&Value::Null)
                 ),
             );

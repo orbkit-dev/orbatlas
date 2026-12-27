@@ -73,8 +73,10 @@ pub(super) fn check(
             _ => Err("no chosen prototype was resolved"),
         };
         let applied = expected.as_ref().is_ok_and(|mapped| {
-            // Unknown pointer and function-pointer fallbacks are not the requested type.
-            mapped.substituted.is_none()
+            // An unknown pointer's fallback is not the requested type. A function pointer's one
+            // form is `code *`, as libc's is, where each type of its signature is known.
+            (mapped.substituted.is_none()
+                || atlas_choices::described::has_signature(ty) && mapped.unknown.is_none())
                 && actual.is_some_and(|actual| canonical(actual) == canonical(&mapped.text))
         });
         if !applied {
@@ -85,9 +87,29 @@ pub(super) fn check(
             } else {
                 "returns"
             };
+            let malformed = atlas_choices::described::has_signature(ty)
+                .then(|| atlas_choices::described::FunctionPointer::read(ty).err())
+                .flatten();
             let detail = match expected {
+                // The reason the names check and Save give, whatever the C fell back to.
+                _ if malformed.is_some() => {
+                    format!("no function pointer, {}", malformed.unwrap_or_default())
+                }
                 Err(why) => why.to_string(),
-                Ok(_) => format!("the final C declares {}", actual.unwrap_or("no type here")),
+                Ok(mapped) => {
+                    let shown =
+                        format!("the final C declares {}", actual.unwrap_or("no type here"));
+                    match &mapped.unknown {
+                        Some(t)
+                            if t != ty.trim() && atlas_choices::described::has_signature(ty) =>
+                        {
+                            format!(
+                                "{shown}, and nothing declares the type `{t}` its signature names"
+                            )
+                        }
+                        _ => shown,
+                    }
+                }
             };
             issues.push(SubmitIssue {
                 item: SubmitItem::Choice {
@@ -147,6 +169,10 @@ fn canonical(ty: &str) -> String {
 
 /// The generator reads array bounds back without their original spacing or leading zeros.
 fn source_type(ty: &str) -> String {
+    // The reader's own spelling: a declaration leaves out the spaces around the name's place.
+    if let Ok(f) = atlas_choices::described::FunctionPointer::read(ty) {
+        return words(&f.spelling());
+    }
     match atlas_shared::types::array(ty.trim()) {
         Some((base, count)) => format!("{}[{count}]", source_type(base)),
         None => words(ty),

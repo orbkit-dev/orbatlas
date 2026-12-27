@@ -9,6 +9,7 @@ use atlas_api::{
     Reuse, SeeAlsoChoice, Source, SourceForm, SourceKind, Step, StepAt, StepState, StepTake, Steps,
     Suggested, TextAsk, Typed, Where,
 };
+use atlas_choices::described;
 use atlas_choices::entries::Entry;
 use atlas_generate::libc_report::LibcDeclared;
 use serde_json::{Map, Value};
@@ -617,6 +618,16 @@ fn decl(text: impl Into<String>, m: Option<Mark>) -> DeclPart {
     }
 }
 
+/// What C writes before and after the name declared with `ty`, a function pointer; `None` for any
+/// other type, and for one that cannot be read, which is shown as it is.
+fn around(ty: &str) -> Option<(String, String)> {
+    let f = described::has_signature(ty)
+        .then(|| described::FunctionPointer::read(ty).ok())
+        .flatten()?;
+    let (before, after) = f.around();
+    Some((format!("{before}{}", f.gap()), after.to_string()))
+}
+
 /// The declaration line marked part by part (serve's page's declLine, or libc's), its status
 /// lines, the header block and every source as a chip.
 pub fn declaration(f: &FunctionId, r: &Reads) -> Result<Declaration, Refusal> {
@@ -648,6 +659,8 @@ pub fn declaration(f: &FunctionId, r: &Reads) -> Result<Declaration, Refusal> {
             ));
         }
         None => {
+            // What a returned function pointer writes after the function's list.
+            let mut after = None;
             match &head.returns {
                 Some(ret) => {
                     let m = if head.returns_sourced.unwrap_or(false) {
@@ -655,7 +668,13 @@ pub fn declaration(f: &FunctionId, r: &Reads) -> Result<Declaration, Refusal> {
                     } else {
                         mark("×", "unsourced")
                     };
-                    parts.push(decl(format!("{ret} "), m));
+                    match around(ret) {
+                        Some((before, rest)) => {
+                            parts.push(decl(before, m.clone()));
+                            after = Some(decl(rest, m));
+                        }
+                        None => parts.push(decl(format!("{ret} "), m)),
+                    }
                 }
                 None => parts.push(decl("? ", mark("○", "unknown"))),
             }
@@ -668,6 +687,8 @@ pub fn declaration(f: &FunctionId, r: &Reads) -> Result<Declaration, Refusal> {
                 if i > 0 {
                     parts.push(decl(", ", None));
                 }
+                // What a function pointer writes after the name, marked as its type is.
+                let mut after = None;
                 let d = x.declared.clone().unwrap_or_default();
                 let unsourced = |part: &str| x.unsourced.iter().any(|u| u == part);
                 match d.spelling.as_deref() {
@@ -683,7 +704,13 @@ pub fn declaration(f: &FunctionId, r: &Reads) -> Result<Declaration, Refusal> {
                         } else {
                             mark("●", "sourced")
                         };
-                        parts.push(decl(ty, m));
+                        match around(ty) {
+                            Some((before, rest)) => {
+                                parts.push(decl(before, m.clone()));
+                                after = Some(decl(rest, m));
+                            }
+                            None => parts.push(decl(ty, m)),
+                        }
                     }
                     // An argument measured or counted is always said.
                     None => parts.push(decl(
@@ -697,7 +724,9 @@ pub fn declaration(f: &FunctionId, r: &Reads) -> Result<Declaration, Refusal> {
                     )),
                 }
                 if let Some(name) = d.name.as_deref() {
-                    parts.push(decl(" ", None));
+                    if after.is_none() {
+                        parts.push(decl(" ", None));
+                    }
                     let m = if unsourced("name") {
                         mark("×", "unsourced")
                     } else {
@@ -705,11 +734,15 @@ pub fn declaration(f: &FunctionId, r: &Reads) -> Result<Declaration, Refusal> {
                     };
                     parts.push(decl(name, m));
                 }
+                parts.extend(after);
             }
             if head.variadic {
                 parts.push(decl(if params.is_empty() { "..." } else { ", ..." }, None));
             }
-            parts.push(decl(");", None));
+            match after {
+                Some(rest) => parts.extend([decl(")", None), rest, decl(";", None)]),
+                None => parts.push(decl(");", None)),
+            }
         }
     }
     let mut sources: Vec<Cited> = Vec::new();
@@ -783,6 +816,7 @@ fn prototype_text(p: &atlas_external::freebsd_man::Prototype) -> String {
         .params
         .iter()
         .map(|q| match &q.name {
+            Some(n) if described::has_signature(&q.ty) => described::declare(&q.ty, Some(n)),
             Some(n) if q.ty.ends_with('*') => format!("{}{n}", q.ty),
             Some(n) => format!("{} {n}", q.ty),
             None => q.ty.clone(),
@@ -790,6 +824,10 @@ fn prototype_text(p: &atlas_external::freebsd_man::Prototype) -> String {
         .chain(p.variadic.then(|| "...".to_string()))
         .collect();
     let returns = p.returns.as_deref().unwrap_or("int");
+    if described::has_signature(returns) {
+        let function = format!("{}({})", p.name, params.join(", "));
+        return format!("{};", described::declare(returns, Some(&function)));
+    }
     let sep = if returns.ends_with('*') { "" } else { " " };
     format!("{returns}{sep}{}({});", p.name, params.join(", "))
 }
@@ -2014,5 +2052,38 @@ fn see_also_said(why: &atlas_api::SeeAlsoWhy) -> String {
         atlas_api::SeeAlsoWhy::Caller { caller } => {
             format!("a declared function that {caller} calls with it")
         }
+    }
+}
+
+#[cfg(test)]
+mod prototype_text_tests {
+    use atlas_external::freebsd_man::{split_param, Prototype};
+
+    /// atl-107.71: libc's page declares a function pointer around its name, as a parameter and as
+    /// what the function returns. The controls: a plain pointer and a value, beside the name.
+    #[test]
+    fn a_page_s_function_pointers_stand_around_their_names() {
+        let shown = |returns: &str, params: &[&str]| {
+            super::prototype_text(&Prototype {
+                name: "f".into(),
+                returns: Some(returns.into()),
+                params: params.iter().map(|p| split_param(p)).collect(),
+                variadic: false,
+                page: String::new(),
+                line: 1,
+            })
+        };
+        assert_eq!(
+            "int f(void *(*start)(void *), const char *path, int flags);",
+            shown(
+                "int",
+                &["void *(*start)(void *)", "const char *path", "int flags"]
+            )
+        );
+        assert_eq!(
+            "void (*f(int sig))(int);",
+            shown("void (*)(int)", &["int sig"])
+        );
+        assert_eq!("char *f(int sig);", shown("char *", &["int sig"]));
     }
 }

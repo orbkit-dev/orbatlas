@@ -342,6 +342,11 @@ an array return is refused. A new or changed unusable type is refused with its c
 key, source and type name. A parameter name or source edit does not recheck unchanged
 types. An open-reading reason cannot excuse a changed prototype type that does not reach C.
 
+A parameter or a return may be a function pointer with its signature, `void *(*)(void *)`, spelled
+without a name. The C shows it as `code *`, which the gate accepts as that type; the
+signature stays in names/ or annotations/ and in the header. A malformed signature is refused, and so is
+one that names a type nothing declares ([names-schema.md](names-schema.md) has the rules).
+
 Local names are checked against uses in the final C. Naming one merged value can
 expose another local; pending names are retried against the resulting storage map.
 A local choice that still names no use is refused with its choice key, source and

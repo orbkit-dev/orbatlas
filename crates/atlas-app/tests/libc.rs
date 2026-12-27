@@ -161,6 +161,13 @@ fn a_function_linked_by_libc_is_shown_with_libcs_declaration_where_its_page_agre
         params
     );
 
+    // atl-107.71: the evidence writes the same declaration, the name inside the function pointer.
+    let evidence = wb.session.function_evidence(&n).join("\n");
+    assert!(
+        evidence.contains(&format!("prototype: {prototype} — ")),
+        "{evidence}"
+    );
+
     // Criterion 2: one done step, no arity to choose and nothing waiting.
     let (st, findings) = steps_of(&wb, "pthread_once");
     assert_eq!(1, st.steps.len(), "{:?}", st.steps);

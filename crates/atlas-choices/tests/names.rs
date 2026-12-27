@@ -2759,6 +2759,177 @@ fn wchar_t_is_refused_in_every_position() {
     }
 }
 
+/// atl-107.71: a function pointer with its signature is a parameter's and a return's type, held to
+/// what the types it names are held to. The controls: a signature C has none of, and each type inside
+/// that is refused on its own, are refused with the reason, at the type itself.
+#[test]
+fn a_function_pointer_is_a_type_of_a_prototype_and_its_signature_is_checked() {
+    let mut exact = measured();
+    let record = &mut exact["functions"][nid("sceImeClose")];
+    record["return_use"] = Value::Null;
+    record["returns"] = Value::Null;
+    let with = |parameter: bool, ty: &str| {
+        let mut doc = real_names();
+        if parameter {
+            entry_of(&mut doc, "functions", "function", "sceImeGetPanelSize")["params"][0]
+                ["type"] = json!(ty);
+        } else {
+            entry_of(&mut doc, "functions", "function", "sceImeClose")["returns"] = json!(ty);
+        }
+        check(&doc, &exact)
+    };
+    for parameter in [true, false] {
+        for ty in [
+            "const void *",
+            "void *(*)(void *)",
+            "void (*)(void)",
+            "void (**)(int32_t)",
+            "int32_t (*)(const char *format, ...)",
+            "void (*)(int32_t (*)(SceImeParam *, uint32_t[4]), void *)",
+            "void (*(*)(int32_t))(struct stat *)",
+        ] {
+            let faults = with(parameter, ty);
+            assert!(faults.is_empty(), "{ty}: {faults:#?}");
+        }
+        for (ty, code, said) in [
+            ("void *(*)(void", "unknown-type", "`)` is missing"),
+            ("void *(*)(void *", "unknown-type", "`)` is missing"),
+            ("void (*)()", "unknown-type", "`(void)`"),
+            ("void (*)(char *restrict)", "unknown-type", "no C++ keyword"),
+            ("void (*[2])(int32_t)", "unknown-type", "`(**)`"),
+            (
+                "void (*)(SyntheticMissing *)",
+                "undeclared-type",
+                "`SyntheticMissing *`",
+            ),
+            (
+                "SyntheticMissing (*)(void)",
+                "undeclared-type",
+                "`SyntheticMissing`",
+            ),
+            ("void (*)(void (*)(stat *))", "undeclared-type", "`stat *`"),
+            ("void (*)(wchar_t)", "wide-char-type", "char16_t"),
+            ("void (*)(int int)", "undeclared-type", "`int int`"),
+        ] {
+            let faults = with(parameter, ty);
+            let at = if parameter {
+                "params[0].type"
+            } else {
+                "returns"
+            };
+            assert!(
+                faults
+                    .iter()
+                    .any(|f| f.code == code && f.at.ends_with(at) && f.message.contains(said)),
+                "{ty}: {faults:#?}"
+            );
+        }
+    }
+}
+
+/// atl-107.71: a prototype alone spells one. The controls are the test above's parameter and return.
+#[test]
+fn a_function_pointer_is_refused_as_a_field_an_object_and_a_bound_type() {
+    let ty = "void (*)(int32_t)";
+    let refused =
+        |doc: &Map<String, Value>, at: &str| {
+            let faults = check(doc, &measured());
+            assert!(
+                faults.iter().any(|f| f.at.starts_with(at)
+                    && matches!(f.code, "undeclared-type" | "unknown-type")),
+                "{at}: {faults:#?}"
+            );
+        };
+    let mut doc = real_names();
+    entry_of(&mut doc, "structures", "structure", "SceImeParam")["fields"][0]["type"] = json!(ty);
+    refused(&doc, "structures.SceImeParam.fields[0]");
+    let mut doc = real_names();
+    doc.insert(
+        "objects".into(),
+        json!([{"nid": "f7uOxY9mM1U", "name": "buffer", "type": ty,
+                "sources": [{"for": ["name", "type"], "kind": "reading",
+                             "image": "libSceIme.sprx", "at": "0x0"}]}]),
+    );
+    refused(&doc, "objects");
+}
+
+/// A function pointer is passed as an address, so the arguments after it keep their places. The
+/// control: a malformed one has no place.
+#[test]
+fn a_function_pointer_is_passed_in_an_integer_register() {
+    let none = std::collections::BTreeMap::<String, u64>::new();
+    for ty in ["void *(*)(void *)", "void (**)(int)"] {
+        assert_eq!(Some(names::Passing::Integer), names::passing(ty, &none));
+        assert_eq!(Some(8), names::prototype_type_size(ty, &none));
+        assert_eq!(None, type_size(ty, &none));
+    }
+    assert_eq!(None, names::passing("void *(*)(void *", &none));
+}
+
+/// A function pointer is an address to the measurement: refused for an argument measured narrower than
+/// one, and agreeing with a return measured as one. The controls: the same places with an integer,
+/// and with a signature cut short, which is no address.
+#[test]
+fn a_function_pointer_is_held_to_the_measured_class_and_return_as_a_pointer_is() {
+    let ty = "void *(*)(void *)";
+    let class = |position: usize, ty: &str| {
+        let mut params = json!([{"name": "param", "type": "SceImeParam *"},
+                                {"name": "count", "type": "uint32_t"}]);
+        params[position]["type"] = json!(ty);
+        let doc = synthetic_names(
+            json!([{"function": "sceImeParamInit", "returns": "void", "params": params}]),
+            json!([]),
+        );
+        codes(&doc, &synthetic())
+            .into_iter()
+            .filter(|c| c.starts_with("type-"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(vec!["type-is-a-pointer"], class(1, ty));
+    assert_eq!(Vec::<&str>::new(), class(1, "uint32_t"));
+    assert_eq!(Vec::<&str>::new(), class(0, ty));
+    assert_eq!(vec!["type-not-a-pointer"], class(0, "uint64_t"));
+
+    let none = std::collections::BTreeMap::<String, u64>::new();
+    let returned = |ty: &str| {
+        let record = json!({"return_use": {"address": 3, "reads": {"64": 1}, "source": "a test"}});
+        names::return_disagreement(&json!({"returns": ty}), &record, &none)
+    };
+    assert_eq!(None, returned(ty));
+    assert_eq!(None, returned("void *"));
+    for no in ["uint64_t", "void *(*)(void *"] {
+        assert!(returned(no).is_some_and(|w| w.contains("is not a pointer")));
+    }
+}
+
+/// The reason a signature is no type is the first thing said of it, and nothing suggests another
+/// kind of type. The control: a type with no signature gets the general words.
+#[test]
+fn a_faulty_signature_says_its_reason_first() {
+    for parameter in [true, false] {
+        let said = |ty: &str| {
+            let mut doc = real_names();
+            if parameter {
+                entry_of(&mut doc, "functions", "function", "sceImeGetPanelSize")["params"][0]
+                    ["type"] = json!(ty);
+            } else {
+                entry_of(&mut doc, "functions", "function", "sceImeClose")["returns"] = json!(ty);
+            }
+            let faults = check(&doc, &measured());
+            let fault = faults.iter().find(|f| f.code == "unknown-type");
+            fault.expect(ty).message.clone()
+        };
+        let message = said("void (*)(int32_t[])");
+        assert!(
+            message.starts_with("\"void (*)(int32_t[])\" is no function pointer: "),
+            "{message}"
+        );
+        assert!(message.ends_with("spell it `int32_t *`"), "{message}");
+        assert!(!message.contains("a standard type"), "{message}");
+        assert!(said("synthetic_missing").contains("not a type this tool can size"));
+    }
+}
+
 /// A word is compared whole: an identifier that only contains wchar_t is not refused.
 #[test]
 fn a_word_that_contains_wchar_t_is_not_wchar_t() {

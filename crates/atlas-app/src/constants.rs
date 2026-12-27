@@ -610,7 +610,7 @@ pub fn argument(session: &Session, nid: &str, position: usize) -> Result<Argumen
     };
     let declared_bits = info.ty.as_deref().and_then(|t| {
         let sizes = atlas_choices::names::structure_sizes(session.names(), session.measured());
-        atlas_shared::types::type_size(t, &sizes).map(|s| s * 8)
+        atlas_choices::names::prototype_type_size(t, &sizes).map(|s| s * 8)
     });
     let base = measured_bits
         .or(declared_bits)

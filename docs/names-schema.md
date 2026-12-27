@@ -76,6 +76,36 @@ leaves out the `restrict` of a type it keeps. A type spelled with it by hand is 
 the message saying how to spell it. A take whose type the check cannot size at all is refused,
 with why, rather than leave the argument with no place in the list.
 
+## A function pointer in a prototype (atl-107.71)
+
+A parameter's type and a function's return type may be a pointer to a function, spelled whole and
+without a name: `void *(*)(void *)`. The same holds for a prototype in annotations/. The header and the
+manual page declare it with its signature, around the name: `void *(*start)(void *)` as a
+parameter, `void (*sceFoo(int32_t a))(int32_t)` as a return type. One reader takes the spelling
+apart (`atlas_choices::described::FunctionPointer`) for every check, the header, the manual page, the
+type pages and the decompiler. Two places do not ask it: a window, which may depend on no crate of
+ours, puts the name in by `atlas_api::declared`, held to the reader by a test; and
+`include/libc-report.md` writes libc's own parameters as a type and a name side by side.
+
+- Each type of the signature follows the rules of any other type: one that no header and no entry
+  declares is `undeclared-type`, `wchar_t` is `wide-char-type`, `restrict` is refused, and a renamed
+  structure is respelled inside it. It needs no size.
+- A signature may hold another function pointer, as a parameter or as what it returns, arrays with a
+  count, which is written as it is spelled and so takes no leading zero, qualifiers, names for its parameters and a closing `...` after at least one parameter.
+  `void (**)(int32_t)`, a pointer to such a pointer, is a type of its own.
+- Refused as `unknown-type` (`bad-type` in annotations/), the message giving the reason: a malformed
+  signature; `()`, which leaves the arguments open in C and means none in C++ (spell `(void)`); a function
+  without its `(*)`; an array of function pointers, which a parameter passes as `(**)`; a pointer to
+  an array; an array with no count, a count C reads as octal, or more than 4294967295 elements; a tab
+  or a line break; a name in the place the parameter's own name goes. A space around that place,
+  `( * )`, changes nothing.
+- A name inside a signature is held to be an identifier that C and C++ reserve for nothing else, not
+  to be no macro of a header (`NULL`), as any parameter's name.
+- A field, an object, a binding, a local and a global do not take one.
+
+The decompiler keeps no signature: it is told `code *`, one star for each of the spelling's, for libc's
+functions as for ours. A type inside that nothing declares is told apart and refused on submission.
+
 ## A chosen arity's parameter list (ATL-54, decision-15)
 
 ps4-abi decision-39 lets a function entry carry `arity: {value: N, sources: [...]}`, the integer

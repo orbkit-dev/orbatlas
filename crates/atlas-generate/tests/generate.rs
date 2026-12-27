@@ -1652,6 +1652,113 @@ fn test_a_function_meeting_decision_14_is_declared_from_its_measurement() {
     }
 }
 
+/// libSceIme's header with one more function, [`MEASURED_ONLY`] of [`declarable`]'s record with its
+/// return unmeasured, declared by a names entry of the types `returns` and `param` (none: no list).
+fn header_of_types(returns: &str, param: Option<&str>) -> String {
+    let mut record = declarable();
+    record["return_use"] = Value::Null;
+    record["returns"] = Value::Null;
+    let mut measured = measured_doc();
+    measured["functions"][atlas_shared::nid(MEASURED_ONLY)] = record;
+    let mut names = names_doc();
+    let source = names["functions"][0]["sources"][0].clone();
+    let mut both = source.clone();
+    both["for"] = json!(["name", "type"]);
+    let mut entry = json!({"function": MEASURED_ONLY, "returns": returns, "sources": [source]});
+    if let Some(ty) = param {
+        entry["params"] = json!([
+            {"name": "start", "type": ty, "sources": [both.clone()]},
+            {"name": "count", "type": "int64_t", "sources": [both]},
+        ]);
+    }
+    names["functions"].as_array_mut().unwrap().push(entry);
+    atlas_generate::generate::header_text(
+        "libSceIme",
+        &measured,
+        &names,
+        "names/libSceIme.yaml",
+        "measured/libSceIme.json",
+        &Default::default(),
+        support::pinned().headers(),
+    )
+    .unwrap_or_else(|why| panic!("{returns} {param:?}: {why:?}"))
+}
+
+/// Whether `text` compiles as libSceIme.h, in C and in C++.
+fn compiles(text: &str) -> [bool; 2] {
+    let scratch = Scratch::new("function-pointers");
+    let dir = scratch.0.join("orbis");
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    std::fs::write(dir.join("libSceIme.h"), text).expect("write");
+    std::fs::write(dir.join("types.h"), atlas_generate::generate::TYPES_H).expect("write");
+    [false, true].map(|cxx| {
+        compile_header(&scratch.0, "libSceIme.h", cxx)
+            .status
+            .success()
+    })
+}
+
+/// atl-107.71: a function pointer is declared with its signature, as a parameter and as what the
+/// function returns, and the header compiles in C and in C++. The controls: the same function with a
+/// plain `void *`, whose header compiles and spells none, and the declaration with the name beside
+/// the type, which compiles in neither.
+#[test]
+fn a_function_pointer_is_declared_around_its_name_and_a_name_beside_it_compiles_in_neither() {
+    let f = MEASURED_ONLY;
+    let plain = header_of_types("void *", Some("void *"));
+    assert!(plain.contains(&format!("void * {f}(void *start, int64_t count);")));
+    assert!(!plain.contains("(*start)"));
+    assert_eq!([true, true], compiles(&plain));
+    for (returns, param, declared) in [
+        (
+            "int32_t",
+            Some("void *(*)(void *)"),
+            format!("int32_t {f}(void *(*start)(void *), int64_t count);"),
+        ),
+        (
+            "void (*)(int32_t)",
+            Some("int32_t (**)(const struct stat *, ...)"),
+            format!(
+                "void (*{f}(int32_t (**start)(const struct stat *, ...), int64_t count))(int32_t);"
+            ),
+        ),
+        (
+            "void (*(*)(void (*)(void)))(SceImeParam *)",
+            Some("void (*)(int32_t (*)(uint8_t[4]), char16_t)"),
+            format!(
+                "void (*(*{f}(void (*start)(int32_t (*)(uint8_t[4]), char16_t), int64_t count))\
+                 (void (*)(void)))(SceImeParam *);"
+            ),
+        ),
+        (
+            "void (*)(int32_t)",
+            None,
+            format!("void (*{f}())(int32_t);"),
+        ),
+    ] {
+        let text = header_of_types(returns, param);
+        assert!(text.contains(&declared), "{declared} in {text}");
+        if param.is_none() {
+            assert!(
+                text.contains(&format!("void (*{f}(...))(int32_t);")),
+                "{text}"
+            );
+        }
+        assert_eq!([true, true], compiles(&text), "{declared}");
+        let beside = text.replace(&declared, &format!("{returns} {f}(int64_t count);"));
+        let beside = if returns == "int32_t" {
+            text.replace("(*start)(void *)", "(*)(void *) start")
+        } else {
+            beside
+        };
+        assert_ne!(text, beside);
+        assert!(!compiles(&beside)[0], "{returns} {f}");
+        if param.is_some() {
+            assert!(!compiles(&beside)[1], "{returns} {f}");
+        }
+    }
+}
+
 /// `declarable()` with its floor from a run that answered one call instead of running it (ps4-abi ABI-144).
 fn answered(record: &mut Value) {
     let floor = &mut record["arity"]["floor"];

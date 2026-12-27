@@ -161,3 +161,63 @@ fn unresolved_hover_keeps_state_source_and_arguments_without_following_with_cont
         );
     }
 }
+
+/// atl-107.71: a call's card declares a function pointer around its name, as a parameter and as what
+/// the callee returns. The controls: a plain pointer and a value, beside their names.
+#[test]
+fn a_calls_card_writes_the_name_inside_a_function_pointer_with_plain_controls() {
+    let shown = |returns: &str, ty: &str| {
+        let mut recording = Fake::tiny().recording().clone();
+        let (call, card) = recording
+            .cards
+            .iter_mut()
+            .find(|(_, card)| card.as_ref().is_ok_and(|c| c.name == "sceTinyTakesBuffer"))
+            .expect("a resolved call's card");
+        let function = call.function.clone();
+        card.as_mut().unwrap().signature = Some(atlas_api::Signature {
+            returns: returns.into(),
+            params: vec![
+                atlas_api::Param {
+                    ty: ty.into(),
+                    name: "start".into(),
+                },
+                atlas_api::Param {
+                    ty: "int32_t".into(),
+                    name: "count".into(),
+                },
+            ],
+            variadic: false,
+        });
+        let mut app = AtlasUi::new(Box::new(Fake::new(recording)));
+        app.show_tab(Tab::Code);
+        app.sel.function = Some(function);
+        app.code.hover_delay = 0.0;
+        let mut h = support::harness_sized(app, (1440.0, 900.0));
+        h.run_steps(5);
+        let token = h
+            .query_all_by_label("sceTinyTakesBuffer")
+            .last()
+            .expect("the call")
+            .rect();
+        h.hover_at(token.center());
+        h.run_steps(8);
+        assert!(h.state().code.card_open());
+        support::shot(&mut h, &format!("call-card-{}", ty.matches('(').count()));
+        support::plain::drawn(&h).join("\n")
+    };
+    for (returns, ty, line) in [
+        (
+            "void (*)(int32_t)",
+            "void *(*)(void *)",
+            "void (*sceTinyTakesBuffer(void *(*start)(void *), int32_t count))(int32_t)",
+        ),
+        (
+            "int32_t",
+            "const void *",
+            "int32_t sceTinyTakesBuffer(const void *start, int32_t count)",
+        ),
+    ] {
+        let drawn = shown(returns, ty);
+        assert!(support::plain::normal(&drawn).contains(line), "{drawn}");
+    }
+}

@@ -2298,8 +2298,7 @@ fn choices_of(fill: &FillIn) -> Vec<(String, SourceKind, String, Edit)> {
         .iter()
         .map(|x| {
             let value = match &x.ty {
-                Some(ty) if ty.ends_with('*') => format!("{ty}{}", x.name),
-                Some(ty) => format!("{ty} {}", x.name),
+                Some(ty) => atlas_api::declared(ty, &x.name),
                 None => x.name.clone(),
             };
             (

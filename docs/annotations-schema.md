@@ -28,6 +28,10 @@ function is still shown as `fn_<address>`. Removing its name keeps the descripti
 the last description from an unnamed entry removes that entry. A prototype still rides on
 a chosen name.
 
+A prototype's `returns` and each parameter's `type` may be a function pointer with its signature,
+`void *(*)(void *)`, by the rules of [names-schema.md](names-schema.md); a malformed one is `bad-type`. A local's
+and a global's type may not.
+
 Like the rest of annotations/, this is for reading the image only; it belongs to no header,
 manual page or site.
 

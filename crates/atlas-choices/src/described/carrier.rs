@@ -20,8 +20,14 @@ enum Tag {
     Union,
 }
 
+/// Whether libc's `spelling` points at a function. A page can cut one short (`void (*`, signal(3)'s
+/// return of FreeBSD 9), and what is left of it still says so; `(char *)0` and `_Atomic(T) *` do not.
+fn points_at_function(spelling: &str) -> bool {
+    spelling.contains("(*") || FunctionPointer::read(spelling).is_ok()
+}
+
 fn base_parts(spelling: &str) -> Option<(String, usize, Option<Tag>)> {
-    if spelling.contains("(*") {
+    if points_at_function(spelling) {
         return None;
     }
     let (body, array) = match spelling.find('[') {
@@ -120,7 +126,7 @@ impl<'a> Carrier<'a> {
 
     /// Whether decomp takes `spelling` as it is.
     fn known(&self, spelling: &str) -> bool {
-        spelling.contains("(*")
+        points_at_function(spelling)
             || decomp_type(spelling, &self.structs).is_ok_and(|m| m.substituted.is_none())
     }
 
@@ -155,9 +161,11 @@ impl<'a> Carrier<'a> {
         substituted: &mut Vec<String>,
     ) -> Result<String, String> {
         let original = spelling.trim();
-        if original.contains("(*") {
-            substituted.push(format!("{original} → code *"));
-            return Ok("code *".into());
+        if points_at_function(original) {
+            let text = FunctionPointer::read(original)
+                .map_or_else(|_| "code *".to_string(), |f| code_pointer(&f));
+            substituted.push(format!("{original} → {text}"));
+            return Ok(text);
         }
         if let Ok(m) = decomp_type(original, &self.structs) {
             if m.substituted.is_none() {

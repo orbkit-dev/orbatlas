@@ -1184,3 +1184,218 @@ fn header_catalog_returns_pass_save_with_unknown_prototype_control() {
         assert!(!saved.written.is_empty());
     }
 }
+
+/// atl-107.71: a function pointer in an unexported function's prototype is told as `code *`, passes
+/// the gate and Save, and is read back with its signature. The controls: a malformed signature, a type
+/// inside that nothing declares, and `void *`, which is told as itself.
+#[test]
+fn a_function_pointer_reaches_the_c_and_annotations_with_malformed_and_undeclared_controls() {
+    let dir = project_with_types(false, false, false, true);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = callee(&app, "sceTinyPrototypeOffset");
+    let edits = |app: &App, ty: &str| {
+        let mut edits = reasons(app, &function, false);
+        edits.push(label(
+            app,
+            &function,
+            "int64_t",
+            vec![Param {
+                name: "start".into(),
+                ty: ty.into(),
+            }],
+        ));
+        edits
+    };
+    let before = text(&app, &function);
+    for (ty, said) in [
+        ("void *(*)(void", "`)` is missing"),
+        ("void (*)()", "`(void)`"),
+        ("void (*)(SyntheticMissing *)", "`SyntheticMissing *`"),
+    ] {
+        let batch = edits(&app, ty);
+        let refused = format!("{:?}", submit(&mut app, &function, batch).unwrap_err());
+        assert!(refused.contains(said), "{ty}: {refused}");
+        assert_eq!(before, text(&app, &function));
+    }
+    for (ty, shown) in [
+        ("void *", "void *start"),
+        ("void *(*)(void *)", "code *start"),
+    ] {
+        let batch = edits(&app, ty);
+        let batch = of_the_resulting_c(&app, &function, batch);
+        submit(&mut app, &function, batch).unwrap();
+        let c = text(&app, &function);
+        assert!(c.contains(shown), "{ty}: {c}");
+        assert!(!c.contains("not applied"), "{ty}: {c}");
+        if ty == "void *" {
+            run(&mut app, Edit::Undo);
+        }
+    }
+    let saved = app.save_submission(app.revision()).unwrap();
+    assert!(saved.save.refused.is_empty(), "{saved:?}");
+    let reopened = tiny::open(&dir, &support::settings()).unwrap();
+    assert!(text(&reopened, &function).contains("code *start"));
+    let kept = saved.written.iter().any(|p| {
+        std::fs::read_to_string(dir.join(tiny::REPO).join(p))
+            .is_ok_and(|t| t.contains("void *(*)(void *)"))
+    });
+    assert!(kept, "{saved:?}");
+}
+
+/// atl-107.71: an export's returned function pointer passes the names check, the gate and Save. The
+/// control: a type of its signature that no header declares is refused.
+#[test]
+fn a_returned_function_pointer_passes_save_with_an_undeclared_type_control() {
+    let dir = project_with_types(false, false, false, true);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f("sceTinyPrototypeInfo");
+    run(
+        &mut app,
+        Edit::FunctionName {
+            function: function.clone(),
+            name: "sceTinyPrototypeInfo".into(),
+        },
+    );
+    let build = |app: &mut App, ty: &str| {
+        let mut declaration = vec![
+            Edit::Arity {
+                function: function.clone(),
+                arity: 0,
+                source: source(app, &function),
+                also: vec![],
+            },
+            Edit::Returns {
+                function: function.clone(),
+                ty: ty.into(),
+                source: source(app, &function),
+                also: vec![],
+            },
+        ];
+        run(
+            app,
+            Edit::Batch {
+                edits: declaration.clone(),
+            },
+        );
+        let open = reasons(app, &function, true);
+        run(app, Edit::Undo);
+        declaration.extend(open);
+        declaration
+    };
+    let bad = build(&mut app, "void (*)(SyntheticMissing *)");
+    let refused = format!("{:?}", submit(&mut app, &function, bad).unwrap_err());
+    assert!(refused.contains("SyntheticMissing *"), "{refused}");
+    let good = build(&mut app, "void (*)(int32_t)");
+    submit(&mut app, &function, good).unwrap();
+    let c = text(&app, &function);
+    assert!(c.contains("code * sceTinyPrototypeInfo(void)"), "{c}");
+    let shown: String = app
+        .declaration(app.revision(), &function)
+        .unwrap()
+        .parts
+        .iter()
+        .map(|p| p.text.as_str())
+        .collect();
+    assert!(
+        shown.starts_with("void (*sceTinyPrototypeInfo(") && shown.ends_with("))(int32_t);"),
+        "{shown}"
+    );
+    let saved = app.save_submission(app.revision()).unwrap();
+    assert!(saved.save.refused.is_empty(), "{saved:?}");
+    assert!(!saved.written.is_empty());
+}
+
+/// atl-107.71, the case of a thread's start routine: a submission gives an export's parameter a
+/// function pointer, and its C, its declaration, Save and a second opening have the type and the name.
+/// A space around the name's place changes nothing. The controls: `void *` is told as itself, and a
+/// spelling the names check refuses is refused here with the same reason.
+#[test]
+fn a_function_pointer_parameter_of_an_export_reaches_the_c_save_and_reopening_with_controls() {
+    let function = f("sceTinyPrototypeOffset");
+    let build = |app: &App, ty: &str| {
+        let source = source(app, &function);
+        let mut edits = reasons(app, &function, true);
+        edits.push(Edit::Arity {
+            function: function.clone(),
+            arity: 2,
+            source: source.clone(),
+            also: vec![],
+        });
+        edits.push(Edit::Returns {
+            function: function.clone(),
+            ty: "int64_t".into(),
+            source: source.clone(),
+            also: vec![],
+        });
+        for (index, name, ty) in [(0, "start", ty), (1, "count", "int64_t")] {
+            for (part, text) in [(Part::Type, ty), (Part::Name, name)] {
+                edits.push(Edit::Param {
+                    function: function.clone(),
+                    index,
+                    part,
+                    text: text.into(),
+                    source: source.clone(),
+                    also: vec![],
+                });
+            }
+        }
+        of_the_resulting_c(app, &function, edits)
+    };
+    for (ty, in_c, declared) in [
+        ("void *", "void *start", "(void * start, "),
+        (
+            "void *(*)(void *)",
+            "code *start",
+            "(void *(*start)(void *), ",
+        ),
+        (
+            "void *( * )(void *)",
+            "code *start",
+            "(void *( *start)(void *), ",
+        ),
+        (
+            "void *(* const )(void *)",
+            "code *start",
+            "(void *(* const start)(void *), ",
+        ),
+    ] {
+        let dir = project_with_types(false, false, false, true);
+        let mut app = tiny::open(&dir, &support::settings()).unwrap();
+        run(
+            &mut app,
+            Edit::FunctionName {
+                function: function.clone(),
+                name: "sceTinyPrototypeOffset".into(),
+            },
+        );
+        for (bad, said) in [
+            ("void *(*\t)(void *)", "write a space"),
+            ("void *(*)(uint8_t[08])", "spell it `8`"),
+            ("void *(*)(void", "`)` is missing"),
+        ] {
+            let batch = build(&app, bad);
+            let refused = format!("{:?}", submit(&mut app, &function, batch).unwrap_err());
+            assert!(refused.contains(said), "{refused}");
+        }
+        let batch = build(&app, ty);
+        submit(&mut app, &function, batch).unwrap_or_else(|e| panic!("{ty}: {e:?}"));
+        let shown = |app: &App| {
+            let c = text(app, &function);
+            assert!(c.contains(in_c), "{ty}: {c}");
+            assert!(!c.contains("not applied"), "{ty}: {c}");
+            let line: String = app
+                .declaration(app.revision(), &function)
+                .unwrap()
+                .parts
+                .iter()
+                .map(|p| p.text.as_str())
+                .collect();
+            assert!(line.contains(declared), "{ty}: {line}");
+        };
+        shown(&app);
+        let saved = app.save_submission(app.revision()).unwrap();
+        assert!(saved.save.refused.is_empty(), "{ty}: {saved:?}");
+        assert!(!saved.written.is_empty(), "{ty}");
+        shown(&tiny::open(&dir, &support::settings()).unwrap());
+    }
+}

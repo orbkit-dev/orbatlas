@@ -221,3 +221,33 @@ fn a_set_is_bound_to_the_place_of_an_argument_past_a_float() {
     assert_eq!(1, target("double"));
     assert_eq!(0, target("int"));
 }
+
+/// atl-107.71: an argument no measurement gives a width takes its declared type's: a function pointer's
+/// is an address's. The controls: a narrower type gives its own width, and a signature cut short none.
+#[test]
+fn a_function_pointer_argument_is_as_wide_as_an_address() {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let mut s = kernel(&dir, false);
+    let name = "sceKernelTestTakesHandler";
+    let n = nid(name);
+    let mut doc = measured();
+    let mut record = doc["functions"][nid("clock_gettime")].clone();
+    record["nid"] = json!(n);
+    record.as_object_mut().expect("a record").remove("widths");
+    doc["functions"][&n] = record;
+    let path = NamesPath::new(dir.join("names/libkernel.yaml")).expect("a names path");
+    s = Session::from_parts(path, doc, Some(&s.render()))
+        .expect("opens")
+        .with_tools(support::tools().clone());
+    s.name_function(&n, name).expect("named");
+    for (ty, base) in [
+        ("void (*)(int32_t)", Some("int64_t")),
+        ("int32_t", Some("int32_t")),
+        ("void (*)(int32_t", None),
+    ] {
+        s.set_param(&n, 0, atlas_app::Part::Type, ty)
+            .expect("typed");
+        let a = atlas_app::constants::argument(&s, &n, 0).expect("measured");
+        assert_eq!(base, a.make.base.as_deref(), "{ty}");
+    }
+}

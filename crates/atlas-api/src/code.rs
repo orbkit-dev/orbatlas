@@ -508,8 +508,11 @@ impl TypeCard {
 }
 
 /// The type a click on `ty` opens: its name without qualifiers, pointers and an array's count;
-/// `None` for `void` and for nothing (ATL-23).
+/// `None` for `void`, for nothing and for a function pointer, which names no one type (ATL-23).
 pub fn type_link(ty: &str) -> Option<String> {
+    if ty.contains('(') {
+        return None;
+    }
     let base = ty.split('[').next().unwrap_or("").replace('*', " ");
     let base = base
         .split_whitespace()
@@ -652,24 +655,52 @@ pub struct InternalPrototype {
 impl InternalPrototype {
     /// As C declares it, under `name`: `int32_t f(void *fn, int32_t x)`, `void f(void)`.
     pub fn declared(&self, name: &str) -> String {
-        let join = |ty: &str, n: &str| {
-            if ty.trim_end().ends_with('*') {
-                format!("{}{n}", ty.trim())
-            } else {
-                format!("{} {n}", ty.trim())
-            }
-        };
         let params = if self.params.is_empty() {
             "void".to_string()
         } else {
             self.params
                 .iter()
-                .map(|p| join(&p.ty, &p.name))
+                .map(|p| declared(&p.ty, &p.name))
                 .collect::<Vec<_>>()
                 .join(", ")
         };
-        format!("{}({params})", join(&self.returns, name))
+        if self.returns.contains('(') {
+            // The list stands with the name, inside the function pointer returned.
+            return declared(&self.returns, &format!("{name}({params})"));
+        }
+        format!("{}({params})", declared(&self.returns, name))
     }
+}
+
+/// `name` declared with the type `ty`, as C writes it: `const char *path`, and a pointer to a
+/// function or an array around the name, `void *(*start)(void *)`, `xunknown1 (*rows) [32]`. ⚠ How it
+/// looks only: atlas-choices reads whether the spelling is a type, and atlas-app's tests hold the
+/// two to one place for the name.
+pub fn declared(ty: &str, name: &str) -> String {
+    let (before, after) = around(ty);
+    format!("{before}{name}{after}")
+}
+
+/// What [`declared`] writes before a name and after it, for a window that inks the parts apart:
+/// `const char *` and nothing, `void *(*` and `)(void *)`.
+pub fn around(ty: &str) -> (String, String) {
+    let ty = ty.trim();
+    let Some(open) = ty.find('(') else {
+        let gap = if ty.ends_with('*') { "" } else { " " };
+        return (format!("{ty}{gap}"), String::new());
+    };
+    // The name goes where the brackets before it end: after the stars and their qualifiers.
+    let inside = |c: char| "(* ".contains(c) || c.is_ascii_alphanumeric() || c == '_';
+    let at = ty[open..]
+        .find(|c| !inside(c))
+        .map_or(ty.len(), |n| open + n);
+    let before = ty[..at].trim_end();
+    let gap = if before.ends_with(['*', '(']) {
+        ""
+    } else {
+        " "
+    };
+    (format!("{before}{gap}"), ty[at..].to_string())
 }
 
 /// An unexported function as its Name dialog shows it (ATL-39): what annotations/ gives it, what

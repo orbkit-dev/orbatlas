@@ -144,18 +144,8 @@ pub fn told_names(a: &atlas_choices::annotations::Annotations) -> BTreeMap<Strin
 /// A type as annotations/ spells it with each image structure's name as decomp is told it
 /// ([`told_names`]): `struct TinyState *` as `struct TinyState_t *`.
 pub fn told_spelling(spelling: &str, told: &BTreeMap<String, String>) -> String {
-    let mut out = Vec::new();
-    for word in spelling.split(' ') {
-        let (head, tail) = word.split_at(
-            word.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-                .unwrap_or(word.len()),
-        );
-        match told.get(head) {
-            Some(t) => out.push(format!("{t}{tail}")),
-            None => out.push(word.to_string()),
-        }
-    }
-    out.join(" ")
+    let names: Vec<(&str, &str)> = told.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    atlas_choices::constant_sets::respell_many(spelling, &names)
 }
 
 /// The structure's fields with their types as decomp is told them.
@@ -420,6 +410,11 @@ mod tests {
             told_spelling("struct MibCache *", &told)
         );
         assert_eq!("uint8_t [4]", told_spelling("uint8_t [4]", &told));
+        // atl-107.71: inside a signature too, where no space stands before the name.
+        assert_eq!(
+            "MibCache_t *(*)(MibCache_t *, int)",
+            told_spelling("MibCache *(*)(MibCache *, int)", &told)
+        );
         let sent: BTreeSet<String> = ["MibCache_t".to_string()].into();
         assert_eq!(
             Ok("map addr r0x58040 MibCache_t MibCache".to_string()),

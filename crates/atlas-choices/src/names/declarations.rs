@@ -4,6 +4,7 @@
 //! The declarations a names document needs, shared by Save's check and header generation.
 
 use super::*;
+use crate::described::{has_signature, types_named};
 
 /// Declarations before a library's types and prototypes. Standard types use their standard
 /// headers; every other spelling uses the pinned catalog's verified include policy.
@@ -27,16 +28,31 @@ pub fn header_declarations(
         let Some(spelling) = spelling.as_str().filter(|s| !s.trim().is_empty()) else {
             return;
         };
-        let declaration = if at.ends_with(".returns") && spelling.contains('[') {
+        // A prototype alone may spell a function pointer, each type of its signature declared as
+        // any other is (atl-107.71).
+        let signature = has_signature(spelling);
+        let declared = if signature && !at.starts_with("functions.") {
+            Err("a function pointer is declared in a prototype alone".to_string())
+        } else if !signature && at.ends_with(".returns") && spelling.contains('[') {
             Err("an array cannot be a function return type".to_string())
         } else {
-            type_declaration(spelling, &defined, headers)
+            types_named(spelling).and_then(|types| {
+                types
+                    .iter()
+                    .map(|t| {
+                        type_declaration(t, &defined, headers).map_err(|why| {
+                            if signature {
+                                format!("`{t}`: {why}")
+                            } else {
+                                why
+                            }
+                        })
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+            })
         };
-        match declaration {
-            Ok(text) if !text.is_empty() => {
-                declarations.insert(text);
-            }
-            Ok(_) => (),
+        match declared {
+            Ok(texts) => declarations.extend(texts.into_iter().filter(|t| !t.is_empty())),
             Err(why) => faults.push(Fault {
                 arguments: None,
                 at,
@@ -95,7 +111,7 @@ fn type_declaration(
     headers: &dyn HeaderMembers,
 ) -> Result<String, String> {
     let (base, stars, tagged) = crate::described::type_base(spelling)
-        .ok_or("function pointer declarations are not supported")?;
+        .ok_or("a function pointer is declared by the types of its signature")?;
     if defined.contains(base.as_str()) {
         return Ok(String::new());
     }

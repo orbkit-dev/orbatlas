@@ -92,7 +92,17 @@ pub(crate) fn scalar_size(spelling: &str) -> Option<u64> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mapped {
     pub text: String,
+    /// The form decomp takes in its place, `struct stat * → void *`.
     pub substituted: Option<String>,
+    /// The type decomp is told nothing of, where the form is not the one the spelling is known
+    /// by: the spelling itself, or a type inside its signature.
+    pub unknown: Option<String>,
+}
+
+/// The one form decomp takes a function pointer in, libc's and a person's alike: a pointer to its
+/// `code`, as deep as the spelling says. decomp keeps no signature behind it.
+pub fn code_pointer(f: &FunctionPointer) -> String {
+    format!("code {}", "*".repeat(f.depth))
 }
 
 pub fn words(spelling: &str) -> String {
@@ -158,10 +168,21 @@ pub fn decomp_type_as(
     let original = spelling.trim();
     let substitute = |text: String| Mapped {
         substituted: Some(format!("{original} → {text}")),
+        unknown: Some(original.to_string()),
         text,
     };
-    if original.contains("(*") {
-        return Ok(substitute("void *".into()));
+    if has_signature(original) {
+        let Ok(f) = FunctionPointer::read(original) else {
+            return Ok(substitute("void *".into()));
+        };
+        return Ok(Mapped {
+            unknown: f
+                .types
+                .iter()
+                .find(|t| !decomp_type_as(t, structs, keep).is_ok_and(|m| m.unknown.is_none()))
+                .cloned(),
+            ..substitute(code_pointer(&f))
+        });
     }
     // An array parameter is the pointer it decays to.
     if let Some(open) = original.find('[') {
@@ -189,10 +210,12 @@ pub fn decomp_type_as(
         (Some(b), 0) => Ok(Mapped {
             text: b,
             substituted: None,
+            unknown: None,
         }),
         (Some(b), _) => Ok(Mapped {
             text: pointer(&b),
             substituted: None,
+            unknown: None,
         }),
         (None, 0) => Err(format!(
             "`{original}` has a width only a header can give, and decomp is told none"
@@ -226,6 +249,10 @@ pub fn local_type(
 /// `ty name` as C writes it.
 pub fn declare(ty: &str, name: Option<&str>) -> String {
     match name {
+        Some(n) if has_signature(ty) => match FunctionPointer::read(ty) {
+            Ok(f) => f.declare(n),
+            Err(_) => format!("{ty} {n}"),
+        },
         Some(n) if atlas_shared::types::array(ty).is_some() => {
             let open = ty.find('[').expect("an array has bounds");
             format!("{} {n}{}", ty[..open].trim_end(), &ty[open..])

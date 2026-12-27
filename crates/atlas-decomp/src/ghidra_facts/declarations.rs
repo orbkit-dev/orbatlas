@@ -4,6 +4,7 @@
 //! Declarations: a names/ declaration as a decomp prototype line.
 
 use super::*;
+use atlas_choices::described::{has_signature, types_named, FunctionPointer};
 
 /// A chosen declaration after the prototype generator's complete type mapping.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,7 +54,7 @@ pub(super) fn prototype_line_as(
         .signature
         .clone()
         .ok_or_else(|| format!("`{}` could not be read back", d.text))?;
-    if p.returns.contains('[') {
+    if !has_signature(&p.returns) && p.returns.contains('[') {
         return Err(format!(
             "`{}` is an array, which cannot be a function return type",
             p.returns
@@ -65,7 +66,10 @@ pub(super) fn prototype_line_as(
         substituted.extend(m.substituted.clone());
         // Array decay is expected for a parameter. Retain the element's mapping too,
         // so an unknown element's fallback cannot be mistaken for an applied type.
-        if let Some((base, _)) = spelling.split_once('[').filter(|_| parameter) {
+        let array = spelling
+            .split_once('[')
+            .filter(|_| parameter && !has_signature(spelling));
+        if let Some((base, _)) = array {
             decomp_type_as(&format!("{base} *"), structs, keep)
         } else {
             Ok(m)
@@ -113,6 +117,11 @@ pub(super) fn prototype_line_as(
     })
 }
 
+/// Whether decomp knows `ty` with no header's help.
+fn told_as_it_is(ty: &str, known: &BTreeSet<String>) -> bool {
+    decomp_type_as(ty, known, true).is_ok_and(|m| m.unknown.is_none())
+}
+
 /// A chosen declaration uses the same pinned header catalog as libc's types. Only a
 /// successfully resolved type is added: an unknown pointer keeps the mapper's explicit
 /// substitution, so submission can refuse it. The original declaration stays untouched.
@@ -127,23 +136,37 @@ pub fn resolve_prototype(
     let known = structs;
     let mut structs = known.clone();
     let mut commands = Vec::new();
+    // The types inside function pointers the headers give: decomp keeps no signature, so nothing
+    // of them is sent, and each is only told from one nobody declares.
+    let mut inner: BTreeSet<String> = BTreeSet::new();
     if let Some(signature) = &mut mapped.signature {
-        if signature.returns.contains('[') {
+        if !has_signature(&signature.returns) && signature.returns.contains('[') {
             return Err(format!(
                 "`{}` is an array, which cannot be a function return type",
                 signature.returns
             ));
         }
         for (tree, _) in naming.syscalls {
-            carrier.prefetch(
-                tree,
-                std::iter::once(signature.returns.as_str())
-                    .chain(signature.params.iter().flatten().map(|(ty, _)| ty.as_str())),
-            );
+            let named: Vec<String> = std::iter::once(&signature.returns)
+                .chain(signature.params.iter().flatten().map(|(ty, _)| ty))
+                .flat_map(|ty| types_named(ty).unwrap_or_default())
+                .collect();
+            carrier.prefetch(tree, named.iter().map(String::as_str));
         }
         for spelling in std::iter::once(&mut signature.returns)
             .chain(signature.params.iter_mut().flatten().map(|(ty, _)| ty))
         {
+            if has_signature(spelling) {
+                for ty in types_named(spelling).unwrap_or_default() {
+                    let mut trees = naming.syscalls.iter();
+                    if !told_as_it_is(&ty, known)
+                        && trees.any(|(tree, _)| carrier.resolve(tree, &ty).is_ok())
+                    {
+                        inner.insert(ty);
+                    }
+                }
+                continue;
+            }
             // Only parameters can be arrays; resolve their decayed element pointer.
             let decayed = spelling
                 .split_once('[')
@@ -175,6 +198,21 @@ pub fn resolve_prototype(
             }
         }
     }
-    let resolved = prototype_line(&mapped, name, &structs, &carrier.enums)?;
+    let mut resolved = prototype_line(&mapped, name, &structs, &carrier.enums)?;
+    if let Some(signature) = &mapped.signature {
+        let params = signature.params.iter().flatten().map(|(ty, _)| ty);
+        for (ty, told) in std::iter::once(&signature.returns)
+            .chain(params)
+            .zip(std::iter::once(&mut resolved.types.returns).chain(&mut resolved.types.params))
+        {
+            if let Ok(f) = FunctionPointer::read(ty) {
+                // A type carried for another position proves nothing here either.
+                told.unknown = f
+                    .types
+                    .into_iter()
+                    .find(|t| !inner.contains(t) && !told_as_it_is(t, known));
+            }
+        }
+    }
     Ok((resolved, commands))
 }

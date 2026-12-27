@@ -5,6 +5,7 @@
 //! measurement (ps4-abi decision-14, decision-39, ABI-97).
 
 use super::*;
+use crate::described::has_signature;
 
 /// A choice's storage size, including the target scalar typedefs told to decomp.
 /// Arrays, qualifiers, pointers and file-defined types retain the shared sizing rules.
@@ -14,6 +15,38 @@ pub fn type_size(spelling: &str, sizes: &(impl TypeSizes + ?Sized)) -> Option<u6
         return type_size(base, sizes)?.checked_mul(count);
     }
     crate::described::scalar_size(&text).or_else(|| atlas_shared::types::type_size(spelling, sizes))
+}
+
+/// Whether a prototype's type is an address: a pointer, or a function pointer, which only a
+/// prototype may spell (atl-107.71): a field, an object and a global are sized by [`type_size`],
+/// which knows none.
+pub fn is_address(spelling: &str) -> bool {
+    if has_signature(spelling) {
+        // Read whole: a signature cut short can end in a star of its own.
+        crate::described::FunctionPointer::read(spelling).is_ok()
+    } else {
+        is_pointer(spelling)
+    }
+}
+
+/// [`type_size`] of a type of a prototype, a function pointer's 8 bytes included.
+pub fn prototype_type_size(spelling: &str, sizes: &(impl TypeSizes + ?Sized)) -> Option<u64> {
+    if is_address(spelling) {
+        Some(8)
+    } else if has_signature(spelling) {
+        None
+    } else {
+        type_size(spelling, sizes)
+    }
+}
+
+/// Why a spelling with a signature is not sized; `None` for any other.
+pub(super) fn signature_fault(spelling: &str) -> Option<String> {
+    if !has_signature(spelling) {
+        return None;
+    }
+    let why = crate::described::FunctionPointer::read(spelling).err()?;
+    Some(format!("{spelling:?} is no function pointer: {why}"))
 }
 
 /// Whether `s` is a C identifier, as every name in a names file must be.
@@ -44,8 +77,11 @@ pub enum Passing {
 
 /// How a parameter of this spelling is passed, or `None` for a type this tool cannot size.
 pub fn passing(spelling: &str, structures: &(impl TypeSizes + ?Sized)) -> Option<Passing> {
-    if is_pointer(spelling) {
+    if is_address(spelling) {
         return Some(Passing::Integer);
+    }
+    if has_signature(spelling) {
+        return None;
     }
     let text = collapse(&without_qualifiers(spelling));
     if array(&text).is_some() {
@@ -711,9 +747,9 @@ pub fn return_disagreement(
     } else {
         basis
     };
-    let size = type_size(spelling, structures);
+    let size = prototype_type_size(spelling, structures);
     match measured {
-        MeasuredReturn::Address if is_pointer(spelling) => None,
+        MeasuredReturn::Address if is_address(spelling) => None,
         MeasuredReturn::Address => Some(format!("{spelling:?} is not a pointer, and {basis}")),
         MeasuredReturn::Bits(bits) if size.and_then(|s| s.checked_mul(8)) == Some(bits) => None,
         MeasuredReturn::Bits(bits) => Some(format!(

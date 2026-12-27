@@ -4,6 +4,7 @@
 //! The session: evidence.
 
 use crate::*;
+use atlas_choices::described;
 
 impl Session {
     /// What was measured about a function, one line per fact, each with how it was learned. ⚠ A
@@ -164,16 +165,21 @@ impl Session {
         for (label, proposal) in self.freebsd_proposals(nid) {
             match proposal {
                 Ok((proto, source)) => out.push(format!(
-                    "{label} prototype: {} {}({}{}) — {source}{}",
-                    proto.returns.as_deref().unwrap_or("?"),
-                    proto.name,
-                    proto
-                        .params
-                        .iter()
-                        .map(|p| format!("{} {}", p.ty, p.name.as_deref().unwrap_or("")))
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                    if proto.variadic { ", ..." } else { "" },
+                    "{label} prototype: {} — {source}{}",
+                    described::declare(
+                        proto.returns.as_deref().unwrap_or("?"),
+                        Some(&format!(
+                            "{}({}{})",
+                            proto.name,
+                            proto
+                                .params
+                                .iter()
+                                .map(|p| described::declare(&p.ty, p.name.as_deref()))
+                                .collect::<Vec<_>>()
+                                .join(", "),
+                            if proto.variadic { ", ..." } else { "" },
+                        ))
+                    ),
                     if proto.variadic {
                         String::new()
                     } else {

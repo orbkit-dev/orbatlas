@@ -5,6 +5,7 @@
 //! its provenance comment.
 
 use super::*;
+use atlas_choices::described::{has_signature, FunctionPointer};
 
 /// A prototype that claims nothing about its arguments, in both languages. ⚠ `f()` means
 /// UNSPECIFIED arguments in C and exactly `f(void)` in C++; `extern "C"` changes the linkage, not
@@ -22,7 +23,14 @@ pub(super) fn unspecified(returns: &str, name: &str, declared: &Declaration) -> 
 
 /// C++'s spelling of unspecified arguments, `f(...)`, as [`unspecified`] writes it.
 fn unspecified_cxx(returns: &str, name: &str) -> String {
-    format!("{returns} {name}(...);")
+    let function = format!("{name}(...)");
+    if has_signature(returns) {
+        return format!(
+            "{};",
+            atlas_choices::described::declare(returns, Some(&function))
+        );
+    }
+    format!("{returns} {function};")
 }
 
 // --- one declaration, part by part (ps4-abi doc-5 §3.2, ABI-63) -------------------------------------------
@@ -126,13 +134,7 @@ impl Declaration {
         if self.is_unspecified() {
             return None;
         }
-        let inside: Vec<&Part> = self
-            .parts
-            .iter()
-            .skip_while(|p| p.text != "(" || p.status.is_some())
-            .skip(1)
-            .take_while(|p| p.text != ");" || p.status.is_some())
-            .collect();
+        let inside = self.arguments();
         let mut out: Vec<String> = Vec::new();
         let mut one = String::new();
         for p in inside {
@@ -155,8 +157,35 @@ impl Declaration {
         if !self.is_unspecified() {
             return None;
         }
-        let text = |i: usize| self.parts.get(i).map_or("", |p| p.text.as_str());
-        Some(unspecified_cxx(text(0), text(2)))
+        let name = self.parts.get(2).map_or("", |p| p.text.as_str());
+        Some(unspecified_cxx(&self.returns(), name))
+    }
+
+    /// Where the parts of its argument list are, its brackets left out.
+    fn list(&self) -> std::ops::Range<usize> {
+        let bracket =
+            |p: &Part, texts: &[&str]| p.status.is_none() && texts.contains(&p.text.as_str());
+        let open = self.parts.iter().position(|p| bracket(p, &["("]));
+        let from = open.map_or(self.parts.len(), |at| at + 1);
+        let rest = &self.parts[from..];
+        let close = rest.iter().position(|p| bracket(p, &[");", ")"]));
+        from..from + close.unwrap_or(rest.len())
+    }
+
+    /// The parts of its argument list, the commas between them with it.
+    pub fn arguments(&self) -> &[Part] {
+        &self.parts[self.list()]
+    }
+
+    /// The type it returns, whole: a returned function pointer stands around the function's name and
+    /// list, `void (*f(int a))(int)`.
+    pub fn returns(&self) -> String {
+        let before = self.parts.first().map_or("", |p| p.text.trim());
+        let after = self.parts.get(self.list().end + 1..).unwrap_or_default();
+        after
+            .iter()
+            .filter(|p| p.status.is_some())
+            .fold(before.to_string(), |all, p| all + &p.text)
     }
 }
 
@@ -198,8 +227,34 @@ pub(super) fn on_screen(shown: String, status: Status) -> Part {
     }
 }
 
-/// `spelling name`, as C spells it: an array's count after the name, a pointer's stars against the
-/// type. An unnamed parameter `i` is `argN` on screen and nothing in the text.
+/// What stands around the name in `spelling`, a function pointer: the text before it, a space where a
+/// qualifier needs one, and the text after it. `None` for any other type, which `check` refuses
+/// where it has a parenthesis.
+fn around(spelling: &str) -> Option<(String, &'static str, String)> {
+    if !has_signature(spelling) {
+        return None;
+    }
+    let f = FunctionPointer::read(spelling).ok()?;
+    let (before, after) = f.around();
+    Some((before.to_string(), f.gap(), after.to_string()))
+}
+
+/// The parts of a declaration up to its argument list, and those that close it.
+fn head(returns: &str, status: Status, name: Part) -> (Vec<Part>, Vec<Part>) {
+    match around(returns) {
+        Some((before, gap, after)) => (
+            vec![part(&before, status), syntax(gap), name, syntax("(")],
+            vec![syntax(")"), part(&after, status), syntax(";")],
+        ),
+        None => (
+            vec![part(returns, status), syntax(" "), name, syntax("(")],
+            vec![syntax(");")],
+        ),
+    }
+}
+
+/// `spelling name`, as C spells it: an array's count and a function pointer's list after the name, a
+/// pointer's stars against the type. An unnamed parameter `i` is `argN` on screen and nothing in the text.
 pub(super) fn declarator(
     spelling: &str,
     name: Option<&str>,
@@ -225,6 +280,17 @@ pub(super) fn declarator(
             None => on_screen(format!("arg{i}"), Status::Unknown),
         };
         return vec![part(base.trim(), ty), syntax(" "), name, part(&bounds, ty)];
+    }
+    if let Some((before, gap, after)) = around(spelling) {
+        let after = part(&after, ty);
+        return match name {
+            Some(n) => vec![part(&before, ty), syntax(gap), part(n, named), after],
+            None => vec![
+                part(&before, ty),
+                on_screen(format!("{gap}arg{i}"), Status::Unknown),
+                after,
+            ],
+        };
     }
     let gap = if spelling.ends_with('*') { "" } else { " " };
     match name {
@@ -271,12 +337,7 @@ pub(super) fn named_declaration_as(
     } else {
         chosen("function")
     };
-    let mut parts = vec![
-        part(returns, chosen("returns")),
-        syntax(" "),
-        part(name, name_status),
-        syntax("("),
-    ];
+    let (mut parts, close) = head(returns, chosen("returns"), part(name, name_status));
     let params = entry.get("params").and_then(Value::as_array);
     if let (Some(record), Some(params), false) = (record, params, entry["variadic"] == true) {
         let chosen = names::chosen_arity(entry);
@@ -288,7 +349,7 @@ pub(super) fn named_declaration_as(
         if !written && wrong.is_empty() && !waiting.is_empty() {
             // Option D: pending, waiting for exact arity. Unspecified, which claims nothing.
             parts.push(part("", Status::Unknown));
-            parts.push(syntax(");"));
+            parts.extend(close);
             return Ok(Declaration { parts });
         }
     }
@@ -327,7 +388,7 @@ pub(super) fn named_declaration_as(
         // Nothing measured, or no parameter declared: unspecified, which claims nothing.
         _ => parts.push(part("", Status::Unknown)),
     }
-    parts.push(syntax(");"));
+    parts.extend(close);
     Ok(Declaration { parts })
 }
 

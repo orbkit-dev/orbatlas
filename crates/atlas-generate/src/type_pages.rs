@@ -17,8 +17,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 use atlas_choices::described::{
-    card, core, core_words, named, type_base, Described, Library, Shape, Source, Told, KEPT,
-    SCALARS,
+    card, core, core_words, named, type_base, Described, FunctionPointer, Library, Shape, Source,
+    Told, KEPT, SCALARS,
 };
 
 /// Where the type pages are.
@@ -183,9 +183,13 @@ fn mdoc_args(rest: &str) -> Vec<String> {
 }
 
 /// Every type spelling a manual page uses: each `.Ft` and `.Vt`, and each parameter of an `.Fn`
-/// with its list and of an `.Fo` block's `.Fa`s, in the page's order.
+/// with its list and of an `.Fo` block's `.Fa`s, in the page's order; for a function pointer, each
+/// type its signature names.
 pub fn manual_types(mdoc: &str) -> Vec<String> {
-    let param = |p: &str| atlas_external::freebsd_man::split_param(p).ty;
+    let param = |p: &str| match FunctionPointer::declared(p) {
+        Ok((f, _)) => f.spelling(),
+        Err(_) => atlas_external::freebsd_man::split_param(p).ty,
+    };
     let mut out = Vec::new();
     let mut in_fo = false;
     for line in mdoc.lines() {
@@ -206,7 +210,16 @@ pub fn manual_types(mdoc: &str) -> Vec<String> {
             })
             .collect();
         match mac {
-            "Ft" | "Vt" if !args.is_empty() => out.push(args.join(" ")),
+            "Ft" | "Vt" if !args.is_empty() => {
+                let text = args.join(" ");
+                match returned_pointer(&text) {
+                    Some((returned, params)) => {
+                        out.push(returned);
+                        out.extend(params.iter().map(|a| param(a)));
+                    }
+                    None => out.push(text),
+                }
+            }
             "Fn" => out.extend(args.iter().skip(1).map(|a| param(a))),
             "Fo" => in_fo = true,
             "Fc" => in_fo = false,
@@ -214,7 +227,49 @@ pub fn manual_types(mdoc: &str) -> Vec<String> {
             _ => {}
         }
     }
-    out
+    // A function pointer is the types its signature names.
+    out.iter()
+        .flat_map(|t| atlas_choices::described::types_named(t).unwrap_or_default())
+        .collect()
+}
+
+/// The type and the parameters of a function that returns a function pointer, as `crate::manuals`
+/// declares it whole: `void (*)(int)` and `int a` of `void (*f(int a))(int)`. `None` for a type.
+fn returned_pointer(declared: &str) -> Option<(String, Vec<String>)> {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    // The name is the first word inside the brackets with a list of its own.
+    let inside = declared.find('(')? + 1;
+    let (name, open) = declared[inside..].match_indices('(').find_map(|(n, _)| {
+        let open = inside + n;
+        let before = declared[inside..open].trim_end_matches(word);
+        (before.len() < n).then_some((inside + before.len(), open))
+    })?;
+    if !declared[inside..name].trim_start().starts_with(['*', '(']) {
+        return None;
+    }
+    let mut params = vec![String::new()];
+    let mut depth = 0u32;
+    for (n, c) in declared[open + 1..].char_indices() {
+        match c {
+            ')' if depth == 0 => {
+                let after = &declared[open + 1 + n + 1..];
+                params.retain(|p| !p.trim().is_empty());
+                let returned = format!("{}{after}", declared[..name].trim_end());
+                return Some((returned, params));
+            }
+            ',' if depth == 0 => {
+                params.push(String::new());
+                continue;
+            }
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        if let Some(p) = params.last_mut() {
+            p.push(c);
+        }
+    }
+    None
 }
 
 /// The type pages: of every structure `libraries`' names/ define and of every type `uses` spell
@@ -554,6 +609,35 @@ mod tests {
             ],
             manual_types(page)
         );
+    }
+
+    /// atl-107.71: each type a signature names is a type of the page wherever its name stands. The
+    /// control: a signature cut short names none.
+    #[test]
+    fn a_function_pointers_types_are_found_around_any_name() {
+        let types = |arg: &str| manual_types(&format!(".Fn f \"{arg}\"\n"));
+        for (arg, named) in [
+            (
+                "void (*start)(struct stat *)",
+                vec!["struct stat *", "void"],
+            ),
+            (
+                "void (* const start)(struct stat *)",
+                vec!["struct stat *", "void"],
+            ),
+            (
+                "void (**start)(struct stat *)",
+                vec!["struct stat *", "void"],
+            ),
+            (
+                "void (*(*start)(clockid_t))(struct stat *)",
+                vec!["clockid_t", "struct stat *", "void"],
+            ),
+            ("void (*)(struct stat *)", vec!["struct stat *", "void"]),
+            ("void (**start)(struct stat *", vec![]),
+        ] {
+            assert_eq!(named, types(arg), "{arg}");
+        }
     }
 
     /// C's own types get no page; C's fixed-width typedefs and any other name do.

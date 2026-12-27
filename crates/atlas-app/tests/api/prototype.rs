@@ -104,13 +104,10 @@ fn issues_for_signature(
     specified: bool,
 ) -> Vec<SubmitIssue> {
     let before = json!({"returns":"void *", "params":[{"type":"void *", "name":"input"}]});
-    // Arrays can only appear in the parameter position.
-    let returns = if ty.contains('[') { "void" } else { ty };
-    let generated_returns = if generated.contains('[') {
-        "void"
-    } else {
-        generated
-    };
+    // Arrays can only appear in the parameter position; a function pointer's own can in both.
+    let array = |ty: &str| ty.contains('[') && !ty.contains('(');
+    let returns = if array(ty) { "void" } else { ty };
+    let generated_returns = if array(generated) { "void" } else { generated };
     let mut entry = json!({"returns":returns, "params":[{"type":ty, "name":"input"}]});
     if internal {
         entry["address"] = json!("0x100");
@@ -286,4 +283,42 @@ fn unspecified_parameters_keep_the_return_mapping_with_mismatch_control() {
         .len(),
         1
     );
+}
+
+/// atl-107.71: decomp's one form of a function pointer, `code *`, is the asked type, where the C
+/// shows it. The controls: a C that shows `void *` or another depth, and a type of the signature that
+/// no header gives.
+#[test]
+fn a_function_pointer_is_applied_as_code_with_plain_pointer_and_unknown_type_controls() {
+    let code = declaration("code *", "code *");
+    for internal in [false, true] {
+        for ty in [
+            "void *(*)(void *)",
+            "int32_t (*)(const char *format, ...)",
+            "void (*)(uint8_t[4])",
+        ] {
+            let issues = issues_for(&code, ty, internal, false);
+            assert!(issues.is_empty(), "{ty}: {issues:?}");
+            for shown in ["void *", "code **", "int32_t *"] {
+                let issues = issues_for(&declaration(shown, shown), ty, internal, false);
+                assert_eq!(issues.len(), 2, "{ty} versus {shown}: {issues:?}");
+                assert!(issues.iter().all(|i| i.why.contains("no effect on the C")));
+            }
+        }
+        let twice = declaration("code **", "code **");
+        assert!(issues_for(&twice, "void (**)(int32_t)", internal, false).is_empty());
+        // The same type inside, declared by a header and by none.
+        let inner = "void (*)(SyntheticTag *)";
+        assert!(issues_for(&code, inner, internal, true).is_empty());
+        let issues = issues_for(&code, inner, internal, false);
+        assert_eq!(issues.len(), 2, "{issues:?}");
+        assert!(issues
+            .iter()
+            .all(|i| i.why.contains("nothing declares the type `SyntheticTag *`")));
+        // `code *` proves no other pointer, and a malformed signature is no type.
+        assert_eq!(issues_for(&code, "char *", internal, false).len(), 2);
+        let issues = issues_for(&code, "void *(*)(void", internal, false);
+        assert_eq!(issues.len(), 2);
+        assert!(issues.iter().all(|i| i.why.contains("`)` is missing")));
+    }
 }

@@ -197,25 +197,21 @@ fn function_word(word: &str) -> Option<String> {
 /// A declaration as SYNOPSIS gives it: the return type, and each parameter as the header spells it,
 /// or `None` for unspecified arguments.
 fn synopsis(declared: &Declaration) -> (String, Option<Vec<String>>) {
-    let parts = &declared.parts;
-    let returns = parts.first().map(|p| p.text.trim().to_string());
+    let returns = declared.returns();
     if declared.is_unspecified() {
-        return (returns.unwrap_or_default(), None);
+        return (returns, None);
     }
-    let open = parts
-        .iter()
-        .position(|p| p.status.is_none() && p.text == "(")
-        .unwrap_or(parts.len());
     let mut params = Vec::new();
     let mut current = String::new();
-    for p in parts.iter().skip(open + 1) {
-        if p.status.is_none() && (p.text == ", " || p.text == ");") {
+    for p in declared.arguments() {
+        if p.status.is_none() && p.text == ", " {
             params.push(std::mem::take(&mut current).trim().to_string());
             continue;
         }
         current.push_str(&p.text);
     }
-    (returns.unwrap_or_default(), Some(params))
+    params.push(current.trim().to_string());
+    (returns, Some(params))
 }
 
 // --- one page -------------------------------------------------------------------------------------
@@ -668,12 +664,19 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     if kernel.is_some() {
         out.push(format!(".In {}", target.header(crate::kernel_error::FILE)));
     }
-    out.push(format!(".Ft {}", arg(&returns)));
-    let args: Vec<String> = params.iter().flatten().map(|p| arg(p)).collect();
-    if args.is_empty() {
-        out.push(format!(".Fn {name}"));
+    if atlas_choices::described::has_signature(&returns) {
+        // A returned function pointer stands around the name and its list, `void (*f(int a))(int)`,
+        // where `.Fn` has no place for it and mandoc refuses a bracket in its name.
+        let whole = declared.text();
+        out.push(format!(".Vt {} ;", arg(whole.trim_end_matches(';'))));
     } else {
-        out.push(format!(".Fn {name} {}", args.join(" ")));
+        out.push(format!(".Ft {}", arg(&returns)));
+        let args: Vec<String> = params.iter().flatten().map(|p| arg(p)).collect();
+        if args.is_empty() {
+            out.push(format!(".Fn {name}"));
+        } else {
+            out.push(format!(".Fn {name} {}", args.join(" ")));
+        }
     }
 
     // DESCRIPTION: a person's text, then FreeBSD's where it is carried (ps4-abi decision-40).

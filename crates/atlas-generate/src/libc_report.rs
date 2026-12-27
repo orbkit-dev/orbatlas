@@ -45,6 +45,8 @@ pub fn current(measured: &Path, external: &Path, pinned: &crate::Pinned) -> Resu
     report(measured, external, &libraries, &trees, versions.as_ref())
 }
 
+/// ⚠ A function pointer's name stands after its type here, not inside it: include/libc-report.md is
+/// committed so.
 fn prototype_text(p: &Prototype) -> String {
     let mut params: Vec<String> = p
         .params

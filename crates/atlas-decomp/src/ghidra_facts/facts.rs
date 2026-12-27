@@ -379,10 +379,19 @@ fn untold_types(out: &mut Facts, at: u64, chosen: Option<&ChosenPrototype>) {
     let untold: Vec<String> = std::iter::once(("the return".to_string(), &types.returns))
         .chain(params)
         .filter_map(|(what, m)| {
+            let unknown = m.unknown.as_ref()?;
             let as_told = m.substituted.as_ref()?;
-            Some(format!(
-                "the type of {what} in the prototype: {as_told}, as decomp knows no such type"
-            ))
+            // A function pointer whose types are all known is told in decomp's form for one.
+            Some(if as_told.starts_with(&format!("{unknown} → ")) {
+                format!(
+                    "the type of {what} in the prototype: {as_told}, as decomp knows no such type"
+                )
+            } else {
+                format!(
+                    "the type of {what} in the prototype: {as_told}, as decomp knows no type \
+                     `{unknown}` its signature names"
+                )
+            })
         })
         .collect();
     if !untold.is_empty() {

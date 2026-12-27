@@ -27,10 +27,12 @@ use crate::{constant_sets, names};
 
 mod carrier;
 mod enums;
+mod function_pointer;
 mod layout;
 mod types;
 pub use carrier::*;
 pub use enums::*;
+pub use function_pointer::*;
 pub use layout::*;
 pub use types::*;
 
@@ -434,9 +436,13 @@ pub fn undescribed(name: &str) -> String {
 }
 
 /// The type `ty` names: without qualifiers, pointers, a tag's keyword and an array's count; `None`
-/// for `void` and for nothing. The type a card's typedef leads to, as atlas-api's `type_link` is
+/// for `void`, for nothing and for a spelling with a signature, which names no one type
+/// ([`types_named`]). The type a card's typedef leads to, as atlas-api's `type_link` is
 /// the type a click opens (atlas-app holds the two to each other).
 pub fn named(ty: &str) -> Option<String> {
+    if has_signature(ty) {
+        return None;
+    }
     let base = ty.split('[').next().unwrap_or("").replace('*', " ");
     let base = base
         .split_whitespace()

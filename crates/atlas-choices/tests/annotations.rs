@@ -1281,6 +1281,15 @@ fn an_unexported_function_s_prototype_is_read_and_checked() {
         params: vec![],
     };
     assert_eq!("void f(void)", void.declared("f"));
+    // atl-107.71: a function pointer is declared around the name, its own and the function's.
+    let callback = annotations::Prototype {
+        returns: "void (*)(int)".into(),
+        params: vec![("void *(*)(void *)".into(), "start".into())],
+    };
+    assert_eq!(
+        "void (*f(void *(*start)(void *)))(int)",
+        callback.declared("f")
+    );
     // The control: an entry with a name alone has no prototype.
     assert!(annotations::Annotations::of(&good()).prototypes.is_empty());
 
@@ -1304,6 +1313,16 @@ fn an_unexported_function_s_prototype_is_read_and_checked() {
             json!({"returns": "int", "params": [{"name": "x", "type": "void"}]}),
             "bad-type",
             "functions[0].params[0].type",
+        ),
+        (
+            json!({"returns": "int", "params": [{"name": "x", "type": "void (*)(int"}]}),
+            "bad-type",
+            "functions[0].params[0].type",
+        ),
+        (
+            json!({"returns": "void (*)()"}),
+            "bad-type",
+            "functions[0].returns",
         ),
         (
             json!({"returns": "int", "params": [{"name": "x", "type": "int"}, {"name": "x", "type": "char *"}]}),

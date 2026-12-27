@@ -5237,13 +5237,19 @@ fn call_card(
     let mut runs: Vec<(String, CardInk)> = Vec::new();
     match &card.signature {
         Some(sig) => {
-            runs.push((format!("{} ", sig.returns), CardInk::Type));
+            let (before, after) = atlas_api::around(&sig.returns);
+            runs.push((before, CardInk::Type));
             runs.push((card.name.clone(), CardInk::Name));
             runs.push(("(".into(), CardInk::Plain));
             for (i, p) in sig.params.iter().enumerate() {
-                let (ty, star) = split_pointer(&p.ty);
-                runs.push((ty, CardInk::Type));
-                runs.push((format!(" {star}{}", p.name), CardInk::Plain));
+                let (before, after) = atlas_api::around(&p.ty);
+                // The stars and the space are inked with the name.
+                let base = before.trim_end_matches(['*', ' ']).len();
+                runs.push((before[..base].to_string(), CardInk::Type));
+                runs.push((format!("{}{}", &before[base..], p.name), CardInk::Plain));
+                if !after.is_empty() {
+                    runs.push((after, CardInk::Type));
+                }
                 if i + 1 < sig.params.len() || sig.variadic {
                     runs.push((", ".into(), CardInk::Plain));
                 }
@@ -5252,6 +5258,9 @@ fn call_card(
                 runs.push(("...".into(), CardInk::Plain));
             }
             runs.push((")".into(), CardInk::Plain));
+            if !after.is_empty() {
+                runs.push((after, CardInk::Type));
+            }
         }
         None => runs.push((format!("{}(…)", card.name), CardInk::Name)),
     }
@@ -5307,19 +5316,6 @@ fn call_card(
         response.on_hover_text(&card.follow);
     }
     action
-}
-
-/// `const char *` as `const char` and `*`: a type's base and its pointer, as the card sets them.
-fn split_pointer(ty: &str) -> (String, String) {
-    let t = ty.trim();
-    let stars = t
-        .chars()
-        .rev()
-        .take_while(|c| *c == '*' || *c == ' ')
-        .collect::<String>();
-    let base = t[..t.len() - stars.len()].trim().to_string();
-    let stars: String = stars.chars().filter(|c| *c == '*').collect();
-    (base, stars)
 }
 
 /// The words of a field's row on a type card: its type and its name.

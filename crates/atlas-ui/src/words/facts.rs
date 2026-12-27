@@ -802,8 +802,7 @@ pub fn fact_of(f: &Fact, origin: Option<Origin>) -> String {
             name, ty, by: b, ..
         } => {
             let value = match ty {
-                Some(t) if t.ends_with('*') => format!("{t}{name}"),
-                Some(t) => format!("{t} {name}"),
+                Some(t) => atlas_api::declared(t, name),
                 None => name.clone(),
             };
             if b.is_empty() {

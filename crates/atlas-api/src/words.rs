@@ -90,8 +90,7 @@ pub fn held(kind: &str, h: &Held) -> String {
         Held::Type { ty } => ty.clone(),
         Held::Count { count: n, .. } => n.to_string(),
         Held::Param { name, ty } => match (ty, name) {
-            (Some(t), Some(n)) if t.ends_with('*') => format!("{t}{n}"),
-            (Some(t), Some(n)) => format!("{t} {n}"),
+            (Some(t), Some(n)) => crate::declared(t, n),
             (Some(t), None) => format!("{t}, no name yet"),
             (None, Some(n)) => format!("{n}, no type yet"),
             (None, None) => String::new(),
@@ -331,3 +330,25 @@ pub const REVIEW_READ_FAILED: &str = "reading it failed: orbatlas's own error";
 /// Large changed middles use a bounded replacement display, retaining both complete texts.
 pub const REVIEW_ALIGNMENT_FALLBACK: &str =
     "Large C change: the changed middle is shown as a replacement; common ends are retained.";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// atl-107.71: a step's row writes the name inside a function pointer. The controls: a plain
+    /// pointer and a value, which have it beside the type.
+    #[test]
+    fn a_held_parameter_is_written_as_c_declares_it() {
+        for (ty, said) in [
+            ("void *(*)(void *)", "void *(*start)(void *)"),
+            ("const char *", "const char *start"),
+            ("int32_t", "int32_t start"),
+        ] {
+            let h = Held::Param {
+                name: Some("start".into()),
+                ty: Some(ty.into()),
+            };
+            assert_eq!(said, held("param", &h));
+        }
+    }
+}

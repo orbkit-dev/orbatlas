@@ -497,6 +497,61 @@ fn an_undescribed_function_says_so_and_a_described_one_carries_its_text() {
     );
 }
 
+/// atl-107.71: SYNOPSIS declares a function pointer with its signature, a parameter's and the
+/// returned one's, as mandoc renders it and without a word from its lint; the types the site links
+/// are those the signatures name. The control: a plain `void *` is spelled as before.
+#[test]
+fn a_function_pointer_is_whole_in_synopsis_with_a_plain_pointer_control() {
+    let docs = kernel::pinned_docs();
+    let page = |returns: &str, params: Value| {
+        let mut entry = json!({"function": "sceKernelUsleep", "returns": returns});
+        if !params.is_null() {
+            entry["params"] = params;
+        }
+        let inputs = Inputs::kernel(Some(usleep_names(entry)));
+        manuals::page(&inputs.library(docs), &nid("sceKernelUsleep")).expect("a page")
+    };
+    for (returns, params, rendered, types) in [
+        (
+            "int32_t",
+            json!([{"name": "start", "type": "void *(*)(void *)"}]),
+            "int32_t sceKernelUsleep(void *(*start)(void *));",
+            vec!["int32_t", "void *", "void *"],
+        ),
+        (
+            "void (*)(int32_t)",
+            json!([{"name": "start", "type": "uint32_t (*)(char *)"}]),
+            "void (*sceKernelUsleep(uint32_t (*start)(char *)))(int32_t);",
+            vec!["int32_t", "void", "char *", "uint32_t"],
+        ),
+        (
+            "void (*)(int32_t)",
+            Value::Null,
+            "void (*sceKernelUsleep())(int32_t);",
+            vec!["int32_t", "void"],
+        ),
+        (
+            "void *",
+            json!([{"name": "start", "type": "void *"}]),
+            "void * sceKernelUsleep(void *start);",
+            vec!["void *", "void *"],
+        ),
+    ] {
+        let page = page(returns, params);
+        let text = manuals::render(&mandoc(), &page, 200)
+            .expect("mandoc renders")
+            .join(" ");
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(text.contains(rendered), "{rendered} in {text}");
+        assert_eq!(types, atlas_generate::type_pages::manual_types(&page));
+        let one = BTreeMap::from([("orbis/man3/sceKernelUsleep.3".to_string(), page)]);
+        assert_eq!(
+            Vec::<String>::new(),
+            manuals::lint(&mandoc(), &one, &|_, _| true).expect("mandoc runs")
+        );
+    }
+}
+
 // --- RETURN VALUES --------------------------------------------------------------------------------
 
 /// atl-107.55: RETURN VALUES of a `void` that stands on a reading says that nothing is returned, and

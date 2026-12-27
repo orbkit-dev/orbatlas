@@ -1205,6 +1205,48 @@ mod tests {
         assert_ne!(type_link("struct stat"), Some("struct stat".to_string()));
     }
 
+    /// atl-107.71: the windows, which hold no parser, put a name where the one parser puts it. The
+    /// control: beside the type, where a name of any other type goes, is another place.
+    #[test]
+    fn a_name_stands_where_the_reader_of_function_pointers_puts_it() {
+        for ty in [
+            "void *(*)(void *)",
+            "void (**)(int)",
+            "void (* const)(int)",
+            "void *( * )(void *)",
+            "void (* const )(int)",
+            "void (*(*)(Before[2]))(struct Before **)",
+            "int32_t (*)(int32_t (*)(void), ...)",
+        ] {
+            let read = atlas_choices::described::FunctionPointer::read(ty).unwrap();
+            assert_eq!(read.declare("name"), atlas_api::declared(ty, "name"));
+            assert_ne!(format!("{ty} name"), atlas_api::declared(ty, "name"));
+            assert_eq!(None, type_link(ty));
+            assert_eq!(None, atlas_choices::described::named(ty));
+        }
+        assert_eq!(
+            "const char *name",
+            atlas_api::declared("const char *", "name")
+        );
+        assert_eq!("int name", atlas_api::declared("int", "name"));
+        assert_eq!(
+            "xunknown1 (*name) [32]",
+            atlas_api::declared("xunknown1 (*) [32]", "name")
+        );
+        let f = atlas_api::InternalPrototype {
+            returns: "void (*)(int)".into(),
+            params: vec![atlas_api::Param {
+                name: "start".into(),
+                ty: "void *(*)(void *)".into(),
+            }],
+        };
+        assert_eq!(
+            prototype_of(&f).unwrap().unwrap().declared("f"),
+            f.declared("f")
+        );
+        assert_eq!("void (*f(void *(*start)(void *)))(int)", f.declared("f"));
+    }
+
     #[test]
     fn a_type_card_says_what_decomp_is_told_and_nothing_else() {
         let s = type_card("timespec", lookup).expect("a card");

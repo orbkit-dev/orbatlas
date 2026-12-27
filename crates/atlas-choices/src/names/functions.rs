@@ -147,11 +147,15 @@ pub(super) fn check_functions(
             .map(|r| r.function().into_owned());
         match entry.get("returns").and_then(Value::as_str) {
             Some(r) if !r.trim().is_empty() => {
-                if type_size(r, sizes).is_none() && r.trim() != "void" {
+                if prototype_type_size(r, sizes).is_none() && r.trim() != "void" {
                     f.add(
                         format!("{at}.returns"),
                         "unknown-type",
-                        format!("{r:?} is not a type this tool can size, so nothing can check it"),
+                        signature_fault(r).unwrap_or_else(|| {
+                            format!(
+                                "{r:?} is not a type this tool can size, so nothing can check it"
+                            )
+                        }),
                     );
                 }
             }
@@ -495,16 +499,18 @@ pub(super) fn check_params(
             f.add(&here, "missing-type", "a parameter needs a type");
             continue;
         };
-        let Some(size) = type_size(spelling, sizes) else {
+        let Some(size) = prototype_type_size(spelling, sizes) else {
             f.add(
                 format!("{here}.type"),
                 "unknown-type",
-                format!(
-                    "{spelling:?} is not a type this tool can size, so it cannot be checked against \
-                     the measured width. Spell it as a pointer, a standard type, or a structure \
-                     this file declares{}",
-                    restrict_hint(spelling)
-                ),
+                signature_fault(spelling).unwrap_or_else(|| {
+                    format!(
+                        "{spelling:?} is not a type this tool can size, so it cannot be checked \
+                         against the measured width. Spell it as a pointer, a standard type, or a \
+                         structure this file declares{}",
+                        restrict_hint(spelling)
+                    )
+                }),
             );
             continue;
         };
@@ -524,7 +530,7 @@ pub(super) fn check_params(
             }
         }
         match classes.get(&register).copied() {
-            Some("pointer") if !is_pointer(spelling) => f.add(
+            Some("pointer") if !is_address(spelling) => f.add(
                 format!("{here}.type"),
                 "type-not-a-pointer",
                 format!(
@@ -532,7 +538,7 @@ pub(super) fn check_params(
                      a pointer"
                 ),
             ),
-            Some("int") if is_pointer(spelling) => f.add(
+            Some("int") if is_address(spelling) => f.add(
                 format!("{here}.type"),
                 "type-is-a-pointer",
                 format!(
