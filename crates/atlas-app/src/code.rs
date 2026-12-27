@@ -651,6 +651,20 @@ impl Code {
             .map(|o| f(&o.image, &o.evidence))
     }
 
+    /// The images open, by [`image_key`].
+    pub(crate) fn images_open(&self) -> BTreeSet<String> {
+        self.images.borrow().keys().cloned().collect()
+    }
+
+    /// The image of `key` let go of, with the measurement projected for it: opened again when it
+    /// is next asked for.
+    pub(crate) fn close_image(&self, key: &str) {
+        self.images.borrow_mut().remove(key);
+        self.views
+            .borrow_mut()
+            .retain(|(read, _), _| read.image != key);
+    }
+
     /// The image `measured` was measured from, opened when first asked for.
     fn opened<'i>(
         &self,

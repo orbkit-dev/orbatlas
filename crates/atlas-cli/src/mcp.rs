@@ -407,6 +407,13 @@ impl<'a> Server<'a> {
                     })
                     .map_err(|e| e.to_string())
             }
+            "code_pairs" => {
+                let other = string(args, "other")?;
+                self.atlas
+                    .code_pairs(at, &function()?, other)
+                    .map(|p| code_pairs_text(&p))
+                    .map_err(|e| e.to_string())
+            }
             "xrefs" => {
                 if args["data"] == true {
                     if args.get("function").is_some() {
@@ -538,6 +545,62 @@ fn function_steps_value(steps: Option<&atlas_api::Steps>, reading: &atlas_api::R
         "may_submit":reading.may_submit(),"items":items}})
 }
 
+/// One JSON object a line, so a page never splits one: what was compared and how it stands, then
+/// each reference that differs, then the instructions in pairs.
+fn code_pairs_text(p: &atlas_api::CodePairs) -> String {
+    use atlas_api::CodeBeside;
+    #[derive(serde::Serialize)]
+    struct Head<'a> {
+        function: &'a FunctionId,
+        here: &'a atlas_api::CodeSide,
+        there: &'a atlas_api::CodeSide,
+        code: Value,
+    }
+    #[derive(serde::Serialize)]
+    struct Pair<'a> {
+        pair: &'a atlas_api::InstructionPair,
+    }
+    fn line(v: &impl serde::Serialize) -> String {
+        serde_json::to_string(v).expect("JSON value serializes")
+    }
+    let (code, differs, pairs) = match &p.code {
+        CodeBeside::Paired {
+            level,
+            instructions,
+            differs,
+            pairs,
+        } => (
+            json!({"is":"paired","level":level,"instructions":instructions,
+                "references_differ":differs.len(),"pairs":pairs.len()}),
+            differs.as_slice(),
+            pairs.as_slice(),
+        ),
+        other => (json!(other), [].as_slice(), [].as_slice()),
+    };
+    let head = Head {
+        function: &p.function,
+        here: &p.here,
+        there: &p.there,
+        code,
+    };
+    // The API's addresses are numbers; here each is written as `at` and the assembly write it.
+    let reference = |pair: &atlas_api::ReferencePair| {
+        let mut pair = json!(pair);
+        for side in ["here", "there"] {
+            let address = &mut pair[side]["target"]["address"];
+            if let Some(at) = address.as_u64() {
+                *address = json!(format!("{at:#x}"));
+            }
+        }
+        json!({"reference":pair}).to_string()
+    };
+    std::iter::once(line(&head))
+        .chain(differs.iter().map(reference))
+        .chain(pairs.iter().map(|pair| line(&Pair { pair })))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn next_text(next: atlas_api::NextFunction) -> String {
     if next.functions.is_empty()
         && next.not_answerable.is_empty()
@@ -572,6 +635,7 @@ fn tools() -> Vec<Value> {
         ("function_steps", "The GUI's names/ step rows and reading items, projected from Atlas steps and reading at one revision. function is a NID or fn_<address>; internal functions have reading items only. A reading item's stale field is a saved reason that no longer applies (orphan, moved or unverified).", vec!["library", "function"], vec!["image"]),
         ("function_asm", "Assembly tokens with their instruction addresses. function is a NID or fn_<address>.", vec!["library", "function"], vec!["image"]),
         ("assembly_range", "Bounded assembly from a decoded instruction start, including shared stubs outside functions. address/end are decimal or 0x hex strings; optional count defaults to 64 and is capped at 200 (end is exclusive and uses that cap). Stops before a following function and at the executable segment end. Every instruction states its function or outside any function.", vec!["library", "address"], vec!["image", "end"]),
+        ("code_pairs", "An exported function's code on this session's platform (here) beside its code on the other platform of the project (there; other is ps4 or ps5). One JSON object a line: the first says both platforms, firmwares and images and how the code stands: paired (the same instructions, with a level: identical, same_references, or same_instructions where a callee differs), different (no pairs), not_exported, not_measured or not_read. Then each reference not shown to be the same, with both sides; a global or an internal callee is always listed, since nothing shows it is the same one. Then the pairs: at and insn of a side are what a model-reading source on that platform cites, with that side's image. Writes nothing.", vec!["library", "function", "other"], vec![]),
         ("xrefs", "Incoming call sites by function or containing address. With data: true, measured global accesses overlapping [address, address+size), with kind, width, function and image; size is a positive decimal or 0x hexadecimal string. Data mode excludes function. limit defaults to 100 (1..1000), with total and truncation note. Returns API JSON and measured analysis limits.", vec!["library"], vec!["function", "address", "image", "data", "size", "limit"]),
         ("types", "API structure layouts of a library, including their evidence. Returns API JSON.", vec!["library"], vec![]),
         ("globals", "Measured module-state candidate ranges of a library. Returns API JSON.", vec!["library"], vec![]),

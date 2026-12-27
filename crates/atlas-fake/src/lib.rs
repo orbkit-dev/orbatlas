@@ -458,6 +458,9 @@ pub struct Recording {
         (FunctionId, String),
         Result<atlas_api::CodeComparison, Refusal>,
     )>,
+    /// atl-107.73: each function's instructions beside another platform's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub code_pairs: Vec<((FunctionId, String), Result<atlas_api::CodePairs, Refusal>)>,
     /// ATL-66.5: the same project with its session on each other platform it holds, recorded
     /// after `select`: what the fake answers once that platform is selected.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -806,6 +809,13 @@ impl Fake {
                 {
                     gaps.push(format!("no platform code comparison in {}", v.library));
                 }
+                if !r
+                    .code_pairs
+                    .iter()
+                    .any(|((f, _), a)| f.library == v.library && a.is_ok())
+                {
+                    gaps.push(format!("no code in pairs in {}", v.library));
+                }
             }
         }
         for family in Edit::FAMILIES.iter().filter(|f| {
@@ -948,6 +958,7 @@ impl Fake {
         self.recording.code_views.data_xrefs.clear();
         // Range quotations include current names. An edit has no recorded reformatting.
         self.recording.code_views.assembly_ranges.clear();
+        self.recording.code_pairs.clear();
         // A reason changes no choices. Applying its independently recorded snapshot here
         // would undo choices made by earlier commands.
         if !matches!(edit, Edit::ReadingOpen { .. } | Edit::Batch { .. }) {
@@ -2949,6 +2960,23 @@ impl Atlas for Fake {
                 .find(|((f, p), _)| f == function && p == other)
                 .map(|(_, a)| a),
             || format!("the C of {} compared with {other}", function.function),
+        )?
+    }
+
+    fn code_pairs(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+        other: &str,
+    ) -> Result<atlas_api::CodePairs, Refusal> {
+        self.at(at)?;
+        found(
+            self.recording
+                .code_pairs
+                .iter()
+                .find(|((f, p), _)| f == function && p == other)
+                .map(|(_, a)| a),
+            || format!("the code of {} beside {other}", function.function),
         )?
     }
 

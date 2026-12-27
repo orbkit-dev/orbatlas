@@ -708103,6 +708103,70 @@
       }
     ]
   ],
+  "code_pairs": [
+    [
+      [
+        {
+          "library": "libSceTiny",
+          "function": "1ZoQ5gVVHjk"
+        },
+        "ps5"
+      ],
+      {
+        "Ok": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "1ZoQ5gVVHjk"
+          },
+          "here": {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTiny.sprx",
+            "start": "0x550"
+          },
+          "there": {
+            "platform": "ps5",
+            "firmware": "7.00"
+          },
+          "code": {
+            "is": "not_measured",
+            "why": "libSceTiny is not measured on ps5"
+          }
+        }
+      }
+    ],
+    [
+      [
+        {
+          "library": "libSceTinyCaller",
+          "function": "ojRZtAEqu7w"
+        },
+        "ps5"
+      ],
+      {
+        "Ok": {
+          "function": {
+            "library": "libSceTinyCaller",
+            "function": "ojRZtAEqu7w"
+          },
+          "here": {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTinyCaller.sprx",
+            "start": "0x0"
+          },
+          "there": {
+            "platform": "ps5",
+            "firmware": "7.00"
+          },
+          "code": {
+            "is": "not_measured",
+            "why": "libSceTinyCaller is not measured on ps5"
+          }
+        }
+      }
+    ]
+  ],
   "platforms": [
     [
       "ps5",

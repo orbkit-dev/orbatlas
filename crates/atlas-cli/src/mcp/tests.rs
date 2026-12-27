@@ -659,7 +659,7 @@ fn stdio_round_trip_negotiates_and_recovers_from_protocol_errors() {
     assert_eq!(replies[1]["id"], "early");
     assert_eq!(replies[1]["error"]["code"], -32000);
     assert_eq!(replies[2]["result"]["protocolVersion"], VERSION);
-    assert_eq!(replies[3]["result"]["tools"].as_array().unwrap().len(), 10);
+    assert_eq!(replies[3]["result"]["tools"].as_array().unwrap().len(), 11);
     assert!(replies[3]["result"]["tools"]
         .as_array()
         .unwrap()
@@ -1559,4 +1559,113 @@ fn function_steps_says_what_a_count_above_six_rests_on() {
     assert_eq!(row(7, false)["basis"], "synthetic basis of the count");
     assert_eq!(row(6, false).get("basis"), None);
     assert_eq!(row(7, true).get("basis"), None);
+}
+
+/// atl-107.73: every line of the answer, in pages, against the API's own answer.
+#[test]
+fn code_pairs_lists_every_pair_and_reference_over_pages_with_refusals_and_removed_control() {
+    use atlas_api::{CodeBeside, CodePairs, InstructionPair, ReferencePair, SameTarget};
+    let mut recording = Fake::both().recording().clone();
+    // A recorded answer with references of its own, made longer than one page.
+    let ((function, other), answer) = recording
+        .code_pairs
+        .iter_mut()
+        .find(|(_, a)| {
+            matches!(a, Ok(CodePairs { code: CodeBeside::Paired { differs, .. }, .. })
+                if differs.iter().any(|d| matches!(d.here.target, SameTarget::Data { .. })))
+        })
+        .expect("a pair of functions with a global recorded");
+    let (function, other) = (function.clone(), other.clone());
+    let answer = answer.as_mut().unwrap();
+    let CodeBeside::Paired { pairs, .. } = &mut answer.code else {
+        unreachable!()
+    };
+    let one = pairs[0].clone();
+    pairs.resize(450, one);
+    let expected = answer.clone();
+    let CodeBeside::Paired { pairs, differs, .. } = &expected.code else {
+        unreachable!()
+    };
+    let fake = Fake::new(recording.clone());
+    let args = json!({"library":function.library,"function":function.function,"other":other});
+    let mut server = initialized(&fake);
+    let text = collect(&mut server, "code_pairs", args.clone());
+    let lines: Vec<Value> = text
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("one object a line"))
+        .collect();
+    let head = &lines[0];
+    assert_eq!(
+        (&head["function"], &head["here"], &head["there"]),
+        (
+            &json!(function),
+            &json!(expected.here),
+            &json!(expected.there)
+        )
+    );
+    assert_eq!(head["code"]["is"], "paired");
+    assert_eq!(head["code"]["pairs"], 450);
+    assert_eq!(head["code"]["references_differ"], differs.len());
+    let shown: Vec<InstructionPair> = lines
+        .iter()
+        .filter(|l| l["pair"].is_object())
+        .map(|l| serde_json::from_value(l["pair"].clone()).unwrap())
+        .collect();
+    assert_eq!(&shown, pairs);
+    // An address of a target is written in hexadecimal, as every other address is.
+    let shown: Vec<ReferencePair> = lines
+        .iter()
+        .filter(|l| l["reference"].is_object())
+        .map(|l| {
+            let mut pair = l["reference"].clone();
+            for side in ["here", "there"] {
+                let at = &mut pair[side]["target"]["address"];
+                if let Some(hex) = at.as_str() {
+                    let hex = hex.strip_prefix("0x").expect("hexadecimal");
+                    *at = json!(u64::from_str_radix(hex, 16).unwrap());
+                }
+            }
+            serde_json::from_value(pair).unwrap()
+        })
+        .collect();
+    assert_eq!(&shown, differs);
+    assert_eq!(lines.len(), 1 + differs.len() + pairs.len());
+
+    // Code that differs is its first line alone.
+    let mut different = recording.clone();
+    for (_, a) in &mut different.code_pairs {
+        if let Ok(a) = a {
+            a.code = CodeBeside::Different;
+        }
+    }
+    let different = Fake::new(different);
+    let text = collect(&mut initialized(&different), "code_pairs", args.clone());
+    assert_eq!(text.lines().count(), 1);
+    assert!(text.contains(r#""code":{"is":"different"}"#), "{text}");
+
+    // No other platform named, an image, and a field it does not know are refused.
+    for (key, value) in [
+        ("other", Value::Null),
+        ("image", json!("libSceTiny_sys.sprx")),
+        ("platform", json!("ps4")),
+    ] {
+        let mut bad = args.clone();
+        bad[key] = value.clone();
+        if value.is_null() {
+            bad.as_object_mut().unwrap().remove(key);
+        }
+        let call = json!({"name":"code_pairs","arguments":bad});
+        assert!(server.call(&call).is_err(), "{bad}");
+    }
+    // The control: with no answer in the API there is an error, never an empty comparison.
+    let mut removed = recording;
+    removed.code_pairs.clear();
+    let removed = Fake::new(removed);
+    let call = json!({"name":"code_pairs","arguments":args});
+    assert_eq!(initialized(&removed).call(&call).unwrap()["isError"], true);
+    let tool = tools()
+        .into_iter()
+        .find(|t| t["name"] == "code_pairs")
+        .unwrap();
+    assert_eq!(tool["annotations"]["readOnlyHint"], true);
 }

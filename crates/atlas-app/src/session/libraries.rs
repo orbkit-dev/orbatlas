@@ -1047,6 +1047,41 @@ impl Session {
         Ok(())
     }
 
+    /// The revision of `library`'s copy on `platform`, where the session holds one, and the paths
+    /// of the annotations files it holds (atl-107.73).
+    pub(crate) fn across_state(
+        &self,
+        platform: &str,
+        library: &str,
+    ) -> (Option<u64>, std::collections::BTreeSet<PathBuf>) {
+        let key = (platform.to_string(), library.to_string());
+        let documents = self.annotation_documents.borrow().keys().cloned().collect();
+        (self.across.get(&key).map(|l| l.revision), documents)
+    }
+
+    /// `library`'s copy on `platform` let go of where it is as it was opened, at `revision`, and
+    /// of `documents` each that nothing changed. One that changed stays, with its files.
+    pub(crate) fn close_across(
+        &mut self,
+        platform: &str,
+        library: &str,
+        revision: u64,
+        documents: &std::collections::BTreeSet<PathBuf>,
+    ) {
+        let key = (platform.to_string(), library.to_string());
+        if self
+            .across
+            .get(&key)
+            .is_none_or(|l| l.dirty || l.revision != revision)
+        {
+            return;
+        }
+        self.across.remove(&key);
+        self.annotation_documents
+            .get_mut()
+            .retain(|path, file| file.dirty || !documents.contains(path));
+    }
+
     /// The current library's names on `platform` as the session holds them, unsaved edits
     /// included, where it opened that file.
     pub fn across_names(&self, platform: &str) -> Option<&Map<String, Value>> {

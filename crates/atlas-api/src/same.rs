@@ -4,9 +4,10 @@
 //! code, at one of three levels. What a view is told of it is [`SameCode`]: each export of the
 //! platform with the same code, its level against this function and, below identical, what
 //! differs. A match is evidence, never a name: nothing here names the function, and no edit is
-//! offered from it (decision-31 point 3). The same code on the other platform is said only in the
-//! take across platforms ([`CodeThere`], decision-31 point 7), read from both platforms' code and
-//! never written.
+//! offered from it (decision-31 point 3). The same code on the other platform (decision-31 point
+//! 7) is read from both platforms' code and never written. It is said in the take across platforms
+//! ([`CodeThere`]) and, with its instructions in pairs, by the read a model's client has for it
+//! ([`CodePairs`], atl-107.73).
 
 use serde::{Deserialize, Serialize};
 
@@ -114,4 +115,86 @@ pub struct CodeThere {
     pub level: Option<SameLevel>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub differs: Vec<SameDifference>,
+}
+
+/// atl-107.73: one platform's side of an exported function's code beside the other's: the platform
+/// and the firmware its session reads it at, the image as a source names it, and where the function
+/// starts, where they are known.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct CodeSide {
+    pub platform: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firmware: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<String>,
+}
+
+/// One instruction as a source of its platform cites it: [`crate::Source::ModelReading`]'s `at`
+/// and `insn`, spelled as that platform's listing spells them.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct InstructionAt {
+    pub at: String,
+    pub insn: String,
+}
+
+/// The same instruction of the function on both platforms. `differs` where what it refers to is
+/// not shown to be the same thing: [`CodeBeside::Paired`]'s `differs` says what each side names.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct InstructionPair {
+    pub here: InstructionAt,
+    pub there: InstructionAt,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub differs: bool,
+}
+
+/// What one side's instruction refers to: where it is, what it names, and the text of a string.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ReferenceAt {
+    pub at: String,
+    pub target: SameTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+/// A reference not shown to be the same on the two platforms.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ReferencePair {
+    pub here: ReferenceAt,
+    pub there: ReferenceAt,
+}
+
+/// How an exported function's code on another platform stands to this platform's.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "snake_case")]
+pub enum CodeBeside {
+    /// The same instructions, by [`CodeThere`]'s own comparison: its level, how many instructions
+    /// the function has, every reference that differs, and the instructions in pairs, in order.
+    /// Fewer pairs than `instructions` where a listing ends before the function does.
+    Paired {
+        level: SameLevel,
+        instructions: u64,
+        differs: Vec<ReferencePair>,
+        pairs: Vec<InstructionPair>,
+    },
+    /// Other instructions: nothing is paired.
+    Different,
+    /// The other platform's library does not export the function from its base image.
+    NotExported { why: String },
+    /// The library is not measured on the other platform.
+    NotMeasured { why: String },
+    /// `platform`'s image is not in the store, or gives no body for the function: the code was not
+    /// compared, which says nothing of whether it is the same.
+    NotRead { platform: String, why: String },
+}
+
+/// atl-107.73: an exported function's code on the session's platform (`here`) beside its code on
+/// another the project holds (`there`), read from both images when it is asked, never written.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct CodePairs {
+    pub function: FunctionId,
+    pub here: CodeSide,
+    pub there: CodeSide,
+    pub code: CodeBeside,
 }

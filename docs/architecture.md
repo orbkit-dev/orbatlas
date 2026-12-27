@@ -285,7 +285,7 @@ lowering explicit identities, including nested ones. The guarded query groups ar
 | --- | --- |
 | `constant_family` with a nested bind, `constant_argument`, `constant_headers`, `arg_values` | Constant editing and binding forms. |
 | `trial`, `global_proposal`, `preview_edit`, `result`, `pages_of` | Editing previews, proposals and generated names/ declaration or manual material. |
-| `pointer_targets`, `other_sides`, `code_comparison`, `platform_code` | Pointer navigation and comparison. |
+| `pointer_targets`, `other_sides`, `code_comparison`, `platform_code`, `code_pairs` | Pointer navigation and comparison. |
 
 Queries without a function image context retain their own scopes. `functions` and public
 `function_list` rows use the selected firmware's complete measurement and each export's
@@ -441,7 +441,11 @@ hashing queries have no function-image measurement.
   them. A match is evidence and never a name: no proposal and no edit comes of it.
   `OtherSide::code` (`CodeThere`) is the export's code on the other platform against this one's,
   read from both images when the side is asked (`same_code::code_there`), never written, and
-  said on the step card's side of that platform.
+  said on the step card's side of that platform. `Atlas::code_pairs` (atl-107.73, `CodePairs`,
+  MCP's `code_pairs`) adds to that same comparison the instructions in pairs by their offset and
+  both sides of each reference that differs, each side listed in its own platform's context
+  (`Session::begin_across`), so a source there quotes it as it is; what it opens for that is let go
+  of when another library is current (`Held::let_beside_go`).
 - **Stage 7** (ATL-55.9): Structures, Constants and Module state on the same blocks. `ByteMap`
   (a structure's bytes, what touches each, a shade per field, the step's bytes outlined),
   `FieldTable` (offset, bytes, the field's declaration, what the code does there; a click or a

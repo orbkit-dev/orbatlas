@@ -1946,6 +1946,27 @@ pub trait Atlas: Send {
         function: &FunctionId,
         other: &str,
     ) -> Result<CodeComparison, Refusal>;
+    /// atl-107.73: the exported `function`'s instructions on the session's platform beside those on
+    /// `other`, where they are the same, and every reference that differs. Refused for a function
+    /// this platform does not export, the session's own platform and one the project does not hold;
+    /// what the other platform lacks is an answer ([`CodeBeside`]).
+    fn code_pairs(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+        other: &str,
+    ) -> Result<CodePairs, Refusal> {
+        let now = self.revision();
+        if at != now {
+            return Err(Refusal::Stale { now });
+        }
+        Err(Refusal::NotFound {
+            why: format!(
+                "the code of {} on {other} is not available",
+                function.function
+            ),
+        })
+    }
 }
 
 #[cfg(test)]

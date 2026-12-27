@@ -123,6 +123,7 @@ and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
 | `function_steps` | `function` | `steps` and `reading`: the GUI's names/ step rows and reading items, using its shared text functions |
 | `function_asm` | `function` | `listing`: unchanged line tokens, including their instruction addresses |
 | `assembly_range` | `address`, optional `image`, `count` or `end` | `assembly_range`: bounded assembly, including shared code outside every measured function |
+| `code_pairs` | `function`, `other` | `code_pairs`: an export's instructions here beside those on the project's other platform, and every reference that differs |
 | `xrefs` | exactly one of `function` or `address`, optional `image`; data mode: `data: true`, `address`, `size`, optional `limit` | `call_sites` / `call_sites_at` for callers; `data_xrefs` for measured global accesses overlapping a data range |
 | `types` | none | `layouts`: API structure layouts and evidence |
 | `globals` | none | `module_state`: measured candidate ranges of global data |
@@ -173,6 +174,47 @@ checked libc declaration that supplied that export's C parameter names. The libc
 the declaration, tree and page in its reading label; names/ choices take precedence. It does
 not settle locals or internal functions. `function_steps` and describe use the same reading
 as the desktop, without looking up another declaration.
+
+`code_pairs` sets one exported function's code on the session's platform (`here`) beside its code
+on the other platform the project holds (`there`), for a description of one side to be written for
+the other. `other` names that platform, `ps4` or `ps5`; it works from either side. `here` is read
+at the session's firmware; `there` at the first firmware the project needs of that platform, or its
+newest measured one where that one is not measured. For example, in a PS5 session:
+
+```json
+{"library":"libSceTiny","function":"<NID>","other":"ps4"}
+```
+
+The answer is one JSON object a line, so a page of lines never splits one. The first line gives
+the function, each side's `platform`, `firmware`, `image` and `start`, and how the code stands in
+`code.is`:
+
+- `paired`: the same instructions, by the comparison the take across platforms shows
+  (decision-31 point 7), with its `level`. `identical`: every reference names the same thing.
+  `same_references`: every import and export is the same one, and the rest is not shown the same.
+  `same_instructions`: some import or export is another. `instructions`, `references_differ` and
+  `pairs` are counts.
+- `different`: other instructions. Nothing is paired. An immediate or a field's offset that
+  differs is another instruction, and so is the short form of a jump beside its long form.
+- `not_exported`, `not_measured`: the library there does not export the function from its base
+  image, or is not measured there.
+- `not_read`: `platform`'s image is not in the store, or it has no unwind entry for the function,
+  as assembly may not. Nothing is known of whether the code is the same.
+
+Then a line `{"reference":{"here":...,"there":...}}` for each reference not shown to be the same,
+each side with its instruction's address, its `target` (an import, an export, an internal function,
+a string or data) and a string's `text`. A global, a constant in read-only data and an internal
+function are always listed: the comparison cannot show that two of them are the same one. Read what
+they hold before a claim is carried over. Then a line
+`{"pair":{"here":{"at","insn"},"there":{"at","insn"}}}` for each instruction, in order, with
+`"differs":true` where a reference line is about it. A side's `at` and `insn`, with that side's
+`image`, are what a `model-reading` source on that platform cites. Never cite the other side's:
+that address is another place there, and the gate takes it where the same instruction happens to
+stand at it. A pair is a place to read, not a source for the claim: a batch for the other platform is
+built, submitted in a session on it and reviewed as any other. Internal functions and alternate
+images are refused. The listing ends at 4000 instructions, so a longer function has fewer `pairs`
+than `instructions`. The tool writes nothing; the other platform's image and measurement stay in
+memory until another library is asked about.
 
 `next_function` takes either `{"library":"libSceTiny"}` or
 `{"libraries":["libSceTiny","libSceTinyCaller"]}`. It first answers a function returned by the

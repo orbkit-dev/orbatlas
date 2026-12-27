@@ -2026,6 +2026,16 @@ impl Atlas for App {
                 .map_err(refused)
         })
     }
+
+    fn code_pairs(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+        other: &str,
+    ) -> Result<atlas_api::CodePairs, Refusal> {
+        self.at(at)?;
+        self.pairs_beside(function, other)
+    }
 }
 
 /// How many finished Finds the session keeps the matches of (ATL-59.12).
@@ -2227,28 +2237,35 @@ impl App {
         ),
         Refusal,
     > {
+        let firmware = self.held_other(other)?;
+        let mut h = self.held.borrow_mut();
+        let Some(measured) = h.measured_on(other, library) else {
+            return Err(Refusal::Refused {
+                field: Some("other".into()),
+                why: format!("{library} is not measured on {other}: Measure it there in Project"),
+            });
+        };
+        let names = h.names_on(other, library);
+        Ok((firmware, measured, names))
+    }
+
+    /// The firmware the project holds the other platform `other` at; refused at field `other` for
+    /// the session's own platform and one the project does not hold.
+    pub(crate) fn held_other(&self, other: &str) -> Result<Option<String>, Refusal> {
         let at_other = |why: String| Refusal::Refused {
             field: Some("other".into()),
             why,
         };
-        let current = self.held.borrow().inputs.platform().to_string();
-        if other == current {
+        if other == self.held.borrow().inputs.platform() {
             return Err(at_other(format!(
                 "the session is on {other}: a library is compared with another platform"
             )));
         }
-        let held = crate::commands::project::held_platforms(&self.root_path());
-        let Some((_, firmware)) = held.into_iter().find(|(p, _)| p == other) else {
-            return Err(at_other(format!("the project holds no {other}")));
-        };
-        let mut h = self.held.borrow_mut();
-        let Some(measured) = h.measured_on(other, library) else {
-            return Err(at_other(format!(
-                "{library} is not measured on {other}: Measure it there in Project"
-            )));
-        };
-        let names = h.names_on(other, library);
-        Ok((firmware, measured, names))
+        crate::commands::project::held_platforms(&self.root_path())
+            .into_iter()
+            .find(|(p, _)| p == other)
+            .map(|(_, firmware)| firmware)
+            .ok_or_else(|| at_other(format!("the project holds no {other}")))
     }
 
     /// What the platform `from` offers to take for `function` ([`crate::take::offer`]): its
@@ -2588,7 +2605,7 @@ impl App {
     }
 
     /// `to`'s names file of `lib` and its measured directory, in the project.
-    fn across_paths(&self, lib: &str, to: &str) -> (PathBuf, PathBuf) {
+    pub(super) fn across_paths(&self, lib: &str, to: &str) -> (PathBuf, PathBuf) {
         let held = self.held.borrow();
         let root = &held.inputs.root;
         (

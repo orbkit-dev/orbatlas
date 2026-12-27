@@ -1298,6 +1298,7 @@ pub fn found(
             }
             once(&mut q.platform_comparisons, (l.clone(), other.clone()));
             if let Some(f) = first {
+                once(&mut q.code_pairs, (f.clone(), other.clone()));
                 once(&mut q.platform_codes, (f.clone(), other));
             }
         }
@@ -3457,6 +3458,7 @@ fn both_questions(a: &dyn Atlas) -> Result<Questions, String> {
         let first = c.functions.first().map(|f| f.function.clone());
         for f in first.into_iter().chain(take_functions()) {
             if on_both(&f) {
+                once(&mut q.code_pairs, (f.clone(), other.clone()));
                 once(&mut q.platform_codes, (f, other.clone()));
             }
         }

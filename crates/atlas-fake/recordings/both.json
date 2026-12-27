@@ -141964,6 +141964,525 @@
       }
     ]
   ],
+  "code_pairs": [
+    [
+      [
+        {
+          "library": "libSceTiny",
+          "function": "Zvyo9tPRsR8"
+        },
+        "ps5"
+      ],
+      {
+        "Ok": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "Zvyo9tPRsR8"
+          },
+          "here": {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTiny.sprx",
+            "start": "0x610"
+          },
+          "there": {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "image": "libSceTiny.sprx",
+            "start": "0x610"
+          },
+          "code": {
+            "is": "paired",
+            "level": "identical",
+            "instructions": 6,
+            "differs": [],
+            "pairs": [
+              {
+                "here": {
+                  "at": "0x610",
+                  "insn": "push   rbp"
+                },
+                "there": {
+                  "at": "0x610",
+                  "insn": "push   rbp"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x611",
+                  "insn": "mov    rbp, rsp"
+                },
+                "there": {
+                  "at": "0x611",
+                  "insn": "mov    rbp, rsp"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x614",
+                  "insn": "lea    eax, [rdi+rdi*2]"
+                },
+                "there": {
+                  "at": "0x614",
+                  "insn": "lea    eax, [rdi+rdi*2]"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x617",
+                  "insn": "inc    eax"
+                },
+                "there": {
+                  "at": "0x617",
+                  "insn": "inc    eax"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x619",
+                  "insn": "pop    rbp"
+                },
+                "there": {
+                  "at": "0x619",
+                  "insn": "pop    rbp"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x61a",
+                  "insn": "ret"
+                },
+                "there": {
+                  "at": "0x61a",
+                  "insn": "ret"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ],
+    [
+      [
+        {
+          "library": "libSceTiny",
+          "function": "y8KQ-PJxzxI"
+        },
+        "ps5"
+      ],
+      {
+        "Ok": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "y8KQ-PJxzxI"
+          },
+          "here": {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTiny.sprx",
+            "start": "0x620"
+          },
+          "there": {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "image": "libSceTiny.sprx",
+            "start": "0x620"
+          },
+          "code": {
+            "is": "paired",
+            "level": "identical",
+            "instructions": 10,
+            "differs": [],
+            "pairs": [
+              {
+                "here": {
+                  "at": "0x620",
+                  "insn": "push   rbp"
+                },
+                "there": {
+                  "at": "0x620",
+                  "insn": "push   rbp"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x621",
+                  "insn": "mov    rbp, rsp"
+                },
+                "there": {
+                  "at": "0x621",
+                  "insn": "mov    rbp, rsp"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x624",
+                  "insn": "test   rdi, rdi"
+                },
+                "there": {
+                  "at": "0x624",
+                  "insn": "test   rdi, rdi"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x627",
+                  "insn": "je     .L62e"
+                },
+                "there": {
+                  "at": "0x627",
+                  "insn": "je     .L62e"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x629",
+                  "insn": "movsx  eax, byte ptr [rdi]"
+                },
+                "there": {
+                  "at": "0x629",
+                  "insn": "movsx  eax, byte ptr [rdi]"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x62c",
+                  "insn": "pop    rbp"
+                },
+                "there": {
+                  "at": "0x62c",
+                  "insn": "pop    rbp"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x62d",
+                  "insn": "ret"
+                },
+                "there": {
+                  "at": "0x62d",
+                  "insn": "ret"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x62e",
+                  "insn": "mov    eax, 0xffffffff"
+                },
+                "there": {
+                  "at": "0x62e",
+                  "insn": "mov    eax, 0xffffffff"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x633",
+                  "insn": "pop    rbp"
+                },
+                "there": {
+                  "at": "0x633",
+                  "insn": "pop    rbp"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x634",
+                  "insn": "ret"
+                },
+                "there": {
+                  "at": "0x634",
+                  "insn": "ret"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ],
+    [
+      [
+        {
+          "library": "libSceTiny",
+          "function": "daSK3+x2RDQ"
+        },
+        "ps5"
+      ],
+      {
+        "Ok": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "daSK3+x2RDQ"
+          },
+          "here": {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTiny.sprx",
+            "start": "0x8d0"
+          },
+          "there": {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "image": "libSceTiny.sprx",
+            "start": "0x8d0"
+          },
+          "code": {
+            "is": "paired",
+            "level": "same_references",
+            "instructions": 8,
+            "differs": [
+              {
+                "here": {
+                  "at": "0x8d4",
+                  "target": {
+                    "kind": "data",
+                    "address": 65584
+                  }
+                },
+                "there": {
+                  "at": "0x8d4",
+                  "target": {
+                    "kind": "data",
+                    "address": 65584
+                  }
+                }
+              },
+              {
+                "here": {
+                  "at": "0x8dd",
+                  "target": {
+                    "kind": "data",
+                    "address": 65592
+                  }
+                },
+                "there": {
+                  "at": "0x8dd",
+                  "target": {
+                    "kind": "data",
+                    "address": 65592
+                  }
+                }
+              }
+            ],
+            "pairs": [
+              {
+                "here": {
+                  "at": "0x8d0",
+                  "insn": "push   rbp"
+                },
+                "there": {
+                  "at": "0x8d0",
+                  "insn": "push   rbp"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x8d1",
+                  "insn": "mov    rbp, rsp"
+                },
+                "there": {
+                  "at": "0x8d1",
+                  "insn": "mov    rbp, rsp"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x8d4",
+                  "insn": "mov    [0x10030], edi"
+                },
+                "there": {
+                  "at": "0x8d4",
+                  "insn": "mov    [0x10030], edi"
+                },
+                "differs": true
+              },
+              {
+                "here": {
+                  "at": "0x8da",
+                  "insn": "movsxd rax, edi"
+                },
+                "there": {
+                  "at": "0x8da",
+                  "insn": "movsxd rax, edi"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x8dd",
+                  "insn": "mov    [0x10038], rax"
+                },
+                "there": {
+                  "at": "0x8dd",
+                  "insn": "mov    [0x10038], rax"
+                },
+                "differs": true
+              },
+              {
+                "here": {
+                  "at": "0x8e4",
+                  "insn": "xor    eax, eax"
+                },
+                "there": {
+                  "at": "0x8e4",
+                  "insn": "xor    eax, eax"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x8e6",
+                  "insn": "pop    rbp"
+                },
+                "there": {
+                  "at": "0x8e6",
+                  "insn": "pop    rbp"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x8e7",
+                  "insn": "ret"
+                },
+                "there": {
+                  "at": "0x8e7",
+                  "insn": "ret"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ],
+    [
+      [
+        {
+          "library": "libSceTiny",
+          "function": "MJ0kZzetO8g"
+        },
+        "ps5"
+      ],
+      {
+        "Ok": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "MJ0kZzetO8g"
+          },
+          "here": {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTiny.sprx",
+            "start": "0x540"
+          },
+          "there": {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "image": "libSceTiny.sprx",
+            "start": "0x540"
+          },
+          "code": {
+            "is": "paired",
+            "level": "identical",
+            "instructions": 6,
+            "differs": [],
+            "pairs": [
+              {
+                "here": {
+                  "at": "0x540",
+                  "insn": "push   rbp"
+                },
+                "there": {
+                  "at": "0x540",
+                  "insn": "push   rbp"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x541",
+                  "insn": "mov    rbp, rsp"
+                },
+                "there": {
+                  "at": "0x541",
+                  "insn": "mov    rbp, rsp"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x544",
+                  "insn": "movsx  eax, byte ptr [rdi]"
+                },
+                "there": {
+                  "at": "0x544",
+                  "insn": "movsx  eax, byte ptr [rdi]"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x547",
+                  "insn": "add    eax, 5"
+                },
+                "there": {
+                  "at": "0x547",
+                  "insn": "add    eax, 5"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x54a",
+                  "insn": "pop    rbp"
+                },
+                "there": {
+                  "at": "0x54a",
+                  "insn": "pop    rbp"
+                }
+              },
+              {
+                "here": {
+                  "at": "0x54b",
+                  "insn": "ret"
+                },
+                "there": {
+                  "at": "0x54b",
+                  "insn": "ret"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ],
+    [
+      [
+        {
+          "library": "libSceTiny",
+          "function": "Fy0Ob1yWhY8"
+        },
+        "ps5"
+      ],
+      {
+        "Ok": {
+          "function": {
+            "library": "libSceTiny",
+            "function": "Fy0Ob1yWhY8"
+          },
+          "here": {
+            "platform": "ps4",
+            "firmware": "11.00",
+            "image": "libSceTiny.sprx",
+            "start": "0x10"
+          },
+          "there": {
+            "platform": "ps5",
+            "firmware": "7.00",
+            "image": "libSceTiny.sprx",
+            "start": "0x10"
+          },
+          "code": {
+            "is": "not_read",
+            "platform": "ps4",
+            "why": "the image's .eh_frame lists no function that starts at 0x10, so where it ends is not known"
+          }
+        }
+      }
+    ]
+  ],
   "platforms": [
     [
       "ps5",
@@ -267194,6 +267713,525 @@
                     "differs": false
                   }
                 ]
+              }
+            }
+          ]
+        ],
+        "code_pairs": [
+          [
+            [
+              {
+                "library": "libSceTiny",
+                "function": "Zvyo9tPRsR8"
+              },
+              "ps4"
+            ],
+            {
+              "Ok": {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "Zvyo9tPRsR8"
+                },
+                "here": {
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "image": "libSceTiny.sprx",
+                  "start": "0x610"
+                },
+                "there": {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "image": "libSceTiny.sprx",
+                  "start": "0x610"
+                },
+                "code": {
+                  "is": "paired",
+                  "level": "identical",
+                  "instructions": 6,
+                  "differs": [],
+                  "pairs": [
+                    {
+                      "here": {
+                        "at": "0x610",
+                        "insn": "push   rbp"
+                      },
+                      "there": {
+                        "at": "0x610",
+                        "insn": "push   rbp"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x611",
+                        "insn": "mov    rbp, rsp"
+                      },
+                      "there": {
+                        "at": "0x611",
+                        "insn": "mov    rbp, rsp"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x614",
+                        "insn": "lea    eax, [rdi+rdi*2]"
+                      },
+                      "there": {
+                        "at": "0x614",
+                        "insn": "lea    eax, [rdi+rdi*2]"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x617",
+                        "insn": "inc    eax"
+                      },
+                      "there": {
+                        "at": "0x617",
+                        "insn": "inc    eax"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x619",
+                        "insn": "pop    rbp"
+                      },
+                      "there": {
+                        "at": "0x619",
+                        "insn": "pop    rbp"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x61a",
+                        "insn": "ret"
+                      },
+                      "there": {
+                        "at": "0x61a",
+                        "insn": "ret"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          [
+            [
+              {
+                "library": "libSceTiny",
+                "function": "Fy0Ob1yWhY8"
+              },
+              "ps4"
+            ],
+            {
+              "Ok": {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "Fy0Ob1yWhY8"
+                },
+                "here": {
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "image": "libSceTiny.sprx",
+                  "start": "0x10"
+                },
+                "there": {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "image": "libSceTiny.sprx",
+                  "start": "0x10"
+                },
+                "code": {
+                  "is": "not_read",
+                  "platform": "ps5",
+                  "why": "the image's .eh_frame lists no function that starts at 0x10, so where it ends is not known"
+                }
+              }
+            }
+          ],
+          [
+            [
+              {
+                "library": "libSceTiny",
+                "function": "y8KQ-PJxzxI"
+              },
+              "ps4"
+            ],
+            {
+              "Ok": {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "y8KQ-PJxzxI"
+                },
+                "here": {
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "image": "libSceTiny.sprx",
+                  "start": "0x620"
+                },
+                "there": {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "image": "libSceTiny.sprx",
+                  "start": "0x620"
+                },
+                "code": {
+                  "is": "paired",
+                  "level": "identical",
+                  "instructions": 10,
+                  "differs": [],
+                  "pairs": [
+                    {
+                      "here": {
+                        "at": "0x620",
+                        "insn": "push   rbp"
+                      },
+                      "there": {
+                        "at": "0x620",
+                        "insn": "push   rbp"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x621",
+                        "insn": "mov    rbp, rsp"
+                      },
+                      "there": {
+                        "at": "0x621",
+                        "insn": "mov    rbp, rsp"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x624",
+                        "insn": "test   rdi, rdi"
+                      },
+                      "there": {
+                        "at": "0x624",
+                        "insn": "test   rdi, rdi"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x627",
+                        "insn": "je     .L62e"
+                      },
+                      "there": {
+                        "at": "0x627",
+                        "insn": "je     .L62e"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x629",
+                        "insn": "movsx  eax, byte ptr [rdi]"
+                      },
+                      "there": {
+                        "at": "0x629",
+                        "insn": "movsx  eax, byte ptr [rdi]"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x62c",
+                        "insn": "pop    rbp"
+                      },
+                      "there": {
+                        "at": "0x62c",
+                        "insn": "pop    rbp"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x62d",
+                        "insn": "ret"
+                      },
+                      "there": {
+                        "at": "0x62d",
+                        "insn": "ret"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x62e",
+                        "insn": "mov    eax, 0xffffffff"
+                      },
+                      "there": {
+                        "at": "0x62e",
+                        "insn": "mov    eax, 0xffffffff"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x633",
+                        "insn": "pop    rbp"
+                      },
+                      "there": {
+                        "at": "0x633",
+                        "insn": "pop    rbp"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x634",
+                        "insn": "ret"
+                      },
+                      "there": {
+                        "at": "0x634",
+                        "insn": "ret"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          [
+            [
+              {
+                "library": "libSceTiny",
+                "function": "daSK3+x2RDQ"
+              },
+              "ps4"
+            ],
+            {
+              "Ok": {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "daSK3+x2RDQ"
+                },
+                "here": {
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "image": "libSceTiny.sprx",
+                  "start": "0x8d0"
+                },
+                "there": {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "image": "libSceTiny.sprx",
+                  "start": "0x8d0"
+                },
+                "code": {
+                  "is": "paired",
+                  "level": "same_references",
+                  "instructions": 8,
+                  "differs": [
+                    {
+                      "here": {
+                        "at": "0x8d4",
+                        "target": {
+                          "kind": "data",
+                          "address": 65584
+                        }
+                      },
+                      "there": {
+                        "at": "0x8d4",
+                        "target": {
+                          "kind": "data",
+                          "address": 65584
+                        }
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x8dd",
+                        "target": {
+                          "kind": "data",
+                          "address": 65592
+                        }
+                      },
+                      "there": {
+                        "at": "0x8dd",
+                        "target": {
+                          "kind": "data",
+                          "address": 65592
+                        }
+                      }
+                    }
+                  ],
+                  "pairs": [
+                    {
+                      "here": {
+                        "at": "0x8d0",
+                        "insn": "push   rbp"
+                      },
+                      "there": {
+                        "at": "0x8d0",
+                        "insn": "push   rbp"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x8d1",
+                        "insn": "mov    rbp, rsp"
+                      },
+                      "there": {
+                        "at": "0x8d1",
+                        "insn": "mov    rbp, rsp"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x8d4",
+                        "insn": "mov    [0x10030], edi"
+                      },
+                      "there": {
+                        "at": "0x8d4",
+                        "insn": "mov    [0x10030], edi"
+                      },
+                      "differs": true
+                    },
+                    {
+                      "here": {
+                        "at": "0x8da",
+                        "insn": "movsxd rax, edi"
+                      },
+                      "there": {
+                        "at": "0x8da",
+                        "insn": "movsxd rax, edi"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x8dd",
+                        "insn": "mov    [0x10038], rax"
+                      },
+                      "there": {
+                        "at": "0x8dd",
+                        "insn": "mov    [0x10038], rax"
+                      },
+                      "differs": true
+                    },
+                    {
+                      "here": {
+                        "at": "0x8e4",
+                        "insn": "xor    eax, eax"
+                      },
+                      "there": {
+                        "at": "0x8e4",
+                        "insn": "xor    eax, eax"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x8e6",
+                        "insn": "pop    rbp"
+                      },
+                      "there": {
+                        "at": "0x8e6",
+                        "insn": "pop    rbp"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x8e7",
+                        "insn": "ret"
+                      },
+                      "there": {
+                        "at": "0x8e7",
+                        "insn": "ret"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          [
+            [
+              {
+                "library": "libSceTiny",
+                "function": "MJ0kZzetO8g"
+              },
+              "ps4"
+            ],
+            {
+              "Ok": {
+                "function": {
+                  "library": "libSceTiny",
+                  "function": "MJ0kZzetO8g"
+                },
+                "here": {
+                  "platform": "ps5",
+                  "firmware": "7.00",
+                  "image": "libSceTiny.sprx",
+                  "start": "0x540"
+                },
+                "there": {
+                  "platform": "ps4",
+                  "firmware": "11.00",
+                  "image": "libSceTiny.sprx",
+                  "start": "0x540"
+                },
+                "code": {
+                  "is": "paired",
+                  "level": "identical",
+                  "instructions": 6,
+                  "differs": [],
+                  "pairs": [
+                    {
+                      "here": {
+                        "at": "0x540",
+                        "insn": "push   rbp"
+                      },
+                      "there": {
+                        "at": "0x540",
+                        "insn": "push   rbp"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x541",
+                        "insn": "mov    rbp, rsp"
+                      },
+                      "there": {
+                        "at": "0x541",
+                        "insn": "mov    rbp, rsp"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x544",
+                        "insn": "movsx  eax, byte ptr [rdi]"
+                      },
+                      "there": {
+                        "at": "0x544",
+                        "insn": "movsx  eax, byte ptr [rdi]"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x547",
+                        "insn": "add    eax, 5"
+                      },
+                      "there": {
+                        "at": "0x547",
+                        "insn": "add    eax, 5"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x54a",
+                        "insn": "pop    rbp"
+                      },
+                      "there": {
+                        "at": "0x54a",
+                        "insn": "pop    rbp"
+                      }
+                    },
+                    {
+                      "here": {
+                        "at": "0x54b",
+                        "insn": "ret"
+                      },
+                      "there": {
+                        "at": "0x54b",
+                        "insn": "ret"
+                      }
+                    }
+                  ]
+                }
               }
             }
           ]

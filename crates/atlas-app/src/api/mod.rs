@@ -6,6 +6,7 @@
 
 mod atlas;
 pub mod code;
+mod code_pairs;
 pub mod constants;
 mod demangle;
 pub mod function;
@@ -87,13 +88,15 @@ struct Held {
     set_exports: std::collections::HashMap<String, std::sync::Arc<atlas_choices::sets::Exports>>,
     /// ATL-100.7: the identity kind's files read, until a job or a selection.
     identity: crate::same_code::Read,
-    /// ATL-100.7 (decision-31 point 7): each library's image read for its code, by (platform,
-    /// library), for the code compared across platforms; none where it does not read.
-    codes: std::collections::HashMap<
-        (String, String),
-        Option<std::sync::Arc<atlas_measure::identity::ImageCode>>,
-    >,
+    /// ATL-100.7 (decision-31 point 7): each image read for its code, by [`crate::code::image_key`],
+    /// for the code compared across platforms; or why it does not read.
+    codes: std::collections::HashMap<String, ImageCode>,
+    /// atl-107.73: what the instructions set beside another platform's opened, for one library.
+    beside: Option<code_pairs::Beside>,
 }
+
+/// An image's bodies, or why the image is not there or does not read.
+type ImageCode = Result<std::sync::Arc<atlas_measure::identity::ImageCode>, String>;
 
 /// A names file as read, shared.
 type NamesDoc = std::sync::Arc<Map<String, Value>>;
@@ -505,6 +508,7 @@ impl Held {
         self.other_facts.clear();
         self.set_exports.clear();
         self.identity.clear();
+        self.let_beside_go();
         self.codes.clear();
     }
 
@@ -540,8 +544,10 @@ impl Held {
         other: &str,
     ) -> Option<atlas_api::CodeThere> {
         let platform = self.inputs.platform().to_string();
-        let here = self.image_code(&platform, library)?;
-        let there = self.image_code(other, library)?;
+        let here = self.measured_on(&platform, library)?;
+        let here = self.image_code(&here).ok()?;
+        let there = self.measured_on(other, library)?;
+        let there = self.image_code(&there).ok()?;
         let mut code = crate::same_code::code_there(
             &here,
             crate::same_code::export_at(&here, nid, library)?,
@@ -552,27 +558,22 @@ impl Held {
         Some(code)
     }
 
-    /// `library`'s image on `platform` read for its code, read once; none where it is not
-    /// measured there or its image is not in the store.
-    fn image_code(
-        &mut self,
-        platform: &str,
-        library: &str,
-    ) -> Option<std::sync::Arc<atlas_measure::identity::ImageCode>> {
-        let key = (platform.to_string(), library.to_string());
+    /// The image `measured` was measured from read for its code, read once; or why it is not in the
+    /// store or does not read.
+    fn image_code(&mut self, measured: &Value) -> ImageCode {
+        let key = crate::code::image_key(measured);
         if let Some(c) = self.codes.get(&key) {
             return c.clone();
         }
-        let read = self.measured_on(platform, library).and_then(|doc| {
-            let (store, home) = (&self.inputs.modules, self.inputs.home.as_deref());
-            let raw = atlas_measure::module_cache::find(store, home, &doc).ok()?;
-            let path = atlas_measure::module_cache::Wanted::of(store, home, &doc)
-                .ok()?
-                .path;
-            let name = path.file_name()?.to_string_lossy().into_owned();
-            atlas_measure::identity::read(&name, raw)
-                .ok()
-                .map(std::sync::Arc::new)
+        let (store, home) = (&self.inputs.modules, self.inputs.home.as_deref());
+        let read = atlas_measure::module_cache::find(store, home, measured).and_then(|raw| {
+            let path = atlas_measure::module_cache::Wanted::of(store, home, measured)?.path;
+            let name = path
+                .file_name()
+                .ok_or_else(|| format!("{} names no file", path.display()))?
+                .to_string_lossy()
+                .into_owned();
+            atlas_measure::identity::read(&name, raw).map(std::sync::Arc::new)
         });
         self.codes.insert(key, read.clone());
         read
@@ -684,6 +685,9 @@ impl Held {
 
     /// The workbench with `lib` current, opened on the first library asked for.
     fn workbench(&mut self, lib: &str) -> Result<&mut Workbench, Refusal> {
+        if self.beside.as_ref().is_some_and(|b| !b.is_of(lib)) {
+            self.let_beside_go();
+        }
         if self.workbench.is_none() {
             if !atlas_format::layout::is_measured(&self.measured_file(lib)) {
                 return Err(missing(format!("no library {lib} is measured")));
@@ -784,6 +788,7 @@ impl App {
             set_exports: Default::default(),
             identity: Default::default(),
             codes: Default::default(),
+            beside: None,
         };
         if let Some(library) = library {
             held.workbench(library).map_err(|r| match r {

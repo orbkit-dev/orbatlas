@@ -113,6 +113,8 @@ pub struct Questions {
     /// ATL-66.8: the platform comparisons, by library and by function, with the other platform.
     pub platform_comparisons: Vec<(String, String)>,
     pub platform_codes: Vec<(FunctionId, String)>,
+    /// atl-107.73: the functions whose instructions beside another platform's.
+    pub code_pairs: Vec<(FunctionId, String)>,
     pub platforms: Vec<(String, Questions)>,
 }
 
@@ -222,6 +224,7 @@ impl Questions {
             other_sides: keys(&r.other_sides),
             platform_comparisons: keys(&r.platform_comparisons),
             platform_codes: keys(&r.platform_codes),
+            code_pairs: keys(&r.code_pairs),
             platforms: r
                 .platforms
                 .iter()
@@ -978,6 +981,10 @@ pub fn ask_queries(q: &Questions, a: &dyn Atlas) -> Recording {
     for (f, p) in &q.platform_codes {
         let answer = a.platform_code(at, f, p);
         r.platform_codes.push(((f.clone(), p.clone()), answer));
+    }
+    for (f, p) in &q.code_pairs {
+        let answer = a.code_pairs(at, f, p);
+        r.code_pairs.push(((f.clone(), p.clone()), answer));
     }
     for n in &q.nids {
         if let Ok(nid) = a.nid_of(at, n) {
