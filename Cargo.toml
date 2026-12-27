@@ -33,9 +33,10 @@ png = "0.18"
 # ATL-26: the tests run optimised. They generate the headers, the manual pages and the site from the
 # whole of the reference data and measure modules in emulation, which unoptimised took hours. Every
 # crate from crates.io at opt-level 3 and ours at 2, with debug assertions and overflow checks still
-# on (the dev profile's), line tables only so a panic's backtrace still names its line, and cargo
-# test, clippy, cargo run and xtask share the one build. The measuring digest hashes the measuring
-# code, never a profile (atlas-measure's build.rs), so pins.toml's digest does not move.
+# on (the dev profile's; iced-x86's overflow checks alone are off, below), line tables only so a
+# panic's backtrace still names its line, and cargo test, clippy, cargo run and xtask share the one
+# build. The measuring digest hashes the measuring code, never a profile (atlas-measure's build.rs),
+# so pins.toml's digest does not move.
 [profile.dev]
 opt-level = 2
 debug = "line-tables-only"
@@ -49,6 +50,15 @@ debug = false
 # Keep assertions, overflow checks and line tables; only this adapter's LLVM optimization changes.
 [profile.dev.package.atlas-cli]
 opt-level = 0
+
+# atl-107.74: iced-x86 takes an instruction's length as the difference of the low 32 bits of two
+# pointers (1.21.0, decoder.rs:1421 and 1468). Where its bytes lie across a 4 GiB address, or end at
+# one, that wraps, and the wrapped difference is the length, as in a release build; the overflow
+# check alone made it a panic, now and then, wherever the bytes happened to be allocated. Its debug
+# assertions stay on, and our crates keep every check. The test profile inherits this
+# (atlas-image's tests/decoder.rs).
+[profile.dev.package.iced-x86]
+overflow-checks = false
 
 # The tools the hooks run, pinned (ATL-3, ATL-26). `cargo xtask setup` installs each with `cargo install
 # --locked` under .tools/. prek 0.4.14 is the last prek on Rust 1.95 (0.5 needs 1.96).
