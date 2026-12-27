@@ -209,7 +209,8 @@ pub fn offer(
             ready,
             here,
             needs: Vec::new(),
-            reading: Vec::new(),
+            // Checked by whoever offers or takes it (`App::assess_take`).
+            reading: atlas_api::TakeReading::NotChecked,
         },
     })
 }
@@ -341,8 +342,15 @@ mod tests {
         )
         .unwrap();
         session.write_take(nid, &offer).unwrap();
-        offer.there.reading = session.choice_reading(nid);
+        offer.there.reading = atlas_api::TakeReading::Checked {
+            open: session.choice_reading(nid),
+        };
         Some(offer)
+    }
+
+    /// What the offer, checked, leaves to read.
+    fn open(offer: &Offer) -> &[atlas_api::ReadingItem] {
+        offer.there.reading.open().expect("checked")
     }
 
     const NAME: &str = "sceTinyTakesMode";
@@ -469,11 +477,7 @@ mod tests {
                 let offered = offer(&nid(), "ps4", &there, &measured(), None, &[]).unwrap();
                 let sources = offered.entry["params"][0]["sources"].as_array().unwrap();
                 assert_eq!(sources.is_empty(), image_bound, "{kind}, corpus {corpus}");
-                assert_eq!(
-                    offered.there.reading.len(),
-                    usize::from(image_bound),
-                    "{kind}"
-                );
+                assert_eq!(open(&offered).len(), usize::from(image_bound), "{kind}");
                 if !image_bound {
                     assert_eq!(sources.as_slice(), std::slice::from_ref(&source));
                 }
@@ -484,11 +488,7 @@ mod tests {
                     .unwrap()
                     .push(json!({"kind": "console-run", "run": "synthetic-run", "for": [part]}));
                 let portable = offer(&nid(), "ps4", &mixed, &measured(), None, &[]).unwrap();
-                assert!(
-                    portable.there.reading.is_empty(),
-                    "{kind}: {:?}",
-                    portable.there.reading
-                );
+                assert!(open(&portable).is_empty(), "{kind}: {:?}", open(&portable));
             }
         }
     }
@@ -510,12 +510,7 @@ mod tests {
                 {"offset": 4, "name": "unmeasured4", "type": "uint32_t", "sources": [{"kind": "measurement", "fact": "synthetic bytes", "for": ["name", "type"]}]}]}]),
         );
         let offered = offer(&nid(), "ps4", &there, &measured(), None, &[]).unwrap();
-        assert_eq!(
-            offered.there.reading.len(),
-            9,
-            "{:?}",
-            offered.there.reading
-        );
+        assert_eq!(open(&offered).len(), 9, "{:?}", open(&offered));
         assert_eq!(offered.entry["params"][0]["name"], "mode");
         assert_eq!(offered.structures[0]["fields"][0]["name"], "mode");
         assert_eq!(
@@ -523,11 +518,7 @@ mod tests {
             "measurement"
         );
         // Control: the two measurement-backed field parts do not appear among the open rows.
-        assert!(offered
-            .there
-            .reading
-            .iter()
-            .all(|i| !i.key.contains("fields:1")));
+        assert!(open(&offered).iter().all(|i| !i.key.contains("fields:1")));
         let mut settled = offered.entry.clone();
         settled["params"][0]["sources"] = json!([{"kind": "console-run", "run": "synthetic-run", "for": ["name", "type", "doc"]}]);
         assert_eq!(reading_items(&settled, &offered.structures).len(), 6);
@@ -548,11 +539,7 @@ mod tests {
             }]),
         );
         let mut offered = offer(&nid(), "ps4", &there, &measured(), None, &[]).unwrap();
-        assert!(offered
-            .there
-            .reading
-            .iter()
-            .any(|i| i.key.contains(":binding:")));
+        assert!(open(&offered).iter().any(|i| i.key.contains(":binding:")));
         // Control: a portable source for that binding settles only that binding.
         offered.structures[0]["sources"]
             .as_array_mut()

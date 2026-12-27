@@ -252,8 +252,36 @@ pub fn taken_part(holder: &str, part: &str) -> String {
     format!("{holder} · {part}")
 }
 
-/// Shared by the platform offer and the result of taking it.
-pub fn take_reading(items: &[ReadingItem]) -> String {
+/// An offer whose reading on the platform `on` was not checked (atl-107.68): `of` is the platform
+/// whose entry it takes, the one to mark ready.
+pub fn take_not_checked(of: &str, on: &str) -> String {
+    format!(
+        "What is left to read on {on} has not been checked yet: it is checked once {of}'s entry is \
+         marked ready, and when it is taken."
+    )
+}
+
+/// A take tried on the platform `on`, where the function's C could not be read (atl-107.68).
+pub fn take_unread(on: &str) -> String {
+    format!(
+        "The function's C could not be read on {on}, so what it leaves to read there is not known."
+    )
+}
+
+/// Shared by the platform offer and the result of taking it: `of`'s entry taken to the platform
+/// `on`, both as the reader names them.
+pub fn take_reading(reading: &crate::TakeReading, of: &str, on: &str) -> String {
+    use crate::TakeReading;
+    match reading {
+        TakeReading::NotChecked => take_not_checked(of, on),
+        TakeReading::Checked { open } => taken_open(open),
+        TakeReading::Unread { open } if open.is_empty() => take_unread(on),
+        TakeReading::Unread { open } => format!("{} {}", taken_open(open), take_unread(on)),
+    }
+}
+
+/// What a take was found to leave to read; nothing where that is nothing.
+fn taken_open(items: &[ReadingItem]) -> String {
     if items.is_empty() {
         return String::new();
     }

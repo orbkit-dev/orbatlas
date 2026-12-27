@@ -567,7 +567,8 @@ impl Workbench {
         function: &FunctionId,
         offer: &crate::take::Offer,
         to: Option<&str>,
-    ) -> Result<(Vec<ReadingItem>, bool), Refusal> {
+    ) -> Result<(atlas_api::TakeReading, bool), Refusal> {
+        use atlas_api::TakeReading;
         let context = to
             .map(|to| self.session.begin_across(to))
             .transpose()
@@ -585,12 +586,13 @@ impl Workbench {
             Ok(match reading(self, &shown, function) {
                 Ok(reading) => {
                     let complete = reading.complete();
-                    (
-                        reading.items.into_iter().filter(|i| !i.settled()).collect(),
-                        complete,
-                    )
+                    let open = reading.items.into_iter().filter(|i| !i.settled()).collect();
+                    (TakeReading::Checked { open }, complete)
                 }
-                Err(_) => (self.session.choice_reading(&function.function), false),
+                Err(_) => {
+                    let open = self.session.choice_reading(&function.function);
+                    (TakeReading::Unread { open }, false)
+                }
             })
         })();
         self.session.restore(before);
@@ -781,12 +783,15 @@ mod tests {
                 ready: true,
                 here: atlas_api::HereHolds::Nothing,
                 needs: vec![],
-                reading: vec![],
+                reading: atlas_api::TakeReading::NotChecked,
             },
         };
         let function = FunctionId::base("libSynthetic", nid.clone());
         let (tried, complete) = wb.take_reading(&function, &offer, Some("ps5")).unwrap();
         assert!(!complete);
+        let atlas_api::TakeReading::Unread { open: tried } = tried else {
+            panic!("no C was read: {tried:?}")
+        };
         assert_eq!(tried.len(), 1);
         assert!(tried[0].key.contains("Current"));
         assert_eq!(wb.session.selection(), &selection);
@@ -814,7 +819,7 @@ mod tests {
             })
             .unwrap();
         let (items, complete) = wb.take_reading(&function, &offer, Some("ps5")).unwrap();
-        assert!(items.is_empty());
+        assert_eq!(items, atlas_api::TakeReading::Unread { open: vec![] });
         assert!(!complete, "no C cannot prove a reading complete");
     }
 }

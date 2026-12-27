@@ -763,7 +763,15 @@ sony-name; a FreeBSD file/line is not an image address. `take::offer` computes t
 structures and open reading rows for both directions, used by `other_sides`, `Take` and
 `TakeThere`. Missing evidence is projected from the current choices by the checker's own
 required-parts and additional-layout-binding rules, so an edit dropping `from` cannot hide
-remaining open rows. Supplying evidence settles its row. The GUI offer, confirmation and
+remaining open rows. Supplying evidence settles its row. An offer runs this check, which reads
+the function's C on the platform written to, only once the entry it starts from is marked ready
+(atl-107.68, `TakeCheck`): it runs after every edit, and took most of the steps' wait. Until then
+the offer's reading is `TakeReading::NotChecked`, and where the C could not be read there
+`Unread`, both apart from `Checked` with nothing open in the type, its JSON and the words of the
+card and the take. The words name the platform read on and the one whose entry is to be ready.
+An offer not checked does not open the other platform's names file either: one that does not open
+refuses the take, not the sides. A take runs the check always, and again over the state it
+writes. The GUI offer, confirmation and
 reading, and CLI function_steps, share atlas-api's vocabulary. A take stays one revision and
 one Undo; a send with open evidence never carries ready.
 

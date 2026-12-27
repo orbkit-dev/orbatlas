@@ -81,7 +81,8 @@ pub struct OtherSide {
 pub struct EntrySend {
     /// What of this entry would be taken there.
     pub holds: EntryHolds,
-    /// Ready there too: every fact is the same and the entry is ready here.
+    /// Ready there too: every fact is the same, the entry is ready here and its reading there,
+    /// checked, is complete.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ready: bool,
     /// How the other platform's entry stands to this one: nothing, or this one taken there before
@@ -90,9 +91,35 @@ pub struct EntrySend {
     /// What the take there waits on ([`EntryThere::needs`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needs: Vec<Needed>,
-    /// Taken parts whose evidence must be read again in this platform's image.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub reading: Vec<crate::ReadingItem>,
+    /// What the take would leave to read there, where it was checked.
+    pub reading: TakeReading,
+}
+
+/// atl-107.68: what a take would leave to read on the platform it writes to. The check tries the
+/// entry there and reads the function's C, so an offer makes it only once the entry it starts from
+/// is marked ready; a take always makes it. The states are apart in the type, and an answer without
+/// one is refused: neither "not checked yet" nor "its C could not be read" is ever read as
+/// "nothing left to read".
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum TakeReading {
+    /// Not checked yet: the entry is not marked ready.
+    NotChecked,
+    /// Checked: what would be left to read, empty where the check found nothing.
+    Checked { open: Vec<crate::ReadingItem> },
+    /// Tried, and the function's C could not be read there: `open` is what its names alone leave to
+    /// read, and what the C would add is not known.
+    Unread { open: Vec<crate::ReadingItem> },
+}
+
+impl TakeReading {
+    /// What was found left to read; `None` where it was not checked, or not whole.
+    pub fn open(&self) -> Option<&[crate::ReadingItem]> {
+        match self {
+            TakeReading::NotChecked | TakeReading::Unread { .. } => None,
+            TakeReading::Checked { open } => Some(open),
+        }
+    }
 }
 
 /// ATL-66.7 (decision-20, an entry taken across platforms in one step): what the other
@@ -112,9 +139,8 @@ pub struct EntryThere {
     /// platform does not declare yet. The take is refused until each is taken first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needs: Vec<Needed>,
-    /// Taken parts whose evidence must be read in this platform's image.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub reading: Vec<crate::ReadingItem>,
+    /// What the take would leave to read here, where it was checked.
+    pub reading: TakeReading,
 }
 
 /// ATL-73: a function a take depends on, which the platform taken to does not declare yet.

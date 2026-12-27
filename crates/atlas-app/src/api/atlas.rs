@@ -1904,7 +1904,9 @@ impl Atlas for App {
                 continue;
             }
             // ATL-66.7: what its entry there offers to take, by the take's own path.
-            let entry = self.offer_of(function, &platform)?.map(|o| o.there);
+            let entry = self
+                .offer_of(function, &platform, TakeCheck::OnceReady)?
+                .map(|o| o.there);
             let mut held = self.held.borrow_mut();
             let (is, facts) = match held.measured_on(&platform, lib) {
                 Some(doc) => {
@@ -1941,7 +1943,7 @@ impl Atlas for App {
             drop(held);
             // ATL-73: this entry offered to take there, where every fact is the same.
             let send = if is == atlas_api::OtherIs::Same {
-                self.send_of(function, &platform, true)?
+                self.send_of(function, &platform, true, TakeCheck::OnceReady)?
                     .map(|o| atlas_api::EntrySend {
                         holds: o.there.holds,
                         reading: o.there.reading,
@@ -2256,6 +2258,7 @@ impl App {
         &self,
         function: &FunctionId,
         from: &str,
+        check: TakeCheck,
     ) -> Result<Option<crate::take::Offer>, Refusal> {
         let (lib, nid) = (function.library.as_str(), function.function.as_str());
         let (here_entry, here_structures) = self.on(lib, |wb| {
@@ -2292,7 +2295,9 @@ impl App {
         ) else {
             return Ok(None);
         };
-        self.assess_take(function, &mut offer, None)?;
+        if check.made(offer.there.ready) {
+            self.assess_take(function, &mut offer, None)?;
+        }
         // ATL-73: what this platform must declare first, by the save's own see_also rule.
         offer.there.needs = self.needs_of(lib, |s| s.see_also_needs(&offer.entry))?;
         Ok(Some(offer))
@@ -2364,7 +2369,8 @@ impl App {
         if !held.iter().any(|(p, _)| p == from) {
             return Err(at_from(format!("the project holds no {from}")));
         }
-        let offer = self.offer_of(function, from)?.ok_or_else(|| {
+        let offer = self.offer_of(function, from, TakeCheck::Always)?;
+        let offer = offer.ok_or_else(|| {
             at_from(format!(
                 "{from} has no entry of {} to take: an entry is offered where the function is \
                  measured there and its entry there holds more than its name",
@@ -2415,7 +2421,11 @@ impl App {
                 "{}'s entry taken: {}, with its portable sources (from: {from}). {}",
                 from.to_uppercase(),
                 holds_said(&offer.there.holds),
-                atlas_api::words::take_reading(&offer.there.reading)
+                atlas_api::words::take_reading(
+                    &offer.there.reading,
+                    &from.to_uppercase(),
+                    &platform.to_uppercase()
+                )
             ))
         })
     }
@@ -2446,6 +2456,27 @@ fn holds_said(h: &atlas_api::EntryHolds) -> String {
     parts.join(", ")
 }
 
+/// atl-107.68: when an offer is tried on the platform it writes to ([`App::assess_take`]). Trying
+/// it reads the function's C there, too long to wait for after every edit of an entry still being
+/// written.
+#[derive(Clone, Copy)]
+pub(crate) enum TakeCheck {
+    /// What a view shows: once the entry it starts from is marked ready. Until then the offer says
+    /// its reading is not checked ([`atlas_api::TakeReading::NotChecked`]).
+    OnceReady,
+    /// What a take writes.
+    Always,
+}
+
+impl TakeCheck {
+    fn made(self, ready: bool) -> bool {
+        match self {
+            TakeCheck::OnceReady => ready,
+            TakeCheck::Always => true,
+        }
+    }
+}
+
 /// ATL-73 (decision-20, a take sent from this side): this platform's entry taken into another
 /// platform's names without switching, by the take's own path: [`crate::take::offer`] with this
 /// platform as the source, and [`crate::Session::take_entry`] over that platform's file and
@@ -2459,6 +2490,7 @@ impl App {
         offer: &mut crate::take::Offer,
         to: Option<&str>,
     ) -> Result<(), Refusal> {
+        self.takes_tried.set(self.takes_tried.get() + 1);
         let paths = to.map(|to| self.across_paths(&function.library, to));
         let (reading, complete) = self.on_code(&function.library, |wb| {
             if let (Some(to), Some((names, measured))) = (to, paths) {
@@ -2498,6 +2530,7 @@ impl App {
         function: &FunctionId,
         to: &str,
         same: bool,
+        check: TakeCheck,
     ) -> Result<Option<crate::take::Offer>, Refusal> {
         let (lib, nid) = (function.library.as_str(), function.function.as_str());
         let current = self.held.borrow().inputs.platform().to_string();
@@ -2532,8 +2565,11 @@ impl App {
         ) {
             return Ok(None);
         }
+        let checked = check.made(offer.there.ready);
         offer.there.ready &= same;
-        self.assess_take(function, &mut offer, Some(to))?;
+        if checked {
+            self.assess_take(function, &mut offer, Some(to))?;
+        }
         // ATL-73: what `to` must declare first, by the save's own see_also rule over its file.
         let (names_path, measured_dir) = self.across_paths(lib, to);
         let entry = offer.entry.clone();
@@ -2593,7 +2629,8 @@ impl App {
                 function.function
             )));
         }
-        let offer = self.send_of(function, to, true)?.ok_or_else(|| {
+        let offer = self.send_of(function, to, true, TakeCheck::Always)?;
+        let offer = offer.ok_or_else(|| {
             at_to(format!(
                 "nothing to take to {to}: this entry holds nothing past its name, or {to} holds \
                  an entry of its own or this one already"
@@ -2645,7 +2682,11 @@ impl App {
                 "This entry taken to {}: {}, with its portable sources (from: {current}){ready}. {}",
                 to.to_uppercase(),
                 holds_said(&offer.there.holds),
-                atlas_api::words::take_reading(&offer.there.reading)
+                atlas_api::words::take_reading(
+                    &offer.there.reading,
+                    &current.to_uppercase(),
+                    &to.to_uppercase()
+                )
             ))
         })
     }

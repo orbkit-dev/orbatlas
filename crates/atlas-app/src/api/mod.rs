@@ -129,6 +129,8 @@ pub struct App {
     pull_requests: crate::commands::review::Service,
     /// What the list of pull requests last read of each.
     pub(crate) pulls_read: crate::commands::review::pulls::Kept,
+    /// How many times an entry was tried on the platform it would be taken to (atl-107.68).
+    takes_tried: std::cell::Cell<usize>,
     /// The list of them as the window is shown it, read on its own thread (atl-107.65).
     pub(crate) listing: crate::commands::review::listing::Listing,
     /// ATL-59.12: what each Find over a library found, by the revision it was found at, the last
@@ -801,6 +803,7 @@ impl App {
             reads: RefCell::default(),
             review: None,
             pulls_read: Default::default(),
+            takes_tried: Default::default(),
             listing: Default::default(),
             pull_requests: crate::commands::review::Service::new(
                 crate::model_batch::GhPullRequests,
@@ -1914,6 +1917,12 @@ impl App {
                 wb.code.as_ref().map_or(0, |c| c.decompiled_count()),
             )
         })
+    }
+
+    /// How many times an entry was tried on the platform it would be taken to, its C read there
+    /// (atl-107.68): what a test counts.
+    pub fn takes_tried(&self) -> usize {
+        self.takes_tried.get()
     }
 
     /// Each library read again by the preview, in order (ATL-17): what a test counts.

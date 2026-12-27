@@ -235,7 +235,7 @@ impl PlatformsView {
             facts_card(ui, &words::measured_on(platform), &own, Ink::Muted);
         }
         if on_both {
-            self.take(ui, atlas, &f.function, &c.other);
+            self.take(ui, atlas, &f.function, (&c.platform, &c.other));
             self.code(ui, &*atlas, &f.function, &c.other);
         } else {
             let missing = match f.compared {
@@ -253,7 +253,13 @@ impl PlatformsView {
     /// The other platform's entry of `function`, where it offers one: what it holds and the one
     /// button that takes it (`Edit::Take`); ATL-73: this platform's entry offered to take there
     /// (`Edit::TakeThere`); a refusal in place of the one refused.
-    fn take(&mut self, ui: &mut Ui, atlas: &mut dyn Atlas, function: &FunctionId, other: &str) {
+    fn take(
+        &mut self,
+        ui: &mut Ui,
+        atlas: &mut dyn Atlas,
+        function: &FunctionId,
+        (here, other): (&str, &str),
+    ) {
         let Ok(sides) = atlas.other_sides(atlas.revision(), function) else {
             return;
         };
@@ -273,7 +279,7 @@ impl PlatformsView {
                         function: function.clone(),
                         from: other.to_string(),
                     },
-                    words::take_words(other, e),
+                    words::take_words(other, Some(here), e),
                     opened(&e.needs),
                 )
             })
@@ -284,7 +290,7 @@ impl PlatformsView {
                         function: function.clone(),
                         to: other.to_string(),
                     },
-                    words::send_words(other, e),
+                    words::send_words(other, Some(here), e),
                     opened(&e.needs),
                 )
             }))

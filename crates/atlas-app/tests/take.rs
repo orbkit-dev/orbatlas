@@ -415,9 +415,9 @@ fn a_cross_platform_take_opens_each_part_until_read_here() {
             .entry
             .clone()
             .unwrap();
+        let open_there = offered.reading.open().expect("ready there, so checked");
         assert_eq!(
-            offered
-                .reading
+            open_there
                 .iter()
                 .filter(|i| i.key.starts_with("taken:"))
                 .count(),
@@ -453,7 +453,11 @@ fn a_cross_platform_take_opens_each_part_until_read_here() {
         assert_eq!(app.revision().0, revision.0 + 1);
         assert_eq!(app.history(app.revision()).unwrap().undo.len(), history + 1);
         assert!(
-            message.contains(&atlas_api::words::take_reading(&offered.reading)),
+            message.contains(&atlas_api::words::take_reading(
+                &offered.reading,
+                &from.to_uppercase(),
+                &to.to_uppercase()
+            )),
             "{message}"
         );
         let reading = app.reading(app.revision(), &function).unwrap();
@@ -463,8 +467,7 @@ fn a_cross_platform_take_opens_each_part_until_read_here() {
             .filter(|i| i.key.starts_with("taken:"))
             .cloned()
             .collect::<Vec<_>>();
-        let mut expected = offered
-            .reading
+        let mut expected = open_there
             .iter()
             .filter(|i| i.key.starts_with("taken:"))
             .cloned()
@@ -478,7 +481,7 @@ fn a_cross_platform_take_opens_each_part_until_read_here() {
                 .filter(|i| !i.settled())
                 .cloned()
                 .collect::<Vec<_>>(),
-            offered.reading
+            open_there
         );
         assert!(taken.iter().all(|i| !i.settled()
             && i.needs == [ReadingNeed::ImageReading]
@@ -554,7 +557,11 @@ fn a_cross_platform_take_opens_each_part_until_read_here() {
             message.starts_with(&format!("This entry taken to {}:", to.to_uppercase())),
             "{message}"
         );
-        assert!(message.contains(&atlas_api::words::take_reading(&sent.reading)));
+        assert!(message.contains(&atlas_api::words::take_reading(
+            &sent.reading,
+            &from.to_uppercase(),
+            &to.to_uppercase()
+        )));
         assert!(app.other_sides(app.revision(), &function).unwrap()[0]
             .send
             .is_none());
@@ -793,7 +800,8 @@ fn a_retained_structure_blocks_ready_until_its_fields_are_read() {
             "the locally owned structure must be retained"
         );
         assert_eq!(sent.ready, settled, "{sent:?}");
-        assert_eq!(sent.reading.is_empty(), settled, "{sent:?}");
+        let open = sent.reading.open().expect("ready here, so checked");
+        assert_eq!(open.is_empty(), settled, "{sent:?}");
         assert_eq!(app.revision(), before, "offer changed revision");
         assert_eq!(
             app.unsaved(before).unwrap().edits(),
@@ -927,7 +935,8 @@ fn a_take_uses_the_destinations_annotation_reading_with_missing_file_control() {
             .clone()
             .unwrap();
         assert_eq!(sent.ready, has_annotations, "{sent:?}");
-        assert_eq!(sent.reading.is_empty(), has_annotations, "{sent:?}");
+        let open = sent.reading.open().expect("ready here, so checked");
+        assert_eq!(open.is_empty(), has_annotations, "{sent:?}");
         if has_annotations {
             run(
                 &mut app,

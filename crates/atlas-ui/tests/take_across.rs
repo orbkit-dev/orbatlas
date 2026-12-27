@@ -85,15 +85,19 @@ fn the_other_platform_s_entry_is_taken_from_the_step_card_in_one_click() {
         "what the entry holds is not said"
     );
     assert!(take_button(&h, "ps5"), "the take is not offered");
+    // atl-107.68: the entry is not ready there, so its reading here is not checked yet.
     assert!(
-        says(&h, "Needs a reading in this platform's image"),
-        "the offer hides what stays open"
+        says(&h, &atlas_api::words::take_not_checked("PS5", "PS4")),
+        "the offer does not say its reading is not checked"
     );
+    assert!(!says(&h, "Needs a reading in this platform's image"));
     shot(&mut h, "take-offered");
     press(&mut h, "ps5");
     shot(&mut h, "take-taken");
     assert_eq!(here(&h, FROM_PS5), Some(atlas_api::HereHolds::Taken));
     assert!(!take_button(&h, "ps5"), "offered again once taken");
+    assert!(!says(&h, "has not been checked yet"));
+    assert!(says(&h, words::TAKEN_READING));
     assert!(
         says(&h, "This platform's entry is PS5's, taken"),
         "the side does not say it is taken"
@@ -111,6 +115,64 @@ fn the_other_platform_s_entry_is_taken_from_the_step_card_in_one_click() {
     assert!(has(&h, "PS5 7.00"));
     assert!(!take_button(&h, "ps5"));
     assert!(!says(&h, "Needs a reading in this platform's image"));
+    assert!(!says(&h, "has not been checked yet"));
+}
+
+/// atl-107.68: the card of each direction's offer says that its reading is not checked yet, whose
+/// entry is to be marked ready and where the reading is; checked, what it leaves to read; and where
+/// the C could not be read, that. The control: checked with nothing left to read, it says none.
+#[test]
+fn an_offer_not_checked_yet_says_so_and_a_checked_one_what_is_left() {
+    use atlas_api::TakeReading;
+    let left = TakeReading::Checked {
+        open: vec![atlas_api::ReadingItem {
+            key: "taken:function:returns".into(),
+            label: "Function \u{b7} returns".into(),
+            needs: vec![atlas_api::ReadingNeed::ImageReading],
+            left_open: None,
+            stale: None,
+        }],
+    };
+    let clean = TakeReading::Checked { open: vec![] };
+    let unread = TakeReading::Unread { open: vec![] };
+    for (function, of, on) in [(FROM_PS5, "PS5", "PS4"), (PAGE, "PS4", "PS5")] {
+        for (reading, not_yet, open, no_c) in [
+            (TakeReading::NotChecked, true, false, false),
+            (left.clone(), false, true, false),
+            (unread.clone(), false, false, true),
+            (clean.clone(), false, false, false),
+        ] {
+            let mut r = Fake::both().recording().clone();
+            for (f, sides) in &mut r.other_sides {
+                for s in sides
+                    .iter_mut()
+                    .flatten()
+                    .filter(|_| f.function == function)
+                {
+                    assert!(s.entry.is_some() != s.send.is_some(), "one offer each");
+                    if let Some(e) = s.entry.as_mut() {
+                        e.reading = reading.clone();
+                    }
+                    if let Some(e) = s.send.as_mut() {
+                        e.reading = reading.clone();
+                    }
+                }
+            }
+            let mut app = AtlasUi::new(Box::new(Fake::new(r)));
+            app.show_tab(Tab::Code);
+            app.sel.function = Some(id(function));
+            let mut h = harness_of(app);
+            h.run_steps(6);
+            h.state_mut().show_tab(Tab::Steps);
+            h.run_steps(8);
+            assert!(take_button(&h, "ps5") || send_button(&h, "ps5"));
+            let words = atlas_api::words::take_not_checked(of, on);
+            assert_eq!(says(&h, &words), not_yet);
+            assert_eq!(says(&h, "has not been checked yet"), not_yet);
+            assert_eq!(says(&h, &atlas_api::words::take_unread(on)), no_c);
+            assert_eq!(says(&h, "Left open: Function \u{b7} returns"), open);
+        }
+    }
 }
 
 /// Where this platform has an entry of its own, the take says it replaces it. The control is the

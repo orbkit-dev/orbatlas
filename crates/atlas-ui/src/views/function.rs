@@ -192,6 +192,7 @@ fn sides_of(
     f: &FunctionId,
     refused: Option<&(FunctionId, String, bool, String)>,
 ) -> Vec<(crate::words::SideWords, Option<(bool, String)>)> {
+    let here = atlas.project(atlas.revision()).map(|p| p.platform).ok();
     atlas
         .other_sides(atlas.revision(), f)
         .map(|sides| {
@@ -201,7 +202,7 @@ fn sides_of(
                     let why = refused
                         .filter(|(g, p, _, _)| g == f && *p == s.platform)
                         .map(|(_, _, send, why)| (*send, why.clone()));
-                    (crate::words::other_side(s), why)
+                    (crate::words::other_side(s, here.as_deref()), why)
                 })
                 .collect()
         })

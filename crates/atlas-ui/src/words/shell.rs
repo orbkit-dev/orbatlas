@@ -500,18 +500,36 @@ pub fn take_button(platform: &str) -> String {
 
 /// What an entry on another platform holds: `its entry there: the return type, 1 parameter`, and
 /// whether it is ready on its own platform (ATL-70: a take of an entry not ready there is marked).
-pub fn entry_holds(platform: &str, e: &atlas_api::EntryThere) -> String {
+pub fn entry_holds(platform: &str, here: Option<&str>, e: &atlas_api::EntryThere) -> String {
     let ready = if e.ready {
         "; judged ready there".to_string()
     } else {
         format!("; not ready on {}", crate::words::platform_words(platform))
     };
+    // Taken already, no take is left to check it: the function's own reading here says what is open.
+    let reading = match (e.here, &e.reading) {
+        (atlas_api::HereHolds::Taken, atlas_api::TakeReading::NotChecked) => {
+            TAKEN_READING.to_string()
+        }
+        (_, reading) => atlas_api::words::take_reading(
+            reading,
+            &crate::words::platform_words(platform),
+            &this_platform(here),
+        ),
+    };
     format!(
-        "its entry there: {}{ready}. {}",
-        holds_words(&e.holds),
-        atlas_api::words::take_reading(&e.reading)
+        "its entry there: {}{ready}. {reading}",
+        holds_words(&e.holds)
     )
 }
+
+/// The session's platform by its name, where the project said it yet.
+fn this_platform(here: Option<&str>) -> String {
+    here.map_or_else(|| "this platform".into(), crate::words::platform_words)
+}
+
+/// Under an entry taken, whose reading the offer does not check (atl-107.68).
+pub const TAKEN_READING: &str = "What it leaves to read is in this function's reading.";
 
 /// What a take carries: `the return type, 1 parameter`.
 fn holds_words(h: &atlas_api::EntryHolds) -> String {
@@ -534,7 +552,7 @@ fn holds_words(h: &atlas_api::EntryHolds) -> String {
 }
 
 /// The entry offered to take, worded (ATL-66.7).
-pub fn take_words(platform: &str, e: &atlas_api::EntryThere) -> TakeWords {
+pub fn take_words(platform: &str, here: Option<&str>, e: &atlas_api::EntryThere) -> TakeWords {
     use atlas_api::HereHolds;
     let p = crate::words::platform_words(platform);
     let (button, note) = match e.here {
@@ -565,7 +583,7 @@ pub fn take_words(platform: &str, e: &atlas_api::EntryThere) -> TakeWords {
     };
     waiting(
         TakeWords {
-            holds: entry_holds(platform, e),
+            holds: entry_holds(platform, here, e),
             button,
             replaces: e.here == HereHolds::Own,
             note,
@@ -609,7 +627,8 @@ pub fn open_needed(name: &str) -> String {
     format!("Open {name}")
 }
 
-pub fn other_side(s: &atlas_api::OtherSide) -> SideWords {
+/// A function's side on another platform, worded for a session on `here`.
+pub fn other_side(s: &atlas_api::OtherSide, here: Option<&str>) -> SideWords {
     use atlas_api::OtherIs;
     let label = crate::words::held_platform(&s.platform, s.firmware.as_deref());
     let (words, differs) = match s.is {
@@ -637,8 +656,8 @@ pub fn other_side(s: &atlas_api::OtherSide) -> SideWords {
         differs,
         facts,
         code: s.code.as_ref().map(crate::words::code_there),
-        take: s.entry.as_ref().map(|e| take_words(&s.platform, e)),
-        send: s.send.as_ref().map(|e| send_words(&s.platform, e)),
+        take: s.entry.as_ref().map(|e| take_words(&s.platform, here, e)),
+        send: s.send.as_ref().map(|e| send_words(&s.platform, here, e)),
     }
 }
 
@@ -707,7 +726,7 @@ pub fn send_button(platform: &str) -> String {
 
 /// ATL-73: this platform's entry offered to take there, worded: what it holds, whether it is
 /// ready there too, the button, a note.
-pub fn send_words(platform: &str, e: &atlas_api::EntrySend) -> TakeWords {
+pub fn send_words(platform: &str, here: Option<&str>, e: &atlas_api::EntrySend) -> TakeWords {
     let p = crate::words::platform_words(platform);
     let ready = if e.ready {
         ", ready there too: every fact is the same and it is ready here"
@@ -729,7 +748,7 @@ pub fn send_words(platform: &str, e: &atlas_api::EntrySend) -> TakeWords {
             holds: format!(
                 "this entry: {}. {}",
                 holds_words(&e.holds),
-                atlas_api::words::take_reading(&e.reading)
+                atlas_api::words::take_reading(&e.reading, &this_platform(here), &p)
             ),
             button: Some(send_button(platform)),
             replaces: false,
@@ -753,11 +772,15 @@ pub const FLOATING_TYPE: &str = "Type";
 #[cfg(test)]
 mod tests {
     use super::*;
+    use atlas_api::TakeReading;
 
     /// The offer and confirmation use the shared reading text. The control removes the
     /// open item: portable evidence leaves no reading warning in either direction.
     #[test]
     fn cross_platform_offers_say_which_parts_need_a_reading_here() {
+        // The session is on PS4.
+        let take_words = |p: &str, e: &atlas_api::EntryThere| super::take_words(p, Some("ps4"), e);
+        let send_words = |p: &str, e: &atlas_api::EntrySend| super::send_words(p, Some("ps4"), e);
         let item = atlas_api::ReadingItem {
             key: "taken:function:returns".into(),
             label: atlas_api::words::taken_part("Function", "returns"),
@@ -773,9 +796,9 @@ mod tests {
             ready: true,
             here: atlas_api::HereHolds::Nothing,
             needs: vec![],
-            reading: vec![item],
+            reading: TakeReading::Checked { open: vec![item] },
         };
-        let said = atlas_api::words::take_reading(&entry.reading);
+        let said = atlas_api::words::take_reading(&entry.reading, "PS5", "PS4");
         assert!(take_words("ps5", &entry).holds.contains(&said));
         let mut send = atlas_api::EntrySend {
             holds: entry.holds.clone(),
@@ -785,10 +808,48 @@ mod tests {
             reading: entry.reading.clone(),
         };
         assert!(send_words("ps5", &send).holds.contains(&said));
-        entry.reading.clear();
-        send.reading.clear();
+        entry.reading = TakeReading::Checked { open: vec![] };
+        send.reading = entry.reading.clone();
         assert!(!take_words("ps5", &entry).holds.contains("Left open"));
         assert!(!send_words("ps5", &send).holds.contains("Left open"));
+        // atl-107.68: not checked yet says so in both directions; checked, above and here, never.
+        // Each names whose entry is to be marked ready and where the reading is.
+        let not_yet = "has not been checked yet";
+        assert!(!take_words("ps5", &entry).holds.contains(not_yet));
+        assert!(!send_words("ps5", &send).holds.contains(not_yet));
+        entry.reading = TakeReading::NotChecked;
+        send.reading = TakeReading::NotChecked;
+        for (holds, of, on) in [
+            (take_words("ps5", &entry).holds, "PS5", "PS4"),
+            (send_words("ps5", &send).holds, "PS4", "PS5"),
+            // A project that has not said its platform yet.
+            (
+                super::take_words("ps5", None, &entry).holds,
+                "PS5",
+                "this platform",
+            ),
+            (
+                super::send_words("ps5", None, &send).holds,
+                "this platform",
+                "PS5",
+            ),
+        ] {
+            assert!(holds.contains(not_yet), "{holds}");
+            assert!(
+                holds.ends_with(&atlas_api::words::take_not_checked(of, on)),
+                "{holds}"
+            );
+        }
+        // Taken already, no take is left to check it: the function's own reading says what is open.
+        entry.here = atlas_api::HereHolds::Taken;
+        let taken = take_words("ps5", &entry).holds;
+        assert!(taken.contains(TAKEN_READING) && !taken.contains(not_yet));
+        // Its C not read there, neither card says nothing is left; read, above, neither says this.
+        entry.reading = TakeReading::Unread { open: vec![] };
+        send.reading = entry.reading.clone();
+        let unread = atlas_api::words::take_unread;
+        assert!(take_words("ps5", &entry).holds.ends_with(&unread("PS4")));
+        assert!(send_words("ps5", &send).holds.ends_with(&unread("PS5")));
     }
 
     #[test]

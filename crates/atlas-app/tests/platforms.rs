@@ -442,6 +442,17 @@ fn portable_sources(text: String) -> String {
 }
 
 impl World {
+    /// The store's image of libSceTiny on `platform`.
+    fn image(&self, platform: &str) -> PathBuf {
+        let firmware = if platform == "ps4" { "11.00" } else { "7.00" };
+        self.store
+            .join(platform)
+            .join("firmware")
+            .join(firmware)
+            .join(SYSTEM_LIB)
+            .join("libSceTiny.sprx")
+    }
+
     /// `entries` as `platform`'s names file of libSceTiny.
     fn names(&self, platform: &str, entries: &str) {
         let dir = if platform == "ps4" {
@@ -894,6 +905,237 @@ fn an_entry_is_taken_to_the_other_platform_from_this_side_both_ways() {
         take_there(&mut a, there).unwrap_or_else(|r| panic!("{r}"));
         save(&mut a);
         assert!(!w.names_text(there).contains("ready: true"));
+    }
+}
+
+/// [`settled`]'s entry with its argument read in this platform's image, a source no take
+/// carries: taken, the argument is left to read there.
+fn read_here(ready: bool) -> String {
+    settled(ready).replacen(
+        "\"kind\": \"console-run\", \"run\": \"synthetic-take\"",
+        "\"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"",
+        1,
+    )
+}
+
+/// atl-107.68: an offer tries the entry on the other platform, reading its C there, only once the
+/// entry it starts from is marked ready, both ways: this platform's entry offered there and the
+/// other's offered here. Until then it says the reading is not checked, never that nothing is left
+/// to read. Counted, not timed. The controls: the same entries marked ready are tried, and say
+/// what is left to read or that nothing is; and the entry made ready in the session is.
+#[test]
+fn an_offer_is_tried_on_the_other_platform_only_once_its_entry_is_ready_both_ways() {
+    use atlas_api::TakeReading;
+    let w = World::new("take-once-ready", BOTH);
+    w.measure_ps5(|_| {});
+    for (here, there) in [("ps4", "ps5"), ("ps5", "ps4")] {
+        // The session on the platform of the entry (it is offered there), or on the other (its
+        // entry is offered here): the offer's reading, and how many trials the answer took.
+        let asked = |text: &str, on: &str| -> (TakeReading, usize) {
+            w.names(here, text);
+            w.names(there, "");
+            let mut a = w.open();
+            if on != "ps4" {
+                select(&mut a, on).unwrap_or_else(|r| panic!("{r}"));
+            }
+            let before = a.takes_tried();
+            let reading = if on == here {
+                send_there(&a).expect("offered there").reading
+            } else {
+                entry_there(&a).expect("offered here").reading
+            };
+            (reading, a.takes_tried() - before)
+        };
+        for on in [here, there] {
+            for text in [settled(false), read_here(false)] {
+                assert_eq!(
+                    asked(&text, on),
+                    (TakeReading::NotChecked, 0),
+                    "{here}'s entry, not ready, asked on {on}"
+                );
+            }
+            // Control: ready, the same entry is tried, and nothing is left to read.
+            assert_eq!(
+                asked(&settled(true), on),
+                (TakeReading::Checked { open: vec![] }, 1),
+                "{here}'s entry, ready, asked on {on}"
+            );
+            // Control: ready with a part read in its own image alone, that part is left to read.
+            let (reading, tried) = asked(&read_here(true), on);
+            let open = reading.open().expect("checked");
+            assert_eq!(tried, 1);
+            assert_eq!(
+                open.iter().map(|i| i.key.as_str()).collect::<Vec<_>>(),
+                [
+                    "taken:function:params:0:name",
+                    "taken:function:params:0:type",
+                    "variable:mode"
+                ],
+                "{here}'s entry, ready, asked on {on}"
+            );
+        }
+        // Marked ready in the session, the next answer has the check; not ready again, it has not.
+        w.names(here, &settled(false));
+        w.names(there, "");
+        let mut a = w.open();
+        if here != "ps4" {
+            select(&mut a, here).unwrap_or_else(|r| panic!("{r}"));
+        }
+        for ready in [true, false] {
+            let against = a.revision();
+            a.command(Command {
+                against,
+                edit: Edit::Ready {
+                    function: three(),
+                    ready,
+                },
+            })
+            .unwrap_or_else(|r| panic!("{r}"));
+            let before = a.takes_tried();
+            let sent = send_there(&a).expect("offered there");
+            assert_eq!(sent.ready, ready);
+            assert_eq!(sent.reading.open().is_some(), ready, "{sent:?}");
+            assert_eq!(a.takes_tried() - before, usize::from(ready));
+        }
+    }
+}
+
+/// atl-107.68: an entry not ready, whose offer was not checked, is checked whole when it is taken,
+/// both ways: once as the take is resolved and once over the state it writes, and what it leaves
+/// to read is said. The control: the same take of an entry with portable sources alone leaves
+/// nothing.
+#[test]
+fn a_take_of_an_entry_not_ready_is_checked_whole_both_ways() {
+    let w = World::new("take-checked", BOTH);
+    w.measure_ps5(|_| {});
+    for (here, there) in [("ps4", "ps5"), ("ps5", "ps4")] {
+        for on in [here, there] {
+            for (text, left) in [(read_here(false), true), (settled(false), false)] {
+                w.names(here, &text);
+                w.names(there, "");
+                let mut a = w.open();
+                if on != "ps4" {
+                    select(&mut a, on).unwrap_or_else(|r| panic!("{r}"));
+                }
+                let before = a.takes_tried();
+                let applied = if on == here {
+                    take_there(&mut a, there)
+                } else {
+                    take(&mut a, here)
+                }
+                .unwrap_or_else(|r| panic!("{here}'s entry taken on {on}: {r}"));
+                assert_eq!(a.takes_tried() - before, 2, "{here}'s entry, taken on {on}");
+                let said = &applied.message;
+                assert_eq!(said.contains("Left open: Function"), left, "{said}");
+                assert!(!said.contains("has not been checked yet"), "{said}");
+            }
+        }
+    }
+}
+
+/// atl-107.68: where the image of the platform taken to is gone, its C cannot be read: the offer of
+/// a ready entry and the message of any take say so, both ways, never that nothing is left to read,
+/// and what the names alone leave open is still named. The take is accepted, not ready there. The
+/// control: the image back, the same offer and takes say nothing of it.
+#[test]
+fn a_take_whose_c_cannot_be_read_there_says_so_both_ways() {
+    use atlas_api::{words, TakeReading};
+    let w = World::new("take-unread", BOTH);
+    w.measure_ps5(|_| {});
+    for (here, there) in [("ps4", "ps5"), ("ps5", "ps4")] {
+        let image = w.image(there);
+        let aside = image.with_extension("aside");
+        let not_read = words::take_unread(&there.to_uppercase());
+        for on in [here, there] {
+            for gone in [true, false] {
+                if gone {
+                    std::fs::rename(&image, &aside).expect("the image put aside");
+                }
+                for (text, ready, left) in [
+                    (settled(true), true, false),
+                    (read_here(true), true, true),
+                    (settled(false), false, false),
+                ] {
+                    let at = format!("{here}'s entry on {on}, gone {gone}, ready {ready}");
+                    w.names(here, &text);
+                    w.names(there, "");
+                    let mut a = w.open();
+                    if on != "ps4" {
+                        select(&mut a, on).unwrap_or_else(|r| panic!("{r}"));
+                    }
+                    let (reading, sent_ready) = if on == here {
+                        let sent = send_there(&a).expect("offered there");
+                        (sent.reading, sent.ready)
+                    } else {
+                        (entry_there(&a).expect("offered here").reading, false)
+                    };
+                    match &reading {
+                        TakeReading::NotChecked => assert!(!ready, "{at}"),
+                        TakeReading::Unread { open } => {
+                            assert!(ready && gone, "{at}");
+                            assert_eq!(!open.is_empty(), left, "{at}: {open:?}");
+                            assert!(!sent_ready, "{at}: ready there over no C");
+                        }
+                        TakeReading::Checked { .. } => assert!(ready && !gone, "{at}"),
+                    }
+                    let applied = if on == here {
+                        take_there(&mut a, there)
+                    } else {
+                        take(&mut a, here)
+                    }
+                    .unwrap_or_else(|r| panic!("{at}: {r}"));
+                    let said = &applied.message;
+                    assert_eq!(said.contains(&not_read), gone, "{at}: {said}");
+                    assert_eq!(said.contains("Left open: Function"), left, "{at}: {said}");
+                    if gone {
+                        assert!(!said.contains("ready there"), "{at}: {said}");
+                    }
+                }
+                if gone {
+                    std::fs::rename(&aside, &image).expect("the image put back");
+                }
+            }
+        }
+    }
+}
+
+/// atl-107.68: the other platform's names file does not open. The offer of an entry not ready tries
+/// nothing there, so the function's sides still answer, the offer not checked; the take is refused
+/// and changes nothing. The controls: ready, the entry is tried there and the sides are refused, as
+/// before; and the file whole, the same take is made.
+#[test]
+fn an_offer_over_a_file_that_does_not_open_is_not_checked_and_its_take_refused() {
+    use atlas_api::TakeReading;
+    let w = World::new("take-broken-file", BOTH);
+    w.measure_ps5(|_| {});
+    for (here, there) in [("ps4", "ps5"), ("ps5", "ps4")] {
+        let open = |ready: bool, broken: bool| {
+            w.names(here, &settled(ready));
+            w.names(there, "");
+            let mut a = w.open();
+            if here != "ps4" {
+                select(&mut a, here).unwrap_or_else(|r| panic!("{r}"));
+            }
+            // Broken once the session is on `here`: the project opens on PS4, over its file.
+            if broken {
+                w.names(there, "- function: [\n");
+            }
+            a
+        };
+        let mut a = open(false, true);
+        let sent = send_there(&a).expect("offered there");
+        assert_eq!(sent.reading, TakeReading::NotChecked, "{here}");
+        let (at, before) = (a.revision(), w.names_text(there));
+        let refused = take_there(&mut a, there);
+        assert!(refused.is_err(), "{here}: taken: {refused:?}");
+        assert_eq!(a.revision(), at, "a refused take moved");
+        assert_eq!(w.names_text(there), before);
+        // Control: ready, the trial opens that file, and its refusal is the answer.
+        let a = open(true, true);
+        assert!(a.other_sides(a.revision(), &three()).is_err(), "{here}");
+        // Control: the file whole, the take is made.
+        let mut a = open(false, false);
+        take_there(&mut a, there).unwrap_or_else(|r| panic!("{here}: {r}"));
     }
 }
 
