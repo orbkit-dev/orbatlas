@@ -31,6 +31,9 @@ pub fn structure_line(
     sizes: &BTreeMap<String, u64>,
 ) -> Result<(String, u64, u64, Vec<Member>), String> {
     let name = entry["structure"].as_str().unwrap_or("");
+    if !names::is_c_identifier(name) {
+        return Err(format!("{name:?} is not a C identifier"));
+    }
     if entry["opaque"] == true {
         return Err("opaque: its layout is not declared".into());
     }

@@ -80,9 +80,10 @@ pub fn describe_source(s: &Value) -> String {
 }
 
 /// One source for headers, manuals and the site (decision-34): model, image and address remain,
-/// while the instruction quotation stays in the data and local evidence only.
+/// while the instruction quotation stays in the data and local evidence only. It is written in a
+/// header's comment, which none of its text ends.
 pub fn describe_published_source(s: &Value) -> String {
-    source_description(s, true)
+    source_description(s, true).replace("*/", "* /")
 }
 
 fn source_description(s: &Value, published: bool) -> String {

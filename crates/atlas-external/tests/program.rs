@@ -104,3 +104,25 @@ fn the_application_starts_no_program_another_way() {
     let source = "fn f() {\n    c.output()\n}\n#[cfg(test)]\nmod tests {\n    c.spawn()\n}\n";
     assert_eq!(by_std(source), ["c.output()"]);
 }
+
+/// atl-107.75: a program that does not end is killed at its limit, and one that closed its output
+/// and goes on too. The control: one that ends in time gives its whole answer.
+#[test]
+fn a_program_past_its_limit_is_ended() {
+    let sh = |script: &str, limit| {
+        Command::new("sh")
+            .args(["-c", script])
+            .answered_within(limit)
+    };
+    for script in ["exec sleep 60", "exec sleep 60 >&- 2>&-"] {
+        let since = Instant::now();
+        let late = sh(script, Duration::from_millis(200)).expect_err("too late");
+        assert_eq!(io::ErrorKind::TimedOut, late.kind());
+        assert!(since.elapsed() < Duration::from_secs(30), "{script}");
+    }
+    let long =
+        "i=0; while [ $i -lt 20000 ]; do echo synthetic; i=$((i+1)); done; echo e >&2; exit 3";
+    let out = sh(long, Duration::from_secs(60)).expect("in time");
+    assert_eq!((20000 * 10, Some(3)), (out.stdout.len(), out.status.code()));
+    assert_eq!(b"e\n", out.stderr.as_slice());
+}

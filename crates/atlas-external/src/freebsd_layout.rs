@@ -207,6 +207,20 @@ impl Includes {
     }
 }
 
+/// How long a probe may take: it reads headers and writes nothing, in well under a second.
+const PROBE_LIMIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// `ty`, a type a probe is asked of, where it holds no control character (atl-107.75): past a line
+/// break in it a probe's source would hold a line of the data's own, an `#include` among them.
+fn one_line(ty: &str) -> Result<(), String> {
+    if ty.contains(char::is_control) {
+        return Err(format!(
+            "{ty:?} is no type: it holds a line break or another control character"
+        ));
+    }
+    Ok(())
+}
+
 /// The pinned clang and the tree's headers, ready to compile a probe against.
 pub(crate) struct Compiler<'t> {
     clang: PathBuf,
@@ -252,7 +266,7 @@ impl<'t> Compiler<'t> {
             .args(self.includes.args())
             .args(args)
             .arg(&file)
-            .answered()
+            .answered_within(PROBE_LIMIT)
             .map_err(|e| format!("{}: {e}", self.clang.display()))?;
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr);
@@ -466,6 +480,7 @@ fn top_type(decl: &Value) -> String {
 /// `struct stat`, as the pointee of the parameter type `pointer` resolves in the tree's headers:
 /// its tag, or why it is not a structure.
 fn pointee_tag(c: &Compiler, pointer: &str) -> Result<Result<String, String>, String> {
+    one_line(pointer)?;
     // A parameter declared this way decays as the prototype's does: `sigjmp_buf` is a pointer too,
     // and so is `struct pollfd[]`, whose brackets follow the parameter's name.
     let (base, brackets) = match pointer.trim_end().ends_with(']') {
@@ -730,8 +745,16 @@ pub fn canonical_types(
             })
             .collect())
     };
-    let all: Vec<&String> = names.iter().collect();
     let mut out = std::collections::BTreeMap::new();
+    let mut all: Vec<&String> = Vec::new();
+    for n in names {
+        match one_line(n) {
+            Ok(()) => all.push(n),
+            Err(why) => {
+                out.insert(n.clone(), Err(why));
+            }
+        }
+    }
     match read(&all) {
         Ok(found) => out.extend(found.into_iter().map(|(n, t)| (n, Ok(t)))),
         Err(_) => {
@@ -848,6 +871,7 @@ impl PinnedTypes {
 // --- a header source looked up in the pinned tree (ps4-abi decision-21's amendment, ABI-97) ----------------
 
 fn declaration(tree: &Tree, bin: &Path, name: &str) -> Result<String, String> {
+    one_line(name)?;
     let c = Compiler::new(tree, bin)?;
     let probe = |ty: &str| {
         format!("typedef {ty} __atlas_type;\ntypedef char __atlas_complete[sizeof(__atlas_type) ? 1 : -1];\n")

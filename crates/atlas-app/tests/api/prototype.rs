@@ -322,3 +322,20 @@ fn a_function_pointer_is_applied_as_code_with_plain_pointer_and_unknown_type_con
         assert!(issues.iter().all(|i| i.why.contains("`)` is missing")));
     }
 }
+
+/// atl-107.75: a refusal shows the type on one line. The control: an ordinary type, as it is spelled.
+#[test]
+fn a_refused_type_with_a_line_break_is_shown_on_one_line() {
+    let c = declaration("void *", "void *");
+    for (ty, shown) in [
+        ("int *\nplanted", "prototype type `int *\\nplanted` has"),
+        ("char *", "prototype type `char *` has"),
+    ] {
+        let issues = issues_for_mapping(&c, (ty, "void *"), true, false);
+        assert_eq!(2, issues.len(), "{issues:?}");
+        for issue in issues {
+            assert!(issue.why.starts_with(shown), "{}", issue.why);
+            assert!(!issue.why.contains('\n'), "{}", issue.why);
+        }
+    }
+}

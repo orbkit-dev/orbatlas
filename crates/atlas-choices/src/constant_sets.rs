@@ -1157,13 +1157,14 @@ fn check_base(
     let Some(base) = base_of(o) else {
         // A set of a person's own always records its base (owner, 2026-10-14); a name a pinned
         // FreeBSD header declares is that header's type, with no base of ours.
-        if !declares_type(name) {
+        if !crate::names::is_c_identifier(name) || !declares_type(name) {
             add(
                 format!("{at}.base"),
                 NO_BASE,
                 format!(
-                    "{name} records no base: a set of one's own records its base, one of {} \
+                    "{} records no base: a set of one's own records its base, one of {} \
                      (decision-24), which the header's typedef of it names",
+                    name.escape_debug(),
                     BASES.join(", ")
                 ),
             );
@@ -1285,6 +1286,9 @@ fn check_bindings(
             }
         };
         let missing = match &target {
+            Target::Type(t) if crate::names::spelling_fault(t).is_some() => {
+                crate::names::spelling_fault(t).map(|why| format!("{t:?}: {why}"))
+            }
             Target::Type(t) => (!spelled.contains(t) && !declares_type(t)).then(|| {
                 format!(
                     "no parameter, field or return of this file has the type {t}, no set is named \

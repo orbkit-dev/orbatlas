@@ -60,8 +60,10 @@ pub fn licence_file(_target: crate::platform::Target) -> String {
 // --- mdoc -----------------------------------------------------------------------------------------
 
 /// `s` as one quoted macro argument: never read as a macro, a backslash and a quote escaped, in
-/// ASCII ([`crate::ascii::mdoc`]).
+/// ASCII ([`crate::ascii::mdoc`]), on the macro's one line: past a line break a `.` begins a request,
+/// so a control character is a space (atl-107.75).
 fn arg(s: &str) -> String {
+    let s = s.replace(char::is_control, " ");
     let s = s.replace('\\', "\\e").replace('"', "\\(dq");
     format!("\"{}\"", crate::ascii::mdoc(&s))
 }
@@ -1736,6 +1738,7 @@ mod tests {
     fn an_argument_is_quoted_and_escaped() {
         assert_eq!("\"char *path\"", arg("char *path"));
         assert_eq!("\"a\\(dqb\\ec\"", arg("a\"b\\c"));
+        assert_eq!("\"int .Sh X\"", arg("int\n.Sh X"));
     }
 
     /// `.Xr` names a page bare, as mdoc writes it (`.Xr unlink 2`): a quoted name reached

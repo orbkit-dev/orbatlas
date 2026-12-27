@@ -183,7 +183,7 @@ pub(super) fn noreturn(
             continue;
         };
         f.noreturn = Some(why);
-        if done.insert(f.name.clone()) {
+        if crate::decomp::one_word(&f.name) && done.insert(f.name.clone()) {
             out.commands.push(format!("option noreturn {}", f.name));
         }
     }

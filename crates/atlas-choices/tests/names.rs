@@ -3377,3 +3377,180 @@ fn a_models_reading_can_back_prose_and_chosen_arity() {
             .any(|f| f.code == "bad-source"));
     }
 }
+
+/// atl-107.75: a control character is refused in every type and name of names/, at either end of a
+/// type too, where a trim would hide it. The control: the same file as it is written.
+#[test]
+fn a_control_character_is_refused_in_every_type_and_name() {
+    let m = measured();
+    let clean = Value::Object(real_names());
+    let before = check(clean.as_object().expect("an object"), &m).len();
+    let index = |section: &str, key: &str, name: &str| {
+        clean[section]
+            .as_array()
+            .expect(section)
+            .iter()
+            .position(|e| e[key] == name)
+            .expect(name)
+    };
+    let f = index("functions", "function", "sceImeGetPanelSize");
+    let s = index("structures", "structure", "SceImeParam");
+    let planted = |pointer: &str, text: &str| {
+        let mut doc = clean.clone();
+        *doc.pointer_mut(pointer).expect(pointer) = json!(text);
+        check(doc.as_object().expect("an object"), &m)
+    };
+    for pointer in [
+        format!("/functions/{f}/returns"),
+        format!("/functions/{f}/params/0/type"),
+        format!("/structures/{s}/fields/0/type"),
+    ] {
+        let ty = clean
+            .pointer(&pointer)
+            .and_then(Value::as_str)
+            .expect("a type");
+        assert_eq!(before, planted(&pointer, ty).len(), "{pointer}");
+        for c in ['\n', '\r', '\t', '\u{3}', '\u{1b}', '\u{7f}', '\u{2028}'] {
+            for spelling in [
+                format!("{ty}{c}"),
+                format!("{c}{ty}"),
+                format!("{ty}{c}echo"),
+            ] {
+                let got = planted(&pointer, &spelling);
+                assert!(
+                    got.iter().any(|f| f.message.contains("control character")),
+                    "{spelling:?} at {pointer}: {got:#?}"
+                );
+            }
+        }
+    }
+    for pointer in [
+        format!("/functions/{f}/function"),
+        format!("/functions/{f}/params/0/name"),
+        format!("/structures/{s}/structure"),
+        format!("/structures/{s}/fields/0/name"),
+    ] {
+        for name in ["other\necho", "other\n", "\u{3}other", "two words"] {
+            assert!(
+                planted(&pointer, name)
+                    .iter()
+                    .any(|f| f.message.contains("identifier")),
+                "{name:?} at {pointer}: {:#?}",
+                planted(&pointer, name)
+            );
+        }
+    }
+}
+
+/// atl-107.75: a type is its words, stars and `[N]`, as in annotations/: past them its text would be
+/// a declaration of its own in a public header. The spelling's fault comes first, as the others of
+/// such a type follow from it. The controls: the types a type is written with.
+#[test]
+fn a_type_that_holds_more_than_a_type_is_refused_first() {
+    let m = exact_synthetic();
+    let with = |ty: &str| {
+        let mut doc = two_ints();
+        doc["functions"][0]["params"][0]["type"] = json!(ty);
+        check(&doc, &m)
+    };
+    for ty in [
+        "int evil; int *",
+        "int32_t = 1, x",
+        "struct A \u{e9} *",
+        "uint32_t [decomp]> x *",
+        "int /* a */ *",
+        "int32_t\n*",
+    ] {
+        let got = with(ty);
+        let first = got.first().expect("refused");
+        assert_eq!("undeclared-type", first.code, "{ty}: {got:#?}");
+        assert!(first.at.ends_with("params[0].type"), "{ty}: {got:#?}");
+        let same = got.iter().filter(|f| *f == first).count();
+        assert_eq!(1, same, "said once: {got:#?}");
+    }
+    for ty in [
+        "int32_t",
+        "const void *",
+        "const char *const *",
+        "unsigned int",
+    ] {
+        let got = with(ty);
+        assert!(
+            !got.iter().any(|f| f.code == "undeclared-type"),
+            "{ty}: {got:#?}"
+        );
+    }
+    let mut doc = real_names();
+    function(&mut doc, "sceImeClose")["returns"] = json!("int evil; int *");
+    reject(&doc, "undeclared-type", &measured(), Some("returns"));
+}
+
+/// atl-107.75: the name of a set and the type of a binding are asked of the pinned headers by a
+/// source clang reads: no line break of theirs reaches it, so whether a file exists is no part of an
+/// answer, and nothing that is no name or no type is asked at all. The control: a type a header may
+/// declare is asked for.
+#[test]
+fn no_text_of_a_set_or_a_binding_but_a_type_reaches_clang() {
+    let document = |set: &str, ty: &str| {
+        let source = |what: &str| json!([{"for": [what], "kind": "reading", "image": "libSceIme.sprx", "at": "0x10"}]);
+        let mut doc = real_names();
+        doc.insert(
+            "constants".into(),
+            json!([{"set": set, "kind": "enum",
+                    "values": [{"value": 1, "name": "SCE_IME_SYNTHETIC",
+                                "sources": source("name")}]}]),
+        );
+        doc.insert(
+            "bindings".into(),
+            json!([{"set": set, "type": ty, "sources": source("binding")}]),
+        );
+        doc
+    };
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let marked = dir.join("marked.h");
+    std::fs::write(&marked, "typedef int marked_t;\n").expect("written");
+    let faults = |file: &std::path::Path| -> Vec<(String, &str)> {
+        let include = format!("#include \"{}\"", file.display());
+        let planted = |last| format!("int a;\n{include}\n{last}");
+        let doc = document(&planted("typedef marked_t"), &planted("int marked_t"));
+        let found = check(&doc, &measured()).into_iter();
+        found.map(|f| (f.at, f.code)).collect()
+    };
+    let there = faults(&marked);
+    assert!(there.iter().any(|(_, c)| *c == "bad-set"), "{there:#?}");
+    assert_eq!(there, faults(&dir.join("absent.h")));
+
+    let asked = |set: &str, ty: &str, planted: &str| {
+        let headers = Asked::default();
+        let doc = document(set, ty);
+        atlas_choices::names::check_all(&doc, Some(&measured()), None, &[], &headers);
+        let asked = headers.0.into_inner().expect("asked");
+        asked.iter().any(|t| t == planted)
+    };
+    for planted in ["int a;\ntypedef b", "int a; typedef b"] {
+        assert!(!asked(planted, "clockid_t", planted), "{planted:?}");
+        assert!(!asked("own", planted, planted), "{planted:?}");
+    }
+    assert!(asked("own_t", "clockid_t", "own_t"));
+    assert!(asked("own_t", "clockid_t", "clockid_t"));
+}
+
+/// Headers that declare every type, and keep what they were asked for.
+#[derive(Default)]
+struct Asked(std::sync::Mutex<Vec<String>>);
+
+impl atlas_choices::names::HeaderMembers for Asked {
+    fn member(&self, _: &str, _: &str) -> Result<atlas_choices::names::HeaderMember, String> {
+        Err("none".into())
+    }
+
+    fn declares_type(&self, name: &str) -> bool {
+        self.0.lock().expect("one thread").push(name.into());
+        true
+    }
+
+    fn type_declaration(&self, name: &str) -> Result<String, String> {
+        self.0.lock().expect("one thread").push(name.into());
+        Ok(String::new())
+    }
+}

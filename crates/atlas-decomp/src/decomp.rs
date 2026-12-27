@@ -30,8 +30,11 @@ use std::time::{Duration, Instant};
 use atlas_choices::annotations::{Register, Storage};
 use atlas_image::ghidra_image::BinaryImage;
 
-/// What decomp prints before it reads each command; it flushes its output there.
+/// What decomp prints, at the start of a line, before it reads each command; it flushes its output
+/// there.
 const PROMPT: &[u8] = b"[decomp]> ";
+/// [`PROMPT`]'s words: no text of the data brings them into a command (atl-107.75).
+const PROMPT_WORDS: &str = "[decomp]>";
 
 /// Where Ghidra's console decompiler is: its `decomp` binary, and the directory `SLEIGHHOME` names
 /// for it, which holds the compiled languages. Passed in by the caller, never looked up here (the
@@ -108,6 +111,9 @@ pub enum Failure {
     },
     /// decomp answered `command` with an error: its own text.
     Refused { command: String, output: String },
+    /// `command` holds a line break or another control character, which the console would take for
+    /// the end of a command or an edit of it, or the console's own prompt: nothing of it was sent.
+    NotOneLine { command: String },
     /// decomp's answer to `command` was not what it prints on success, nor a known error.
     Unexpected { command: String, output: String },
 }
@@ -118,11 +124,12 @@ pub const TIMED_OUT: &str = "decomp timed out";
 const DIED: &str = "decomp died";
 const REFUSED: &str = "decomp refused";
 const ANSWERED: &str = "decomp answered";
+const NOT_SENT: &str = "decomp was sent nothing of";
 
 /// Whether `said`, why a function has no C, is a [`Failure`] of decomp's: the function may have
 /// one, and it is not known.
 pub fn failed(said: &str) -> bool {
-    [DID_NOT_START, TIMED_OUT, DIED, REFUSED, ANSWERED]
+    [DID_NOT_START, TIMED_OUT, DIED, REFUSED, ANSWERED, NOT_SENT]
         .iter()
         .any(|words| said.contains(words))
 }
@@ -147,6 +154,13 @@ impl std::fmt::Display for Failure {
             }
             Failure::Refused { command, output } => {
                 write!(f, "{REFUSED} `{command}`: {}", output.trim())
+            }
+            Failure::NotOneLine { command } => {
+                write!(
+                    f,
+                    "{NOT_SENT} {command:?}: a command is one line, and this holds a line break, \
+                     another control character or the console's prompt"
+                )
             }
             Failure::Unexpected { command, output } => {
                 write!(f, "{ANSWERED} `{command}` unexpectedly: {}", output.trim())
@@ -404,6 +418,7 @@ mod reading;
 mod session;
 pub use markup::*;
 use process::*;
+pub(crate) use process::{on_one_line, one_word};
 use reading::*;
 use session::*;
 
@@ -577,6 +592,9 @@ mod tests {
             Failure::Refused {
                 command: command.clone(),
                 output: output.clone(),
+            },
+            Failure::NotOneLine {
+                command: command.clone(),
             },
             Failure::Unexpected { command, output },
         ];

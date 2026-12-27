@@ -31,6 +31,7 @@ a chosen name.
 A prototype's `returns` and each parameter's `type` may be a function pointer with its signature,
 `void *(*)(void *)`, by the rules of [names-schema.md](names-schema.md); a malformed one is `bad-type`. A local's
 and a global's type may not.
+No type holds a tab, a line break or another control character (`bad-type`, by the same document).
 
 Like the rest of annotations/, this is for reading the image only; it belongs to no header,
 manual page or site.

@@ -88,6 +88,27 @@ pub(crate) fn scalar_size(spelling: &str) -> Option<u64> {
     }
 }
 
+/// Why `spelling` is no type for the white space or control character it holds (atl-107.75): a space
+/// is the only one a type has. The one rule for the checks of names/ and annotations/, the reader of
+/// function pointers and the decompiler's mapping: a type goes as it is written into a header, a
+/// manual page's one line and what the decompiler is told, a line a command.
+pub fn spacing_fault(spelling: &str) -> Option<&'static str> {
+    spelling
+        .chars()
+        .any(|c| c != ' ' && (c.is_whitespace() || c.is_control()))
+        .then_some(
+            "a tab, a line break or another control character has no place in a type: write a space",
+        )
+}
+
+/// [`spacing_fault`] of `spelling` as an error that shows the text, the character escaped.
+pub fn spaced(spelling: &str) -> Result<(), String> {
+    match spacing_fault(spelling) {
+        None => Ok(()),
+        Some(why) => Err(format!("{spelling:?}: {why}")),
+    }
+}
+
 /// A spelling decomp takes as it is, or with a substitution to list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mapped {
@@ -165,6 +186,7 @@ pub fn decomp_type_as(
     structs: &BTreeSet<String>,
     keep: bool,
 ) -> Result<Mapped, String> {
+    spaced(spelling)?;
     let original = spelling.trim();
     let substitute = |text: String| Mapped {
         substituted: Some(format!("{original} → {text}")),
@@ -231,6 +253,7 @@ pub fn local_type(
     spelling: &str,
     structs: &BTreeSet<String>,
 ) -> Result<(String, Option<u64>), String> {
+    spaced(spelling)?;
     let text = words(spelling);
     match atlas_shared::types::array(&text) {
         Some((mut base, mut count)) => {
@@ -306,6 +329,24 @@ mod array_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// atl-107.75: each mapping answers a tab or a line break itself, at an end too, before the
+    /// spelling's words are read. The control: the same types with a space.
+    #[test]
+    fn a_type_with_a_line_break_is_mapped_by_neither() {
+        let none = BTreeSet::new();
+        for bad in ["void\n*", "void *\n", "\tint32_t", "int32_t\u{3}"] {
+            let why = decomp_type_as(bad, &none, true).unwrap_err();
+            assert!(why.contains(&format!("{bad:?}")), "{why}");
+            let why = local_type(bad, &none).unwrap_err();
+            assert!(why.contains(&format!("{bad:?}")), "{why}");
+        }
+        assert!(local_type("uint8_t\n[4]", &none).is_err());
+        for good in ["void *", "int32_t", "uint8_t [4]"] {
+            assert!(spaced(good).is_ok(), "{good}");
+            assert!(local_type(good, &none).is_ok(), "{good}");
+        }
+    }
 
     #[test]
     fn posix_typedefs_keep_their_target_types_with_core_and_unknown_controls() {

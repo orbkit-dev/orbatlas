@@ -76,6 +76,18 @@ leaves out the `restrict` of a type it keeps. A type spelled with it by hand is 
 the message saying how to spell it. A take whose type the check cannot size at all is refused,
 with why, rather than leave the argument with no place in the list.
 
+## A type is one line (atl-107.75)
+
+A type has no white space but the space, and no control character, at its ends too: a tab, a line
+break or any other is refused, `undeclared-type` in names/ and `bad-type` in annotations/, the
+message saying to write a space. Beyond that a type is its words, its stars and `[N]` after them for
+an array, in names/ as in annotations/, or a function pointer (below): `int evil; int *` is refused with
+the same codes. `check` says a type's spelling first, before what follows from it. A type goes as it is
+spelled into a header, a manual page's line, a source the pinned clang reads and the decompiler's
+console, which reads one command a line. A name is a C identifier, so it holds none. A file no check
+has passed still opens: what is misspelled is not sent to the decompiler, and the C says which entry
+and why.
+
 ## A function pointer in a prototype (atl-107.71)
 
 A parameter's type and a function's return type may be a pointer to a function, spelled whole and

@@ -429,6 +429,9 @@ pub struct Annotations {
     pub locals: Vec<Local>,
     pub globals: Vec<Global>,
     pub structures: Vec<ImageStructure>,
+    /// Each entry left out of the others for its name, which is no C identifier (atl-107.75): what
+    /// it names, and the name with every control character escaped.
+    pub misnamed: Vec<String>,
 }
 
 impl Annotations {
@@ -446,12 +449,21 @@ impl Annotations {
                 return Annotations::of(&d);
             }
         }
+        let mut misnamed = Vec::new();
+        let mut named = |what: String, name: &str| {
+            let ok = is_c_identifier(name);
+            if !ok {
+                misnamed.push(format!("{what}: {name:?} is not a C identifier"));
+            }
+            ok
+        };
         let labels = items(doc, "functions")
             .iter()
             .filter_map(|l| {
                 let address = parse_address(l.get("address")?.as_str()?)?;
                 Some((address, l.get("name")?.as_str()?.to_string()))
             })
+            .filter(|(at, name)| named(format!("the name of the function at {at:#x}"), name))
             .collect();
         let prototypes = items(doc, "functions")
             .iter()
@@ -473,6 +485,10 @@ impl Annotations {
                     ty: o.get("type").and_then(Value::as_str).map(str::to_string),
                     range: Local::range_of(o),
                 })
+            })
+            .filter(|l| {
+                let what = format!("the local at {} of {:#x}", l.storage, l.function);
+                named(what, &l.name)
             })
             .collect();
         let structures: Vec<ImageStructure> = items(doc, "structures")
@@ -499,10 +515,12 @@ impl Annotations {
                     fields,
                 })
             })
+            .filter(|s| named("the name of a structure".into(), &s.name))
             .collect();
         let globals = items(doc, "globals")
             .iter()
             .filter_map(|g| resolve(g.as_object()?, &structures))
+            .filter(|g| named(format!("the global at {:#x}", g.at), &g.name))
             .collect();
         Annotations {
             labels,
@@ -510,6 +528,7 @@ impl Annotations {
             locals,
             globals,
             structures,
+            misnamed,
         }
     }
 
@@ -1039,13 +1058,13 @@ impl Faults {
 
     fn ty(&mut self, at: &str, entry: &Map<String, Value>) {
         if let Some(t) = entry.get("type") {
-            let ok = t.as_str().is_some_and(is_type_spelling);
-            if !ok {
+            if let Some(why) = t.as_str().map_or(Some(String::new()), type_fault) {
                 self.add(
                     format!("{at}.type"),
                     "bad-type",
                     format!(
-                        "{t} is not a type as names/ spells one: `int32_t`, `char *`, a structure"
+                        "{t} is not a type as names/ spells one: `int32_t`, `char *`, a \
+                         structure{why}"
                     ),
                 );
             }
@@ -1058,7 +1077,7 @@ impl Faults {
 }
 
 /// A type as names/ spells one: words and stars, the first a word.
-fn is_type_spelling(t: &str) -> bool {
+pub(crate) fn is_type_spelling(t: &str) -> bool {
     let t = t.trim();
     // ps4-abi ABI-166: a local's array, as names/ spells a field's: `uint8_t [64]`.
     let mut t = t;
@@ -1072,11 +1091,20 @@ fn is_type_spelling(t: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ' ' | '*'))
 }
 
+/// Why `t` is no type as names/ spells one ([`is_type_spelling`]): what is known of it beyond that,
+/// as a sentence, or nothing; `None` where it is one.
+fn type_fault(t: &str) -> Option<String> {
+    match crate::described::spacing_fault(t) {
+        Some(why) => Some(format!(". {why}")),
+        None => (!is_type_spelling(t)).then(String::new),
+    }
+}
+
 /// Why `t` is no type of a prototype, which is a type as names/ spells one ([`is_type_spelling`])
 /// or a function pointer (atl-107.71), what is known of it after a colon; `None` where it is one.
 fn prototype_type_fault(t: &str) -> Option<String> {
     if !crate::described::has_signature(t) {
-        return (!is_type_spelling(t)).then(String::new);
+        return type_fault(t);
     }
     match crate::described::FunctionPointer::read(t) {
         Ok(_) => None,
@@ -1681,6 +1709,9 @@ fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Val
                 );
             }
             let ty = entry.get("type").and_then(Value::as_str).unwrap_or("");
+            if crate::described::spacing_fault(ty).is_some() {
+                f.ty(&at, entry);
+            }
             match read.structure(ty) {
                 None => {
                     f.add(

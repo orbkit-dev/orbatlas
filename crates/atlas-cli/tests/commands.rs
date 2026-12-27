@@ -211,6 +211,21 @@ fn check_lists_what_waits_and_refuses_a_planted_contradiction() {
         "{}",
         err(&done)
     );
+
+    // atl-107.75: a line break in a type, and a declaration of its own before one. The control is the
+    // file as it is, above.
+    let broken = s.join("broken.yaml");
+    for (before, said) in [
+        ("\\n", "control character"),
+        ("int evil; ", "its words and stars"),
+    ] {
+        let planted = text.replacen("\"type\": \"", &format!("\"type\": \"{before}"), 1);
+        assert_ne!(text, planted);
+        std::fs::write(&broken, planted).expect("write");
+        let done = cli(&s.0, &["check", broken.to_str().unwrap(), m]);
+        assert_eq!(Some(1), done.status.code(), "{}", out(&done));
+        assert!(err(&done).contains(said), "{}", err(&done));
+    }
 }
 
 /// ATL-54 AC7: an entry marked ready that the header declares with unspecified arguments is a

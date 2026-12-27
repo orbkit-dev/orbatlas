@@ -1736,3 +1736,104 @@ fn reading_fingerprints_are_optional_but_hold_the_c_type_and_first_use() {
         assert!(check(&valid, None).faults.is_empty());
     }
 }
+
+/// atl-107.75: what annotations/ says goes to the decompiler's console, which reads a command a
+/// line. A control character is refused in every type and every name of a file, at either end of it
+/// too, and the fault says why. The controls: each spelling with a space in its place, or without it,
+/// is accepted.
+#[test]
+fn a_control_character_is_refused_in_every_type_and_name() {
+    let mut whole = tiny_doc();
+    whole.insert(
+        "functions".into(),
+        json!([{"address": "0x7f0", "name": "tiny_helper", "returns": "void *",
+                "params": [{"name": "state", "type": "void *"}],
+                "sources": [tiny_source(&["name", "returns", "params"])]}]),
+    );
+    whole.insert(
+        "locals".into(),
+        json!([{"function": "0x7f0", "stack": "-0x40", "name": "slot", "type": "void *",
+                "sources": [tiny_source(&["name", "type"])]}]),
+    );
+    whole["structures"][0]["fields"][2]["type"] = json!("void *");
+    whole["structures"][0]["fields"][2]["sources"] = json!([tiny_source(&["name", "type"])]);
+    let faults = |doc: &Map<String, Value>| check(doc, None).faults;
+    assert!(faults(&whole).is_empty(), "{:#?}", faults(&whole));
+    let planted = |pointer: &str, text: &str| {
+        let mut doc = Value::Object(whole.clone());
+        *doc.pointer_mut(pointer).expect(pointer) = json!(text);
+        faults(doc.as_object().expect("an object"))
+    };
+    for (pointer, at) in [
+        ("/functions/0/returns", "functions[0].returns"),
+        ("/functions/0/params/0/type", "functions[0].params[0].type"),
+        ("/locals/0/type", "locals[0].type"),
+        ("/globals/0/type", "globals[0].type"),
+        (
+            "/structures/0/fields/2/type",
+            "structures[0].fields[2].type",
+        ),
+    ] {
+        let ty = Value::Object(whole.clone());
+        let ty = ty.pointer(pointer).and_then(Value::as_str).expect(pointer);
+        for c in [
+            '\n', '\r', '\t', '\u{3}', '\u{1b}', '\u{7f}', '\u{85}', '\u{2028}',
+        ] {
+            for spelling in [
+                format!("{ty}{c}"),
+                format!("{c}{ty}"),
+                format!("{ty}{c}echo"),
+            ] {
+                let got = planted(pointer, &spelling);
+                assert!(
+                    got.iter().any(|f| f.code == "bad-type"
+                        && f.at == at
+                        && f.message.contains("control character")),
+                    "{spelling:?} at {at}: {got:#?}"
+                );
+            }
+        }
+        // The control: a space is no fault.
+        assert_eq!(0, planted(pointer, &format!("{ty} ")).len(), "{at}");
+    }
+    for (pointer, at) in [
+        ("/functions/0/name", "functions[0]"),
+        ("/functions/0/params/0/name", "functions[0].params[0]"),
+        ("/locals/0/name", "locals[0]"),
+        ("/globals/0/name", "globals[0]"),
+        ("/structures/0/name", "structures[0]"),
+        ("/structures/0/fields/2/name", "structures[0].fields[2]"),
+    ] {
+        for name in ["other\necho", "other\n", "\u{3}other", "two words", "a;b"] {
+            let got = planted(pointer, name);
+            assert!(
+                got.iter()
+                    .any(|f| f.code == "bad-name" && f.at.starts_with(at)),
+                "{name:?} at {at}: {got:#?}"
+            );
+        }
+    }
+}
+
+/// atl-107.75: a file no check has passed still gives what is well named; an entry whose name is no
+/// C identifier is left out and said, its characters escaped. The control: the same file as it is.
+#[test]
+fn an_entry_with_a_bad_name_is_left_out_and_said() {
+    let doc = good();
+    let a = annotations::Annotations::of(&doc);
+    assert!(a.misnamed.is_empty(), "{:?}", a.misnamed);
+    assert_eq!((1, 2), (a.labels.len(), a.locals.len()));
+
+    let mut bad = doc;
+    entry(&mut bad, "functions", 0)["name"] = json!("ime\necho");
+    entry(&mut bad, "locals", 0)["name"] = json!("a b");
+    let a = annotations::Annotations::of(&bad);
+    assert_eq!((0, 1), (a.labels.len(), a.locals.len()));
+    assert_eq!(2, a.misnamed.len(), "{:?}", a.misnamed);
+    assert!(
+        a.misnamed[0].contains("0x7ab0") && a.misnamed[0].contains("\"ime\\necho\""),
+        "{:?}",
+        a.misnamed
+    );
+    assert!(a.misnamed.iter().all(|m| !m.contains(char::is_control)));
+}

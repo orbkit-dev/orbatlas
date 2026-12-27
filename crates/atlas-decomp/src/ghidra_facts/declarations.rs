@@ -4,7 +4,7 @@
 //! Declarations: a names/ declaration as a decomp prototype line.
 
 use super::*;
-use atlas_choices::described::{has_signature, types_named, FunctionPointer};
+use atlas_choices::described::{has_signature, spaced, types_named, FunctionPointer};
 
 /// A chosen declaration after the prototype generator's complete type mapping.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,6 +140,11 @@ pub fn resolve_prototype(
     // of them is sent, and each is only told from one nobody declares.
     let mut inner: BTreeSet<String> = BTreeSet::new();
     if let Some(signature) = &mut mapped.signature {
+        // Before a header is asked for it by its words: a bad spelling is answered as one.
+        let params = signature.params.iter().flatten().map(|(ty, _)| ty);
+        for ty in std::iter::once(&signature.returns).chain(params) {
+            spaced(ty)?;
+        }
         if !has_signature(&signature.returns) && signature.returns.contains('[') {
             return Err(format!(
                 "`{}` is an array, which cannot be a function return type",

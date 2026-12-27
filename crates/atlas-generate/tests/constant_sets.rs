@@ -294,3 +294,43 @@ fn a_sets_enum_for_the_decompiler_leaves_its_header_a_typedef_and_defines() {
         );
     }
 }
+
+/// atl-107.75: what a source says of a constant goes into a comment of the header, which `*/` in it
+/// does not end. The control: the same source without it, whose words are there as they are.
+#[test]
+fn a_source_ends_no_comment_of_the_header() {
+    let measured = ime::measured();
+    let line = |text: &str| {
+        let mut doc = names::read(
+            &std::fs::read_to_string(atlas_testkit::synthetic("libSceIme.names.yaml"))
+                .expect("the test names document"),
+        )
+        .expect("reads");
+        doc.insert(
+            "constants".into(),
+            json!([{"set": "mine", "kind": "flags", "base": "uint32_t",
+                    "values": [{"value": 1, "name": "MINE_ONE", "sources": [
+                        {"for": ["name"], "kind": "sony-string", "image": "libSceIme.sprx",
+                         "at": "0x10", "text": text}]}]}]),
+        );
+        let header = atlas_generate::generate::header_text(
+            "libSceIme",
+            &measured,
+            &doc,
+            "names/libSceIme.yaml",
+            "measured/libSceIme.json",
+            &Default::default(),
+            support::pinned().headers(),
+        )
+        .expect("generates");
+        let line = header.lines().find(|l| l.starts_with("#define MINE_ONE"));
+        line.expect("the constant").to_string()
+    };
+    let planted = line("before */ int evil; /* after");
+    assert!(
+        planted.contains("before * / int evil; /* after"),
+        "{planted}"
+    );
+    assert_eq!(1, planted.matches("*/").count(), "{planted}");
+    assert!(line("before after").contains("before after"));
+}

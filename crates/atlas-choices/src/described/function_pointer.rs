@@ -133,6 +133,9 @@ impl FunctionPointer {
     /// The type of a declaration that may name what it declares, and that name:
     /// `void *(*start)(void *)`.
     pub fn declared(spelling: &str) -> Result<(FunctionPointer, Option<String>), String> {
+        if let Some(why) = super::spacing_fault(spelling) {
+            return Err(why.into());
+        }
         let text = spelling.trim();
         let mut reader = Reader {
             text,
@@ -250,9 +253,6 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
         let len = if c == ' ' {
             at += 1;
             continue;
-        } else if c.is_whitespace() {
-            // The spelling goes as it is into a header, a manual page's one line and a window.
-            return Err("a tab or a line break has no place in a type: write a space".into());
         } else if word(c) {
             rest.find(|c| !word(c)).unwrap_or(rest.len())
         } else if rest.starts_with("...") {
@@ -677,6 +677,9 @@ mod tests {
             ("void (*)(uint8_t[65536][65536])", "the array is too large"),
             ("void (*\t)(int)", "write a space"),
             ("void (*)(int,\n int)", "write a space"),
+            // At an end too, before a trim takes it (atl-107.75).
+            ("void (*)(int)\n", "write a space"),
+            ("\u{3}void (*)(int)", "write a space"),
             ("void (*start)(int)", "leave the name `start` out"),
             ("void (* _Nullable)(int)", "leave the name `_Nullable` out"),
             ("void (*)(char *restrict)", "`restrict` is no C++ keyword"),

@@ -7,7 +7,7 @@
 
 mod support;
 
-use atlas_external::freebsd_layout::{compiles, read, Layout, PinnedHeaders};
+use atlas_external::freebsd_layout::{canonical_types, compiles, read, Layout, PinnedHeaders};
 use atlas_external::Tree;
 use atlas_testkit::pins::trees;
 use support::bin;
@@ -151,4 +151,33 @@ fn a_header_source_is_the_member_its_line_declares() {
     assert!(headers.declares_type("struct stat"));
     assert!(headers.declares_type("socklen_t"));
     assert!(!headers.declares_type("__atlas_no_such_t"), "control");
+}
+
+/// atl-107.75: a type asked of the headers goes into a source clang reads, and a line break in it
+/// would add a line, an `#include` among them: it is refused, whether the file it names exists or
+/// not. The control: the types without one are answered, beside a refused one too.
+#[test]
+fn a_type_with_a_line_break_is_asked_of_no_header() {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let marked = dir.join("marked.h");
+    std::fs::write(
+        &marked,
+        "typedef int marked_t;\nstruct marked { int a; };\n",
+    )
+    .expect("written");
+    let planted = |last: &str| format!("int a;\n#include \"{}\"\n{last}", marked.display());
+    let tree = trees::<Tree>().remove(0);
+    let ty = planted("typedef marked_t");
+    let names = [ty.clone(), "pid_t".to_string()];
+    let found = canonical_types(&tree, &bin(), &names).expect("read");
+    assert!(found[&ty].as_ref().unwrap_err().contains("line break"));
+    assert_eq!(Ok("int".to_string()), found["pid_t"]);
+    let headers = PinnedHeaders::new(vec![tree.clone()], bin());
+    assert!(!headers.declares_type(&ty));
+    assert!(headers.declares_type("pid_t"));
+    assert!(headers.type_declaration(&ty).is_err());
+    assert!(headers.type_declaration("pid_t").is_ok());
+    let pointer = planted("static void f(struct marked *);\nstatic void g(struct marked *");
+    let refused = read(&tree, &bin(), &pointer).expect_err("refused");
+    assert!(refused.contains("line break"), "{refused}");
 }

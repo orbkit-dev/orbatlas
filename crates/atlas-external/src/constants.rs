@@ -62,7 +62,11 @@ pub fn include_name(header: &str) -> Option<String> {
         ("sys/x86/include/", "x86/"),
         ("include/", ""),
     ] {
-        if let Some(rest) = header.strip_prefix(from) {
+        // Never out of the tree: `sys/sys/../..` is no header of it.
+        if let Some(rest) = header
+            .strip_prefix(from)
+            .filter(|r| !r.split('/').any(|part| part == ".."))
+        {
             return Some(format!("{to}{rest}"));
         }
     }

@@ -1211,10 +1211,19 @@ fn a_function_pointer_reaches_the_c_and_annotations_with_malformed_and_undeclare
         ("void *(*)(void", "`)` is missing"),
         ("void (*)()", "`(void)`"),
         ("void (*)(SyntheticMissing *)", "`SyntheticMissing *`"),
+        // atl-107.75: a line break and what follows it; the control is `void *` below.
+        ("void *\necho planted", "control character"),
+        ("void *(*)(void *)\necho planted", "control character"),
+        // A declaration of its own before the type.
+        ("int evil; int *", "int evil; int *"),
     ] {
         let batch = edits(&app, ty);
         let refused = format!("{:?}", submit(&mut app, &function, batch).unwrap_err());
         assert!(refused.contains(said), "{ty}: {refused}");
+        // The type is shown on one line, its line break written out: escaped once by the refusal and
+        // once more by this test's `{:?}`.
+        assert!(!refused.contains(")\\necho"), "{ty}: {refused}");
+        assert!(!refused.contains("*\\necho"), "{ty}: {refused}");
         assert_eq!(before, text(&app, &function));
     }
     for (ty, shown) in [
@@ -1282,9 +1291,16 @@ fn a_returned_function_pointer_passes_save_with_an_undeclared_type_control() {
         declaration.extend(open);
         declaration
     };
-    let bad = build(&mut app, "void (*)(SyntheticMissing *)");
-    let refused = format!("{:?}", submit(&mut app, &function, bad).unwrap_err());
-    assert!(refused.contains("SyntheticMissing *"), "{refused}");
+    for (ty, said) in [
+        ("void (*)(SyntheticMissing *)", "SyntheticMissing *"),
+        // atl-107.75: the control is the same type with no line break, below.
+        ("void (*)(int32_t)\necho planted", "control character"),
+        ("int evil; int *", "int evil; int *"),
+    ] {
+        let bad = build(&mut app, ty);
+        let refused = format!("{:?}", submit(&mut app, &function, bad).unwrap_err());
+        assert!(refused.contains(said), "{refused}");
+    }
     let good = build(&mut app, "void (*)(int32_t)");
     submit(&mut app, &function, good).unwrap();
     let c = text(&app, &function);

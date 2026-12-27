@@ -366,15 +366,24 @@ fn unsent(declaration: &Declared, why: &str) -> String {
 }
 
 /// Each type of the prototype `chosen` at `at` that decomp was given in another form, since nothing
-/// it is told lays it out, into `out`'s [`Facts::unsent`].
+/// it is told lays it out, and each parameter's name that is no C identifier, into `out`'s
+/// [`Facts::unsent`].
 fn untold_types(out: &mut Facts, at: u64, chosen: Option<&ChosenPrototype>) {
     let Some(ChosenPrototype { signature, types }) = chosen else {
         return;
     };
-    let names = signature.params.iter().flatten().map(|(_, n)| n.as_deref());
-    let params = names.zip(&types.params).enumerate().map(|(i, (name, m))| {
+    let named = signature.params.iter().flatten().map(|(_, n)| n.as_deref());
+    let params = named.zip(&types.params).enumerate().map(|(i, (name, m))| {
         let name = name.map_or_else(|| format!("argument {}", i + 1), str::to_string);
         (name, m)
+    });
+    let misnamed = signature.params.iter().flatten().enumerate();
+    let misnamed = misnamed.filter_map(|(i, (_, name))| {
+        let name = name.as_deref().filter(|n| !names::is_c_identifier(n))?;
+        let i = i + 1;
+        Some(format!(
+            "the name of argument {i} in the prototype: {name:?} is not a C identifier"
+        ))
     });
     let untold: Vec<String> = std::iter::once(("the return".to_string(), &types.returns))
         .chain(params)
@@ -393,6 +402,7 @@ fn untold_types(out: &mut Facts, at: u64, chosen: Option<&ChosenPrototype>) {
                 )
             })
         })
+        .chain(misnamed)
         .collect();
     if !untold.is_empty() {
         out.unsent.entry(at).or_default().extend(untold);
@@ -594,16 +604,19 @@ pub(super) fn prototype_comments(
     code: &BTreeSet<u64>,
     ambiguous: &BTreeSet<String>,
 ) {
+    // The comment is the rest of its command's line, whatever it holds: a page's words, a person's
+    // source, a type as it is spelled (atl-107.75).
+    let comment = |at: &u64, text: &str| {
+        let text = crate::decomp::on_one_line(text);
+        format!("comment instruction r{at:#x} {text}")
+    };
     let mut comments = vec![crate::decomp::COMMENTS_OPEN.to_string()];
     for (at, f) in &out.functions {
         if !code.contains(at) || ambiguous.contains(&f.name) {
             continue;
         }
         comments.push(format!("lo fu {}", f.name));
-        comments.push(format!(
-            "comment instruction r{at:#x} {}",
-            f.prototype.said()
-        ));
+        comments.push(comment(at, &f.prototype.said()));
         // ps4-abi decision-41: each enum its prototype names, with the set it is and its source.
         for (enum_name, words) in &out.enums {
             let named = f.prototype.line().is_some_and(|l| {
@@ -611,18 +624,16 @@ pub(super) fn prototype_comments(
                     .any(|w| w == enum_name)
             });
             if named {
-                comments.push(format!(
-                    "comment instruction r{at:#x} values: {enum_name} is {words}"
-                ));
+                comments.push(comment(at, &format!("values: {enum_name} is {words}")));
             }
         }
         // atl-107.56: what of a person's prototype is not applied. A guess has said its own.
         let unsent = out.unsent.get(at).into_iter().flatten();
         for u in unsent.skip(usize::from(f.is_guess())) {
-            comments.push(format!("comment instruction r{at:#x} not applied: {u}"));
+            comments.push(comment(at, &format!("not applied: {u}")));
         }
         if let Some(why) = &f.noreturn {
-            comments.push(format!("comment instruction r{at:#x} noreturn: {why}"));
+            comments.push(comment(at, &format!("noreturn: {why}")));
         }
         if f.is_guess() {
             out.recoverable.insert(f.name.clone());

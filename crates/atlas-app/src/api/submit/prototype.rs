@@ -116,7 +116,10 @@ pub(super) fn check(
                     key: format!("{key}:{part}"),
                 },
                 label: label.to_string(),
-                why: format!("prototype type `{ty}` has no effect on the C: {detail}"),
+                why: format!(
+                    "prototype type `{}` has no effect on the C: {detail}",
+                    ty.escape_debug()
+                ),
                 source: provenance["sources"]
                     .as_array()
                     .into_iter()

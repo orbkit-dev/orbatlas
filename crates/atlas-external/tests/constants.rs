@@ -79,3 +79,13 @@ fn a_family_is_transposed_and_an_edited_value_is_caught() {
         .expect("transposes")
         .is_empty());
 }
+
+/// atl-107.75: a family's header is one of the tree: a path out of it is none. The control: the same
+/// header named straight.
+#[test]
+fn a_family_s_header_is_one_of_the_tree() {
+    use atlas_external::constants::include_name;
+    assert_eq!(Some("sys/time.h".into()), include_name("sys/sys/time.h"));
+    assert_eq!(None, include_name("sys/sys/../sys/time.h"));
+    assert_eq!(None, include_name("include/../../outside.h"));
+}

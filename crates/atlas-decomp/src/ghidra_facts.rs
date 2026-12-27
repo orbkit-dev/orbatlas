@@ -772,5 +772,62 @@ mod tests {
             Some("parse line extern pid_t syscall sys_getpid(void);".into()),
             line("pid_t getpid(void);")
         );
+        // atl-107.75: the reader of a page's prototype gives a name that is a C identifier or none.
+        // The control is each above.
+        for bad in ["int 2map(void *addr);", "int map\n;(void);", "map(void);"] {
+            assert_eq!(None, line(bad), "{bad:?}");
+        }
+    }
+
+    /// atl-107.75: a type with a line break is answered before any header is asked for it: what is
+    /// asked goes into a source clang reads. The control: the same types with a space are asked.
+    #[test]
+    fn no_header_is_asked_for_a_type_with_a_line_break() {
+        struct Asked(std::cell::RefCell<Vec<String>>);
+        impl HeaderTypes for Asked {
+            fn canonical(
+                &self,
+                _: &str,
+                names: &[String],
+            ) -> BTreeMap<String, Result<String, String>> {
+                self.0.borrow_mut().extend(names.iter().cloned());
+                let none = |n: &String| (n.clone(), Err(format!("no {n}")));
+                names.iter().map(none).collect()
+            }
+
+            fn layout(&self, _: &str, tag: &str) -> Result<Layout, String> {
+                self.0.borrow_mut().push(tag.into());
+                Err(format!("no {tag}"))
+            }
+        }
+        let syscalls = [("t".to_string(), Default::default())];
+        let naming = Naming {
+            syscalls: &syscalls,
+            ..Default::default()
+        };
+        let resolve = |returns: &str, param: &str| {
+            let headers = Asked(Default::default());
+            let mut carrier = Carrier::new(&headers, Default::default(), BTreeSet::new());
+            let declared = Declared {
+                text: String::new(),
+                signature: Some(Signature {
+                    returns: returns.into(),
+                    params: Some(vec![(param.into(), None)]),
+                    variadic: false,
+                }),
+            };
+            let none = BTreeSet::new();
+            let read = resolve_prototype(&declared, "f", &none, &mut carrier, &naming);
+            (read.map(|_| ()), headers.0.take())
+        };
+        for (returns, param) in [("one_t\n*", "two_t *"), ("one_t *", "two_t\n*")] {
+            let (read, asked) = resolve(returns, param);
+            assert!(read.unwrap_err().contains("write a space"));
+            assert_eq!(Vec::<String>::new(), asked);
+        }
+        let (_, asked) = resolve("one_t *", "two_t *");
+        for name in ["one_t", "two_t"] {
+            assert!(asked.iter().any(|a| a.contains(name)), "{asked:?}");
+        }
     }
 }

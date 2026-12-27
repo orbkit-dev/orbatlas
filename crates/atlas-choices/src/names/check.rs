@@ -284,6 +284,8 @@ pub fn report_over(
         );
     }
     let sizes = structure_sizes(names, measured);
+    let misspelled = declarations::misspelled(names);
+    f.0.extend(misspelled.iter().cloned());
     check_functions(&mut f, names, measured, &sizes);
     check_structures(&mut f, names, measured, headers);
     for (at, code, why) in crate::constant_sets::check(
@@ -302,7 +304,7 @@ pub fn report_over(
     check_objects(&mut f, names);
     check_wide_chars(&mut f, names);
     if let Err(faults) = header_declarations(names, headers) {
-        f.0.extend(faults);
+        f.0.extend(faults.into_iter().filter(|x| !misspelled.contains(x)));
     }
     check_provenance(&mut f, names);
     let mut report = f.report();

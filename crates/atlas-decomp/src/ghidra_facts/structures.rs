@@ -5,6 +5,7 @@
 //! ([`atlas_choices::described`]).
 
 use super::*;
+use crate::decomp::on_one_line;
 
 /// The command that names a person's scalar global at its address (ps4-abi decision-38, ABI-136.9),
 /// or why decomp is not told it. An instance of a structure is [`instance_command`]'s.
@@ -108,9 +109,13 @@ pub fn told_scalar(
     Ok((
         commands,
         Some(format!(
-            "not applied: the type of {}: {ty}: {why}; decomp is told {} as xunknown{}, a word of \
+            "not applied: the type of {}: {}: {why}; decomp is told {} as xunknown{}, a word of \
              its {} bytes, so the C names it",
-            global.name, global.name, global.size, global.size
+            global.name,
+            on_one_line(ty),
+            global.name,
+            global.size,
+            global.size
         )),
     ))
 }
@@ -517,6 +522,14 @@ mod tests {
                 && note.contains("only a header can give")
                 && note.contains("xunknown8, a word of its 8 bytes"),
             "{note}"
+        );
+        // atl-107.75: the note is one line, whatever the type is.
+        let (_, note) = told_scalar(&typed(8, "Sce\nTiny"), &facts, &BTreeSet::new())
+            .expect("named all the same");
+        let note = note.expect("said");
+        assert!(
+            !note.contains(char::is_control) && note.contains("g_context: Sce Tiny: "),
+            "{note:?}"
         );
         // Controls.
         assert_eq!(

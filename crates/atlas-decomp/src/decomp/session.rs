@@ -70,10 +70,13 @@ impl Session {
         recover: BTreeSet<String>,
     ) -> Session {
         let (mut eager, comments) = comments(&commands);
+        // A name of several words is none a command can give: its function is loaded by address.
+        let mut symbols = symbols(&image.xml);
+        symbols.retain(|_, name| one_word(name));
         // ATL-90: a type is in the saved state the image is loaded from ([`savefile`]).
         eager.retain(|c| !c.starts_with(atlas_choices::described::TYPE_COMMAND));
         Session {
-            symbols: symbols(&image.xml),
+            symbols,
             xml: image.xml,
             data_imports: image.data_imports,
             commands,

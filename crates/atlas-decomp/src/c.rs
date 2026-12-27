@@ -543,6 +543,7 @@ pub fn given(
         a.structures.len(),
         a.globals.len()
     )];
+    notes.extend(a.misnamed.iter().map(|m| format!("not applied: {m}")));
     let mut laid = Vec::new();
     let mut described = Vec::new();
     let from = format!("{path} (decision-38)");
