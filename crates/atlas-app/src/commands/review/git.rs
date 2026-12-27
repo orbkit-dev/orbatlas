@@ -26,6 +26,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use atlas_external::program::Program;
+
 use atlas_api::ChangedFile;
 
 use super::turns;
@@ -60,7 +62,7 @@ fn run(dir: &Path, bare: bool, args: &[&str]) -> Result<Vec<u8>, String> {
     } else {
         c.arg("-C").arg(dir);
     }
-    let out = c.args(args).output().map_err(|e| format!("git: {e}"))?;
+    let out = c.args(args).answered().map_err(|e| format!("git: {e}"))?;
     if !out.status.success() {
         return Err(format!(
             "git {}: {}",
@@ -108,7 +110,7 @@ pub(crate) fn retired(root: &Path, pr: &str) -> Result<bool, String> {
             "--end-of-options",
             &format!("{reference}^{{commit}}"),
         ])
-        .output()
+        .answered()
         .map_err(|e| format!("git: {e}"))?;
     Ok(out.status.code() == Some(1))
 }
@@ -181,7 +183,7 @@ fn bare(cache: &Path, root: &Path) -> Result<PathBuf, String> {
         let out = c
             .args(["init", "--bare", "--quiet"])
             .arg(&dir)
-            .output()
+            .answered()
             .map_err(|e| format!("git: {e}"))?;
         if !out.status.success() {
             return Err(format!(
@@ -1120,7 +1122,7 @@ impl Objects {
         c.stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        let mut child = c.spawn().map_err(|e| format!("git cat-file: {e}"))?;
+        let mut child = c.started().map_err(|e| format!("git cat-file: {e}"))?;
         let asks = child.stdin.take();
         let answers = child.stdout.take().ok_or("git cat-file: no output")?;
         Ok(Objects {
@@ -1177,7 +1179,7 @@ fn told(repo: &Path, args: &[&str], lines: Vec<String>) -> Result<Vec<u8>, Strin
     c.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = c.spawn().map_err(|e| format!("git: {e}"))?;
+    let mut child = c.started().map_err(|e| format!("git: {e}"))?;
     let mut stdin = child.stdin.take().ok_or("git: no input")?;
     let writer = std::thread::spawn(move || {
         for l in lines {

@@ -991,6 +991,10 @@ not answer the mark is refused, and says that nothing was recorded. A host that 
 reviewed one was made from is behind, and the review goes on; one put back to such a commit is found
 by the next mark or merge.
 
+Every program is started through `atlas_external::program`, one at a time in the process. macOS makes
+a pipe and marks it as not inherited in two steps, so a decomp the thread ahead started between them
+kept the end of another program's output, and the checks waited for that output for ever.
+
 A merge still waits, and the window with it: for the service to name the open pull requests and the
 branch, and to merge (a minute at most each); for a fetch of a review that has the repository; for
 its own fetch; and for the history of the pull request where the head moved since it was read. The

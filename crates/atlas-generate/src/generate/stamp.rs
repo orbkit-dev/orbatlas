@@ -10,6 +10,7 @@
 //! orbatlas that generated a tree.
 
 use super::*;
+use atlas_external::program::Program;
 
 /// What a header says it was generated from: the data repository's commit, whether the data differs
 /// from it, and the orbatlas its project file records.
@@ -67,7 +68,7 @@ impl Stamp {
                 .arg("-C")
                 .arg(&root)
                 .args(args)
-                .output()
+                .answered()
                 .ok()?;
             out.status
                 .success()

@@ -3,6 +3,8 @@
 
 //! A running decomp process: its pipes, its deadline, and an answer told from an error.
 
+use atlas_external::program::Program;
+
 use super::*;
 
 /// A running decomp: its stdin, and its stdout and stderr read by threads.
@@ -23,7 +25,7 @@ impl Process {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .spawn()
+            .started()
             .map_err(|e| Failure::Start(format!("{}: {e}", decomp.binary.display())))?;
         let (Some(stdin), Some(mut stdout), Some(mut err)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())

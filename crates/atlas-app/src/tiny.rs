@@ -18,6 +18,8 @@
 
 use std::path::{Path, PathBuf};
 
+use atlas_external::program::Program;
+
 use atlas_api::{Atlas, BindTarget, Command, Edit, Family, FunctionId, SetKind, Source};
 use atlas_shared::nid;
 
@@ -1404,7 +1406,7 @@ fn review_git(dir: &Path, args: &[&str]) -> Result<String, String> {
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_AUTHOR_DATE", date)
         .env("GIT_COMMITTER_DATE", date);
-    let out = c.args(args).output().map_err(|e| format!("git: {e}"))?;
+    let out = c.args(args).answered().map_err(|e| format!("git: {e}"))?;
     if !out.status.success() {
         return Err(format!(
             "git {}: {}",

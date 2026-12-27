@@ -8,6 +8,8 @@
 
 use std::path::{Path, PathBuf};
 
+use atlas_external::program::Program;
+
 use atlas_project::{Locator, Project, Tool};
 
 /// The project file's name, at a data repository's root.
@@ -90,7 +92,7 @@ pub fn branch_head(clone: &Path, branch: &str) -> Result<String, String> {
 fn git_out(checkout: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let out = git(checkout)
         .args(args)
-        .output()
+        .answered()
         .map_err(|e| format!("git: {e}"))?;
     if !out.status.success() {
         return Err(format!(
@@ -136,7 +138,7 @@ pub fn checkout(clone: &Path, commit: &str, into: &Path) -> Result<Project, Stri
         .arg(&tar)
         .arg("-C")
         .arg(into)
-        .status()
+        .ended()
         .map_err(|e| format!("tar: {e}"))?;
     std::fs::remove_file(&tar).map_err(|e| format!("{}: {e}", tar.display()))?;
     if !status.success() {

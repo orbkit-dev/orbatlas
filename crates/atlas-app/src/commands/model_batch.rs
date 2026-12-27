@@ -13,6 +13,8 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
+use atlas_external::program::Program;
+
 use atlas_api::{
     Atlas, Command as EditCommand, Committed, Edit, FunctionId, Job, StartJob, Started,
 };
@@ -130,7 +132,7 @@ impl PullRequests for GhPullRequests {
                 &request.body,
             ])
             .stdin(Stdio::null())
-            .output()
+            .answered()
             .map_err(|e| format!("gh pr create: {e}"))?;
         output(out, "gh pr create")
     }
@@ -276,7 +278,7 @@ fn end(child: &mut std::process::Child) {
     let asked = Command::new("kill")
         .args(["-TERM", &child.id().to_string()])
         .stderr(Stdio::null())
-        .status();
+        .ended();
     let since = Instant::now();
     while asked.is_ok() && since.elapsed() < Duration::from_secs(1) {
         if !matches!(child.try_wait(), Ok(None)) {
@@ -327,7 +329,7 @@ pub(crate) fn answered(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()
+        .started()
         .map_err(failed)?;
     let last: Last = std::sync::Arc::new(std::sync::Mutex::new(since));
     let stdout = child.stdout.take().map(|out| read(out, last.clone()));
@@ -786,7 +788,7 @@ fn git(root: &Path, args: &[&str]) -> Result<String, String> {
         .arg(root)
         .args(args)
         .stdin(Stdio::null())
-        .output()
+        .answered()
         .map_err(|e| format!("git: {e}"))?;
     output(out, "git")
 }

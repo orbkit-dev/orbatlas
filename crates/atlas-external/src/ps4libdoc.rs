@@ -14,6 +14,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use crate::program::Program;
+
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -40,7 +42,7 @@ fn git_command(repo: &Path) -> Command {
 fn git(repo: &Path, args: &[&str]) -> Result<String, String> {
     let done = git_command(repo)
         .args(args)
-        .output()
+        .answered()
         .map_err(|e| format!("git: {e}"))?;
     if !done.status.success() {
         return Err(format!(
@@ -99,7 +101,7 @@ fn read_objects(repo: &Path, specs: &[String]) -> Result<Vec<Vec<u8>>, String> {
         .args(["cat-file", "--batch"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .spawn()
+        .started()
         .map_err(|e| format!("git cat-file: {e}"))?;
     let mut stdin = child.stdin.take().ok_or("git cat-file: no stdin")?;
     let input = specs.join("\n") + "\n";

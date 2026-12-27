@@ -6,6 +6,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::program::Program;
+
 /// One output's notices, each distinct block once, with every source page and full commit.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Notices {
@@ -50,7 +52,7 @@ impl Notices {
                     .arg("-C")
                     .arg(&tree.dir)
                     .args(["show", &format!("{}:COPYRIGHT", tree.commit)])
-                    .output()
+                    .answered()
                     .map_err(|e| format!("COPYRIGHT at {}: {e}", tree.commit))?;
                 if !output.status.success() {
                     return Err(format!(

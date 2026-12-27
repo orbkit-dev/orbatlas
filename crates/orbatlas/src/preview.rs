@@ -11,6 +11,8 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use atlas_app::program::Program;
+
 use atlas_api::{Atlas, FunctionId, PreviewFile, Refusal, Revision};
 use atlas_ui::cache::Asker;
 
@@ -378,7 +380,7 @@ fn open_in_browser(url: &str) -> Result<(), String> {
     };
     std::process::Command::new(opener)
         .arg(url)
-        .spawn()
+        .started()
         .map(|_| ())
         .map_err(|e| format!("{opener}: {e}"))
 }

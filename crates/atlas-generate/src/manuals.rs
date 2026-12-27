@@ -13,6 +13,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use atlas_external::program::Program;
+
 use atlas_format::measured::{self as model, ErrnoWrapper, Forwarder, Image, OtherImage, Versions};
 use serde_json::{Map, Value};
 
@@ -1551,7 +1553,7 @@ fn run(mandoc: &Path, args: &[&str], page: &str) -> Result<String, String> {
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
-        .spawn()
+        .started()
         .map_err(|e| format!("{}: {e}", mandoc.display()))?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin
@@ -1644,7 +1646,7 @@ fn lint_in(
             .args(["-T", "lint", "-W", "style", "-M"])
             .arg(&empty)
             .args(chunk)
-            .output()
+            .answered()
             .map_err(|e| format!("{}: {e}", mandoc.display()))?;
         if run.status.code().is_none() {
             return Err(format!("{}: killed by a signal", mandoc.display()));

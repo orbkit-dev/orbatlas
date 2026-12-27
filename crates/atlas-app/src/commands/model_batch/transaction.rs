@@ -9,6 +9,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
+use atlas_external::program::Program;
+
 use serde::{Deserialize, Serialize};
 
 thread_local! {
@@ -52,7 +54,7 @@ fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
         .arg("-C")
         .arg(root)
         .args(args)
-        .output()
+        .answered()
         .map_err(|e| e.to_string())?;
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().into());
@@ -292,7 +294,7 @@ pub(crate) fn writing(path: &Path, bytes: Option<&[u8]>, atomic: bool) -> std::i
                 .arg(&journal.root)
                 .args(["check-ignore", "--quiet", "--"])
                 .arg(relative)
-                .status()?;
+                .ended()?;
             match ignored.code() {
                 Some(1) => {}
                 Some(0) => {

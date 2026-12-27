@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+use atlas_external::program::Program;
+
 use atlas_api::{
     Choice, LibraryProgress, Project, ProjectLibrary, ProjectProgress, Store, StoreGroup,
 };
@@ -145,7 +147,7 @@ pub fn markdown_of(mandoc: &Path, mdoc: &str) -> Result<String, String> {
         .args(["-T", "markdown", "-I", "os=FreeBSD"])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
-        .spawn()
+        .started()
         .map_err(|e| format!("{}: {e} (cargo xtask bootstrap)", mandoc.display()))?;
     child
         .stdin

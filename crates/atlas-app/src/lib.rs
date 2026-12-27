@@ -22,6 +22,7 @@ pub mod carry;
 pub mod cite;
 pub mod code;
 pub mod commands;
+pub use atlas_external::program;
 pub use commands::{model_batch, review};
 pub mod compare;
 pub mod constants;

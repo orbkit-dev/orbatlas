@@ -14,6 +14,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::program::Program;
+
 use serde_json::Value;
 
 use atlas_shared::types::{array, type_size};
@@ -168,7 +170,7 @@ impl Includes {
         let dir = tree.checkout()?.to_path_buf();
         let out = Command::new(&clang)
             .arg("-print-resource-dir")
-            .output()
+            .answered()
             .map_err(|e| format!("{}: {e}", clang.display()))?;
         let resource = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
         let scratch = Scratch(std::env::temp_dir().join(format!(
@@ -250,7 +252,7 @@ impl<'t> Compiler<'t> {
             .args(self.includes.args())
             .args(args)
             .arg(&file)
-            .output()
+            .answered()
             .map_err(|e| format!("{}: {e}", self.clang.display()))?;
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr);

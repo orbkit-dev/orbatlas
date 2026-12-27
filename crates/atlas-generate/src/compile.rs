@@ -13,6 +13,8 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use atlas_external::program::Program;
+
 /// The console's target, as every generated header is compiled for.
 pub const TARGET: &str = "x86_64-unknown-freebsd11";
 
@@ -80,7 +82,7 @@ pub fn compile_alone(
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
-        .spawn()
+        .started()
         .map_err(|e| format!("{}: {e}", clang.display()))?;
     // One declaration after the header: a header of macros alone is an empty translation unit.
     let unit = format!("{source}typedef int orbis_translation_unit;\n");

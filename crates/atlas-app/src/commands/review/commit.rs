@@ -17,6 +17,8 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use atlas_external::program::Program;
+
 use atlas_api::Committed;
 
 /// git in `root`, as the person, with `env` beside; pathspecs read literally.
@@ -43,7 +45,7 @@ fn said(out: &std::process::Output) -> String {
 pub(crate) fn head(root: &Path, env: &[(String, String)]) -> Result<String, String> {
     let out = git(root, env)
         .args(["rev-parse", "--verify", "HEAD^{commit}"])
-        .output()
+        .answered()
         .map_err(|e| format!("git: {e}"))?;
     if !out.status.success() {
         return Err(format!("git rev-parse: {}", said(&out)));
@@ -95,7 +97,7 @@ pub(crate) fn commit(
         let out = git(root, env)
             .args(["add", "--all", "--"])
             .args(files)
-            .output()
+            .answered()
             .map_err(|e| format!("git: {e}"))?;
         if !out.status.success() {
             return Err(failed(&made, format!("git add: {}", said(&out))));
@@ -106,7 +108,7 @@ pub(crate) fn commit(
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let mut child = c.spawn().map_err(|e| format!("git: {e}"))?;
+        let mut child = c.started().map_err(|e| format!("git: {e}"))?;
         if let Some(mut stdin) = child.stdin.take() {
             stdin
                 .write_all(message.as_bytes())
