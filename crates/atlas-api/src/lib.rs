@@ -630,6 +630,14 @@ pub struct Step {
     pub origin: Option<Origin>,
 }
 
+impl Step {
+    /// Whether it is open to a person, so that a reason can be given for leaving it so. A step
+    /// without a form is a measurement's or libc's, and "ready" is a mark: neither takes one.
+    pub fn takes_reason(&self) -> bool {
+        self.form && self.kind != "ready" && self.state != StepState::Done
+    }
+}
+
 /// A step's best proposal (ATL-22): the value, where it comes from, and the one edit that takes
 /// it with its source: ps4libdoc's name hashing to the NID (its NID is its evidence, as
 /// [`Edit::FunctionName`] says), or a parameter's first suggestion ([`Edit::TakeSuggestion`]).

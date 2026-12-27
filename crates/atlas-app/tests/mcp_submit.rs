@@ -256,14 +256,20 @@ fn check_array_global(function: &str, ty: &str, size: u64, refused: &[&str], ele
         })
         .min()
         .expect("tiny state reads module data");
-    let make = |app: &App, ty: &str| {
+    // The array is over them, so a reason saved for one is of nothing the function has.
+    let covered = |key: &str| {
+        let at = key.strip_prefix("global:0x");
+        let at = at.and_then(|at| u64::from_str_radix(at, 16).ok());
+        at.is_some_and(|at| at > address && at < address + size)
+    };
+    let make = |app: &App, ty: &str, with_covered: bool| {
         let source = source(app, &owner);
         let mut keys: Vec<_> = app
             .reading(app.revision(), &owner)
             .unwrap()
             .items
             .into_iter()
-            .filter(|i| !i.settled())
+            .filter(|i| !i.settled() && (with_covered || !covered(&i.key)))
             .map(|i| i.key)
             .collect();
         keys.extend(
@@ -307,7 +313,7 @@ fn check_array_global(function: &str, ty: &str, size: u64, refused: &[&str], ele
     let before = files(&fixture.repo());
     let revision = app.revision();
     for ty in refused {
-        let request = make(&app, ty);
+        let request = make(&app, ty, false);
         let result = submitted(&mut app, &request);
         assert_eq!(result["isError"], true, "{result}");
         assert!(
@@ -322,7 +328,51 @@ fn check_array_global(function: &str, ty: &str, size: u64, refused: &[&str], ele
         assert_eq!(app.revision(), revision);
         assert_eq!(files(&fixture.repo()), before);
     }
-    let request = make(&app, ty);
+    // Control: with the reasons of the globals it covers, the submission is refused for those edits,
+    // in the same words whether the array is listed after them or before.
+    let turned = |mut request: SubmitFunction| {
+        let Edit::Batch { edits } = &mut request.batch else {
+            unreachable!()
+        };
+        edits.reverse();
+        request
+    };
+    let all = make(&app, ty, true);
+    for request in [all.clone(), turned(all)] {
+        let result = submitted(&mut app, &request);
+        assert_eq!(result["isError"], true, "{result}");
+        let Edit::Batch { edits } = &request.batch else {
+            unreachable!()
+        };
+        let mut expected = Vec::new();
+        for (path, edit) in edits.iter().enumerate() {
+            if matches!(edit, Edit::ReadingOpen { item, .. } if covered(item)) {
+                expected.push(json!([path]));
+            }
+        }
+        let items = result["structuredContent"]["items"].as_array().unwrap();
+        let mut paths: Vec<_> = items.iter().map(|i| i["item"]["path"].clone()).collect();
+        paths.sort_by_key(|p| p[0].as_u64());
+        assert!(!expected.is_empty());
+        assert_eq!(paths, expected, "{result}");
+        for item in items {
+            let why = item["why"].as_str().unwrap();
+            assert!(
+                why.contains("has no such item: leave this reason out"),
+                "{why}"
+            );
+        }
+        assert_eq!(files(&fixture.repo()), before);
+    }
+    // The reason of the global the array starts at is of what the array settles, and is kept: it
+    // too may be listed after the array.
+    let request = turned(make(&app, ty, false));
+    let answer = app.preview_submit_function(request).unwrap();
+    assert_eq!(answer.refusal, None);
+    let own = format!("global:{address:#x}");
+    let own = answer.reading.items.iter().find(|i| i.key == own).unwrap();
+    assert!(own.settled() && own.left_open.is_some(), "{own:?}");
+    let request = make(&app, ty, false);
     let result = submitted(&mut app, &request);
     assert_eq!(result["isError"], false, "{result}");
     assert!(result["structuredContent"]["save"]["refused"]
@@ -403,11 +453,7 @@ fn accepted_submission_saves_both_files_without_changing_head_or_index_with_git_
     assert!(app.unsaved(app.revision()).unwrap().is_empty());
     let answer = &result["structuredContent"];
     let steps = app.steps(app.revision(), &submission.function).unwrap();
-    let expected_open: Vec<_> = steps
-        .steps
-        .iter()
-        .filter(|s| s.kind != "ready" && s.state != StepState::Done)
-        .collect();
+    let expected_open: Vec<_> = steps.steps.iter().filter(|s| s.takes_reason()).collect();
     assert!(!expected_open.is_empty());
     assert_eq!(
         answer["open"]["names"].as_array().unwrap().len(),
@@ -442,6 +488,51 @@ fn accepted_submission_saves_both_files_without_changing_head_or_index_with_git_
     );
     fixture.commit();
     assert_ne!(fixture.git(&["rev-parse", "HEAD"]), head);
+}
+
+/// libc's own step waits where its page disagrees with the code, and no reason closes it: the answer
+/// does not say that it is open. Control: a reason under its key is refused.
+#[test]
+fn a_waiting_step_of_libc_s_is_not_answered_as_open() {
+    let fixture = Fixture::new();
+    let page = fixture.temp.path().join("freebsd/lib/libc/sys/sigreturn.2");
+    let text = std::fs::read_to_string(&page).unwrap();
+    let none = text.replace(".Fn sigreturn \"void *scp\"", ".Fn sigreturn void");
+    assert_ne!(none, text);
+    std::fs::write(&page, none).unwrap();
+    let mut app = fixture.open();
+    let function = FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_LIBC_PARAMS));
+    let steps = app.steps(app.revision(), &function).unwrap().steps;
+    assert!(
+        matches!(&steps[..], [one] if one.kind == "libc" && one.state == StepState::Waiting),
+        "{steps:?}"
+    );
+    let source = source(&app, &function);
+    let reason = |item: String| Edit::ReadingOpen {
+        function: function.clone(),
+        item,
+        reason: Some("Needs a synthetic caller".into()),
+        source: source.clone(),
+    };
+    let items = app.reading(app.revision(), &function).unwrap().items;
+    let open = items.iter().filter(|i| !i.settled());
+    let edits: Vec<_> = open.map(|i| reason(i.key.clone())).collect();
+    let submission = |app: &App, edits: Vec<Edit>| SubmitFunction {
+        against: app.revision(),
+        function: function.clone(),
+        model: MODEL.into(),
+        batch: Edit::Batch { edits },
+    };
+    let mut refused = edits.clone();
+    refused.push(reason(words::step_key(&steps[0])));
+    let request = submission(&app, refused);
+    let result = submitted(&mut app, &request);
+    assert_eq!(result["isError"], true, "{result}");
+    assert!(result.to_string().contains("not an open reading item"));
+    let request = submission(&app, edits);
+    let result = submitted(&mut app, &request);
+    assert_eq!(result["isError"], false, "{result}");
+    assert_eq!(result["structuredContent"]["open"]["names"], json!([]));
 }
 
 #[test]

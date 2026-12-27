@@ -246,7 +246,10 @@ fingerprint, and `atlas-cli fill-reading-fingerprints` does it for every reason 
 were any; replacing a moved or orphan reason first requires removing it. A part the
 C does not give (an undeclared stack area has no type) is absent, and absence is compared
 like any other answer. A `local:` key is its storage and needs no
-fingerprint: its reason is an orphan once the C has no local there, and otherwise applies. See [MCP's variable reason rules](mcp.md#variable-reasons-and-changed-c).
+fingerprint: its reason is an orphan once the C has no local there, and otherwise applies. So is a
+`global:` or `function:` reason once the function's C no longer refers to that global or function,
+and a `step:` reason once its form has no such step. An item that is only settled, or a step that is
+done, keeps its reason. See [MCP's variable reason rules](mcp.md#variable-reasons-and-changed-c).
 
 The reader, writer and checker in atlas-choices preserve and validate the section. The session
 saves, undoes and reviews it like every annotation. Review shows the reason as an open reading

@@ -206,11 +206,12 @@ fn orphan_moved_and_legacy_variable_reasons_return_work_until_verified_again() {
     }
 }
 
-/// A storage key the C has not is an orphan, its removal accepted alone and in a batch through
-/// both gates and a new reason under it refused. The reason of a local the C has is the control
-/// all along: it has no fingerprint, applies, and is never called moved or unverified.
+/// A key of what the function has not is an orphan, of every kind, its removal accepted
+/// alone and in a batch through both gates and a new reason under it refused. The reason of a local
+/// the C has is the control all along: it has no fingerprint, applies, and is never called moved or
+/// unverified. So are the reasons of the form's steps.
 #[test]
-fn a_local_reason_whose_storage_left_the_c_is_an_orphan_only_a_removal_is_taken_for() {
+fn a_reason_whose_key_the_function_lost_is_an_orphan_only_a_removal_is_taken_for() {
     let dir = project();
     let function = f(tiny::TINY_FUNCTION);
     let selection = NextFunctionSelection::Functions(vec![function.clone()]);
@@ -257,6 +258,9 @@ fn a_local_reason_whose_storage_left_the_c_is_an_orphan_only_a_removal_is_taken_
         "local:stack:-0x7f8",
         "local:register:RBX:0xfffffff0",
         "local:stack:-0x7f8:from:0x1:to:0x2",
+        "global:0xfffffff0",
+        "function:0xfffffff0",
+        "step:param:99",
     ];
     let mut old = good.clone();
     let entries = old["reading_open"].as_array_mut().unwrap();

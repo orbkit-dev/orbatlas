@@ -2336,6 +2336,85 @@ mod public_layouts;
 #[path = "image_writes/source_forms.rs"]
 mod layout_source_forms;
 
+fn yaml(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            yaml(&path, found);
+        } else if path.extension().is_some_and(|e| e == "yaml") {
+            found.push(path);
+        }
+    }
+}
+
+/// A reason saved for the shared export, made one of `id` under `key`, and `id` read in a session
+/// of its own.
+fn planted(root: &std::path::Path, app: &mut App, id: &FunctionId, key: &str) -> Reading {
+    let address = app.reading(app.revision(), id).unwrap().address;
+    let shared = atlas_shared::nid("sceTinyStoresPair");
+    let shared = FunctionId::in_image(tiny::TINY, shared, "libSceTiny_sys.sprx");
+    let mut edits = reading_reasons(app, &shared);
+    assert!(!edits.is_empty());
+    edits.truncate(1);
+    edits.push(Edit::Save { confirmed: vec![] });
+    for edit in edits {
+        let against = app.revision();
+        app.command(Command { against, edit }).unwrap();
+    }
+    let mut files = Vec::new();
+    yaml(&root.join("annotations"), &mut files);
+    let [path] = &files[..] else {
+        panic!("one annotations file: {files:?}")
+    };
+    let text = std::fs::read_to_string(path).unwrap();
+    let mut doc = atlas_choices::annotations::read(&text).unwrap();
+    doc["reading_open"][0]["item"] = json!(key);
+    doc["reading_open"][0]["function"] = json!(format!("{address:#x}"));
+    std::fs::write(path, atlas_choices::annotations::write(&doc, "")).unwrap();
+    let mut inputs = atlas_app::launch::Inputs::new(root, root.join("store"), support::settings());
+    inputs.pinned_pages = false;
+    let app = App::opened(inputs, None, None, "a planted reason").unwrap();
+    app.reading(app.revision(), id).unwrap()
+}
+
+fn orphans(reading: &Reading) -> Vec<&str> {
+    let gone = |i: &&ReadingItem| {
+        let stale = i.stale.as_ref();
+        stale.is_some_and(|s| s.status == ReadingOpenStatus::Orphan)
+    };
+    reading
+        .items
+        .iter()
+        .filter(gone)
+        .map(|i| i.key.as_str())
+        .collect()
+}
+
+/// An export this image does not measure has no form here to look for a step in, so nothing is said
+/// of its reason. Control: a global's reason, which its C can judge.
+#[test]
+fn a_step_s_reason_of_an_export_unmeasured_in_the_image_is_not_called_gone() {
+    for (key, gone) in [("step:doc", false), ("global:0xfffffff0", true)] {
+        let (root, mut app, id) = shared_export();
+        let read = planted(&root, &mut app, &id, key);
+        assert_eq!(read.unlisted_reasons.is_empty(), gone, "{read:?}");
+        assert_eq!(orphans(&read), if gone { vec![key] } else { vec![] });
+    }
+}
+
+/// In the declared firmware the steps of an export only another image has are looked for too.
+/// Control: a step its form has keeps its reason.
+#[test]
+fn a_step_s_reason_is_judged_for_an_export_of_another_image_alone() {
+    let nid = atlas_shared::nid("sceTinyPassesField");
+    let id = FunctionId::in_image(tiny::TINY, nid, "libSceTiny_sys.sprx");
+    for (key, gone) in [("step:param:0", false), ("step:param:99", true)] {
+        let (root, mut f) = fixture_with_layouts(true);
+        let read = planted(&root, &mut f.app, &id, key);
+        assert_eq!(orphans(&read), if gone { vec![key] } else { vec![] });
+    }
+}
+
 /// Every stale reason is mended through submit_function alone, and the function then leaves the
 /// queue. The variadic function has a variable its C never declares: it can be left open too.
 #[test]
@@ -2367,16 +2446,6 @@ fn mcp_mends_every_stale_variable_reason_and_the_function_leaves_the_queue() {
         .iter()
         .any(|i| i.id.function == id)
     };
-    fn yaml(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                yaml(&path, found);
-            } else if path.extension().is_some_and(|e| e == "yaml") {
-                found.push(path);
-            }
-        }
-    }
     let mut files = Vec::new();
     yaml(&root.join("annotations"), &mut files);
     let [path] = &files[..] else {
@@ -2395,6 +2464,12 @@ fn mcp_mends_every_stale_variable_reason_and_the_function_leaves_the_queue() {
     assert!(print["first_use"].is_string(), "{print}");
     assert!(!queued(&open()), "a matching fingerprint returns nothing");
     let key = entries[undeclared]["item"].as_str().unwrap().to_string();
+    let other = entries
+        .iter()
+        .filter_map(|e| e["item"].as_str())
+        .find(|item| item.starts_with("variable:") && *item != key)
+        .expect("another variable is left open")
+        .to_string();
     let edit = |key: &str, reason: Option<&str>| Edit::ReadingOpen {
         function: id.clone(),
         item: key.into(),
@@ -2407,7 +2482,8 @@ fn mcp_mends_every_stale_variable_reason_and_the_function_leaves_the_queue() {
         (
             ReadingOpenStatus::Moved,
             Some(edit(&key, again)),
-            vec![edit(&key, None), edit(&key, again)],
+            // The reason before them has the function read: the removal makes that reading old.
+            vec![edit(&other, again), edit(&key, None), edit(&key, again)],
         ),
         (
             ReadingOpenStatus::Orphan,

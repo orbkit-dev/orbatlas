@@ -4295,7 +4295,7 @@ fn libkernel_queue_conflict_facts_cost() {
     );
 }
 
-/// Variable and local reasons in committed reference annotations are checked only after decompiling
+/// The saved reasons in committed reference annotations are checked only after decompiling
 /// their exact platform, firmware and image. The store and reference stay read only; the control plants
 /// an orphan in a private copy and asks the identical Atlas::reading path to diagnose it.
 #[test]
@@ -4319,11 +4319,7 @@ fn reference_variable_reading_reasons_still_mean_the_current_c() {
             .and_then(serde_json::Value::as_array)
             .into_iter()
             .flatten()
-            .filter(|e| {
-                e["item"]
-                    .as_str()
-                    .is_some_and(|s| s.starts_with("variable:") || s.starts_with("local:"))
-            })
+            .filter(|e| e["item"].as_str().is_some_and(atlas_api::can_leave))
             .filter_map(|e| {
                 e["function"]
                     .as_str()

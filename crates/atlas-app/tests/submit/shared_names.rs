@@ -239,3 +239,64 @@ fn the_c_says_which_type_of_a_saved_prototype_is_not_applied() {
     assert!(!c.contains("not applied"), "{c}");
     assert_eq!(c.matches("declaration is not sent").count(), 1, "{c}");
 }
+
+/// Two names of one function share its saved reasons, and only the second one's form has the
+/// argument: the reason is not gone while either has it. Control: the count taken back.
+#[test]
+fn a_step_s_reason_stays_while_one_of_the_function_s_names_has_the_step() {
+    let dir = project_over(false, false, false, false, |raw| {
+        let image = atlas_image::image::Image::read(raw.clone()).unwrap();
+        let at = |name: &str| image.export_address(&atlas_shared::nid(name)).unwrap();
+        let raw = atlas_testkit::sce::move_symbols(&raw, at(ALIAS), at(DESCRIBED)).unwrap();
+        let image = atlas_image::image::Image::read(raw.clone()).unwrap();
+        let both = [DESCRIBED, ALIAS].map(atlas_shared::nid);
+        assert_eq!(image.exports()[&at(DESCRIBED)], both);
+        raw
+    });
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let [first, second] = [DESCRIBED, ALIAS].map(f);
+    let source = source(&app, &second);
+    let key = "step:param:3";
+    let edits = vec![
+        Edit::FunctionName {
+            function: second.clone(),
+            name: ALIAS.into(),
+        },
+        Edit::Arity {
+            function: second.clone(),
+            arity: 4,
+            source: source.clone(),
+            also: vec![],
+        },
+    ];
+    run(&mut app, Edit::Batch { edits });
+    let has = |app: &App, function: &FunctionId| {
+        let steps = app.steps(app.revision(), function).unwrap().steps;
+        steps.iter().any(|s| words::step_key(s) == key)
+    };
+    assert!(has(&app, &second) && !has(&app, &first));
+    let reason = Edit::ReadingOpen {
+        function: second.clone(),
+        item: key.into(),
+        reason: Some("Needs a synthetic caller".into()),
+        source: source.clone(),
+    };
+    run(&mut app, reason);
+    let gone = |app: &App, function: &FunctionId| {
+        let items = app.reading(app.revision(), function).unwrap().items;
+        items.iter().any(|i| i.key == key && i.stale.is_some())
+    };
+    for function in [&first, &second] {
+        assert!(!gone(&app, function), "{function:?}");
+    }
+    let lower = Edit::Arity {
+        function: second.clone(),
+        arity: 2,
+        source,
+        also: vec![],
+    };
+    run(&mut app, lower);
+    for function in [&first, &second] {
+        assert!(gone(&app, function), "{function:?}");
+    }
+}

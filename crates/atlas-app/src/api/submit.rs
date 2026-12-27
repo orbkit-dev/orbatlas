@@ -70,6 +70,7 @@ impl App {
                 messages,
                 mut issues,
                 hints: target_hints,
+                reasons: mut given,
             } = app.submit_edits(&function, &model, &batch)?;
             let has_public_measurement = app.on_edit_shown(&function, |wb, _| {
                 Ok(wb.session.shown_measured().map_err(unread)?["functions"]
@@ -85,7 +86,7 @@ impl App {
                     }
                     if step.state == StepState::Unsourced
                         || matches!(step.reason, atlas_api::Reason::Unsourced { .. })
-                        || (step.form
+                        || (step.takes_reason()
                             && step.state != StepState::Waiting
                             && !reasons.contains_key(&atlas_api::words::step_key(&step)))
                     {
@@ -108,7 +109,14 @@ impl App {
             let reading = app.reading_of(&function)?;
             if !reading.may_submit() {
                 for item in &reading.items {
-                    if !item.settled()
+                    let orphan = item
+                        .stale
+                        .as_ref()
+                        .is_some_and(|s| s.status == atlas_api::ReadingOpenStatus::Orphan);
+                    if let Some(issue) = given.remove(&item.key).filter(|_| orphan) {
+                        // The batch gave this reason itself: the edit is what has to change.
+                        issues.push(issue);
+                    } else if !item.settled()
                         && item.left_open.as_ref().is_none_or(|r| r.trim().is_empty())
                     {
                         issues.push(SubmitIssue {

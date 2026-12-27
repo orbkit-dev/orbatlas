@@ -28,6 +28,11 @@ impl Fixture {
     }
 
     fn for_function(function: &'static str) -> Self {
+        Self::with_older_base(function, "fnNoArgs")
+    }
+
+    /// `older` is what the older firmware's base image exports.
+    fn with_older_base(function: &'static str, older: &str) -> Self {
         let root = TempDir::new().unwrap();
         let flags = [
             "-fasynchronous-unwind-tables",
@@ -39,13 +44,9 @@ impl Fixture {
         if sdk {
             exports.push("sceKernelGetCompiledSdkVersion");
         }
-        let old_base = atlas_testkit::sce::build_copy_as(
-            &root.join("old-base"),
-            &flags,
-            &["fnNoArgs"],
-            LIBRARY,
-        )
-        .unwrap();
+        let old_base =
+            atlas_testkit::sce::build_copy_as(&root.join("old-base"), &flags, &[older], LIBRARY)
+                .unwrap();
         let old_alternate = atlas_testkit::sce::build_copy_as(
             &root.join("old-alternate"),
             &flags,
@@ -594,5 +595,68 @@ fn gate_save_and_check_agree_for_each_entry_scope_and_source_with_mutation_contr
                 "scope={scope:?}, image={image}"
             );
         }
+    }
+}
+
+/// The steps a saved reason is looked for in are those of the function's own firmware and image:
+/// the export takes three arguments in the older one, its image given or not, and four in the
+/// declared one. Control: the last argument each has keeps its reason, and the same key is an
+/// orphan of the older one alone.
+#[test]
+fn a_step_s_reason_is_judged_by_the_form_of_the_function_s_firmware_and_image() {
+    let f = Fixture::new();
+    let both = Fixture::with_older_base(FUNCTION, FUNCTION);
+    let nid = atlas_shared::nid(f.function);
+    let open = |f: &Fixture, firmware: &str| {
+        let mut inputs =
+            atlas_app::launch::Inputs::new(&f.root, f.root.join("store"), support::settings());
+        inputs.pinned_pages = false;
+        inputs.firmware = Some(firmware.into());
+        App::open(inputs, None, LIBRARY, "steps of a firmware").unwrap()
+    };
+    let alone = FunctionId::in_image(LIBRARY, &nid, ALTERNATE);
+    let base = FunctionId::base(LIBRARY, &nid);
+    for (f, firmware, image, function, arity) in [
+        (&f, "10.00", ALTERNATE, &alone, 3),
+        (&both, "10.00", BASE, &base, 3),
+        (&f, "11.00", BASE, &base, 4),
+    ] {
+        let mut app = open(f, firmware);
+        let steps = app.steps(app.revision(), function).unwrap().steps;
+        let keys: Vec<_> = steps.iter().map(atlas_api::words::step_key).collect();
+        assert!(
+            keys.contains(&format!("step:param:{}", arity - 1)),
+            "{keys:?}"
+        );
+        assert!(!keys.contains(&format!("step:param:{arity}")), "{keys:?}");
+        let first = steps.iter().find(|s| s.takes_reason()).unwrap();
+        let reason = Edit::ReadingOpen {
+            function: function.clone(),
+            item: atlas_api::words::step_key(first),
+            reason: Some("A synthetic follow-up reading".into()),
+            source: serde_json::from_value(f.source(firmware, image)).unwrap(),
+        };
+        for edit in [reason, Edit::Save { confirmed: vec![] }] {
+            let against = app.revision();
+            app.command(Command { against, edit }).unwrap();
+        }
+        let saved = atlas_app::commands::reading_fingerprints::files(&f.root, None);
+        let [file] = &saved[..] else {
+            panic!("one annotations file: {saved:?}")
+        };
+        let good = std::fs::read_to_string(&file.0).unwrap();
+        for index in [2, 3] {
+            let key = format!("step:param:{index}");
+            let mut doc = atlas_choices::annotations::read(&good).unwrap();
+            doc["reading_open"][0]["item"] = json!(key);
+            std::fs::write(&file.0, atlas_choices::annotations::write(&doc, "")).unwrap();
+            let app = open(f, firmware);
+            let read = app.reading(app.revision(), function).unwrap();
+            let item = read.items.iter().find(|i| i.key == key);
+            let orphan = item.and_then(|i| i.stale.as_ref()).map(|s| s.status);
+            let expected = (index >= arity).then_some(atlas_api::ReadingOpenStatus::Orphan);
+            assert_eq!(orphan, expected, "{firmware}: {key}");
+        }
+        std::fs::remove_file(&file.0).unwrap();
     }
 }

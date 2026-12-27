@@ -24,8 +24,8 @@ impl ReadingNeed {
     }
 }
 
-/// Why a saved reason of a variable or a local cannot apply to the current C. A local's storage
-/// is its identity: its reason is an orphan or it applies.
+/// Why a saved reason cannot apply to the function as it is now. Only a variable's key can come to
+/// mean another one: every other reason is an orphan or it applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadingOpenStatus {
@@ -36,7 +36,7 @@ pub enum ReadingOpenStatus {
 impl ReadingOpenStatus {
     pub fn words(self) -> &'static str {
         match self {
-            Self::Orphan => "orphan: key absent from the current C",
+            Self::Orphan => "orphan: the function no longer has what the key names",
             Self::Moved => "moved: key means a different variable",
             Self::Unverified => "unverified: re-read and save the reason again",
         }
@@ -72,9 +72,14 @@ impl ReadingItem {
     }
 }
 
-/// Whether a reading key is of a variable or a local, which a change of the C can take away.
-pub fn is_of_c(key: &str) -> bool {
-    key.starts_with("local:") || key.starts_with("variable:")
+/// Whether what `key` names can leave the function, so that a reason saved for it is an orphan: a
+/// variable, a local, a global or a function its C refers to, a step of its form. A `taken:` key is
+/// of a part of a choice that is an item only while it has no source, so a missing item does not
+/// say that the part is gone.
+pub fn can_leave(key: &str) -> bool {
+    ["variable:", "local:", "global:", "function:", "step:"]
+        .iter()
+        .any(|kind| key.starts_with(kind))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,8 +88,8 @@ pub struct Reading {
     pub image: String,
     pub address: u64,
     pub items: Vec<ReadingItem>,
-    /// The keys of variables and locals that have a reason saved which no item says: locals that
-    /// share a name are one item, under the first one's key.
+    /// The keys with a reason saved that no item says, of the kinds that [`can_leave`]: a step of
+    /// the form is no item, and locals that share a name are one, under the first one's key.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unlisted_reasons: Vec<String>,
 }
@@ -103,10 +108,13 @@ impl Reading {
     pub fn has_reasons(&self) -> bool {
         self.items.iter().any(ReadingItem::has_reason)
     }
-    /// Whether a reason is saved, listed or not, that a change of the C can make stale.
-    pub fn has_c_reasons(&self) -> bool {
+    /// Whether a reason is saved, listed or not, that other choices can make stale.
+    pub fn may_go_stale(&self) -> bool {
         !self.unlisted_reasons.is_empty()
-            || self.items.iter().any(|i| is_of_c(&i.key) && i.has_reason())
+            || self
+                .items
+                .iter()
+                .any(|i| can_leave(&i.key) && i.has_reason())
     }
     pub fn open(&self) -> usize {
         self.items.iter().filter(|i| !i.settled()).count()

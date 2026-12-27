@@ -2116,8 +2116,8 @@ fn retained_reason_counts_only_while_unresolved(platform: &str, names_only: bool
         assert!(!item.sources.is_empty());
     }
     if platform == "ps4" && !names_only {
-        // The function's only reason names a variable or a local its C lacks: it is counted all
-        // the same, and the detail says why.
+        // The function's only reason names something it no longer has: it is counted all the same,
+        // and the detail says why.
         let path = std::env::current_dir()
             .unwrap()
             .join(format!("annotations/ps4/11.00/{}.yaml", tiny::TINY));
@@ -2131,7 +2131,13 @@ fn retained_reason_counts_only_while_unresolved(platform: &str, names_only: bool
             entries.iter().filter(|e| e["function"] == address).count(),
             1
         );
-        for gone in ["variable:vanished_synthetic_variable", "local:stack:-0x7f8"] {
+        for gone in [
+            "variable:vanished_synthetic_variable",
+            "local:stack:-0x7f8",
+            "global:0xfffffff0",
+            "function:0xfffffff0",
+            "step:param:99",
+        ] {
             doc["reading_open"][own]["item"] = serde_json::json!(gone);
             std::fs::write(&path, atlas_choices::annotations::write(&doc, "")).unwrap();
             let stale = mine_reviewed(&mut app);
@@ -2594,13 +2600,58 @@ fn a_c_that_was_not_read_is_unknown_and_read_when_asked_again() {
 #[test]
 fn a_function_with_no_steps_is_read_as_the_others_are() {
     let _l = lock();
-    let mut app = open();
+    let app = open();
     let callee = tiny::TINY_COPY_ERRNO_CALLEE.0;
     let function = atlas_api::FunctionId::base(tiny::TINY, format!("fn_{callee:x}"));
     // Control: its steps are refused, and its reading is not.
     let steps = app.steps(app.revision(), &function);
     assert!(matches!(steps, Err(atlas_api::Refusal::NotFound { .. })));
-    let reading = app.reading(app.revision(), &function).unwrap();
+    let open = app.reading(app.revision(), &function).unwrap().open();
+    assert_eq!(open_items_reviewed(app, &function, None).0, Some(open));
+}
+
+/// libc's own step waits where its page disagrees with the code. No reason closes it, so the review
+/// does not count it and calls no reason saved for it one of an open step, as nothing else shows it
+/// open. Control: the reading's items are counted, and the reason of one is shown as open.
+#[test]
+fn a_waiting_step_of_libc_s_is_no_open_item_of_a_review() {
+    let _l = lock();
+    let page = scratch()
+        .join(tiny::REVIEW)
+        .join("freebsd/lib/libc/sys/sigreturn.2");
+    let text = std::fs::read_to_string(&page).unwrap();
+    let none = text.replace(".Fn sigreturn \"void *scp\"", ".Fn sigreturn void");
+    assert_ne!(none, text);
+    std::fs::write(&page, none).unwrap();
+    let app = open();
+    let function =
+        atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid(tiny::TINY_LIBC_PARAMS));
+    let steps = app.steps(app.revision(), &function).unwrap().steps;
+    assert!(
+        matches!(&steps[..], [one] if one.kind == "libc"
+            && one.state == atlas_api::StepState::Waiting),
+        "{steps:?}"
+    );
+    let open = app.reading(app.revision(), &function).unwrap().open();
+    let step = atlas_api::words::step_key(&steps[0]);
+    let (counted, listed) = open_items_reviewed(app, &function, Some(&step));
+    std::fs::write(&page, text).unwrap();
+    assert!(open > 0);
+    assert_eq!(counted, Some(open));
+    let shown: Vec<_> = listed.iter().map(|i| (i.key == step, i.open)).collect();
+    assert_eq!(shown.len(), 2, "{listed:?}");
+    assert!(shown.contains(&(true, Some(false))), "{listed:?}");
+    assert!(shown.contains(&(false, Some(true))), "{listed:?}");
+}
+
+/// The open items a review counts of `function`, whose pull request leaves one of them open, and the
+/// reasons it lists. `planted` is a key the reason is saved under too.
+fn open_items_reviewed(
+    mut app: atlas_app::api::App,
+    function: &atlas_api::FunctionId,
+    planted: Option<&str>,
+) -> (Option<usize>, Vec<atlas_api::ReviewOpenItem>) {
+    let reading = app.reading(app.revision(), function).unwrap();
     let item = reading.items.iter().find(|i| !i.settled()).unwrap();
     for edit in [
         atlas_api::Edit::ReadingOpen {
@@ -2618,17 +2669,32 @@ fn a_function_with_no_steps_is_read_as_the_others_are() {
         let against = app.revision();
         app.command(atlas_api::Command { against, edit }).unwrap();
     }
-    let branch = "pr/internal";
+    if let Some(key) = planted {
+        let changed = git_as(&["ls-files", "-o", "-m", "--exclude-standard", "annotations"]);
+        let path = repo().join(changed.trim());
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut doc = atlas_choices::annotations::read(&text).unwrap();
+        let entries = doc["reading_open"].as_array_mut().unwrap();
+        let mut entry = entries.last().unwrap().clone();
+        entry["item"] = key.into();
+        entries.push(entry);
+        let preamble = atlas_choices::annotations::preamble(&text);
+        std::fs::write(&path, atlas_choices::annotations::write(&doc, &preamble)).unwrap();
+    }
+    let branch = "pr/open-items";
     git_as(&["checkout", "--quiet", "-b", branch]);
     git_as(&["add", "annotations"]);
-    git_as(&["commit", "--quiet", "-m", "A synthetic internal function"]);
+    git_as(&["commit", "--quiet", "-m", "A synthetic reason"]);
     git_as(&["checkout", "--quiet", "main"]);
     let (review, app) = reviewed(branch);
     git_as(&["branch", "--quiet", "-D", branch]);
     let functions = app.review_functions(app.revision()).unwrap();
-    let own = functions.iter().find(|f| f.id.function == function);
-    assert_eq!(own.unwrap().open_items, Some(reading.open()));
+    let own = functions.iter().find(|f| f.id.function == *function);
+    let counted = own.unwrap().open_items;
     assert_eq!(review.readings_unread, None);
+    let id = &own.unwrap().id;
+    let detail = app.review_function_detail(app.revision(), id).unwrap();
+    (counted, detail.open_items)
 }
 
 #[test]

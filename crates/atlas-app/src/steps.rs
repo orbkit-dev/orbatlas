@@ -518,6 +518,17 @@ pub fn left(
         .collect()
 }
 
+/// The kind and the position of every step [`of`] gives `sceFoo` with its progress `entry`, done or
+/// not, by the one path that makes them.
+pub fn kinds(session: &Session, nid: &str, entry: &Entry) -> Vec<(Kind, Option<usize>)> {
+    let sizes = names::structure_sizes(session.names(), session.measured());
+    build(session, nid, Some(entry), &[], Full::No(&sizes))
+        .steps
+        .iter()
+        .map(|s| (s.kind, s.position))
+        .collect()
+}
+
 /// Whether a function's steps are read whole, or only as far as their states (ATL-55.6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Full<'a> {

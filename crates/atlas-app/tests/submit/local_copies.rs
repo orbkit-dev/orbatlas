@@ -9,7 +9,7 @@ pub(super) fn text(lines: &[CodeLine]) -> String {
         .join("\n")
 }
 
-fn key(storage: &Storage) -> String {
+pub(super) fn key(storage: &Storage) -> String {
     match storage {
         Storage::Register { register, at } => format!("local:register:{register}:{at}"),
         Storage::Stack { offset } => format!("local:stack:{offset}"),
@@ -525,11 +525,12 @@ fn a_reason_no_item_says_is_removed_alone_and_at_any_place_of_the_batch() {
         assert!(why.contains("not an open reading item"), "{why}");
     };
 
-    // The reading says that there is one, and not once only other kinds of reasons are left.
+    // The reading says that there is one, and not once only the form's steps have one left.
     let has = |app: &App| {
         app.reading(app.revision(), &function)
             .unwrap()
-            .has_c_reasons()
+            .unlisted_reasons
+            .contains(&hidden)
     };
     assert!(has(&app));
     let of_c: Vec<_> = app
@@ -548,7 +549,13 @@ fn a_reason_no_item_says_is_removed_alone_and_at_any_place_of_the_batch() {
     run(&mut app, Edit::Batch { edits });
     assert!(has(&app), "the one no item says is still saved");
     run(&mut app, removal(&hidden));
-    assert!(!has(&app), "the reasons of the form's steps are left");
+    assert!(!has(&app));
+    let left = app.reading(app.revision(), &function).unwrap();
+    let left = left.unlisted_reasons;
+    assert!(
+        !left.is_empty() && left.iter().all(|k| k.starts_with("step:")),
+        "the reasons of the form's steps are left: {left:?}"
+    );
     run(&mut app, Edit::Undo);
     run(&mut app, Edit::Undo);
 

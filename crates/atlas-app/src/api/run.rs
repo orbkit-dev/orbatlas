@@ -15,6 +15,9 @@ impl App {
     /// no take and changes a taken part of an entry recorded as taken makes it this platform's own
     /// ([`crate::take::settle`]).
     pub(crate) fn run(&self, req: &Req) -> Result<String, Refusal> {
+        if !req.is_reason() {
+            self.reason_reads.forget();
+        }
         if matches!(req, Req::Take { .. } | Req::TakeThere { .. }) {
             return self.run_one(req, None);
         }
@@ -143,16 +146,9 @@ impl App {
                     )
                     .map_err(field_refused)?;
                 let address = wb.shown_address(shown).map_err(unread)?;
-                if atlas_api::is_of_c(item) && reason.is_some() {
-                    let function = FunctionId {
-                        library: lib.clone(),
-                        function: nid.clone(),
-                        image: image.map(str::to_string),
-                    };
-                    let reading = super::reading::reading(wb, shown, &function)?;
-                    let p = wb.decompile(shown).map_err(refused)?;
-                    let locals = super::reading_open::locals(&p);
-                    super::reading_open::check_reason(&reading, &locals, item, reason.as_deref())?;
+                if reason.is_some() {
+                    let function = function_id(lib, nid, image);
+                    self.check_reason(wb, shown, &function, item)?;
                 }
                 let fingerprint = if item.starts_with("variable:") && reason.is_some() {
                     let p = wb.decompile(shown).map_err(refused)?;
@@ -165,6 +161,7 @@ impl App {
                     .map_err(|r| refused(r.0))?
                     .set_reading_open(address, item, reason.as_deref(), source, fingerprint)
                     .map_err(|r| refused(r.0))?;
+                self.reason_reads.written(item);
                 Ok("Reading reason saved".into())
             }),
             Req::Commit {

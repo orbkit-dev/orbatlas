@@ -124,6 +124,8 @@ pub struct App {
     /// What the function view reads of the function last asked about, at the revision it was read
     /// at (ATL-38): its declaration, its step's form and its evidence read it once, not each.
     reads: RefCell<Option<(Revision, FunctionId, std::sync::Arc<function::Reads>)>>,
+    /// Set only while a submission's edits are applied: see [`reading_open::Held`].
+    reason_reads: reading_open::Reads,
     /// The pull request under review, once a review job has finished (ATL-51).
     review: Option<Box<crate::commands::review::Held>>,
     pull_requests: crate::commands::review::Service,
@@ -801,6 +803,7 @@ impl App {
             jobs: jobs::Jobs::default(),
             preview: RefCell::default(),
             reads: RefCell::default(),
+            reason_reads: reading_open::Reads::default(),
             review: None,
             pulls_read: Default::default(),
             takes_tried: Default::default(),

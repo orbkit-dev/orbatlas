@@ -1,6 +1,6 @@
 //! Interactive submission is only an API gate call followed by the ordinary save.
 use super::{invalid, pretty, string, Access, RpcResult, Server};
-use atlas_api::{words, Edit, FunctionId, Refusal, StepState, SubmitFunction};
+use atlas_api::{words, Edit, FunctionId, Refusal, SubmitFunction};
 use serde_json::{json, Value};
 
 pub(super) fn definition() -> Value {
@@ -13,7 +13,7 @@ pub(super) fn definition() -> Value {
             "image":{"type":"string","minLength":1},
             "model":{"type":"string","minLength":1},
             "dry_run":{"type":"boolean","default":false,"description":"Preview the batch through the ordinary gate; return resulting C and reading even on item refusals. Writes nothing; no --rw required."},
-            "batch":{"type":"object","description":"Atlas Edit::Batch JSON. Each choice uses the ordinary API edit and its source; reading_open uses function, item, reason and source; reason null removes one. A stale (orphan or moved) reason must be removed before a new one is given under its key. A variable: or local: key is of the resulting C, as dry_run shows it: give no reason for a variable the batch names or a local its choices take out of the C. Model evidence: {kind: model-reading, model, image, at, insn}. Only returns, arity and parameter name/type choices for an export measured as one indirect jmp may cite another image: set source.image to a measured caller on the same platform and firmware, in a function whose import binding calls this NID. Other steps and non-thunks retain the entry-image rule. See docs/mcp.md for examples.",
+            "batch":{"type":"object","description":"Atlas Edit::Batch JSON. Each choice uses the ordinary API edit and its source; reading_open uses function, item, reason and source; reason null removes one. A stale (orphan or moved) reason, of any kind of key, must be removed before a new one is given under its key. A reason is taken only for what function_steps shows open. A variable: or local: key is of the resulting C, as dry_run shows it: give no reason for a variable the batch names, a local its choices take out of the C or a global that one it types covers. Model evidence: {kind: model-reading, model, image, at, insn}. Only returns, arity and parameter name/type choices for an export measured as one indirect jmp may cite another image: set source.image to a measured caller on the same platform and firmware, in a function whose import binding calls this NID. Other steps and non-thunks retain the entry-image rule. See docs/mcp.md for examples.",
                 "properties":{"edit":{"const":"batch"},"edits":{"type":"array","minItems":1,
                     "items":{"type":"object","properties":{"edit":{"type":"string"}},"required":["edit"]}}},
                 "required":["edit","edits"],"additionalProperties":false}
@@ -109,7 +109,7 @@ impl Server<'_> {
                 };
                 steps
                     .iter()
-                    .filter(|s| s.kind != "ready" && s.state != StepState::Done)
+                    .filter(|s| s.takes_reason())
                     .map(|s| {
                         json!({"key":words::step_key(s),"label":words::step_row_label(s),
                         "value":words::step_row_value(s, s.state),"notes":s.notes})

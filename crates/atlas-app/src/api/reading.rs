@@ -110,7 +110,7 @@ impl App {
                                 .steps
                                 .iter()
                                 .find(|s| atlas_api::words::step_key(s) == key)
-                                .map(|s| s.state != atlas_api::StepState::Done)
+                                .map(atlas_api::Step::takes_reason)
                         });
                     Some(atlas_api::ReviewOpenItem {
                         stale: reading
@@ -134,7 +134,7 @@ impl App {
 
 /// The reading gate over the workbench's current state, also used during a take trial.
 pub(super) fn reading(
-    wb: &Workbench,
+    wb: &mut Workbench,
     shown: &Shown,
     function: &FunctionId,
 ) -> Result<Reading, Refusal> {
@@ -144,6 +144,22 @@ pub(super) fn reading(
     let p = wb.decompile(shown).map_err(refused)?;
     let mut c = super::code::function_c(function, &p).map_err(unread)?;
     c.image = wb.image_read(shown);
+    let of_steps = {
+        let measured = shown.measured(&wb.session).map_err(unread)?;
+        let file = wb.session.read_annotations_file(measured).map_err(unread)?;
+        file.is_some_and(|f| {
+            super::reading_open::saved_keys(f.list("reading_open"), c.address)
+                .any(|key| key.starts_with("step:"))
+        })
+    };
+    let has = super::reading_open::Has {
+        locals: super::reading_open::locals(&p),
+        // The form is made only to compare the reasons saved for its steps.
+        steps: of_steps
+            .then(|| super::reading_open::steps(wb, shown))
+            .flatten(),
+    };
+    let wb = &*wb;
     let measured = shown.measured(&wb.session).map_err(unread)?;
     let a = wb
         .session
@@ -382,11 +398,12 @@ pub(super) fn reading(
         f.map_or(&[], |f| f.list("reading_open")),
         c.address,
         &super::reading_open::fingerprints(&p),
-        &super::reading_open::locals(&p),
+        &has,
     );
     let saved = f.map_or(&[][..], |f| f.list("reading_open"));
-    let unlisted_reasons = super::reading_open::saved_keys(saved, c.address)
-        .filter(|key| atlas_api::is_of_c(key))
+    // Sorted, as the items are: the file's order is of its last save.
+    let unlisted_reasons: BTreeSet<String> = super::reading_open::saved_keys(saved, c.address)
+        .filter(|key| atlas_api::can_leave(key))
         .filter(|key| !items.get(*key).is_some_and(ReadingItem::has_reason))
         .map(str::to_string)
         .collect();
@@ -395,7 +412,7 @@ pub(super) fn reading(
         image: c.image.clone().unwrap_or_default(),
         address: c.address,
         items: items.into_values().collect(),
-        unlisted_reasons,
+        unlisted_reasons: unlisted_reasons.into_iter().collect(),
     })
 }
 

@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use atlas_api::{
     Atlas, CallSites, Reading, Refusal, Review, ReviewAsk, ReviewCheck, ReviewDetail,
-    ReviewFunction, ReviewFunctionId, StepState, Verdict,
+    ReviewFunction, ReviewFunctionId, Verdict,
 };
 
 use atlas_api::words::REVIEW_READ_FAILED;
@@ -780,9 +780,8 @@ fn named(open: &mut Open, id: &ReviewFunctionId) -> Option<String> {
 fn read(open: &mut Open, id: &ReviewFunctionId) -> Option<(Reading, usize)> {
     let head = open.head_of(id).ok()?;
     let reading = head.reading(head.revision(), &id.function).ok()?;
-    let open = |s: &&atlas_api::Step| s.kind != "ready" && s.state != StepState::Done;
     let steps = match head.steps(head.revision(), &id.function) {
-        Ok(steps) => steps.steps.iter().filter(open).count(),
+        Ok(steps) => steps.steps.iter().filter(|s| s.takes_reason()).count(),
         // A function no library exports has no steps; any other failure leaves them unknown.
         Err(Refusal::NotFound { .. }) => 0,
         Err(_) => return None,

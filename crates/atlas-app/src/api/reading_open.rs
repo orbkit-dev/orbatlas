@@ -1,5 +1,7 @@
 //! Variable reasons are bound to what the current C says of a variable, never to its name alone.
-//! A local's storage is its identity, so its reason only needs the C to still have it.
+//! Every other key is an identity, a storage, an address or a step, so its reason only needs the
+//! function to still have it: [`Has::lost`] is the one rule for what it no longer has.
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -9,9 +11,69 @@ use atlas_format::conventions::address;
 use serde_json::{json, Value};
 
 use super::reading::local_key;
+use crate::workbench::{Shown, Workbench};
 
-fn is_local(key: &str) -> bool {
-    key.starts_with("local:")
+fn is_step(key: &str) -> bool {
+    key.starts_with("step:")
+}
+
+/// What a function has that a saved reason can be of and its reading does not list.
+#[derive(Default)]
+pub(super) struct Has {
+    /// See [`locals`].
+    pub locals: BTreeSet<String>,
+    /// The keys of its form's steps, done or not; `None` where nothing says which it has.
+    pub steps: Option<BTreeSet<String>>,
+}
+
+impl Has {
+    /// Whether what `key` names is gone from the function, `listed` where its reading has the item.
+    /// An item is listed settled or not, so one that is not listed is none of the function's.
+    fn lost(&self, key: &str, listed: bool) -> bool {
+        if is_step(key) {
+            return self.steps.as_ref().is_some_and(|s| !s.contains(key));
+        }
+        atlas_api::can_leave(key) && !listed && !self.locals.contains(key)
+    }
+}
+
+/// The keys of the steps of the function `shown`, by the path its form is made by: those of every
+/// name its image exports it under, since the names share its saved reasons. None for a function
+/// no name exports, which has no form; `None` where the names are not measured in this image or
+/// have no progress, so nothing says what their forms hold.
+pub(super) fn steps(wb: &mut Workbench, shown: &Shown) -> Option<BTreeSet<String>> {
+    fn keys(wb: &Workbench, names: &[String]) -> Option<BTreeSet<String>> {
+        let mut found = BTreeSet::new();
+        for nid in names {
+            let entry = wb.function_progress(nid)?;
+            let steps = crate::steps::kinds(&wb.session, nid, &entry);
+            found.extend(steps.into_iter().map(|(kind, position)| {
+                atlas_api::words::step_key_of(super::function::kind_word(kind), position)
+            }));
+        }
+        Some(found)
+    }
+    let at = wb.shown_address(shown).ok()?;
+    let mut names = wb.exports_at(shown, at).ok()?;
+    if names.is_empty() {
+        return Some(BTreeSet::new());
+    }
+    let measured = shown.measured(&wb.session).ok()?;
+    names.retain(|nid| measured["functions"].get(nid).is_some());
+    if names.is_empty() {
+        return None;
+    }
+    // In the declared firmware an image's view keeps the library's records as they are, and which
+    // steps a form has is said by its record and its names entry alone. So they are the same with
+    // no view of the image, and only another firmware needs one.
+    let other = wb.session.selection().firmware != wb.session.declared();
+    if !other || wb.session.original_measurement.is_some() {
+        return keys(wb, &names);
+    }
+    let measured = measured.clone();
+    let annotations = wb.session.open_edit_annotations(&measured).ok()?;
+    wb.editing_image(measured, annotations, |wb| keys(wb, &names).ok_or(()))
+        .ok()
 }
 
 /// The keys `entries` keep a reason for at `function`, listed by its reading or not.
@@ -138,36 +200,27 @@ pub(super) fn for_reason(p: &Pseudo, key: &str) -> Value {
     fingerprints(p).remove(key).unwrap_or_default().value()
 }
 
-/// A new reason under `key` refused where the C has neither the variable nor the local.
-pub(super) fn in_c(
-    reading: &atlas_api::Reading,
-    locals: &BTreeSet<String>,
-    key: &str,
-) -> Result<(), Refusal> {
-    let item = reading.items.iter().find(|i| i.key == key);
+/// A new reason under `key` refused where the function has nothing it names.
+fn present(items: &[ReadingItem], has: &Has, key: &str) -> Result<(), Refusal> {
     let orphan = |i: &ReadingItem| i.stale.as_ref().is_some_and(|s| s.status == Status::Orphan);
-    if item.map_or(!locals.contains(key), orphan) {
-        return Err(super::refused(
-            "the current C, with these choices, has no such item: give no reason for this key, \
-             and remove a saved one with `reason: null`",
-        ));
+    let listed = items.iter().any(|i| i.key == key && !orphan(i));
+    if has.lost(key, listed) {
+        return Err(gone());
     }
     Ok(())
 }
 
-/// Asked where a reason is applied, after the batch's earlier edits: one of them may have removed
-/// the stale reason (which allows a new one) or changed the C (which may take the key away).
-pub(super) fn check_reason(
-    reading: &atlas_api::Reading,
-    locals: &BTreeSet<String>,
-    key: &str,
-    reason: Option<&str>,
-) -> Result<(), Refusal> {
-    if reason.is_none() {
-        return Ok(());
-    }
-    in_c(reading, locals, key)?;
-    let item = reading.items.iter().find(|i| i.key == key);
+/// Why a new reason is refused where the function has nothing it names, wherever that is found.
+pub(super) fn gone() -> Refusal {
+    super::refused(
+        "the function, with these choices, has no such item: leave this reason out, and remove a \
+         saved one with `reason: null`",
+    )
+}
+
+fn check(items: &[ReadingItem], has: &Has, key: &str) -> Result<(), Refusal> {
+    present(items, has, key)?;
+    let item = items.iter().find(|i| i.key == key);
     if item
         .and_then(|i| i.stale.as_ref())
         .is_some_and(|s| s.status == Status::Moved)
@@ -175,6 +228,79 @@ pub(super) fn check_reason(
         return Err(super::refused("this reading key is stale; remove its old reason and re-read the current C before writing a new reason"));
     }
     Ok(())
+}
+
+/// What reasons are checked against, held while a submission gives one after another: a saved
+/// reason changes nothing of the C or of the form. Any other edit makes it be read again.
+#[derive(Default)]
+struct Held {
+    /// The function's items and its [`locals`].
+    items: Option<(Vec<ReadingItem>, BTreeSet<String>)>,
+    /// The form's steps as shown.
+    shown: Option<Vec<atlas_api::Step>>,
+    /// See [`steps`].
+    steps: Option<Option<BTreeSet<String>>>,
+}
+
+/// Where a submission's [`Held`] is, of the one function it was read for.
+#[derive(Default)]
+pub(super) struct Reads(RefCell<Option<(FunctionId, Held)>>);
+
+impl Reads {
+    /// Run `body`, holding what the reasons it gives `function` are checked against. It is let go
+    /// of however `body` ends: a job catches a panic and keeps its application.
+    pub(super) fn holding<T>(&self, function: &FunctionId, body: impl FnOnce() -> T) -> T {
+        struct LetGo<'a>(&'a Reads);
+        impl Drop for LetGo<'_> {
+            fn drop(&mut self) {
+                self.0 .0.replace(None);
+            }
+        }
+        self.0.replace(Some((function.clone(), Held::default())));
+        let _let_go = LetGo(self);
+        body()
+    }
+
+    /// Something but a reason is written: what was held is of the function before it.
+    pub(super) fn forget(&self) {
+        if let Some((_, held)) = &mut *self.0.borrow_mut() {
+            *held = Held::default();
+        }
+    }
+
+    /// A reason under `key` was written or removed. That changes an item only where it was stale:
+    /// an orphan's goes, and another is judged again.
+    pub(super) fn written(&self, key: &str) {
+        if let Some((_, held)) = &mut *self.0.borrow_mut() {
+            let mut items = held.items.iter().flat_map(|(items, _)| items);
+            if items.any(|i| i.key == key && i.stale.is_some()) {
+                held.items = None;
+            }
+        }
+    }
+
+    /// What is held of `function`, or `read`, and then held where it is the one reads are held of.
+    fn get<T: Clone>(
+        &self,
+        function: &FunctionId,
+        of: impl Fn(&mut Held) -> &mut Option<T>,
+        read: impl FnOnce() -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
+        let own = |held: &mut Option<(FunctionId, Held)>, now: Option<T>| {
+            let (_, held) = held.as_mut().filter(|(its, _)| its == function)?;
+            let kept = of(held);
+            if now.is_some() {
+                *kept = now;
+            }
+            kept.clone()
+        };
+        if let Some(had) = own(&mut self.0.borrow_mut(), None) {
+            return Ok(had);
+        }
+        let now = read()?;
+        own(&mut self.0.borrow_mut(), Some(now.clone()));
+        Ok(now)
+    }
 }
 
 /// What a reading says of one function's reasons saved without a fingerprint, or under a key that
@@ -209,12 +335,95 @@ impl super::App {
         })
     }
 
-    /// A new reason for `key` refused where the C of `function` does not have it.
-    pub(super) fn key_in_c(&self, function: &FunctionId, key: &str) -> Result<(), Refusal> {
+    /// The items of `function` and its [`locals`], as it has them now.
+    fn items_now(
+        &self,
+        wb: &mut Workbench,
+        shown: &Shown,
+        function: &FunctionId,
+    ) -> Result<(Vec<ReadingItem>, BTreeSet<String>), Refusal> {
+        self.reason_reads.get(
+            function,
+            |h| &mut h.items,
+            || {
+                let reading = super::reading::reading(wb, shown, function)?;
+                let p = wb.decompile(shown).map_err(super::refused)?;
+                Ok((reading.items, locals(&p)))
+            },
+        )
+    }
+
+    /// The items a reason of `function` can be given for, and the others of its reading.
+    pub(super) fn reason_items(&self, function: &FunctionId) -> Result<Vec<ReadingItem>, Refusal> {
         self.on_shown_function(function, |wb, shown| {
-            let reading = super::reading::reading(wb, shown, function)?;
-            let p = wb.decompile(shown).map_err(super::refused)?;
-            in_c(&reading, &locals(&p), key)
+            Ok(self.items_now(wb, shown, function)?.0)
+        })
+    }
+
+    /// The form's steps of `function`.
+    pub(super) fn reason_steps(
+        &self,
+        function: &FunctionId,
+    ) -> Result<Vec<atlas_api::Step>, Refusal> {
+        self.reason_reads.get(
+            function,
+            |h| &mut h.shown,
+            || {
+                use atlas_api::Atlas;
+                Ok(self.steps(self.history.revision(), function)?.steps)
+            },
+        )
+    }
+
+    /// The items and the rest `key` is looked for in, as the function has them now. A step is no
+    /// item, so the C is not read for one.
+    fn now(
+        &self,
+        wb: &mut Workbench,
+        shown: &Shown,
+        function: &FunctionId,
+        key: &str,
+    ) -> Result<(Vec<ReadingItem>, Has), Refusal> {
+        if is_step(key) {
+            let steps =
+                self.reason_reads
+                    .get(function, |h| &mut h.steps, || Ok(steps(wb, shown)))?;
+            let has = Has {
+                steps,
+                ..Has::default()
+            };
+            return Ok((Vec::new(), has));
+        }
+        let (items, locals) = self.items_now(wb, shown, function)?;
+        let has = Has {
+            locals,
+            steps: None,
+        };
+        Ok((items, has))
+    }
+
+    /// Whether a new reason can be saved for `key`. Asked where it is applied, after the batch's
+    /// earlier edits: one of them may have removed the stale reason (which allows a new one) or
+    /// taken away what the key names.
+    pub(super) fn check_reason(
+        &self,
+        wb: &mut Workbench,
+        shown: &Shown,
+        function: &FunctionId,
+        key: &str,
+    ) -> Result<(), Refusal> {
+        if !atlas_api::can_leave(key) {
+            return Ok(());
+        }
+        let (items, has) = self.now(wb, shown, function, key)?;
+        check(&items, &has, key)
+    }
+
+    /// A new reason for `key` refused where `function` has nothing it names.
+    pub(super) fn key_present(&self, function: &FunctionId, key: &str) -> Result<(), Refusal> {
+        self.on_shown_function(function, |wb, shown| {
+            let (items, has) = self.now(wb, shown, function, key)?;
+            present(&items, &has, key)
         })
     }
 
@@ -300,21 +509,21 @@ pub(super) fn apply(
     entries: &[Value],
     function: u64,
     current: &BTreeMap<String, Fingerprint>,
-    locals: &BTreeSet<String>,
+    has: &Has,
 ) {
     for entry in entries {
         if entry["function"].as_str().and_then(address) != Some(function) {
             continue;
         }
-        let Some(key) = entry["item"].as_str().filter(|k| atlas_api::is_of_c(k)) else {
+        let Some(key) = entry["item"].as_str().filter(|k| atlas_api::can_leave(k)) else {
             continue;
         };
         let Some(reason) = entry["reason"].as_str() else {
             continue;
         };
-        let status = if !items.contains_key(key) && !locals.contains(key) {
+        let status = if has.lost(key, items.contains_key(key)) {
             Some(Status::Orphan)
-        } else if is_local(key) {
+        } else if !key.starts_with("variable:") {
             None
         } else {
             let now = current.get(key).cloned().unwrap_or_default();
@@ -327,7 +536,7 @@ pub(super) fn apply(
         if let Some(status) = status {
             let item = items.entry(key.into()).or_insert_with(|| ReadingItem {
                 key: key.into(),
-                label: key.split_once(':').map_or(key, |(_, name)| name).into(),
+                label: atlas_api::words::gone_label(key),
                 needs: Vec::new(),
                 left_open: None,
                 stale: None,
@@ -460,36 +669,32 @@ mod tests {
                 reason: "Old reason".into(),
             }),
         };
-        let mut reading = atlas_api::Reading {
-            function: atlas_api::FunctionId::base("synthetic", "fn_10"),
-            image: "synthetic.sprx".into(),
-            address: 0x10,
-            items: vec![],
-            unlisted_reasons: vec![],
-        };
         let key = "variable:uVar1";
-        let none = BTreeSet::new();
+        let none = Has::default();
         // The C lost the key (an earlier edit of the batch changed it): no reason is written.
-        assert!(check_reason(&reading, &none, key, Some("New reason")).is_err());
+        assert!(check(&[], &none, key).is_err());
         // Control: a local the C has under another definition's name is not said to be gone.
         let local = "local:stack:-0x28";
-        assert!(in_c(&reading, &none, local).is_err());
-        assert!(in_c(&reading, &BTreeSet::from([local.into()]), local).is_ok());
+        assert!(present(&[], &none, local).is_err());
+        let has = Has {
+            locals: BTreeSet::from([local.into()]),
+            steps: Some(BTreeSet::from(["step:doc".into()])),
+        };
+        assert!(present(&[], &has, local).is_ok());
+        // A step is looked for among the form's. Control: a form nothing can say loses none.
+        assert!(present(&[], &has, "step:doc").is_ok());
+        assert!(present(&[], &has, "step:param:3").is_err());
+        assert!(present(&[], &none, "step:param:3").is_ok());
         for (stale, allowed) in [
             (None, true),
             (Some(Status::Unverified), true),
             (Some(Status::Moved), false),
             (Some(Status::Orphan), false),
         ] {
-            reading.items = vec![item(stale)];
             assert_eq!(
-                check_reason(&reading, &none, key, Some("New reason")).is_ok(),
+                check(&[item(stale)], &none, key).is_ok(),
                 allowed,
                 "{stale:?}"
-            );
-            assert!(
-                check_reason(&reading, &none, key, None).is_ok(),
-                "a reason can always be removed: {stale:?}"
             );
         }
     }
@@ -514,7 +719,7 @@ mod tests {
             std::slice::from_ref(&entry),
             0x10,
             &BTreeMap::new(),
-            &BTreeSet::new(),
+            &Has::default(),
         );
         assert_eq!(items[key].stale.as_ref().unwrap().status, Status::Moved);
         assert!(!items[key].settled());
@@ -530,7 +735,7 @@ mod tests {
             std::slice::from_ref(&entry),
             0x10,
             &current,
-            &BTreeSet::new(),
+            &Has::default(),
         );
         assert!(items[key].stale.is_none());
         assert!(items[key].settled());
@@ -543,7 +748,7 @@ mod tests {
             &[silent],
             0x10,
             &BTreeMap::new(),
-            &BTreeSet::new(),
+            &Has::default(),
         );
         assert!(items[key].stale.is_none());
         // Control: without any fingerprint the same entry is unverified.
@@ -554,7 +759,7 @@ mod tests {
             &[legacy],
             0x10,
             &BTreeMap::new(),
-            &BTreeSet::new(),
+            &Has::default(),
         );
         assert_eq!(
             items[key].stale.as_ref().unwrap().status,
@@ -567,7 +772,7 @@ mod tests {
             &[entry],
             0x11,
             &BTreeMap::new(),
-            &BTreeSet::new(),
+            &Has::default(),
         );
         assert!(items[key].stale.is_none());
     }
@@ -613,7 +818,11 @@ mod tests {
                 );
             }
             let entry = json!({"function":"0x10","item":key,"reason":"Old reason"});
-            apply(&mut items, &[entry], 0x10, &fingerprints(p), &locals(p));
+            let has = Has {
+                locals: locals(p),
+                steps: None,
+            };
+            apply(&mut items, &[entry], 0x10, &fingerprints(p), &has);
             items.remove(key)
         };
         // In the C and not listed: nothing is said of it, and no item is made up.
@@ -637,7 +846,93 @@ mod tests {
         assert_eq!(said(&p, slot, false), None);
         p.lines.clear();
         gone(&p, slot);
-        // Control: the other kinds of keys are not compared here.
-        assert_eq!(said(&p, "function:0x40", false), None);
+    }
+
+    /// What `reads` answers for `name`'s steps, where a read of them now would find `now`.
+    fn steps_of(reads: &Reads, name: &str, now: &str) -> String {
+        let function = FunctionId::base("synthetic", name);
+        let read = || Ok(Some(BTreeSet::from([now.to_string()])));
+        let steps = reads.get(&function, |h| &mut h.steps, read).unwrap();
+        steps.unwrap().pop_first().unwrap()
+    }
+
+    /// A submission's reads end with it, whether it returns or panics. Control: they are held until
+    /// then, so the second read within it is answered by the first.
+    #[test]
+    fn what_a_submission_holds_is_let_go_of_however_it_ends() {
+        let function = FunctionId::base("synthetic", "fn_10");
+        for panics in [false, true] {
+            let reads = Reads::default();
+            let end = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                reads.holding(&function, || {
+                    assert_eq!(steps_of(&reads, "fn_10", "before"), "before");
+                    assert_eq!(steps_of(&reads, "fn_10", "after"), "before");
+                    if panics {
+                        std::panic::resume_unwind(Box::new("a synthetic panic"));
+                    }
+                })
+            }));
+            assert_eq!(end.is_err(), panics);
+            assert!(reads.0.borrow().is_none(), "panics: {panics}");
+            assert_eq!(steps_of(&reads, "fn_10", "after"), "after");
+        }
+    }
+
+    /// Only the function the reads are held of is answered by them, and another one's read does not
+    /// take their place.
+    #[test]
+    fn what_is_held_is_of_one_function_only() {
+        let reads = Reads::default();
+        reads.holding(&FunctionId::base("synthetic", "fn_10"), || {
+            assert_eq!(steps_of(&reads, "fn_10", "own"), "own");
+            assert_eq!(steps_of(&reads, "fn_20", "other"), "other");
+            assert_eq!(steps_of(&reads, "fn_10", "again"), "own");
+        });
+    }
+
+    /// Globals and functions by the reading's items, steps by the form's. Controls: the same key
+    /// where the function has what it names, settled or done, and a form nothing can say.
+    #[test]
+    fn every_kind_of_reason_is_an_orphan_only_once_what_it_names_is_gone() {
+        let said = |key: &str, listed: bool, steps: Option<&[&str]>| {
+            let mut items = BTreeMap::new();
+            if listed {
+                let item = ReadingItem {
+                    key: key.into(),
+                    label: "settled".into(),
+                    needs: vec![],
+                    left_open: Some("Old reason".into()),
+                    stale: None,
+                };
+                items.insert(key.to_string(), item);
+            }
+            let has = Has {
+                locals: BTreeSet::new(),
+                steps: steps.map(|s| s.iter().map(|k| k.to_string()).collect()),
+            };
+            let entry = json!({"function":"0x10","item":key,"reason":"Old reason"});
+            apply(&mut items, &[entry], 0x10, &BTreeMap::new(), &has);
+            items.remove(key)
+        };
+        let orphan = |item: Option<ReadingItem>, label: &str| {
+            let item = item.expect(label);
+            assert_eq!(item.label, label);
+            assert!(!item.settled() && item.left_open.is_none());
+            let stale = item.stale.unwrap();
+            assert_eq!(stale.status, Status::Orphan, "{label}");
+            assert_eq!(stale.reason, "Old reason");
+        };
+        for (key, label) in [("global:0x40", "global 0x40"), ("function:0x40", "fn_40")] {
+            orphan(said(key, false, Some(&[])), label);
+            let item = said(key, true, Some(&[])).unwrap();
+            assert!(item.stale.is_none() && item.left_open.is_some(), "{key}");
+        }
+        for (key, label) in [("step:param:5", "argument 6"), ("step:doc", "description")] {
+            orphan(said(key, false, Some(&["step:param:4"])), label);
+            assert_eq!(said(key, false, Some(&[key])), None, "a step is no item");
+            assert_eq!(said(key, false, None), None, "{key}: no form was read");
+        }
+        // A part of a choice is no item once it has a source, so nothing is said of it.
+        assert_eq!(said("taken:function:doc", false, Some(&[])), None);
     }
 }

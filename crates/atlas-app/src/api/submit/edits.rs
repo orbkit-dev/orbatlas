@@ -16,8 +16,10 @@ pub(super) struct Leaf<'a> {
 /// When an edit is first tried, unless an earlier one of its choice still waits.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Stage {
-    /// A prototype, a type or a global can give the C another local: these come first. So does a
-    /// reason for a local, which is given to an open one and keeps its meaning once it is named.
+    /// A reason is given to what is open, and keeps its meaning once another edit settles that. One
+    /// for what only another edit gives the function waits for it.
+    Reason,
+    /// A prototype, a type or a global can give the C another local: these come before locals.
     Other,
     /// One value of a merged variable: a name for the variable itself leaves nothing merged.
     Value,
@@ -31,6 +33,7 @@ enum Stage {
 fn stage(edit: &Edit) -> Stage {
     match edit {
         Edit::ReadingOpen { item, .. } if item.starts_with("variable:") => Stage::VariableReason,
+        Edit::ReadingOpen { .. } => Stage::Reason,
         Edit::Value { .. } => Stage::Value,
         Edit::SplitLocal { .. } | Edit::Local(_) => Stage::Local,
         _ => Stage::Other,
@@ -76,6 +79,9 @@ pub(super) struct Said {
     pub(super) issues: Vec<SubmitIssue>,
     /// Targets the final C does not refer to: they help repair a refused batch and decide nothing.
     pub(super) hints: Vec<SubmitIssue>,
+    /// What to say of each reason the batch saved if the function, with all its edits, has lost
+    /// what the reason's key names.
+    pub(super) reasons: std::collections::BTreeMap<String, SubmitIssue>,
 }
 
 /// The later edit an edit was given up for: its path, and whether it changes the same choice.
@@ -111,10 +117,31 @@ impl App {
         model: &str,
         batch: &Edit,
     ) -> Result<Said, Refusal> {
+        self.reason_reads
+            .holding(function, || self.apply_edits(function, model, batch))
+    }
+
+    fn apply_edits(
+        &self,
+        function: &FunctionId,
+        model: &str,
+        batch: &Edit,
+    ) -> Result<Said, Refusal> {
         let mut said = Said::default();
         let mut found = Vec::new();
         leaves(batch, &mut Vec::new(), &mut found, &mut said.issues);
         let (mut edits, mut last) = (Vec::new(), Vec::new());
+        let given: Vec<_> = found
+            .iter()
+            .filter_map(|leaf| match leaf.edit {
+                Edit::ReadingOpen {
+                    item,
+                    reason: Some(_),
+                    ..
+                } => Some((leaf.path.clone(), leaf.edit, item)),
+                _ => None,
+            })
+            .collect();
         for leaf in found {
             let refused = not_allowed(&leaf, function, model)?;
             if !refused.is_empty() {
@@ -160,6 +187,12 @@ impl App {
             }
         }
         messages.sort_by(|a, b| a.0.cmp(&b.0));
+        for (path, edit, item) in given {
+            if messages.iter().any(|(applied, _)| *applied == path) {
+                let issue = edit_issue(&path, edit, reading_open::gone(), None);
+                said.reasons.insert(item.clone(), issue);
+            }
+        }
         said.messages = messages.into_iter().flat_map(|(_, m)| m).collect();
         for issues in [&mut said.issues, &mut said.hints] {
             issues.sort_by(|a, b| place(a).cmp(place(b)));
@@ -169,9 +202,10 @@ impl App {
 
     /// Apply `waiting` in its order and give back what stays refused. A refused edit waits and is
     /// tried again on the C the others give, until a whole pass applies none; an edit waits too
-    /// while one listed before it that holds it back does ([`choice::holds`]). A try reads the C
-    /// the edits applied so far give, which the next edit reads too, so a second one is no second
-    /// decompilation.
+    /// while one listed before it that holds it back does ([`choice::holds`]). A waiting reason is
+    /// tried again after each edit, so it is given to what one opens before the next settles it. A
+    /// try reads the C the edits applied so far give, which the next edit reads too, so a second
+    /// one is no second decompilation.
     fn apply_waiting<'a>(
         &self,
         function: &FunctionId,
@@ -184,7 +218,14 @@ impl App {
         loop {
             let mut applied = false;
             let mut i = 0;
+            // Where to go on once the reasons an edit may have given their items are tried again,
+            // before a later edit settles those.
+            let mut after = None;
             while i < waiting.len() {
+                if after.is_some() && stage(waiting[i].0.edit) != Stage::Reason {
+                    i = after.take().expect("just seen");
+                    continue;
+                }
                 if held(&waiting, i) {
                     i += 1;
                     continue;
@@ -221,6 +262,13 @@ impl App {
                     Ok(message) => {
                         let (leaf, _) = waiting.remove(i);
                         messages.push((leaf.path.clone(), message));
+                        let first = waiting.first().map(|(leaf, _)| stage(leaf.edit));
+                        if stage(leaf.edit) == Stage::Reason {
+                            after = after.map(|at: usize| at - 1);
+                        } else if first == Some(Stage::Reason) {
+                            after = Some(i);
+                            i = 0;
+                        }
                         if !target {
                             targets.push(leaf);
                         }

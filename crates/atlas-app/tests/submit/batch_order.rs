@@ -1,5 +1,5 @@
 //! A batch's local edits are resolved against the C its other edits give, wherever they stand in it.
-use super::local_copies::{copy_storage, first_register, local, text};
+use super::local_copies::{copy_storage, first_register, key, local, text};
 use super::*;
 
 const REGISTERS: [(&str, &str, &str); 3] = [
@@ -1040,4 +1040,104 @@ fn a_measured_layout_renamed_after_a_type_that_names_it_respells_it() {
     assert_eq!(shown(vec![typed("TinyObject *"), rename.clone()]), first);
     // The old name after the rename names nothing.
     assert_eq!(shown(vec![rename, typed("TinyObject *")]).1, 1);
+}
+
+/// A reason for a local only another edit exposes is taken in every order, though the batch names
+/// that local too: it is given between the two. Control: without the edits that expose it the
+/// reason is refused, naming its edit.
+#[test]
+fn a_reason_for_a_local_the_batch_exposes_and_names_is_taken_in_every_order() {
+    let Loops {
+        dir: _dir,
+        app,
+        function,
+        first,
+        second,
+    } = loops();
+    let of = key(&customized(&second[0]).local.storage);
+    let reason = Edit::ReadingOpen {
+        function: function.clone(),
+        item: of.clone(),
+        reason: Some("Needs a synthetic caller".into()),
+        source: source(&app, &function),
+    };
+    let mut edits: Vec<_> = first.iter().chain(&second).cloned().collect();
+    edits.push(reason.clone());
+    let all = edits_of(&complete(&app, &function, &edits));
+    for edits in orders(&all) {
+        let shown = preview(&app, &function, edits);
+        assert_eq!(shown.refusal, None);
+        let item = shown.reading.items.iter().find(|i| i.key == of).unwrap();
+        assert!(item.settled() && item.left_open.is_some(), "{item:?}");
+    }
+    for edits in orders(&all) {
+        let left: Vec<_> = edits.into_iter().filter(|e| !first.contains(e)).collect();
+        let path = left.iter().position(|e| *e == reason).unwrap();
+        let why = said(&preview(&app, &function, left), path);
+        assert!(
+            why.contains("has no such item: leave this reason out"),
+            "{why}"
+        );
+    }
+}
+
+/// A reason for a step only a higher count gives is taken in every order. Control: without what gives the step the reason is refused, naming its edit.
+#[test]
+fn a_reason_for_what_another_edit_opens_is_taken_in_every_order() {
+    let dir = project();
+    let app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f(tiny::TINY_FUNCTION);
+    let source = source(&app, &function);
+    let count = Edit::Arity {
+        function: function.clone(),
+        arity: 3,
+        source: source.clone(),
+        also: vec![],
+    };
+    let mut edits = vec![
+        Edit::FunctionName {
+            function: function.clone(),
+            name: tiny::TINY_FUNCTION.into(),
+        },
+        count.clone(),
+        Edit::Returns {
+            function: function.clone(),
+            ty: "int32_t".into(),
+            source: source.clone(),
+            also: vec![],
+        },
+    ];
+    edits.extend((0..3).map(|index| Edit::Param {
+        function: function.clone(),
+        index,
+        part: Part::Type,
+        text: ["int32_t", "void *", "int32_t"][index].into(),
+        source: source.clone(),
+        also: vec![],
+    }));
+    let reason = Edit::ReadingOpen {
+        function: function.clone(),
+        item: "step:param:2".into(),
+        reason: Some("Needs a synthetic caller".into()),
+        source,
+    };
+    edits.push(reason.clone());
+    let all = edits_of(&complete(&app, &function, &edits));
+    let mut given = Vec::new();
+    for edits in orders(&all) {
+        let shown = preview(&app, &function, edits);
+        assert_eq!(shown.refusal, None);
+        given.push((shown.c, shown.steps, shown.reading));
+    }
+    assert!(given.windows(2).all(|two| two[0] == two[1]));
+    for edits in orders(&all) {
+        let gives = |e: &Edit| *e == count || matches!(e, Edit::Param { index: 2, .. });
+        let without: Vec<_> = edits.into_iter().filter(|e| !gives(e)).collect();
+        let path = without.iter().position(|e| *e == reason).unwrap();
+        let why = said(&preview(&app, &function, without), path);
+        assert!(
+            why.contains("has no such item: leave this reason out"),
+            "{why}"
+        );
+    }
 }

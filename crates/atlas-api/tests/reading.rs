@@ -127,7 +127,7 @@ fn stale_reasons_never_settle_or_grant_submission_even_after_the_need_disappears
 }
 
 #[test]
-fn only_a_saved_reason_of_a_variable_or_a_local_can_go_stale_listed_or_not() {
+fn a_saved_reason_of_any_kind_that_can_leave_may_go_stale_listed_or_not() {
     let reading = |key: &str, reason: Option<&str>, unlisted: &[&str]| Reading {
         function: FunctionId::base("synthetic", "fn_10"),
         image: "synthetic.sprx".into(),
@@ -141,14 +141,51 @@ fn only_a_saved_reason_of_a_variable_or_a_local_can_go_stale_listed_or_not() {
         }],
         unlisted_reasons: unlisted.iter().map(|k| k.to_string()).collect(),
     };
-    let (variable, local) = ("variable:uVar1", "local:stack:-0x28");
-    for key in [variable, local] {
-        assert!(reading(key, Some("Old reason"), &[]).has_c_reasons());
+    let local = "local:stack:-0x28";
+    let keys = ["variable:uVar1", local, "global:0x40", "function:0x40"];
+    for key in keys {
+        assert!(reading(key, Some("Old reason"), &[]).may_go_stale());
         // Controls: nothing saved, and then one no item says.
-        assert!(!reading(key, None, &[]).has_c_reasons());
-        assert!(reading(key, None, &[local]).has_c_reasons());
+        assert!(!reading(key, None, &[]).may_go_stale());
+        assert!(reading(key, None, &[local]).may_go_stale());
+        assert!(reading(key, None, &["step:doc"]).may_go_stale());
     }
-    // Control: a reason of another kind.
-    let other = reading("function:0x40", Some("Old reason"), &[]);
-    assert!(other.has_reasons() && !other.has_c_reasons());
+    // Control: a part of a choice stops being an item once it has a source, and is there still.
+    let other = reading("taken:function:doc", Some("Old reason"), &[]);
+    assert!(other.has_reasons() && !other.may_go_stale());
+}
+
+#[test]
+fn a_key_that_is_no_item_any_more_is_labelled_by_what_it_names() {
+    use atlas_api::words::{gone_label, step_key_of};
+    assert_eq!(gone_label(&step_key_of("param", Some(5))), "argument 6");
+    assert_eq!(gone_label(&step_key_of("doc", None)), "description");
+    assert_eq!(gone_label("function:0x40"), "fn_40");
+    assert_eq!(gone_label("global:0x40"), "global 0x40");
+    assert_eq!(gone_label("local:stack:-0x28"), "stack:-0x28");
+}
+
+/// Control: each of the three things a step needs, taken away alone.
+#[test]
+fn only_an_open_step_with_a_form_takes_a_reason() {
+    use atlas_api::{Step, StepState};
+    let step = |kind: &str, form, state| -> Step {
+        let mut step: Step = serde_json::from_value(serde_json::json!({
+            "label": kind, "text": "", "state": "todo", "why": "", "kind": kind, "form": form
+        }))
+        .unwrap();
+        step.state = state;
+        step
+    };
+    for state in [
+        StepState::Todo,
+        StepState::Current,
+        StepState::Waiting,
+        StepState::Unsourced,
+    ] {
+        assert!(step("doc", true, state).takes_reason(), "{state:?}");
+        assert!(!step("libc", false, state).takes_reason(), "{state:?}");
+        assert!(!step("ready", true, state).takes_reason(), "{state:?}");
+    }
+    assert!(!step("doc", true, StepState::Done).takes_reason());
 }

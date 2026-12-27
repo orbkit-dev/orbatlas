@@ -96,7 +96,7 @@ fn a_reading_opens_the_library_that_owns_a_function_touching_its_global() {
         if opened {
             wb.session.ensure(TINY);
         }
-        let reading = reading::reading(&wb, &shown, &id).unwrap();
+        let reading = reading::reading(&mut wb, &shown, &id).unwrap();
         assert!(has(&wb));
         reading
     };

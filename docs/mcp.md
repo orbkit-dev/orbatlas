@@ -434,8 +434,9 @@ pagination. On acceptance, `isError` is false and the object contains:
 
 - `applied`: the gate's `Applied` (revision and message); the whole batch was one session edit.
 - `batch`: the accepted input batch; `changes`: the API's unsaved file/part list before Save.
-- `open.names`: unfinished step keys, shared GUI labels/values and notes (including left-open
-  reasons); `open.reading`: open reading keys, shared labels/needs and their raw `reason`.
+- `open.names`: the keys of the steps a person can still close, those a reason is taken for, with
+  shared GUI labels/values and notes (including left-open reasons); `open.reading`: open reading
+  keys, shared labels/needs and their raw `reason`.
 - `save`: the ordinary `SaveReport`, including `edits` and `refused`. Files are written through
   the app's normal Save path, and nothing is committed.
 
@@ -524,13 +525,34 @@ that named range of it. Where the C has the local, the reason stays as it is, na
 never moved or unverified. Two definitions given one name are listed as one item, under the first
 one's key, and the other's reason is no orphan either.
 
-`reason: null` removes any reason saved for a `variable:` or `local:` key of the function, listed
-or not, at any place in a batch. One for an unlisted key that has nothing saved is refused.
+The same rule holds for the other keys, which are identities too. A `global:` or `function:` reason
+is an orphan once the reading has no such item: another global now covers the address, say, or the C
+no longer calls the function. An item is listed settled or not, so naming what a key names makes no
+orphan. A `step:` reason is an orphan once the form has no such step, done or not, for any name the
+image exports the function under: an argument past a lower count, say, or every step of a function
+that libc turns out to declare. Such an orphan is shown among the reading rows. A
+batch that types an array gives no reason for the globals the array covers. Where the form cannot
+be read (the image exports the function and has no measurement of it) nothing is said of its steps,
+and where there is no C there is no reading and so no orphan. A `taken:` item goes once its part has
+a source, so its reason is never called an orphan.
+
+`reason: null` removes any reason saved for the function, whatever its key names, listed or not, at
+any place in a batch. One for an unlisted key that has nothing saved is refused.
+
+A new reason is taken for what is shown open and for nothing else: a reading item that is not
+settled, and a step that is not done, has a form and is not `ready`. A settled item's refusal says
+that it is settled: the parameters libc's declaration gives, for instance, have no reason and need
+none.
+
+In a submission the order of the edits does not matter for this. A reason is given before the
+batch's other edits, so it may be listed after the one that settles its item, and it stays saved. A
+reason for what only another edit of the batch opens waits for that edit. One whose key the batch's
+edits take away is refused at the edit's path, wherever it is listed: leave it out.
 
 A new reason on an orphan or moved key refuses through the same gate used by the GUI
 and MCP `submit_function`, including dry runs. Re-read the current C, remove the stale
 reason (`reason: null`) and write one for the variable's current key; one batch may hold
-both, the removal first. A key the current C does not have takes no reason.
+both, the removal first. A key the function does not have takes no reason.
 
 In a submission a `variable:` key means the variable of the resulting C, the one its dry run
 shows, wherever the batch holds the reason. Naming a variable takes its generated key out of
@@ -564,7 +586,7 @@ the old text, and overwriting the file from there takes the new fingerprints awa
 
 `atlas-cli check` remains a form check and does not decompile. The ignored atlas-app
 store test `reference_variable_reading_reasons_still_mean_the_current_c` audits all
-variable and local reasons from the committed reference HEAD against C in their exact images,
+saved reasons but `taken:` ones from the committed reference HEAD against C in their exact images,
 using the same reading path. It fails on orphan and moved reasons and prints how many are
 unverified. Run it with `ORBATLAS_STORE=/path/to/your/store
 RUSTC_WRAPPER= cargo xtask store-tests`; the store is read only, and absence of

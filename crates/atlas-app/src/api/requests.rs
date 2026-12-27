@@ -339,6 +339,14 @@ impl Req {
         }
     }
 
+    /// Whether it only saves or removes a reason for an open item.
+    pub(super) fn is_reason(&self) -> bool {
+        match self {
+            Req::InImage { request, .. } => request.is_reason(),
+            _ => matches!(self, Req::ReadingOpen { .. }),
+        }
+    }
+
     pub(crate) fn library(&self) -> &str {
         match self {
             Req::InImage { request, .. } => request.library(),
@@ -394,6 +402,9 @@ pub(crate) fn field_of(
         Some(other) => Some(other.into()),
     }
 }
+
+/// A reason for a key that is no item and no step of the form a person fills in.
+const NOT_OPEN: &str = "this is not an open reading item or form step of this function";
 
 impl App {
     /// The edits `edit` is, in order; refused where what it names is not there.
@@ -518,41 +529,40 @@ impl App {
                 reason,
                 source,
             } => {
-                let open = if item.starts_with("step:") {
-                    self.steps(self.history.revision(), function)?
-                        .steps
+                // Whatever is saved can be removed, listed or not: a later edit of the batch may be
+                // what makes it an orphan. A new reason is taken for what is shown open, alone.
+                let saved = reason.is_none() && self.has_saved_reason(function, item)?;
+                if !saved && item.starts_with("step:") {
+                    let steps = self.reason_steps(function)?;
+                    let step = steps
                         .iter()
-                        .any(|step| {
-                            atlas_api::words::step_key(step) == *item
-                                && step.form
-                                && step.kind != "ready"
-                                && (step.state != atlas_api::StepState::Done || reason.is_none())
-                        })
-                } else if atlas_api::is_of_c(item)
-                    && reason.is_none()
-                    && self.has_saved_reason(function, item)?
-                {
-                    // Listed or not: a later edit of the batch may be what makes it an orphan.
-                    true
-                } else {
-                    let reading = self.reading_of(function)?;
+                        .find(|s| atlas_api::words::step_key(s) == *item);
+                    if step.is_none() && reason.is_some() {
+                        self.key_present(function, item)?;
+                    }
+                    let form = |s: &atlas_api::Step| s.form && s.kind != "ready";
+                    if !step.is_some_and(|s| s.takes_reason() || (reason.is_none() && form(s))) {
+                        return Err(refused(NOT_OPEN));
+                    }
+                } else if !saved {
+                    let items = self.reason_items(function)?;
                     // Whether a listed key is stale is asked where the reason is applied: an
                     // earlier edit of the same batch may remove the stale reason.
-                    if atlas_api::is_of_c(item)
-                        && reason.is_some()
-                        && !reading.items.iter().any(|i| i.key == *item)
-                    {
-                        self.key_in_c(function, item)?;
+                    match items.iter().find(|i| i.key == *item) {
+                        Some(i) if i.settled() && reason.is_some() => {
+                            return Err(refused(format!(
+                                "{}: there is nothing to leave open, so it takes no reason",
+                                atlas_api::words::reading_label(i)
+                            )));
+                        }
+                        Some(_) => {}
+                        None => {
+                            if reason.is_some() && atlas_api::can_leave(item) {
+                                self.key_present(function, item)?;
+                            }
+                            return Err(refused(NOT_OPEN));
+                        }
                     }
-                    reading
-                        .items
-                        .iter()
-                        .any(|i| i.key == *item && (!i.settled() || reason.is_none()))
-                };
-                if !open {
-                    return Err(refused(
-                        "this is not an open reading item or form step of this function",
-                    ));
                 }
                 if reason.as_ref().is_some_and(|r| {
                     let reason = crate::annotations::normalize_reading_open_reason(r);

@@ -20,8 +20,10 @@ fn add_reason(root: &Path, entry: &Value) {
 
 const VARIABLE: &str = "variable:vanished_synthetic_variable";
 const LOCAL: &str = "local:stack:-0x7f8";
+/// An address no global and no function is at, and an argument no function has.
+const OTHERS: [&str; 3] = ["global:0xfffffff0", "function:0xfffffff0", "step:param:99"];
 
-/// A saved reason the current C has no variable or no local for, as its save writes it.
+/// A saved reason the function has nothing for, as its save writes it.
 fn orphan(read: &atlas_api::Reading, key: &str) -> Value {
     let at = format!("{:#x}", read.address);
     let mut entry = json!({"function":at, "item":key,
@@ -45,6 +47,14 @@ fn a_typed_answer_clears_stale_variable_reasons_with_its_pure_conversion_as_cont
 #[test]
 fn a_typed_answer_clears_a_local_s_orphan_reason_with_its_pure_conversion_as_control() {
     typed_answer_clears(LOCAL);
+}
+
+/// The same with a reason of each other kind the function no longer has what it names of.
+#[test]
+fn a_typed_answer_clears_a_global_s_a_function_s_and_a_step_s_orphan_reason() {
+    for gone in OTHERS {
+        typed_answer_clears(gone);
+    }
 }
 
 fn typed_answer_clears(gone: &str) {
@@ -273,7 +283,7 @@ fn the_converter_clears_a_reason_the_reading_did_not_list_with_its_batch_alone_a
     // Control: with the function's own reading from before anything was saved no preview is made,
     // or it would have found this same orphan.
     let nothing_saved = &first.reading;
-    assert!(!nothing_saved.has_c_reasons() && read.reading.has_c_reasons());
+    assert!(!nothing_saved.may_go_stale() && read.reading.may_go_stale());
     batch::remove_stale_reasons(&app, nothing_saved, "synthetic/model", &mut proposal).unwrap();
     assert_eq!(
         proposal.batch,
@@ -299,7 +309,7 @@ fn the_converter_clears_a_reason_the_reading_did_not_list_with_its_batch_alone_a
 /// The same reference without that reason is the control, sent and accepted.
 #[test]
 fn doc_pass_skips_a_function_with_a_stale_reason_with_its_removal_as_control() {
-    for gone in [Some(VARIABLE), Some(LOCAL), None] {
+    for gone in [Some(VARIABLE), Some(LOCAL), Some(OTHERS[2]), None] {
         let stale = gone.is_some();
         let f = Fixture::new();
         let (scope, id, first, _) = doc_pass::first_pass(&f);

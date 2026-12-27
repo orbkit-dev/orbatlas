@@ -213,9 +213,31 @@ pub fn reading_needs(item: &ReadingItem) -> Option<String> {
 /// Stable key for leaving a form step open through Edit::ReadingOpen. Reading keys and
 /// step keys share one annotations record, while each keeps its own open state.
 pub fn step_key(step: &Step) -> String {
-    match step.position {
-        Some(position) => format!("step:{}:{position}", step.kind),
-        None => format!("step:{}", step.kind),
+    step_key_of(&step.kind, step.position)
+}
+
+/// [`step_key`] of the step of `kind` at `position`.
+pub fn step_key_of(kind: &str, position: Option<usize>) -> String {
+    match position {
+        Some(position) => format!("step:{kind}:{position}"),
+        None => format!("step:{kind}"),
+    }
+}
+
+/// The label of what a reading key names, for a key no item of the function has any more.
+pub fn gone_label(key: &str) -> String {
+    let (kind, name) = key.split_once(':').unwrap_or(("", key));
+    match kind {
+        "function" => format!("fn_{}", name.trim_start_matches("0x")),
+        "global" => format!("global {name}"),
+        "step" => {
+            let (step, position) = match name.split_once(':') {
+                Some((step, position)) => (step, position.parse().ok()),
+                None => (name, None),
+            };
+            step_label(step, position, step)
+        }
+        _ => name.into(),
     }
 }
 
