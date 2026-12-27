@@ -645,3 +645,89 @@ fn a_review_says_a_type_it_adds_and_not_one_that_was_there() {
     let said = reviewed(&dir);
     assert!(!said.contains("global-size"), "{said}");
 }
+
+/// atl-107.69: an edit that waited for the structure it names does not replace a later edit of the
+/// same global or structure: the last one listed holds. Each order's other end is the control.
+#[test]
+fn the_last_listed_edit_of_a_global_or_a_structure_holds_though_the_first_waited() {
+    const NAME: &str = "SceSyntheticEntry";
+    let (dir, at) = searching(TABLE);
+    let mut app = open(&dir);
+    let function = f(SEARCHES);
+    let instance = Edit::GlobalInstance {
+        function: function.clone(),
+        at,
+        structure: NAME.into(),
+        name: "g_instance".into(),
+        count: 4,
+        source: source(&app, &function),
+    };
+    let mut value = variable(&app, at, BYTES, Some("uint64_t [4]"));
+    let Edit::GlobalVariable { name, .. } = &mut value else {
+        unreachable!()
+    };
+    *name = "g_value".into();
+    let made = Edit::ImageStructure {
+        function: function.clone(),
+        name: NAME.into(),
+        size: 8,
+        source: source(&app, &function),
+    };
+    let reasons = whole(&mut app, value.clone()).split_off(1);
+    let dry = |app: &App, edits: &[&Edit]| {
+        app.preview_submit_function(SubmitFunction {
+            against: app.revision(),
+            function: function.clone(),
+            model: "synthetic/model".into(),
+            batch: Edit::Batch {
+                edits: edits.iter().copied().chain(&reasons).cloned().collect(),
+            },
+        })
+        .unwrap()
+    };
+    for (edits, last, other) in [
+        ([&instance, &made, &value], "g_value", "g_instance"),
+        ([&made, &instance, &value], "g_value", "g_instance"),
+        ([&value, &instance, &made], "g_instance", "g_value"),
+    ] {
+        let dry = dry(&app, &edits);
+        // A structure no global is an instance of any more is refused, not the edits.
+        let refused = dry.refusal.map(|r| format!("{r:?}")).unwrap_or_default();
+        assert!(
+            !refused.contains("unknown-structure") && (last == "g_value" || refused.is_empty()),
+            "{refused}"
+        );
+        assert!(dry.c.contains(last) && !dry.c.contains(other), "{}", dry.c);
+    }
+
+    // The structure's size, changed twice around the edit that makes it.
+    let size = |size| Edit::Restructure {
+        function: f(SEARCHES),
+        structure: NAME.into(),
+        change: StructureChange::Size { size },
+    };
+    for (first, last) in [(16, 32), (32, 16)] {
+        let (dir, at) = searching(TABLE);
+        let mut app = open(&dir);
+        let mut instance = instance.clone();
+        let Edit::GlobalInstance {
+            at: place, count, ..
+        } = &mut instance
+        else {
+            unreachable!()
+        };
+        (*place, *count) = (at, BYTES / last);
+        let edits = [size(first), made.clone(), instance, size(last)]
+            .into_iter()
+            .chain(reasons.clone())
+            .collect();
+        submit(&mut app, &function, edits).unwrap();
+        let saved = saved_choices(&mut app, &dir);
+        let text = String::from_utf8(saved[1].1.clone()).unwrap();
+        let line = text
+            .lines()
+            .find(|l| l.contains(NAME) && l.contains("\"size\""))
+            .unwrap_or_else(|| panic!("{text}"));
+        assert!(line.contains(&format!("\"size\":{last}")), "{line}");
+    }
+}

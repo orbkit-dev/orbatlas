@@ -1025,6 +1025,34 @@ steps and `Atlas::reading`, then restores the trial, including its decompiler an
 Acceptance adopts that exact validated trial snapshot: one revision and one Undo, without
 resolving layout keys or function identities a second time. The gate
 saves and commits nothing; the describe coordinator owns commits.
+
+`submit/edits.rs` applies the batch's edits to the trial in stages (atl-107.69): everything that is
+not a choice of a local, the values of merged variables with the splits of the same values, the
+other choices of locals, and last the `variable:` reasons, whose keys and fingerprints are the
+final C's. The choices of locals go by storage, because the C declares locals in an order that
+follows the one they were chosen in. A refused edit waits and is tried again on the C the others
+give, until a whole pass applies none; only its last refusal is reported. Of the edits of one
+choice the last one listed holds: an edit is not tried while one listed before it of the same
+choice waits.
+
+An edit that renames or deletes a structure waits likewise for each edit listed before it that
+gives a type naming the structure, and an edit listed after a rename whose type names the old or
+the new name waits for the rename. An `ImageStructure` and a change of size hold no type back.
+`submit/choice.rs` says what each kind of edit writes and which types it gives, in one exhaustive
+match, and is the only definition of both relations. A name for a measured layout or for a laid
+global renames a structure the edit does not name: what it renamed is read from the trial once it
+is applied, and it is taken back and waits if such a type still does. `submit/types.rs` then checks
+the result, whatever the order was: a type may not name a structure the batch took away, nor may a
+type the batch gives name an `SceXxx` that this library's files do not declare (a structure, a
+constant set) and decomp is not told. A structure of another library's files does not count, and a
+name that was undeclared before the batch is left alone.
+
+When nothing applies any more the batch is refused; the first of a pair that waits is then given
+up, and the later one is tried for its own refusal. A reason for an open step keeps its listed
+place: it is refused after an edit that does the step and taken before one. A batch costs at most
+one decompilation for the C before its first edit and one for each edit that changes the C, as in
+the listed order: a second try reads a C the next edit or the checks read too.
+
 `Atlas::preview_submit_function` runs this same gate inside the GUI's pending-edit
 transaction and returns its refusal, rendered model C and steps/reading from the
 trial. It restores choices, reader and view caches on every result, never adopts

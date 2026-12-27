@@ -349,6 +349,26 @@ reason, even when that reading item has an explicit open reason. A declaration
 alone does not count as an applied name. Reading keys describe the locals shown in
 that same pending C.
 
+A key may exist only after another edit of the batch: a prototype, a type or another local's
+name can give the C a new local. The batch may hold the two in any order: an edit refused on the
+C so far is tried again after the others, until a pass over the batch applies none. A key that no
+resulting C has is refused at its own path, and the whole batch with it. Edits that need each
+other can never apply, so each is refused so.
+
+The order still decides three things. Of two edits of one choice the last one listed holds,
+whatever their kinds: a local's storage, a global's bytes, a structure of the image, a measured
+layout, a part of the function's names/ entry. While the first waits for another edit, the later
+one waits with it. A rename of a structure respells the types that edits listed before it give, and
+a delete is refused for one that names the structure; an edit listed after a rename gives the new
+name. And a reason for an open step is taken only if no edit listed before it does that step.
+
+Whatever the order, a batch is refused if a type it gives names an `SceXxx` that this library's
+files do not declare when the batch is done, or if any type names a structure the batch took away.
+Another library's structure does not count. Make the structure in the same submission
+(`image_structure`), or give `void *` or an integer type: a handle, an enum or a typedef such as
+`SceKernelEqueue` has no structure to declare. A type that was already undeclared before the batch
+does not hold back other edits.
+
 For example, this synthetic batch leaves an internal function's name open. Replace the identity,
 image, address and exact quoted instruction with the reading tools' answers, and include choices
 or explicit reasons for **all** other open items before submitting:
@@ -516,8 +536,9 @@ In a submission a `variable:` key means the variable of the resulting C, the one
 shows, wherever the batch holds the reason. Naming a variable takes its generated key out of
 that C, so the batch gives no reason for it, and removes the one saved before if there is one:
 the gate refuses either left in place and says which. A `local:` key keeps its meaning when the
-local is named. A choice that takes the local out of the C makes its reason an orphan, saved
-before or given in the same batch, and the submission is refused until the batch leaves it out.
+local is named, wherever the batch holds the reason. An edit that takes the local out of the C
+makes a reason saved before an orphan, and one given in the same batch is refused or an orphan:
+the submission is refused until the batch leaves it out.
 
 Re-saving an unverified entry directly adds its fingerprint. “Returned once” means once
 until that re-reading is saved: repeated reads do not consume the work, and reopening after the fingerprint

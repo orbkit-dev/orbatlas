@@ -333,7 +333,7 @@ impl Change<'_> {
 
 /// Identity is independent of array position and mutable choices. Unknown sections are still
 /// diffed (and refused by the scope check), so a future request kind cannot silently bypass it.
-fn identity(annotations: bool, section: &str, entry: &Value) -> String {
+pub(super) fn identity(annotations: bool, section: &str, entry: &Value) -> String {
     if section == "structures" {
         return atlas_choices::structure_id::entry_key(entry, annotations);
     }
@@ -425,7 +425,7 @@ fn difference<'a>(
     changes
 }
 
-fn entry_label(annotations: bool, section: &str, entry: &Value) -> String {
+pub(super) fn entry_label(annotations: bool, section: &str, entry: &Value) -> String {
     let identity = match (annotations, section) {
         (true, "globals") => format!("global {}", entry["at"].as_str().unwrap_or("?")),
         (true, "locals") => entry

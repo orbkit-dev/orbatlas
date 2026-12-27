@@ -101,8 +101,8 @@ impl App {
             };
             let laid = c.typed.laid;
             let hint = if laid {
-                ". Give the structure its full size, or the instance its count, before it is \
-                 placed: the edits of a batch are made in their order"
+                ". Give the structure its full size, or the instance its count, in an edit \
+                 listed before the one that places it"
             } else {
                 ""
             };

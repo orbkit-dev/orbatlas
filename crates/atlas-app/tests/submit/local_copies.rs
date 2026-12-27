@@ -1,7 +1,7 @@
 //! Naming a loop can expose another loop's copies only after isolation.
 use super::*;
 
-fn text(lines: &[CodeLine]) -> String {
+pub(super) fn text(lines: &[CodeLine]) -> String {
     lines
         .iter()
         .map(|l| l.tokens.iter().map(|t| t.text.as_str()).collect::<String>())
@@ -16,7 +16,13 @@ fn key(storage: &Storage) -> String {
     }
 }
 
-fn local(app: &App, function: &FunctionId, storage: Storage, name: &str, ty: &str) -> Edit {
+pub(super) fn local(
+    app: &App,
+    function: &FunctionId,
+    storage: Storage,
+    name: &str,
+    ty: &str,
+) -> Edit {
     let local = LocalId {
         function: function.clone(),
         storage,
@@ -32,7 +38,7 @@ fn local(app: &App, function: &FunctionId, storage: Storage, name: &str, ty: &st
     })
 }
 
-fn first_register(c: &FunctionC, register: &str) -> Storage {
+pub(super) fn first_register(c: &FunctionC, register: &str) -> Storage {
     c.lines
         .iter()
         .flat_map(|l| &l.tokens)
@@ -59,7 +65,7 @@ fn seed(app: &mut App, function: &FunctionId) -> (FunctionC, Storage) {
     (original, pointer)
 }
 
-fn copy_storage(original: &FunctionC, seeded: &FunctionC, register: &str) -> Storage {
+pub(super) fn copy_storage(original: &FunctionC, seeded: &FunctionC, register: &str) -> Storage {
     seeded
         .lines
         .iter()
@@ -306,7 +312,18 @@ fn split_loop_copy_without_its_isolating_choice_is_refused_even_with_open_reason
         }],
         source: source(&app, &function),
     };
-    let bad = submission(&app, &function, vec![edit.clone(), take_back]);
+    // A split is stored without asking the C for its storage: the copy named by one shows no use.
+    let named = Edit::SplitLocal {
+        function: function.clone(),
+        parts: vec![SplitPart {
+            storage: copy.clone(),
+            range: None,
+            name: "sleb_next".into(),
+            ty: Some("uint8_t *".into()),
+        }],
+        source: source(&app, &function),
+    };
+    let bad = submission(&app, &function, vec![named, take_back.clone()]);
     let revision = app.revision();
     let history = app.history(revision).unwrap();
     let preview = app.preview_submit_function(bad.clone()).unwrap();
@@ -339,6 +356,21 @@ fn split_loop_copy_without_its_isolating_choice_is_refused_even_with_open_reason
     assert_eq!(app.revision(), revision);
     assert_eq!(app.history(revision).unwrap(), history);
     assert_eq!(app.function_c(revision, &function).unwrap(), seeded);
+    // The local edit is held to the C the take back leaves, before it and after it.
+    for edits in [
+        vec![edit.clone(), take_back.clone()],
+        vec![take_back, edit.clone()],
+    ] {
+        let at = edits.iter().position(|e| *e == edit).unwrap();
+        let found = issues(submit(&mut app, &function, edits));
+        assert!(
+            found.iter().any(|i| i.why.contains("no token of the C")
+                && matches!(&i.item, SubmitItem::Edit { path, .. } if *path == [at])),
+            "{found:?}"
+        );
+        assert_eq!(app.history(revision).unwrap(), history);
+        assert_eq!(app.function_c(revision, &function).unwrap(), seeded);
+    }
     // Restoring the isolating choice makes the exact same copy edit apply.
     let good = submission(&app, &function, vec![edit]);
     let preview = app.preview_submit_function(good.clone()).unwrap();

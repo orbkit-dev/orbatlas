@@ -1,9 +1,12 @@
 //! The model gate: trial the ordinary requests, inspect the resulting steps and reading,
 //! validate its complete state difference, then adopt that exact state as one history entry.
+mod choice;
 mod difference;
+mod edits;
 pub(crate) mod naming;
 mod prototype;
 mod target;
+mod types;
 
 use super::*;
 use atlas_api::{StepState, SubmitFunction, SubmitIssue, SubmitItem, SubmitRefusal, SubmitResult};
@@ -62,24 +65,12 @@ impl App {
         let targets_before = self.references_of(&function)?;
         let before = self.edits_of(library)?;
         self.with_pending_trial(library, |app| {
-            let mut issues = Vec::new();
-            // A variable's key means what the resulting C says it means, as its preview shows it,
-            // so those reasons come after every other edit, wherever the batch holds them.
-            let (mut messages, mut target_hints) = (Vec::new(), Vec::new());
-            for last in [false, true] {
-                let (said, hints) = app.submit_edits(
-                    &function,
-                    &model,
-                    &batch,
-                    last,
-                    &mut Vec::new(),
-                    &mut issues,
-                )?;
-                messages.extend(said);
-                target_hints.extend(hints);
-            }
-            // A newly created type may first be assigned to a local later in the batch.
-            app.submit_created_types(&function, &batch, &mut Vec::new(), &mut target_hints)?;
+            let types = app.submit_types(&function)?;
+            let edits::Said {
+                messages,
+                mut issues,
+                hints: target_hints,
+            } = app.submit_edits(&function, &model, &batch)?;
             let has_public_measurement = app.on_edit_shown(&function, |wb, _| {
                 Ok(wb.session.shown_measured().map_err(unread)?["functions"]
                     .get(&function.function)
@@ -200,6 +191,7 @@ impl App {
                 &mut issues,
             )?;
             app.submit_sources(&function, &after, &mut issues)?;
+            app.submit_unknown_types(&function, &types, &batch, &mut issues)?;
             // Run Save's full file preflight, outside the projected editing image.
             // A reason for an open step cannot excuse an unpersistable document.
             // Keep existing repair diagnostics for a trial already refused. Only a trial
@@ -266,122 +258,6 @@ impl App {
             })
         })
         .map_err(Into::into)
-    }
-
-    fn submit_edits(
-        &self,
-        function: &FunctionId,
-        model: &str,
-        edit: &Edit,
-        last: bool,
-        path: &mut Vec<usize>,
-        issues: &mut Vec<SubmitIssue>,
-    ) -> Result<(Vec<String>, Vec<SubmitIssue>), Refusal> {
-        let mut messages = Vec::new();
-        let mut target_hints = Vec::new();
-        if let Edit::Batch { edits } = edit {
-            if edits.is_empty() && !last {
-                issues.push(edit_issue(path, edit, refused("an edit of nothing"), None));
-            }
-            for (index, edit) in edits.iter().enumerate() {
-                path.push(index);
-                let (next_messages, next_hints) =
-                    self.submit_edits(function, model, edit, last, path, issues)?;
-                messages.extend(next_messages);
-                target_hints.extend(next_hints);
-                path.pop();
-            }
-            return Ok((messages, target_hints));
-        }
-        let of_variable =
-            matches!(edit, Edit::ReadingOpen { item, .. } if item.starts_with("variable:"));
-        if of_variable != last {
-            return Ok((messages, target_hints));
-        }
-        // Keep this typed: a model can edit this function's public choices and the annotations
-        // visible from its C. Cross-platform copies can carry ready indirectly and are refused.
-        if matches!(
-            edit,
-            Edit::Ready { .. } | Edit::StructureReady { .. } | Edit::TakeThere { .. }
-        ) {
-            issues.push(edit_issue(
-                path,
-                edit,
-                refused("a model never sets ready"),
-                None,
-            ));
-            return Ok((messages, target_hints));
-        }
-        if !submission_matches(edit, function) {
-            issues.push(edit_issue(
-                path,
-                edit,
-                refused("one submission changes only its function's choices"),
-                None,
-            ));
-            return Ok((messages, target_hints));
-        }
-        if !matches!(edit, Edit::ImageStructure { .. }) {
-            if let Err(refusal) = self.submit_target(function, edit) {
-                // Diagnostic only: a later edit may restore this target or introduce its
-                // reference. Acceptance is decided by the final difference, never this hint.
-                target_hints.push(edit_issue(path, edit, refusal, None));
-            }
-        }
-        let start = issues.len();
-        for source in sources(edit)? {
-            if !matches!(&source, Source::ModelReading { model: id, .. } if id == model) {
-                issues.push(edit_issue(
-                    path,
-                    edit,
-                    refused("a model's choice needs ModelReading with the submitted model's id"),
-                    Some(source),
-                ));
-                continue;
-            }
-        }
-        if issues.len() != start {
-            return Ok((messages, target_hints));
-        }
-        let requests = match self.requests_in(edit, Some(function)) {
-            Ok(requests) if !requests.is_empty() => requests,
-            Ok(_) => {
-                issues.push(edit_issue(
-                    path,
-                    edit,
-                    refused("a submission cannot save, discard, undo or redo"),
-                    None,
-                ));
-                return Ok((messages, target_hints));
-            }
-            Err(r) => {
-                issues.push(edit_issue(path, edit, r, None));
-                return Ok((messages, target_hints));
-            }
-        };
-        let point = self.on(&function.library, |wb| Ok(wb.session.trial_point()))?;
-        for request in &requests {
-            let applied = self.run(request);
-            self.reads.borrow_mut().take();
-            match applied {
-                Ok(message) => messages.push(message),
-                Err(r) => {
-                    self.on(&function.library, |wb| {
-                        wb.session.back_to(point).map_err(refused)
-                    })?;
-                    let sources = sources(edit)?;
-                    if sources.is_empty() {
-                        issues.push(edit_issue(path, edit, r, None));
-                    } else {
-                        for source in sources {
-                            issues.push(edit_issue(path, edit, r.clone(), Some(source)));
-                        }
-                    }
-                    return Ok((messages, target_hints));
-                }
-            }
-        }
-        Ok((messages, target_hints))
     }
 }
 

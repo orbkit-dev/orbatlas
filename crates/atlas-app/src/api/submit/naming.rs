@@ -87,6 +87,11 @@ impl Style {
     }
 }
 
+/// Whether `name` is one a model may give a structure.
+pub(super) fn is_structure(name: &str) -> bool {
+    Style::Structure.accepts(name)
+}
+
 pub(crate) fn check(
     annotations: bool,
     section: &str,

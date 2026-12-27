@@ -3,31 +3,6 @@ use super::*;
 use atlas_api::Storage;
 
 impl App {
-    pub(super) fn submit_created_types(
-        &self,
-        function: &FunctionId,
-        edit: &Edit,
-        path: &mut Vec<usize>,
-        issues: &mut Vec<SubmitIssue>,
-    ) -> Result<(), Refusal> {
-        match edit {
-            Edit::Batch { edits } => {
-                for (index, edit) in edits.iter().enumerate() {
-                    path.push(index);
-                    self.submit_created_types(function, edit, path, issues)?;
-                    path.pop();
-                }
-            }
-            Edit::ImageStructure { .. } => {
-                if let Err(refusal) = self.submit_target(function, edit) {
-                    issues.push(edit_issue(path, edit, refusal, None));
-                }
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-
     pub(super) fn submit_target(&self, function: &FunctionId, edit: &Edit) -> Result<(), Refusal> {
         match edit {
             Edit::Structure { layout, .. }
