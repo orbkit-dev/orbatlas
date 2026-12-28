@@ -1041,9 +1041,13 @@ fn sce_error(name: &str, w: &str) -> bool {
 /// not addresses. A hexadecimal number is an address where the words before it place something
 /// there (`at 0x690`, `address 0x690`); elsewhere it is a value a description may give, such as a
 /// size (`0x28 bytes`). A version is a firmware after that word; elsewhere it is behaviour a
-/// description may state, such as what a function does for a program of SDK 3.00.
+/// description may state, such as what a function does for a program of SDK 3.00. On a page of
+/// an HTTP library a method is the request's, such as GET. A date alone is
+/// behaviour, such as the first day a clock counts from; a run's name goes on after its date.
 fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
-    let nid = section(page, "LIBRARY")
+    let library = section(page, "LIBRARY");
+    let http = library.contains("libSceHttp");
+    let nid = library
         .lines()
         .last()
         .and_then(|l| l.strip_prefix(".Sy \""))
@@ -1070,7 +1074,7 @@ fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
                 Some("a task")
             } else if w.starts_with("decision-") && digits(b, 9, 1) {
                 Some("a decision")
-            } else if lower.starts_with("method") {
+            } else if lower.starts_with("method") && !http {
                 Some("a method")
             } else if lower.starts_with("0x")
                 && ["at", "address"]
@@ -1082,7 +1086,11 @@ fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
                 Some("an address")
             } else if name != "LIBRARY" && w == nid {
                 Some("the NID")
-            } else if digits(b, 0, 4) && b.get(4) == Some(&b'-') && digits(b, 5, 2) {
+            } else if digits(b, 0, 4)
+                && b.get(4) == Some(&b'-')
+                && digits(b, 5, 2)
+                && w.matches('-').count() > 2
+            {
                 Some("a run")
             } else if name != "HISTORY"
                 && before.eq_ignore_ascii_case("firmware")
@@ -1109,13 +1117,11 @@ fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
 #[test]
 fn no_page_says_how_a_fact_was_learned_and_a_planted_task_is_caught() {
     assert!(man3().next().is_some());
-    for (name, page) in man3() {
-        assert_eq!(
-            Vec::<(String, &str, String)>::new(),
-            how_learned(page),
-            "{name}"
-        );
-    }
+    let wrong: Vec<_> = man3()
+        .map(|(name, page)| (name, how_learned(page)))
+        .filter(|(_, found)| !found.is_empty())
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
     let inputs = Inputs::kernel(None);
     let page = &manuals::page(
         &inputs.library(kernel::pinned_docs()),
@@ -1128,10 +1134,17 @@ fn no_page_says_how_a_fact_was_learned_and_a_planted_task_is_caught() {
     // A size or a limit is no address, in either spelling of the number, and an SDK no firmware.
     let sized = page.replace(
         rv,
-        &format!("{rv}It writes 0x28 bytes, at most 0X30, and before SDK 3.00 none.\n"),
+        &format!(
+            "{rv}It writes 0x28 bytes, at most 0X30, and before SDK 3.00 none, from 0001-01-01.\n"
+        ),
     );
     assert_ne!(*page, sized);
     assert_eq!(Vec::<(String, &str, String)>::new(), how_learned(&sized));
+    // In an HTTP library a method is the request's: the same words are caught in another library.
+    let request = page.replace(rv, &format!("{rv}The method of the request is HEAD.\n"));
+    assert_eq!(1, how_learned(&request).len(), "control");
+    let http = request.replace("libkernel", "libSceHttp");
+    assert_eq!(Vec::<(String, &str, String)>::new(), how_learned(&http));
     for (plant, what) in [
         ("(ABI-43)", "a task"),
         ("(decision-24)", "a decision"),

@@ -111,7 +111,7 @@ fn first_function_misnamed(names: &str) -> (String, String) {
 }
 
 /// check over every names file of HEAD, each with its measured file: each is consistent, and
-/// check reads the corpora beside it. The control, a planted broken copy: a names file whose
+/// check reads each corpus beside it that measures the library. The control, a planted broken copy: a names file whose
 /// first function is renamed to a name nothing measures is refused, `not-measured`.
 #[test]
 fn check_exits_zero_on_every_names_file_and_one_on_a_planted_contradiction() {
@@ -119,6 +119,7 @@ fn check_exits_zero_on_every_names_file_and_one_on_a_planted_contradiction() {
     let libraries = named(p);
     assert!(!libraries.is_empty(), "no names file at HEAD");
     let mut failures = Vec::new();
+    let mut corpora = 0;
     for names in files_ending(&p.join("names"), p, ".yaml") {
         let lib = Path::new(&names).file_stem().unwrap().to_string_lossy();
         let platform = if names.starts_with("names/ps5/") {
@@ -133,14 +134,20 @@ fn check_exits_zero_on_every_names_file_and_one_on_a_planted_contradiction() {
             continue;
         }
         assert!(out(&o).contains("consistent with"), "{lib}: {}", out(&o));
-        if p.join(format!("measured/{platform}/callers")).is_dir() {
-            assert!(
-                out(&o).contains(&format!("measured/{platform}/callers/")),
-                "{lib}: the corpora are read: {}",
-                out(&o)
-            );
+        // A library measured after a corpus was has no directory in it.
+        let callers = std::fs::read_dir(p.join(format!("measured/{platform}/callers")));
+        for corpus in callers.into_iter().flatten().flatten() {
+            if corpus.path().join(&*lib).is_dir() {
+                corpora += 1;
+                let read = format!(
+                    "measured/{platform}/callers/{}/{lib}",
+                    corpus.file_name().to_string_lossy()
+                );
+                assert!(out(&o).contains(&read), "{read} is read: {}", out(&o));
+            }
         }
     }
+    assert!(corpora > 0, "no corpus measures a named library");
 
     let s = support::Scratch::new("check");
     std::fs::create_dir_all(&s.0).expect("a scratch directory");
