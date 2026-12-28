@@ -8,6 +8,10 @@ use super::*;
 /// One image's decomp: the XML, the commands, the process when running, and what it has printed.
 pub(super) struct Session {
     pub(super) xml: String,
+    /// Where the image's imports are laid out from.
+    extern_base: u64,
+    /// The jumps to imports decomp reads as calls (atl-107.80).
+    tail_imports: TailImports,
     pub(super) data_imports: BTreeMap<u64, String>,
     pub(super) symbols: BTreeMap<u64, String>,
     pub(super) commands: Vec<String>,
@@ -87,6 +91,8 @@ impl Session {
         Session {
             symbols,
             xml: image.xml,
+            extern_base: image.extern_base,
+            tail_imports: TailImports::default(),
             data_imports: image.data_imports,
             commands,
             eager,
@@ -109,6 +115,14 @@ impl Session {
             fixes: BTreeMap::new(),
             again: false,
         }
+    }
+
+    /// What the image's instructions say, before any process is started.
+    pub(super) fn set_tables(&mut self, tables: Arc<Tables>) {
+        self.tail_imports = TailImports::of(tables.image(), self.extern_base);
+        self.tables = Some(tables);
+        self.process = None;
+        self.scratch = None;
     }
 
     /// The prelude every process runs: the image, constants read from read-only memory, a name for
@@ -177,8 +191,11 @@ impl Session {
                     let dir = crate::scratch::TempDir::new(crate::scratch::Kind::Decomp)
                         .map_err(|e| Failure::Start(format!("decomp scratch: {e}")))?;
                     let file = dir.path().join("image.xml");
-                    std::fs::write(&file, savefile(&self.xml, &self.commands))
-                        .map_err(|e| Failure::Start(format!("{}: {e}", file.display())))?;
+                    std::fs::write(
+                        &file,
+                        savefile(&self.tail_imports.written(&self.xml), &self.commands),
+                    )
+                    .map_err(|e| Failure::Start(format!("{}: {e}", file.display())))?;
                     self.scratch = Some(dir);
                     file
                 }
@@ -453,7 +470,23 @@ impl Session {
             .ok_or_else(|| Failure::Start("no process".into()))?;
         let deadline = Deadline::new(budget);
         let fix = self.fixes.get(&address);
-        let reading = read(p, symbol, address, renames, &told, fix, clean, deadline);
+        let mut reading = read(p, symbol, address, renames, &told, fix, clean, deadline);
+        if let Ok(r) = &mut reading {
+            let at = |a| self.tail_imports.instruction(a);
+            for t in &mut r.tokens {
+                t.address = t.address.map(at);
+                // An import with no stub is no function decomp has a name for.
+                let import = (t.kind == TokenKind::Function)
+                    .then(|| t.text.strip_prefix("func_0x"))
+                    .flatten()
+                    .and_then(|hex| u64::from_str_radix(hex, 16).ok())
+                    .and_then(|at| self.data_imports.get(&at));
+                if let Some(name) = import {
+                    t.text = identifier(name);
+                }
+            }
+            r.ops = r.ops.iter().copied().map(at).collect();
+        }
         self.dirty |= match &reading {
             Ok(r) => !r.clean,
             Err(Failure::Timeout { .. } | Failure::Died { .. }) => true,
@@ -525,11 +558,21 @@ impl Session {
                     let at = self.address_of(callee);
                     let fix = at.and_then(|at| self.fixes.get(&at)).cloned();
                     let off = fix.as_ref().is_some_and(|f| f.rule);
+                    let tail_imports = self.tail_imports.clone();
                     let out = self.ruled(off, budget, |s| {
                         let p = s.running()?;
                         let load = format!("lo fu {callee}");
                         if p.run(&load, deadline)?.lines().any(is_error) {
                             return Ok(None);
+                        }
+                        // atl-107.80: one that ends in an import's jump had no reading to recover
+                        // anything from, and decomp takes it for one that returns nothing: its
+                        // callers' C stays as it was.
+                        if !tail_imports.calls().is_empty() {
+                            let raw = p.run("print raw", deadline)?;
+                            if tail_imports.read_in(op_addresses(&raw).values()) {
+                                return Ok(None);
+                            }
                         }
                         // A process that read no flow of it was not told yet.
                         if let (Some(at), Some(fix)) = (at.filter(|_| !clean), &fix) {
@@ -625,9 +668,15 @@ impl Session {
         fix: Option<&Fix>,
         budget: Duration,
     ) -> Result<Option<Flow>, Failure> {
-        self.ruled(fix.is_some_and(|f| f.rule), budget, |s| {
+        let flow = self.ruled(fix.is_some_and(|f| f.rule), budget, |s| {
             flow_calls(s.running()?, name, fix, Deadline::new(budget))
-        })
+        })?;
+        Ok(flow.map(|f| Flow {
+            ops: (f.ops.iter())
+                .map(|a| self.tail_imports.instruction(*a))
+                .collect(),
+            ..f
+        }))
     }
 
     /// Locks or unlocks the prototype of the function named `name`.

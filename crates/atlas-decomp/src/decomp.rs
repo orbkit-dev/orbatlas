@@ -31,6 +31,7 @@ use atlas_choices::annotations::{Register, Storage};
 use atlas_image::ghidra_image::BinaryImage;
 
 use crate::tables::{Tables, Wrong};
+use crate::tail_imports::TailImports;
 
 /// What decomp prints, at the start of a line, before it reads each command; it flushes its output
 /// there.
@@ -528,10 +529,12 @@ impl Decompiler {
     }
 
     /// The jump tables of an open image (atl-107.76): a function whose table decomp reads past its end
-    /// is read again with that end. Without them its C is decomp's own.
+    /// is read again with that end. With them too, a jump to an import is a call of it whatever the
+    /// image's size ([`crate::tail_imports`]). Without them its C is decomp's own. Stops the image's
+    /// process: given once the image is open.
     pub fn set_tables(&mut self, sha256: &str, tables: Arc<Tables>) {
         if let Some(s) = self.sessions.get_mut(sha256) {
-            s.tables = Some(tables);
+            s.set_tables(tables);
         }
     }
 

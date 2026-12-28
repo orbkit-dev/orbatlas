@@ -187,6 +187,11 @@ impl Tables {
         }
     }
 
+    /// The image they are of.
+    pub fn image(&self) -> &Image {
+        &self.image
+    }
+
     /// What was read so far: the functions whose tables were, and whether the whole image was gone
     /// through.
     pub fn asked(&self) -> (usize, bool) {

@@ -16,6 +16,8 @@ mod shared_names;
 #[path = "submit/source_again.rs"]
 mod source_again;
 mod support;
+#[path = "submit/tail_imports.rs"]
+mod tail_imports;
 use atlas_api::*;
 use atlas_app::{api::App, tiny};
 fn project() -> atlas_testkit::temp::TempDir {

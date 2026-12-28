@@ -782,6 +782,16 @@ image calls, points at or jumps into but this function is the function's (a cold
 entry of its table leads there, or where a jump of it is not read. No table is read when an image
 is opened: what is read of a function is read when it is first needed, and is kept with the image.
 
+A function that ends in a jump to an import is shown as a call of it and a return, whatever the size
+of the image (atl-107.80, `atlas_decomp::tail_imports`). The import's stub jumps to an address past
+the image, and decomp takes such a jump for a call only where it is longer than 0xffff bytes: in an
+image of less than about 64 KiB it went on reading there and refused the function. (Where the slots
+of the stubs are writable, as on PS5, it reads a call through the slot, and that stays.) In the bytes
+decomp is given, and nowhere else, the jump of such a stub is a call of the import and a return, by
+the import's name and prototype. The function itself then returns nothing in the C where nothing but
+the import gives a value. That is not known to be so, so a caller's C is not read over it, and says
+of it what it said before.
+
 `Reading::complete` requires every item to be settled. `Reading::may_submit` is the common gate
 for a person or a model: every remaining open item must carry a nonempty explicit reason. A
 reason leaves `Reading::open` unchanged. The GUI draws this answer beside the export steps,

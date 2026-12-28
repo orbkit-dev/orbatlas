@@ -1439,6 +1439,42 @@ pub fn build_jumps(out: &Path) -> Result<PathBuf, String> {
     )
 }
 
+/// What tail.c publishes (atl-107.80).
+pub const TAIL_EXPORTS: &[&str] = &[
+    "sceTailDatum",
+    "sceTailKnown",
+    "sceTailUnknown",
+    "sceTailOnly",
+    "sceTailOrdinary",
+    "sceTailMaybe",
+    "sceTailTwice",
+    "sceTailSlot",
+    "sceTailBare",
+    "sceTailVariable",
+    "sceTailStops",
+    "sceTailOther",
+    "sceTailOwn",
+    "sceTailCaller",
+];
+
+/// tail.c built into `<out>/tail.oelf`: module libSceTail, whose functions end in jumps to its
+/// imports (atl-107.80); with `large`, these are far from its code.
+pub fn build_tail(out: &Path, large: bool) -> Result<PathBuf, String> {
+    let mut flags = vec!["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+    flags.extend(large.then_some("-DTAIL_LARGE"));
+    build_spec(
+        out,
+        &flags,
+        &Spec {
+            source: "tail.c",
+            stem: "tail",
+            module: "libSceTail",
+            exports: TAIL_EXPORTS,
+            imports_from: Some("libkernel"),
+        },
+    )
+}
+
 /// What named.c publishes (ATL-90).
 pub const NAMED_EXPORTS: &[&str] = &[
     "sceNamedGetStatus",
