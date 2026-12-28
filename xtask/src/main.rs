@@ -123,7 +123,12 @@ mod building_docs {
         let Some(start) = words.iter().position(|word| *word == "cargo") else {
             return match words.as_slice() {
                 ["atlas-cli", args @ ..] => cli_valid(args, CLI),
-                ["cd", "<orbdata>"] => true,
+                ["cd", "<orbdata>" | "orbatlas"] => true,
+                ["git", "clone", url] => [
+                    "https://github.com/orbkit-dev/orbatlas",
+                    "https://github.com/orbkit-dev/orbdata",
+                ]
+                .contains(url),
                 _ => false,
             };
         };
@@ -215,6 +220,8 @@ mod building_docs {
         for doc in [
             include_str!("../../README.md"),
             include_str!("../../docs/guide/installing.md"),
+            include_str!("../../docs/cli.md"),
+            include_str!("../../docs/development.md"),
         ] {
             let commands = commands(doc);
             assert!(!commands.is_empty());
@@ -247,6 +254,8 @@ mod building_docs {
             "cargo run -p atlas-ui --example missing",
             "cargo run -p orbatlas -- --missing",
             "cargo run -p missing",
+            "git clone https://github.com/orbkit-dev/missing",
+            "cd missing",
         ] {
             assert!(!command_valid(command, dispatch, &manifests), "{command}");
         }

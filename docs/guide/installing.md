@@ -1,7 +1,8 @@
 # Installing
 
-Build on macOS ARM64 with Xcode Command Line Tools installed, or Linux x64/ARM64.
-Linux has pinned LLVM archives but is **untested**. You need git, curl, tar (with xz
+Build on macOS ARM64 with Xcode Command Line Tools installed, or on Linux x64 or ARM64.
+CI builds orbatlas on x64 Linux and runs the tests there that need neither a display nor
+Ghidra's decompiler. The desktop application on Linux, and Linux on ARM64, are **untested**. You need git, curl, tar (with xz
 support), make, a host C/C++ build environment and [rustup](https://rustup.rs).
 `rust-toolchain.toml` selects Rust 1.95, including rustfmt and clippy; rustup installs
 it when Cargo first runs. There are no binary releases yet; those come once orbatlas settles.
