@@ -18,6 +18,8 @@ pub struct Probe {
     pub pulls: Option<Arc<Mutex<Vec<atlas_api::PullRequestReview>>>>,
     /// What is known of the open pull requests, where a test says it apart from the whole list.
     pub known: Option<Arc<Mutex<atlas_api::KnownPullRequests>>>,
+    /// What a test changes of each step's form as it is answered.
+    pub fill: Option<fn(&mut FillIn)>,
     pub inner: Box<dyn Atlas>,
     /// A UI command has captured its inputs before releasing the worker it needs.
     pub release_on_command: Option<super::time::Driver>,
@@ -43,6 +45,7 @@ impl Probe {
             ready: None,
             pulls: None,
             known: None,
+            fill: None,
             inner,
             release_on_command: None,
             answered: None,
@@ -83,6 +86,15 @@ macro_rules! via {
 }
 
 impl Atlas for Probe {
+    fn fill_in(&self, at: Revision, step: &StepAt) -> Result<FillIn, Refusal> {
+        self.ask("fill_in");
+        let mut fill = self.inner.fill_in(at, step)?;
+        if let Some(change) = self.fill {
+            change(&mut fill);
+        }
+        Ok(fill)
+    }
+
     fn pull_requests_known(&self, at: Revision, _: u64) -> Result<KnownPullRequests, Refusal> {
         if let Some(known) = &self.known {
             self.ask("pull_requests_known");
@@ -146,7 +158,6 @@ impl Atlas for Probe {
         function_list(at: Revision, q: &ListQuery) -> Result<FunctionList, Refusal>;
         declaration(at: Revision, f: &FunctionId) -> Result<Declaration, Refusal>;
         step_evidence(at: Revision, s: &StepAt) -> Result<Vec<EvidenceEntry>, Refusal>;
-        fill_in(at: Revision, s: &StepAt) -> Result<FillIn, Refusal>;
         carry(at: Revision, f: &FunctionId) -> Result<CarryView, Refusal>;
         source_form(at: Revision, o: &FormFor) -> Result<SourceForm, Refusal>;
         check_source(at: Revision, a: &CheckAsk) -> Result<Checked, Refusal>;

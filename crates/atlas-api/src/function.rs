@@ -575,6 +575,10 @@ pub struct ArityChoice {
     /// The bounds as numbers (ATL-55.12): the least the code shows, the most its callers allow.
     #[serde(default)]
     pub floor: Option<u32>,
+    /// The higher count only FreeBSD's syscall table gives for a number the function uses, which
+    /// nothing corroborates (atl-107.82): it holds no choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<u32>,
     #[serde(default)]
     pub ceiling: Option<u32>,
     /// What the measurement says of the arguments on the stack, where a value above six is offered:

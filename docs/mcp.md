@@ -166,6 +166,11 @@ and `step:param:6` is the seventh. An arity the measured stack bounds contradict
 the arity's row in `function_steps` carries a `basis` for a count above six: how many are on the
 stack, what was measured of them or that nothing was, and that the count rests on its source. A `float` or `double` parameter has its place in
 the list (`index`) but does not count in the arity.
+A `step:returns` type is held to the measured width, but `void` and a type wider than the code's last
+write of rax are accepted with a reading as their source where no measured caller reads the result
+and the function returns no converted errno. A `step:arity` count may go below a floor that only
+FreeBSD's syscall table gives for the same number and nothing corroborates
+([names-schema.md](names-schema.md)).
 A listing is a pure read, not a per-session grant of evidence permission. `function_asm` still needs a function
 identity; address-form `xrefs` still needs a containing function and refuses a shared stub.
 

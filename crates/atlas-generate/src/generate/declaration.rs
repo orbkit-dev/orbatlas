@@ -762,9 +762,55 @@ impl Provenance {
     }
 }
 
-/// What the callers show of a `void` that stands on a reading ([`names::void_by_reading`]). ⚠ Also
-/// true where no caller was measured, which is why it never says that the callers show it.
-const VOID_CALLERS: &str = "no measured caller reads it";
+/// What the callers show of a return type that stands on a reading ([`names::return_by_reading`]).
+/// ⚠ Also true where no caller was measured, which is why it never says that the callers show it.
+const UNREAD: &str = "no measured caller reads it";
+
+/// What the return type of `entry` rests on where a reading of the code gives it over a measured
+/// write of rax of another width ([`names::return_by_reading`]): in short, for the header's note,
+/// and as a sentence of the evidence, with the write's basis. ⚠ Neither says that the measurement
+/// supports the type.
+fn read_return(
+    entry: &Value,
+    record: &Function,
+    sizes: &(impl atlas_shared::types::TypeSizes + ?Sized),
+) -> Option<(String, String)> {
+    let names::ReturnByReading { claim, basis } = names::return_by_reading(entry, record, sizes)?;
+    Some(match claim {
+        names::ReadReturn::Void => (
+            format!(
+                "return type void: a reading of the code, over a measured write of rax; {UNREAD}"
+            ),
+            format!(
+                "return void by a reading of the code, over the measured write of rax: {basis}. \
+                 {UNREAD}."
+            ),
+        ),
+        names::ReadReturn::Wider { bits, written } => {
+            let returns = entry["returns"].as_str().unwrap_or("").trim();
+            // A float or a double comes back in xmm0: the write of rax is no part of it.
+            if names::is_vector(returns) {
+                return Some((
+                    format!("return type {returns}: a reading of the code, returned in xmm0"),
+                    format!(
+                        "return {returns}, {bits} bits, by a reading of the code, returned in \
+                         xmm0; the measured write of rax says nothing of it: {basis}. {UNREAD}."
+                    ),
+                ));
+            }
+            (
+                format!(
+                    "return type {returns}: a reading of the code, wider than the measured \
+                     {written}-bit write of rax; {UNREAD}"
+                ),
+                format!(
+                    "return {returns}, {bits} bits, by a reading of the code; the measured write \
+                     of rax is {written} bits wide and does not support it: {basis}. {UNREAD}."
+                ),
+            )
+        }
+    })
+}
 
 /// The one-line note over a named declaration (ATL-34): what its prototype claims beyond the
 /// measurement. `fixed`: whether the list is declared, rather than unspecified.
@@ -777,7 +823,9 @@ pub fn claim_note(
     let mut notes = Vec::new();
     if fixed && entry["variadic"] != true {
         let arity = record.arity.as_ref();
-        let floor = arity.and_then(|a| a.floor.as_ref()).map_or(0, |f| f.value);
+        // The floor a choice is held to, and beside it the one only FreeBSD's table gives.
+        let floor = names::floor_of(record, "arity").unwrap_or(0);
+        let table = names::table_floor_words(record);
         let ceiling = arity.and_then(|a| a.ceiling.as_ref()).map(|c| c.value);
         match (ceiling, names::chosen_arity(entry)) {
             // atl-107.57: past the registers, the stack's bounds are what holds the choice.
@@ -788,12 +836,18 @@ pub fn claim_note(
             )),
             // A count chosen with no ceiling is the person's, said as such, never "≥0" beside it.
             (None, Some(n)) => {
-                notes.push(format!("arity {n}: a person's choice; no caller bounds it"))
+                notes.push(format!("arity {n}: a person's choice; no caller bounds it{table}"))
             }
-            (None, None) => notes.push(format!("arity ≥{floor}: no caller bounds it")),
+            (None, None) => notes.push(format!("arity ≥{floor}: no caller bounds it{table}")),
             (Some(c), Some(n)) if floor < c => notes.push(format!(
-                "arity {n}: a person's choice within the measured floor {floor} .. ceiling {c}"
+                "arity {n}: a person's choice within the measured floor {floor} .. ceiling {c}{table}"
             )),
+            // The code and its callers agree, and only FreeBSD's table says more.
+            (Some(c), Some(n)) if names::table_floor(record).is_some_and(|t| t > c) => {
+                notes.push(format!(
+                    "arity {n}: a person's choice, the measured floor and ceiling{table}"
+                ))
+            }
             _ => {}
         }
         if let Some(what) = list_bounds(entry, record, sizes) {
@@ -807,10 +861,8 @@ pub fn claim_note(
     if measured_return(record).is_none() {
         let returns = entry["returns"].as_str().unwrap_or("");
         notes.push(format!("return type {returns}: no measurement supports it"));
-    } else if names::void_by_reading(entry, record).is_some() {
-        notes.push(format!(
-            "return type void: a reading of the code, over a measured write of rax; {VOID_CALLERS}"
-        ));
+    } else if let Some((note, _)) = read_return(entry, record, sizes) {
+        notes.push(note);
     }
     (!notes.is_empty()).then(|| notes.join("; "))
 }
@@ -897,13 +949,13 @@ pub(super) fn function_provenance(
     };
 
     let record = &record;
-    let void = names::void_by_reading(entry, record);
+    let read = read_return(entry, record, sizes).map(|(_, sentence)| sentence);
     lines.extend(measured_sentences(
         &nid,
         record,
         measured,
         measured_path,
-        void.as_deref(),
+        read,
     )?);
 
     let Some(params) = entry.get("params").and_then(Value::as_array) else {
@@ -1052,14 +1104,14 @@ pub(super) fn function_provenance(
 /// What the measurement of `record` says, a sentence each, as a named declaration's provenance
 /// comment carries it: the integer, float and stack bounds with their methods, the variadic and
 /// thin-wrapper verdicts, the syscall a stub makes, the return width, what was not established, the SDK gates, and the image
-/// and tasks it all rests on. `void`: what [`names::void_by_reading`] says of the entry, where its
-/// `void` stands on a reading over a measured write of rax, so no width is held to.
+/// and tasks it all rests on. `read`: the sentence of [`read_return`] on the entry, where its return
+/// type stands on a reading over a measured write of rax, so no width is held to.
 pub(super) fn measured_sentences(
     nid: &str,
     record: &Function,
     measured: &Value,
     measured_path: &str,
-    void: Option<&str>,
+    read: Option<String>,
 ) -> Result<Vec<String>, Refused> {
     let mut lines: Vec<String> = Vec::new();
     let w = |s: String| [s];
@@ -1192,11 +1244,8 @@ pub(super) fn measured_sentences(
     }
     lines.extend(syscall_stub_lines(nid, record, &mut tasks)?);
     // The return width the names entry's return type is held to (ps4-abi ABI-97), where one is established.
-    if let Some(basis) = void {
-        lines.extend(w(format!(
-            "return void by a reading of the code, over the measured write of rax: {basis}. \
-             {VOID_CALLERS}."
-        )));
+    if let Some(sentence) = read {
+        lines.extend(w(sentence));
     } else if let Some((_, basis)) = measured_return(record) {
         lines.extend(w(format!("return width held to: {basis}.")));
     }

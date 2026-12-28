@@ -698,7 +698,7 @@ fn queue_conflicts_carry_argument_counts_and_precise_fallbacks() {
         .iter_mut()
         .find(|e| e["function"] == "sceImeGetPanelSize")
         .unwrap();
-    entry["returns"] = json!("uint64_t");
+    entry["returns"] = json!("uint16_t");
     std::fs::write(&path, atlas_choices::names::write(&doc, "")).unwrap();
     let fallback = row(list(&open())).conflict.expect("return-width conflict");
     assert_eq!(fallback.code, "returns-not-the-measured-width");

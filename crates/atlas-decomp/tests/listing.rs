@@ -622,6 +622,17 @@ fn a_register_handed_on_untouched_above_the_count_settled_is_passed_along() {
     no_use["functions"][nid("sceTinyErrnoWrapper")]["uses"] = json!({"sites": []});
     let positions: Vec<usize> = passed(&no_use, 1).iter().map(|p| p.position).collect();
     assert_eq!(positions, vec![1, 2]);
+    // atl-107.82: a floor only FreeBSD's table gives is no argument's use. The control: the same
+    // floor corroborated holds, and nothing above it is left.
+    let above_a_table = |by: Option<&str>| -> Vec<usize> {
+        let mut m = no_use.clone();
+        m["functions"][nid("sceTinyErrnoWrapper")]["arity"]["floor"] = json!({
+            "value": 3, "kernel_table": {"own_floor": 1, "syscalls": [
+                {"nr": 544, "arguments": [0, 1, 2], "corroborated_by": by}]}});
+        passed(&m, 1).iter().map(|p| p.position).collect()
+    };
+    assert_eq!(above_a_table(None), vec![1, 2]);
+    assert!(above_a_table(Some("AAAAAAAAAAA")).is_empty());
 }
 
 /// ATL-84: the bytes of a function's range are the image's from its start, cut at its end, as

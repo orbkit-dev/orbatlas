@@ -5,6 +5,7 @@
 
 use crate::*;
 use atlas_choices::described;
+use atlas_format::measured::FunctionRecord as _;
 
 impl Session {
     /// What was measured about a function, one line per fact, each with how it was learned. ⚠ A
@@ -553,11 +554,17 @@ impl Session {
         if let Some(class) = at("classes", "class") {
             parts.push(format!("used as {class}"));
         }
-        let arity = bounds(record, "arity");
-        let floor = arity.floor.map(|f| f.value);
-        let ceiling = arity.ceiling.map(|c| c.value);
+        let model = record.function();
+        let floor = names::floor_of(&model, "arity");
+        let ceiling = bounds(record, "arity").ceiling.map(|c| c.value);
+        let table = names::table_floor(&model).filter(|t| (position as u64) < *t);
         match (floor, ceiling) {
             (Some(f), _) if (position as u64) < f => parts.push(format!("within floor {f}")),
+            _ if table.is_some() => parts.push(
+                "counted only by FreeBSD's syscall table for the same syscall number, which \
+                 nothing corroborates"
+                    .into(),
+            ),
             (_, Some(c)) if (position as u64) >= c => parts.push(format!("⚠ past ceiling {c}")),
             (None, None) => parts.push("⚠ no arity measured".into()),
             _ => parts.push("beyond the floor".into()),

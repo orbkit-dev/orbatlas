@@ -437,6 +437,86 @@ fn a_floor_only_freebsds_table_gives_does_not_fix_a_list() {
     );
 }
 
+/// atl-107.82: a floor only FreeBSD's syscall table gives, for a number nothing corroborates, holds
+/// no count: the counts from the function's own floor on are offered and accepted, and the bounds
+/// say what the table gives. The controls: the same floor corroborated holds, a count below the
+/// function's own floor is refused either way, and with no count chosen the list waits, also where
+/// the table's floor is above the ceiling.
+#[test]
+fn a_floor_only_freebsds_table_gives_holds_no_choice() {
+    let over = |by: Option<&str>, own: Option<u64>, ceiling: Option<u64>| {
+        let mut doc = exact_synthetic();
+        let arity = &mut doc["functions"][PARAM_INIT]["arity"];
+        arity["floor"]["value"] = json!(4);
+        arity["floor"]["kernel_table"] = json!({
+            "own_floor": own, "commit": "5ed7eb0d97ba", "method": "a table", "assumes": "one",
+            "syscalls": [{"nr": 544, "freebsd_name": "procctl", "kernel_arity": 4,
+                          "arguments": [0, 1, 2, 3], "corroborated_by": by}]});
+        match ceiling {
+            Some(c) => arity["ceiling"]["value"] = json!(c),
+            None => {
+                obj(arity).remove("ceiling");
+            }
+        }
+        doc
+    };
+    let with_count = |params: Map<String, Value>, n: u64| {
+        let mut doc = params;
+        doc["functions"][0]["arity"] = json!({"value": n, "sources": [test_source(&["arity"])]});
+        doc
+    };
+    let offered = |m: &Value| names::arity_choices(&m["functions"][PARAM_INIT]);
+    let two = with_count(two_ints(), 2);
+    let by = Some("AAAAAAAAAAA");
+
+    let bare = over(None, None, None);
+    settled(&two, &bare);
+    assert_eq!((0, 6), offered(&bare).into_inner());
+    let words = names::bounds_phrase(&bare["functions"][PARAM_INIT]);
+    assert!(
+        words.starts_with("floor 0 .. no ceiling")
+            && words.contains("FreeBSD's syscall table gives 4")
+            && words.contains("nothing corroborates it"),
+        "{words}"
+    );
+    let corroborated = over(by, None, None);
+    assert_eq!((4, 6), offered(&corroborated).into_inner());
+    assert_eq!(
+        "floor 4 .. no ceiling",
+        names::bounds_phrase(&corroborated["functions"][PARAM_INIT])
+    );
+    for code in ["arity-outside-the-bounds", "fewer-than-the-floor"] {
+        assert!(codes(&two, &corroborated).contains(&code), "{code}");
+        // The function's own floor, 3, holds beside the table's 4.
+        assert!(
+            codes(&two, &over(None, Some(3), None)).contains(&code),
+            "{code}"
+        );
+    }
+    settled(&two, &over(None, Some(2), None));
+
+    assert_eq!(vec!["no-arity-ceiling"], waits(&two_ints(), &bare));
+    let below = over(None, None, Some(2));
+    settled(&two, &below);
+    assert_eq!(vec!["arity-not-exact"], waits(&two_ints(), &below));
+    let why = support::report(&two_ints(), Some(&below), None, &[]).pending;
+    assert!(
+        why[0]
+            .message
+            .contains("nothing says which of the two is wrong")
+            && !why[0].message.contains("lies between"),
+        "{}",
+        why[0].message
+    );
+    let none = over(None, None, Some(0));
+    assert_eq!(
+        vec!["arity-not-exact"],
+        waits(&param_init(json!([])), &none)
+    );
+    assert!(!names::measured_none(&none["functions"][PARAM_INIT]));
+    settled(&with_count(param_init(json!([])), 0), &none);
+}
+
 /// AC1, finding 2: a `double` takes a vector register and no integer one, so the pointer after it
 /// is integer argument 0 — the position classes[] and widths[] name. The control is the same list
 /// where the float ceiling does not allow the double.
@@ -497,11 +577,12 @@ fn void_needs_every_ceiling_at_zero() {
 }
 
 /// AC2: a return type is held to the width the measurement establishes: the run's 32-bit write to
-/// eax. The controls: `int32_t` and `int` agree; nothing measured leaves the choice free. `void`,
-/// which a reading may say over the write (atl-107.55), has tests of its own below.
+/// eax. The controls: `int32_t` and `int` agree; nothing measured leaves the choice free. `void`
+/// and a wider type, which a reading may say over the write (atl-107.55, atl-107.81), have tests of
+/// their own below; the source here is no reading.
 #[test]
 fn a_return_type_is_held_to_the_measured_width() {
-    let mut doc = real_names();
+    let mut doc = close_returns("int32_t", CALL_SITE());
     for (returns, fault) in [
         ("int32_t", false),
         ("int", false),
@@ -583,7 +664,7 @@ const MODEL_READING: fn() -> Value = || {
 /// atl-107.55: `void` over a measured write of rax stands on a reading of the assembly, a person's
 /// or a model's. The controls: any other kind of source, a reading that backs another part, a
 /// reading that names no address and no source at all each leave it refused, the refusal saying
-/// what would settle it; and a reading makes no other type of the wrong width stand.
+/// what would settle it.
 #[test]
 fn void_over_a_written_rax_needs_a_reading_of_the_code() {
     let m = measured();
@@ -611,12 +692,112 @@ fn void_over_a_written_rax_needs_a_reading_of_the_code() {
     let mut unsourced = close_is_void(reading.clone());
     obj(function(&mut unsourced, "sceImeClose")).remove("sources");
     refused(&unsourced);
-    for ty in ["int64_t", "void *"] {
-        let mut doc = close_is_void(reading.clone());
-        function(&mut doc, "sceImeClose")["returns"] = json!(ty);
-        let why = return_refusal(&doc, &m, &[]).expect("refused");
+}
+
+/// A source of a return type that is no reading of the function's own code.
+#[allow(non_snake_case)]
+fn CALL_SITE() -> Value {
+    json!({"for": ["returns"], "kind": "call-site", "image": "some.sprx", "at": "0x20"})
+}
+
+/// The test names document with sceImeClose returning `ty`, backed by `source` alone.
+fn close_returns(ty: &str, source: Value) -> Map<String, Value> {
+    let mut doc = close_is_void(source);
+    function(&mut doc, "sceImeClose")["returns"] = json!(ty);
+    doc
+}
+
+/// atl-107.81: a type wider than the measured write of rax stands on a reading of the assembly
+/// where no measured caller reads the result, as where the path run returned NULL. The controls: the
+/// same type with any other source, a reading of another part or none is refused, the refusal
+/// saying what would settle it; and a type narrower than the write, or wider than rax, is refused
+/// whatever read the code.
+#[test]
+fn a_type_wider_than_the_written_rax_needs_a_reading_of_the_code() {
+    let m = measured();
+    let reading = test_source(&["returns"]);
+    for ty in ["int64_t", "void *", "const char *"] {
+        for source in [reading.clone(), MODEL_READING()] {
+            accept(&close_returns(ty, source), &m);
+        }
+        for source in [
+            json!({"for": ["returns"], "kind": "measurement", "fact": "a fact written for a test"}),
+            CALL_SITE(),
+            test_source(&["doc"]),
+        ] {
+            let why = return_refusal(&close_returns(ty, source), &m, &[]).expect("refused");
+            assert!(
+                why.contains("32 bits") && why.contains("reading or model-reading"),
+                "{ty}: {why}"
+            );
+        }
+        let mut unsourced = close_returns(ty, reading.clone());
+        obj(function(&mut unsourced, "sceImeClose")).remove("sources");
+        assert!(return_refusal(&unsourced, &m, &[]).is_some(), "{ty}");
+    }
+    // A double comes back in xmm0, and the refusal calls it no wider value of rax.
+    let why = return_refusal(&close_returns("double", CALL_SITE()), &m, &[]).expect("refused");
+    assert!(
+        why.contains("the value is in xmm0") && !why.contains("wider"),
+        "{why}"
+    );
+    for ty in ["int16_t", "uint8_t", "int64_t[2]"] {
+        let why = return_refusal(&close_returns(ty, reading.clone()), &m, &[]).expect("refused");
         assert!(!why.contains("model-reading"), "{ty}: {why}");
     }
+}
+
+/// atl-107.81: no reading makes a wider type stand over a width that a caller's read, of the system
+/// modules or of any corpus, or SCE's error conversion gives. The controls: the same callers that
+/// leave rax unread, and the same record without the conversion.
+#[test]
+fn a_wider_type_is_held_to_a_callers_read_and_to_the_error_conversion() {
+    let doc = close_returns("void *", test_source(&["returns"]));
+    let site = "some.sprx:fn_10:0x20";
+    let unread = || json!({"by": "returned", "at": "0x29"});
+    accept(&doc, &used_by(&[(site, unread())]));
+    let read = used_by(&[(site, read_at(32, false))]);
+    let why = return_refusal(&doc, &read, &[]).expect("refused");
+    assert!(
+        why.contains("most callers read rax at 32 bits") && !why.contains("model-reading"),
+        "{why}"
+    );
+    let m = measured();
+    let corpus = |used: Value| {
+        json!({"library": "libSceIme", "corpus": {"id": "cusa-00001"},
+               "callee": {"image_sha256": m["image"]["sha256"]},
+               "functions": {nid("sceImeClose"): callers_with(&[("eboot.bin:fn_1000:0x1024", used)])}})
+    };
+    assert_eq!(None, return_refusal(&doc, &m, &[corpus(unread())]));
+    assert!(return_refusal(&doc, &m, &[corpus(read_at(32, false))]).is_some());
+    // Where the summary is of callers that leave rax unread and only another corpus's caller reads
+    // it, the write still gives the width, and the sentence does not say that no caller read rax.
+    // The control says it where that caller does not read it either.
+    let summed = used_by(&[(site, unread())]);
+    let unsourced = close_returns("void *", CALL_SITE());
+    let why = |used: Value| return_refusal(&unsourced, &summed, &[corpus(used)]).expect("refused");
+    let read = why(read_at(64, false));
+    assert!(
+        !read.contains("no caller read rax")
+            && read.contains("1 call site(s) of another corpus did"),
+        "{read}"
+    );
+    let unread = why(unread());
+    assert!(unread.contains("no caller read rax"), "control: {unread}");
+    let mut converted = measured();
+    converted["functions"][nid("sceImeClose")]["errno_conversion"] =
+        json!({"call": "0x1310", "read": "0x1314", "convert": "0x1318", "task": "ABI-130"});
+    let why = return_refusal(&doc, &converted, &[]).expect("refused");
+    assert!(!why.contains("model-reading"), "{why}");
+    let mut wrapper = measured();
+    wrapper["functions"][nid("sceImeClose")]["errno_wrapper"] = json!({"success": "the callee's result", "errno_function_nid": nid("__error"),
+               "callee": "0x1500", "method": "written for a test", "assumes": "nothing",
+               "task": "ABI-43"});
+    let why = return_refusal(&doc, &wrapper, &[]).expect("refused");
+    assert!(
+        why.contains("errno-wrapper") && !why.contains("model-reading"),
+        "{why}"
+    );
 }
 
 /// atl-107.55: a measured caller that reads rax after the call keeps `void` refused whatever read
@@ -742,8 +923,7 @@ fn void_is_refused_for_the_errno_wrapper_template() {
 #[test]
 fn posix_returns_use_target_widths_with_wrong_width_and_unknown_controls() {
     for (ty, bits) in [("pid_t", 32), ("off_t", 64), ("mode_t", 16)] {
-        let mut doc = real_names();
-        function(&mut doc, "sceImeClose")["returns"] = json!(ty);
+        let mut doc = close_returns(ty, CALL_SITE());
         let mut m = measured();
         let record = &mut m["functions"][nid("sceImeClose")];
         record["return_use"] = Value::Null;
@@ -988,6 +1168,16 @@ fn test_a_missing_return_type_says_the_width_measured() {
             && !measured_width.contains("establishes its width"),
         "{measured_width}"
     );
+    // atl-107.81: a mere write says what a wider type needs; a caller's read holds the type.
+    assert!(
+        measured_width.contains("needs a source of kind reading or model-reading"),
+        "{measured_width}"
+    );
+    let read = said(&used_by(&[("some.sprx:fn_10:0x20", read_at(32, false))]));
+    assert!(
+        read.contains("the type is held to that width") && !read.contains("model-reading"),
+        "control: {read}"
+    );
     let mut none = measured();
     none["functions"][nid("sceImeClose")]["returns"] = Value::Null;
     let unmeasured = said(&none);
@@ -1006,7 +1196,7 @@ fn test_a_part_not_given_yet_is_no_contradiction() {
     use names::not_given_yet;
     assert!(not_given_yet("missing-returns") && not_given_yet("missing-type"));
     let mut doc = real_names();
-    function(&mut doc, "sceImeClose")["returns"] = json!("int64_t");
+    function(&mut doc, "sceImeClose")["returns"] = json!("int16_t");
     let codes = codes(&doc, &measured());
     assert!(
         codes.contains(&"returns-not-the-measured-width"),

@@ -96,7 +96,12 @@ FreeBSD page's or yours, with its source.
 A type of another width than the measured one is refused. `void` is the exception: the write may be
 no result (the stack protector loads its guard into the same register), so `void` is accepted with
 **Code I read** as its source, as long as no measured caller reads the result. Where one does, the
-refusal names its call site.
+refusal names its call site. A wider type is accepted on the same terms: the run took one path,
+and another may return more (NULL on one, an address on the other). A narrower one is not. The header
+says that such a type is a reading, not a measurement.
+
+Where nothing measured the width at all, your type with its source settles the step: *It stands as your
+choice, with its source; no measurement checks it.*
 
 ### A return type of a family of names
 
@@ -157,6 +162,13 @@ in the code and over each value in the family's evidence, as yours and never as 
 An edit the project refuses changes nothing, and the card says so where it happened: what you
 typed stays in the field, the result above is unchanged, nothing was saved. The proposal, where
 there is one, is offered as the fix beside it.
+
+### An argument count and FreeBSD's list of system calls
+
+For a function that makes a system call, FreeBSD's list may give more arguments than the code shows.
+Sony uses some of the numbers for other calls, so where no other export confirms the number, that
+count neither limits what you choose nor adds arguments to name. The card of the count and the
+evidence say what the list gives, and where the code shows no argument the count is left empty.
 
 ### A step the tool cannot finish
 

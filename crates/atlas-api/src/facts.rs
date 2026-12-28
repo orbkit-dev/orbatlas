@@ -331,10 +331,13 @@ pub struct SeeAlsoProposal {
 #[serde(tag = "fact", rename_all = "snake_case")]
 pub enum Fact {
     /// How many arguments of a kind the code shows at least (`floor`), and its callers at most
-    /// (`ceiling`, from `callers` callers).
+    /// (`ceiling`, from `callers` callers). `table`: the higher number FreeBSD's syscall table
+    /// gives for the same syscall number, where nothing corroborates it: it holds no choice.
     Count {
         of: Registers,
         floor: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        table: Option<u64>,
         ceiling: Option<u64>,
         callers: usize,
     },

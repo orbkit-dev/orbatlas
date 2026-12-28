@@ -144,33 +144,22 @@ pub fn integer_index<'t>(
 pub fn pending_phrase(code: &str, record: &impl FunctionRecord) -> String {
     let record = record.function();
     let record = record.as_ref();
-    let value = |key: &str, bound: &str| {
-        let v = match bound {
-            "floor" => floor_of(record, key),
-            _ => ceiling_of(record, key),
-        };
-        v.map_or_else(|| "none".to_string(), |v| v.to_string())
-    };
+    let shown = |v: Option<u64>| v.map_or_else(|| "none".to_string(), |v| v.to_string());
     let open = |key: &str, what: &str| {
         let floor = floor_of(record, key);
-        let corroborated = if key == "arity" {
-            crate::measured::corroborated_floor(record)
-        } else {
-            floor
-        };
-        let uncorroborated = corroborated < floor;
+        let table = table_floor(record).filter(|_| key == "arity");
         format!(
             "{what} floor {}{} ≠ ceiling {}",
-            value(key, "floor"),
-            if uncorroborated {
+            shown(table.or(floor)),
+            if table.is_some() {
                 format!(
                     " (uncorroborated, {} without FreeBSD's table)",
-                    corroborated.map_or_else(|| "none".into(), |v| v.to_string())
+                    shown(floor)
                 )
             } else {
                 String::new()
             },
-            value(key, "ceiling")
+            shown(ceiling_of(record, key))
         )
     };
     match code {
@@ -216,9 +205,35 @@ pub fn bounds_of<'r>(record: &'r Function, key: &str) -> Option<&'r Bounds> {
     }
 }
 
-/// The floor `record` measures of `key` (decision-8).
-pub(super) fn floor_of(record: &Function, key: &str) -> Option<u64> {
+/// The floor of `key` a choice is held to (decision-8), the one rule for what is offered, refused
+/// and declared (atl-107.82): the floor `record` measures, and of the integer arguments only as much
+/// of it as the function's own code or a corroborated syscall number gives
+/// ([`crate::measured::corroborated_floor`], ps4-abi decision-28). What only FreeBSD's row for the
+/// same number gives is [`table_floor`].
+pub fn floor_of(record: &Function, key: &str) -> Option<u64> {
+    if key == "arity" {
+        return crate::measured::corroborated_floor(record);
+    }
     bounds_of(record, key)?.floor.as_ref().map(|f| f.value)
+}
+
+/// The recorded integer floor where it is higher than the one that holds ([`floor_of`]): FreeBSD's
+/// syscall table gives it for a number the function uses and nothing corroborates that the number
+/// is the same call here (ps4-abi decision-28).
+pub fn table_floor(record: &Function) -> Option<u64> {
+    let recorded = record.arity.as_ref()?.floor.as_ref()?.value;
+    (floor_of(record, "arity") < Some(recorded)).then_some(recorded)
+}
+
+/// What a reader is told beside the integer bounds of a floor that does not hold
+/// ([`table_floor`]), in brackets; empty where there is none.
+pub fn table_floor_words(record: &Function) -> String {
+    table_floor(record).map_or_else(String::new, |n| {
+        format!(
+            " (FreeBSD's syscall table gives {n} for the same syscall number, and nothing \
+             corroborates it)"
+        )
+    })
 }
 
 /// The ceiling `record` measures of `key`, as [`floor_of`] reads a floor: a separate fact, on its
@@ -235,8 +250,9 @@ pub fn stack_arguments(integers: u64, vectors: u64) -> u64 {
 }
 
 /// The integer arities a person may choose for the function `record` measures (ps4-abi decision-39): its
-/// floor to its ceiling, 0 where no floor was measured. The raw floor, as `fewer-than-the-floor`
-/// reads it: the function was seen using that many. Those two count registers, so where no ceiling
+/// floor to its ceiling, 0 where no floor was measured. The floor is [`floor_of`]'s, which
+/// `fewer-than-the-floor` reads too: never one only FreeBSD's syscall table gives (atl-107.82).
+/// Those two count registers, so where no ceiling
 /// below [`MAX_INTEGER_ARITY`] is measured the arity goes on over the stack (atl-107.57): up to the
 /// measured stack ceiling, or [`MAX_STACK_ARITY`] where none is.
 pub fn arity_choices(record: &impl FunctionRecord) -> std::ops::RangeInclusive<u64> {
@@ -340,14 +356,18 @@ pub fn list_settles(
 }
 
 /// Whether `record` measures the function taking no argument of any kind: its integer, float and
-/// stack ceilings each 0 (and so no floor above them). What `(void)` rests on with no count chosen
-/// (ATL-76); an integer count measured 0 beside a float or stack count left open is a count a
-/// person chooses (ATL-78 follow-up), as check holds the list to it ([`not_exact`]).
+/// stack ceilings each 0, and no floor above them, one only FreeBSD's table gives among them. What
+/// `(void)` rests on with no count chosen (ATL-76); an integer count measured 0 beside a float or
+/// stack count left open is a count a person chooses (ATL-78 follow-up), as check holds the list to
+/// it ([`not_exact`]).
 pub fn measured_none(record: &impl FunctionRecord) -> bool {
     let record = record.function();
-    ["arity", "float_arity", "stack_arity"]
-        .into_iter()
-        .all(|key| ceiling_of(&record, key) == Some(0) && floor_of(&record, key).unwrap_or(0) == 0)
+    table_floor(&record).is_none()
+        && ["arity", "float_arity", "stack_arity"]
+            .into_iter()
+            .all(|key| {
+                ceiling_of(&record, key) == Some(0) && floor_of(&record, key).unwrap_or(0) == 0
+            })
 }
 
 /// The float or stack arguments `record` measures the function using, which no argument at all
@@ -378,8 +398,9 @@ pub fn settled_list(
     }
 }
 
-/// `floor 2 .. ceiling 3`, `no floor .. ceiling 3`: the integer bounds `record` measures, as the
-/// header and a refusal say them.
+/// `floor 2 .. ceiling 3`, `no floor .. ceiling 3`: the integer bounds of `record` a choice is held
+/// to, as the header and a refusal say them, and after them the floor that does not hold
+/// ([`table_floor_words`]).
 pub fn bounds_phrase(record: &impl FunctionRecord) -> String {
     let record = record.function();
     let bound = |b: &str| {
@@ -389,7 +410,12 @@ pub fn bounds_phrase(record: &impl FunctionRecord) -> String {
         };
         v.map_or_else(|| format!("no {b}"), |v| format!("{b} {v}"))
     };
-    format!("{} .. {}", bound("floor"), bound("ceiling"))
+    format!(
+        "{} .. {}{}",
+        bound("floor"),
+        bound("ceiling"),
+        table_floor_words(&record)
+    )
 }
 
 /// The integer argument each parameter of `params` is, by position in the list: below
@@ -556,11 +582,10 @@ pub(super) fn not_exact_with_facts(
     ];
     for (key, what, count, integer) in kinds {
         let floor = floor_of(record, key);
-        let exact_floor = if integer {
-            crate::measured::corroborated_floor(record)
-        } else {
-            floor
-        };
+        // A floor only FreeBSD's table gives holds no count, and leaves the list open where it
+        // is above the ceiling too: nothing says which of the two is wrong.
+        let table = table_floor(record).filter(|_| integer);
+        let above = table.is_some_and(|t| Some(t) > ceiling_of(record, key));
         // A floor holds whether or not a ceiling was measured: a count below it contradicts.
         if let Some(floor) = floor.filter(|f| count < *f) {
             out.push((
@@ -632,14 +657,25 @@ pub(super) fn not_exact_with_facts(
                 }),
             ));
         }
-        if ceiling > 0 && exact_floor != Some(ceiling) && !settled {
-            let floor_text = match (floor, exact_floor) {
+        if let (true, false, Some(table)) = (above, settled, table) {
+            out.push((
+                "arity-not-exact",
+                format!(
+                    "FreeBSD's syscall table gives {table} for the same syscall number, which \
+                     nothing corroborates (decision-28), above a ceiling of {ceiling} {what} \
+                     argument(s): nothing says which of the two is wrong, and a fixed parameter \
+                     list claims one of them"
+                ),
+                None,
+            ));
+        } else if ceiling > 0 && floor != Some(ceiling) && !settled {
+            let floor_text = match (floor, table) {
                 (None, _) => "no floor".to_string(),
-                (Some(f), Some(e)) if e < f => format!(
+                (Some(e), Some(f)) => format!(
                     "a floor of {f}, of which only {e} stands without FreeBSD's syscall table \
                      uncorroborated (decision-28),"
                 ),
-                (Some(f), _) => format!("a floor of {f}"),
+                (Some(f), None) => format!("a floor of {f}"),
             };
             out.push((
                 match what {
@@ -680,29 +716,106 @@ fn returns_errno(record: &Function) -> bool {
     atlas_external::freebsd_man::converts_errno(&serde_json::json!(record))
 }
 
-/// What the `void` of `entry` rests on where the measurement of `record` alone would give the
-/// return a width (atl-107.55): the width's basis, a write of rax before the return that is not a
-/// result, as the stack protector's load of its guard. `None` where the entry does not declare
-/// `void`, where nothing establishes a width, and where `void` is refused: with no reading of the
-/// assembly behind it ([`read_in_the_code`]), with a measured caller that reads rax after the call
-/// ([`crate::measured::result_readers`]), and where the function returns SCE's error conversion
-/// ([`returns_errno`]), which is measured to be its result and not only a write.
-pub fn void_by_reading(entry: &Value, record: &impl FunctionRecord) -> Option<String> {
-    if !declares_void(entry) || !read_in_the_code(entry, "returns") {
+/// The most bits rax returns: no reading makes a type wider than it stand on a write of it.
+const RAX_BITS: u64 = 64;
+
+/// What a return type that departs from the measured write of rax claims in its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadReturn {
+    /// `void`: the write is no result (atl-107.55).
+    Void,
+    /// A type of `bits`, wider than the `written` bits: the run took one path, and another returns
+    /// more (atl-107.81).
+    Wider { bits: u64, written: u64 },
+}
+
+/// A return type that stands on a reading of the assembly, over the width the measurement alone
+/// would give: what it claims, and that width's basis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReturnByReading {
+    pub claim: ReadReturn,
+    pub basis: String,
+}
+
+/// The width of the function's own last write of rax on the path its run took, and its basis, where
+/// that write alone gives the return a width: no measured caller reads the result
+/// ([`crate::measured::result_readers`]), and it is not SCE's error conversion ([`returns_errno`]),
+/// which is measured to be the result. An instruction's width, never the return type's.
+fn only_written(record: &Function) -> Option<(u64, String)> {
+    if returns_errno(record) || !crate::measured::result_readers(record).is_empty() {
         return None;
     }
-    let record = record.function();
-    if returns_errno(&record) || !crate::measured::result_readers(&*record).is_empty() {
+    match crate::measured::measured_return(record)? {
+        (MeasuredReturn::Bits(bits), basis) => Some((bits, basis)),
+        (MeasuredReturn::Address, _) => None,
+    }
+}
+
+/// What the return type of `entry` claims over a mere write of rax ([`only_written`]): `void`
+/// (atl-107.55), a write before the return that is no result, as the stack protector's load of its
+/// guard; or a type wider than the write (atl-107.81), as where the path run returns NULL and
+/// another an address. A `float` or a `double` is held by its size alike, and comes back in xmm0
+/// ([`is_vector`]): what is said of it never compares it with the write. `None` for every other
+/// type, a narrower one among them, and where a caller's read or the error conversion gives the
+/// width.
+fn over_the_write(
+    entry: &Value,
+    record: &Function,
+    structures: &(impl TypeSizes + ?Sized),
+) -> Option<ReturnByReading> {
+    let (written, basis) = only_written(record)?;
+    let claim = if declares_void(entry) {
+        ReadReturn::Void
+    } else {
+        let bits = prototype_type_size(entry["returns"].as_str()?, structures)?.checked_mul(8)?;
+        if bits <= written || bits > RAX_BITS {
+            return None;
+        }
+        ReadReturn::Wider { bits, written }
+    };
+    Some(ReturnByReading { claim, basis })
+}
+
+/// What the return type of `entry` rests on where the measurement of `record` alone would give the
+/// return another width: a reading of the assembly ([`read_in_the_code`]) over a mere write of rax
+/// ([`over_the_write`]). The one rule for check, the generator, the constant sets and the app. `None`
+/// where the type agrees with the measurement, where nothing establishes a width, and where the type
+/// is refused ([`return_disagreement`]).
+pub fn return_by_reading(
+    entry: &Value,
+    record: &impl FunctionRecord,
+    structures: &(impl TypeSizes + ?Sized),
+) -> Option<ReturnByReading> {
+    if !read_in_the_code(entry, "returns") {
         return None;
     }
-    crate::measured::measured_return(&*record).map(|(_, basis)| basis)
+    over_the_write(entry, &record.function(), structures)
+}
+
+/// The width a return type of `record` is held to, in words, for a reader who gives one
+/// (`missing-returns`).
+pub(super) fn held_return(record: &Function) -> String {
+    match crate::measured::measured_return(record) {
+        Some((MeasuredReturn::Bits(bits), _)) if only_written(record).is_some() => format!(
+            "the measured return is {bits} bits wide, the function's own write of rax, which no \
+             measured caller reads: a wider type, or void, needs a source of kind {}",
+            READING_KINDS.join(" or ")
+        ),
+        Some((MeasuredReturn::Bits(bits), _)) => {
+            format!("the measured return is {bits} bits wide, and the type is held to that width")
+        }
+        Some((MeasuredReturn::Address, _)) => {
+            "the measured return is an address, and the type is held to a pointer".to_string()
+        }
+        None => "no measurement here establishes its width".to_string(),
+    }
 }
 
 /// Why the return type of `entry` contradicts the return `record` establishes (ps4-abi decision-14's rule,
 /// the one the generator declares from the measurement alone by), or `None` where it agrees or
 /// nothing establishes one (ps4-abi ABI-97), or the entry gives none. A `void` is refused wherever a
-/// measured caller reads rax after the call, and stands on a reading of the assembly where none does
-/// ([`void_by_reading`]).
+/// measured caller reads rax after the call; where none does, a `void` and a type wider than the
+/// write stand on a reading of the assembly ([`return_by_reading`]).
 pub fn return_disagreement(
     entry: &Value,
     record: &impl FunctionRecord,
@@ -733,19 +846,24 @@ pub fn return_disagreement(
                  which is a result, so no reading makes it void"
             ));
         }
-        if void_by_reading(entry, record).is_some() {
-            return None;
-        }
+    }
+    if return_by_reading(entry, record, structures).is_some() {
+        return None;
     }
     let (measured, basis) = crate::measured::measured_return(record)?;
-    let basis = if void {
-        format!(
+    let may = match over_the_write(entry, &record.function(), structures).map(|r| r.claim) {
+        Some(ReadReturn::Void) => Some("the write is no result"),
+        Some(ReadReturn::Wider { .. }) if is_vector(spelling) => Some("the value is in xmm0"),
+        Some(ReadReturn::Wider { .. }) => Some("another path returns a wider value"),
+        None => None,
+    };
+    let basis = match may {
+        Some(may) => format!(
             "{basis}. No measured caller reads rax, so a reading of the assembly may say that \
-             the write is no result: give the return a source of kind {}",
+             {may}: give the return a source of kind {}",
             READING_KINDS.join(" or ")
-        )
-    } else {
-        basis
+        ),
+        None => basis,
     };
     let size = prototype_type_size(spelling, structures);
     match measured {

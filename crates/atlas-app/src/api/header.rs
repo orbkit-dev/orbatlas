@@ -311,7 +311,7 @@ fn function_facts(
         ("stack_arity", Registers::Stack),
     ] {
         let bounds = &record[key];
-        let floor = bounds["floor"]["value"].as_u64();
+        let (floor, table) = crate::findings::floors(record, key);
         let ceiling = bounds["ceiling"]["value"].as_u64();
         if floor.is_some() || ceiling.is_some() {
             out.push(HeaderEvidence {
@@ -319,6 +319,7 @@ fn function_facts(
                     value: Fact::Count {
                         of,
                         floor,
+                        table,
                         ceiling,
                         callers: bounds["ceiling"]["callers"].as_array().map_or(0, Vec::len),
                     },

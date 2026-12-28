@@ -416,10 +416,11 @@ impl FunctionView {
                     if no_measurement(s, fill)
                         && !self.editing.as_ref().is_some_and(|e| e.at == *at)
                     {
+                        // Where the code shows none and FreeBSD's list gives some, 0 is no offer.
                         let floor = fill
                             .arity
                             .as_ref()
-                            .and_then(|a| a.values.first())
+                            .and_then(|a| a.values.first().filter(|n| **n > 0 || a.table.is_none()))
                             .map(u32::to_string);
                         let e = self.edit_of(at, s, fill);
                         if let (Some(t), Some(floor)) = (e.text.first_mut(), floor) {
@@ -1519,6 +1520,11 @@ impl FunctionView {
                 true,
             ));
             card.secondary = None;
+        }
+        // atl-107.82: beside the count, what only FreeBSD's list of system calls gives.
+        if let Some(n) = fill.arity.as_ref().and_then(|a| a.table) {
+            let said = crate::words::table_count(n.into());
+            card.reason = format!("{} {said}", card.reason).trim_start().to_string();
         }
         card
     }

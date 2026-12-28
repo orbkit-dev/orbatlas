@@ -279,6 +279,113 @@ fn progress_counts_a_sourced_arity_as_a_persons() {
     );
 }
 
+/// atl-107.82: over a floor of 4 only FreeBSD's table gives, 2 chosen declares the list, and the
+/// header, the evidence and progress say the floor that holds and what the table gives. The control:
+/// the same floor corroborated refuses the 2 and offers 4 and on.
+#[test]
+fn a_count_chosen_below_a_floor_only_freebsds_table_gives_is_declared_and_says_so() {
+    let over = |by: Option<&str>| {
+        let mut m = measured();
+        let arity = &mut m["functions"][nid(RENAME)]["arity"];
+        arity["floor"]["value"] = json!(4);
+        arity["floor"]["kernel_table"] = json!({
+            "own_floor": null, "method": "a test", "assumes": "a test", "task": "ABI-89",
+            "syscalls": [{"nr": 544, "freebsd_name": "procctl", "kernel_arity": 4,
+                          "arguments": [0, 1, 2, 3], "corroborated_by": by}]});
+        arity.as_object_mut().expect("arity").remove("ceiling");
+        m
+    };
+    let names = names_with(entry(Some(chosen(2))));
+    let codes = |m: &Value| -> Vec<&'static str> {
+        support::check(&names, m)
+            .into_iter()
+            .map(|f| f.code)
+            .collect()
+    };
+    let table = "FreeBSD's syscall table gives 4 for the same syscall number, and nothing \
+                 corroborates it";
+    let offer = |m: &Value| {
+        let library = progress::library(&Inputs {
+            measured: m,
+            corpora: &[],
+            hardware: None,
+            names: &names_with(entry(None)),
+            known: &BTreeMap::new(),
+            pages: &[],
+            headers: support::pinned().headers(),
+            others: &atlas_generate::flows::Nothing,
+        });
+        let row = library
+            .entries
+            .into_iter()
+            .find(|e| e.row.key == nid(RENAME));
+        let elements = row.expect("the row").row.progress.elements;
+        // As many arguments are asked for as the floor that holds, or the list, shows.
+        assert_eq!(
+            if m["functions"][nid(RENAME)]["arity"]["floor"]["kernel_table"]["syscalls"][0]
+                ["corroborated_by"]
+                .is_null()
+            {
+                2
+            } else {
+                4
+            },
+            elements
+                .iter()
+                .filter(|e| e.what.ends_with(" name"))
+                .count()
+        );
+        let count = elements.iter().find(|e| e.what == "exact integer arity");
+        count.expect("the element").methods_text()
+    };
+
+    let bare = over(None);
+    assert_eq!(Vec::<&str>::new(), codes(&bare));
+    let text = header_over(&bare, &names);
+    assert!(
+        text.contains("int sceKernelRename(char *from, char *to);")
+            && text.contains(&format!("no caller bounds it ({table})")),
+        "{text}"
+    );
+    let evidence = evidence_over(&bare, &names);
+    assert!(
+        evidence.contains(&format!(
+            "within the measured floor 0 .. no ceiling ({table})"
+        )),
+        "{evidence}"
+    );
+    let offered = offer(&bare);
+    assert!(
+        offered.contains("an arity of 0..6 (floor 0 .. no ceiling") && offered.contains(table),
+        "{offered}"
+    );
+
+    // The function's own floor and its ceiling both 2: the note still says what the table gives. The
+    // control: the same bounds without the table's floor fix the count, and there is no note.
+    let mut agreed = over(None);
+    let arity = &mut agreed["functions"][nid(RENAME)]["arity"];
+    arity["ceiling"] = measured()["functions"][nid(RENAME)]["arity"]["ceiling"].clone();
+    arity["ceiling"]["value"] = json!(2);
+    arity["floor"]["kernel_table"]["own_floor"] = json!(2);
+    let note = "arity 2: a person's choice, the measured floor and ceiling";
+    let text = header_over(&agreed, &names);
+    assert!(text.contains(&format!("{note} ({table})")), "{text}");
+    let arity = &mut agreed["functions"][nid(RENAME)]["arity"];
+    arity["floor"]["value"] = json!(2);
+    if let Some(floor) = arity["floor"].as_object_mut() {
+        floor.remove("kernel_table");
+    }
+    assert!(!header_over(&agreed, &names).contains(note), "control");
+
+    let corroborated = over(Some("AAAAAAAAAAA"));
+    assert!(codes(&corroborated).contains(&"arity-outside-the-bounds"));
+    let offered = offer(&corroborated);
+    assert!(
+        offered.contains("an arity of 4..6 (floor 4 .. no ceiling)") && !offered.contains(table),
+        "control: {offered}"
+    );
+}
+
 // --- decision-15: the parameter list chosen with the arity settles the float and stack bounds ---
 
 /// The rename-like measurement with no float and no stack ceiling, as orbdata's libkernel has

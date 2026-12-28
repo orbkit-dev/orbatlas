@@ -598,8 +598,9 @@ pub struct Reads {
     /// The library's constant sets, each a type a return may spell (decision-24).
     pub set_types: Vec<atlas_api::SetType>,
     /// The width the return is established at (decision-24: what a set of one's own made from the
-    /// return type step is a typedef of), where the measurement establishes one (ATL-85).
-    pub return_bits: Option<(u64, String)>,
+    /// return type step is a typedef of), where the measurement establishes one (ATL-85), and what
+    /// it rests on; none where the entry's own reading of the code gives it (atl-107.81).
+    pub return_bits: Option<(u64, Option<String>)>,
     /// decision-25: the names Sony's image gives the error codes the function returns or lists.
     pub error_names: Vec<atlas_api::ErrorNameProposal>,
 }
@@ -1573,8 +1574,11 @@ pub fn fill_in(
                     function: at.function.clone(),
                 },
                 base,
-                source: r.return_bits.as_ref().map(|(b, rests)| {
-                    measured_width(format!("it returns a {b}-bit value: {rests}"))
+                source: r.return_bits.as_ref().and_then(|(b, rests)| {
+                    let rests = rests.as_ref()?;
+                    Some(measured_width(format!(
+                        "it returns a {b}-bit value: {rests}"
+                    )))
                 }),
                 values,
                 unsettled,
@@ -1621,6 +1625,7 @@ pub fn fill_in(
                 says,
                 bounds: a.bounds.clone(),
                 floor,
+                table: a.table.map(|t| t as u32),
                 ceiling,
                 stack: a.stack.clone(),
                 exact: a.exact.map(|x| x as u32),

@@ -552,18 +552,29 @@ pub fn header_of(measured: &Value, library: &str, nid: &str, name: &str) -> Stri
 
 /// What the page's RETURN VALUES says from the measurement of `record` alone, before a person's
 /// `returns_doc`: the errno conversion and the measured width, each a line nobody edits.
-/// A `void` that stands on a reading ([`names::void_by_reading`]) returns nothing, whatever width
-/// of rax was written.
-pub fn return_facts(entry: Option<&Value>, record: Option<&Value>) -> Vec<String> {
+/// Where the return type stands on a reading over a written rax ([`names::return_by_reading`],
+/// `sizes` the library's), a `void` returns nothing, and of a type wider than the write no width is
+/// said: the measured one is not the return's, and the read one is no measurement.
+pub fn return_facts(
+    entry: Option<&Value>,
+    record: Option<&Value>,
+    sizes: &(impl atlas_shared::types::TypeSizes + ?Sized),
+) -> Vec<String> {
     let mut facts: Vec<String> = Vec::new();
     if record.is_some_and(atlas_external::freebsd_man::converts_errno) {
         facts.push(atlas_external::freebsd_doc::ERRNO.to_string());
     }
-    let void = entry.zip(record);
-    if void.is_some_and(|(e, r)| names::void_by_reading(e, r).is_some()) {
-        facts.push(RETURNS_NOTHING.to_string());
-    } else if let Some((w, _)) = record.and_then(atlas_choices::measured::measured_return) {
-        facts.push(crate::generate::return_fact(&w));
+    let read = entry
+        .zip(record)
+        .and_then(|(e, r)| names::return_by_reading(e, r, sizes));
+    match read.map(|r| r.claim) {
+        Some(names::ReadReturn::Void) => facts.push(RETURNS_NOTHING.to_string()),
+        Some(names::ReadReturn::Wider { .. }) => {}
+        None => facts.extend(
+            record
+                .and_then(atlas_choices::measured::measured_return)
+                .map(|(w, _)| crate::generate::return_fact(&w)),
+        ),
     }
     facts
 }
@@ -713,7 +724,11 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     // RETURN VALUES: what is measured, then a person's text; never how it was learned. Then
     // FreeBSD's where it is carried (ps4-abi decision-40).
     out.push(".Sh RETURN VALUES".into());
-    let mut facts = return_facts(entry, record);
+    let mut facts = return_facts(
+        entry,
+        record,
+        &names::structure_sizes(lib.names_doc, lib.measured),
+    );
     facts.extend(
         entry
             .and_then(|e| e["returns_doc"].as_str())

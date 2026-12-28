@@ -121,7 +121,8 @@ functions as for ours. A type inside that nothing declares is told apart and ref
 ## A chosen arity's parameter list (ATL-54, decision-15)
 
 ps4-abi decision-39 lets a function entry carry `arity: {value: N, sources: [...]}`, the integer
-arity a person chose within the measured bounds. With it, the entry's `params` settle the float and
+arity a person chose within the measured bounds. The floor of those bounds is the one the function's
+own code or a corroborated syscall number gives (atl-107.82, below). With it, the entry's `params` settle the float and
 the stack ceilings as well, each 0, where every one of the N parameters has a `type` a source backs
 and of the integer class: a pointer, or a scalar of the sizes table that is not a float (`int`,
 `size_t`, `uint32_t`, ...). The stack count is settled at the parameters past the sixth (below). A `float`, a `double`, a `long double`, a structure or array passed by value,
@@ -131,6 +132,17 @@ the chosen list's, not a measurement's.
 
 A measured float floor or stack floor above 0 still contradicts such a list:
 `fewer-floats-than-the-floor` or `fewer-stack-than-the-floor`, as before.
+
+### A floor only FreeBSD's syscall table gives (atl-107.82)
+
+Where a function makes a system call, the measurement may take a floor from the arity FreeBSD's
+table gives for the same number. Sony reused some of the numbers, so such a floor holds only where
+an export corroborates the number (ps4-abi decision-28, `kernel_table.syscalls[].corroborated_by`).
+A choice is held to the floor without the uncorroborated part: `arity-outside-the-bounds`,
+`fewer-than-the-floor`, the counts and the arguments the app offers, and the generator go by that one
+floor (`names::floor_of`). Where the recorded floor is higher, the bounds say so: *floor 0 .. no
+ceiling (FreeBSD's syscall table gives 4 for the same syscall number, and nothing corroborates it)*.
+With no count chosen the list waits, as for any count the measurement leaves open.
 
 ### An arity above six (atl-107.57)
 
@@ -168,6 +180,24 @@ backs `returns` and no measured caller reads rax after the call.
   recorded `errno_conversion`.
 - The measurement is not changed. The header's note and the evidence say that the `void` is a
   reading over a measured write, and the manual page that the function returns no value.
+
+## A type wider than the measured write of rax (atl-107.81)
+
+The run takes one path, so its last write of rax gives the width of an instruction on that path: a
+function that returns NULL early and an address otherwise is measured at 32 bits (`xor eax, eax`).
+A type wider than the write, up to 64 bits, is accepted by the same rule as `void`: a source of kind
+`reading` or `model-reading` backs `returns`, no measured caller reads rax after the call, and the
+function does not return SCE's error conversion. A width the callers' reads establish holds the type
+whatever its source, and so does the written width for a narrower type.
+
+- The header's note and the evidence say that the type is a reading, wider than the measured write;
+  the manual page's RETURN VALUES states no width, and its EVIDENCE has the same sentences.
+- A constant set bound to such a return is held to the width of the type read (`binding-not-the-base`).
+
+Where nothing establishes a return width (the run ended in a fault, the callers only pass the
+result on, or their reads tie), a type with a source of any kind is the person's sourced choice, as
+for an argument's width: progress says its source beside `return width`, and the return type step is
+done. With no caller measured the step waits for one.
 
 ## Ready on an unspecified declaration (ATL-54)
 

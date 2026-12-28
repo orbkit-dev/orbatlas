@@ -565,12 +565,34 @@ fn return_values_of_a_void_read_in_the_code_state_no_width() {
         let entry = json!({"function": "sceSynthetic", "returns": returns, "sources": [
             {"for": ["returns"], "kind": kind, "image": "synthetic.sprx", "at": "0x37",
              "fact": "f"}]});
-        manuals::return_facts(Some(&entry), Some(&record))
+        let sizes = BTreeMap::<String, u64>::new();
+        manuals::return_facts(Some(&entry), Some(&record), &sizes)
     };
     assert_eq!(vec![manuals::RETURNS_NOTHING], facts("void", "reading"));
     for (returns, kind) in [("int64_t", "reading"), ("void", "measurement")] {
         let said = facts(returns, kind).join(" ");
         assert!(said.contains("64 bits wide"), "{returns} {kind}: {said}");
+    }
+}
+
+/// atl-107.81: of a type read wider than the write of rax the page states no width: neither the
+/// measured one, which is not the return's, nor the read one, which nothing measured. The controls:
+/// the same type with another source, and the written width, state the measured one.
+#[test]
+fn return_values_of_a_type_read_wider_state_no_width() {
+    let record = json!({"returns": [
+        {"by": "instruction", "bits": 32, "ret_at": "0x51", "at": "0x37"}]});
+    let facts = |returns: &str, kind: &str| {
+        let entry = json!({"function": "sceSynthetic", "returns": returns, "sources": [
+            {"for": ["returns"], "kind": kind, "image": "synthetic.sprx", "at": "0x37",
+             "fact": "f"}]});
+        let sizes = BTreeMap::<String, u64>::new();
+        manuals::return_facts(Some(&entry), Some(&record), &sizes)
+    };
+    assert_eq!(Vec::<String>::new(), facts("void *", "reading"));
+    for (returns, kind) in [("void *", "measurement"), ("int32_t", "reading")] {
+        let said = facts(returns, kind).join(" ");
+        assert!(said.contains("32 bits wide"), "{returns} {kind}: {said}");
     }
 }
 

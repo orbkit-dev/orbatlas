@@ -1069,13 +1069,13 @@ pub struct Passed {
     pub callee_position: u64,
 }
 
-/// The argument registers of the function `nid` of `measured` that are passed along and no
-/// argument (ATL-59.15), above `settled`, the count a person settled, up to the positions its
-/// listing shows (the measured floor, the callers' ceiling): each one the run saw reach a call or
-/// a syscall unmoved (`flows`, ps4-abi ABI-53), with no use of its own (`uses`, ABI-46: read,
-/// written through, read as an operand, moved) and below no measured floor; where it reaches more
-/// than one, the first in the function's own code. Measured facts on the path the run took; never
-/// a guess at another.
+/// The argument registers of the function `nid` of `measured` that are passed along and no argument
+/// (ATL-59.15), above `settled`, the count a person settled, up to the positions its listing shows
+/// (the measured floor, the callers' ceiling): each one the run saw reach a call or a syscall
+/// unmoved (`flows`, ps4-abi ABI-53), with no use of its own (`uses`, ABI-46: read, written
+/// through, read as an operand, moved) and below no floor a choice is held to
+/// ([`floor_of`](atlas_choices::names::floor_of)); where it reaches more than one, the first in the
+/// function's own code. Measured facts on the path the run took; never a guess at another.
 pub fn passed_along(
     image: &Image,
     measured: &Value,
@@ -1090,11 +1090,7 @@ pub fn passed_along(
         .and_then(|a| image.decode(a, LIMIT).ok())
         .map(|insns| insns.iter().map(Instruction::ip).collect())
         .unwrap_or_default();
-    let floor = record
-        .arity
-        .as_ref()
-        .and_then(|a| a.floor.as_ref())
-        .map_or(0, |f| f.value as usize);
+    let floor = atlas_choices::names::floor_of(&record, "arity").unwrap_or(0) as usize;
     let own = |register: &str| {
         record.uses.iter().flat_map(|u| &u.sites).any(|s| {
             s.register.as_deref() == Some(register) && s.how.as_deref() != Some("reached a syscall")

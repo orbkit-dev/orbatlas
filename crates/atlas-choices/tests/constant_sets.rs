@@ -340,6 +340,38 @@ fn a_set_s_base_is_a_fixed_width_integer_its_bindings_are_held_to() {
     };
     assert_eq!(returned("int32_t"), Vec::<String>::new());
     assert_eq!(returned("int64_t"), ["bindings[0]: binding-not-the-base"]);
+    // atl-107.81: over a mere write of rax the type the entry reads in the code gives the width.
+    // The controls: the entry returning the written width, and the callers' reads above.
+    r["functions"][nid("sceTinyClockGet")]["return_use"] = Value::Null;
+    r["functions"][nid("sceTinyClockGet")]["returns"] =
+        json!([{"by": "instruction", "bits": 32, "at": "0x1010", "ret_at": "0x1012"}]);
+    let over_a_write = |returns: &str, base: &str| {
+        let mut s = clock_set();
+        s["base"] = json!(base);
+        let mut doc = names_with(s, to_return.clone());
+        doc["functions"][0]["returns"] = json!(returns);
+        faults(&doc, &r)
+    };
+    let refused = ["bindings[0]: binding-not-the-base"];
+    assert_eq!(over_a_write("int64_t", "int64_t"), Vec::<String>::new());
+    assert_eq!(over_a_write("clockid", "int64_t"), Vec::<String>::new());
+    assert_eq!(over_a_write("int64_t", "int32_t"), refused);
+    // The refusal says which of the two gives the width.
+    let said = |returns: &str, base: &str| {
+        let mut s = clock_set();
+        s["base"] = json!(base);
+        let mut doc = names_with(s, to_return.clone());
+        doc["functions"][0]["returns"] = json!(returns);
+        names::check_all(&doc, Some(&r), None, &[], support::headers())
+            .into_iter()
+            .find(|f| f.code == "binding-not-the-base")
+            .expect("refused")
+            .message
+    };
+    assert!(said("int64_t", "int32_t").contains("returns is read in the code at 64 bits"));
+    assert!(said("int32_t", "int64_t").contains("returns is measured at 32 bits"));
+    assert_eq!(over_a_write("int32_t", "int64_t"), refused);
+    assert_eq!(over_a_write("int32_t", "int32_t"), Vec::<String>::new());
     // A place spelling the set's name is held by its type's rules, the type its base's size.
     let found = all_faults(
         &spelled(Some(status(Some("int16_t"))), "SceCommonDialogStatus"),

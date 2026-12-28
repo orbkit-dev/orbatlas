@@ -83,15 +83,10 @@ pub fn not_given_yet(code: &str) -> bool {
 /// Why an entry needs a return type: it is a choice either way, and where the measurement
 /// establishes the return's width (`record`), that width bounds the type chosen.
 fn missing_returns(record: Option<&Function>) -> String {
-    let held = match record.and_then(crate::measured::measured_return) {
-        Some((MeasuredReturn::Bits(bits), _)) => {
-            format!("the measured return is {bits} bits wide, and the type is held to that width")
-        }
-        Some((MeasuredReturn::Address, _)) => {
-            "the measured return is an address, and the type is held to a pointer".to_string()
-        }
-        None => "no measurement here establishes its width".to_string(),
-    };
+    let held = record.map_or_else(
+        || "no measurement here establishes its width".to_string(),
+        super::types::held_return,
+    );
     format!(
         "a return type is required. ⚠ The type is a choice, and the generated header says so; \
          {held}. Leaving it out would make the generator choose instead"

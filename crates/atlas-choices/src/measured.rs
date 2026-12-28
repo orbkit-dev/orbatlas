@@ -448,13 +448,25 @@ pub fn measured_return(record: &impl FunctionRecord) -> Option<(names::MeasuredR
             Bits(*bits),
             format!("most callers read rax at {bits} bits ({source}, ABI-28)"),
         )),
-        ([], Some(w)) => Some((
-            Bits(w),
-            format!(
-                "no caller read rax, and every ret the run reached follows a {w}-bit write by the \
-                 function's own code (ABI-18)"
-            ),
-        )),
+        ([], Some(w)) => {
+            // The summary is the strongest corpus's: another corpus's caller may read rax, and no
+            // width is taken from it here.
+            let readers = result_readers(&*record).len();
+            let callers = match readers {
+                0 => "no caller read rax".to_string(),
+                n => format!(
+                    "the callers whose use of rax is summed up did not read it, {n} call site(s) \
+                     of another corpus did"
+                ),
+            };
+            Some((
+                Bits(w),
+                format!(
+                    "{callers}, and every ret the run reached follows a {w}-bit write by the \
+                     function's own code (ABI-18)"
+                ),
+            ))
+        }
         _ => None,
     }
 }

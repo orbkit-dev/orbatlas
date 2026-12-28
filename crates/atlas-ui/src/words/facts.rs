@@ -595,6 +595,15 @@ pub fn flow(position: usize, to: &str, callee_position: usize, moved: bool) -> S
     }
 }
 
+/// The count only FreeBSD's list of system calls gives (atl-107.82), beside what the code shows: the
+/// one sentence of the evidence and of the argument count's card.
+pub fn table_count(n: u64) -> String {
+    format!(
+        "FreeBSD's list of system calls gives {n} for the same number, and nothing confirms it is \
+         the same call."
+    )
+}
+
 /// One fact, as one sentence of the evidence (board `Main`).
 pub fn fact(f: &Fact) -> String {
     fact_of(f, None)
@@ -605,8 +614,18 @@ pub fn fact(f: &Fact) -> String {
 pub fn fact_of(f: &Fact, origin: Option<Origin>) -> String {
     match f {
         Fact::Count {
-            of, floor, ceiling, ..
-        } => count_sentence(*of, *floor, *ceiling),
+            of,
+            floor,
+            table,
+            ceiling,
+            ..
+        } => {
+            let said = count_sentence(*of, *floor, *ceiling);
+            match table {
+                Some(n) => format!("{said} {}", table_count(*n)),
+                None => said,
+            }
+        }
         Fact::Variadic { verdict } => match verdict {
             Some(false) => "It takes a fixed list of arguments.".into(),
             Some(true) => "It takes a variable list of arguments.".into(),
@@ -1695,6 +1714,28 @@ mod tests {
         assert!(no_measurement(Some(1), &s).contains("its callers do not show one"));
     }
 
+    /// atl-107.82: a count says the higher number only FreeBSD's list of system calls gives, and that
+    /// nothing confirms it. The control: a count with none says only what the code shows.
+    #[test]
+    fn a_count_says_what_only_freebsds_list_gives() {
+        let count = |table| {
+            fact(&Fact::Count {
+                of: Registers::Integer,
+                floor: Some(0),
+                table,
+                ceiling: None,
+                callers: 0,
+            })
+        };
+        let said = count(Some(4));
+        assert!(said.starts_with(&count(None)), "{said}");
+        assert!(
+            said.contains("gives 4 for the same number") && said.contains("nothing confirms"),
+            "{said}"
+        );
+        assert!(!count(None).contains("FreeBSD"), "control");
+    }
+
     /// No sentence says a key of measured/, an argument counted from 0, or a bound's internal
     /// word; an argument at position 0 is argument 1. The control: a key no word is known for is
     /// counted, not named.
@@ -1704,12 +1745,14 @@ mod tests {
             Fact::Count {
                 of: Registers::Integer,
                 floor: Some(2),
+                table: Some(4),
                 ceiling: None,
                 callers: 0,
             },
             Fact::Count {
                 of: Registers::Float,
                 floor: None,
+                table: None,
                 ceiling: Some(0),
                 callers: 1,
             },

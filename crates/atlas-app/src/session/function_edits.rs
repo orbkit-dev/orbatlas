@@ -4,6 +4,7 @@
 //! The session: edits: functions.
 
 use crate::*;
+use atlas_format::measured::FunctionRecord as _;
 
 pub(crate) struct TrialPoint {
     edits: Edits,
@@ -912,6 +913,7 @@ impl Session {
         Some(ArityChoice {
             values: names::arity_choices(record).collect(),
             bounds: names::bounds_phrase(record),
+            table: names::table_floor(&record.function()),
             stack: (*names::arity_choices(record).end() > names::MAX_INTEGER_ARITY)
                 .then(|| names::stack_basis(record)),
             exact: atlas_generate::generate::exact_integer_arity(record).ok(),
@@ -963,11 +965,12 @@ impl Session {
     }
 
     /// The integer argument each row of `nid`'s parameters is: the names entry's in order
-    /// ([`names::argument_numbers`]), then the arguments it does not declare below the measured
-    /// floor, or below the count a person chose, which may lie on the stack past it.
+    /// ([`names::argument_numbers`]), then the arguments it does not declare below the floor a
+    /// choice is held to ([`names::floor_of`]), or below the count a person chose, which may lie on
+    /// the stack past it.
     pub fn arguments_of(&self, nid: &str) -> Vec<Option<usize>> {
         let record = &self.lib.measured["functions"][nid];
-        let floor = bounds(record, "arity").floor.map_or(0, |f| f.value);
+        let floor = names::floor_of(&record.function(), "arity").unwrap_or(0);
         // A count outside the bounds is refused by the check, and adds no row here.
         let chosen = self
             .function_entry(nid)

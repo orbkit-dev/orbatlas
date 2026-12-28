@@ -167,6 +167,53 @@ fn a_measured_class_of_a_wrappers_argument_stays_established() {
         .contains(&"arg 1 width: passed unmoved to syscall 73".to_string()));
 }
 
+/// atl-107.81: a return width nothing established is said as the return type's source where a
+/// caller is measured, as an argument's width is. The controls: the same type with no source, with
+/// one of a kind that backs no return type, and a `void` that a caller's read contradicts, leave it
+/// with no way known.
+#[test]
+fn a_sourced_return_type_is_said_beside_a_width_nothing_established() {
+    let width = |returns: &str, (part, kind): (&str, &str), uses: &[Value]| {
+        let mut record = wrapper("sceKernelMoved", false, true, &[73]);
+        record["returns"] = Value::Null;
+        record["return_use"] = Value::Null;
+        record["callers"] = uses
+            .iter()
+            .enumerate()
+            .map(|(i, u)| json!({"id": format!("some.sprx:fn_10:0x{i}"), "result_use": u}))
+            .collect();
+        let doc = measured(&[("sceKernelMoved", record)]);
+        let names = names_doc(&format!(
+            "functions:\n- function: \"sceKernelMoved\"\n  returns: \"{returns}\"\n  sources:\n  \
+             - {{\"for\": [\"{part}\"], \"kind\": \"{kind}\", \"image\": \"libkernel.sprx\", \
+             \"at\": \"0x10\"}}\n"
+        ));
+        let lib = library(&doc, &names);
+        let e = row(&lib, "sceKernelMoved");
+        let found = e.row.progress.elements.iter();
+        let width = found.clone().find(|x| x.what == "return width");
+        let width = width.expect("return width").clone();
+        assert!(!width.established);
+        width.methods
+    };
+    let unread = [json!({"by": "returned", "at": "0x29"})];
+    let sourced = vec![Method::Sourced("reading".into())];
+    assert_eq!(sourced, width("void *", ("returns", "reading"), &unread));
+    let none_known = |m: Vec<Method>| matches!(m[..], [Method::NoneKnown(_)]);
+    assert!(none_known(width("void *", ("doc", "reading"), &unread)));
+    assert!(none_known(width(
+        "void *",
+        ("returns", "sony-name"),
+        &unread
+    )));
+    let read = |bits: u64| json!({"by": "read", "at": "0x29", "bits": bits, "address": false});
+    assert!(none_known(width(
+        "void",
+        ("returns", "reading"),
+        &[read(32), read(64)]
+    )));
+}
+
 /// Where nothing measured a class or a width and names/ gives the parameter a type with a source,
 /// the item says the source's kind instead of "none known", and is still not established. The
 /// control: the same type with a source that backs only the name says "none known".

@@ -197,6 +197,37 @@ fn a_count_the_tool_cannot_find_offers_ways_on_and_is_settled_as_yours() {
     assert!(!has(&h, "Park it"));
 }
 
+/// atl-107.82: the count's card says the number only FreeBSD's list of system calls gives, in the
+/// words of the evidence, and offers no 0 beside it. The controls: a count the code shows is still
+/// offered, and without the list's number the card says nothing of FreeBSD and offers the 0.
+#[test]
+fn the_counts_card_says_what_only_freebsds_list_gives_and_offers_no_zero() {
+    let card = |change: fn(&mut atlas_api::FillIn)| {
+        let (mut probe, _) = support::probe::Probe::new(Fake::tiny());
+        probe.fill = Some(change);
+        let mut app = AtlasUi::new(Box::new(probe));
+        app.show_tab(Tab::Steps);
+        app.sel.function = Some(named("sceTinyTakesMode"));
+        let mut h = harness_sized(app, TALL);
+        h.run_steps(4);
+        let said = h
+            .query_all_by_label_contains(&atlas_ui::words::table_count(4))
+            .next()
+            .is_some();
+        (said, support::value_of(&h, "count").unwrap_or_default())
+    };
+    fn bounds(fill: &mut atlas_api::FillIn, floor: Option<u32>, table: Option<u32>) {
+        if let Some(a) = &mut fill.arity {
+            a.values = (floor.unwrap_or(0)..=6).collect();
+            (a.floor, a.table) = (floor, table);
+        }
+    }
+    let one = "1".to_string();
+    assert_eq!(card(|f| bounds(f, None, Some(4))), (true, String::new()));
+    assert_eq!(card(|f| bounds(f, Some(1), Some(4))), (true, one));
+    assert_eq!(card(|f| bounds(f, None, None)), (false, "0".to_string()));
+}
+
 /// Rule 2: the result shows, before the proposal is accepted, the lines it will change, and once
 /// it is accepted, what the after-preview said. The control: before accepting, the result is not
 /// the preview's.

@@ -941,7 +941,7 @@ fn function_elements(
     let count = settled
         .or(exact.ok())
         .or(value("arity", "ceiling"))
-        .or(value("arity", "floor"))
+        .or(names::floor_of(function, "arity"))
         .unwrap_or(0)
         .max(listed);
     let mut own_missing: Vec<String> = out
@@ -959,6 +959,7 @@ fn function_elements(
         page,
         params,
         positions: &positions,
+        sizes: &sizes,
         named: written.or(known),
     };
     for i in 0..count as usize {
@@ -985,20 +986,32 @@ fn return_elements(
     out: &mut Vec<Element>,
 ) {
     let width = atlas_choices::measured::measured_return(a.function).is_some();
+    // As an argument's width (atl-107.81): a type names/ gives with a source is said beside a
+    // width nothing measured, unless a caller contradicts it.
+    let sourced = entry
+        .filter(|e| {
+            e["returns"].as_str().is_some_and(|r| !r.trim().is_empty())
+                && names::backed_parts("function", e).contains("returns")
+                && names::return_disagreement(e, a.function, a.sizes).is_none()
+        })
+        .and_then(|e| sourced_by(e, "returns"));
     if !width {
         own_missing.push("return width".into());
     }
     out.push(Element::measured(
         "return width",
         width,
-        vec![if a.callers {
-            Method::NoneKnown(
-                "its callers' reads and its own writes establish no one width (ABI-28, ABI-18)"
-                    .into(),
-            )
-        } else {
-            Method::CorpusOrConsole
-        }],
+        with_sourced(
+            if a.callers {
+                Method::NoneKnown(
+                    "its callers' reads and its own writes establish no one width (ABI-28, ABI-18)"
+                        .into(),
+                )
+            } else {
+                Method::CorpusOrConsole
+            },
+            sourced.as_ref(),
+        ),
     ));
     if a.ours {
         let returns = entry.is_some_and(|e| {
@@ -1047,8 +1060,36 @@ struct Args<'a, 'f> {
     /// Its names entry's parameters, and the integer position of each.
     params: &'a [Value],
     positions: &'a [Option<u64>],
+    /// The library's structures and sets, as a type is sized by them.
+    sizes: &'a atlas_shared::types::Sizes,
     /// Its name: names/', else ps4libdoc's.
     named: Option<&'a str>,
+}
+
+/// The kind of the first source of `entry` for `part`, as a way ([`Method::Sourced`], ps4-abi
+/// ABI-142): said beside what no measurement showed.
+fn sourced_by(entry: &Value, part: &str) -> Option<Method> {
+    entry["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|s| {
+            s["for"]
+                .as_array()
+                .is_some_and(|f| f.iter().any(|p| p == part))
+        })
+        .and_then(|s| s["kind"].as_str())
+        .map(|k| Method::Sourced(k.to_string()))
+}
+
+/// `method` with a person's sourced choice beside it: in its place where nothing known could
+/// establish the element.
+fn with_sourced(method: Method, sourced: Option<&Method>) -> Vec<Method> {
+    match (method, sourced) {
+        (Method::NoneKnown(_), Some(s)) => vec![s.clone()],
+        (m, Some(s)) => vec![m, s.clone()],
+        (m, None) => vec![m],
+    }
 }
 
 /// The page's proposal for integer argument `i`, its name (`name`) or its type: where the page
@@ -1111,25 +1152,7 @@ fn arg_elements(
         && param.is_some_and(|p| p["name"].as_str().is_some_and(|n| !n.is_empty()));
     let typed = backed.contains("type");
     // ps4-abi ABI-142: a type names/ gives with a source is said beside what no measurement showed.
-    let sourced = param
-        .filter(|_| typed)
-        .and_then(|p| p["sources"].as_array())
-        .into_iter()
-        .flatten()
-        .find(|s| {
-            s["for"]
-                .as_array()
-                .is_some_and(|f| f.contains(&"type".into()))
-        })
-        .and_then(|s| s["kind"].as_str())
-        .map(|k| Method::Sourced(k.to_string()));
-    let with_sourced = |m: Method| -> Vec<Method> {
-        match (m, &sourced) {
-            (Method::NoneKnown(_), Some(s)) => vec![s.clone()],
-            (m, Some(s)) => vec![m, s.clone()],
-            (m, None) => vec![m],
-        }
-    };
+    let sourced = param.filter(|_| typed).and_then(|p| sourced_by(p, "type"));
     // ps4-abi ABI-142, ABI-143: an argument only the kernel reads, here or down a chain of whole
     // passes, has no class or width to measure.
     let kernel = if stack || (class && width) {
@@ -1153,7 +1176,7 @@ fn arg_elements(
         match &kernel {
             Some(why) if !established => not_applicable.push(format!("{what}: {why}")),
             _ => {
-                let mut methods = with_sourced(method);
+                let mut methods = with_sourced(method, sourced.as_ref());
                 // ps4-abi ABI-144: where it reaches after arithmetic, beside what could establish it.
                 if !established && what.ends_with("class") {
                     methods.extend(derived_arg(a.facts, a.nid, i));

@@ -248,6 +248,8 @@ pub struct ArityChoice {
     pub values: Vec<u64>,
     /// `floor 2 .. ceiling 3`.
     pub bounds: String,
+    /// The higher floor only FreeBSD's syscall table gives ([`names::table_floor`]).
+    pub table: Option<u64>,
     /// What the measurement says of the stack arguments ([`names::stack_basis`]), where a value
     /// past six is offered: the bounds count registers and say nothing of them.
     pub stack: Option<String>,

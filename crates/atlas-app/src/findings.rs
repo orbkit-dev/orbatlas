@@ -6,6 +6,7 @@
 //! address points into the listing, and a listing line selects the findings seen at its address.
 
 use atlas_decomp::listing::{Line, SpanKind};
+use atlas_format::measured::FunctionRecord as _;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -154,13 +155,24 @@ fn basis(what: String, fact: &Value, parent: Option<&Value>) -> Basis {
     }
 }
 
+/// The floor of `key` a choice is held to ([`names::floor_of`]), and the higher one only FreeBSD's
+/// syscall table gives ([`names::table_floor`]): what a count says as a fact.
+pub(crate) fn floors(record: &Value, key: &str) -> (Option<u64>, Option<u64>) {
+    use atlas_choices::names;
+    let record = record.function();
+    (
+        names::floor_of(&record, key),
+        names::table_floor(&record).filter(|_| key == "arity"),
+    )
+}
+
 /// The facts a line of the function's own facts says (ATL-55.12): read off its record, as
 /// [`of`]'s bases are; `short` is [`Session::function_findings`]' line, read only where it names
 /// what the record holds by its NID alone (a callee, a page).
 fn facts(record: &Value, label: &str, short: &str) -> Vec<atlas_api::Fact> {
     use atlas_api::{Fact, Registers};
     let count = |key: &str, of: Registers| {
-        let floor = record[key]["floor"]["value"].as_u64();
+        let (floor, table) = floors(record, key);
         let ceiling = record[key]["ceiling"]["value"].as_u64();
         let callers = record[key]["ceiling"]["callers"]
             .as_array()
@@ -168,6 +180,7 @@ fn facts(record: &Value, label: &str, short: &str) -> Vec<atlas_api::Fact> {
         vec![Fact::Count {
             of,
             floor,
+            table,
             ceiling,
             callers,
         }]

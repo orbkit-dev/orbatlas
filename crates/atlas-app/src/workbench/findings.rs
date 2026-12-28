@@ -4,6 +4,7 @@
 //! The workbench: findings (ps4-abi doc-5 §3.4).
 
 use super::*;
+use atlas_format::measured::FunctionRecord as _;
 
 impl Workbench {
     /// Function `nid`'s findings.
@@ -60,9 +61,8 @@ impl Workbench {
     pub fn parameters(&self, nid: &str) -> (Head, Vec<Param>) {
         let entry = self.session.function_entry_of(nid);
         let members = entry.as_ref().map(|e| e.params()).unwrap_or_default();
-        let floor = crate::bounds(&self.session.measured()["functions"][nid], "arity")
-            .floor
-            .map_or(0, |f| f.value) as usize;
+        let record = self.session.measured()["functions"][nid].function();
+        let floor = atlas_choices::names::floor_of(&record, "arity").unwrap_or(0) as usize;
         let trees = self.session.freebsd_trees();
         let arguments = self.session.arguments_of(nid);
         let rows = arguments
@@ -114,6 +114,10 @@ impl Workbench {
                 entry.as_ref(),
                 self.session.measured()["functions"].get(nid),
                 trees,
+                &atlas_choices::names::structure_sizes(
+                    self.session.names(),
+                    self.session.measured(),
+                ),
             ),
             rows,
         )

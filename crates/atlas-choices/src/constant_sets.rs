@@ -622,13 +622,17 @@ pub struct Site {
     pub bits: u64,
     /// Whether the place is a return.
     pub returns: bool,
+    /// Whether a reading of the code gives the width, over a narrower measured write of rax
+    /// ([`crate::names::return_by_reading`], atl-107.81).
+    pub read: bool,
 }
 
 /// Every place a binding names/ holds of the set `set` reaches that `measured` gives a width (a
 /// parameter's, a return's, a type's): a parameter (the width its integer register is used at) and
-/// a return (the width it is established at). A place spelling the set's own name is held by its
-/// type's own rules, the type sized by the base; a field is the structure's to hold; a libc
-/// function's parameter is measured by no record of this file.
+/// a return (the width it is established at, or a reading of the code gives over a mere write). A
+/// place spelling the set's own name is held by its type's own rules, the type sized by the base; a
+/// field is the structure's to hold; a libc function's parameter is measured by no record of this
+/// file.
 pub fn sites(names: &Map<String, Value>, measured: Option<&Value>, set: &str) -> Vec<Site> {
     let Some(measured) = measured.filter(|m| m["functions"].is_object()) else {
         return Vec::new();
@@ -666,9 +670,18 @@ pub fn sites(names: &Map<String, Value>, measured: Option<&Value>, set: &str) ->
             .find(|w| w.position == register);
         w.map(|w| w.bits)
     };
-    let return_bits = |r: &Value| match crate::measured::measured_return(r) {
-        Some((crate::names::MeasuredReturn::Bits(b), _)) => Some(b),
-        _ => None,
+    let sizes = crate::names::structure_sizes(names, measured);
+    // The width a return is held to, and whether a reading gives it ([`Site::read`]).
+    let return_bits = |f: Option<&Value>, r: &Value| -> Option<(u64, bool)> {
+        use crate::names::{MeasuredReturn, ReadReturn};
+        let read = f.and_then(|f| crate::names::return_by_reading(f, r, &sizes));
+        if let Some(ReadReturn::Wider { bits, .. }) = read.map(|r| r.claim) {
+            return Some((bits, true));
+        }
+        match crate::measured::measured_return(r) {
+            Some((MeasuredReturn::Bits(b), _)) => Some((b, false)),
+            _ => None,
+        }
     };
     let entry_of = |name: &str| {
         functions
@@ -704,15 +717,17 @@ pub fn sites(names: &Map<String, Value>, measured: Option<&Value>, set: &str) ->
                         words: format!("{name} argument {k}"),
                         bits,
                         returns: false,
+                        read: false,
                     });
                 }
             }
-            if let Some(bits) = returns.then(|| return_bits(r)).flatten() {
+            if let Some((bits, read)) = returns.then(|| return_bits(Some(f), r)).flatten() {
                 out.push(Site {
                     at: at.to_string(),
                     words: format!("what {name} returns"),
                     bits,
                     returns: true,
+                    read,
                 });
             }
         }
@@ -734,16 +749,19 @@ pub fn sites(names: &Map<String, Value>, measured: Option<&Value>, set: &str) ->
                         words: format!("{function} argument {param}"),
                         bits,
                         returns: false,
+                        read: false,
                     });
                 }
             }
             Ok(Target::Returns { function }) => {
-                if let Some(bits) = record(&function).and_then(return_bits) {
+                let held = record(&function).and_then(|r| return_bits(entry_of(&function), r));
+                if let Some((bits, read)) = held {
                     out.push(Site {
                         at,
                         words: format!("what {function} returns"),
                         bits,
                         returns: true,
+                        read,
                     });
                 }
             }
@@ -1187,9 +1205,15 @@ fn check_base(
                 s.at.clone(),
                 NOT_THE_BASE,
                 format!(
-                    "{} is measured at {} bits and the set {name}'s base {base} is {bits}: a set \
+                    "{} is {} at {} bits and the set {name}'s base {base} is {bits}: a set \
                      bound to a place is held to its width (decision-24)",
-                    s.words, s.bits
+                    s.words,
+                    if s.read {
+                        "read in the code"
+                    } else {
+                        "measured"
+                    },
+                    s.bits
                 ),
             );
         }

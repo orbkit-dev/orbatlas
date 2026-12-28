@@ -1399,11 +1399,19 @@ impl App {
                 .unwrap_or_default(),
             return_bits: self
                 .on_edit_function(f, |wb| {
+                    use atlas_choices::names::{self, MeasuredReturn, ReadReturn};
                     let record = &wb.session.measured()["functions"][nid];
+                    let sizes = names::structure_sizes(wb.session.names(), wb.session.measured());
+                    let read = wb
+                        .session
+                        .function_entry(nid)
+                        .map(|i| &wb.session.names()["functions"][i])
+                        .and_then(|e| names::return_by_reading(e, record, &sizes));
+                    if let Some(ReadReturn::Wider { bits, .. }) = read.map(|r| r.claim) {
+                        return Ok(Some((bits, None)));
+                    }
                     Ok(match atlas_choices::measured::measured_return(record) {
-                        Some((atlas_choices::names::MeasuredReturn::Bits(b), rests)) => {
-                            Some((b, rests))
-                        }
+                        Some((MeasuredReturn::Bits(b), rests)) => Some((b, Some(rests))),
                         _ => None,
                     })
                 })

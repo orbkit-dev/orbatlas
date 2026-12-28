@@ -810,10 +810,15 @@ pub struct Param {
 /// The parts of a function's own entry a person writes prose or a type for, each needing a source.
 const HEAD_PARTS: &[&str] = &["returns", "doc", "returns_doc", "errors", "freebsd_page"];
 
-fn head(entry: Option<&FunctionEntry>, record: Option<&Value>, trees: &[Tree]) -> Head {
+fn head(
+    entry: Option<&FunctionEntry>,
+    record: Option<&Value>,
+    trees: &[Tree],
+    sizes: &atlas_shared::types::Sizes,
+) -> Head {
     let Some(e) = entry else {
         return Head {
-            returns_measured: atlas_generate::manuals::return_facts(None, record),
+            returns_measured: atlas_generate::manuals::return_facts(None, record, sizes),
             ..Head::default()
         };
     };
@@ -850,6 +855,7 @@ fn head(entry: Option<&FunctionEntry>, record: Option<&Value>, trees: &[Tree]) -
         returns_measured: atlas_generate::manuals::return_facts(
             serde_json::to_value(e).ok().as_ref(),
             record,
+            sizes,
         ),
         sourced: sourced(&cited),
         cited,

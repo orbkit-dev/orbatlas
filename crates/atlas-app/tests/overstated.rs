@@ -113,6 +113,72 @@ fn a_floor_the_syscall_table_raised_shows_its_rows_and_what_is_exact() {
     assert!(findings.contains("raised it, corroborated"), "{findings}");
 }
 
+/// atl-107.82: the counts offered, the count a person sets and the arguments asked for go by the floor
+/// that holds, never by the one only FreeBSD's table gives, which the bounds name. The control is the
+/// same floor corroborated: 1 is refused and both arguments are asked for.
+#[test]
+fn a_count_is_offered_and_set_by_the_floor_that_holds() {
+    let dir = Dir::new("offered");
+    let (weak, strong) = ("sceTestWeak", "sceTestStrong");
+    let wait6 = nid("wait6");
+    let mut s = session(
+        &dir.0,
+        json!({nid(weak): raised(None, None), nid(strong): raised(Some(&wait6), None),
+               wait6.clone(): {"address": "0x40", "syscalls": [{"nr": 532}]}}),
+    );
+    for name in [weak, strong] {
+        s.name_function(&nid(name), name).expect("named");
+    }
+    let table = "FreeBSD's syscall table gives 2 for the same syscall number";
+    let offered = s.arity_choice(&nid(weak)).expect("measured");
+    assert_eq!(Some(&0), offered.values.first());
+    assert!(offered.bounds.contains(table), "{}", offered.bounds);
+    assert_eq!(Some(2), offered.table);
+    assert_eq!(0, s.arguments_of(&nid(weak)).len());
+    assert_eq!(Ok(true), s.set_arity(&nid(weak), "1"));
+    assert_eq!(1, s.arguments_of(&nid(weak)).len());
+    let shown = s.param_measure(&nid(weak), 1);
+    assert!(shown.contains("nothing corroborates"), "{shown}");
+
+    let offered = s.arity_choice(&nid(strong)).expect("measured");
+    assert_eq!(Some(&2), offered.values.first());
+    assert!(!offered.bounds.contains("FreeBSD"), "{}", offered.bounds);
+    assert_eq!(None, offered.table, "control");
+    assert_eq!(2, s.arguments_of(&nid(strong)).len());
+    let why = s.set_arity(&nid(strong), "1").expect_err("refused").0;
+    assert!(
+        why.contains("1 lies outside what is measured, floor 2"),
+        "{why}"
+    );
+    let shown = s.param_measure(&nid(strong), 1);
+    assert!(shown.contains("within floor 2"), "control: {shown}");
+
+    // The same in the facts the findings carry and in the rows of the parameters.
+    let wb = atlas_app::workbench::Workbench::new(s);
+    let counted = |name: &str| {
+        let facts = wb.findings(&nid(name)).into_iter().flat_map(|f| f.facts);
+        facts
+            .filter_map(|f| match f {
+                atlas_api::Fact::Count {
+                    of: atlas_api::Registers::Integer,
+                    floor,
+                    table,
+                    ..
+                } => Some((floor, table)),
+                _ => None,
+            })
+            .next()
+    };
+    assert_eq!(Some((Some(0), Some(2))), counted(weak));
+    assert_eq!(Some((Some(2), None)), counted(strong), "control");
+    let seen = |name: &str| -> Vec<bool> {
+        let (_, rows) = wb.parameters(&nid(name));
+        rows.iter().map(|p| p.seen).collect()
+    };
+    assert_eq!(vec![false], seen(weak));
+    assert_eq!(vec![true, true], seen(strong), "control");
+}
+
 /// A ceiling names where it came from: a retail title's reads as the retail title's. The control
 /// is a ceiling from the image's own callers, which names no corpus.
 #[test]
