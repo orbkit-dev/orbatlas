@@ -1359,6 +1359,86 @@ pub fn build_readings(out: &Path) -> Result<PathBuf, String> {
     )
 }
 
+/// What jumps.c publishes (atl-107.76).
+pub const JUMPS_EXPORTS: &[&str] = &[
+    "sceJumpsByte",
+    "sceJumpsNext",
+    "sceJumpsPlain",
+    "sceJumpsCold",
+    "sceJumpsNear",
+    "sceJumpsOpen",
+    "sceJumpsTwo",
+    "sceJumpsHidden",
+    "sceJumpsCalls",
+    "sceJumpsStep",
+    "sceJumpsFront",
+    "sceJumpsBack",
+    "sceJumpsRecords",
+    "sceJumpsOther",
+    "sceJumpsMask",
+    "sceJumpsMasked",
+    "sceJumpsBoth",
+    "sceJumpsLower",
+    "sceJumpsShift",
+    "sceJumpsNearer",
+    "sceJumpsSpill",
+    "sceJumpsFirst",
+    "sceJumpsRare",
+    "sceJumpsOpenRare",
+    "sceJumpsSigned",
+    "sceJumpsAnother",
+    "sceJumpsBetween",
+    "sceJumpsStale",
+    "sceJumpsHigh",
+    "sceJumpsPaths",
+    "sceJumpsDead",
+    "sceJumpsLost",
+    "sceJumpsSilent",
+    "sceJumpsInside",
+    "sceJumpsChill",
+    "sceJumpsPassed",
+    "sceJumpsPointed",
+    "sceJumpsRuns",
+    "sceJumpsFar",
+    "sceJumpsApart",
+    "sceJumpsCaller",
+    "sceJumpsChosen",
+    "sceJumpsChosenTail",
+    "sceJumpsTail",
+    "sceJumpsKept",
+    "sceJumpsWidth",
+    "sceJumpsLong",
+    "sceJumpsCool",
+    "sceJumpsGarbled",
+    "sceJumpsBase",
+    "sceJumpsWild",
+    "sceJumpsSingle",
+    "sceJumpsBesides",
+    "sceJumpsEither",
+    "sceJumpsMiddle",
+    "sceJumpsWords",
+    "sceJumpsHoist",
+    "sceJumpsSelf",
+    "sceJumpsDatum",
+    "sceJumpsTyped",
+];
+
+/// jumps.c built into `<out>/jumps.oelf`: module libSceJumps, whose jump tables lie one after
+/// another (atl-107.76).
+pub fn build_jumps(out: &Path) -> Result<PathBuf, String> {
+    build_spec(
+        out,
+        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+        &Spec {
+            source: "jumps.c",
+            stem: "jumps",
+            module: "libSceJumps",
+            exports: JUMPS_EXPORTS,
+            imports_from: Some("libkernel"),
+        },
+    )
+}
+
 /// What named.c publishes (ATL-90).
 pub const NAMED_EXPORTS: &[&str] = &[
     "sceNamedGetStatus",

@@ -17,6 +17,8 @@ pub(super) struct Reading {
     pub(super) retyped: BTreeSet<String>,
     pub(super) unapplied: Vec<String>,
     pub(super) values: Vec<Value>,
+    /// The addresses of the instructions its p-code holds.
+    pub(super) ops: BTreeSet<u64>,
     /// Whether the function is as it was before the reading. When not (decomp refused a part of the
     /// cleanup), the answer stands and the process is to be dropped.
     pub(super) clean: bool,
@@ -356,7 +358,7 @@ pub(super) fn called<'a>(tokens: &'a [Token], own: &'a str) -> impl Iterator<Ite
 /// The symbols of the function last loaded that decomp does not clear itself: its analysis is
 /// cleared, then its map listed. No command only clears it; `type varnode` does before it adds its
 /// symbol, which is taken away again.
-fn kept_symbols(
+pub(super) fn kept_symbols(
     p: &mut Process,
     address: u64,
     deadline: Deadline,
@@ -461,28 +463,46 @@ fn made_anew(
 
 /// The functions the function last loaded calls, as `print raw` lists its p-code.
 pub(super) fn raw_calls(p: &mut Process, deadline: Deadline) -> Result<BTreeSet<String>, Failure> {
-    let raw = p.run("print raw", deadline)?;
-    Ok(raw
-        .lines()
+    Ok(calls_in(&p.run("print raw", deadline)?))
+}
+
+/// The functions `raw`, an answer of `print raw`, calls.
+fn calls_in(raw: &str) -> BTreeSet<String> {
+    raw.lines()
         .filter_map(|l| Some(l.split_once("call f")?.1.split_once('(')?.0.to_string()))
-        .collect())
+        .collect()
 }
 
 /// Every function the function named `name` calls before decomp simplifies any call away: its
 /// analysis cleared, its flow is followed again. `None` where decomp cannot load it.
+/// With it the addresses of its instructions, as that flow is told `fix`.
 pub(super) fn flow_calls(
     p: &mut Process,
     name: &str,
+    fix: Option<&Fix>,
     deadline: Deadline,
-) -> Result<Option<BTreeSet<String>>, Failure> {
+) -> Result<Option<Flow>, Failure> {
     let load = format!("lo fu {name}");
     let out = p.run(&load, deadline)?;
     let Some(address) = loaded_at(&out).filter(|_| !out.lines().any(is_error)) else {
         return Ok(None);
     };
     kept_symbols(p, address, deadline)?;
+    if let Some(fix) = fix {
+        tell_jumps(p, &load, address, fix, deadline)?;
+    }
     p.run(&load, deadline)?;
-    Ok(Some(raw_calls(p, deadline)?))
+    let raw = p.run("print raw", deadline)?;
+    Ok(Some(Flow {
+        ops: op_addresses(&raw).into_values().collect(),
+        calls: calls_in(&raw),
+    }))
+}
+
+/// What a function's flow holds before decomp simplifies it.
+pub(super) struct Flow {
+    pub(super) ops: BTreeSet<u64>,
+    pub(super) calls: BTreeSet<String>,
 }
 
 /// The declarations of the image's data decomp holds now, by the name they declare: two data may
@@ -551,13 +571,16 @@ pub(super) fn forget_globals(
 /// its C: the name decomp gave it, whether it was loaded by address, its tokens and its warnings.
 /// `told` is what the commands say of the function by its name. The names are taken off the function
 /// again, so that its next reading starts as this one did (ATL-107.54); not where `clean` is false,
-/// for a process that goes after it.
+/// for a process that goes after it. `fix` is what it is told of its
+/// jumps.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn read(
     p: &mut Process,
     symbol: Option<&str>,
     address: u64,
     renames: &[Rename],
     told: &[String],
+    fix: Option<&Fix>,
     clean: bool,
     deadline: Deadline,
 ) -> Result<Reading, Failure> {
@@ -595,6 +618,10 @@ pub(super) fn read(
             (n, true)
         }
     };
+
+    if let Some(fix) = fix {
+        tell_jumps(p, &format!("lo fu {name}"), address, fix, deadline)?;
+    }
 
     let decompile = |p: &mut Process, warnings: &mut Vec<String>| -> Result<(), Failure> {
         let out = check("decompile", p.run("decompile", deadline)?)?;
@@ -676,6 +703,7 @@ pub(super) fn read(
         command: "print C xml".into(),
         output: out.clone(),
     })?;
+    let ops = op_addresses(&raw).into_values().collect();
     let (mut renamed, mut retyped, mut unapplied) = outcome(&locals, &rest, &refused, &tokens);
     for r in renames.iter().filter(|r| mapped.contains(&r.name)) {
         if locals.iter().any(|e| e.name == r.name) {
@@ -706,6 +734,7 @@ pub(super) fn read(
         retyped,
         unapplied,
         values,
+        ops,
         clean,
     })
 }

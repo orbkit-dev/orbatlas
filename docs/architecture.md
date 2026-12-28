@@ -759,6 +759,29 @@ What of a person's prototype decomp is still not told (`Facts::unsent`: all of i
 does not know, the return's too) is a comment of the C, beside the one that says whose the
 prototype is, and the reading's labels of the parameters it concerns say it too.
 
+decomp ends a jump table by the compare that guards it, and where it does not match that compare
+with the index (a byte widened, then compared, then scaled) it reads on into the next function's
+table (atl-107.76). A function is touched only where its reading is seen to be wrong: it holds code
+from outside the function, or an address that begins no instruction of it, or decomp refuses it.
+decomp's own warnings over a table are no such sign, and a function read right is sent nothing. A
+wrong one is tried without decomp's rule `subzext`, for that function alone, by which decomp
+matches the compare itself; if that leaves something wrong, or shows less of the function, with the
+entries of its tables as `atlas_decomp::tables` reads them from the instructions (`override
+jumptable`), and the C says what they rest on. Every value of a table must go where its entry does:
+decomp follows a told table only until it has met each address of it, so where the last entries
+repeat earlier ones it is told the first new address of the words after the table too, and the C
+names that case as none of the table's; where those words hold none, the first reading stays and
+the C says from which case on it is over-read. What shows most of the function is taken, of two
+alike what leaves the least wrong; the first reading stays where nothing leaves less. An unsigned
+compare of the index ends a table; a mask or a shift only bounds it, and the lowest of them counts.
+No entry is shown past the first that leads to no instruction of the function, nor out of its next
+table, and the C then says that the end is not known. Where no table is read the jump is shown as a
+call; a table of other functions is a call through it. The C says too when it no longer shows some
+of the function's own instructions, those its branches and tables lead to. A part nothing in the
+image calls, points at or jumps into but this function is the function's (a cold part) where an
+entry of its table leads there, or where a jump of it is not read. No table is read when an image
+is opened: what is read of a function is read when it is first needed, and is kept with the image.
+
 `Reading::complete` requires every item to be settled. `Reading::may_submit` is the common gate
 for a person or a model: every remaining open item must carry a nonempty explicit reason. A
 reason leaves `Reading::open` unchanged. The GUI draws this answer beside the export steps,

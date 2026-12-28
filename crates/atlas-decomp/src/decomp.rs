@@ -30,6 +30,8 @@ use std::time::{Duration, Instant};
 use atlas_choices::annotations::{Register, Storage};
 use atlas_image::ghidra_image::BinaryImage;
 
+use crate::tables::{Tables, Wrong};
+
 /// What decomp prints, at the start of a line, before it reads each command; it flushes its output
 /// there.
 const PROMPT: &[u8] = b"[decomp]> ";
@@ -416,11 +418,13 @@ mod markup;
 mod process;
 mod reading;
 mod session;
+mod switches;
 pub use markup::*;
 use process::*;
 pub(crate) use process::{on_one_line, one_word};
 use reading::*;
 use session::*;
+use switches::*;
 
 /// What a command that gives a function its prototype starts with.
 const PROTOTYPE: &str = "parse line extern ";
@@ -521,6 +525,14 @@ impl Decompiler {
             session.comments.clear();
         }
         self.sessions.insert(sha256.to_string(), session);
+    }
+
+    /// The jump tables of an open image (atl-107.76): a function whose table decomp reads past its end
+    /// is read again with that end. Without them its C is decomp's own.
+    pub fn set_tables(&mut self, sha256: &str, tables: Arc<Tables>) {
+        if let Some(s) = self.sessions.get_mut(sha256) {
+            s.tables = Some(tables);
+        }
     }
 
     /// Whether the image is open, with exactly `commands`.

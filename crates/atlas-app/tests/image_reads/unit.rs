@@ -86,6 +86,66 @@ fn identical_bytes_keep_each_images_facts_with_same_image_hit_control() {
     }
 }
 
+/// atl-107.76: opening an image reads no jump table; a function decomp read wrong is what asks for
+/// them, and they stay with the image when it is opened in decomp again for what a person changed.
+#[test]
+fn jump_tables_are_read_when_a_reading_is_wrong_and_kept_with_the_image() {
+    let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let built = atlas_testkit::sce::build_jumps(&root.join("build")).unwrap();
+    let modules = root.join("store/ps4/firmware/1.00/system/common/lib");
+    std::fs::create_dir_all(&modules).unwrap();
+    let placed = modules.join("libSceJumps.sprx");
+    std::fs::copy(&built, &placed).unwrap();
+    let options = atlas_measure::ingest::Options {
+        library: "libSceJumps".into(),
+        ..Default::default()
+    };
+    let measured = atlas_measure::ingest::ingest(&placed, &options).unwrap();
+    let session = || {
+        let names = crate::NamesPath::new(root.join("names/libSceJumps.yaml")).unwrap();
+        Session::from_parts(names, measured.clone(), None).unwrap()
+    };
+    let code = Code::open(&root.join("store"), &measured)
+        .with_ghidra(crate::settings::Settings::located().unwrap().decomp);
+    let tables = || {
+        let images = code.images.borrow();
+        let opened = images[&image_key(&measured)].opened.as_ref().ok().unwrap();
+        Arc::clone(opened.tables.get().expect("given to decomp"))
+    };
+    let first = session();
+    code.open_image(&first, &measured);
+    let kept = tables();
+    assert_eq!((0, false), kept.asked());
+    let c = |session: &Session, name: &str| {
+        let at = code
+            .with_image_of(session, &measured, Vec::new(), |image, _| {
+                Ok(image.export_address(&atlas_testkit::nid(name)))
+            })
+            .unwrap()
+            .expect("exported");
+        let c = code.decompile_of(session, &measured, at).unwrap();
+        c.lines
+            .iter()
+            .flat_map(|l| &l.tokens)
+            .map(|t| t.text.as_str())
+            .collect::<String>()
+    };
+    assert!(c(&first, "sceJumpsPlain").contains("0x7000a00"));
+    assert_eq!((0, false), kept.asked(), "read right");
+    let byte = c(&first, "sceJumpsByte");
+    assert!(
+        byte.contains("0x7000b03") && !byte.contains("0x7005e0"),
+        "{byte}"
+    );
+    let asked = kept.asked();
+    assert!(asked.1, "{asked:?}");
+    let second = session();
+    code.open_image(&second, &measured);
+    assert!(Arc::ptr_eq(&kept, &tables()));
+    assert_eq!(byte, c(&second, "sceJumpsByte"));
+    assert_eq!(asked, kept.asked());
+}
+
 #[test]
 fn image_view_retains_only_facts_of_its_image_with_base_control() {
     let base = json!({

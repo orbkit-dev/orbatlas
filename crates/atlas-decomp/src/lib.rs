@@ -14,6 +14,8 @@
 //! - [`objects`]: the data objects an image exports or imports, named for decomp (ATL-16).
 //! - [`compiler`]: the code the compiler inserted, by its exact pattern, folded in the C (ATL-24).
 //! - [`cells`]: what a global nothing writes points at, shown beside it in the C (ATL-28).
+//! - [`tables`]: the image's jump tables and where each ends, what decomp is told where it reads one
+//!   too far (atl-107.76).
 //! - Sony's error codes are shown by their names in the C ([`c`]), from the table atlas-choices
 //!   reads from the person's store's CIL assemblies at run time (`atlas_choices::error_codes`,
 //!   ATL-90).
@@ -38,6 +40,7 @@ pub mod listing;
 pub mod objects;
 pub mod scratch;
 pub mod split;
+pub mod tables;
 mod wire;
 
 include!(concat!(env!("OUT_DIR"), "/sources.rs"));

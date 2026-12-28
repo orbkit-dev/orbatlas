@@ -109,8 +109,11 @@ pub(crate) fn stamp(cache: &Path, home: Option<&Path>, measured: &serde_json::Va
 /// reading leaves out and the measuring digest does not hash.
 struct Opened {
     evidence: crate::reading::Evidence,
-    image: Image,
+    image: Arc<Image>,
     objects: Vec<atlas_decomp::objects::Exported>,
+    /// The image's jump tables (atl-107.76), each read when decomp reads its function wrong, and kept
+    /// with the image: they follow from it alone.
+    tables: std::sync::OnceLock<Arc<atlas_decomp::tables::Tables>>,
     /// ATL-59.11: how many direct calls and jumps of the image reach each function start, an
     /// export or not, a conditional jump counted (ATL-107.66), which [`Image::unexported`]'s own
     /// count leaves out; none where the image lists no function.
@@ -122,6 +125,17 @@ struct Opened {
 }
 
 impl Opened {
+    fn tables(&self, facts: &Facts) -> Arc<atlas_decomp::tables::Tables> {
+        let new = || {
+            let image = Arc::clone(&self.image);
+            Arc::new(atlas_decomp::tables::Tables::new(
+                image,
+                facts.relocated.clone(),
+            ))
+        };
+        Arc::clone(self.tables.get_or_init(new))
+    }
+
     fn bounds(&self, address: u64) -> Option<(u64, u64)> {
         let i = self
             .functions
@@ -181,8 +195,9 @@ fn open_from(
     let functions = evidence.functions.clone();
     Ok(Opened {
         evidence,
-        image,
+        image: Arc::new(image),
         objects,
+        tables: std::sync::OnceLock::new(),
         direct_callers,
         graph,
         functions,
@@ -1724,6 +1739,10 @@ impl Code {
                             facts.recoverable.clone(),
                             a.decomp.clone(),
                         );
+                        let images = self.images.borrow();
+                        if let Some(Ok(opened)) = images.get(&library).map(|i| &i.opened) {
+                            decompiler.set_tables(&library, opened.tables(&facts));
+                        }
                         let open = Open {
                             decompiler_image: library.clone(),
                             written,
@@ -2096,6 +2115,7 @@ impl Apart {
             self.facts.recoverable.clone(),
             self.given.decomp.clone(),
         );
+        decompiler.set_tables(&self.decompiler_image, opened.tables(&self.facts));
         Ok(ApartReader {
             apart: self,
             opened,

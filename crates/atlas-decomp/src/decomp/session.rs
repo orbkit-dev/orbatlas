@@ -44,6 +44,15 @@ pub(super) struct Session {
     pub(super) unlaid: Vec<String>,
     /// Whether [`PRINT_OPTIONS`] are sent.
     pub(super) print_options: bool,
+    /// The image's jump tables (atl-107.76); with none given, every reading is decomp's own.
+    pub(super) tables: Option<Arc<Tables>>,
+    /// What each function decomp read wrong is told of its jumps, by its address; nothing where
+    /// nothing makes it better. It follows from the function's own reading, so a new process is told
+    /// it again.
+    pub(super) fixes: BTreeMap<u64, Fix>,
+    /// Whether the last reading is to be made again in a new process: the function is to be told
+    /// something of its jumps ([`Session::fixes`]), and this process is `dirty`.
+    pub(super) again: bool,
 }
 
 /// A callee's prototype as decompiled over some of its caller's other callees: the same number, the
@@ -96,6 +105,9 @@ impl Session {
             annotated: Annotated::default(),
             unlaid: Vec::new(),
             print_options: true,
+            tables: None,
+            fixes: BTreeMap::new(),
+            again: false,
         }
     }
 
@@ -259,7 +271,12 @@ impl Session {
         if let Some(hit) = self.cache.get(&address) {
             return Ok(Arc::clone(hit));
         }
-        let result = self.decompile_uncached(decomp, address, budget);
+        let mut result = self.decompile_uncached(decomp, address, budget);
+        // The function's fix is known the second time, so once.
+        if std::mem::take(&mut self.again) && result.is_ok() {
+            self.process = None;
+            result = self.decompile_uncached(decomp, address, budget);
+        }
         if !matches!(result, Err(Failure::Timeout { .. } | Failure::Died { .. })) {
             self.forget_globals(budget);
         }
@@ -308,9 +325,120 @@ impl Session {
         }
     }
 
+    /// [`Session::read_once`], and where that is wrong of a jump table once more with what makes it
+    /// better (atl-107.76, [`Session::settle`]). The first reading stands unless the second is better
+    /// by what the first was found wrong by. With `forget`, for a function read over nothing yet, the
+    /// types the wrong reading gave the image's data are taken off before the next.
+    fn read(
+        &mut self,
+        symbol: Option<&str>,
+        address: u64,
+        renames: &[Rename],
+        (clean, forget): (bool, bool),
+        budget: Duration,
+    ) -> Result<Reading, Failure> {
+        let first = self.read_once(symbol, address, renames, clean, budget);
+        let Some(tables) = self.tables.clone() else {
+            return first;
+        };
+        if self.fixes.contains_key(&address) {
+            return first;
+        }
+        let (name, seen) = match &first {
+            // A table read past its end can be why.
+            Err(Failure::Refused { .. }) => (symbol.map(str::to_string), None),
+            Err(_) => return first,
+            Ok(r) => (Some(r.name.clone()), Some(r.ops.clone())),
+        };
+        let wrong = seen.as_ref().map(|s| tables.wrong(address, s));
+        if wrong.as_ref().is_some_and(Wrong::is_empty) {
+            return first;
+        }
+        let Some(name) = name else { return first };
+        self.settle(&tables, address, &name, seen.as_ref(), budget);
+        if !self.fixes.get(&address).is_some_and(Fix::tells) {
+            return first;
+        }
+        if clean && self.dirty {
+            self.again = first.is_ok();
+            if self.again {
+                return first;
+            }
+        }
+        if forget {
+            self.forget_globals(budget);
+        }
+        let second = self.read_once(symbol, address, renames, clean, budget);
+        // Of one decomp refused, a case told that is not the table's is said so in the C.
+        let more = self.fixes.get(&address).is_some_and(|f| f.more);
+        let better = second.as_ref().is_ok_and(|r| {
+            let now = tables.wrong(address, &r.ops);
+            now.is_empty() || wrong.as_ref().map_or(more, |w| now.less_than(w))
+        });
+        if better {
+            return second;
+        }
+        // decomp keeps what it was told of the function.
+        self.dirty = true;
+        let kept = wrong.zip(seen).map(|(wrong, seen)| {
+            let jumps = tables.jumps(address, &seen);
+            Fix::kept(&tables, &wrong, &tables.blamed(&jumps, &wrong))
+        });
+        let kept = kept.unwrap_or_default();
+        self.fixes.insert(address, kept);
+        first
+    }
+
+    /// Runs `f` without decomp's rule where `off`, and puts it back; the process is `dirty` where it
+    /// cannot.
+    pub(super) fn ruled<T>(
+        &mut self,
+        off: bool,
+        budget: Duration,
+        f: impl FnOnce(&mut Session) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        if !off {
+            return f(self);
+        }
+        let set = |s: &mut Session, on: bool| -> Result<(), Failure> {
+            let deadline = Deadline::new(budget);
+            let p = s.running()?;
+            for c in rule(on) {
+                let out = check(&c, p.run(&c, deadline)?)?;
+                if out.contains("Failed to") {
+                    return Err(Failure::Unexpected {
+                        command: c,
+                        output: out,
+                    });
+                }
+            }
+            Ok(())
+        };
+        self.dirty |= set(self, false).is_err();
+        let out = f(self);
+        if !matches!(out, Err(Failure::Timeout { .. } | Failure::Died { .. })) {
+            self.dirty |= set(self, true).is_err();
+        }
+        out
+    }
+
     /// One reading over `renames`, after which the function is as it was before, or the process
     /// `dirty`: an answer decomp gave never fails for the cleanup. Without `clean` there is none.
-    fn read(
+    fn read_once(
+        &mut self,
+        symbol: Option<&str>,
+        address: u64,
+        renames: &[Rename],
+        clean: bool,
+        budget: Duration,
+    ) -> Result<Reading, Failure> {
+        let off = self.fixes.get(&address).is_some_and(|f| f.rule);
+        self.ruled(off, budget, |s| {
+            s.read_ruled(symbol, address, renames, clean, budget)
+        })
+    }
+
+    fn read_ruled(
         &mut self,
         symbol: Option<&str>,
         address: u64,
@@ -324,7 +452,8 @@ impl Session {
             .as_mut()
             .ok_or_else(|| Failure::Start("no process".into()))?;
         let deadline = Deadline::new(budget);
-        let reading = read(p, symbol, address, renames, &told, clean, deadline);
+        let fix = self.fixes.get(&address);
+        let reading = read(p, symbol, address, renames, &told, fix, clean, deadline);
         self.dirty |= match &reading {
             Ok(r) => !r.clean,
             Err(Failure::Timeout { .. } | Failure::Died { .. }) => true,
@@ -365,17 +494,20 @@ impl Session {
             as_told = now == self.globals;
         }
         for callee in callees {
-            let p = self
-                .process
-                .as_mut()
-                .ok_or_else(|| Failure::Start("no process".into()))?;
-            let deadline = Deadline::new(budget);
             if clean && !self.calls.contains_key(callee) {
-                match flow_calls(p, callee, deadline) {
-                    Ok(Some(calls)) => self.calls.insert(callee.clone(), calls),
+                match self.flow_of(callee, budget) {
+                    Ok(Some(flow)) => self.calls.insert(callee.clone(), flow.calls),
                     Ok(None) => continue,
                     Err(_) => return Ok(None),
                 };
+                // decomp was told of its jumps what does not stand: another process reads it, and is
+                // told what every callee needs.
+                if self.dirty {
+                    for callee in callees {
+                        self.flow_of(callee, budget)?;
+                    }
+                    return Ok(None);
+                }
             }
             let over = |calls: Option<&BTreeSet<String>>| {
                 let called = locked
@@ -388,23 +520,36 @@ impl Session {
             let (recovery, done) = match stands {
                 Some((r, done)) if as_told && same == Some(&r) => (r, done),
                 _ => {
-                    let load = format!("lo fu {callee}");
-                    if p.run(&load, deadline)?.lines().any(is_error) {
-                        continue;
-                    }
-                    let out = p.run("decompile", deadline)?;
+                    let deadline = Deadline::new(budget);
+                    // By its own fix, as its flow was read ([`Session::flow_of`]).
+                    let at = self.address_of(callee);
+                    let fix = at.and_then(|at| self.fixes.get(&at)).cloned();
+                    let off = fix.as_ref().is_some_and(|f| f.rule);
+                    let out = self.ruled(off, budget, |s| {
+                        let p = s.running()?;
+                        let load = format!("lo fu {callee}");
+                        if p.run(&load, deadline)?.lines().any(is_error) {
+                            return Ok(None);
+                        }
+                        // A process that read no flow of it was not told yet.
+                        if let (Some(at), Some(fix)) = (at.filter(|_| !clean), &fix) {
+                            tell_jumps(p, &load, at, fix, deadline)?;
+                        }
+                        p.run("decompile", deadline).map(Some)
+                    })?;
+                    let Some(out) = out else { continue };
                     let done = !out.lines().any(is_error) && out.contains("Decompilation complete");
                     let began_as_told = as_told;
                     if clean {
                         // The calls decomp found only now, through a constant pointer or a jump
                         // table.
-                        let Ok(calls) = raw_calls(p, deadline) else {
+                        let Ok(calls) = raw_calls(self.running()?, deadline) else {
                             return Ok(None);
                         };
                         self.calls.entry(callee.clone()).or_default().extend(calls);
                     }
                     if as_told {
-                        let Ok(now) = globals(p, deadline) else {
+                        let Ok(now) = globals(self.running()?, deadline) else {
                             return Ok(None);
                         };
                         as_told = now == self.globals;
@@ -424,7 +569,7 @@ impl Session {
                 locked.push((callee, recovery));
             }
         }
-        let again = self.read(symbol, address, renames, clean, budget)?;
+        let again = self.read(symbol, address, renames, (clean, false), budget)?;
         if clean {
             for (callee, _) in locked {
                 if self.prototype(callee, "unlock", budget).is_err() {
@@ -434,6 +579,55 @@ impl Session {
             }
         }
         Ok(Some(again))
+    }
+
+    /// The running process.
+    pub(super) fn running(&mut self) -> Result<&mut Process, Failure> {
+        self.process
+            .as_mut()
+            .ok_or_else(|| Failure::Start("no process".into()))
+    }
+
+    /// The address the image names `name`.
+    fn address_of(&self, name: &str) -> Option<u64> {
+        let named = self.symbols.iter().find(|(_, n)| *n == name);
+        named.map(|(at, _)| *at)
+    }
+
+    /// The flow of the function named `name`, told of its jumps as a reading of its own is
+    /// ([`Session::read`]), so what is recovered of it is from its own code. `None` where decomp
+    /// cannot load it.
+    fn flow_of(&mut self, name: &str, budget: Duration) -> Result<Option<Flow>, Failure> {
+        let at = self.address_of(name);
+        let known = at.and_then(|at| self.fixes.get(&at)).cloned();
+        let flow = self.flow(name, known.as_ref(), budget)?;
+        let (Some(at), Some(tables), None) = (at, self.tables.clone(), known) else {
+            return Ok(flow);
+        };
+        if flow
+            .as_ref()
+            .is_some_and(|f| tables.wrong(at, &f.ops).is_empty())
+        {
+            return Ok(flow);
+        }
+        self.settle(&tables, at, name, flow.as_ref().map(|f| &f.ops), budget);
+        let fix = self.fixes.get(&at).filter(|f| f.tells()).cloned();
+        match fix {
+            Some(fix) if !self.dirty => self.flow(name, Some(&fix), budget),
+            _ => Ok(flow),
+        }
+    }
+
+    /// The flow of the function named `name`, told `fix`.
+    pub(super) fn flow(
+        &mut self,
+        name: &str,
+        fix: Option<&Fix>,
+        budget: Duration,
+    ) -> Result<Option<Flow>, Failure> {
+        self.ruled(fix.is_some_and(|f| f.rule), budget, |s| {
+            flow_calls(s.running()?, name, fix, Deadline::new(budget))
+        })
     }
 
     /// Locks or unlocks the prototype of the function named `name`.
@@ -468,7 +662,7 @@ impl Session {
         if let Some(name) = &symbol {
             self.recovered.remove(name);
         }
-        let tried = self.read(symbol.as_deref(), address, &renames, true, budget);
+        let tried = self.read(symbol.as_deref(), address, &renames, (true, true), budget);
         // ps4-abi ABI-166: forced locals that overlap, or that decomp cannot keep, cost the whole C; it is
         // read again, in a fresh process, without them, and they are reported against themselves.
         let mut lost = Vec::new();
@@ -493,7 +687,7 @@ impl Session {
                 ));
                 self.process = None;
                 self.ready(decomp, deadline, symbol.as_deref(), budget)?;
-                let again = self.read(symbol.as_deref(), address, &kept, true, budget)?;
+                let again = self.read(symbol.as_deref(), address, &kept, (true, true), budget)?;
                 (again, kept)
             }
             other => (other?, renames),
@@ -532,7 +726,7 @@ impl Session {
                     self.process = None;
                     let deadline = Deadline::new(start_budget(budget, self.xml.len()));
                     self.ready(decomp, deadline, symbol, budget)?;
-                    self.read(symbol, address, &[], false, budget)?;
+                    self.read(symbol, address, &[], (false, false), budget)?;
                     self.read_over(&callees, symbol, address, &renames, false, budget)
                         .inspect_err(|_| self.dirty = true)?
                         .ok_or_else(|| Failure::Start("no process".into()))?
@@ -553,29 +747,17 @@ impl Session {
                 .collect()
         };
         if !recovered.is_empty() {
-            let said = recovered_comment(&recovered);
-            let head = [
-                Token {
-                    kind: TokenKind::Comment,
-                    text: said,
-                    varref: None,
-                    op: None,
-                    address: None,
-                    field: None,
-                    taken: None,
-                },
-                Token {
-                    kind: TokenKind::Break,
-                    text: "\n".into(),
-                    varref: None,
-                    op: None,
-                    address: None,
-                    field: None,
-                    taken: None,
-                },
-            ];
-            tokens.splice(0..0, head);
+            tokens.splice(0..0, head(recovered_comment(&recovered)));
         }
+        // atl-107.76: what the C could not be told in its own words of a jump table.
+        let said: Vec<Token> = self
+            .fixes
+            .get(&address)
+            .into_iter()
+            .flat_map(|f| &f.said)
+            .flat_map(|said| head(format!("/* {said} */")))
+            .collect();
+        tokens.splice(0..0, said);
         unapplied.extend(self.unlaid.iter().cloned());
         unapplied.extend(lost);
         Ok(Decompiled {
