@@ -1544,21 +1544,45 @@ fn a_names_header_gives_the_first_dump_and_the_ranges() {
         .to_string(),
     )
     .expect("write");
-    let files = atlas_generate::generate::generate_with(
-        &names_dir,
-        &measured_dir,
-        Some(&s.0.join("external")),
-        None,
-        support::pinned().headers(),
-        &["libkernel".to_string()],
-    )
-    .expect("generates");
-    let text = &files["libkernel.names.h"];
+    let header = || {
+        atlas_generate::generate::generate_with(
+            &names_dir,
+            &measured_dir,
+            Some(&s.0.join("external")),
+            None,
+            support::pinned().headers(),
+            &["libkernel".to_string()],
+        )
+        .expect("generates")
+        .remove("libkernel.names.h")
+        .expect("the names header")
+    };
+    let text = &header();
     assert!(
         text.contains(&format!("\"{stat}\"  /* since 1.05 (1.05-9.00) */")),
         "{text}"
     );
     assert!(!text.contains("ORBIS_NID_sceKernelUnlink"), "{text}");
+    // atl-107.78: ps5rs names the one the table does not, says so, and is thanked; ps4libdoc's row
+    // is as it was. The control is the header above, which has neither.
+    support::write_ps5rs(&s.0.join("external"), &["sceKernelStat", "sceKernelUnlink"]);
+    let both = header();
+    let unlink = atlas_shared::nid("sceKernelUnlink");
+    assert!(
+        both.contains(&format!("\"{unlink}\"  /* from ps5rs */")),
+        "{both}"
+    );
+    assert!(both.contains(&format!("\"{stat}\"  /* since 1.05 (1.05-9.00) */")));
+    assert!(both.contains("ps5rs at 955000000000") && both.contains(atlas_external::ps5rs::URL));
+    assert!(!text.contains("ps5rs"), "{text}");
+    // Every name ps5rs's: the file credits that list alone. The control is `both`, of two lists.
+    let theirs = "Names from ps4libdoc";
+    assert!(both.contains(theirs), "{both}");
+    std::fs::write(&table, json!({"libraries": []}).to_string()).expect("write");
+    let only = header();
+    assert!(only.contains("Names from ps5rs at 955000000000"), "{only}");
+    assert!(only.contains(&format!("\"{unlink}\"  /* from ps5rs */")));
+    assert!(!only.contains(theirs) && !only.contains("dumps"), "{only}");
 }
 
 /// The names headers' lines that are neither a macro nor a comment.

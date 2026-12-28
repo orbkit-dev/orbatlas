@@ -2,8 +2,9 @@
 //! FreeBSD's manual pages ([`mdoc`], [`freebsd_man`], [`freebsd_compare`]), its one-line
 //! descriptions and the sections carried from a page ([`freebsd_doc`], [`freebsd_carry`]), its
 //! syscall table ([`freebsd`]), its error numbers ([`errno`]), its structures and constant families as the pinned clang reads the
-//! headers ([`freebsd_layout`], [`constants`]), ps4libdoc's names ([`ps4libdoc`]) and
-//! zecoxao/sce_symbols's, read at run time ([`sce_symbols`]). Beside them, how every program is
+//! headers ([`freebsd_layout`], [`constants`]), ps4libdoc's names ([`ps4libdoc`]) and ps5rs's
+//! ([`ps5rs`]), read by one path ([`known`]), and zecoxao/sce_symbols's, read at run time
+//! ([`sce_symbols`]). Beside them, how every program is
 //! started ([`program`]), for each crate above that runs one.
 //!
 //! ⚠ Every input is passed by the caller: the FreeBSD trees as [`Tree`]s, the pinned clang's `bin`,
@@ -21,9 +22,11 @@ pub mod freebsd_doc;
 pub mod freebsd_layout;
 pub mod freebsd_man;
 pub mod freebsd_notice;
+pub mod known;
 pub mod mdoc;
 pub mod program;
 pub mod ps4libdoc;
+pub mod ps5rs;
 pub mod sce_symbols;
 
 /// One pinned FreeBSD tree, as the caller found it: pins.toml's `[freebsd.<name>]`, and where it is

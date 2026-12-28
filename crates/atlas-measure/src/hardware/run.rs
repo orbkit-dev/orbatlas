@@ -223,7 +223,7 @@ struct Reading<'a, 'l> {
 }
 
 /// The cache of ps4libdoc's names per (library, module) a run's targets are held to.
-type KnownCache = BTreeMap<(String, String), BTreeMap<String, atlas_external::ps4libdoc::Known>>;
+type KnownCache = BTreeMap<(String, String), BTreeMap<String, atlas_external::known::Known>>;
 
 /// One target of a run: its library, and what it observed, unless its control did not let it
 /// through or the log printed only text for it. `e` names the run in an error.
@@ -564,7 +564,7 @@ fn run_record(
 /// The firmware ranges ps4libdoc's dump of `module` lists `function` in under `library`, `None`
 /// where the name is no export of it there; the dumps read once per library and module.
 fn exported_since(
-    cache: &mut BTreeMap<(String, String), BTreeMap<String, atlas_external::ps4libdoc::Known>>,
+    cache: &mut BTreeMap<(String, String), BTreeMap<String, atlas_external::known::Known>>,
     external: &Path,
     function: &str,
     library: &str,
@@ -574,7 +574,7 @@ fn exported_since(
     let known = match cache.get(&key) {
         Some(k) => k,
         None => {
-            let k = atlas_external::ps4libdoc::known_names(library, module, external)?;
+            let k = atlas_external::known::known_names(library, module, external)?;
             cache.entry(key).or_insert(k)
         }
     };
@@ -902,7 +902,7 @@ pub(super) fn dir_run(
             (Some(library), Some(module)) => {
                 let (library, module) = (strings(library, "library")?, strings(module, "module")?);
                 let function = c["function"].as_str().unwrap_or("");
-                let known = atlas_external::ps4libdoc::known_names(library, module, external)?;
+                let known = atlas_external::known::known_names(library, module, external)?;
                 if known.get(&nid(function)).is_none_or(|k| k.name != function) {
                     return Err(format!(
                         "calls.{tag}: {function} is not an export of {library} in {module} \

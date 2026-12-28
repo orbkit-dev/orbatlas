@@ -225,7 +225,7 @@ fn named(library: &str, raw: Vec<u8>, measured: Value, names: Map<String, Value>
     let to = external.join(&file);
     std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
     std::fs::write(&to, text).expect("written");
-    let known = atlas_external::ps4libdoc::known_names(
+    let known = atlas_external::known::known_names(
         library,
         measured["image"]["source_path"].as_str().unwrap_or(""),
         &external,

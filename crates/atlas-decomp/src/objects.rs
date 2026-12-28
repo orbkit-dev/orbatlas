@@ -72,8 +72,8 @@ pub fn exported(elf: &[u8], image: &Image) -> Vec<Exported> {
 pub enum NameFrom {
     /// A person's, in names/: the file it is in.
     Names(String),
-    /// ps4libdoc's, which hashes to the NID (decision-8).
-    Known,
+    /// The named list's (ps4libdoc's, ps5rs's), which hashes to the NID (decision-8).
+    Known(&'static str),
     /// None is known: the NID itself.
     Nid,
 }
@@ -116,10 +116,10 @@ impl Object {
                     self.nid
                 ),
             },
-            NameFrom::Known => Said::Object {
+            NameFrom::Known(list) => Said::Object {
                 named: true,
                 words: format!(
-                    "{what}, NID {}: ps4libdoc's name, which hashes to it (decision-8)",
+                    "{what}, NID {}: {list}'s name, which hashes to it (decision-8)",
                     self.nid
                 ),
             },
@@ -222,7 +222,7 @@ mod tests {
             words: Vec::new(),
             name: "__stack_chk_guard".into(),
             ty: ty.map(str::to_string),
-            from: NameFrom::Known,
+            from: NameFrom::Known("ps4libdoc"),
         }
     }
 
@@ -271,8 +271,12 @@ mod tests {
             .said()
             .words()
             .contains("by a person in names/libkernel.yaml"));
-        o.from = NameFrom::Known;
-        assert!(o.said().words().contains("ps4libdoc"));
+        for (list, other) in [("ps4libdoc", "ps5rs"), ("ps5rs", "ps4libdoc")] {
+            o.from = NameFrom::Known(list);
+            let said = o.said();
+            assert!(said.words().contains(&format!("{list}'s name")));
+            assert!(!said.words().contains(other));
+        }
         o.from = NameFrom::Nid;
         assert!(o.said().words().contains("no name is known"));
         assert_eq!('○', o.said().mark());

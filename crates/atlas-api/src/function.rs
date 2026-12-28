@@ -85,10 +85,13 @@ pub struct ListRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub function: FunctionId,
-    /// Its name in names/, else ps4libdoc's, else its NID; kept whole however long.
+    /// Its name in names/, else ps4libdoc's, else ps5rs's, else its NID; kept whole however long.
     pub name: String,
     /// Named in names/.
     pub named: bool,
+    /// The list `name` is from, where it is neither names/'s nor ps4libdoc's (atl-107.78).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listed: Option<crate::By>,
     /// What the list tags it with (`[FreeBSD]`, `[F syscall 128]`).
     pub tag: Option<String>,
     /// Its progress in thousandths.

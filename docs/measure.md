@@ -761,7 +761,7 @@ command palette. A person picks a job's inputs, never a number.
 
 `atlas-cli kernel --syscall 612 [--platform ps5]`, run in the data project, reads the
 selected platform's current measured/ root (PS4 by default). It lists stubs with their NIDs
-and names from names/ or ps4libdoc, inline syscall sites, and in-image stub calls.
+and names from names/, ps4libdoc or ps5rs, inline syscall sites, and in-image stub calls.
 For every measured importer of a stub's NID it reads the matching store image, located by
 its measured SHA-256, and prints each site's address, class and containing function.
 Direct callers are followed upward to an export, a function with no direct callers, a cycle,

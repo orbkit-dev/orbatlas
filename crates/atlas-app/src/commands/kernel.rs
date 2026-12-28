@@ -47,7 +47,7 @@ fn records(root: &Path, platform: &str) -> Result<(Vec<Record>, BTreeMap<String,
         return Err(format!("{}: no measurements", measured.display()));
     }
     let mut global: BTreeMap<String, String> =
-        atlas_external::ps4libdoc::known_names("", "", &root.join("external/ps4libdoc"))?
+        atlas_external::known::known_names("", "", &root.join("external/ps4libdoc"))?
             .into_iter()
             .map(|(id, k)| (id, k.name))
             .collect();
@@ -72,7 +72,7 @@ fn records(root: &Path, platform: &str) -> Result<(Vec<Record>, BTreeMap<String,
     let mut out = Vec::new();
     for library in layout::libraries(&measured) {
         let doc = layout::read(&measured, &library)?;
-        let names = atlas_external::ps4libdoc::known_names_of(
+        let names = atlas_external::known::known_names_of(
             &library,
             &doc,
             &root.join("external/ps4libdoc"),

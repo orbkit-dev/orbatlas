@@ -281,7 +281,7 @@ fn files_in(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// `ingest-klog`, `external-freebsd-man` and `external-ps4libdoc` (ATL-7.9): over the project HEAD
+/// `ingest-klog`, `external-freebsd-man`, `external-ps5rs` and `external-ps4libdoc` (ATL-7.9): over the project HEAD
 /// commits, each `--check` passes against HEAD's files (they are what the code gives from the
 /// pinned inputs and HEAD's hardware/), and writing gives those files. decision-22: a check that HEAD reproduces goes red after a change
 /// of the code that writes it until orbdata is regenerated, so it is a store test, though it reads
@@ -294,6 +294,7 @@ fn ingest_klog_and_the_external_commands_reproduce_the_references_files() {
     for (dir, line) in [
         ("measured/ps4/hardware", &["ingest-klog", "--check"][..]),
         ("external/freebsd-man", &["external-freebsd-man", "--check"]),
+        ("external/ps5rs", &["external-ps5rs", "--check"]),
     ] {
         let o = cli_in(&s.0, line);
         assert_eq!(Some(0), o.status.code(), "{line:?}: {}", err(&o));

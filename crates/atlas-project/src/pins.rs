@@ -81,6 +81,17 @@ impl SceSymbols {
     }
 }
 
+/// `[ps5rs]`: ps5rs's list of names (atl-107.78), one file of the repository at a commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ps5rs {
+    /// A full 40-digit commit.
+    pub commit: String,
+    pub source: String,
+    /// The file, as the repository names it: `data/nids.csv`.
+    pub path: String,
+    pub sha256: String,
+}
+
 /// `[reference]`: where the data repository is whose committed files the tests read, at whatever
 /// commit its clone's HEAD is (decision-22). It pins no commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,6 +113,7 @@ pub struct Pins {
     pub mandoc: Mandoc,
     pub ps4libdoc: Ps4libdoc,
     pub sce_symbols: SceSymbols,
+    pub ps5rs: Ps5rs,
     /// `[rust] channel`, held to rust-toolchain.toml.
     pub rust_channel: String,
     /// `[sce-linker-script]`: the path from the workspace root, and its sha256.
@@ -227,6 +239,13 @@ impl Pins {
         if files.is_empty() {
             return Err("pins.toml: [sce-symbols] names no files".into());
         }
+        let r = table(&t, "ps5rs")?;
+        let ps5rs = Ps5rs {
+            commit: hex(r, "ps5rs", "commit", 40)?,
+            source: string(r, "ps5rs", "source")?,
+            path: string(r, "ps5rs", "path")?,
+            sha256: hex(r, "ps5rs", "sha256", 64)?,
+        };
         let sce_symbols = SceSymbols {
             commit: hex(s, "sce-symbols", "commit", 40)?,
             source: string(s, "sce-symbols", "source")?,
@@ -261,6 +280,7 @@ impl Pins {
             mandoc,
             ps4libdoc,
             sce_symbols,
+            ps5rs,
             rust_channel: string(table(&t, "rust")?, "rust", "channel")?,
             linker_script: (
                 string(s, "sce-linker-script", "path")?,
@@ -426,6 +446,15 @@ impl Cache {
     pub fn sce_symbols(&self, s: &SceSymbols) -> PathBuf {
         self.dot_cache()
             .join(format!("ps4-abi-sce-symbols-{}", s.short()))
+    }
+
+    /// `~/.cache/ps4-abi-ps5rs-<first 12 of the commit>/<file name>`.
+    pub fn ps5rs(&self, p: &Ps5rs) -> PathBuf {
+        let short = p.commit.get(..12).unwrap_or(&p.commit);
+        let name = p.path.rsplit('/').next().unwrap_or(&p.path);
+        self.dot_cache()
+            .join(format!("ps4-abi-ps5rs-{short}"))
+            .join(name)
     }
 
     /// `~/.cache/ps4-abi-ps4libdoc/repo.git`, a bare clone.

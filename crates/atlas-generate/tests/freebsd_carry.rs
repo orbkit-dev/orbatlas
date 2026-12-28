@@ -134,7 +134,7 @@ fn tree(scratch: &Scratch, text: &str) -> Docs {
 struct Inputs {
     measured: atlas_generate::generate::Measured,
     names: BTreeMap<String, String>,
-    known: BTreeMap<String, atlas_external::ps4libdoc::Known>,
+    known: BTreeMap<String, atlas_external::known::Known>,
 }
 
 fn inputs() -> Inputs {
@@ -156,9 +156,8 @@ fn inputs() -> Inputs {
         Some(&external),
     )
     .expect("named");
-    let known =
-        atlas_external::ps4libdoc::known_names_of("libkernel", &measured.measured, &external)
-            .expect("known");
+    let known = atlas_external::known::known_names_of("libkernel", &measured.measured, &external)
+        .expect("known");
     Inputs {
         names: named.known,
         known,

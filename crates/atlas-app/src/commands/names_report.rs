@@ -3,12 +3,13 @@
 
 //! `names-report` (ATL-65): every export of every image of one firmware of the store, read by the
 //! image reader, and which list names it: a person's names/, ps4libdoc's (external/ps4libdoc),
-//! sce_symbols' (decision-20), or none. Read only; it writes nothing, and prints no name of
+//! ps5rs's (external/ps5rs), sce_symbols' (decision-20), or none. Read only; it writes nothing, and prints no name of
 //! sce_symbols', only counts, and the NIDs where two lists disagree.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use atlas_external::known::{Known, List};
 use atlas_shared::nid;
 
 use super::Io;
@@ -31,6 +32,8 @@ pub struct Row {
     pub yours: usize,
     /// Not in names/, named by ps4libdoc.
     pub ps4libdoc: usize,
+    /// Named by neither, named by ps5rs.
+    pub ps5rs: usize,
     /// Named by no list but sce_symbols.
     pub sce_symbols: usize,
     /// Named by no list.
@@ -60,6 +63,7 @@ impl Report {
             t.exports += r.exports;
             t.yours += r.yours;
             t.ps4libdoc += r.ps4libdoc;
+            t.ps5rs += r.ps5rs;
             t.sce_symbols += r.sce_symbols;
             t.none += r.none;
             t.both += r.both;
@@ -89,14 +93,15 @@ pub fn names_report(
                     f.file, f.lines, f.kept, f.listed_differs, f.collisions
                 ));
             }
-            io.out("library\texports\tnames/\tps4libdoc\tsce_symbols only\tnone\tps4libdoc and sce_symbols");
+            io.out("library\texports\tnames/\tps4libdoc\tps5rs\tsce_symbols only\tnone\tps4libdoc and sce_symbols");
             for row in report.rows.iter().chain(std::iter::once(&report.total())) {
                 io.out(&format!(
-                    "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                     row.library,
                     row.exports,
                     row.yours,
                     row.ps4libdoc,
+                    row.ps5rs,
                     row.sce_symbols,
                     row.none,
                     row.both
@@ -107,7 +112,7 @@ pub fn names_report(
             }
             for (library, id) in &report.disagree {
                 io.err(&format!(
-                    "ps4libdoc and sce_symbols name {library} {id} differently"
+                    "external/ and sce_symbols name {library} {id} differently"
                 ));
             }
             i32::from(!report.disagree.is_empty())
@@ -189,12 +194,12 @@ pub fn report(r: &NamesReport, list: &atlas_external::sce_symbols::List) -> Resu
     }
     for (library, nids) in &exports {
         let yours = yours(&r.root, library)?;
-        // ps4libdoc's names by each module that exports the library, as a session reads them.
-        let mut known: BTreeMap<String, String> = BTreeMap::new();
+        // The known names by each module that exports the library, as a session reads them.
+        let mut known: BTreeMap<String, Known> = BTreeMap::new();
         let paths: BTreeSet<&String> = nids.values().flatten().collect();
         for p in paths {
-            for (id, k) in atlas_external::ps4libdoc::known_names(library, p, &external)? {
-                known.entry(id).or_insert(k.name);
+            for (id, k) in atlas_external::known::known_names(library, p, &external)? {
+                known.entry(id).or_insert(k);
             }
         }
         let mut row = Row {
@@ -204,18 +209,21 @@ pub fn report(r: &NamesReport, list: &atlas_external::sce_symbols::List) -> Resu
         };
         for id in nids.keys() {
             let theirs = list.name(id).map(|n| n.name.as_str());
-            let libdoc = known.get(id).filter(|n| nid(n) == *id);
-            match (libdoc, theirs) {
-                (Some(a), Some(b)) if a != b => {
+            let external = known.get(id);
+            let libdoc = external.filter(|k| k.list == List::Ps4libdoc);
+            match (external, theirs) {
+                (Some(a), Some(b)) if a.name != b => {
                     report.disagree.push((library.clone(), id.clone()));
                 }
-                (Some(_), Some(_)) => row.both += 1,
+                (Some(_), Some(_)) if libdoc.is_some() => row.both += 1,
                 _ => {}
             }
             if yours.contains(id) {
                 row.yours += 1;
             } else if libdoc.is_some() {
                 row.ps4libdoc += 1;
+            } else if external.is_some() {
+                row.ps5rs += 1;
             } else if theirs.is_some() {
                 row.sce_symbols += 1;
             } else {

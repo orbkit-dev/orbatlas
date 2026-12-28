@@ -26,9 +26,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
     run_selected(verify, true)
 }
 
-/// CI omits Ghidra on Linux: all consumers run on macOS. Neither selection accepts a different
+/// Without `whole`, CI's selection on Linux: Ghidra is left out, whose consumers all run on macOS,
+/// and ps5rs's list, which only a store test reads (atl-107.78). Neither selection accepts a different
 /// SLA digest; direct Ghidra bootstrap on a non-macOS host fails before any fetch or build.
-pub fn run_selected(verify: bool, with_ghidra: bool) -> Result<(), String> {
+pub fn run_selected(verify: bool, whole: bool) -> Result<(), String> {
     let pins = Pins::workspace()?;
     let found = pins.disagreements(&pins::workspace_root());
     if !found.is_empty() {
@@ -36,7 +37,7 @@ pub fn run_selected(verify: bool, with_ghidra: bool) -> Result<(), String> {
     }
     let cache = Cache::from_env()?;
     let mut failed = Vec::new();
-    let selected = if with_ghidra {
+    let selected = if whole {
         inputs(&pins, &cache, verify)
     } else {
         selected_inputs(&pins, &cache, verify, false)
@@ -67,7 +68,7 @@ fn selected_inputs(
     pins: &Pins,
     cache: &Cache,
     verify: bool,
-    with_ghidra: bool,
+    whole: bool,
 ) -> Vec<(String, Result<String, String>)> {
     let mut out = Vec::new();
     for tree in &pins.freebsd {
@@ -77,8 +78,9 @@ fn selected_inputs(
         ));
     }
     out.push(("llvm".into(), llvm(pins, cache, verify)));
-    if with_ghidra {
+    if whole {
         out.push(("ghidra".into(), ghidra(pins, cache, verify)));
+        out.push(("ps5rs".into(), ps5rs(pins, cache, verify)));
     }
     out.push(("mandoc".into(), mandoc(pins, cache, verify)));
     out.push(("ps4libdoc".into(), ps4libdoc(pins, cache, verify)));
@@ -1001,6 +1003,39 @@ pub fn sce_symbols(pins: &Pins, cache: &Cache, verify: bool) -> Result<String, S
     )
 }
 
+// --- ps5rs ----------------------------------------------------------------------------------------
+
+/// ps5rs's list (atl-107.78): the pinned file of the pinned commit, by its sha256. A file that is
+/// there and is another is said, never replaced.
+pub fn ps5rs(pins: &Pins, cache: &Cache, verify: bool) -> Result<String, String> {
+    let p = &pins.ps5rs;
+    let file = cache.ps5rs(p);
+    let shown = file.display();
+    if !file.exists() {
+        if verify {
+            return Err(format!("{shown} is missing; run `cargo xtask bootstrap`"));
+        }
+        let dir = file.parent().ok_or("the list has no directory")?;
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let url = format!("{}/raw/{}/{}", p.source, p.commit, p.path);
+        let fetched = file.with_extension("fetched");
+        curl(&url, &fetched)?;
+        let got = atlas_testkit::sha256_file(&fetched)?;
+        if got != p.sha256 {
+            return Err(format!("{url} is {got}, pins.toml says {}", p.sha256));
+        }
+        std::fs::rename(&fetched, &file).map_err(|e| format!("{shown}: {e}"))?;
+    }
+    let have = atlas_testkit::sha256_file(&file)?;
+    if have != p.sha256 {
+        return Err(format!(
+            "{shown} is {have}, pins.toml says {}; not deleted: see to it by hand",
+            p.sha256
+        ));
+    }
+    Ok(format!("{shown}, {}", p.sha256))
+}
+
 // --- ps4libdoc ------------------------------------------------------------------------------------
 
 /// ps4libdoc cloned bare, unless a clone is there (a fetch could move a branch off its pin), with
@@ -1072,19 +1107,21 @@ mod tests {
         std::fs::create_dir_all(&empty).expect("mkdir");
         let pins = Pins::workspace().expect("pins.toml");
         let found = inputs(&pins, &Cache::at(&empty), true);
-        // CI's Linux selection omits only Ghidra. Every other missing input remains a
-        // failure; the macOS selection still requires Ghidra with its strict digest.
+        // CI's Linux selection omits only Ghidra and ps5rs's list. Every other missing input
+        // remains a failure; the macOS selection still requires both with their strict digests.
         let linux = selected_inputs(&pins, &Cache::at(&empty), true, false);
-        assert_eq!(linux.len() + 1, found.len());
-        assert!(found
-            .iter()
-            .any(|(name, result)| name == "ghidra" && result.is_err()));
-        assert!(linux
-            .iter()
-            .all(|(name, result)| name != "ghidra" && result.is_err()));
+        assert_eq!(linux.len() + 2, found.len());
+        for local in ["ghidra", "ps5rs"] {
+            assert!(found
+                .iter()
+                .any(|(name, result)| name == local && result.is_err()));
+            assert!(linux
+                .iter()
+                .all(|(name, result)| name != local && result.is_err()));
+        }
         let created: Vec<_> = std::fs::read_dir(&empty).expect("read").collect();
         std::fs::remove_dir_all(&empty).ok();
-        assert_eq!(found.len(), pins.freebsd.len() + 5);
+        assert_eq!(found.len(), pins.freebsd.len() + 6);
         for (what, r) in found {
             let why = r.expect_err(&what);
             assert!(why.contains("cargo xtask bootstrap"), "{what}: {why}");
@@ -1129,6 +1166,48 @@ mod tests {
         );
         let why = sparse_fault(&dir, &"1".repeat(40), &pins.sce_symbols.files).expect("a fault");
         assert!(why.contains("not at"), "{why}");
+    }
+
+    /// ps5rs's list is fetched from the pinned commit's path into the cache it is given, and read
+    /// from there after. The source is a directory this test made. The controls: `--verify` fetches
+    /// nothing, a source holding another file leaves none in place, and a file there that is not
+    /// the pinned one is refused and kept.
+    #[test]
+    fn a_pinned_list_is_fetched_once_and_another_is_refused() {
+        let scratch = Scratch::new("ps5rs").expect("scratch");
+        let mut pins = Pins::workspace().expect("pins.toml");
+        let source = scratch.0.join("source");
+        let file = source
+            .join("raw")
+            .join(&pins.ps5rs.commit)
+            .join(&pins.ps5rs.path);
+        std::fs::create_dir_all(file.parent().expect("a directory")).expect("mkdir");
+        std::fs::write(&file, "a synthetic list\n").expect("write");
+        pins.ps5rs.source = format!("file://{}", source.display());
+        pins.ps5rs.sha256 = atlas_testkit::sha256_file(&file).expect("hashed");
+        let cache = Cache::at(&scratch.0.join("home"));
+        let at = cache.ps5rs(&pins.ps5rs);
+
+        let why = ps5rs(&pins, &cache, true).expect_err("--verify fetches nothing");
+        assert!(
+            why.contains("cargo xtask bootstrap") && !at.exists(),
+            "{why}"
+        );
+
+        let mut drifted = pins.clone();
+        drifted.ps5rs.sha256 = "0".repeat(64);
+        let why = ps5rs(&drifted, &cache, false).expect_err("another file");
+        assert!(why.contains("pins.toml says") && !at.exists(), "{why}");
+
+        ps5rs(&pins, &cache, false).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::remove_dir_all(&source).expect("removed");
+        ps5rs(&pins, &cache, false).unwrap_or_else(|e| panic!("not fetched again: {e}"));
+        ps5rs(&pins, &cache, true).unwrap_or_else(|e| panic!("{e}"));
+
+        std::fs::write(&at, "changed\n").expect("write");
+        let why = ps5rs(&pins, &cache, false).expect_err("a changed file");
+        assert!(why.contains("not deleted"), "{why}");
+        assert_eq!("changed\n", std::fs::read_to_string(&at).expect("kept"));
     }
 
     #[test]

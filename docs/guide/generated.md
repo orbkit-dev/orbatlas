@@ -29,7 +29,9 @@ A measurement of one platform in the other's root (a PS4 image in measured/ps5/)
 its facts never reach the other tree. PS5 has no syscall table and no kernel error map yet:
 `prospero/kernel_error.h` names no error and says why, and a PS5 errno-wrapper's manual page
 lists its errors by FreeBSD's names, saying they are not mapped. In `<lib>.names.h`, ps4libdoc's
-firmwares are PS4's: a PS5 row says which PS4 dumps list the name and dates nothing. A PS5
+firmwares are PS4's: a PS5 row says which PS4 dumps list the name and dates nothing. A name ps4libdoc
+does not give and ps5rs does is marked *from ps5rs*, and the header names that list, its commit and its
+authors; `availability.json` holds it under `ps5rs`, and the site's footer credits it. A PS5
 manual page dates nothing by them either: only an entry taken from PS4 (`from: "ps4"`) says, in
 its HISTORY, that it is PS4's and what PS4's dumps list, and its EVIDENCE says where it was
 taken from. On the site, a PS5 function's availability calls the row "ps4libdoc's PS4 dumps".

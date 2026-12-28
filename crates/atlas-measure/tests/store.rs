@@ -682,7 +682,7 @@ fn names_whose_hash_is_known_give_the_ps5_dumps_nids() {
                 .filter(|e| &e.library == library)
                 .map(|e| e.nid.as_str())
                 .collect();
-            let known = atlas_external::ps4libdoc::known_names(library, &console, &external)
+            let known = atlas_external::known::known_names(library, &console, &external)
                 .expect("ps4libdoc's names");
             // The names its module table lists for that library; ps4libdoc's list of known names,
             // which names no module, is left out.

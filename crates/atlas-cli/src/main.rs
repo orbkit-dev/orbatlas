@@ -1,6 +1,6 @@
 //! The command line over atlas-app (ATL-5.11): ps4-abi's `ingest` (as `measure`), `validate`,
 //! `check`, `generate`, `manuals`, `libc-report`, `site` and `store`, and (ATL-7.9)
-//! `external-ps4libdoc`, `external-freebsd-man`, `ingest-klog` and `hints`, and (ATL-9.3) `resave`, and `notes` (a person's notes on functions, read only), read one way ([`args`]) and
+//! `external-ps4libdoc`, `external-ps5rs`, `external-freebsd-man`, `ingest-klog` and `hints`, and (ATL-9.3) `resave`, and `notes` (a person's notes on functions, read only), read one way ([`args`]) and
 //! run by `atlas_app::commands`. Nothing here reads a file of its own.
 #![forbid(unsafe_code)]
 
@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use args::{parse, Parsed, Spec};
 use atlas_app::commands::check::Check;
-use atlas_app::commands::external::{FreebsdMan, Ps4libdoc};
+use atlas_app::commands::external::{FreebsdMan, Ps4libdoc, Ps5rs};
 use atlas_app::commands::generate::Generate;
 use atlas_app::commands::hints::Hints;
 use atlas_app::commands::in_project::InProject;
@@ -73,6 +73,10 @@ const USAGE: &str = "usage:
                [--freebsd-man <dir>] [--include <dir>] [--check]
   atlas-cli external-ps4libdoc [<ps4libdoc's bare clone>] [--out <dir>] [--check]
                  the clone is the pinned one cargo xtask bootstrap fetched, unless named
+  atlas-cli external-ps5rs [--out <dir>] [--measured <dir>] [--external <external/ps4libdoc>] [--check]
+                 external/ps5rs: the names the pinned ps5rs list gives the exports of measured/'s
+                 libraries, on every platform, that ps4libdoc does not name; run it again after a
+                 library is added. The list is the one cargo xtask bootstrap fetched
   atlas-cli external-freebsd-man [--out <dir>] [--names <dir>] [--measured <dir>]
                                [--external <dir>] [--check]
   atlas-cli ingest-klog [<hardware dir>] [--out <measured/ps4/hardware>] [--external <dir>]
@@ -84,8 +88,8 @@ const USAGE: &str = "usage:
                  into ~/.cache/ps4-abi-hints/<library>.json unless --out, where the desktop reads them
   atlas-cli names-report <firmware dir of the store> [--root <dir>]
                  every export of every image under it, counted by the list naming it: names/,
-                 external/ps4libdoc (in --root, else the working directory), the pinned
-                 sce_symbols, none; counts only, and a NID two lists name differently
+                 external/ps4libdoc and external/ps5rs (in --root, else the working directory),
+                 the pinned sce_symbols, none; counts only, and a NID two lists name differently
   atlas-cli migrate-structure-ids <names.yaml|annotations.yaml>...
                  assign missing persistent structure IDs, preserving every other byte
   atlas-cli resave (in a project)
@@ -243,6 +247,14 @@ const EXTERNAL_PS4LIBDOC: Spec = Spec {
     exclusive: &[],
     positional: (0, 1),
 };
+const EXTERNAL_PS5RS: Spec = Spec {
+    name: "external-ps5rs",
+    switches: &["--check"],
+    values: &["--out", "--measured", "--external"],
+    repeated: &[],
+    exclusive: &[],
+    positional: (0, 0),
+};
 const EXTERNAL_FREEBSD_MAN: Spec = Spec {
     name: "external-freebsd-man",
     switches: &["--check"],
@@ -382,6 +394,7 @@ const SPECS: &[&Spec] = &[
     &LIBC_REPORT,
     &SITE,
     &EXTERNAL_PS4LIBDOC,
+    &EXTERNAL_PS5RS,
     &EXTERNAL_FREEBSD_MAN,
     &INGEST_KLOG,
     &HINTS,
@@ -521,6 +534,23 @@ fn run(args: &[String], io: &mut Io<'_>) -> i32 {
                 check: p.has("--check"),
             };
             atlas_app::commands::external::ps4libdoc(&x, io)
+        }
+        "external-ps5rs" => {
+            let list = match atlas_app::settings::ps5rs_list() {
+                Ok(l) => l,
+                Err(e) => {
+                    io.err(&format!("FAILED  {e}"));
+                    return 1;
+                }
+            };
+            let x = Ps5rs {
+                list,
+                out: path(&p, "--out"),
+                measured: path(&p, "--measured"),
+                external: path(&p, "--external"),
+                check: p.has("--check"),
+            };
+            atlas_app::commands::external::ps5rs(&x, io)
         }
         "migrate-structure-ids" => {
             let files: Vec<_> = p.positional.iter().map(PathBuf::from).collect();

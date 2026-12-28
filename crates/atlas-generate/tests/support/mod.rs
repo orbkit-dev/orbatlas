@@ -287,3 +287,19 @@ pub fn write_corpus(root: &Path, id: &str, doc: &serde_json::Value) {
 pub fn parsed(text: &str) -> serde_json::Value {
     serde_json::from_str(text).expect("a measurement's JSON")
 }
+
+/// ps5rs's file beside ps4libdoc's directory `external`, naming `names` (atl-107.78).
+pub fn write_ps5rs(external: &std::path::Path, names: &[&str]) {
+    let dir = atlas_external::ps5rs::beside(external);
+    let names: serde_json::Map<String, serde_json::Value> = names
+        .iter()
+        .map(|n| (atlas_shared::nid(n), (*n).into()))
+        .collect();
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    std::fs::write(
+        dir.join(atlas_external::ps5rs::FILE),
+        serde_json::json!({"commit": "955".to_string() + &"0".repeat(37), "names": names})
+            .to_string(),
+    )
+    .expect("write");
+}

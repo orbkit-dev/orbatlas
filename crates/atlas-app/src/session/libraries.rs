@@ -110,7 +110,7 @@ impl Session {
                 .as_str()
                 .unwrap_or("")
                 .to_string();
-            lib.known = atlas_external::ps4libdoc::known_names(library, &source, e)?;
+            lib.known = atlas_external::known::known_names(library, &source, e)?;
         }
         if let Some(dir) = &c.hints_dir {
             let path = dir.join(format!("{library}.json"));
@@ -705,7 +705,7 @@ impl Session {
             .as_str()
             .unwrap_or("")
             .to_string();
-        self.lib.known = atlas_external::ps4libdoc::known_names(&library, &source, external)?;
+        self.lib.known = atlas_external::known::known_names(&library, &source, external)?;
         self.external = Some(external.to_path_buf());
         self.lib.revision = next_revision();
         Ok(self)
@@ -736,7 +736,7 @@ impl Session {
         let known = self
             .external
             .as_deref()
-            .and_then(|e| atlas_external::ps4libdoc::known_names(&library, source, e).ok())
+            .and_then(|e| atlas_external::known::known_names(&library, source, e).ok())
             .unwrap_or_default();
         let dir = self.lib.path.as_path().parent().unwrap_or(Path::new("."));
         let path = NamesPath::new(dir.join(format!("{library}.yaml")))?;

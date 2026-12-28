@@ -7,7 +7,7 @@
 
 mod support;
 
-use atlas_external::ps4libdoc;
+use atlas_external::{known, ps4libdoc};
 
 fn external(name: &str, table: &str) -> support::Scratch {
     let dir = support::Scratch::new(name);
@@ -34,7 +34,7 @@ fn a_row_names_its_nid_and_a_cell_that_is_not_text_names_nothing() {
         &table(&format!("[\"{nid}\", \"1.05-9.00\", \"sceX\"]")),
     );
     let known =
-        ps4libdoc::known_names("libX", "/system/common/lib/libX.sprx", &named.0).expect("reads");
+        known::known_names("libX", "/system/common/lib/libX.sprx", &named.0).expect("reads");
     assert_eq!(known[&nid].name, "sceX");
     assert_eq!(known[&nid].firmware.as_deref(), Some("1.05-9.00"));
     let index = ps4libdoc::ExportIndex::load(&named.0).expect("loads");
@@ -45,7 +45,7 @@ fn a_row_names_its_nid_and_a_cell_that_is_not_text_names_nothing() {
         &table(&format!("[\"{nid}\", \"1.05-9.00\", 7]")),
     );
     let known =
-        ps4libdoc::known_names("libX", "/system/common/lib/libX.sprx", &unnamed.0).expect("reads");
+        known::known_names("libX", "/system/common/lib/libX.sprx", &unnamed.0).expect("reads");
     assert!(known.is_empty());
 }
 
@@ -53,8 +53,8 @@ fn a_row_names_its_nid_and_a_cell_that_is_not_text_names_nothing() {
 #[test]
 fn control_a_table_of_another_shape_is_refused() {
     let bad = external("model-bad", "{\"libraries\": 3}");
-    let e = ps4libdoc::known_names("libX", "/system/common/lib/libX.sprx", &bad.0)
-        .expect_err("refused");
+    let e =
+        known::known_names("libX", "/system/common/lib/libX.sprx", &bad.0).expect_err("refused");
     assert!(e.contains("libX.sprx.json"), "{e}");
     assert!(ps4libdoc::ExportIndex::load(&bad.0).is_err());
 }

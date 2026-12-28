@@ -17,7 +17,7 @@ cargo build --release -p orbatlas -p atlas-cli
 
 Setup installs the pinned prek, cargo-deny and cargo-nextest and the commit hooks.
 Bootstrap reads `pins.toml`: it downloads and unpacks LLVM, checks out sparse FreeBSD
-9 and 11 trees, ps4libdoc and sce_symbols, and builds Ghidra's native decompiler and
+9 and 11 trees, ps4libdoc, sce_symbols and ps5rs's list of names, and builds Ghidra's native decompiler and
 mandoc with the pinned LLVM. It does not need a console or a store.
 The release executables are `target/release/orbatlas` and `target/release/atlas-cli`.
 
@@ -32,7 +32,7 @@ On 2026-10-23 the cached inputs at the commits and versions in `pins.toml` occup
 about **8.3 GB** on macOS ARM64: LLVM 7.88 GB, the two FreeBSD trees 0.20 GB,
 ps4libdoc 0.15 GB, sce_symbols 0.034 GB, Ghidra 0.030 GB and mandoc 0.016 GB.
 These are allocated sizes measured with `du -sk` on the pinned cache directories
-(GB = 1,000,000,000 bytes), not download sizes or a peak-space requirement.
+(GB = 1,000,000,000 bytes; ps5rs's list, pinned since, is 0.026 GB), not download sizes or a peak-space requirement.
 Rust's toolchain, Cargo downloads, setup's tools and this clone's `target/` need
 additional space; Linux's disk use has not been measured. There is no measured
 cold-install time yet: downloads depend on your connection, and setup, the native

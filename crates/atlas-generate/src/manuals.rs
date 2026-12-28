@@ -21,6 +21,7 @@ use serde_json::{Map, Value};
 use crate::generate::{Declaration, Refused};
 use atlas_choices::names;
 use atlas_external::freebsd_carry::{Carried, Match};
+use atlas_external::known::List;
 
 /// Where `ps4-abi manuals` writes, relative to the repository root.
 pub const DIR: &str = "man";
@@ -228,7 +229,7 @@ pub struct Library<'a> {
     /// Every export's known name by NID.
     pub names: &'a BTreeMap<String, String>,
     /// The same, with the ps4libdoc dumps that list each.
-    pub known: &'a BTreeMap<String, atlas_external::ps4libdoc::Known>,
+    pub known: &'a BTreeMap<String, atlas_external::known::Known>,
     /// How the header names its inputs.
     pub names_path: &'a str,
     pub measured_path: &'a str,
@@ -899,7 +900,7 @@ fn history_section(
         out.extend(text_lines(&sentence(&line)));
     }
     let history = match lib.known.get(nid) {
-        Some(atlas_external::ps4libdoc::Known {
+        Some(atlas_external::known::Known {
             firmware: Some(ranges),
             ..
         }) => {
@@ -909,10 +910,12 @@ fn history_section(
                  have gaps, so that bounds from above when it appeared; it does not date it."
             )
         }
-        Some(_) => "ps4libdoc names the export, and none of its firmware dumps lists it for this \
+        Some(known) if known.list == List::Ps4libdoc => {
+            "ps4libdoc names the export, and none of its firmware dumps lists it for this \
                     module."
-            .to_string(),
-        None => "ps4libdoc's firmware dumps do not list the export.".to_string(),
+                .to_string()
+        }
+        _ => "ps4libdoc's firmware dumps do not list the export.".to_string(),
     };
     let target = lib.target();
     let taken = entry.and_then(|e| e["from"].as_str());
@@ -1046,7 +1049,7 @@ pub fn measurement_of(
     let m = measured
         .pop()
         .ok_or_else(|| Refused(format!("{library}: not measured")))?;
-    let known = atlas_external::ps4libdoc::known_names_of(&m.library, &m.measured, external)
+    let known = atlas_external::known::known_names_of(&m.library, &m.measured, external)
         .map_err(Refused)?;
     Ok((std::sync::Arc::new(m), std::sync::Arc::new(known)))
 }
@@ -1063,7 +1066,7 @@ fn read<'n>(
     let names = names.into();
     let mut out = Vec::new();
     for m in crate::generate::measured_roots(roots, Some(external), libraries)? {
-        let known = atlas_external::ps4libdoc::known_names_of(&m.library, &m.measured, external)
+        let known = atlas_external::known::known_names_of(&m.library, &m.measured, external)
             .map_err(Refused)?;
         out.push(Read::renamed(
             std::sync::Arc::new(m),

@@ -4,6 +4,7 @@
 //! `<lib>.names.h`: every measured export with a known name, as its NID (ps4-abi decision-8).
 
 use super::*;
+use atlas_external::known::List;
 
 /// Where a library's part of a system image's header or names.h begins (ps4-abi ABI-154).
 pub(super) const SECTION: &str = "/* === ";
@@ -49,15 +50,15 @@ pub fn put(out: &mut BTreeMap<String, String>, name: String, text: String) -> Re
     Ok(())
 }
 
-/// `<lib>.names.h`: every measured export with a known name in `known` (ps4libdoc's, of
-/// `measured`'s exports), as `ORBIS_NID_<name>`, with the first ps4libdoc dump that lists it. ⚠ No prototype: nothing here knows a return type, and a guessed one
+/// `<lib>.names.h`: every measured export with a known name in `known` (ps4libdoc's, else ps5rs's,
+/// of `measured`'s exports), as `ORBIS_NID_<name>`, with the first ps4libdoc dump that lists it. ⚠ No prototype: nothing here knows a return type, and a guessed one
 /// compiles (ps4-abi decision-8, option 2 of 2026-09-24). A function declared in `<lib>.h` says so. With
 /// `part` a system image's (ps4-abi ABI-154), `<image stem>.names.h`: the exports only that image has, or
 /// `None` where it has none.
 pub(super) fn names_header(
     library: &str,
     measured: &Value,
-    known: &BTreeMap<String, atlas_external::ps4libdoc::Known>,
+    known: &BTreeMap<String, atlas_external::known::Known>,
     measured_path: &str,
     part: HeaderOf,
     stamp: &Stamp,
@@ -91,7 +92,7 @@ pub(super) fn names_header(
         n.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
             && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
     };
-    let named: Vec<(&str, &str, &atlas_external::ps4libdoc::Known)> = exports
+    let named: Vec<(&str, &str, &atlas_external::known::Known)> = exports
         .iter()
         .filter_map(|nid| {
             known
@@ -100,7 +101,7 @@ pub(super) fn names_header(
         })
         .collect();
     let not_identifiers = named.iter().filter(|r| !identifier(r.0)).count();
-    let mut rows: Vec<(&str, &str, &atlas_external::ps4libdoc::Known)> =
+    let mut rows: Vec<(&str, &str, &atlas_external::known::Known)> =
         named.into_iter().filter(|r| identifier(r.0)).collect();
     rows.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
     let mut out = opening(&target.header(&format!("{file}.names.h")), stamp, measured);
@@ -135,9 +136,35 @@ pub(super) fn names_header(
             said(&image.firmware)
         ),
         " *".into(),
-        " * Names from ps4libdoc (https://github.com/idc/ps4libdoc), transposed into external/ps4libdoc —".into(),
-        " * thank you, idc and its contributors. Every name here hashes to the NID beside it, which is how".into(),
-        " * it is checked against the image: the name is the export's own, not somebody's choice.".into(),
+    ]);
+    // atl-107.78: a file whose every name is ps5rs's credits that list alone.
+    let ps5rs = rows
+        .iter()
+        .map(|(_, _, k)| &k.list)
+        .find(|l| matches!(l, List::Ps5rs { .. }));
+    let only_ps5rs = ps5rs.filter(|_| rows.iter().all(|(_, _, k)| k.list != List::Ps4libdoc));
+    out.extend(match only_ps5rs {
+        None => [
+            " * Names from ps4libdoc (https://github.com/idc/ps4libdoc), transposed into external/ps4libdoc —",
+            " * thank you, idc and its contributors. Every name here hashes to the NID beside it, which is how",
+            " * it is checked against the image: the name is the export's own, not somebody's choice.",
+        ]
+        .map(String::from)
+        .to_vec(),
+        Some(list) => wrap(
+            &format!(
+                "Names from {} ({}), taken into external/ps5rs — thank you, claimore22 and its \
+                 contributors; ps4libdoc gives none of them. Every name here hashes to the NID \
+                 beside it, which is how it is checked against the image: the name is the export's \
+                 own, not somebody's choice. No dump dates it.",
+                list.said(),
+                atlas_external::ps5rs::URL
+            ),
+            104,
+            " * ",
+        ),
+    });
+    out.extend([
         " *".into(),
         " * ⚠ No prototype. Nothing here knows a function's return type, and a guessed one compiles. A".into(),
         format!(" * function with a declaration has it in <{header}>; the rest are names and nothing more."),
@@ -146,6 +173,7 @@ pub(super) fn names_header(
     // ps4libdoc's dumps are PS4's: on another platform they date nothing (decision-20, one NID
     // list), and each row says only which PS4 dumps list the name.
     out.extend(match target.is_reference() {
+        _ if only_ps5rs.is_some() => Vec::new(),
         true => [
             " * \"since\" is the first of ps4libdoc's firmware dumps (1.05 to 9.00) that lists the export. The",
             " * dumps have gaps, so it bounds when the export appeared from above; it does not date it. \"not",
@@ -171,6 +199,20 @@ pub(super) fn names_header(
             " * Known names that are not C identifiers, and so cannot be a macro's name: {not_identifiers}."
         ),
     ]);
+    // atl-107.78: said only where some names of this file are ps5rs's.
+    if let Some(list) = ps5rs.filter(|_| only_ps5rs.is_none()) {
+        out.extend(wrap(
+            &format!(
+                "A name marked \"from ps5rs\" is one ps4libdoc does not give: {} ({}) gives it, \
+                 taken into external/ps5rs — thank you, claimore22 and its contributors. It hashes \
+                 to the NID beside it as the others do, and no dump dates it.",
+                list.said(),
+                atlas_external::ps5rs::URL
+            ),
+            104,
+            " * ",
+        ));
+    }
     // ps4-abi ABI-149: the library's other images, measured beside this one.
     let others: BTreeMap<String, OtherImage> =
         model::read(&measured["other_images"]).unwrap_or_default();
@@ -217,6 +259,7 @@ pub(super) fn names_header(
     let width = rows.iter().map(|r| r.0.len()).max().unwrap_or(0);
     for (name, nid, k) in rows {
         let since = match (&k.firmware, target.is_reference()) {
+            _ if k.list != List::Ps4libdoc => format!("from {}", k.list.name()),
             (Some(ranges), true) => {
                 let first = ranges.split([',', '-']).next().unwrap_or(ranges);
                 format!("since {first} ({ranges})")

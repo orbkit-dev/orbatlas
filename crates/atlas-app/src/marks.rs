@@ -7,6 +7,7 @@
 //! functions: [`crate::workbench::Workbench`] keeps them per revision.
 
 use atlas_choices::names::{self, Fault};
+use atlas_external::known::List;
 use atlas_generate::progress::{self, Group};
 
 use serde::Serialize;
@@ -20,8 +21,11 @@ pub struct Row {
     pub address: String,
     /// The name `names/` gives it.
     pub name: Option<String>,
-    /// The name ps4libdoc gives it, verified by its hash.
+    /// The name ps4libdoc, else ps5rs, gives it, verified by its hash.
     pub known: Option<String>,
+    /// ps5rs's commit, where `known` is its (atl-107.78).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ps5rs: Option<String>,
     /// `[F …]` or `[FreeBSD]` (ps4-abi ABI-53).
     pub tag: Option<String>,
     /// A contradiction is reported at its entry.
@@ -104,7 +108,15 @@ impl Row {
         }
     }
 
-    /// The name shown: the one `names/` gives, else ps4libdoc's, else the NID.
+    /// The list the name shown is from, where it is neither names/'s nor ps4libdoc's.
+    pub fn listed(&self) -> Option<atlas_api::By> {
+        self.ps5rs
+            .clone()
+            .filter(|_| self.name.is_none())
+            .map(|commit| atlas_api::By::Ps5rs { commit })
+    }
+
+    /// The name shown: the one `names/` gives, else the known one, else the NID.
     pub fn shown(&self) -> &str {
         self.name
             .as_deref()
@@ -262,6 +274,10 @@ impl Marks {
                     });
                 Row {
                     known: session.known_name(&r.nid).map(|k| k.name.clone()),
+                    ps5rs: session.known_name(&r.nid).and_then(|k| match &k.list {
+                        List::Ps5rs { commit } => Some(commit.clone()),
+                        List::Ps4libdoc => None,
+                    }),
                     tag: session.origin(&r.nid),
                     contradiction: blamed.contains(&r.nid),
                     gated: session.measured()["functions"][&r.nid]

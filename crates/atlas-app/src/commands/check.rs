@@ -472,11 +472,8 @@ fn carry_faults(
     )?;
     docs.live = true;
     let library = names["library"].as_str().unwrap_or_default();
-    let known = atlas_external::ps4libdoc::known_names_of(
-        library,
-        measured,
-        Path::new("external/ps4libdoc"),
-    )?;
+    let known =
+        atlas_external::known::known_names_of(library, measured, Path::new("external/ps4libdoc"))?;
     Ok(atlas_choices::carry::faults(
         names,
         measured,

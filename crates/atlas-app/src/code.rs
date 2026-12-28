@@ -53,6 +53,8 @@ pub struct Code {
     syscalls: Vec<(String, BTreeMap<u64, Syscall>)>,
     /// NID → name for every library, each checked against its NID by whoever supplied it.
     names: BTreeMap<String, String>,
+    /// The NIDs of `names` that ps5rs names (atl-107.78): ps4libdoc gives them none.
+    ps5rs: BTreeSet<String>,
     /// Ghidra's decompiler, for the C (ps4-abi ABI-82); `None` shows why there is none.
     ghidra: Option<Decomp>,
     /// How long decomp may take to start, or to read one function, before it is killed.
@@ -229,6 +231,7 @@ impl Code {
             images: RefCell::new(BTreeMap::from([(image_key(measured), image)])),
             syscalls: Vec::new(),
             names: BTreeMap::new(),
+            ps5rs: BTreeSet::new(),
             ghidra: None,
             timeout: atlas_decomp::decomp::DEFAULT_TIMEOUT,
             reader: RefCell::new(Reader::default()),
@@ -577,6 +580,17 @@ impl Code {
     /// Names for the NIDs the code calls, in any library.
     pub fn with_names(mut self, names: BTreeMap<String, String>) -> Code {
         self.names.extend(names);
+        self
+    }
+
+    /// As [`Self::with_names`], each name with the list that gives it.
+    pub fn with_known(mut self, known: BTreeMap<String, atlas_external::known::Known>) -> Code {
+        for (nid, k) in known {
+            if matches!(k.list, atlas_external::known::List::Ps5rs { .. }) {
+                self.ps5rs.insert(nid.clone());
+            }
+            self.names.insert(nid, k.name);
+        }
         self
     }
 
@@ -1852,7 +1866,7 @@ impl Code {
                 &annotations,
             );
             // ATL-16: the data objects it exports and imports, named by their NIDs.
-            let objects = data_objects(session, opened, naming, &written, &parts);
+            let objects = data_objects(session, opened, naming, &written, &parts, &self.ps5rs);
             for o in objects.iter().filter(|o| o.imported) {
                 written.data_imports.insert(o.address, o.name.clone());
             }
@@ -2488,7 +2502,7 @@ fn code_annotations(
 /// that only data words refer to (what decomp reads through a GOT slot) by a person's name in this
 /// library's names/ for the exporting library, else in that library's own names/, else
 /// ps4libdoc's, else its NID. `parts` are the names files of this library and those it imports
-/// from, as decomp's facts read them.
+/// from, as decomp's facts read them; `ps5rs` the NIDs ps5rs names, where ps4libdoc does not.
 fn data_objects(
     session: &Session,
     opened: &Opened,
@@ -2498,6 +2512,7 @@ fn data_objects(
         serde_json::Value,
         serde_json::Map<String, serde_json::Value>,
     )],
+    ps5rs: &BTreeSet<String>,
 ) -> Vec<atlas_decomp::objects::Object> {
     use atlas_decomp::objects::{identifier, NameFrom, Object};
     let own = parts.first().map(|(_, n)| n);
@@ -2513,6 +2528,13 @@ fn data_objects(
             atlas_choices::entries::Names::objects_of(n)
                 .into_iter()
                 .find(|o| o.nid == nid && o.library.as_deref() == library)
+        })
+    };
+    let list = |nid: &str| {
+        NameFrom::Known(if ps5rs.contains(nid) {
+            atlas_external::ps5rs::NAME
+        } else {
+            atlas_external::ps4libdoc::NAME
         })
     };
     let known = |nid: &str| {
@@ -2532,7 +2554,7 @@ fn data_objects(
                 NameFrom::Names(format!("names/{own_lib}.yaml")),
             ),
             None => match e.nids.iter().find_map(|n| Some((n, known(n)?))) {
-                Some((n, k)) => (n.clone(), k, None, NameFrom::Known),
+                Some((n, k)) => (n.clone(), k, None, list(n)),
                 None => {
                     let n = e.nids.first().cloned().unwrap_or_default();
                     (n.clone(), n, None, NameFrom::Nid)
@@ -2571,7 +2593,7 @@ fn data_objects(
         let (name, ty, from) = match chosen {
             Some((o, path)) => (o.name, o.ty, NameFrom::Names(path)),
             None => match known(&import.nid) {
-                Some(k) => (k, None, NameFrom::Known),
+                Some(k) => (k, None, list(&import.nid)),
                 None => (import.nid.clone(), None, NameFrom::Nid),
             },
         };

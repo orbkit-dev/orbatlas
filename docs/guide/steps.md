@@ -75,8 +75,9 @@ the edit, **Cancel** (Esc) drops it; while the panel is open the edit waits for 
 A function known only by its NID asks for its name first: a name is right when its hash equals the
 NID, so the hash is its proof and it takes no other source. Every other step waits for the name.
 Its name is proposed from a list of names where one hashes to the NID: ps4libdoc's first, then
-sce_symbols' (*sce_symbols at fe2cc2948e01, its hash is this NID*). A name only sce_symbols gives is
-not declared until you take it: the queue lists the function by its NID, *no name yet*, and finds it
+ps5rs's (*ps5rs at 6122a08e05be, its hash is this NID*), then sce_symbols' (*sce_symbols at fe2cc2948e01, its hash is this NID*). The queue shows
+a function by ps4libdoc's or ps5rs's name before you take it, and its hover text says when the name
+is ps5rs's. A name only sce_symbols gives is not declared until you take it: the queue lists the function by its NID, *no name yet*, and finds it
 by the name proposed.
 Where nothing proposes one, a name typed is checked on every letter: one that hashes to another
 code says *Not this one: it hashes to a different code. Keep typing.*, and the button waits,

@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use atlas_external::known::List;
 use atlas_format::measured::{read, Gate, Gates, Image};
 use serde_json::{json, Map, Value};
 
@@ -61,7 +62,7 @@ fn export(
     docs: &[(&Root, Option<&Value>)],
     rows: &[atlas_format::firmware::Row],
     platform: &str,
-    known: &BTreeMap<String, atlas_external::ps4libdoc::Known>,
+    known: &BTreeMap<String, atlas_external::known::Known>,
 ) -> Value {
     let record_in = |doc: Option<&Value>| -> Option<Value> {
         doc.and_then(|d| d["functions"].get(nid))
@@ -113,10 +114,14 @@ fn export(
         .iter()
         .flat_map(|s| s.gates.iter().map(move |g| gate(s, g)))
         .collect();
-    let ps4libdoc = known.get(nid).map_or(
-        Value::Null,
-        |k| json!({"name": k.name, "firmware": k.firmware}),
-    );
+    // A key per list, so neither is said to name what the other does (atl-107.78).
+    let (ps4libdoc, ps5rs) = match known.get(nid) {
+        None => (Value::Null, None),
+        Some(k) => match &k.list {
+            List::Ps4libdoc => (json!({"name": k.name, "firmware": k.firmware}), None),
+            List::Ps5rs { .. } => (Value::Null, Some(json!({"name": k.name}))),
+        },
+    };
     let mut out = Map::new();
     out.insert(
         "exists_since".into(),
@@ -130,12 +135,15 @@ fn export(
     out.insert("differs".into(), Value::Array(differs));
     out.insert("gates".into(), Value::Array(gates));
     out.insert("ps4libdoc".into(), ps4libdoc);
+    if let Some(ps5rs) = ps5rs {
+        out.insert("ps5rs".into(), ps5rs);
+    }
     Value::Object(out)
 }
 
 /// The availability of every export of `libraries` the newest of `roots` (oldest first) measures,
 /// as the document the file holds. `external` is ps4libdoc's transposition, whose names and ranges
-/// sit in their own key; `rows` the firmware table.
+/// sit in their own key, as a name of ps5rs's does; `rows` the firmware table.
 pub fn availability(
     roots: &[Root],
     libraries: &[String],
@@ -156,7 +164,7 @@ pub fn availability(
             continue;
         };
         let known = match external {
-            Some(e) => atlas_external::ps4libdoc::known_names_of(library, declared, e)?,
+            Some(e) => atlas_external::known::known_names_of(library, declared, e)?,
             None => BTreeMap::new(),
         };
         let pairs: Vec<(&Root, Option<&Value>)> =

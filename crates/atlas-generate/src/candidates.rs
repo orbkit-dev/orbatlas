@@ -162,7 +162,7 @@ fn argument_of(record: &Value) -> Option<Argument> {
 }
 
 fn names_of(external: &Path, library: &str, source: &str) -> BTreeMap<String, String> {
-    atlas_external::ps4libdoc::known_names(library, source, external)
+    atlas_external::known::known_names(library, source, external)
         .unwrap_or_default()
         .into_iter()
         .map(|(nid, k)| (nid, k.name))

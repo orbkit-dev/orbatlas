@@ -100,6 +100,17 @@ commit = "fe2cc2948e014f62c878a98c4dc7a53ecf4c6f75"
 source = "https://github.com/zecoxao/sce_symbols"
 files = ["ps4_names.txt", "ps5_names.txt", "aerolib.csv"]
 
+# ps5rs's list of names (atl-107.78): the one file `path` of the repository at the commit, into
+# ~/.cache/ps4-abi-ps5rs-<first 12 of the commit>, verified against the sha256. `atlas-cli
+# external-ps5rs` alone reads it: what it names of the measured libraries' exports is orbdata's
+# external/ps5rs, which every reader reads. Names only. CI does not fetch it: no test reads it.
+# ⚠ ps5rs is GPL-2.0-only: the list itself is never copied into this repository.
+[ps5rs]
+commit = "6122a08e05bebf74f997358fa6ed3138e11fedeb"
+source = "https://github.com/claimore22/ps5rs"
+path = "data/nids.csv"
+sha256 = "2a1640c292cdd8101a7e83ed92e8584d3855e2cca6f77de3a01b0e9676b748ba"
+
 # What is held to the files that pin it: rust-toolchain.toml's channel, and the synthetic modules'
 # linker script (carried from orbsdk's sysroot/ldscripts/orbis.ld through ps4-abi).
 [rust]

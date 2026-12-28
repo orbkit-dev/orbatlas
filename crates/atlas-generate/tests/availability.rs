@@ -185,10 +185,17 @@ fn ps4libdocs_name_and_range_are_apart_from_what_is_measured() {
     )
     .expect("write");
     let (doc, _) = of(&s.0);
-    let gate = export(&doc, GATE);
+    let gate = export(&doc, GATE).clone();
     assert_eq!(GATE, gate["ps4libdoc"]["name"], "{gate}");
     assert_eq!("1.05-9.00", gate["ps4libdoc"]["firmware"], "{gate}");
     assert_eq!("11.00", gate["exists_since"]["firmware"]);
+    assert_eq!(Value::Null, export(&doc, GROWS)["ps4libdoc"]);
+    assert!(export(&doc, GROWS).get("ps5rs").is_none());
+    // atl-107.78: ps5rs lists both: it names the one ps4libdoc does not, under its own key.
+    support::write_ps5rs(&s.join("external/ps4libdoc"), &[GATE, GROWS]);
+    let (doc, _) = of(&s.0);
+    assert_eq!(&gate, export(&doc, GATE));
+    assert_eq!(GROWS, export(&doc, GROWS)["ps5rs"]["name"]);
     assert_eq!(Value::Null, export(&doc, GROWS)["ps4libdoc"]);
 }
 

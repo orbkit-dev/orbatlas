@@ -377,6 +377,9 @@ pub struct Site {
     /// published, marked and under its notice (ps4-abi decision-40).
     #[serde(skip)]
     pub carried: Vec<String>,
+    /// Whether an export here has its name from ps5rs, whom the footer then thanks (atl-107.78).
+    #[serde(skip)]
+    pub ps5rs: bool,
 }
 
 // --- reading --------------------------------------------------------------------------------------
@@ -552,7 +555,7 @@ pub fn library_changes<'n>(
         .and_then(|i| i.platform)
         .unwrap_or_else(|| atlas_format::conventions::DEFAULT_PLATFORM.to_string());
     let platform = platform.as_str();
-    let known = atlas_external::ps4libdoc::known_names_of(library, &measured, external)?;
+    let known = atlas_external::known::known_names_of(library, &measured, external)?;
     let changes = |with: &[(String, Value)], arms: bool| -> Vec<FunctionChanges> {
         crate::versions::differences(&names, &measured, platform, &newest.firmware, with, arms)
             .into_iter()
@@ -1141,7 +1144,15 @@ pub fn assemble(
         }
     }
 
+    let ps5rs = availability["libraries"]
+        .as_object()
+        .into_iter()
+        .flat_map(|l| l.values())
+        .filter_map(|l| l["exports"].as_object())
+        .flat_map(|e| e.values())
+        .any(|e| e.get("ps5rs").is_some());
     Ok(Site {
+        ps5rs,
         notices,
         index: Index {
             platform: target.platform.to_string(),

@@ -204,6 +204,9 @@ pub enum By {
     Measured,
     /// A name a list of known names gives (at `firmware`, where it says), which hashes to the NID.
     KnownName { firmware: Option<String> },
+    /// A name ps5rs lists at `commit`, as the project's external/ holds it, which hashes to the NID
+    /// (atl-107.78): ps4libdoc gives the NID none.
+    Ps5rs { commit: String },
     /// A name zecoxao/sce_symbols lists at `commit` (decision-20), which hashes, by orbatlas's own
     /// hash, to the NID.
     SceSymbols { commit: String },

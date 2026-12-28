@@ -398,9 +398,9 @@ pub fn open(names: &Path, measured: &Path, inputs: &Inputs) -> Result<Workbench,
         }
     }
     if external.is_dir() {
-        // No library and no module file: only ps4libdoc's list of known names, each hashed.
-        let known = atlas_external::ps4libdoc::known_names("", "", &external)?;
-        code = code.with_names(known.into_iter().map(|(n, k)| (n, k.name)).collect());
+        // No library and no module file: only the lists of known names, each hashed.
+        let known = atlas_external::known::known_names("", "", &external)?;
+        code = code.with_known(known);
     }
     // ps4-abi ABI-82: the C, read by the pinned Ghidra decompiler when first asked for (ps4-abi decision-25).
     code = code

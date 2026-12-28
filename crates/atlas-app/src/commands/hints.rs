@@ -65,7 +65,7 @@ fn run(h: &Hints, home: Option<&Path>) -> Result<(String, PathBuf), String> {
     let doc: Value = atlas_format::layout::read(&measured, library)?;
     let source = doc["image"]["source_path"].as_str().unwrap_or("");
     let known: BTreeMap<String, String> =
-        atlas_external::ps4libdoc::known_names(library, source, &external)?
+        atlas_external::known::known_names(library, source, &external)?
             .into_iter()
             .filter(|(nid, _)| doc["functions"].get(nid).is_some())
             .map(|(nid, k)| (nid, k.name))

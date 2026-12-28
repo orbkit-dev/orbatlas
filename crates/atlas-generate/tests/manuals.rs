@@ -99,7 +99,7 @@ struct Inputs {
     measured: atlas_generate::generate::Measured,
     names_doc: Map<String, Value>,
     names: BTreeMap<String, String>,
-    known: BTreeMap<String, atlas_external::ps4libdoc::Known>,
+    known: BTreeMap<String, atlas_external::known::Known>,
     names_path: String,
 }
 
@@ -132,7 +132,7 @@ impl Inputs {
             Some(&external),
         )
         .expect("named");
-        let known = atlas_external::ps4libdoc::known_names(
+        let known = atlas_external::known::known_names(
             library,
             measured.measured["image"]["source_path"]
                 .as_str()
@@ -307,6 +307,23 @@ fn each_section_is_from_its_source() {
         history.contains("first list the export in 1.05"),
         "{history}"
     );
+    // atl-107.78: a name of ps5rs's says nothing of ps4libdoc; the control, ps4libdoc's own with no
+    // dump, says it names the export.
+    let mut listed = Inputs::kernel(None);
+    let usleep = nid("sceKernelUsleep");
+    let mut history_of = |list: atlas_external::known::List| {
+        let k = listed.known.get_mut(&usleep).expect("a known name");
+        (k.firmware, k.list) = (None, list);
+        let page = manuals::page(&listed.library(docs), &usleep).expect("a page");
+        prose(section(&page, "HISTORY"))
+    };
+    let theirs = history_of(atlas_external::known::List::Ps5rs {
+        commit: "955".into(),
+    });
+    assert!(theirs.contains("do not list the export"), "{theirs}");
+    assert!(!theirs.contains("names the export"), "{theirs}");
+    let own = history_of(atlas_external::known::List::Ps4libdoc);
+    assert!(own.contains("ps4libdoc names the export"), "{own}");
     // EVIDENCE lists the evidence, which the site's page lists too and the header links.
     let listed = prose(section(&page, "EVIDENCE"));
     assert!(

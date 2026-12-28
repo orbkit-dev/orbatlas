@@ -14,6 +14,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use crate::known::{Known, List};
 use crate::program::Program;
 
 use serde::Deserialize;
@@ -22,6 +23,8 @@ use serde_json::{json, Value};
 use atlas_shared::nid;
 
 pub const SCHEMA: &str = "orbatlas-external/1";
+/// The list's name, as words name whose a name is.
+pub const NAME: &str = "ps4libdoc";
 pub const URL: &str = "https://github.com/idc/ps4libdoc";
 
 /// A branch of the source repository and the commit it was read at.
@@ -467,21 +470,11 @@ What changed in the transposition, and nothing else:
 have gaps, so it bounds when the symbol appeared from above; it does not date it.
 ";
 
-/// What ps4libdoc knows about one export: its name, and the firmware branches listing it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Known {
-    pub name: String,
-    /// Ranges over `source.json`'s firmware order; `None` when the name comes only from ps4libdoc's
-    /// list of known names and no dump lists the export.
-    pub firmware: Option<String>,
-    /// The file of external/ps4libdoc it is read from, relative to it (ATL-22).
-    pub file: String,
-}
-
 /// Names for the NIDs `library` exports: from the transposed module at `source_path` (a console
 /// path, e.g. `/system/common/lib/libkernel.sprx`), then from the known names. ⚠ The hash is
-/// checked again here, so a hand-edited `external/` cannot slip a wrong name through.
-pub fn known_names(
+/// checked again here, so a hand-edited `external/` cannot slip a wrong name through. ⚠ ps4libdoc's
+/// alone: a reader of known names asks [`crate::known`], which adds what other lists give.
+pub fn names_in(
     library: &str,
     source_path: &str,
     external: &Path,
@@ -506,6 +499,7 @@ pub fn known_names(
                             name: name.clone(),
                             firmware: row.firmware.clone(),
                             file: module.clone(),
+                            list: List::Ps4libdoc,
                         },
                     );
                 }
@@ -523,6 +517,7 @@ pub fn known_names(
                         name: name.to_string(),
                         firmware: None,
                         file: "known-names.json".into(),
+                        list: List::Ps4libdoc,
                     },
                 );
             }
@@ -531,18 +526,18 @@ pub fn known_names(
     Ok(out)
 }
 
-/// As [`known_names`], for the library `measured` measures: its base image's module first, then
+/// As [`names_in`], for the library `measured` measures: its base image's module first, then
 /// each other image's (ps4-abi ABI-149), which names an export only that image has, and dates one the base
 /// image's module does not list (ps4-abi ABI-154).
-pub fn known_names_of(
+pub fn names_of(
     library: &str,
     measured: &Value,
     external: &Path,
 ) -> Result<BTreeMap<String, Known>, String> {
     let source = |v: &Value| v["source_path"].as_str().unwrap_or("").to_string();
-    let mut out = known_names(library, &source(&measured["image"]), external)?;
+    let mut out = names_in(library, &source(&measured["image"]), external)?;
     for (_, other) in measured["other_images"].as_object().into_iter().flatten() {
-        for (nid, k) in known_names(library, &source(other), external)? {
+        for (nid, k) in names_in(library, &source(other), external)? {
             match out.get(&nid) {
                 Some(have) if have.firmware.is_some() || k.firmware.is_none() => {}
                 _ => {
@@ -555,7 +550,7 @@ pub fn known_names_of(
 }
 
 /// Every export in `external`'s module tables, by NID: the libraries that export it and a name that
-/// hashes to it, from the tables or the known names (ps4-abi ABI-91).
+/// hashes to it, from the tables or the known names (ps4-abi ABI-91), else ps5rs's.
 #[derive(Debug, Default)]
 pub struct ExportIndex {
     by_nid: BTreeMap<String, (BTreeSet<String>, Option<String>)>,
@@ -620,6 +615,11 @@ impl ExportIndex {
                 if entry.1.is_none() && nid(name) == *id {
                     entry.1 = Some(name.to_string());
                 }
+            }
+        }
+        for (id, known) in crate::ps5rs::names(&crate::ps5rs::beside(external))? {
+            if let Some(entry) = index.by_nid.get_mut(&id) {
+                entry.1.get_or_insert(known.name);
             }
         }
         Ok(index)

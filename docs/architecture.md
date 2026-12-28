@@ -522,9 +522,13 @@ hashing queries have no function-image measurement.
   the queue, the result (`ResultPanel::compared`) and the code (`CodeCompare` of
   `Atlas::code_comparison`). Board `Unnamed`: a name typed for an export is checked with
   `Atlas::nid_of` on every letter; the name step's one proposal is a list's name that hashes to the
-  NID (`Session::proposed_name`, decision-20): ps4libdoc's (external/), else zecoxao/sce_symbols',
+  NID (`Session::proposed_name`, decision-20): ps4libdoc's (external/), else ps5rs's
+  (external/ps5rs, atl-107.78: the names ps4libdoc lacks, taken by `atlas-cli external-ps5rs`; the
+  names of an image's exports are read through `atlas_external::known`, which keeps each name's list
+  beside it for the queue, the name step, the evidence and the headers to say; a name in the C's text,
+  the assembly or the cross references does not say its list), else zecoxao/sce_symbols',
   read at run time from its pinned checkout and never kept but as a name a person takes into
-  names/ (`By::SceSymbols`, its commit). The queue lists such a function by its NID until then, and
+  names/ (`By::SceSymbols`, its commit). The queue lists a function only sce_symbols names by its NID until then, and
   its search finds it by the name proposed.
 - **Projects** (ATL-64): the desktop opens and makes projects through atlas-app's `projects`
   (`AppProjects`, atlas-api's `Projects`, as atlas-fake's `FakeProjects` answers it), and with no

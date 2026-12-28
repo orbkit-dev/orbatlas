@@ -1747,7 +1747,7 @@ pub fn load_with<'n>(
     let hardware = hardware(measured_dir, name)?;
     let names_doc = names_of(names_dir, name)?;
     let known: BTreeMap<String, String> =
-        atlas_external::ps4libdoc::known_names_of(name, &measured, external)?
+        atlas_external::known::known_names_of(name, &measured, external)?
             .into_iter()
             .map(|(nid, k)| (nid, k.name))
             .collect();
@@ -1796,7 +1796,7 @@ impl<'p> OnDisk<'p> {
     fn open(&self, name: &str) -> Option<Read> {
         let image: Value = atlas_format::layout::read(self.measured_dir, name).ok()?;
         let corpora = crate::inputs::read_corpora(self.measured_dir, name).ok()?;
-        let known = atlas_external::ps4libdoc::known_names_of(name, &image, self.external)
+        let known = atlas_external::known::known_names_of(name, &image, self.external)
             .ok()?
             .into_iter()
             .map(|(nid, k)| (nid, k.name))

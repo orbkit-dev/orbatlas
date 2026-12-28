@@ -231,7 +231,7 @@ pub fn measured_roots(
         let older = crate::roots::older_measured(roots, library).map_err(Refused)?;
         let ranges: Option<BTreeMap<String, Option<String>>> = match external {
             Some(external) => Some(
-                atlas_external::ps4libdoc::known_names_of(library, &measured, external)
+                atlas_external::known::known_names_of(library, &measured, external)
                     .map_err(Refused)?
                     .into_iter()
                     .map(|(nid, k)| (nid, k.firmware))
@@ -320,7 +320,7 @@ pub fn generate_read<'n>(
 
 /// ps4libdoc's names of one library's exports, by NID, with the dumps that list each: read once
 /// and shared (ATL-56.1).
-pub type Exports = std::sync::Arc<BTreeMap<String, atlas_external::ps4libdoc::Known>>;
+pub type Exports = std::sync::Arc<BTreeMap<String, atlas_external::known::Known>>;
 
 /// One library's names as a header is generated from them: its names file resolved to the declared
 /// version, every export's known name by NID (ps4libdoc), and how the header cites the file.
@@ -345,7 +345,7 @@ pub fn named<'n>(
     external: Option<&std::path::Path>,
 ) -> Result<Named, Refused> {
     named_with(names, library, measured, older, |measured| match external {
-        Some(external) => atlas_external::ps4libdoc::known_names_of(library, measured, external)
+        Some(external) => atlas_external::known::known_names_of(library, measured, external)
             .map(std::sync::Arc::new)
             .map_err(Refused),
         None => Ok(Exports::default()),

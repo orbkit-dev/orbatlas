@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `external-ps4libdoc` and `external-freebsd-man`: external/, transposed from the pinned clones, as
+//! `external-ps4libdoc`, `external-ps5rs` and `external-freebsd-man`: external/, transposed from the pinned inputs, as
 //! ps4-abi's commands of those names wrote it (carried from its probe-cli at f6c51e4, ATL-7.9). Each writes into its directory, or with `check` compares what is there with
 //! what it would write. 0 written or current, 1 failed or stale.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use atlas_generate::reader::Paths;
@@ -35,6 +35,82 @@ pub fn ps4libdoc(p: &Ps4libdoc, io: &mut Io<'_>) -> i32 {
             1
         }
     }
+}
+
+/// What `external-ps5rs` was asked; each path defaults to the data's layout under the working
+/// directory.
+#[derive(Debug, Clone)]
+pub struct Ps5rs {
+    /// ps5rs's list, as pins.toml pins it.
+    pub list: atlas_external::ps5rs::At,
+    pub out: Option<PathBuf>,
+    /// measured/, which every platform's root is in.
+    pub measured: Option<PathBuf>,
+    /// ps4libdoc's directory, whose names come first.
+    pub external: Option<PathBuf>,
+    pub check: bool,
+}
+
+/// `external-ps5rs` (atl-107.78): the names ps5rs's list gives the exports of the libraries
+/// measured/ holds, on every platform, that ps4libdoc does not name. It says what became of every
+/// line of the list.
+pub fn ps5rs(p: &Ps5rs, io: &mut Io<'_>) -> i32 {
+    let or = |p: &Option<PathBuf>, default: &str| p.clone().unwrap_or_else(|| default.into());
+    let made = p.list.read().and_then(|text| {
+        let (exported, unnamed) = exports(
+            &or(&p.measured, "measured"),
+            &or(&p.external, "external/ps4libdoc"),
+        )?;
+        atlas_external::ps5rs::written(&p.list, &text, &exported, &unnamed)
+    });
+    match made {
+        Ok((files, counts)) => {
+            io.out(&format!(
+                "{} at {}: {}",
+                atlas_external::ps5rs::NAME,
+                p.list.commit,
+                counts.said()
+            ));
+            written(&or(&p.out, "external/ps5rs"), &files, p.check, false, io)
+        }
+        Err(e) => {
+            io.err(&format!("FAILED  {e}"));
+            1
+        }
+    }
+}
+
+/// Every NID a library of `measured` exports, a function or an object, on any platform and at any
+/// firmware, and those of them that ps4libdoc's `external` gives no name in a library exporting it.
+fn exports(
+    measured: &Path,
+    external: &Path,
+) -> Result<(BTreeSet<String>, BTreeSet<String>), String> {
+    let (mut exported, mut unnamed) = (BTreeSet::new(), BTreeSet::new());
+    for platform in atlas_shared::platforms::PLATFORMS {
+        let newest = atlas_format::layout::root(measured, platform);
+        let older = atlas_format::roots::firmware_dirs(&newest)
+            .into_iter()
+            .map(|fw| newest.join("firmware").join(fw));
+        for root in std::iter::once(newest.clone()).chain(older) {
+            for library in atlas_format::layout::libraries(&root) {
+                let doc = atlas_format::layout::read(&root, &library)?;
+                let named = atlas_external::ps4libdoc::names_of(&library, &doc, external)?;
+                for kind in ["functions", "objects"] {
+                    for nid in doc[kind].as_object().into_iter().flatten().map(|(n, _)| n) {
+                        exported.insert(nid.clone());
+                        if !named.contains_key(nid) {
+                            unnamed.insert(nid.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if exported.is_empty() {
+        return Err(format!("{}: no library is measured", measured.display()));
+    }
+    Ok((exported, unnamed))
 }
 
 /// What `external-freebsd-man` was asked; each path defaults to the data's layout under the

@@ -1005,7 +1005,7 @@ pub(crate) fn source_faults_in<'a>(
         .map(|root| root.join("external/ps4libdoc"))
         .filter(|external| external.is_dir())
         .map(|external| {
-            atlas_external::ps4libdoc::known_names("", "", &external)
+            atlas_external::known::known_names("", "", &external)
                 .map(|known| known.into_iter().map(|(nid, k)| (nid, k.name)).collect())
         })
         .unwrap_or_else(|| Ok(Default::default()));

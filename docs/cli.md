@@ -32,13 +32,16 @@ cargo run --release --manifest-path <orbatlas>/Cargo.toml -p atlas-cli -- <comma
   variables that have no fingerprint given theirs from the current C, once
   ([mcp.md](mcp.md#variable-reasons-and-changed-c)).
 - `names-report <firmware dir>`: every export of every image of one firmware of the store, counted
-  by the list that names it (names/, ps4libdoc, sce_symbols, none); counts only.
+  by the list that names it (names/, ps4libdoc, ps5rs, sce_symbols, none); counts only.
 - `notes [--library <name>] [--json]`: every function with a note of yours, read only.
 - `identity [--library <name>]`: the functions whose code is the same in other images, read only.
 - `kernel --syscall <nr>`: the stubs and call sites of a system call, and their callers.
 - `mcp --project <dir> [--rw]`: the [MCP server](mcp.md).
 - `describe`: describe a library with a hosted model ([describe.md](describe.md)).
 - `external-ps4libdoc`, `external-freebsd-man`: `external/` from its pinned sources.
+- `external-ps5rs [--check]`: `external/ps5rs/`, the names ps5rs's pinned list gives exports of
+  measured/ that ps4libdoc does not name, each hashing to its NID. Run it again after a library is
+  added. It says how many lines it left out, and why.
 - `migrate-structure-ids`: give the structures of a file written before structure ids their ids.
 - `validate`, `hints` and `store`.
 

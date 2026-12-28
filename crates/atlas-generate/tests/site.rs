@@ -1290,6 +1290,40 @@ fn every_page_carries_the_notice_and_the_attribution() {
     );
 }
 
+/// atl-107.78: the footer thanks ps5rs where a name of the site is its, over the synthetic data
+/// with getpid's name in ps5rs's list and not in ps4libdoc's. The
+/// control: the synthetic site, whose names are ps4libdoc's.
+#[test]
+fn the_footer_thanks_ps5rs_where_it_names_an_export() {
+    let (dir, paths) = scratch("ps5rs", &|_| {}, "");
+    let table = dir
+        .0
+        .join("external/ps4libdoc/system/common/lib/libkernel.sprx.json");
+    let mut doc: Value =
+        serde_json::from_str(&std::fs::read_to_string(&table).expect("read")).expect("JSON");
+    doc["libraries"][0]["symbols"]
+        .as_array_mut()
+        .expect("symbols")
+        .retain(|r| r[2] != "getpid");
+    std::fs::write(&table, doc.to_string()).expect("write");
+    support::write_ps5rs(&paths.external, &["getpid"]);
+    let headers =
+        atlas_generate::outputs::headers(&paths, support::pinned(), atlas_format::firmware::ROWS)
+            .unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(
+        dir.0.join("include/orbis/availability.json"),
+        &headers["availability.json"],
+    )
+    .expect("write");
+    let site = reader::site(&paths, support::pinned()).expect("a site");
+    assert!(site.ps5rs);
+    let files = site::build(&site, &mandoc(), None).expect("built");
+    assert!(text(&files, reader::INDEX).contains(atlas_external::ps5rs::URL));
+    let (without, files) = synthetic();
+    assert!(!without.ps5rs);
+    assert!(!text(files, reader::INDEX).contains("ps5rs"));
+}
+
 /// Every attribute value `attr="…"` of `page`.
 fn attrs<'p>(page: &'p str, attr: &str) -> Vec<&'p str> {
     page.split(&format!(" {attr}=\""))
@@ -1344,7 +1378,8 @@ fn link_faults(files: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
             if href.contains("://") {
                 let allowed = href.starts_with(reader::FREEBSD_MAN)
                     || href == "https://man.freebsd.org/"
-                    || href == "https://github.com/idc/ps4libdoc";
+                    || href == "https://github.com/idc/ps4libdoc"
+                    || href == atlas_external::ps5rs::URL;
                 if !allowed {
                     out.push(format!("{path}: links elsewhere: {href}"));
                 }

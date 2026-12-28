@@ -480,7 +480,7 @@ pub fn compute(
         let measured: Value = atlas_format::layout::read(measured_dir, library)?;
         let corpora = crate::inputs::read_corpora(measured_dir, library)?;
         let measured = atlas_choices::measured::corpus_overlay(&measured, &corpora);
-        let known = atlas_external::ps4libdoc::known_names_of(library, &measured, external)?;
+        let known = atlas_external::known::known_names_of(library, &measured, external)?;
         let mut rows: Vec<(&str, &str, &Value)> = measured["functions"]
             .as_object()
             .into_iter()

@@ -450,7 +450,7 @@ fn libkernel_as_copied(s: &Scratch, g: Ghidra, headers: bool) -> Workbench {
     for tree in support::settings().trees {
         code = code.with_syscalls(&tree.label(), tree.syscalls().expect("the tree's table"));
     }
-    let known = atlas_external::ps4libdoc::known_names("", "", &root().join("external/ps4libdoc"))
+    let known = atlas_external::known::known_names("", "", &root().join("external/ps4libdoc"))
         .expect("known names");
     code = code.with_names(known.into_iter().map(|(n, k)| (n, k.name)).collect());
     Workbench::new(session).with_code(code)
@@ -1095,7 +1095,7 @@ fn libkernels_flexible_memory_size_is_declared_from_the_measurement_alone() {
         &std::fs::read_to_string(root().join("names/libkernel.yaml")).expect("names"),
     )
     .expect("names/libkernel.yaml reads");
-    let known = atlas_external::ps4libdoc::known_names(
+    let known = atlas_external::known::known_names(
         "libkernel",
         measured["image"]["source_path"].as_str().unwrap_or(""),
         &root().join("external/ps4libdoc"),
@@ -1728,7 +1728,7 @@ fn libkernel_reading(s: &Scratch, bound: bool) -> Workbench {
     for tree in support::settings().trees {
         code = code.with_syscalls(&tree.label(), tree.syscalls().expect("the tree's table"));
     }
-    let known = atlas_external::ps4libdoc::known_names("", "", &root().join("external/ps4libdoc"))
+    let known = atlas_external::known::known_names("", "", &root().join("external/ps4libdoc"))
         .expect("known names");
     code = code.with_names(known.into_iter().map(|(n, k)| (n, k.name)).collect());
     Workbench::new(session).with_code(code)

@@ -156,6 +156,7 @@ pub fn groups(list: &FunctionList, selected: Option<&FunctionId>) -> Vec<QueueGr
             note
         };
         let mut hover = vec![r.function.function.clone()];
+        hover.extend(r.listed.as_ref().map(crate::words::by));
         hover.extend(r.tag.as_deref().map(crate::words::plain));
         if let Some(c) = &r.conflict {
             hover.push(format!("{}: {}", c.code, c.precise));

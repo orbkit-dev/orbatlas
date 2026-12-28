@@ -96,6 +96,12 @@ fn control_an_incomplete_pin_is_refused() {
     assert!(Pins::parse(&fileless)
         .expect_err("refused")
         .contains("[sce-symbols] names no files"));
+    // atl-107.78: ps5rs's commit and its file's digest whole.
+    for (whole, field) in [(&p.ps5rs.commit, "commit"), (&p.ps5rs.sha256, "sha256")] {
+        let short = t.replace(whole.as_str(), &whole[..12]);
+        let why = Pins::parse(&short).expect_err("refused");
+        assert!(why.contains("[ps5rs]") && why.contains(field), "{why}");
+    }
     // decision-22: [reference] pins no commit; one written there is refused, not ignored.
     let reference = t.replace(
         &format!("path = {:?}\n", p.reference.path),

@@ -4,6 +4,7 @@
 //! The session: suggestions per argument (ps4-abi doc-5 §3.4, ABI-62).
 
 use crate::*;
+use atlas_external::known::List;
 
 impl Session {
     /// Every name proposed for parameter `position` of `nid`, from every origin, one suggestion per
@@ -473,17 +474,23 @@ impl Session {
     }
 
     /// The name proposed for the export `nid` (decision-20, one path for every list of names):
-    /// ps4libdoc's, verified by its hash, else sce_symbols', whose NID is orbatlas's own hash of
+    /// ps4libdoc's, verified by its hash, else ps5rs's (atl-107.78), else sce_symbols', whose NID is orbatlas's own hash of
     /// it, else a string of the export's image that hashes to it (ATL-59.5); none for a NID the
-    /// image does not export. A person's name in names/ is above all three: the name step proposes
+    /// image does not export. A person's name in names/ is above them all: the name step proposes
     /// nothing once its entry is written.
     pub fn proposed_name(&self, nid: &str) -> Option<ProposedName> {
         if let Some(k) = self.known_name(nid) {
             return Some(ProposedName {
                 name: k.name.clone(),
-                list: NameList::Ps4libdoc {
-                    file: k.file.clone(),
-                    firmware: k.firmware.clone(),
+                list: match &k.list {
+                    List::Ps4libdoc => NameList::Ps4libdoc {
+                        file: k.file.clone(),
+                        firmware: k.firmware.clone(),
+                    },
+                    List::Ps5rs { commit } => NameList::Ps5rs {
+                        file: k.file.clone(),
+                        commit: commit.clone(),
+                    },
                 },
             });
         }
@@ -570,21 +577,21 @@ impl Session {
         path.rsplit('/').next().unwrap_or(path).to_string()
     }
 
-    /// The name ps4libdoc gives the function at `nid`, verified by its hash.
-    pub fn known_name(&self, nid: &str) -> Option<&atlas_external::ps4libdoc::Known> {
+    /// The name ps4libdoc, else ps5rs, gives the function at `nid`, verified by its hash.
+    pub fn known_name(&self, nid: &str) -> Option<&atlas_external::known::Known> {
         self.lib.known.get(nid)
     }
 
-    /// The names ps4libdoc gives the exports of `library`, whose image lies at the console path
+    /// The names ps4libdoc, else ps5rs, gives the exports of `library`, whose image lies at the console path
     /// `source_path`, each verified by its hash (ps4-abi decision-8): a library nothing measures
     /// (ps4-abi ABI-136.22). None where the session reads no external/.
     pub fn known_names_in(
         &self,
         library: &str,
         source_path: &str,
-    ) -> Result<std::collections::BTreeMap<String, atlas_external::ps4libdoc::Known>, String> {
+    ) -> Result<std::collections::BTreeMap<String, atlas_external::known::Known>, String> {
         match &self.external {
-            Some(e) => atlas_external::ps4libdoc::known_names(library, source_path, e),
+            Some(e) => atlas_external::known::known_names(library, source_path, e),
             None => Ok(Default::default()),
         }
     }
@@ -963,6 +970,8 @@ pub enum NameList {
         file: String,
         firmware: Option<String>,
     },
+    /// external/ps5rs's `file`, of ps5rs at `commit` (atl-107.78).
+    Ps5rs { file: String, commit: String },
     /// zecoxao/sce_symbols' `file` at `commit` (decision-20).
     SceSymbols { file: String, commit: String },
     /// A string of the export's image `image` (its file name) at the address `at` (ATL-59.5).

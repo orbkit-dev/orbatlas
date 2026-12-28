@@ -2237,6 +2237,7 @@ impl App {
                 demangled: demangle::name(&shown),
                 name: shown,
                 named: r.name.is_some(),
+                listed: None,
                 tag: None,
                 permille: 0,
                 contradiction: false,

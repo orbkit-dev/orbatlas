@@ -810,7 +810,7 @@ impl Atlas for App {
         self.at(at)?;
         function.require_base_image()?;
         // Its page is written under the name it is shown by, in whichever library it is: names/'s,
-        // else ps4libdoc's (ATL-6).
+        // else a known one (ATL-6).
         // ATL-17: its page as `atlas-cli manuals` would write it now, where its library's headers
         // declare it.
         let manual = self
@@ -2827,6 +2827,7 @@ impl App {
                                 demangled: super::demangle::name(r.shown()),
                                 name: r.shown().to_string(),
                                 named: r.name.is_some(),
+                                listed: r.listed(),
                                 tag: r.tag.clone(),
                                 permille: r.permille,
                                 contradiction: r.contradiction,

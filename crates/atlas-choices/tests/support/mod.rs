@@ -65,12 +65,11 @@ impl Scratch {
 }
 
 /// ps4libdoc's names for the NIDs `library` exports, as `measured` measures it
-/// ([`atlas_external::ps4libdoc::known_names_of`]), over orbdata.s external/ps4libdoc at its HEAD.
+/// ([`atlas_external::known::known_names_of`]), over orbdata.s external/ps4libdoc at its HEAD.
 pub fn known_names(
     library: &str,
     measured: &Value,
-) -> BTreeMap<String, atlas_external::ps4libdoc::Known> {
+) -> BTreeMap<String, atlas_external::known::Known> {
     let dir = atlas_testkit::reference::root().join("external/ps4libdoc");
-    atlas_external::ps4libdoc::known_names_of(library, measured, &dir)
-        .unwrap_or_else(|e| panic!("{e}"))
+    atlas_external::known::known_names_of(library, measured, &dir).unwrap_or_else(|e| panic!("{e}"))
 }

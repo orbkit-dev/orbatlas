@@ -211,6 +211,10 @@ pub fn by(b: &By) -> String {
             }
             None => "a list of known names, checked against the code".into(),
         },
+        By::Ps5rs { commit } => format!(
+            "ps5rs at {}, its hash is this NID",
+            commit.get(..12).unwrap_or(commit)
+        ),
         // decision-20: the list, at its commit, and the proof.
         By::SceSymbols { commit } => format!(
             "sce_symbols at {}, its hash is this NID",
@@ -1150,6 +1154,9 @@ fn proposed(s: &Step, t: &StepTake) -> String {
         Some(By::KnownName { .. }) => {
             "A list of known names gives it, and it hashes to the code".into()
         }
+        Some(By::Ps5rs { .. }) => {
+            "ps5rs, a list of names, gives it, and it hashes to the code".into()
+        }
         Some(By::SceSymbols { .. }) => {
             "sce_symbols, a list of names, gives it, and it hashes to the code".into()
         }
@@ -1460,6 +1467,21 @@ mod tests {
             commit: "5ce5000000000000000000000000000000000000".into(),
         };
         assert!(by(&other).contains("5ce500000000"));
+    }
+
+    /// ps5rs's source says the list and the commit it carries (atl-107.78); the control, a name of
+    /// ps4libdoc's says neither.
+    #[test]
+    fn ps5rs_source_says_the_list_and_the_commit() {
+        let listed = By::Ps5rs {
+            commit: "95500000000000000000000000000000000000ab".into(),
+        };
+        let words = "ps5rs at 955000000000, its hash is this NID";
+        assert_eq!(
+            (by(&listed), name_by(&[listed])),
+            (words.into(), words.into())
+        );
+        assert!(!by(&By::KnownName { firmware: None }).contains("ps5rs"));
     }
 
     fn step(kind: &str, position: Option<usize>, reason: Reason) -> Step {

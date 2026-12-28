@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use atlas_app::code::{Code, Said};
 use atlas_app::workbench::{Shown, Workbench};
 use atlas_app::{NamesPath, Session};
+use atlas_external::known::{Known, List};
 use atlas_shared::nid;
 
 struct Scratch(atlas_testkit::temp::TempDir);
@@ -62,14 +63,23 @@ fn wb(
         .with_tools(support::tools().clone())
         .with_annotations(&dir.join("annotations"))
         .expect("annotations/");
-    let known: BTreeMap<String, String> = known
+    let known = known
         .iter()
-        .map(|(n, name)| (n.to_string(), name.to_string()))
+        .map(|(n, name)| (n.to_string(), of(name, List::Ps4libdoc)))
         .collect();
     let code = Code::open(dir, session.measured())
-        .with_names(known)
+        .with_known(known)
         .with_ghidra(support::settings().decomp);
     Workbench::new(session).with_code(code)
+}
+
+fn of(name: &str, list: List) -> Known {
+    Known {
+        name: name.into(),
+        firmware: None,
+        file: "known-names.json".into(),
+        list,
+    }
 }
 
 fn tiny(dir: &Path, exporting: bool) -> PathBuf {
@@ -148,6 +158,31 @@ fn an_exported_object_is_named_by_its_nid() {
     assert!(g
         .iter()
         .any(|(t, a, s, _)| t == "iRam0000000000010018" && *a == 0x10018 && s.is_none()));
+}
+
+/// atl-107.78: the C says which list names an exported object: ps5rs's where the name is its. The
+/// control: the same name of ps4libdoc's says ps4libdoc.
+#[test]
+fn an_exported_objects_name_says_the_list_it_is_from() {
+    let s = Scratch::new("export-list");
+    let module = tiny(&s.0, true);
+    let mut wb = wb(&s.0, &module, "libSceTiny", None, &[]);
+    let ps5rs = List::Ps5rs {
+        commit: "955".into(),
+    };
+    for (list, said, other) in [
+        (ps5rs, "ps5rs's name", "ps4libdoc"),
+        (List::Ps4libdoc, "ps4libdoc's name", "ps5rs"),
+    ] {
+        let code = Code::open(&s.0, wb.session.measured())
+            .with_known(BTreeMap::from([(nid(COUNTER), of(COUNTER, list))]))
+            .with_ghidra(support::settings().decomp);
+        wb = wb.with_code(code);
+        let g = globals(&wb, &nid("fnBumps"));
+        let (_, _, words, _) = g.iter().find(|(t, ..)| t == COUNTER).expect("named");
+        let words = words.as_ref().expect("said").words();
+        assert!(words.contains(said) && !words.contains(other), "{words}");
+    }
 }
 
 /// An export stays editable without global cross-references; its symbol still gives its size.

@@ -122,6 +122,18 @@ impl Settings {
     }
 }
 
+/// For a front end only: ps5rs's list (atl-107.78), as the pins this orbatlas was built with pin it,
+/// in the cache under `$HOME`. `external-ps5rs` alone reads it, so no other command needs it there.
+pub fn ps5rs_list() -> Result<atlas_external::ps5rs::At, String> {
+    let pins = Pins::built()?.ps5rs;
+    Ok(atlas_external::ps5rs::At {
+        file: Cache::from_env()?.ps5rs(&pins),
+        commit: pins.commit,
+        path: pins.path,
+        sha256: pins.sha256,
+    })
+}
+
 /// What a session given no pinned tools says, where it would read one.
 pub const NOT_GIVEN: &str = "the session was given no pinned tools";
 

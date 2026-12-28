@@ -334,7 +334,7 @@ struct Library {
     reported: Option<Option<String>>,
     dirty: bool,
     /// Function names from ps4libdoc, each already checked against its NID (ps4-abi decision-8).
-    known: std::collections::BTreeMap<String, atlas_external::ps4libdoc::Known>,
+    known: std::collections::BTreeMap<String, atlas_external::known::Known>,
     /// `ps4-abi hints` output for this library (ps4-abi ABI-42): per NID, the strings naming it and the
     /// parameter names its callers' log strings tie to a position.
     hints: Value,
@@ -1257,9 +1257,7 @@ impl atlas_generate::flows::Libraries for Session {
             let mut out = std::collections::BTreeMap::new();
             for dir in atlas_measure::module_cache::LIBRARY_DIRS {
                 let source = format!("/{dir}/{library}.sprx");
-                if let Ok(known) =
-                    atlas_external::ps4libdoc::known_names(library, &source, external)
-                {
+                if let Ok(known) = atlas_external::known::known_names(library, &source, external) {
                     for (n, k) in known {
                         out.entry(n).or_insert(k.name);
                     }

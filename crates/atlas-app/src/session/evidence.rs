@@ -5,6 +5,7 @@
 
 use crate::*;
 use atlas_choices::described;
+use atlas_external::known::List;
 use atlas_format::measured::FunctionRecord as _;
 
 impl Session {
@@ -37,11 +38,18 @@ impl Session {
             ));
         }
         if let Some(k) = self.lib.known.get(nid) {
-            out.push(format!(
-                "ps4libdoc name: {} — hashes to this NID; in dumps {}",
-                k.name,
-                k.firmware.as_deref().unwrap_or("none (known-names only)")
-            ));
+            out.push(match &k.list {
+                List::Ps4libdoc => format!(
+                    "ps4libdoc name: {} — hashes to this NID; in dumps {}",
+                    k.name,
+                    k.firmware.as_deref().unwrap_or("none (known-names only)")
+                ),
+                List::Ps5rs { .. } => format!(
+                    "ps5rs name: {} — hashes to this NID; {} lists it, and ps4libdoc does not",
+                    k.name,
+                    k.list.said()
+                ),
+            });
         }
         // ps4-abi ABI-66: the agreeing page, collapsed to a line near the top, since this panel does not
         // scroll; `m` expands it.

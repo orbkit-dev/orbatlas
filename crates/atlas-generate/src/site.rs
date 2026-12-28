@@ -226,6 +226,10 @@ fn framed(sites: &[Site], p: Page) -> Result<String, String> {
         .as_ref()
         .map(|a| archive_link(&root, a))
         .unwrap_or_default();
+    let ps5rs = match sites.iter().any(|s| s.ps5rs) {
+        true => " and <a href=\"https://github.com/claimore22/ps5rs\">ps5rs</a>",
+        false => "",
+    };
     fill(
         FRAME,
         &[
@@ -241,6 +245,7 @@ fn framed(sites: &[Site], p: Page) -> Result<String, String> {
             ),
             ("aside", &p.aside),
             ("archive", &archive),
+            ("ps5rs", ps5rs),
         ],
     )
 }

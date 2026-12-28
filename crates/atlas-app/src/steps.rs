@@ -547,11 +547,11 @@ fn build(
     let names_entry = session
         .function_entry(nid)
         .map(|i| &session.names()["functions"][i]);
-    let known = session.known_name(nid).map(|k| k.name.clone());
+    let known = session.known_name(nid);
     let name = names_entry
         .and_then(|e| e["function"].as_str())
         .map(str::to_string)
-        .or(known.clone())
+        .or_else(|| known.map(|k| k.name.clone()))
         .unwrap_or_else(|| nid.to_string());
     let Some(entry) = entry else {
         return Steps {
@@ -649,7 +649,7 @@ fn build(
         positions: &positions,
         unsized_at,
         name: &name,
-        known: known.as_deref(),
+        known,
         linked,
         full,
     };
@@ -688,7 +688,7 @@ struct FunctionSteps<'a> {
     /// integer register it would take.
     unsized_at: Option<(usize, usize)>,
     name: &'a str,
-    known: Option<&'a str>,
+    known: Option<&'a atlas_external::known::Known>,
     linked: bool,
     /// Whether what only a step's card shows is read: its proposal and the values callers pass.
     full: Full<'a>,
@@ -795,7 +795,7 @@ impl FunctionSteps<'_> {
             Kind::Name => match (entry.and_then(|e| text(&e["function"])), self.known) {
                 (Some(name), _) => Some(Held::Name { name, yours: true }),
                 (None, Some(k)) => Some(Held::Name {
-                    name: k.to_string(),
+                    name: k.name.clone(),
                     yours: false,
                 }),
                 _ => None,
@@ -846,7 +846,7 @@ impl FunctionSteps<'_> {
 
     /// The best proposal of a step still to do (ATL-22): the name a list gives a function with no
     /// names entry, which hashes to its NID ([`Session::proposed_name`]: ps4libdoc's, else
-    /// sce_symbols', decision-20, else a string of its image, ATL-59.5); the first
+    /// ps5rs's, else sce_symbols', decision-20, else a string of its image, ATL-59.5); the first
     /// suggestion for a parameter the names entry does not name, held or added up to (ATL-37).
     fn take(&self, kind: Kind, position: Option<usize>) -> Option<Take> {
         match (kind, position) {
@@ -868,6 +868,16 @@ impl FunctionSteps<'_> {
                             },
                         )
                     }
+                    crate::NameList::Ps5rs { file, commit } => (
+                        format!(
+                            "{} at {commit}: external/ps5rs/{file}; it hashes to {}",
+                            atlas_external::ps5rs::NAME,
+                            self.nid
+                        ),
+                        atlas_api::By::Ps5rs {
+                            commit: commit.clone(),
+                        },
+                    ),
                     crate::NameList::SceSymbols { file, commit } => (
                         format!(
                             "{} at {commit}: {file}; its hash is this NID, {}",
@@ -941,11 +951,13 @@ impl FunctionSteps<'_> {
                 let written = self.names_entry.is_some();
                 let text = match (written, self.known) {
                     (true, _) => format!("{} — hashes to {}", self.name, self.nid),
-                    (false, Some(k)) => format!("{k} — ps4libdoc's; take it into names/"),
+                    (false, Some(k)) => {
+                        format!("{} — {}'s; take it into names/", k.name, k.list.name())
+                    }
                     (false, None) => "unnamed".to_string(),
                 };
                 // Every other choice hangs on a names entry (Session::function_mut): a name
-                // ps4libdoc knows is not yet the person's until it is taken.
+                // a list gives is not yet the person's until it is taken.
                 if !written && !self.linked {
                     (
                         State::Todo,

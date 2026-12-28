@@ -55,7 +55,7 @@ fn wb(dir: &Path, measured: serde_json::Value, external: bool) -> Workbench {
             serde_json::json!({"names": {nid("sceTinyPassesSecond"): "sceTinyPassesSecond"}});
         std::fs::write(ext.join("known-names.json"), known.to_string()).expect("written");
         session = session.with_external(&ext).expect("external/");
-        let names = atlas_external::ps4libdoc::known_names("", "", &ext).expect("known names");
+        let names = atlas_external::known::known_names("", "", &ext).expect("known names");
         code = code.with_names(names.into_iter().map(|(n, k)| (n, k.name)).collect());
     }
     let g = support::settings().decomp;

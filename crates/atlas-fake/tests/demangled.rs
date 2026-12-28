@@ -41,6 +41,7 @@ fn demangled_answers_are_replayed_and_absent_fields_stay_absent() {
             demangled: extra.clone(),
             description: None,
             named: true,
+            listed: None,
             tag: None,
             permille: 0,
             contradiction: false,

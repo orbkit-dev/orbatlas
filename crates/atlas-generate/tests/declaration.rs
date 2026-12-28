@@ -95,7 +95,7 @@ fn the_bar_is_the_declaration_the_header_carries_for_every_function() {
         } else {
             Map::new()
         };
-        let known = atlas_external::ps4libdoc::known_names_of(library, &measured, &external())
+        let known = atlas_external::known::known_names_of(library, &measured, &external())
             .expect("known names");
         let mut seen = BTreeSet::new();
         for entry in doc
