@@ -6,11 +6,23 @@
 //! chosen bytes. Each rule with its control: the same read where the rule does not apply. Every
 //! text is invented.
 
-use atlas_image::strings::{all, c_string, words, NoString, STRING_MAX};
-use atlas_probe::{Module, Segment};
+use atlas_image::strings::{NoString, Strings, STRING_MAX};
+use atlas_probe::{Module, Reloc, RelocKind, Segment};
 
 const RO: u64 = 0x8000;
 const RW: u64 = 0x2_0000;
+
+fn c_string(module: &Module, address: u64) -> Result<String, NoString> {
+    Strings::new(module).c_string(address)
+}
+
+fn words(module: &Module, address: u64, count: usize, width: u8) -> Result<Vec<u64>, NoString> {
+    Strings::new(module).words(address, count, width)
+}
+
+fn all(module: &Module) -> Vec<(u64, String)> {
+    Strings::new(module).all()
+}
 
 /// A module of a read-only segment at [`RO`] holding `ro` (and 0x100 zero-filled bytes past it)
 /// and a writable one at [`RW`] holding `rw`.
@@ -176,4 +188,85 @@ fn all_skips_writable_segments() {
     // The control: the same bytes read-only are listed.
     let m = module(b"/dev/tinydev2\0", b"");
     assert_eq!(all(&m), vec![(RO, "/dev/tinydev2".to_string())]);
+}
+
+/// atl-107.79: the bytes the file has at a word only the loader knows (`R_X86_64_DTPMOD64`) are no
+/// values, whole or in part. The controls: the words on either side of it, and the same words with
+/// no such relocation.
+#[test]
+fn a_word_only_the_loader_knows_is_not_read() {
+    let clean = module(&[1; 32], b"");
+    let mut m = clean.clone();
+    m.relocations.push(Reloc {
+        offset: RO + 8,
+        kind: RelocKind::Other { r_type: 16 },
+    });
+    for (at, count, width) in [(RO, 2, 64), (RO + 8, 1, 64), (RO + 12, 1, 32)] {
+        assert_eq!(words(&m, at, count, width), Err(NoString::Writable));
+        assert!(words(&clean, at, count, width).is_ok());
+    }
+    assert!(words(&m, RO, 1, 64).is_ok());
+    assert!(words(&m, RO + 16, 2, 64).is_ok());
+
+    // A text whose NUL is the first byte of the word; the control, one whose NUL lies before it.
+    let clean = module(b"abcdefgh\0\0\0\0\0\0\0\0", b"");
+    let relocations = m.relocations;
+    let m = Module {
+        relocations: relocations.clone(),
+        ..clean.clone()
+    };
+    assert_eq!(c_string(&clean, RO), Ok("abcdefgh".to_string()));
+    assert_eq!(c_string(&m, RO), Err(NoString::Writable));
+    let m = Module {
+        relocations,
+        ..module(b"abcdefg\0\0\0\0\0\0\0\0\0", b"")
+    };
+    assert_eq!(c_string(&m, RO), Ok("abcdefg".to_string()));
+}
+
+/// atl-107.79: the list of every string leaves out the text whose bytes are the loader's, as
+/// [`Strings::c_string`] does at its address. The control: the same bytes with no such relocation.
+#[test]
+fn the_list_of_strings_leaves_out_a_text_in_a_word_only_the_loader_knows() {
+    let clean = module(b"/dev/a\0\0/dev/x\0\0/dev/b\0", b"");
+    let mut m = clean.clone();
+    m.relocations.push(Reloc {
+        offset: RO + 8,
+        kind: RelocKind::Other { r_type: 16 },
+    });
+    let texts = |m: &Module| -> Vec<String> { all(m).into_iter().map(|(_, t)| t).collect() };
+    assert_eq!(texts(&clean), ["/dev/a", "/dev/x", "/dev/b"]);
+    assert_eq!(texts(&m), ["/dev/a", "/dev/b"]);
+    assert_eq!(c_string(&m, RO + 8), Err(NoString::Writable));
+}
+
+/// atl-107.79: the words are found once per reader, not at each string: 20,000 reads of an image
+/// of 100,000 relocations take less time than finding its words 100 times. The control on the
+/// measure is that finding them is what costs: found at each read, the reads are 200 times that.
+#[test]
+fn an_images_words_are_found_once_and_not_at_each_string() {
+    let mut m = module(b"/dev/x\0", b"");
+    m.relocations = (0..100_000)
+        .map(|i| Reloc {
+            offset: RW + 8 * i,
+            kind: RelocKind::Relative { addend: 0 },
+        })
+        .collect();
+    let timed = |f: &dyn Fn()| {
+        let start = std::time::Instant::now();
+        f();
+        start.elapsed()
+    };
+    let strings = Strings::new(&m);
+    let reads = timed(&|| {
+        for _ in 0..20_000 {
+            assert!(std::hint::black_box(strings.c_string(RO)).is_ok());
+        }
+    });
+    let found = timed(&|| {
+        for _ in 0..100 {
+            std::hint::black_box(atlas_image::sce::loader_words(&m));
+        }
+    });
+    assert!(reads < found, "{reads:?} against {found:?}");
 }

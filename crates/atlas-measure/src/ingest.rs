@@ -638,6 +638,13 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
         config.kernel_arity = table.arity.clone();
     }
     let import_return = import_return_name(options.import_return);
+    // atl-107.79: a run of an export ends before it reads a word only the loader knows, so no fact
+    // rests on what the file has there. The caller sweep keeps its own rule: it runs on, and leaves
+    // out the sites of a run that read one (ps4-abi ABI-95).
+    let own_config = ProbeConfig {
+        stop_at_unapplied: true,
+        ..config.clone()
+    };
 
     let callees = Callees::of(&elf, &image, &options.library);
     let image_name = options.image_name.clone().unwrap_or_else(|| {
@@ -657,7 +664,7 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
         image: &image,
         reader: &reader,
         callees: &callees,
-        config: &config,
+        config: &own_config,
         library: &options.library,
         kernel_table: options.kernel_table.is_some(),
         import_return,
@@ -751,6 +758,9 @@ pub fn ingest(path: &Path, options: &Options) -> Result<Value, IngestError> {
     // ps4-abi decision-29 §6b: absent means PS4, so a PS4 file keeps its bytes.
     if image.platform != sce::Platform::Ps4 {
         doc["image"]["platform"] = json!(image.platform.name());
+    }
+    if let Some(record) = loader_words_record(&module) {
+        doc["image"]["loader_words"] = record;
     }
     if let Some(record) = caller_relocations {
         doc["caller_relocations"] = record;

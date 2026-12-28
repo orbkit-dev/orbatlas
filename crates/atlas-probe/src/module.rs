@@ -155,6 +155,18 @@ impl fmt::Display for ModuleError {
 
 impl std::error::Error for ModuleError {}
 
+/// Whether one of the `len` bytes at `at` is of one of `words`, 8 bytes each, sorted by address:
+/// words a relocation leaves unknown.
+pub fn word_in(words: &[u64], at: u64, len: u64) -> bool {
+    let end = at.saturating_add(len);
+    // The last word that starts before the end reaches furthest: no other can reach in where it
+    // does not.
+    let before = words.partition_point(|w| *w < end);
+    words[..before]
+        .last()
+        .is_some_and(|w| w.saturating_add(8) > at)
+}
+
 impl Module {
     /// Parse as a standard ELF.
     pub fn parse(bytes: &[u8]) -> Result<Module, ModuleError> {

@@ -15,7 +15,7 @@
 //!   identity kind's) says what the image names there ([`Names::target`]): an import (its PLT
 //!   entry, or its GOT slot or a data word its relocation fills), an export of the image (every NID
 //!   exported at the address), a function start nothing exports, a read-only C string (atlas-image's
-//!   [`strings::c_string`], the one reader of an image's strings), or any other address. A string's
+//!   [`Strings::c_string`], the one reader of an image's strings), or any other address. A string's
 //!   text is kept beside the body ([`Body::strings`]), in memory only, to be compared by content;
 //!   it is never written (decision-31 point 4).
 //! - **The shape** is the sha256 of the masked instructions and their inside offsets: two bodies
@@ -37,7 +37,7 @@ use std::collections::BTreeMap;
 use atlas_format::identity::{at_floor, Address};
 pub use atlas_format::identity::{Target, MIN_BYTES, MIN_INSTRUCTIONS};
 use atlas_image::image::Image;
-use atlas_image::strings;
+use atlas_image::strings::Strings;
 use atlas_probe::values::form::{self, Flow};
 use iced_x86::{Decoder, DecoderOptions, Instruction, OpKind};
 
@@ -112,11 +112,15 @@ pub trait Names {
 /// What names the code of one image: its exports, imports and function starts.
 pub struct Code<'a> {
     pub image: &'a Image,
+    strings: Strings<'a>,
 }
 
 impl<'a> Code<'a> {
     pub fn new(image: &'a Image) -> Code<'a> {
-        Code { image }
+        Code {
+            image,
+            strings: Strings::of(image),
+        }
     }
 }
 
@@ -148,7 +152,7 @@ impl Names for Code<'_> {
             return (Target::Function(Address(address)), None);
         }
         if memory {
-            if let Ok(text) = strings::c_string(image.module(), address) {
+            if let Ok(text) = self.strings.c_string(address) {
                 return (Target::String(Address(address)), Some(text));
             }
         }

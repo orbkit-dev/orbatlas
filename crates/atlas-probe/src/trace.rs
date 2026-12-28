@@ -15,7 +15,7 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use iced_x86::{
-    Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register as IcedReg,
+    CodeSize, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register as IcedReg,
 };
 use x86jit_core::Reg;
 
@@ -297,38 +297,98 @@ impl Trace {
         self.watched_read.iter().copied().collect()
     }
 
-    fn note_watched_reads(&mut self, insn: &Instruction, reg: &impl Fn(Reg) -> u64) {
-        let info = self.info.info(insn);
-        let rep = insn.has_rep_prefix() || insn.has_repe_prefix() || insn.has_repne_prefix();
-        for mem in info.used_memory() {
-            if !reads(mem.access()) || matches!(mem.segment(), IcedReg::FS | IcedReg::GS) {
+    /// Note which watched ranges `insn`, about to execute, reads; `reg` as [`Self::step`]'s, `down`
+    /// the direction flag. `false` where the addresses or the size of what it reads are not known.
+    pub fn note_watched_reads(
+        &mut self,
+        insn: &Instruction,
+        down: bool,
+        reg: impl Fn(Reg) -> u64,
+    ) -> bool {
+        let value = |r: IcedReg, _, _| match r {
+            IcedReg::ES | IcedReg::CS | IcedReg::SS | IcedReg::DS => Some(0),
+            IcedReg::FS => Some(reg(Reg::FsBase)),
+            IcedReg::GS => Some(reg(Reg::GsBase)),
+            r => gpr(r).map(&reg),
+        };
+        let (mut known, mut read) = (true, Vec::new());
+        for mem in self.info.info(insn).used_memory() {
+            if !reads(mem.access()) {
                 continue;
             }
-            let value = |r: IcedReg, _, _| match r {
-                IcedReg::ES | IcedReg::CS | IcedReg::SS | IcedReg::DS => Some(0),
-                r => gpr(r).map(reg),
-            };
-            let Some(guest) = mem.virtual_address(0, value) else {
+            // iced gives a repeated string instruction's memory no size: the element's is the
+            // instruction's own.
+            let size = match insn.is_string_instruction() {
+                true => insn.memory_size(),
+                false => mem.memory_size(),
+            }
+            .size() as u64;
+            let Some(guest) = mem.virtual_address(0, value).filter(|_| size > 0) else {
+                known = false;
                 continue;
             };
-            let size = (mem.memory_size().size() as u64).max(1);
-            // A repeated string instruction reads rcx elements, which iced lists as one.
-            let len = if rep {
-                size.saturating_mul(reg(Reg::Rcx).max(1)).min(1 << 20)
+            let repeated = insn.is_string_instruction()
+                && (insn.has_rep_prefix() || insn.has_repe_prefix() || insn.has_repne_prefix());
+            read.push(if repeated {
+                // rcx elements, which iced lists as one: up from the address, or down.
+                let count = match mem.address_size() {
+                    CodeSize::Code32 => reg(Reg::Rcx) & 0xffff_ffff,
+                    _ => reg(Reg::Rcx),
+                };
+                let len = size.saturating_mul(count);
+                match down {
+                    true => (guest.saturating_sub(len.saturating_sub(size)), len),
+                    false => (guest, len),
+                }
+            } else if let Some(bit) = bit_index(insn, &reg) {
+                // The bit string's byte, which may lie on either side of the operand iced lists.
+                (guest.wrapping_add_signed(bit >> 3), 1)
             } else {
-                size
-            };
-            let end = guest.saturating_add(len);
-            for &(start, l) in &self.watched {
-                if start >= end {
-                    break;
-                }
-                if start.saturating_add(l) > guest {
-                    self.watched_read.insert(start);
-                }
+                (guest, size)
+            });
+        }
+        for (guest, len) in read {
+            self.note_watched(guest, len);
+        }
+        known
+    }
+
+    /// Note the watched ranges that overlap the `len` bytes at `guest`.
+    pub fn note_watched(&mut self, guest: u64, len: u64) {
+        let end = guest.saturating_add(len);
+        for &(start, l) in &self.watched {
+            if start >= end {
+                break;
+            }
+            if start.saturating_add(l) > guest {
+                self.watched_read.insert(start);
             }
         }
     }
+
+    /// Note every watched range: an instruction ran whose reads are not known.
+    pub fn note_every_watched(&mut self) {
+        self.watched_read
+            .extend(self.watched.iter().map(|(start, _)| *start));
+    }
+}
+
+/// The index of the bit a `bt`, `bts`, `btr` or `btc` of memory by a register names, which may lie
+/// outside the operand: signed, of the register's width.
+fn bit_index(insn: &Instruction, reg: &impl Fn(Reg) -> u64) -> Option<i64> {
+    let bit_test = matches!(
+        insn.mnemonic(),
+        Mnemonic::Bt | Mnemonic::Bts | Mnemonic::Btr | Mnemonic::Btc
+    );
+    if !bit_test || insn.op0_kind() != OpKind::Memory || insn.op1_kind() != OpKind::Register {
+        return None;
+    }
+    let value = reg(gpr(insn.op1_register())?);
+    Some(match insn.op1_register().size() {
+        2 => i64::from(value as i16),
+        4 => i64::from(value as i32),
+        _ => value as i64,
+    })
 }
 
 /// The width an instruction wrote `rax` at, and what an extending move read, when it wrote it.
@@ -414,9 +474,6 @@ impl Trace {
     /// Record what `insn`, about to execute at `depth` (0 is the function's own code), will write.
     /// `reg` reads the registers as they are before it executes; `at` is its module address.
     pub fn step(&mut self, insn: &Instruction, depth: i64, at: u64, reg: impl Fn(Reg) -> u64) {
-        if !self.watched.is_empty() {
-            self.note_watched_reads(insn, &reg);
-        }
         let in_callee = depth > 0;
         if !in_callee {
             self.operand_step(insn, at);

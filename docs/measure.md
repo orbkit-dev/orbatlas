@@ -74,6 +74,45 @@ what it gives is left untouched. The rules:
 `--check` compares the result with the files instead of writing them. `--stdout` writes the one
 document the files assemble into.
 
+### A word only the loader knows
+
+atl-107.79. An image with a thread-local variable of its own carries a pair of words for it: the
+number the loader gives the module, which a relocation of type 16 (`R_X86_64_DTPMOD64`) asks for,
+and the variable's offset. Code passes the pair's address to `__tls_get_addr`, an import, and gets
+the variable's address back. No image says the module's number, so nothing measured may rest on it.
+One rule, atlas-image's `loader_words`, for every reader of the image:
+
+- **The image is measured.** The relocation is not applied: the sandbox leaves the file's bytes at
+  the word and plants nothing there. `core.json` lists the words in `image.loader_words`; a file
+  without it has none. A relocation of any other type that atlas-probe does not apply still refuses
+  the image, as does a word whose 8 bytes do not all lie in one segment.
+- **A run of an export ends before the instruction that reads the word**, in its own code or in a
+  callee's (`ProbeConfig::stop_at_unapplied`), whichever run it is: the ordinary one, a planted
+  path's or an SDK arm's. What the run saw before it is kept, `not_established.end` names the
+  instruction and the word, and what lies past it is not established. The one way on is the one any
+  run that ends inside a callee has (`answered_calls`): the call answered with 0, and said so.
+- **An instruction reads the word where any byte it reads is the word's.** The engine has no hook on
+  its reads, so the addresses are worked out from the registers before the instruction runs: down
+  where a string instruction goes down, outside the operand for a bit string's index, through `fs`,
+  and the instruction's own bytes. One whose reads are not known (`xrstor`) ends the run too, and
+  names no word. None of this acts in an image whose every relocation was applied.
+- **A function that passes the word's address on runs on**, as compiled code does. What comes back
+  is the import's, as every import's result is: the run returns the import's placeholder,
+  `returns` says `import_value` where it is returned as it came, and a variable reached through it
+  is the import's memory, never the image's.
+- **A caller** is run on over the file's bytes, and a site is left out where a run its readings
+  come from read the word (`caller_relocations`, ps4-abi ABI-95). A caller run for `hints` ends as an
+  export's run does. No text an argument points at is read out of the word, in any run.
+- **What is read and not run** takes no value from the word: a load is a `load`
+  ([the values](#the-values-a-result-takes)), an int-array or a text over it is `writable`, a call site is
+  never one of the symbol its entry names, and the C reads the variable at its address, where a
+  read-only word would else show as the constant the file has. So does a read that starts before the
+  word and reaches into it: the 7 bytes before it are not read-only for the decompiler either. The assembly shows the address.
+
+On the store (2026-12-28, 1,806 images read) type 16 is the only type not applied: 13 images of PS4
+11.00, 23 of PS5 13.60, 12 of 7.00 and 10 of the caller corpora, `libSceNet`, `libSceLibcInternal`
+and `libSceUlt` among them on both platforms.
+
 ## The layout
 
 decision-26. Every platform has a root of its own, PS4's like PS5's, and a library's measurement is
@@ -290,7 +329,7 @@ expected, not established, and its `assumes` says so (decision-27 point 9).
   | `other` | written by an instruction the evaluation does not follow | the instruction |
   | `frame-lost` | rsp was moved so that the frame is not known | the instruction |
   | `stack` | a pointer into the function's frame where a string is read (built at run time) | the instruction that made it |
-  | `writable` | the pointer is into a writable segment | the address |
+  | `writable` | the pointer is into a writable segment, or an int-array or a text runs into [a word only the loader knows](#a-word-only-the-loader-knows) | the address |
   | `not-a-string` | the bytes there are not printable ASCII ended by NUL within 256 | the address |
   | `outside-image` | the address lies in no segment, or past its file bytes | the address |
   | `null`, `not-a-pointer` | a pointer position holds 0, or another constant | — |

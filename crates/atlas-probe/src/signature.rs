@@ -293,6 +293,10 @@ pub enum End {
     /// A read-modify-write of a probe, import or thread region the sandbox could not run (ps4-abi ABI-101):
     /// `addr` is the instruction. Never a budget: the run stopped there, not in a loop.
     ReadModifyWrite { addr: u64 },
+    /// The instruction at `addr` reads the word at `word`, which a relocation the sandbox does not
+    /// apply fills with a value only the loader knows; `None` where what it reads is not known, so
+    /// that it may. The run stopped before it (atl-107.79).
+    UnappliedRead { addr: u64, word: Option<u64> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

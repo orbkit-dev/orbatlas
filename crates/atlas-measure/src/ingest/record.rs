@@ -35,6 +35,26 @@ pub fn placement(path: &Path) -> (Option<String>, Option<String>) {
     (Some(firmware.clone()), Some(format!("/{}", rest.join("/"))))
 }
 
+const M_LOADER_WORDS: &str =
+    "the image's R_X86_64_DTPMOD64 relocations: at each address the loader \
+    writes the number it gave the module, the first word of the pair __tls_get_addr finds a \
+    thread-local variable by. No image says that number, so it is not applied: a run of a function \
+    is ended before the instruction that reads such a word, and not_established.end says so. A \
+    function that only passes the word's address to __tls_get_addr, an import, runs on, and what \
+    comes back is the import's";
+
+/// The words of the image only the loader knows (atl-107.79); `None` where there are none.
+pub(super) fn loader_words_record(module: &Module) -> Option<Value> {
+    let words = atlas_image::sce::loader_words(module);
+    (!words.is_empty()).then(|| {
+        json!({
+            "addresses": words.iter().map(|w| format!("{w:#x}")).collect::<Vec<_>>(),
+            "method": M_LOADER_WORDS,
+            "task": "atl-107.79",
+        })
+    })
+}
+
 pub(super) fn function_record(
     nid: &str,
     library: &str,
@@ -87,7 +107,24 @@ pub(super) fn function_record(
     }
     ne.insert("float_ceiling".into(), json!(NE_FLOAT_CEILING));
     let end = &report["end"];
-    if end["kind"] != "returned" {
+    if end["kind"] == "unapplied_relocation_read" {
+        let reads = match end["word"].as_str() {
+            Some(word) => format!("which reads the word at {word}"),
+            None => "whose reads are not known, so that it may read a word of image.loader_words"
+                .to_string(),
+        };
+        ne.insert(
+            "end".into(),
+            json!(format!(
+                "the run was ended before the instruction at {}, {reads}: the \
+                 loader writes there the number it gave the module, by which __tls_get_addr finds \
+                 its thread-local variables, and no image says it (R_X86_64_DTPMOD64). Nothing past \
+                 that point was reached, so every absence below is also bounded by where the run \
+                 stopped, and nothing here rests on that word",
+                end["at"].as_str().unwrap_or("?"),
+            )),
+        );
+    } else if end["kind"] != "returned" {
         let at = [&end["at"], &end["addr"]]
             .into_iter()
             .find_map(|v| v.as_str())

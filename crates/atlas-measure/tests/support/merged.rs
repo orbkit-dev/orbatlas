@@ -139,7 +139,8 @@ pub fn compare(
 ) -> Tally {
     let mut t = Tally::default();
     let merged = sites::states_at(f, at);
-    let read = |l: &[(State, u64)]| -> Vec<Argument> { arguments(l, readings, module, calls) };
+    let bytes = atlas_image::strings::Strings::new(module);
+    let read = |l: &[(State, u64)]| -> Vec<Argument> { arguments(l, readings, &bytes, calls) };
     match enumerated(f, at) {
         Ok(paths) => {
             t.read = 1;

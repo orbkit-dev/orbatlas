@@ -15,7 +15,7 @@
 
 use std::collections::BTreeMap;
 
-use atlas_image::strings::NoString;
+use atlas_image::strings::{NoString, Strings};
 use atlas_probe::values::held::{Held, State, Why};
 use atlas_probe::values::{low, Gpr, Reg};
 
@@ -28,12 +28,12 @@ pub trait Bytes {
     fn words(&self, address: u64, count: usize, width: u8) -> Result<Vec<u64>, NoString>;
 }
 
-impl Bytes for atlas_probe::Module {
+impl Bytes for Strings<'_> {
     fn c_string(&self, address: u64) -> Result<String, NoString> {
-        atlas_image::strings::c_string(self, address)
+        Strings::c_string(self, address)
     }
     fn words(&self, address: u64, count: usize, width: u8) -> Result<Vec<u64>, NoString> {
-        atlas_image::strings::words(self, address, count, width)
+        Strings::words(self, address, count, width)
     }
 }
 

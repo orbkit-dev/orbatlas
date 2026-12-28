@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atlas_image::callsites::{self, Class, Site};
 use atlas_image::sce::SceImage;
+use atlas_image::strings::Strings;
 use atlas_probe::values::form::{self, Flow};
 use atlas_probe::values::held::{self, State};
 use atlas_probe::values::paths::{states_to, NoPaths, STATE_LIMIT};
@@ -424,6 +425,7 @@ pub fn calls(
 ) -> (Vec<Value>, Vec<Value>) {
     let (mut found, mut not_read) = (Vec::new(), Vec::new());
     let imports = import_callees(image, sites);
+    let bytes = Strings::new(module);
     let mut maps: BTreeMap<u64, BTreeMap<u64, Callee>> = BTreeMap::new();
     for w in watched_sites(image, sce, sites, direct) {
         let mut callee = Map::new();
@@ -462,7 +464,7 @@ pub fn calls(
             }
         };
         let map = maps.entry(f.start).or_insert_with(|| callees(&imports, f));
-        let args = arguments(&states, &readings(w.row), module, map);
+        let args = arguments(&states, &readings(w.row), &bytes, map);
         found.push(json!({
             "at": hex(w.at),
             "class": w.class.name(),
@@ -602,13 +604,14 @@ fn syscall_entry(function: u64, at: u64, states: &[(State, u64)], paths: u64) ->
 
 /// Every address of a segment that is not writable where a string with one of `prefixes` reads
 /// (atlas-image's `strings`), with its text and whether it starts a string: `true` where the byte
-/// before it is no printable text (`strings::all`'s, after a NUL, and one after other data);
+/// before it is no printable text (`Strings::all`'s, after a NUL, and one after other data);
 /// `false` for one that starts inside another string (a tail the linker merged, `"/dev/x"` inside
 /// `"y/dev/x"`), which is listed only where something refers to it (decision-28 point 11).
 /// ATL-88.25, the plan's K3i.
 pub fn string_candidates(module: &Module, prefixes: &[&str]) -> BTreeMap<u64, (String, bool)> {
     let mut out: BTreeMap<u64, (String, bool)> = BTreeMap::new();
-    for (a, text) in atlas_image::strings::all(module) {
+    let strings = Strings::new(module);
+    for (a, text) in strings.all() {
         if prefixes.iter().any(|p| text.starts_with(p)) {
             out.insert(a, (text, true));
         }
@@ -629,7 +632,7 @@ pub fn string_candidates(module: &Module, prefixes: &[&str]) -> BTreeMap<u64, (S
                 if out.contains_key(&a) {
                     continue;
                 }
-                if let Ok(text) = atlas_image::strings::c_string(module, a) {
+                if let Ok(text) = strings.c_string(a) {
                     let inside = o > 0 && (0x20..=0x7e).contains(&seg.data[o - 1]);
                     out.insert(a, (text, !inside));
                 }

@@ -9,7 +9,8 @@ use std::sync::OnceLock;
 
 use atlas_elftest::imports::{self, Layout, IMPORT_SLOT, SYMBOL, TEXT};
 use atlas_image::sce::{
-    check_relocations, decode_id, load_spec, nid, relocation_gaps, unwrap_self, SceError, SceImage,
+    check_relocations, decode_id, load_spec, loader_words, nid, relocation_gaps, unwrap_self,
+    SceError, SceImage, R_X86_64_DTPMOD64,
 };
 use atlas_probe::{probe, Access, Arity, End, Module, ProbeConfig, RelocKind, TableBase};
 
@@ -314,15 +315,15 @@ fn every_relocation_of_tiny_is_applied() {
     assert!(relocation_gaps(&module).expect("maps").complete());
 }
 
-/// The controls (ps4-abi ABI-91, ABI-95): a relocation of a type atlas-probe does not apply (DTPMOD64,
-/// which ten 11.00 system modules carry), one aimed where nothing is mapped, and the tables read
-/// from the wrong base.
+/// The controls (ps4-abi ABI-91, ABI-95): a relocation of a type atlas-probe does not apply
+/// (`R_X86_64_NONE`, the thread-local storage's DTPOFF64 and TPOFF64 beside DTPMOD64, one of no
+/// loader), one aimed where nothing is mapped, and the tables read from the wrong base.
 #[test]
 fn an_image_with_an_unapplied_or_unknown_relocation_is_refused() {
     let clean = Module::parse_with(tiny(), &load_spec()).expect("parses");
     assert!(check_relocations(&clean).is_ok());
 
-    for r_type in [16, 0x7777] {
+    for r_type in [0, 17, 18, 0x7777] {
         let mut planted = clean.clone();
         planted.relocations[0].kind = RelocKind::Other { r_type };
         let why = check_relocations(&planted).expect_err("refused");
@@ -348,4 +349,65 @@ fn an_image_with_an_unapplied_or_unknown_relocation_is_refused() {
         .map_err(|e| e.to_string())
         .and_then(|m| check_relocations(&m).map(|_| m.relocations.len()));
     assert!(wrong.is_err(), "{wrong:?}");
+}
+
+/// atl-107.79: DTPMOD64 alone is let through, its word left as the file has it, listed, and counted
+/// as not applied. The controls: the clean image lists none; the word aimed where nothing is mapped
+/// is refused; so is a relocation of another type beside it, which the refusal names alone.
+#[test]
+fn an_image_with_a_word_only_the_loader_knows_is_let_through_and_the_word_listed() {
+    let clean = Module::parse_with(tiny(), &load_spec()).expect("parses");
+    assert!(loader_words(&clean).is_empty());
+    let thread_module = RelocKind::Other {
+        r_type: R_X86_64_DTPMOD64,
+    };
+
+    let mut planted = clean.clone();
+    planted.relocations[0].kind = thread_module;
+    let summary = check_relocations(&planted).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(summary.unapplied, 1);
+    assert_eq!(loader_words(&planted), [planted.relocations[0].offset]);
+    let gaps = relocation_gaps(&planted).expect("maps");
+    assert!(!gaps.complete());
+    assert_eq!((gaps.unsupported.get(&16), gaps.nowhere), (Some(&1), 0));
+
+    let mut beside = planted.clone();
+    beside.relocations[1].kind = RelocKind::Other { r_type: 18 };
+    let why = check_relocations(&beside).expect_err("refused");
+    assert!(
+        why.contains("1 of type 18") && !why.contains("type 16"),
+        "{why}"
+    );
+
+    planted.relocations[0].offset = 0x7fff_0000_0000;
+    let why = check_relocations(&planted).expect_err("refused");
+    assert!(why.contains("1 of"), "{why}");
+}
+
+/// atl-107.79: the loader writes 8 bytes, so a word that starts in a segment and ends past it is
+/// refused, whichever byte crosses. The control: the segment's last 8 bytes, a whole word.
+#[test]
+fn a_word_only_the_loader_knows_that_crosses_its_segments_end_is_refused() {
+    let segment = atlas_probe::Segment {
+        vaddr: 0x8000,
+        memsz: 0x20,
+        data: vec![0; 0x10],
+        executable: false,
+        writable: false,
+    };
+    let at = |offset| Module {
+        segments: vec![segment.clone()],
+        relocations: vec![atlas_probe::Reloc {
+            offset,
+            kind: RelocKind::Other {
+                r_type: R_X86_64_DTPMOD64,
+            },
+        }],
+    };
+    assert!(check_relocations(&at(0x8018)).is_ok());
+    assert!(check_relocations(&at(0x8000)).is_ok());
+    for offset in (0x8019..=0x8020).chain([0x7fff, u64::MAX - 3]) {
+        let why = check_relocations(&at(offset)).expect_err("refused");
+        assert!(why.contains("1 of 1 relocations"), "{offset:#x}: {why}");
+    }
 }

@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use atlas_image::ghidra_image::BinaryImage;
 use atlas_image::image::Image;
+use atlas_image::strings::Strings;
 use serde_json::Value;
 
 use crate::c::{CToken, Pseudo, Reading};
@@ -77,9 +78,9 @@ pub fn relocated(image: &Image, written: &BinaryImage) -> BTreeMap<u64, u64> {
     out
 }
 
-/// The `<bytechunk>`s of decomp's XML image: each one's address and bytes.
+/// The `<bytechunk>`s of decomp's XML image, each run of adjoining ones as one: address and bytes.
 fn chunks(xml: &str) -> Vec<(u64, Vec<u8>)> {
-    let mut out = Vec::new();
+    let mut out: Vec<(u64, Vec<u8>)> = Vec::new();
     let mut rest = xml;
     while let Some(i) = rest.find("<bytechunk ") {
         rest = &rest[i..];
@@ -98,13 +99,17 @@ fn chunks(xml: &str) -> Vec<(u64, Vec<u8>)> {
             .filter(u8::is_ascii_hexdigit)
             .collect();
         rest = &rest[end..];
-        let Some(base) = base else { continue };
         let digit = |c: u8| char::from(c).to_digit(16).unwrap_or(0) as u8;
-        let bytes = hex
-            .chunks(2)
-            .map(|p| digit(p[0]) << 4 | digit(p[1]))
-            .collect();
-        out.push((base, bytes));
+        let bytes = hex.chunks(2).map(|p| digit(p[0]) << 4 | digit(p[1]));
+        let Some(base) = base else { continue };
+        // One run where a chunk ends at the next: a segment is cut around a word only the loader
+        // knows (atl-107.79), and a word beside it may lie across the cut.
+        match out.last_mut() {
+            Some((at, held)) if at.checked_add(held.len() as u64) == Some(base) => {
+                held.extend(bytes);
+            }
+            _ => out.push((base, bytes.collect())),
+        }
     }
     out
 }
@@ -113,20 +118,7 @@ fn chunks(xml: &str) -> Vec<(u64, Vec<u8>)> {
 /// ASCII and C's lettered escapes, at least one character, `*/` broken so the comment holds.
 /// `None` for anything else.
 pub fn c_string(image: &Image, address: u64) -> Option<String> {
-    let seg = image
-        .module()
-        .segments
-        .iter()
-        .find(|s| s.contains(address))?;
-    if seg.writable || address - seg.vaddr >= seg.data.len() as u64 {
-        return None;
-    }
-    let bytes = &seg.data[usize::try_from(address - seg.vaddr).ok()?..];
-    let end = bytes.iter().position(|b| *b == 0)?;
-    let text = &bytes[..end];
-    if text.is_empty() {
-        return None;
-    }
+    let text = Strings::of(image).nul_terminated(address).ok()?;
     let mut out = String::from("\"");
     for (i, b) in text.iter().enumerate() {
         if i == SHOWN {
@@ -354,6 +346,51 @@ mod tests {
             vec![(0x10, vec![1, 2, 0xff]), (0x4000, vec![0xab])],
             chunks(xml)
         );
+    }
+
+    /// atl-107.79: chunks that adjoin read back as one run, so a word across the cut around one only
+    /// the loader knows is read whole. The control: a gap of a byte keeps them apart.
+    #[test]
+    fn adjoining_chunks_read_back_as_one() {
+        let xml = |second: &str| {
+            format!(
+                "<bytechunk space=\"ram\" offset=\"0x10\" readonly=\"true\">\n01\n</bytechunk>\n\
+                 <bytechunk space=\"ram\" offset=\"{second}\" readonly=\"false\">\n02\n</bytechunk>\n"
+            )
+        };
+        assert_eq!(vec![(0x10, vec![1, 2])], chunks(&xml("0x11")));
+        assert_eq!(vec![(0x10, vec![1]), (0x12, vec![2])], chunks(&xml("0x12")));
+    }
+
+    /// atl-107.79: the text shown beside a cell is not read out of a word only the loader knows. The
+    /// control: the same bytes in the image as built.
+    #[test]
+    fn a_cells_text_is_not_read_out_of_a_word_only_the_loader_knows() {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+        let built = atlas_testkit::sce::build_cells(&dir).unwrap_or_else(|e| panic!("{e}"));
+        let raw = std::fs::read(built).expect("the module");
+        let image = Image::read(raw.clone()).expect("its image");
+        let (text, _) = Strings::of(&image)
+            .all()
+            .into_iter()
+            .find(|(_, t)| t.len() >= 8)
+            .expect("a text of a word's length");
+        assert!(c_string(&image, text).is_some());
+        // Each relocation's entry made one of type 16 at the text, until the image reads it so.
+        let planted = image
+            .module()
+            .relocations
+            .iter()
+            .flat_map(|r| (0..raw.len() - 24).filter(|&i| raw[i..i + 8] == r.offset.to_le_bytes()))
+            .find_map(|i| {
+                let mut raw = raw.clone();
+                raw[i..i + 8].copy_from_slice(&text.to_le_bytes());
+                raw[i + 8..i + 16].copy_from_slice(&16u64.to_le_bytes());
+                Image::read(raw).ok().filter(|p| p.loader_words() == [text])
+            })
+            .expect("a relocation to plant");
+        assert_eq!(None, c_string(&planted, text));
+        assert_eq!(None, c_string(&planted, text + 3));
     }
 
     /// ATL-28: a global is written on a line where it is an assignment's left side or `++`'s

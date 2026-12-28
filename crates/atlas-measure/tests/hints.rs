@@ -6,8 +6,8 @@
 
 use atlas_elftest::elf::{build, Seg};
 use atlas_elftest::imports::{DATA, IMPORT_SLOT, SYMBOL, TEXT};
-use atlas_measure::hints::tie;
-use atlas_probe::{probe, Module, ProbeConfig};
+use atlas_measure::hints::{config, tie};
+use atlas_probe::{probe, ImportReturn, Module, ProbeConfig, Reloc, RelocKind};
 use iced_x86::code_asm::*;
 
 const FORMAT: u64 = DATA + 0x100;
@@ -77,4 +77,25 @@ fn a_logged_local_or_an_unnamed_string_ties_nothing() {
         .unwrap())
     .is_empty());
     assert!(hints("something failed: mode=%d", |a| a.mov(rsi, rbx).unwrap()).is_empty());
+}
+
+/// atl-107.79: a caller whose run reads a word only the loader knows before its log call gives no
+/// hint, whatever the file has there. The control: the same caller with no such relocation.
+#[test]
+fn a_run_that_reads_a_word_only_the_loader_knows_ties_nothing_after_it() {
+    let word = DATA + 0x80;
+    let (clean, [_, call]) = caller("sceTarget failed: mode=%d", |a| {
+        a.mov(rax, qword_ptr(word)).unwrap();
+        a.mov(rsi, rbx).unwrap();
+    });
+    let mut planted = clean.clone();
+    planted.relocations.push(Reloc {
+        offset: word,
+        kind: RelocKind::Other { r_type: 16 },
+    });
+    let hints = |module: &Module| {
+        let sig = probe(module, TEXT, &config(ImportReturn::Placeholder)).unwrap();
+        tie(&sig.calls, call, "sceTarget").len()
+    };
+    assert_eq!((1, 0), (hints(&clean), hints(&planted)));
 }

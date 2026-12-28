@@ -186,6 +186,17 @@ fn strings_in(bytes: &[u8]) -> Vec<(usize, String)> {
     out
 }
 
+/// How a caller is run for its hints: with the calls it makes, and up to the first read of a word a
+/// relocation left unknown (atl-107.79), so that no hint rests on what the file has there.
+pub fn config(import_return: atlas_probe::ImportReturn) -> atlas_probe::ProbeConfig {
+    atlas_probe::ProbeConfig {
+        import_return,
+        trace_calls: true,
+        stop_at_unapplied: true,
+        ..Default::default()
+    }
+}
+
 /// What one image shows about the functions `known` names (nid → name): the strings that mention
 /// each, with the words beside their conversions, and the hints its callers tie (ps4-abi ABI-42).
 pub fn scan_image(
@@ -253,12 +264,7 @@ pub fn scan_image(
             atlas_probe::ImportReturn::Zero,
             atlas_probe::ImportReturn::Negative,
         ] {
-            let config = atlas_probe::ProbeConfig {
-                import_return,
-                trace_calls: true,
-                ..Default::default()
-            };
-            let Ok(sig) = prober.probe(function, &config) else {
+            let Ok(sig) = prober.probe(function, &config(import_return)) else {
                 continue;
             };
             for (nid, at) in &sites {

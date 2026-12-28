@@ -394,6 +394,9 @@ fn end(e: &End) -> Value {
         }
         End::Privileged { addr } => json!({ "kind": "privileged", "at": hex(*addr) }),
         End::ReadModifyWrite { addr } => json!({ "kind": "read_modify_write", "at": hex(*addr) }),
+        End::UnappliedRead { addr, word } => {
+            json!({ "kind": "unapplied_relocation_read", "at": hex(*addr), "word": word.map(hex) })
+        }
     }
 }
 

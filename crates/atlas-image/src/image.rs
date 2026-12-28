@@ -60,6 +60,8 @@ pub struct Image {
     imports: Vec<callsites::Import>,
     /// Symbol index → value of every symbol the image defines (ps4-abi ABI-79).
     defined: BTreeMap<usize, u64>,
+    /// The words only the loader knows ([`sce::loader_words`]), sorted.
+    loader_words: Vec<u64>,
 }
 
 impl Image {
@@ -113,6 +115,7 @@ impl Image {
         }
         Ok(Image {
             platform: sce_image.platform,
+            loader_words: sce::loader_words(&module),
             module,
             exports,
             plt,
@@ -130,6 +133,11 @@ impl Image {
 
     pub fn module(&self) -> &Module {
         &self.module
+    }
+
+    /// The words only the loader knows ([`sce::loader_words`]), sorted: found once, on reading.
+    pub fn loader_words(&self) -> &[u64] {
+        &self.loader_words
     }
 
     /// Function exports by address, each with every NID exported there.

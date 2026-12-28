@@ -68,6 +68,11 @@ pub struct ProbeConfig {
     /// Point `fs` at a thread block (ps4-abi ABI-34). On by default; off only to compare a run with and
     /// without, as a function that reads the thread pointer then faults in the null guard.
     pub thread_block: bool,
+    /// End a run before the instruction that reads the word of a relocation the sandbox does not
+    /// apply, as [`End::UnappliedRead`] (atl-107.79), so that nothing observed rests on what the file
+    /// has there. Off by default: the run goes on over the file's bytes, and
+    /// [`Signature::unapplied_reads`] says which words it read.
+    pub stop_at_unapplied: bool,
 }
 
 /// How the probe answers a call to an address in [`ProbeConfig::answers`] instead of running it.
@@ -106,6 +111,7 @@ impl Default for ProbeConfig {
             plant: [None; INT_ARGS],
             answers: BTreeMap::new(),
             thread_block: true,
+            stop_at_unapplied: false,
         }
     }
 }
@@ -358,6 +364,7 @@ impl<'m> Prober<'m> {
             runs += 1;
             let sandbox = self.fresh(config.budget)?;
             sandbox.trace_calls(config.trace_calls);
+            sandbox.stop_at_unapplied(config.stop_at_unapplied);
             sandbox.answer_at(config.answers.keys().copied());
             let planted = plant(sandbox, address, &pointers, &config.plant);
             if !config.thread_block {
@@ -657,6 +664,12 @@ fn run_stops(
                     addr: sandbox.module_addr(addr),
                 })
             }
+            Stop::UnappliedRead { addr, word } => {
+                return RunEnd::Done(End::UnappliedRead {
+                    addr: sandbox.module_addr(addr),
+                    word,
+                })
+            }
             Stop::Budget => return RunEnd::Done(End::Budget),
         }
     }
@@ -921,7 +934,8 @@ fn field_carried(sandbox: &Sandbox, seen: &Seen, reg: Reg) -> Option<FieldCarrie
     })
 }
 
-/// The printable, NUL-terminated text at `guest`, when it lies in the module (ps4-abi ABI-42).
+/// The printable, NUL-terminated text at `guest`, when it lies in the module (ps4-abi ABI-42) and no
+/// byte of it, the NUL included, is of a word a relocation left unknown (atl-107.79).
 fn text_at(sandbox: &Sandbox, guest: u64) -> Option<String> {
     if !matches!(
         sandbox.region_of(guest),
@@ -931,6 +945,9 @@ fn text_at(sandbox: &Sandbox, guest: u64) -> Option<String> {
     }
     let mut out = Vec::new();
     for i in 0..512 {
+        if sandbox.is_unapplied(guest + i) {
+            return None;
+        }
         let b = *sandbox.read(guest + i, 1)?.first()?;
         match b {
             0 => break,

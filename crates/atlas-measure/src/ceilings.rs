@@ -889,6 +889,10 @@ mod tests {
                 thread_block: !ProbeConfig::default().thread_block,
                 ..ProbeConfig::default()
             },
+            ProbeConfig {
+                stop_at_unapplied: true,
+                ..ProbeConfig::default()
+            },
         ] {
             assert_ne!(
                 key,

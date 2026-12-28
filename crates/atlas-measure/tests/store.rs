@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 use atlas_external::ps4libdoc::{ExportIndex, ImportFault};
 use atlas_image::callsites;
-use atlas_image::sce::{check_relocations, load_spec, unwrap_self, SceImage};
+use atlas_image::sce::{check_relocations, load_spec, loader_words, unwrap_self, SceImage};
 use atlas_measure::ingest::{ingest, placement, Options};
 use atlas_probe::{
     probe, Arity, Evidence, Module, ProbeConfig, RelocKind, Sandbox, Stop, TableBase,
@@ -250,7 +250,8 @@ fn the_regression_table_on_libkernel() {
 }
 
 /// Every image ps4-abi measured, relocated as the ingest relocates it: of the four types
-/// atlas-probe applies, every one applied, and some of each kind.
+/// atlas-probe applies, every one applied, and some of each kind; what is left is the words only
+/// the loader knows, which the file names (atl-107.79).
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
 fn every_measured_image_has_every_relocation_applied() {
@@ -260,9 +261,21 @@ fn every_measured_image_has_every_relocation_applied() {
         let summary = check_relocations(&module).unwrap_or_else(|e| panic!("{file}: {e}"));
         assert_eq!(
             module.relocations.len(),
-            summary.relative + summary.imports,
+            summary.relative + summary.imports + summary.unapplied,
             "{file}"
         );
+        let words: Vec<String> = loader_words(&module)
+            .iter()
+            .map(|w| format!("{w:#x}"))
+            .collect();
+        assert_eq!(words.len(), summary.unapplied, "{file}");
+        let named: Vec<&str> = doc["image"]["loader_words"]["addresses"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        assert_eq!(words, named, "{file}");
         assert!(
             summary.relative > 0 && summary.imports > 0,
             "{file}: {summary:?}"
@@ -271,7 +284,7 @@ fn every_measured_image_has_every_relocation_applied() {
 }
 
 /// The controls, on libSceIme's real image: a relocation of a type atlas-probe does not apply
-/// (DTPMOD64, which ten 11.00 system modules carry), one aimed where nothing is mapped, and the
+/// (TPOFF64, which no module of the store carries), one aimed where nothing is mapped, and the
 /// tables read from the wrong base.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]
@@ -280,7 +293,7 @@ fn an_image_with_an_unapplied_or_unknown_relocation_is_refused() {
     let clean = Module::parse_with(&elf, &load_spec()).expect("parses");
     assert!(check_relocations(&clean).is_ok());
 
-    for r_type in [16, 0x7777] {
+    for r_type in [18, 0x7777] {
         let mut planted = clean.clone();
         planted.relocations[0].kind = RelocKind::Other { r_type };
         let why = check_relocations(&planted).expect_err("refused");

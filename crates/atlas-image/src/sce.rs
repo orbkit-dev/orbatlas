@@ -16,7 +16,7 @@
 //! the same tables.
 
 use atlas_probe::sandbox::RelocSummary;
-use atlas_probe::{LoadSpec, Module, RelocKind, RelocTable, Sandbox, TableBase};
+use atlas_probe::{LoadSpec, Module, RelocKind, RelocTable, Sandbox, Segment, TableBase};
 use atlas_shared::sce::{
     DT_PS5_EXPORT_LIB, DT_PS5_IMPORT_LIB, DT_PS5_MODULE_INFO, DT_PS5_NEEDED_MODULE,
     DT_SCE_EXPORT_LIB, DT_SCE_IMPORT_LIB, DT_SCE_JMPREL, DT_SCE_MODULE_INFO, DT_SCE_NEEDED_MODULE,
@@ -60,14 +60,52 @@ pub fn load_spec() -> LoadSpec {
     }
 }
 
+/// `R_X86_64_DTPMOD64`: the loader writes the number it gave the module here, the first word of the
+/// pair `__tls_get_addr` finds a thread-local variable by. No image says it.
+pub const R_X86_64_DTPMOD64: u32 = 16;
+
+/// Each word of `module` that only the loader's own number fills ([`R_X86_64_DTPMOD64`]), sorted:
+/// the file's bytes there are no value of the image. Read through every relocation: a reader of many
+/// addresses keeps the list ([`crate::image::Image::loader_words`], [`crate::strings::Strings`]).
+/// The sandbox leaves them, and a run of the
+/// ingest ends before the instruction that reads one (atl-107.79).
+pub fn loader_words(module: &Module) -> Vec<u64> {
+    let mut out: Vec<u64> = module
+        .relocations
+        .iter()
+        .filter(|r| {
+            r.kind
+                == RelocKind::Other {
+                    r_type: R_X86_64_DTPMOD64,
+                }
+        })
+        .map(|r| r.offset)
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// Whether the 8 bytes at `at` all lie in `segment`, as it is in memory.
+fn holds_word(segment: &Segment, at: u64) -> bool {
+    at.checked_sub(segment.vaddr)
+        .and_then(|from| from.checked_add(8))
+        .is_some_and(|end| end <= segment.memsz)
+}
+
 /// What applying `module`'s relocations did, or why the image is refused (ps4-abi ABI-91): a relocation of
-/// a type atlas-probe does not apply (`R_X86_64_DTPMOD64` among them), or one applied nowhere. Either
-/// means a run would read a word no loader left there; a wrong table base shows up as both.
+/// a type atlas-probe does not apply, or one applied nowhere. Either means a run would read a word
+/// no loader left there; a wrong table base shows up as both. [`R_X86_64_DTPMOD64`] alone is let
+/// through, not applied: what it leaves unknown is known to be one word ([`loader_words`]).
 pub fn check_relocations(module: &Module) -> Result<RelocSummary, String> {
     let gaps = relocation_gaps(module)?;
-    if !gaps.unsupported.is_empty() {
-        let listed: Vec<String> = gaps
-            .unsupported
+    let refused: Vec<_> = gaps
+        .unsupported
+        .iter()
+        .filter(|(t, _)| **t != R_X86_64_DTPMOD64)
+        .collect();
+    if !refused.is_empty() {
+        let listed: Vec<String> = refused
             .iter()
             .map(|(t, n)| format!("{n} of type {t}"))
             .collect();
@@ -76,10 +114,15 @@ pub fn check_relocations(module: &Module) -> Result<RelocSummary, String> {
             listed.join(", ")
         ));
     }
-    if gaps.nowhere > 0 {
+    // A word half outside its segment is no word: part of it is what nothing maps.
+    let outside = loader_words(module)
+        .iter()
+        .filter(|at| !module.segments.iter().any(|s| holds_word(s, **at)))
+        .count();
+    if gaps.nowhere + outside > 0 {
         return Err(format!(
             "{} of {} relocations were applied nowhere",
-            gaps.nowhere,
+            gaps.nowhere + outside,
             module.relocations.len()
         ));
     }

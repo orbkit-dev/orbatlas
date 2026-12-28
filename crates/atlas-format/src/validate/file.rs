@@ -61,9 +61,13 @@ impl Checker {
                 "image",
                 image,
                 &["name", "source_path", "sha256", "firmware"],
-                // ps4-abi decision-29 §6b: absent means ps4.
-                &["platform"],
+                // ps4-abi decision-29 §6b: absent means ps4. The words only the loader knows: absent
+                // means none (atl-107.79).
+                &["platform", "loader_words"],
             ) {
+                if let Some(words) = image.get("loader_words") {
+                    self.loader_words("image.loader_words", words);
+                }
                 for key in ["name", "source_path", "firmware"] {
                     self.string_if("image", image, key, Shape::Any);
                 }
@@ -130,6 +134,32 @@ impl Checker {
         // ATL-88 stage 2: the image's kernel interfaces.
         if let Some(k) = doc.get("kernel") {
             self.kernel("kernel", k);
+        }
+    }
+
+    /// The words of the image only the loader knows (atl-107.79): their addresses, at least one,
+    /// ascending, each once.
+    fn loader_words(&mut self, at: &str, value: &Value) {
+        let Some(record) = self.obj(at, value, &["addresses", "method", "task"], &[]) else {
+            return;
+        };
+        for key in ["method", "task"] {
+            self.string_if(at, record, key, Shape::Any);
+        }
+        let here = join(at, "addresses");
+        let Some(words) = self.array(&here, record.get("addresses"), true) else {
+            return;
+        };
+        for (i, word) in words.iter().enumerate() {
+            self.string(&format!("{here}[{i}]"), word, Shape::Address);
+        }
+        let numbers: Vec<_> = words
+            .iter()
+            .filter_map(Value::as_str)
+            .filter_map(crate::conventions::address)
+            .collect();
+        if !numbers.windows(2).all(|w| w[0] < w[1]) {
+            self.fault(&here, "bad-order", "the addresses ascend, each once");
         }
     }
 

@@ -15,6 +15,9 @@ use atlas_probe::module::{Reloc, RelocKind};
 
 use crate::image::{Image, Jump, Naming};
 
+/// The widest read decomp makes a constant of, in bytes.
+const FOLDED: usize = 8;
+
 /// The XML, and what a driver needs beside it.
 #[derive(Debug, Clone)]
 pub struct BinaryImage {
@@ -237,12 +240,38 @@ fn binary_image_with(
     }
 
     let mut xml = String::from("<binaryimage arch=\"x86:LE:64:default:gcc\">\n");
-    for (vaddr, data, readonly) in &segments {
+    let mut chunk = |vaddr: u64, data: &[u8], readonly: bool| {
         xml.push_str(&format!(
             "<bytechunk space=\"ram\" offset=\"{vaddr:#x}\" readonly=\"{readonly}\">"
         ));
         push_hex(&mut xml, data);
         xml.push_str("</bytechunk>\n");
+    };
+    // atl-107.79: decomp takes what a read of a read-only chunk gives for a constant, so a word only
+    // the loader knows is in a chunk that is not: the C reads the variable, never the file's bytes.
+    // It asks only about the read's first byte, and makes no constant of more than 8 bytes, so the
+    // chunk starts 7 bytes before the word: no read that reaches into the word starts earlier.
+    for (vaddr, data, readonly) in &segments {
+        let mut from = 0;
+        for word in image.loader_words().iter().filter(|_| *readonly) {
+            let Some(at) = word
+                .checked_sub(*vaddr)
+                .and_then(|a| usize::try_from(a).ok())
+                .filter(|at| *at < data.len())
+            else {
+                continue;
+            };
+            let first = at.saturating_sub(FOLDED - 1).max(from);
+            let end = at.saturating_add(8).min(data.len());
+            if first > from {
+                chunk(vaddr + from as u64, &data[from..first], true);
+            }
+            chunk(vaddr + first as u64, &data[first..end], false);
+            from = end;
+        }
+        if from < data.len() || data.is_empty() {
+            chunk(vaddr + from as u64, &data[from..], *readonly);
+        }
     }
     for (at, name) in &symbols {
         xml.push_str(&format!(

@@ -690,3 +690,351 @@ fn a_run_that_reads_an_unapplied_relocations_word_says_which() {
         to_json(&sig, &Inputs::default())["relocations"]["unapplied_read"]
     );
 }
+
+/// `module` with the word at `IMPORT_SLOT` holding `value` in the file.
+fn holding(mut module: Module, value: u64) -> Module {
+    let seg = module
+        .segments
+        .iter_mut()
+        .find(|s| s.contains(IMPORT_SLOT))
+        .unwrap();
+    let at = (IMPORT_SLOT - seg.vaddr) as usize;
+    seg.data[at..at + 8].copy_from_slice(&value.to_le_bytes());
+    module
+}
+
+/// atl-107.79: asked to, a run ends before the instruction that reads the word of a relocation the
+/// sandbox does not apply, so what it saw is the same whatever the file has there: here the word
+/// decides a branch, one arm of which uses a second argument. What came before the read is kept.
+/// The controls: the same runs not asked to stop go on over the file's bytes, and their floors
+/// differ; the same read of a word a relocation filled does not stop.
+#[test]
+fn a_run_asked_to_ends_before_it_reads_an_unapplied_word() {
+    use iced_x86::code_asm::*;
+    let branches = |a: &mut CodeAssembler| {
+        let mut zero = a.create_label();
+        a.mov(dword_ptr(rdi + 8), 1).unwrap();
+        a.mov(rax, qword_ptr(IMPORT_SLOT)).unwrap();
+        a.test(rax, rax).unwrap();
+        a.je(zero).unwrap();
+        a.mov(dword_ptr(rsi), 1).unwrap();
+        a.set_label(&mut zero).unwrap();
+        a.ret().unwrap();
+    };
+    let run = |r_type, value, stop_at_unapplied| {
+        let config = ProbeConfig {
+            stop_at_unapplied,
+            ..ProbeConfig::default()
+        };
+        probe(
+            &holding(one_relocation(branches, r_type), value),
+            TEXT,
+            &config,
+        )
+        .unwrap()
+    };
+    let read_at = TEXT + 7;
+    let stopped = run(16, 0, true);
+    assert_eq!(
+        stopped.end,
+        End::UnappliedRead {
+            addr: read_at,
+            word: Some(IMPORT_SLOT)
+        },
+        "{stopped:#?}"
+    );
+    assert_eq!(stopped.arity, Arity::AtLeast(1));
+    assert_eq!(stopped.fields.len(), 1);
+    assert!(stopped.returns.is_empty(), "{:?}", stopped.returns);
+    assert_eq!(vec![IMPORT_SLOT], stopped.unapplied_reads);
+    assert_eq!(
+        serde_json::json!({"kind": "unapplied_relocation_read",
+            "at": format!("{read_at:#x}"), "word": format!("{IMPORT_SLOT:#x}")}),
+        to_json(&stopped, &Inputs::default())["end"]
+    );
+    assert_eq!(stopped, run(16, 7, true));
+
+    // Not asked to: the file's bytes choose the arm.
+    let (zero, seven) = (run(16, 0, false), run(16, 7, false));
+    assert_eq!((&zero.end, &seven.end), (&End::Returned, &End::Returned));
+    assert_eq!(
+        (zero.arity, seven.arity),
+        (Arity::AtLeast(1), Arity::AtLeast(2))
+    );
+    // A word a relocation filled (R_X86_64_64) is read.
+    let applied = run(1, 0, true);
+    assert_eq!(applied.end, End::Returned, "{applied:#?}");
+    assert_eq!(applied.arity, Arity::AtLeast(2));
+}
+
+/// The two ways code reaches a thread-local variable by the word: a callee of its own that reads it
+/// ends the run inside that call, and `lea rdi, [word]; call` through a pointer, the word's address
+/// given to what the probe does not run, goes on and returns what came back.
+#[test]
+fn a_callees_read_of_an_unapplied_word_ends_the_run_and_its_address_passed_on_does_not() {
+    use iced_x86::code_asm::*;
+    let config = ProbeConfig {
+        stop_at_unapplied: true,
+        ..ProbeConfig::default()
+    };
+    let in_callee = |a: &mut CodeAssembler| {
+        let mut callee = a.create_label();
+        a.sub(rsp, 8).unwrap();
+        a.call(callee).unwrap();
+        a.mov(dword_ptr(rdi), eax).unwrap();
+        a.add(rsp, 8).unwrap();
+        a.ret().unwrap();
+        a.set_label(&mut callee).unwrap();
+        a.mov(rax, qword_ptr(IMPORT_SLOT)).unwrap();
+        a.ret().unwrap();
+    };
+    let sig = probe(&one_relocation(in_callee, 16), TEXT, &config).unwrap();
+    assert!(
+        matches!(
+            sig.end,
+            End::UnappliedRead {
+                word: Some(IMPORT_SLOT),
+                ..
+            }
+        ),
+        "{sig:#?}"
+    );
+    assert_eq!(sig.ended_in_call.map(|c| c.at), Some(TEXT + 4));
+    assert_eq!(sig.arity, Arity::Unknown);
+
+    let passed = |a: &mut CodeAssembler| {
+        a.mov(rax, rdi).unwrap();
+        a.lea(rdi, qword_ptr(IMPORT_SLOT)).unwrap();
+        a.sub(rsp, 8).unwrap();
+        a.call(rax).unwrap();
+        a.add(rsp, 8).unwrap();
+        a.ret().unwrap();
+    };
+    let sig = probe(&one_relocation(passed, 16), TEXT, &config).unwrap();
+    assert_eq!(sig.end, End::Returned, "{sig:#?}");
+    assert_eq!(sig.arity, Arity::AtLeast(1));
+    assert!(sig.unapplied_reads.is_empty(), "{:?}", sig.unapplied_reads);
+}
+
+/// atl-107.79: every read that overlaps the word ends the run before it, by the addresses the
+/// instruction reads: a part of the word, a vector around it, a string instruction going down or
+/// further than any buffer, a bit string's byte outside the operand, through `fs`, and code there.
+/// The controls: the same instructions reading right beside the word, or nothing, run on.
+#[test]
+fn every_read_that_overlaps_the_word_ends_the_run_and_one_beside_it_does_not() {
+    use atlas_probe::sandbox::{LOW_MODULE_BIAS, THREAD_POINTER};
+    use iced_x86::code_asm::*;
+    const W: u64 = IMPORT_SLOT;
+    // The module lies above the guard, so that its addresses are the guest's.
+    const { assert!(TEXT >= 0x1_0000 && LOW_MODULE_BIAS > 0) };
+    type Body = Box<dyn Fn(&mut CodeAssembler) -> Result<(), iced_x86::IcedError>>;
+    // `count` elements from `from`, down where `down`.
+    fn string(
+        from: u64,
+        count: u64,
+        down: bool,
+        op: fn(&mut CodeAssembler) -> Result<(), iced_x86::IcedError>,
+    ) -> Body {
+        Box::new(move |a| {
+            a.lea(rdi, qword_ptr(rsp - 0x800))?;
+            a.mov(rsi, from)?;
+            a.mov(rcx, count)?;
+            if down {
+                a.std()?;
+            }
+            op(a)?;
+            a.cld()
+        })
+    }
+    // Bit `bit` of the bit string at `base`.
+    fn bits(
+        base: u64,
+        bit: i64,
+        op: fn(&mut CodeAssembler) -> Result<(), iced_x86::IcedError>,
+    ) -> Body {
+        Box::new(move |a| {
+            a.mov(rdx, base)?;
+            a.mov(rcx, bit as u64)?;
+            op(a)
+        })
+    }
+    let load = |at: u64| -> Body { Box::new(move |a| a.movzx(eax, byte_ptr(at))) };
+    let dword = |at: u64| -> Body { Box::new(move |a| a.mov(eax, dword_ptr(at))) };
+    let vector = |at: u64| -> Body { Box::new(move |a| a.movups(xmm0, xmmword_ptr(at))) };
+    let thread = |at: u64| -> Body {
+        Box::new(move |a| {
+            a.mov(rcx, at.wrapping_sub(THREAD_POINTER))?;
+            a.mov(eax, dword_ptr(rcx).fs())
+        })
+    };
+    let ends: Vec<(&str, Body)> = vec![
+        ("its last byte", load(W + 7)),
+        ("its upper half", dword(W + 4)),
+        ("across its start", dword(W - 1)),
+        ("across its end", dword(W + 7)),
+        ("a vector around it", vector(W - 8)),
+        ("a vector that ends in it", vector(W - 15)),
+        ("movsb down", string(W + 15, 16, true, |a| a.rep().movsb())),
+        ("movsq down", string(W + 16, 3, true, |a| a.rep().movsq())),
+        ("movsb up", string(W - 3, 4, false, |a| a.rep().movsb())),
+        (
+            "movsb of 2 MiB",
+            string(W - 0x1f_0000, 0x20_0000, false, |a| a.rep().movsb()),
+        ),
+        ("lodsd", string(W - 3, 9, false, |a| a.lodsd())),
+        (
+            "bt past the operand",
+            bits(W - 0x100, 0x800 + 63, |a| a.bt(qword_ptr(rdx), rcx)),
+        ),
+        (
+            "bt before the operand",
+            bits(W + 0x100, -0x800, |a| a.bt(qword_ptr(rdx), rcx)),
+        ),
+        (
+            "bts by a 32-bit index",
+            bits(W + 0x100, 0xffff_f800, |a| a.bts(dword_ptr(rdx), ecx)),
+        ),
+        (
+            "btr by a 16-bit index",
+            bits(W + 0x100, 0xf800, |a| a.btr(word_ptr(rdx), cx)),
+        ),
+        (
+            "btc by a register",
+            bits(W - 0x10, 0x80, |a| a.btc(dword_ptr(rdx), ecx)),
+        ),
+        ("through fs", thread(W + 4)),
+        ("code there", Box::new(|a| a.jmp(W))),
+    ];
+    let runs_on: Vec<(&str, Body)> = vec![
+        ("the byte after", load(W + 8)),
+        ("the dword before", dword(W - 4)),
+        ("the vector after", vector(W + 8)),
+        (
+            "movsb down to right after it",
+            string(W + 15, 8, true, |a| a.rep().movsb()),
+        ),
+        ("movsb of nothing", string(W, 0, false, |a| a.rep().movsb())),
+        (
+            "one lodsd, whatever rcx says",
+            string(W - 4, 9, false, |a| a.lodsd()),
+        ),
+        (
+            "a bit after the word",
+            bits(W, 64, |a| a.bt(qword_ptr(rdx), rcx)),
+        ),
+        (
+            "a bit before the word",
+            bits(W, -1, |a| a.bt(dword_ptr(rdx), ecx)),
+        ),
+        ("a register's bit", Box::new(|a| a.bt(rdx, rcx))),
+        ("through fs, beside it", thread(W + 8)),
+        ("its address", Box::new(|a| a.lea(rax, qword_ptr(W)))),
+    ];
+    let sig = |body: &Body| {
+        let module = one_relocation(
+            |a| {
+                body(a).unwrap();
+                a.ret().unwrap();
+            },
+            16,
+        );
+        let config = ProbeConfig {
+            stop_at_unapplied: true,
+            ..ProbeConfig::default()
+        };
+        probe(&module, TEXT, &config).unwrap()
+    };
+    for (what, body) in &ends {
+        let sig = sig(body);
+        assert!(
+            matches!(sig.end, End::UnappliedRead { word: Some(W), .. }),
+            "{what}: {:?}",
+            sig.end
+        );
+        assert_eq!(sig.unapplied_reads, [W], "{what}");
+    }
+    for (what, body) in &runs_on {
+        let sig = sig(body);
+        assert!(
+            !matches!(sig.end, End::UnappliedRead { .. }),
+            "{what}: {:?}",
+            sig.end
+        );
+        assert!(sig.unapplied_reads.is_empty(), "{what}");
+    }
+}
+
+/// atl-107.79: an instruction whose reads are not known (`xrstor`, whose size the processor's state
+/// gives) ends a run asked to stop, naming no word. The controls: in an image whose every
+/// relocation was applied it is run as before, and not asked to stop the run reports no word read,
+/// the engine not knowing the instruction.
+#[test]
+fn an_instruction_whose_reads_are_not_known_ends_the_run_only_in_an_image_with_such_a_word() {
+    use iced_x86::code_asm::*;
+    let body = |a: &mut CodeAssembler| {
+        a.xrstor(ptr(rsp - 0x800)).unwrap();
+        a.ret().unwrap();
+    };
+    let run = |r_type, stop_at_unapplied| {
+        let config = ProbeConfig {
+            stop_at_unapplied,
+            ..ProbeConfig::default()
+        };
+        probe(&one_relocation(body, r_type), TEXT, &config).unwrap()
+    };
+    let stopped = run(16, true);
+    assert_eq!(
+        stopped.end,
+        End::UnappliedRead {
+            addr: TEXT,
+            word: None
+        }
+    );
+    assert_eq!(
+        serde_json::Value::Null,
+        to_json(&stopped, &Inputs::default())["end"]["word"]
+    );
+    let applied = run(1, true);
+    assert!(
+        matches!(applied.end, End::UnknownInstruction { .. }),
+        "{applied:#?}"
+    );
+    assert_eq!(applied, run(1, false));
+    let went_on = run(16, false);
+    assert_eq!(went_on.end, applied.end);
+    assert!(went_on.unapplied_reads.is_empty());
+}
+
+/// atl-107.79: the text an argument points at is not read out of the word: `lea rdi, [word]; call`,
+/// as `__tls_get_addr` is called. The control: the same call with the text right after the word.
+#[test]
+fn an_arguments_text_is_not_read_out_of_the_word() {
+    use iced_x86::code_asm::*;
+    let text = |at: u64| {
+        let module = one_relocation(
+            |a: &mut CodeAssembler| {
+                a.mov(rax, rdi).unwrap();
+                a.lea(rdi, qword_ptr(at)).unwrap();
+                a.sub(rsp, 8).unwrap();
+                a.call(rax).unwrap();
+                a.add(rsp, 8).unwrap();
+                a.ret().unwrap();
+            },
+            16,
+        );
+        let mut module = holding(module, u64::from_le_bytes(*b"ab%d cd\0"));
+        let seg = module
+            .segments
+            .iter_mut()
+            .find(|s| s.contains(IMPORT_SLOT))
+            .unwrap();
+        let after = (IMPORT_SLOT - seg.vaddr) as usize + 8;
+        seg.data[after..after + 8].copy_from_slice(b"ab%d cd\0");
+        let sig = probe(&module, TEXT, &ProbeConfig::default()).unwrap();
+        assert_eq!(1, sig.calls.len(), "{sig:#?}");
+        sig.calls[0].strings[0].clone()
+    };
+    assert_eq!(None, text(IMPORT_SLOT));
+    assert_eq!(None, text(IMPORT_SLOT + 3));
+    assert_eq!(Some("ab%d cd".to_string()), text(IMPORT_SLOT + 8));
+}

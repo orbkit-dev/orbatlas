@@ -103,6 +103,10 @@ pub enum Stop {
     /// A read-modify-write of a trap region the sandbox could not run (ps4-abi ABI-101): an operand wider
     /// than 8 bytes, or an address no register it can move computes. Not resumable.
     ReadModifyWrite { addr: u64 },
+    /// The instruction at `addr` reads the word at module address `word`, which a relocation this
+    /// sandbox does not apply fills ([`Sandbox::stop_at_unapplied`]); `None` where what it reads is not
+    /// known, so that it may. It has not run. Not resumable.
+    UnappliedRead { addr: u64, word: Option<u64> },
     /// The instruction budget ran out.
     Budget,
 }
@@ -124,6 +128,9 @@ impl From<AccessKind> for Access {
     }
 }
 
+/// The longest instruction, in bytes.
+const MAX_INSN: u64 = 15;
+
 /// A module mapped for execution, and one vcpu to run it on.
 pub struct Sandbox {
     vm: Vm,
@@ -134,6 +141,8 @@ pub struct Sandbox {
     pub relocations: RelocSummary,
     /// Module addresses of the relocations not applied, sorted.
     unapplied: Vec<u64>,
+    /// End a run before the instruction that reads one of them (atl-107.79).
+    stop_at_unapplied: bool,
     /// Guest ranges the module's segments occupy.
     module_ranges: Vec<(u64, u64)>,
     budget: u64,
@@ -265,6 +274,7 @@ impl Sandbox {
             budget,
             relocations,
             unapplied,
+            stop_at_unapplied: false,
             module_ranges,
             steps: 0,
             depth: 0,
@@ -295,13 +305,26 @@ impl Sandbox {
     }
 
     /// The module address of each unapplied relocation's word the last run read, by any instruction
-    /// it stepped, a callee's that ran for real included (ps4-abi ABI-95).
+    /// it stepped, a callee's that ran for real included (ps4-abi ABI-95). All of them where it ran
+    /// an instruction whose reads are not known.
     pub fn unapplied_reads(&self) -> Vec<u64> {
         self.trace
             .watched_reads()
             .into_iter()
             .map(|g| self.module_addr(g))
             .collect()
+    }
+
+    /// End every run from now on before the instruction that reads the word of a relocation not
+    /// applied, with [`Stop::UnappliedRead`]: only the loader knows what is there, so nothing a run
+    /// sees rests on the bytes the file has in its place (atl-107.79).
+    pub fn stop_at_unapplied(&mut self, on: bool) {
+        self.stop_at_unapplied = on;
+    }
+
+    /// Whether the byte at `guest` is of a word a relocation not applied fills.
+    pub fn is_unapplied(&self, guest: u64) -> bool {
+        crate::module::word_in(&self.unapplied, self.module_addr(guest), 1)
     }
 
     /// Put the sandbox back as [`Sandbox::new`] left it, for another run: every page the last run
@@ -723,6 +746,24 @@ impl Sandbox {
                 return Stop::Call { addr: rip, target };
             }
             self.released = false;
+            // Nothing is watched in an image whose every relocation was applied.
+            let mut known = true;
+            if !self.unapplied.is_empty() {
+                let (t, cpu) = (&mut self.trace, &self.cpu);
+                t.note_watched(rip, insn.as_ref().map_or(MAX_INSN, |i| i.len() as u64));
+                if let Some(insn) = insn.as_ref() {
+                    known = t.note_watched_reads(insn, cpu.flags().df, |r| cpu.reg(r));
+                }
+                if self.stop_at_unapplied {
+                    let word = t.watched_reads().first().copied();
+                    if word.is_some() || !known {
+                        return Stop::UnappliedRead {
+                            addr: rip,
+                            word: word.map(|w| w.wrapping_sub(self.bias)),
+                        };
+                    }
+                }
+            }
             if let Some(insn) = insn.as_ref() {
                 let (t, cpu) = (&mut self.trace, &self.cpu);
                 t.step(insn, self.depth, rip.wrapping_sub(self.bias), |r| {
@@ -737,7 +778,12 @@ impl Sandbox {
                 }
             }
             self.steps += 1;
-            match self.cpu.step_instruction(&self.vm) {
+            let step = self.cpu.step_instruction(&self.vm);
+            // An instruction the engine does not know read nothing.
+            if !known && !matches!(step, StepResult::Exit(Exit::UnknownInstruction { .. })) {
+                self.trace.note_every_watched();
+            }
+            match step {
                 StepResult::Continue => self.depth += flow,
                 StepResult::Exit(exit) => return self.stop(exit, flow),
             }
