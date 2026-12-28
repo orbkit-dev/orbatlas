@@ -1016,7 +1016,10 @@ fn sce_error(name: &str, w: &str) -> bool {
 /// decision, a method, an address, the NID outside LIBRARY, a run, a firmware outside HISTORY.
 /// `0x80020000`, SCE's error base, and an SCE error code (`0x8` and seven hex digits, a kernel
 /// error or another facility's, such as `0x80B80002`) in ERRORS are values the function returns,
-/// not addresses.
+/// not addresses. A hexadecimal number is an address where the words before it place something
+/// there (`at 0x690`, `address 0x690`); elsewhere it is a value a description may give, such as a
+/// size (`0x28 bytes`). A version is a firmware after that word; elsewhere it is behaviour a
+/// description may state, such as what a function does for a program of SDK 3.00.
 fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
     let nid = section(page, "LIBRARY")
         .lines()
@@ -1033,6 +1036,7 @@ fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
         if name == "EVIDENCE" {
             continue;
         }
+        let mut before = "";
         for word in body
             .split(|c: char| c.is_whitespace() || "\"(),;:".contains(c))
             .filter(|w| !w.is_empty())
@@ -1046,13 +1050,20 @@ fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
                 Some("a decision")
             } else if lower.starts_with("method") {
                 Some("a method")
-            } else if lower.starts_with("0x") && w != "0x80020000" && !sce_error(name, w) {
+            } else if lower.starts_with("0x")
+                && ["at", "address"]
+                    .iter()
+                    .any(|p| before.eq_ignore_ascii_case(p))
+                && w != "0x80020000"
+                && !sce_error(name, w)
+            {
                 Some("an address")
             } else if name != "LIBRARY" && w == nid {
                 Some("the NID")
             } else if digits(b, 0, 4) && b.get(4) == Some(&b'-') && digits(b, 5, 2) {
                 Some("a run")
             } else if name != "HISTORY"
+                && before.eq_ignore_ascii_case("firmware")
                 && b.iter().position(|&c| c == b'.').is_some_and(|dot| {
                     (1..=2).contains(&dot) && digits(b, 0, dot) && digits(b, dot + 1, 2)
                 })
@@ -1064,6 +1075,7 @@ fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
             if let Some(what) = what {
                 out.push((name.to_string(), what, word.to_string()));
             }
+            before = word;
         }
     }
     out
@@ -1091,11 +1103,19 @@ fn no_page_says_how_a_fact_was_learned_and_a_planted_task_is_caught() {
     assert_eq!(Vec::<(String, &str, String)>::new(), how_learned(page));
     let rv = "On failure it returns 0x80020000 | errno.\n";
     assert!(page.contains(rv), "{page}");
+    // A size or a limit is no address, in either spelling of the number, and an SDK no firmware.
+    let sized = page.replace(
+        rv,
+        &format!("{rv}It writes 0x28 bytes, at most 0X30, and before SDK 3.00 none.\n"),
+    );
+    assert_ne!(*page, sized);
+    assert_eq!(Vec::<(String, &str, String)>::new(), how_learned(&sized));
     for (plant, what) in [
         ("(ABI-43)", "a task"),
         ("(decision-24)", "a decision"),
         ("its method", "a method"),
         ("at 0x690", "an address"),
+        ("address 0x690", "an address"),
         // A kernel error's value outside ERRORS is an address as any other (decision-17).
         ("at 0x80020016", "an address"),
         (nid("sceKernelUnlink").as_str(), "the NID"),
