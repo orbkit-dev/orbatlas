@@ -225,7 +225,10 @@ For image-bound entries the validator binds the reading to its owner before read
 identity, preserving alternate suffixes; `code::measured_image` projects the resolved owner's image
 for instruction verification, including images under `other_images`. Verification sessions retain the
 complete measurement and use the same path-keyed annotation resolver as reads, edits and Save,
-so quoted alternate callee labels come from the alternate document. Gate, check and review treat a
+so quoted alternate callee labels come from the alternate document. A quotation made before its symbol
+had a name holds after it: `fn_1310` where the listing now prints that function's label, and a NID, in
+brackets or beside another export's NID, where it prints a name. The image says which address the
+quoted spelling is of. A quoted name or label that no longer stands is refused. Gate, check and review treat a
 source image outside an image-bound entry's owners as a contradiction even without a store when
 the measurement identifies those owners; unavailable evidence remains explicitly unverified.
 

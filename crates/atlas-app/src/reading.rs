@@ -492,30 +492,37 @@ impl Evidence {
                     );
                 }
             }
-            let printed = normalize_instruction(
-                &code
-                    .text(image, naming, address)
-                    .expect("the listing has the instruction"),
-            );
+            let listed = |code: &Decoded, naming: &Naming| {
+                let text = code.text(image, naming, address)?;
+                Some(normalize_instruction(&text))
+            };
+            let printed = listed(&code, naming).expect("the listing has the instruction");
             let quoted = source["insn"].as_str().map(normalize_instruction);
-            // Bounded ranges use stable target spellings rather than window-local labels.
-            // Alignment was established above; this formats that same verified instruction.
-            let range_printed = if quoted.as_ref() != Some(&printed) {
+            let holds = quoted.is_some_and(|q| {
+                if q == printed {
+                    return true;
+                }
+                // Bounded ranges use stable target spellings rather than window-local labels.
+                // Alignment was established above; this formats that same verified instruction.
                 let end = image
                     .module()
                     .segment_at(address)
                     .map(|s| s.vaddr.saturating_add(s.memsz))
                     .unwrap_or(address);
-                Decoded::range_prefix(image, address, end, 1)
-                    .ok()
-                    .and_then(|code| code.text(image, naming, address))
-                    .map(|text| normalize_instruction(&text))
-            } else {
-                None
-            };
-            let holds = quoted.as_ref().is_some_and(|q| {
-                let printed = std::iter::once(&printed).chain(&range_printed);
-                printed.into_iter().any(|p| same_instruction(q, p))
+                let alone = Decoded::range_prefix(image, address, end, 1).ok();
+                // As a listing with no name and no label prints it: `fn_<address>`, a NID, or the
+                // NIDs of one address. A reading quoted before its symbol had a name holds after it
+                // (atl-107.85), and the image alone says which address that is.
+                let bare = Naming {
+                    image: Default::default(),
+                    syscalls: naming.syscalls,
+                    args: Vec::new(),
+                    errno: naming.errno,
+                };
+                std::iter::once(&code).chain(&alone).any(|code| {
+                    listed(code, naming).is_some_and(|p| same_instruction(&q, &p))
+                        || listed(code, &bare).is_some_and(|p| p == q)
+                })
             });
             if !holds {
                 return refused(
@@ -553,9 +560,9 @@ pub fn normalize_instruction(text: &str) -> String {
 }
 
 /// Whether `quoted` is the instruction the listing prints, both normalised. A symbol quoted by its
-/// NID holds where the listing prints a name that hashes to it: a list of known names that comes
-/// later (atl-107.78) refuses no saved reading. A quoted name the listing does not know stays refused,
-/// because it rests on a name that is not there.
+/// NID holds where the listing prints a name that hashes to it, one of an address's two NIDs too: a
+/// list of known names that comes later (atl-107.78) refuses no saved reading. A quoted name or
+/// label the listing does not have stays refused, because it rests on a name that is not there.
 fn same_instruction(quoted: &str, printed: &str) -> bool {
     let (q, p) = (quoted.split(' '), printed.split(' '));
     q.clone().count() == p.clone().count()

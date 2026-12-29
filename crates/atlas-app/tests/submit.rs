@@ -11,6 +11,8 @@ mod local_copies;
 mod local_typedefs;
 #[path = "submit/prototype_types.rs"]
 mod prototype_types;
+#[path = "submit/quoted_labels.rs"]
+mod quoted_labels;
 #[path = "submit/readonly.rs"]
 mod readonly;
 #[path = "submit/shared_names.rs"]

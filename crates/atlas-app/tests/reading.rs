@@ -70,7 +70,7 @@ impl Fixture {
 
     fn workbench(&self) -> Workbench {
         let path = NamesPath::new(self.root.join("names/libSceTiny.yaml")).unwrap();
-        let names = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny", "functions": (["sceTinyTakesPath", "fnNoArgs", "sceTinySdkViaCallee", "sceTinySdkGatedCallee", "sceKernelGetCompiledSdkVersion", "sceTinyConditionalTail", "sceTinyDirectTail", "sceTinyDirectAddress", "sceTinyDirectOperand", "sceTinyDirectOver"].into_iter().filter(|name| self.measured["functions"].get(nid(name)).is_some()).map(|name| json!({"function": name})).collect::<Vec<_>>())});
+        let names = json!({"schema": atlas_choices::names::SCHEMA, "library": "libSceTiny", "functions": (["sceTinyTakesPath", "fnNoArgs", "sceTinySdkViaCallee", "sceTinySdkGatedCallee", "sceKernelGetCompiledSdkVersion", "sceTinyConditionalTail", "sceTinyDirectTail", "sceTinyDirectAddress", "sceTinyDirectOperand", "sceTinyDirectOver", "sceTinySdkIndirect"].into_iter().filter(|name| self.measured["functions"].get(nid(name)).is_some()).map(|name| json!({"function": name})).collect::<Vec<_>>())});
         let text = atlas_choices::names::write(names.as_object().unwrap(), "");
         let session = Session::from_parts(path, self.measured.clone(), Some(&text))
             .unwrap()
@@ -263,6 +263,44 @@ fn a_symbol_quoted_by_its_nid_holds_where_the_listing_prints_its_name() {
     f.check(function, &quoted(&nid(callee)), true, "");
     f.check(function, &quoted(&nid("sceTinyOther")), false, "insn");
     f.check(function, &quoted("sceTinyOther"), false, "insn");
+}
+
+/// atl-107.85: the other forms a NID is printed in, an operand's brackets and the two NIDs of one
+/// address, hold too once the listing knows the name. The control is another NID in its place.
+#[test]
+fn a_nid_in_brackets_or_beside_another_holds_where_the_listing_prints_a_name() {
+    let (function, callee) = ("sceTinySdkIndirect", "sceTinySdkGatedCallee");
+    let one = Fixture::exporting("ps4", &["-DTINY_SDK_REACH"], &[function]);
+    // Its address exported under a second NID.
+    let second = "sceTinySecondName";
+    let alias = format!("-Wl,--defsym={second}={callee}");
+    let two = Fixture::exporting("ps4", &["-DTINY_SDK_REACH", &alias], &[function, second]);
+    for (f, pair) in [(one, false), (two, true)] {
+        // This listing is made with no names, as before a list named the callee.
+        let line = f
+            .lines(function)
+            .into_iter()
+            .find(|l| reading::instruction(l).contains(&nid(callee)))
+            .unwrap();
+        let insn = reading::instruction(&line);
+        assert!(insn.contains('['), "{insn}");
+        assert_eq!(insn.contains('/'), pair, "{insn}");
+        let mut source = f.source(function, true);
+        source["at"] = json!(format!("{:#x}", line.address.unwrap()));
+        source["insn"] = json!(insn);
+        f.check(function, &source, true, "");
+        source["insn"] = json!(insn.replace(&nid(callee), &nid("sceTinyOther")));
+        let checked = f
+            .workbench()
+            .check_source(&nid(function), "doc", &[], source.as_object().unwrap())
+            .unwrap();
+        let why = checked.refused.expect("another NID").message;
+        // The listing does print a name there.
+        assert!(
+            why.contains("the listing prints") && !why.contains(&nid(callee)),
+            "{why}"
+        );
+    }
 }
 
 #[test]
