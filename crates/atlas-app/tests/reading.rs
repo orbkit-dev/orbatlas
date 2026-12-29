@@ -231,6 +231,40 @@ fn person_and_model_readings_require_instruction_starts() {
     }
 }
 
+/// atl-107.78: a reading that quotes a callee by its NID holds once the listing knows the name. The
+/// controls: the NID of another name, and the name of another function.
+#[test]
+fn a_symbol_quoted_by_its_nid_holds_where_the_listing_prints_its_name() {
+    let f = Fixture::new();
+    let (function, callee) = ("sceTinySdkViaCallee", "sceTinySdkGatedCallee");
+    let good = f.source(function, true);
+    // This listing is made with no names, as before a list named the callee.
+    let texts = f.lines(function).into_iter().map(|l| {
+        let text = reading::normalize_instruction(&reading::instruction(&l));
+        (l.address, text)
+    });
+    let (at, insn) = texts
+        .clone()
+        .find(|(_, text)| text.split(' ').any(|word| word == nid(callee)))
+        .unwrap_or_else(|| panic!("no call by a NID: {:?}", texts.collect::<Vec<_>>()));
+    let quoted = |symbol: &str| {
+        let mut source = good.clone();
+        source["at"] = json!(format!("{:#x}", at.unwrap()));
+        source["insn"] = json!(insn.replace(&nid(callee), symbol));
+        source
+    };
+    // The project's listing prints the name.
+    let named = quoted(callee);
+    let checked = f
+        .workbench()
+        .check_source(&nid(function), "doc", &[], named.as_object().unwrap())
+        .unwrap();
+    assert!(checked.refused.is_none(), "{checked:?}");
+    f.check(function, &quoted(&nid(callee)), true, "");
+    f.check(function, &quoted(&nid("sceTinyOther")), false, "insn");
+    f.check(function, &quoted("sceTinyOther"), false, "insn");
+}
+
 #[test]
 fn overflowing_addresses_are_refused_by_direct_edits_and_file_check() {
     let f = Fixture::new();

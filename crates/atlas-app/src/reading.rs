@@ -512,11 +512,11 @@ impl Evidence {
             } else {
                 None
             };
-            if quoted.as_ref() != Some(&printed)
-                && quoted
-                    .as_ref()
-                    .is_none_or(|q| range_printed.as_ref() != Some(q))
-            {
+            let holds = quoted.as_ref().is_some_and(|q| {
+                let printed = std::iter::once(&printed).chain(&range_printed);
+                printed.into_iter().any(|p| same_instruction(q, p))
+            });
+            if !holds {
                 return refused(
                     "reading-instruction-mismatch",
                     "insn",
@@ -549,6 +549,16 @@ pub fn instruction(line: &Line) -> String {
 /// Operand spelling and punctuation remain significant.
 pub fn normalize_instruction(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Whether `quoted` is the instruction the listing prints, both normalised. A symbol quoted by its
+/// NID holds where the listing prints a name that hashes to it: a list of known names that comes
+/// later (atl-107.78) refuses no saved reading. A quoted name the listing does not know stays refused,
+/// because it rests on a name that is not there.
+fn same_instruction(quoted: &str, printed: &str) -> bool {
+    let (q, p) = (quoted.split(' '), printed.split(' '));
+    q.clone().count() == p.clone().count()
+        && q.zip(p).all(|(q, p)| q == p || q == atlas_shared::nid(p))
 }
 
 /// The listing's exact instruction text, shared by evidence verification and API consumers.
