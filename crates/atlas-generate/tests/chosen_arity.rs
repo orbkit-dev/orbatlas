@@ -1394,3 +1394,60 @@ fn a_type_with_no_place_leaves_the_numbers_before_it() {
         numbers(&["double", "void *", "long", "float", "int"])
     );
 }
+
+/// atl-107.83: an entry that declares variadic a function measured so settles the count with the
+/// source of `variadic`, and its arguments are the parameters listed, whatever the measured floor.
+/// The controls: the same entry with no source for it, and the same entry over a function measured
+/// fixed, whose bounds count as before.
+#[test]
+fn a_sourced_variadic_settles_the_count_of_a_function_measured_so() {
+    let progress = |variadic: bool, sourced: bool| {
+        let mut entry = entry(None);
+        entry["variadic"] = json!(true);
+        if sourced {
+            entry["sources"] = json!([freebsd(&["returns"]), freebsd(&["variadic"])]);
+        }
+        let mut doc = measured();
+        let record = &mut doc["functions"][nid(RENAME)];
+        // The register save area stores rsi..r9, so the floor counts past the fixed parameters.
+        record["arity"] = json!({"floor": {"value": 6, "source": "a test", "assumes": "a test",
+            "method": "a test", "task": "ABI-1"}});
+        for bounds in ["float_arity", "stack_arity"] {
+            record.as_object_mut().expect("a record").remove(bounds);
+        }
+        record["variadic"]["value"] = json!(variadic);
+        let names = names_with(entry);
+        let library = progress::library(&Inputs {
+            names: &names,
+            measured: &doc,
+            hardware: None,
+            corpora: &[],
+            pages: &[],
+            known: &BTreeMap::new(),
+            headers: support::pinned().headers(),
+            others: &atlas_generate::flows::Nothing,
+        });
+        let row = library
+            .entries
+            .into_iter()
+            .find(|e| e.row.key == nid(RENAME))
+            .expect("the row")
+            .row;
+        let of = |what: &str| {
+            let e = row.progress.elements.iter().find(|e| e.what == what);
+            e.expect("the element").established
+        };
+        let counts = [
+            "integer ceiling",
+            "exact integer arity",
+            "float ceiling",
+            "stack ceiling",
+        ]
+        .map(of);
+        let names = row.progress.elements.iter();
+        (counts, names.filter(|e| e.what.ends_with(" name")).count())
+    };
+    assert_eq!(progress(true, true), ([true; 4], 2));
+    assert_eq!(progress(true, false), ([false; 4], 2));
+    assert_eq!(progress(false, true), ([false; 4], 6));
+}

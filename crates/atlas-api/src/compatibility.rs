@@ -71,6 +71,7 @@ impl Edit {
             | Self::ErrorName { function, .. }
             | Self::FreebsdPage { function, .. }
             | Self::Arity { function, .. }
+            | Self::Variadic { function, .. }
             | Self::NoArguments { function }
             | Self::Carry { function, .. }
             | Self::Paragraph { function, .. }

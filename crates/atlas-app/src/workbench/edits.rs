@@ -94,6 +94,11 @@ impl Workbench {
                 .and_then(|e| e.arity.as_ref())
                 .map(|a| a.value.to_string())
                 .unwrap_or_default(),
+            Target::Variadic => entry
+                .as_ref()
+                .filter(|e| e.flag("variadic"))
+                .map(|_| "true".to_string())
+                .unwrap_or_default(),
             Target::Source { .. } | Target::Error | Target::SeeAlso => String::new(),
         }
     }
@@ -229,6 +234,7 @@ impl Workbench {
                 | Target::ReturnsDoc
                 | Target::Error
                 | Target::Arity
+                | Target::Variadic
                 | Target::FreebsdPage
                 | Target::SeeAlso
         ) {
@@ -509,6 +515,23 @@ impl Workbench {
                         "arity removed: the list waits for the measurement",
                     ))
                 };
+            }
+            Target::Variadic => {
+                let set = !text.trim().is_empty();
+                self.on_nid(on, |s, n| s.set_variadic(n, set))?;
+                if !set {
+                    return Ok(Committed::done("the variadic removed"));
+                }
+                return Ok(Committed {
+                    message: format!("source for the variadic: {SOURCE_FORMS}"),
+                    then: Some((
+                        Target::Source {
+                            what: Sourced::Function,
+                            part: "variadic",
+                        },
+                        String::new(),
+                    )),
+                });
             }
             Target::FreebsdPage => {
                 if !self.on_nid(on, |s, n| s.set_freebsd_page(n, text))? {

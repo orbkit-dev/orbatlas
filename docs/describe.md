@@ -453,8 +453,10 @@ The API takes one source per edit. Conversion refuses multiple evidence instruct
 per choice or differing evidence for choices combined in one edit, rather than losing
 evidence. Such combined choices are a local's name and type, a helper's
 name/prototype/parameter names, and a global's name/type. All choices
-for an internal input's own label share one source. Variadic signatures cannot be
-set by the current edit API and are refused. Confidence remains in `answer`; it is
+for an internal input's own label share one source. A public function's variadic
+signature gives `Edit::Variadic` in place of the count, and needs one parameter at least before the
+variable list; the gate refuses it for a function not measured variadic. An internal function's is
+refused, since annotations/ holds no variadic prototype. Confidence remains in `answer`; it is
 not a readiness judgement. The batch is constructed without keeping any of it: at most it is
 previewed, to find the stale reasons to remove. Submission,
 ordinary gate validation and acceptance are performed only by the loop through

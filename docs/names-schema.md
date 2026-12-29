@@ -228,6 +228,29 @@ decision-15 amended); a measured float or stack floor above 0 contradicts it
 that floor. A measured 0 with no list chosen waits there (option D: an empty list with no arity
 chosen settles neither).
 
+## A variable list: `variadic: true` from the app (atl-107.83)
+
+`variadic: true` writes the ellipsis after the entry's `params`, which are the fixed parameters
+alone: `int32_t f(int32_t fd, int32_t cmd, ...)`. The prologue's verdict (ps4-abi ABI-6) decides
+whether it may stand, and `params` must list one parameter at least. A chosen `arity` never stands
+beside it. The measured floor counts the register save area too, so it does not bound `params`.
+
+The app writes it in one edit (`Edit::Variadic`), always with its source, an item of the entry's
+`sources` with `for: ["variadic"]`. The edit refuses a function with no
+variadic verdict, or measured fixed, in check's words, and takes away a chosen arity and an empty
+`params`; a source of another part may back `variadic` too only where the mark is there. The other
+codes below are the save's and the submission's. Once sourced, it settles the argument count: the
+count, the float and the stack arguments past the list are the variable ones.
+
+| code | when |
+|---|---|
+| `measured-variadic-declared-fixed` | `params` with no `variadic`, for a function measured variadic |
+| `declared-variadic-measured-fixed` | `variadic: true` for a function measured fixed |
+| `declared-variadic-unmeasured` | `variadic: true` where no verdict was measured |
+| `variadic-without-params` | `variadic: true` with no `params`, or with `params: []` |
+| `arity-of-a-variadic` | a chosen `arity` beside `variadic: true` |
+| `params-without-arity` | `variadic: true` with `params`, for a function with neither an integer floor nor a ceiling measured |
+
 ## An errno-wrapper's ERRORS, entry by entry (ATL-57, decision-17)
 
 A function whose measurement records the errno-wrapper template (ps4-abi ABI-43) returns

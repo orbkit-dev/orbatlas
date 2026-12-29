@@ -1563,6 +1563,20 @@ __asm__(".pushsection .text\n"
         ".popsection\n");
 #endif
 
+#ifdef TINY_VARIADIC
+/* fnVariadic under a name the console's rules take, with one fixed argument (atl-107.83). */
+int32_t sceTinyAddsList(int32_t count, ...)
+{
+	__builtin_va_list ap;
+	int32_t total = 0;
+	__builtin_va_start(ap, count);
+	for (int32_t i = 0; i < count; i++)
+		total += __builtin_va_arg(ap, int32_t);
+	__builtin_va_end(ap);
+	return total;
+}
+#endif
+
 #ifdef TINY_LOCAL_DIVISOR
 /* One signed global load, used at both widths. Ghidra merges the rounded result
  * with the divisor; naming that result requires a split before naming R11.

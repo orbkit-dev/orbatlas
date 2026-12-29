@@ -173,6 +173,10 @@ pub struct Touches {
     pub image: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undecoded: Vec<FunctionId>,
+    /// The scan's record does not say which functions it could not decode, so an empty
+    /// `undecoded` says nothing: a scan that found no access is recorded so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub undecoded_unknown: bool,
 }
 
 impl Touches {

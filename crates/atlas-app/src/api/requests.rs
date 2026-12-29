@@ -496,6 +496,7 @@ impl App {
             | Edit::Param { .. }
             | Edit::Returns { .. }
             | Edit::Arity { .. }
+            | Edit::Variadic { .. }
             | Edit::NoArguments { .. }
             | Edit::Ready { .. }
             | Edit::Note { .. }
@@ -692,6 +693,22 @@ impl App {
                     source: source.clone(),
                     also: also.clone(),
                     field: "arity",
+                }]
+            }
+            Edit::Variadic {
+                function,
+                source,
+                also,
+            } => {
+                let (lib, nid) = f_of(function);
+                vec![Req::Sourced {
+                    lib,
+                    nid,
+                    target: Target::Variadic,
+                    text: true.to_string(),
+                    source: source.clone(),
+                    also: also.clone(),
+                    field: "variadic",
                 }]
             }
             Edit::NoArguments { function } => {

@@ -67,7 +67,8 @@ pub fn accepts(part: &str, kind: &str) -> bool {
     }
     match part {
         "arity" => ARITY_KINDS.contains(&kind),
-        "type" | "returns" => true,
+        // The prologue's reading is a measurement (ps4-abi ABI-6), so it may back the variadic.
+        "type" | "returns" | "variadic" => true,
         _ => kind != "measurement",
     }
 }
@@ -476,7 +477,14 @@ impl Session {
                 });
             }
         };
-        for p in ["returns", "doc", "returns_doc", "errors", "freebsd_page"] {
+        for p in [
+            "returns",
+            "variadic",
+            "doc",
+            "returns_doc",
+            "errors",
+            "freebsd_page",
+        ] {
             if f.get(p).is_some() {
                 add(Sourced::Function, p, p.to_string());
             }

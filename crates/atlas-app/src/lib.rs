@@ -256,6 +256,8 @@ pub struct ArityChoice {
     pub stack: Option<String>,
     /// The number the measurement fixes on its own, where it does (ps4-abi decision-14).
     pub exact: Option<u64>,
+    /// The function is measured variadic: no count fixes its list, and check refuses one.
+    pub variadic: bool,
     /// Why the measurement does not fix it, where it does not.
     pub open: Option<String>,
     /// The value names/ gives; its sources as serve labels them (ps4-abi ABI-136.16), each part they back

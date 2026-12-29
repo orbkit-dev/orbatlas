@@ -243,12 +243,7 @@ pub(super) fn check_arity(
         return;
     };
     if entry.get("variadic") == Some(&Value::Bool(true)) {
-        f.add(
-            &here,
-            "arity-of-a-variadic",
-            "a chosen arity fixes a list, and a variadic function's has no fixed number: its \
-             ceiling counts the variable arguments too",
-        );
+        f.add(&here, "arity-of-a-variadic", ARITY_OF_A_VARIADIC);
     }
     if !entry.contains_key("params") {
         f.add(
@@ -323,6 +318,48 @@ pub fn past_the_stack(n: u64, record: &impl FunctionRecord) -> String {
     }
 }
 
+/// Why `variadic: true` contradicts what `record` measures, as [`check`]'s code and sentence; `None`
+/// where the function is measured variadic. The one rule for the check and for the edit that
+/// declares it.
+pub fn variadic_refusal(record: &Function) -> Option<(&'static str, &'static str)> {
+    match record.variadic.as_ref().map(|v| v.value) {
+        Some(true) => None,
+        Some(false) => Some((
+            "declared-variadic-measured-fixed",
+            "the prologue does not spill all eight of xmm0..xmm7 behind a test of %al, so nothing \
+             measured says this function is variadic",
+        )),
+        None => Some((
+            "declared-variadic-unmeasured",
+            "no verdict on variadic was measured for this function, so declaring the ellipsis is a \
+             claim nothing supports. ABI-6 reads the prologue",
+        )),
+    }
+}
+
+/// Why a variadic function needs a fixed parameter: C writes the ellipsis after one, and the
+/// generator would write an empty list as `(void)`.
+const VARIADIC_WITHOUT_PARAMS: &str =
+    "`variadic: true` says where the ellipsis goes, which needs the fixed parameters before it, at \
+     least one. Without params the declaration is sceFoo(), which already claims nothing";
+
+/// Why a function declared variadic takes no chosen arity.
+pub const ARITY_OF_A_VARIADIC: &str =
+    "a chosen arity fixes a list, and a variadic function's has no fixed number: its ceiling \
+     counts the variable arguments too";
+
+/// How many fixed parameters `entry` gives before the ellipsis, where it declares variadic a
+/// function `record` measures so and lists one at least: the count its declaration writes. The
+/// measured floor counts the register save area and the ceiling the variable arguments, so
+/// neither says how many are fixed. `None` for every other entry.
+pub fn fixed_before_ellipsis(entry: &Value, record: &impl FunctionRecord) -> Option<u64> {
+    if entry["variadic"] != true || variadic_refusal(&record.function()).is_some() {
+        return None;
+    }
+    let count = entry["params"].as_array()?.len() as u64;
+    (count > 0).then_some(count)
+}
+
 pub(super) fn check_params(
     f: &mut Faults,
     at: &str,
@@ -341,32 +378,20 @@ pub(super) fn check_params(
             "measured-variadic-declared-fixed",
             "the prologue spills all eight of xmm0..xmm7 behind a test of %al, so this function is \
              variadic. A fixed parameter list for it is an ABI mismatch nothing warns about; \
-             declare `variadic: true` and the generator emits the ellipsis",
+             declare `variadic: true` (the edit `variadic`) and the generator emits the ellipsis",
         );
     }
-    if declared_variadic && measured_variadic == Some(false) {
-        f.add(
-            format!("{at}.variadic"),
-            "declared-variadic-measured-fixed",
-            "the prologue does not spill all eight of xmm0..xmm7 behind a test of %al, so nothing \
-             measured says this function is variadic",
-        );
-    }
-    if declared_variadic && !has_params {
-        f.add(
-            format!("{at}.variadic"),
-            "variadic-without-params",
-            "`variadic: true` says where the ellipsis goes, which needs the fixed parameters \
-             before it. Without params the declaration is sceFoo(), which already claims nothing",
-        );
-    }
-    if declared_variadic && measured_variadic.is_none() {
-        f.add(
-            format!("{at}.variadic"),
-            "declared-variadic-unmeasured",
-            "no verdict on variadic was measured for this function, so declaring the ellipsis is a \
-             claim nothing supports. ABI-6 reads the prologue",
-        );
+    if declared_variadic {
+        if let Some((code, why)) = variadic_refusal(record) {
+            f.add(format!("{at}.variadic"), code, why);
+        }
+        if !has_params || entry["params"].as_array().is_some_and(Vec::is_empty) {
+            f.add(
+                format!("{at}.variadic"),
+                "variadic-without-params",
+                VARIADIC_WITHOUT_PARAMS,
+            );
+        }
     }
     let floor = floor_of(record, "arity");
     let ceiling = ceiling_of(record, "arity");

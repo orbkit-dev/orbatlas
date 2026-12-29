@@ -420,6 +420,7 @@ fn every_edit_variant_keeps_the_alternate_submission_context_with_dropped_image_
             json!({"page":{"name":"stat","section":"2"}}),
         ),
         ("arity", json!({"arity":1})),
+        ("variadic", json!({})),
         ("no_arguments", json!({})),
         ("carry", json!({"section":"description","carried":true})),
         (
@@ -670,6 +671,7 @@ fn expected_refusal(family: &str) -> Option<&'static str> {
         | "note" | "opaque" | "structure_unsure" | "remove_field" => return None,
         "error_name" => "say how you know the errors",
         "freebsd_page" | "paragraph" | "see_also" => "cannot be checked",
+        "variadic" => "nothing measured says this function is variadic",
         "no_arguments" => "count of arguments is not settled at 0",
         "carry" => "carry-unmatched",
         "split" => "no split at",

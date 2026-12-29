@@ -197,7 +197,8 @@ fn things(edit: &Edit) -> Vec<Thing<'_>> {
         Edit::ErrorName { .. } => entry(Part::Errors, &[]),
         Edit::FreebsdPage { also, .. } => entry(Part::Page, also),
         Edit::Carry { .. } | Edit::Paragraph { .. } => entry(Part::Carried, &[]),
-        Edit::Arity { also, .. } => entry(Part::Arity, also),
+        // One choice: a count fixes the list, and a variadic function has none.
+        Edit::Arity { also, .. } | Edit::Variadic { also, .. } => entry(Part::Arity, also),
         // It writes the count and that there is no parameter.
         Edit::NoArguments { .. } => vec![Thing::Entry(None)],
         Edit::SeeAlso { .. } => entry(Part::SeeAlso, &[]),

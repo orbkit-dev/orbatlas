@@ -843,84 +843,105 @@ fn function_elements(
     // bounds, with a source; a sourced choice settles it as a person's part, not a measurement.
     let settled = entry.and_then(|e| names::settled_arity(e, function));
     let ceiling = value("arity", "ceiling").is_some();
-    // The chosen number settles what the integer ceiling leaves open too (decision-39): with no
-    // ceiling measured, a count chosen within `names::arity_choices` with its source is the
-    // person's part, not one still waiting on a caller (a PS5 library with no corpus:
-    // sceKernelGetDirectMemorySize chosen 0 stayed open there).
-    out.push(if !ceiling && ours && settled.is_some() {
-        Element::chosen("integer ceiling", true, Vec::new())
-    } else {
-        Element::measured("integer ceiling", ceiling, vec![bound()])
-    });
     let exact = generate::exact_integer_arity(function);
-    let measuring = match exact {
-        Err("no arity ceiling") => Method::Follows("integer ceiling".into()),
-        Err(why) => Method::NoneKnown(why.into()),
-        Ok(_) => Method::NoneKnown(String::new()),
-    };
-    out.push(if exact.is_ok() || !ours {
-        Element::measured("exact integer arity", exact.is_ok(), vec![measuring])
-    } else {
-        Element::chosen(
-            "exact integer arity",
-            settled.is_some(),
-            vec![
-                measuring,
-                Method::Person({
-                    let r = names::arity_choices(function);
-                    format!(
-                        "an arity of {}..{} ({}), with its source (decision-39)",
-                        r.start(),
-                        r.end(),
-                        names::bounds_phrase_for(*r.end(), function)
-                    )
-                }),
-            ],
-        )
-    });
-    // decision-15: where the measurement leaves the float or the stack count open (no ceiling, or
-    // a ceiling above 0 that its floor does not meet: what check calls not exact), the parameter
-    // list chosen with the arity settles it as a person's part, its types the integer class,
-    // sourced, or the arity chosen 0 (ATL-78). A ceiling above 0 alone settles nothing: the header
-    // writes no fixed list on it.
     let sizes = names::structure_sizes(facts.names, facts.measured);
-    let list = entry
-        .map(|e| names::settled_list(e, function, &sizes))
-        .unwrap_or_default();
-    for (what, key, settled, person) in [
-        (
+    // A function its entry declares variadic, where it is measured so, has no fixed count: its floor
+    // counts the register save area and a ceiling the variable arguments. The parameters listed are
+    // those before the ellipsis, the person's part once `variadic` has its source.
+    let variadic = entry.filter(|e| names::fixed_before_ellipsis(e, function).is_some());
+    if let Some(e) = variadic {
+        let sourced = names::backed_parts("function", e).contains("variadic");
+        for what in [
+            "integer ceiling",
+            "exact integer arity",
             "float ceiling",
-            "float_arity",
-            list.float,
-            "an arity chosen and every parameter typed, with a source, as an integer or a \
-             pointer, or the arity chosen 0: no float argument (orbatlas decision-15)",
-        ),
-        (
             "stack ceiling",
-            "stack_arity",
-            list.stack,
-            "an arity chosen and every parameter typed, with a source, as an integer or a \
-             pointer: those past the sixth are on the stack; or the arity chosen 0: no stack \
-             argument (orbatlas decision-15)",
-        ),
-    ] {
-        let ceiling = value(key, "ceiling");
-        let exact = match ceiling {
-            Some(0) => true,
-            Some(c) => value(key, "floor") == Some(c),
-            None => false,
-        };
-        out.push(if exact || !ours {
-            Element::measured(what, ceiling.is_some(), vec![bound()])
+        ] {
+            let person = "a source for `variadic`: a variable list follows the parameters listed";
+            out.push(Element::chosen(
+                what,
+                sourced,
+                vec![Method::Person(person.into())],
+            ));
+        }
+    } else {
+        // The chosen number settles what the integer ceiling leaves open too (decision-39): with no
+        // ceiling measured, a count chosen within `names::arity_choices` with its source is the
+        // person's part, not one still waiting on a caller (a PS5 library with no corpus:
+        // sceKernelGetDirectMemorySize chosen 0 stayed open there).
+        out.push(if !ceiling && ours && settled.is_some() {
+            Element::chosen("integer ceiling", true, Vec::new())
         } else {
-            // A ceiling measured above 0 is no bound still to come: only the person's part.
-            let mut methods = Vec::new();
-            if ceiling.is_none() {
-                methods.push(bound());
-            }
-            methods.push(Method::Person(person.into()));
-            Element::chosen(what, settled, methods)
+            Element::measured("integer ceiling", ceiling, vec![bound()])
         });
+        let measuring = match exact {
+            Err("no arity ceiling") => Method::Follows("integer ceiling".into()),
+            Err(why) => Method::NoneKnown(why.into()),
+            Ok(_) => Method::NoneKnown(String::new()),
+        };
+        out.push(if exact.is_ok() || !ours {
+            Element::measured("exact integer arity", exact.is_ok(), vec![measuring])
+        } else {
+            Element::chosen(
+                "exact integer arity",
+                settled.is_some(),
+                vec![
+                    measuring,
+                    Method::Person({
+                        let r = names::arity_choices(function);
+                        format!(
+                            "an arity of {}..{} ({}), with its source (decision-39)",
+                            r.start(),
+                            r.end(),
+                            names::bounds_phrase_for(*r.end(), function)
+                        )
+                    }),
+                ],
+            )
+        });
+        // decision-15: where the measurement leaves the float or the stack count open (no ceiling, or
+        // a ceiling above 0 that its floor does not meet: what check calls not exact), the parameter
+        // list chosen with the arity settles it as a person's part, its types the integer class,
+        // sourced, or the arity chosen 0 (ATL-78). A ceiling above 0 alone settles nothing: the header
+        // writes no fixed list on it.
+        let list = entry
+            .map(|e| names::settled_list(e, function, &sizes))
+            .unwrap_or_default();
+        for (what, key, settled, person) in [
+            (
+                "float ceiling",
+                "float_arity",
+                list.float,
+                "an arity chosen and every parameter typed, with a source, as an integer or a \
+                 pointer, or the arity chosen 0: no float argument (orbatlas decision-15)",
+            ),
+            (
+                "stack ceiling",
+                "stack_arity",
+                list.stack,
+                "an arity chosen and every parameter typed, with a source, as an integer or a \
+                 pointer: those past the sixth are on the stack; or the arity chosen 0: no stack \
+                 argument (orbatlas decision-15)",
+            ),
+        ] {
+            let ceiling = value(key, "ceiling");
+            let exact = match ceiling {
+                Some(0) => true,
+                Some(c) => value(key, "floor") == Some(c),
+                None => false,
+            };
+            out.push(if exact || !ours {
+                Element::measured(what, ceiling.is_some(), vec![bound()])
+            } else {
+                // A ceiling measured above 0 is no bound still to come: only the person's part.
+                let mut methods = Vec::new();
+                if ceiling.is_none() {
+                    methods.push(bound());
+                }
+                methods.push(Method::Person(person.into()));
+                Element::chosen(what, settled, methods)
+            });
+        }
     }
     out.push(Element::measured(
         "variadic verdict",
@@ -938,12 +959,15 @@ fn function_elements(
     let listed = positions.iter().flatten().count() as u64;
     // A chosen count comes first: six measured exactly are the registers full, and it may count
     // more on the stack.
-    let count = settled
-        .or(exact.ok())
-        .or(value("arity", "ceiling"))
-        .or(names::floor_of(function, "arity"))
-        .unwrap_or(0)
-        .max(listed);
+    let count = match variadic {
+        Some(_) => listed,
+        None => settled
+            .or(exact.ok())
+            .or(value("arity", "ceiling"))
+            .or(names::floor_of(function, "arity"))
+            .unwrap_or(0)
+            .max(listed),
+    };
     let mut own_missing: Vec<String> = out
         .iter()
         .skip(1)

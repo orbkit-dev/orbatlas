@@ -487,6 +487,7 @@ pub fn applied(edit: &Edit, message: &str) -> String {
             format!("Matched to FreeBSD's {}({})", page.name, page.section)
         }
         Edit::Arity { arity, .. } => format!("Argument count is {arity}"),
+        Edit::Variadic { .. } => "Declared variadic: a variable list follows its parameters".into(),
         Edit::NoArguments { .. } => "Declared (void): it takes no argument".into(),
         Edit::Carry {
             section, carried, ..

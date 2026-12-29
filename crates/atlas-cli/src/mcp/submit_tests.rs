@@ -276,3 +276,44 @@ fn save_refusal_reports_whole_submission_rollback_with_successful_save_control()
         false
     );
 }
+
+/// The wire takes the edit that declares a function variadic and hands it to the gate, here to a
+/// recording that holds no answer to it; an edit of no such kind never leaves the wire.
+#[test]
+fn a_variadic_edit_reaches_the_gate_with_an_unknown_edit_control() {
+    let mut fake = Fake::tiny();
+    let mut submission = recorded();
+    submission.batch = Edit::Batch {
+        edits: vec![Edit::Variadic {
+            function: submission.function.clone(),
+            source: Source::ModelReading {
+                model: submission.model.clone(),
+                image: "invented.sprx".into(),
+                at: "0x100".into(),
+                insn: "test al, al".into(),
+            },
+            also: vec![],
+        }],
+    };
+    let mut dry = call(&submission);
+    dry["params"]["arguments"]["dry_run"] = json!(true);
+    let edit = &dry["params"]["arguments"]["batch"]["edits"][0];
+    assert_eq!(edit["edit"], "variadic");
+    let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
+    let tools = wire(&mut fake, false, vec![list]).remove(0).to_string();
+    assert!(
+        tools.contains("{edit: variadic, function, source}"),
+        "a model is told of it"
+    );
+    let reply = wire(&mut fake, false, vec![dry.clone()]).remove(0);
+    assert!(reply.get("error").is_none(), "{reply}");
+    dry["params"]["arguments"]["batch"]["edits"][0]["edit"] = json!("variadics");
+    let reply = wire(&mut fake, false, vec![dry]).remove(0);
+    assert!(
+        reply["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("unknown variant"),
+        "{reply}"
+    );
+}

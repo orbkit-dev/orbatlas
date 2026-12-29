@@ -794,6 +794,13 @@ impl Session {
                 arity_offer(&record)
             ));
         };
+        // The rule check holds the entry to, before anything is written: the mark would stay.
+        if entry.get("variadic") == Some(&Value::Bool(true)) {
+            return refuse(format!(
+                "the entry declares it variadic: {}",
+                names::ARITY_OF_A_VARIADIC
+            ));
+        }
         if !record.is_object() {
             return refuse(
                 "nothing measured this function, so nothing bounds an arity chosen for it \
@@ -835,6 +842,62 @@ impl Session {
         Ok(true)
     }
 
+    /// The function at `nid` declared variadic (`set`): `variadic: true`, the ellipsis after the
+    /// parameters its entry lists. Cleared, the mark and its source go. ⚠ Refused unless it is
+    /// measured variadic, by check's rule ([`names::variadic_refusal`]). A chosen arity and the empty list of `(void)` go with it: each
+    /// is a fixed list, and check refuses either beside it. A source given with it replaces the
+    /// one before ([`Self::set_source`]).
+    pub fn set_variadic(&mut self, nid: &str, set: bool) -> Result<(), Refusal> {
+        if !set {
+            let entry = self.function_mut(nid)?;
+            entry.remove("variadic");
+            unsource(entry, &[json!("variadic")]);
+            self.lib.touch();
+            return Ok(());
+        }
+        let record = &self.lib.measured["functions"][nid];
+        if !record.is_object() {
+            return refuse("nothing measured this function, so nothing says it is variadic");
+        }
+        if let Some((_, why)) = names::variadic_refusal(&record.function()) {
+            return refuse(why);
+        }
+        let entry = self.function_mut(nid)?;
+        entry.remove("arity");
+        if entry
+            .get("params")
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+        {
+            entry.remove("params");
+        }
+        entry.insert("variadic".into(), json!(true));
+        self.lib.touch();
+        Ok(())
+    }
+
+    /// Whether the entry of `nid` has the variadic mark.
+    pub(crate) fn declares_variadic(&self, nid: &str) -> bool {
+        self.function_entry(nid)
+            .is_some_and(|i| self.lib.names["functions"][i]["variadic"] == true)
+    }
+
+    /// Why a source backs no variadic mark of `nid`, whose entry has none: check's words where it
+    /// may have none, else the edit that sets it.
+    pub(crate) fn not_declared_variadic(&self, nid: &str) -> &'static str {
+        names::variadic_refusal(&self.lib.measured["functions"][nid].function()).map_or(
+            "the entry does not declare it variadic: the edit `variadic` does, with this source",
+            |(_, why)| why,
+        )
+    }
+
+    /// The parameters the entry of `nid` writes before its ellipsis, where it is variadic
+    /// ([`names::fixed_before_ellipsis`]).
+    pub fn fixed_before_ellipsis(&self, nid: &str) -> Option<u64> {
+        let entry = &self.lib.names["functions"][self.function_entry(nid)?];
+        names::fixed_before_ellipsis(entry, &self.lib.measured["functions"][nid])
+    }
+
     /// ATL-76: whether the count of arguments of `nid` is settled at 0: measured exactly 0 of
     /// every kind (the integer, float and stack ceilings 0, [`names::measured_none`]), or 0 chosen
     /// within the bounds with its source ([`Self::settled_arity`]). What `(void)` rests on. An
@@ -870,6 +933,9 @@ impl Session {
             ));
         }
         let entry = self.function_mut(nid)?;
+        if entry.get("variadic") == Some(&Value::Bool(true)) {
+            return refuse("the entry declares it variadic, and `(void)` claims no argument");
+        }
         match entry.get("params").and_then(Value::as_array).map(Vec::len) {
             Some(0) => refuse("declared (void) already"),
             Some(n) => refuse(format!(
@@ -917,6 +983,7 @@ impl Session {
             stack: (*names::arity_choices(record).end() > names::MAX_INTEGER_ARITY)
                 .then(|| names::stack_basis(record)),
             exact: atlas_generate::generate::exact_integer_arity(record).ok(),
+            variadic: names::variadic_refusal(&record.function()).is_none(),
             open: atlas_generate::generate::exact_integer_arity(record)
                 .err()
                 .map(str::to_string),
@@ -967,7 +1034,8 @@ impl Session {
     /// The integer argument each row of `nid`'s parameters is: the names entry's in order
     /// ([`names::argument_numbers`]), then the arguments it does not declare below the floor a
     /// choice is held to ([`names::floor_of`]), or below the count a person chose, which may lie on
-    /// the stack past it.
+    /// the stack past it. A variadic function's are those declared: its floor counts the register
+    /// save area too.
     pub fn arguments_of(&self, nid: &str) -> Vec<Option<usize>> {
         let record = &self.lib.measured["functions"][nid];
         let floor = names::floor_of(&record.function(), "arity").unwrap_or(0);
@@ -978,6 +1046,9 @@ impl Session {
             .filter(|n| record.is_object() && names::arity_choices(record).contains(n))
             .unwrap_or(0);
         let mut out = names::argument_numbers(self.params_of(nid), &self.sizes());
+        if self.fixed_before_ellipsis(nid).is_some() {
+            return out;
+        }
         let declared = out.iter().flatten().count();
         out.extend((declared..floor.max(chosen) as usize).map(Some));
         out

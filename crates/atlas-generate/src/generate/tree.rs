@@ -63,10 +63,11 @@ pub fn generate<'n>(
 }
 
 /// `library`'s image measurement, its files in `<measured_dir>/<library>/` assembled
-/// (decision-26): nothing laid over it.
+/// (decision-26): nothing laid over it but what an empty globals file says ([`empty_scan`]).
 pub fn image_for(measured_dir: &std::path::Path, library: &str) -> Result<Value, Refused> {
     let measured_file = library_file(library);
-    let doc = atlas_format::layout::read(measured_dir, library).map_err(Refused)?;
+    let mut doc = atlas_format::layout::read(measured_dir, library).map_err(Refused)?;
+    empty_scan(measured_dir, library, &mut doc);
     // A record that does not read as its model generates nothing, rather than reading as an empty
     // record that establishes nothing (ATL-7.5).
     let unreadable = atlas_format::measured::unreadable(&doc);
@@ -83,6 +84,35 @@ pub fn image_for(measured_dir: &std::path::Path, library: &str) -> Result<Value,
     }
     Ok(doc)
 }
+
+/// The `globals` record of a scan that found no access, put into `doc` where `library`'s file is one.
+///
+/// The ingest scans every image it measures, and writes no `globals` key where the scan recorded no
+/// access to the image's writable data (atlas-measure's `globals::record`). The file is written all
+/// the same, with the digest of the code that made it, so that digest is what tells a scan that
+/// found nothing from a document no code measured ([`atlas_format::layout::unmeasured`]). An image
+/// beside the library's own has no record here: its view drops this one (atlas-app).
+fn empty_scan(measured_dir: &std::path::Path, library: &str, doc: &mut Value) {
+    use atlas_format::layout;
+    if !doc["globals"].is_null() {
+        return;
+    }
+    let file = layout::file(&layout::library_dir(measured_dir, library), "globals");
+    let scanned =
+        layout::recorded_digest(&file).is_some_and(|d| d != layout::unmeasured("globals"));
+    if scanned {
+        doc["globals"] = serde_json::json!({
+            "addresses": [], "method": EMPTY_SCAN,
+            // Not known, which an absent key would read as none.
+            "not_established": {"undecoded": null}
+        });
+    }
+}
+
+/// What an empty globals file says, and what it cannot.
+const EMPTY_SCAN: &str = "the globals scan of the image recorded no access to its writable data \
+    (ABI-152). Its file then names no instruction the scan could not decode, so an access after one \
+    is not excluded";
 
 /// `library`'s measurement as its header is generated from: the image's, with every caller corpus
 /// (ps4-abi decision-10) and a console's measurements (ps4-abi decision-9) laid over it, or refused where they

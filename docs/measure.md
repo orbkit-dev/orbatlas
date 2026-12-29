@@ -149,6 +149,11 @@ A new kind is a name in the list and its parts in `layout::split`, as `kernel` w
 stage 2). Every kind's file is written, an empty one too, so each carries the digest it was
 made at.
 
+An image whose code accesses none of its writable data has a `globals.json` with a digest and no
+`globals` key: the scan runs over every image, and records nothing where it found nothing. The
+digest tells it from a scan that did not run, and a reader of the data takes it as a scan with no
+access (atl-107.83). Such a file also leaves out the functions the scan could not decode.
+
 Each file is an envelope (`schema` `orbatlas/2`, or `orbatlas-callers/2` for a corpus; `kind`;
 `library`; `digest`; `methods`) around its part of the document. **`methods`** writes each `method`,
 `assumes` and `arms_method` text of the file once, by an id (the first 12 hex digits of the text's

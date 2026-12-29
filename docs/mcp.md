@@ -329,8 +329,9 @@ was recorded; the notes say so.
 The answer uses `read`, `write`, `read_write`, and `address` (address-take);
 an address-take has `width: null`. Unrecognized measured kinds stay `unclassified` with their
 original spelling. A missing width stays null and is reported: only the recorded data address
-can then be matched, without assuming an access span. Missing global measurements refuse,
-while a measured range with no matching access returns `total: 0`. Notes retain the scan's
+can then be matched, without assuming an access span. An image whose globals scan did not
+run refuses, naming the image; a scan that found nothing is a scan, so its image, like a measured
+range with no matching access, returns `total: 0` ([measure.md](measure.md)). Notes retain the scan's
 method, assumptions and undecoded functions. The scan covers known writable-data addresses
 found through RIP-relative operands, relocated slots and tracked `lea` values; computed
 addresses it cannot follow may still be accessed. These are static measured accesses, not a
@@ -464,12 +465,15 @@ Use the exact reading `key` returned by `function_steps` for `item`; names/ form
 item to remain open; it never supplies a choice or excuses an unsourced choice. A read-only global
 constant with no measured access and no annotation stays in the reading and may be left open
 with a reason. It does not block unrelated function edits; editing that global still refuses
-with its own layout-evidence check. Missing global measurements, unreadable data and broken
-annotations still refuse the submission. A public
+with its own layout-evidence check. A globals scan that did not run, unreadable data and broken
+annotations still refuse the submission; a scan that ran and found nothing does not. A public
 description uses `{"edit":"doc","function":{"library":"...","function":"..."},
 "param":null,"text":"...","source":{...}}`; a local uses `Edit::Local`, and an internal
 function's name/prototype/description uses `Edit::Label`, with the same sourced API fields as
-the desktop. The edit variants and their wire fields are defined by
+the desktop. A public function measured variadic takes
+`{"edit":"variadic","function":{...},"source":{...}}` in place of `arity`, with only the parameters
+before the variable list; a function measured fixed, or with no verdict, refuses it
+([names-schema.md](names-schema.md)). The edit variants and their wire fields are defined by
 [`atlas_api::Edit`](../crates/atlas-api/src/lib.rs) (the serialized tag is `edit`, in snake_case).
 Model sources carry `kind: "model-reading"`, `model`, `image`, `at` and `insn`. Evidence must
 pass the ordinary instruction, image, function scope and quotation checks described above.

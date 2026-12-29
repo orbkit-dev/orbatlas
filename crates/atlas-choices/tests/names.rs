@@ -1234,6 +1234,11 @@ fn test_a_function_measured_variadic_may_not_be_declared_with_a_fixed_list() {
         &synthetic_variadic(true),
         None,
     );
+    // It names the edit that declares the ellipsis.
+    let faults = check(&param_init_variadic(false), &synthetic_variadic(true));
+    assert!(faults
+        .iter()
+        .any(|f| f.message.contains("the edit `variadic`")));
 }
 
 /// The control: the refusal above is about the disagreement, not about variadic functions.
@@ -1268,6 +1273,16 @@ fn test_an_ellipsis_with_no_fixed_parameters_before_it_is_refused() {
         json!([]),
     );
     reject(&doc, "variadic-without-params", &measured(), None);
+    // An empty list is `(void)`, where the generator has no parameter to write the ellipsis after.
+    // The control is the same entry with one parameter, accepted above.
+    let mut empty = param_init_variadic(true);
+    function(&mut empty, "sceImeParamInit")["params"] = json!([]);
+    reject(
+        &empty,
+        "variadic-without-params",
+        &synthetic_variadic(true),
+        None,
+    );
 }
 
 /// ⚠ The save area stores rsi..r9 whether they carry an argument or not, so a variadic function's

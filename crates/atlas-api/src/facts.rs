@@ -531,6 +531,8 @@ pub enum Held {
     Type { ty: String },
     /// The argument count: measured, or chosen.
     Count { count: u64, measured: bool },
+    /// The parameters a variadic function's entry writes before its `...`.
+    Variadic { fixed: u64 },
     /// An argument's name and type, either missing.
     Param {
         name: Option<String>,

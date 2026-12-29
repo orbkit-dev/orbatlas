@@ -81,6 +81,12 @@ pub fn touches_note(t: &Touches) -> String {
             names.join(", ")
         ));
     }
+    if t.undecoded_unknown {
+        words.push_str(
+            " The scan found no access to this module's data, and did not keep which functions it \
+             could not read, if any.",
+        );
+    }
     words
 }
 
@@ -155,6 +161,25 @@ mod tests {
             "{odd}"
         );
         assert!(!touch_kind(&TouchKind::Read).contains("classify"));
+    }
+
+    /// A scan whose record cannot say what it could not decode says so; the control names none.
+    #[test]
+    fn a_scan_that_did_not_keep_what_it_could_not_read_says_so() {
+        let note = |undecoded_unknown| {
+            touches_note(&Touches {
+                address: 0x10,
+                start: 0x10,
+                end: 0x11,
+                extent: atlas_api::Extent::Accessed,
+                functions: vec![],
+                image: "invented.sprx".into(),
+                undecoded: vec![],
+                undecoded_unknown,
+            })
+        };
+        assert!(note(true).contains("did not keep which functions"));
+        assert!(!note(false).contains("could not read"));
     }
 
     /// Only a function no call site calls has the fact; the controls, one called and one the

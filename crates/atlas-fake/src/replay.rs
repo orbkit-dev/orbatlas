@@ -422,6 +422,7 @@ pub(crate) fn reading_targets(
         | Edit::Value { function, .. }
         | Edit::Returns { function, .. }
         | Edit::Arity { function, .. }
+        | Edit::Variadic { function, .. }
         | Edit::NoArguments { function, .. }
         | Edit::FunctionName { function, .. }
         | Edit::Take { function, .. } => (function, None),

@@ -286,7 +286,9 @@ fn edit_issue(
         },
         label: match edit {
             Edit::Doc { param: None, .. } => atlas_api::words::step_label("doc", None, "doc"),
-            Edit::Arity { .. } => atlas_api::words::step_label("arity", None, "arity"),
+            Edit::Arity { .. } | Edit::Variadic { .. } => {
+                atlas_api::words::step_label("arity", None, "arity")
+            }
             Edit::Param { index, .. } => atlas_api::words::argument(*index),
             Edit::ReturnsDoc { .. } | Edit::Error { .. } | Edit::ErrorName { .. } => {
                 "errors".into()
@@ -338,6 +340,7 @@ fn submission_matches(edit: &Edit, submitted: &FunctionId) -> bool {
         | Edit::Error { function, .. }
         | Edit::FreebsdPage { function, .. }
         | Edit::Arity { function, .. }
+        | Edit::Variadic { function, .. }
         | Edit::NoArguments { function }
         | Edit::Carry { function, .. }
         | Edit::Paragraph { function, .. }

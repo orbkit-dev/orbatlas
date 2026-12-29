@@ -360,7 +360,8 @@ pub fn take_of(
             // Six measured are the registers full: a page may put more on the stack, which its own
             // bounds then hold.
             let full = atlas_choices::names::MAX_INTEGER_ARITY;
-            if a.settled || a.exact.is_some_and(|n| n < full) {
+            // Nor a count for a function measured variadic, which check would refuse.
+            if a.settled || a.variadic || a.exact.is_some_and(|n| n < full) {
                 return None;
             }
             let (proto, described, source) = prototype()?;
@@ -532,6 +533,7 @@ pub fn origin_of(x: &crate::steps::Step, r: &Reads) -> Option<Origin> {
     match x.kind {
         Kind::Name => Some(Origin::Measured),
         Kind::Returns => by(head.sourced.get("returns")).or(Some(Origin::Measured)),
+        Kind::Arity if head.variadic => by(head.sourced.get("variadic")).or(Some(Origin::Measured)),
         Kind::Arity => match r.arity.as_ref().ok() {
             // A chosen count's source says who, the integer count measured or not (ATL-78).
             Some(a) if a.exact.is_none() || a.chosen.is_some() => {
@@ -1584,6 +1586,13 @@ pub fn fill_in(
                 unsettled,
             });
         }
+        // No count to choose: the parameters the entry lists are the fixed ones.
+        Kind::Arity if head.variadic => fill.notes.push(format!(
+            "it takes a variable list after its parameters{}",
+            head.sourced
+                .get("variadic")
+                .map_or_else(String::new, |c| format!(", by {}", c.label))
+        )),
         Kind::Arity => {
             let a = r.arity.as_ref().map_err(Clone::clone)?;
             let values: Vec<u32> = a.values.iter().map(|x| *x as u32).collect();

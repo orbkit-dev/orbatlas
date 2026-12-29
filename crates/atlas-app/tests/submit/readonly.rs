@@ -259,12 +259,54 @@ fn missing_measurement(platform: &str) {
     let mut broken = open(&root, platform);
     let refused = preview(&broken, &function, edits.clone()).unwrap_err();
     assert!(
-        matches!(refused, SubmitRefusal::Request { why } if why.to_string().contains("records no global state"))
+        matches!(refused, SubmitRefusal::Request { why } if why.to_string().contains("no globals scan of libSceTiny.sprx is recorded"))
     );
     let refused = submit(&mut broken, &function, edits.clone()).unwrap_err();
     assert!(
-        matches!(refused, SubmitRefusal::Request { why } if why.to_string().contains("records no global state"))
+        matches!(refused, SubmitRefusal::Request { why } if why.to_string().contains("no globals scan of libSceTiny.sprx is recorded"))
     );
+    let ask = DataXrefsAsk {
+        library: tiny::TINY.into(),
+        image: None,
+        address: 0,
+        size: u64::from(u32::MAX),
+        limit: 10,
+    };
+    assert!(broken.data_xrefs(broken.revision(), &ask).is_err());
+    // The same document as the ingest writes it for an image whose scan found no access: no
+    // `globals` key, and the digest of the code that scanned. The request passes, and the data is
+    // known to have no recorded access.
+    atlas_format::layout::write(
+        &path,
+        &missing,
+        atlas_format::layout::Family::Library,
+        &|_: &str| "ab".repeat(32),
+        None,
+    )
+    .unwrap();
+    let mut scanned = open(&root, platform);
+    assert_eq!(
+        preview(&scanned, &function, edits.clone()).unwrap().refusal,
+        None
+    );
+    let read = scanned.data_xrefs(scanned.revision(), &ask).unwrap();
+    assert_eq!(read.total, 0);
+    assert!(
+        read.notes
+            .iter()
+            .any(|n| n.contains("recorded no access to its writable data")),
+        "{:?}",
+        read.notes
+    );
+    // The other reader says the same of what the scan could not decode; the whole scan's record,
+    // the control, knows.
+    let unknown = |app: &App| {
+        let touches = app.touches(app.revision(), tiny::TINY, 0).unwrap();
+        (touches.functions.is_empty(), touches.undecoded_unknown)
+    };
+    assert_eq!(unknown(&scanned), (true, true));
+    assert_eq!(unknown(&app), (true, false));
+    submit(&mut scanned, &function, edits.clone()).unwrap();
     // Repaired measurement: exactly the same request passes, despite no access to the constant.
     write(&original);
     let mut app = open(&root, platform);

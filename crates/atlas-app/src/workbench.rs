@@ -97,6 +97,9 @@ pub enum Target {
     SeeAlso,
     /// The integer arity a person chooses within the measured bounds (ps4-abi decision-39).
     Arity,
+    /// That the function takes a variable list after its parameters, which its prologue shows
+    /// (ps4-abi ABI-6).
+    Variadic,
     /// A person's match of the function to a FreeBSD page, `name(section)` or `none` (ps4-abi decision-40).
     FreebsdPage,
     /// A label for the unexported function start at the address (ps4-abi ABI-76).
@@ -174,6 +177,7 @@ pub const SOURCE_PARTS: &[&str] = &[
     "errors",
     "structure",
     "arity",
+    "variadic",
     "freebsd_page",
 ];
 
@@ -211,6 +215,7 @@ enum TargetLine {
     Error,
     SeeAlso,
     Arity,
+    Variadic,
     FreebsdPage,
     Label {
         address: u64,
@@ -283,6 +288,7 @@ impl TryFrom<TargetLine> for Target {
             TargetLine::Error => Target::Error,
             TargetLine::SeeAlso => Target::SeeAlso,
             TargetLine::Arity => Target::Arity,
+            TargetLine::Variadic => Target::Variadic,
             TargetLine::FreebsdPage => Target::FreebsdPage,
             TargetLine::Label { address } => Target::Label { address },
             TargetLine::LabelSource { address } => Target::LabelSource { address },
@@ -368,6 +374,7 @@ pub fn source_after(target: Target) -> Option<(Sourced, &'static str)> {
         | Target::SeeAlso => None,
         Target::ReturnsDoc => Some((Sourced::Function, "returns_doc")),
         Target::Arity => Some((Sourced::Arity, "arity")),
+        Target::Variadic => Some((Sourced::Function, "variadic")),
         Target::FreebsdPage => Some((Sourced::Function, "freebsd_page")),
         Target::Error => Some((Sourced::Function, "errors")),
         Target::Returns => Some((Sourced::Function, "returns")),

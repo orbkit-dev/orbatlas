@@ -112,7 +112,7 @@ impl Workbench {
                             "returns" => Kind::Returns,
                             "doc" | "freebsd_page" => Kind::Doc,
                             "returns_doc" | "errors" => Kind::Errors,
-                            "arity" => Kind::Arity,
+                            "arity" | "variadic" => Kind::Arity,
                             "function" => Kind::Name,
                             _ if f.at.contains(".arity") => Kind::Arity,
                             _ => Kind::Ready,

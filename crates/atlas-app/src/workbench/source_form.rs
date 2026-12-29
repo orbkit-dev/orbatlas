@@ -714,6 +714,16 @@ impl Workbench {
                 format!("write the {part} first; an empty one is removed by its line alone"),
             ));
         }
+        // A source of the variadic backs the mark, which the edit `variadic` alone sets.
+        if target != Target::Variadic
+            && also.iter().any(|a| a == "variadic")
+            && !self.session.declares_variadic(nid)
+        {
+            return Err(FieldRefusal::on(
+                "also",
+                self.session.not_declared_variadic(nid),
+            ));
+        }
         let shown = Shown::Export(nid.to_string());
         // Every source made first, before anything is set: a refused field keeps nothing.
         let mine: Vec<String> = also

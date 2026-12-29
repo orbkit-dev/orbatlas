@@ -806,6 +806,9 @@ impl FunctionSteps<'_> {
             // A choice made is the person's; a measured count is held only where nothing of the
             // step is open (`settled`), so the row never reads a count to choose as settled.
             Kind::Arity => {
+                if let Some(fixed) = self.session.fixed_before_ellipsis(self.nid) {
+                    return Some(Held::Variadic { fixed });
+                }
                 let c = self.session.arity_choice(self.nid)?;
                 match (c.chosen, c.exact) {
                     (Some(n), _) => Some(Held::Count {
@@ -985,7 +988,9 @@ impl FunctionSteps<'_> {
             }
             Kind::Arity => {
                 let choice = self.session.arity_choice(self.nid);
-                let text = match &choice {
+                let variadic = self.session.fixed_before_ellipsis(self.nid);
+                let variadic = variadic.map(atlas_api::words::variadic);
+                let text = variadic.unwrap_or_else(|| match &choice {
                     None => "not measured".to_string(),
                     // A choice made is the person's, the integer count measured or not; a
                     // measured integer count with the float or stack count still open is a count
@@ -1005,7 +1010,7 @@ impl FunctionSteps<'_> {
                         (None, Some(n)) if open.is_empty() => format!("measured {n}"),
                         (None, _) => format!("measured {}: choose it", c.bounds),
                     },
-                };
+                });
                 from_elements(open, person_open, has_person, text, can(kind, has_person))
             }
             Kind::Param => {

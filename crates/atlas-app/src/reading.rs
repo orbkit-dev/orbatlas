@@ -84,7 +84,8 @@ pub(crate) fn subject(function: Option<&str>, measured: &Value) -> Subject {
 #[derive(Clone, Copy)]
 pub(crate) enum ReadingAbout {
     Code,
-    /// A public return, arity or parameter choice, selected by its entry rather than its source.
+    /// A public return, arity, variadic or parameter choice, selected by its entry rather than its
+    /// source.
     Signature,
     Data,
 }
@@ -93,7 +94,7 @@ pub(crate) enum ReadingAbout {
 pub(crate) fn signature_about(what: crate::Sourced, parts: &[&str]) -> ReadingAbout {
     let allowed = !parts.is_empty()
         && parts.iter().all(|part| match what {
-            crate::Sourced::Function => *part == "returns",
+            crate::Sourced::Function => matches!(*part, "returns" | "variadic"),
             crate::Sourced::Arity => *part == "arity",
             crate::Sourced::Param(_) => matches!(*part, "name" | "type"),
             _ => false,

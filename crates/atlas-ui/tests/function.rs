@@ -796,3 +796,44 @@ fn the_seventh_argument_s_card_is_typed_in() {
         .next()
         .is_none());
 }
+
+/// atl-107.83: a variadic function's result draws its ellipsis, and its count's row the fixed
+/// arguments and the list after them. The answers are sceTinyTakesPath's of the recording, given the
+/// ellipsis; the control is the recording as it is.
+#[test]
+fn a_variadic_declaration_and_its_count_are_shown() {
+    use atlas_api::Held;
+    let open = |variadic: bool| {
+        let mut r = fake().recording().clone();
+        let f = takes_path();
+        if variadic {
+            let steps = r.steps.iter_mut().find(|s| s.function == f).expect("steps");
+            let count = steps.steps.iter_mut().find(|s| s.kind == "arity");
+            count.expect("the count").held = Some(Held::Variadic { fixed: 1 });
+            let (_, result) = r
+                .results
+                .iter_mut()
+                .find(|(x, _)| *x == f)
+                .expect("a result");
+            for line in &mut result.as_mut().expect("the header carries it").header {
+                *line = line.replace("path);", "path, ...);");
+            }
+        }
+        let mut app = AtlasUi::new(Box::new(atlas_fake::Fake::new(r)));
+        app.show_tab(Tab::Steps);
+        app.sel.function = Some(f);
+        let mut h = harness_of(app);
+        h.run_steps(4);
+        step(&mut h, "name");
+        let row = h
+            .query_all_by_role(egui::accesskit::Role::Button)
+            .any(|n| n.value().is_some_and(|v| v.contains("a variable list")));
+        (
+            has(&h, "int32_t sceTinyTakesPath(const char *path, ...);"),
+            has(&h, "int32_t sceTinyTakesPath(const char *path);"),
+            row,
+        )
+    };
+    assert_eq!(open(true), (true, false, true));
+    assert_eq!(open(false), (false, true, false));
+}

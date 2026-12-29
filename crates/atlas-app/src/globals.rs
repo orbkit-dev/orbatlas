@@ -19,6 +19,17 @@ pub(crate) fn no_proposal(address: u64) -> Refusal {
     ))
 }
 
+/// Why nothing is said of an image's data where no globals scan of it is recorded. A scan that
+/// found no access is recorded as one (`atlas_generate::generate::image_for`) and refuses nothing.
+fn not_scanned(measured: &Value) -> String {
+    format!(
+        "no globals scan of {} is recorded in measured/ for {}, so what its code accesses is not \
+         known: measure it (ABI-152)",
+        measured["image"]["name"].as_str().unwrap_or("this image"),
+        measured["library"].as_str().unwrap_or("?")
+    )
+}
+
 /// One measured access to an address of a range, as a person reads it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Access {
@@ -585,10 +596,7 @@ impl Session {
         let measured = self.shown_measured().map_err(not)?;
         let globals = &measured["globals"];
         if !globals.is_object() {
-            return Err(not(format!(
-                "{}/globals.json records no global state: regenerate it (ABI-152)",
-                measured["library"].as_str().unwrap_or("?")
-            )));
+            return Err(not(not_scanned(measured)));
         }
         let laid = self
             .shown_file()
@@ -653,6 +661,9 @@ impl Session {
             functions,
             image: measured["image"]["name"].as_str().unwrap_or("").to_string(),
             undecoded,
+            undecoded_unknown: globals["not_established"]
+                .get("undecoded")
+                .is_some_and(Value::is_null),
         })
     }
 
@@ -692,10 +703,7 @@ impl Session {
         let measured = self.shown_measured().map_err(Refusal)?;
         let globals = &measured["globals"];
         if !globals.is_object() {
-            return refuse(format!(
-                "{}/globals.json records no global state: regenerate it (ABI-152)",
-                measured["library"].as_str().unwrap_or("?")
-            ));
+            return refuse(not_scanned(measured));
         }
         let read = self
             .shown_file()

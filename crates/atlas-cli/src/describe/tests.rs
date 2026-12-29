@@ -243,7 +243,6 @@ fn batch_conversion_keeps_model_provenance_and_refuses_unrepresentable_choices()
         "confidence is retained beside the batch"
     );
     for (pointer, replacement, why) in [
-        ("/signature/value/variadic", json!(true), "variadic"),
         (
             "/internal_functions/0/signature/value/variadic",
             json!(true),
@@ -272,6 +271,25 @@ fn batch_conversion_keeps_model_provenance_and_refuses_unrepresentable_choices()
             "{pointer}"
         );
     }
+    // A variadic signature gives the ellipsis and no count; a fixed one, above, the count alone.
+    let mut variadic = value.clone();
+    variadic["signature"]["value"]["variadic"] = json!(true);
+    let proposal = convert(&variadic, &function, "invented/model", "invented.sprx").unwrap();
+    let batch = serde_json::to_value(&proposal.batch).unwrap();
+    let made = |kind: &str| {
+        let edits = batch["edits"].as_array().unwrap();
+        edits.iter().filter(|e| e["edit"] == kind).count()
+    };
+    assert_eq!((made("variadic"), made("arity"), made("param")), (1, 0, 2));
+    assert!(correct(&batch), "its source is the signature's: {batch}");
+    assert!(batch::first_pass(&proposal.batch));
+    variadic["signature"]["value"]["parameter_types"] = json!([]);
+    variadic["parameters"] = json!([]);
+    assert!(
+        convert(&variadic, &function, "invented/model", "invented.sprx")
+            .unwrap_err()
+            .contains("fixed parameters")
+    );
     let mut extra = value.clone();
     extra["signature"]["evidence"]
         .as_array_mut()

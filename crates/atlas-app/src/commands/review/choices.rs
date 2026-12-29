@@ -145,7 +145,8 @@ pub(crate) fn of(
         };
         let old = count(before);
         let new = count(after);
-        // Public lists have no sources of their own: a chosen arity backs the count.
+        // Public lists have no sources of their own: a chosen arity backs the count, and a variadic
+        // function has none, so what backs its ellipsis backs the count before it.
         let (old_entry, new_entry) = (
             before.unwrap_or(&Value::Null),
             after.unwrap_or(&Value::Null),
@@ -257,6 +258,21 @@ pub(crate) fn of(
                 identifier_tokens: Vec::new(),
                 evidence_lines: Vec::new(),
             });
+        }
+    }
+    if section == "functions" && !annotations {
+        let ellipsis = |entry: Option<&Value>| {
+            entry
+                .filter(|e| e["variadic"] == true && e["params"].is_array())
+                .map(|e| sources(e, "variadic"))
+        };
+        for row in out.iter_mut().filter(|row| row.field == "params") {
+            if let Some(backed) = ellipsis(before) {
+                row.before_sources = backed;
+            }
+            if let Some(backed) = ellipsis(after) {
+                row.sources = backed;
+            }
         }
     }
     out
@@ -691,6 +707,32 @@ mod tests {
         assert!(rows[0].before_sources.is_empty());
         assert_eq!(rows[0].sources.len(), 1);
         assert!(of(true, "reading_open", "synthetic", None, None).is_empty());
+    }
+
+    #[test]
+    fn a_variadic_functions_count_shows_the_ellipsis_evidence_with_a_fixed_list_control() {
+        let entry = |variadic: bool| {
+            let mut e = json!({"function":"sceSynthetic", "params":[{"name":"n","type":"int"}],
+                "sources":[model(&["variadic"]), model(&["returns"])]});
+            if variadic {
+                e["variadic"] = json!(true);
+            }
+            e
+        };
+        let parts = |before: &Value, after: &Value| {
+            let rows = of(false, "functions", "key", Some(before), Some(after));
+            let row = rows.into_iter().find(|r| r.field == "params").unwrap();
+            [row.before_sources, row.sources]
+                .map(|s| s.into_iter().flat_map(|s| s.parts).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            parts(&entry(false), &entry(true)),
+            [vec![], vec!["variadic".to_string()]]
+        );
+        assert_eq!(
+            parts(&entry(true), &entry(false)),
+            [vec!["variadic".to_string()], vec![]]
+        );
     }
 
     #[test]

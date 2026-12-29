@@ -82,6 +82,11 @@ pub fn page(path: &str) -> String {
     }
 }
 
+/// A variadic function's arguments: `2, then a variable list`.
+pub fn variadic(fixed: u64) -> String {
+    format!("{fixed}, then a variable list")
+}
+
 /// What a step holds, as its row in the step list says it (board `Main`): `sceKernelRename`,
 /// `int`, `2`, `const char *from`, `rename(2), 4 paragraphs`, `3 pages`, `yes`.
 pub fn held(kind: &str, h: &Held) -> String {
@@ -89,6 +94,7 @@ pub fn held(kind: &str, h: &Held) -> String {
         Held::Name { name, .. } => name.clone(),
         Held::Type { ty } => ty.clone(),
         Held::Count { count: n, .. } => n.to_string(),
+        Held::Variadic { fixed } => variadic(*fixed),
         Held::Param { name, ty } => match (ty, name) {
             (Some(t), Some(n)) => crate::declared(t, n),
             (Some(t), None) => format!("{t}, no name yet"),

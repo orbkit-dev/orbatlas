@@ -49,7 +49,9 @@ fn prototype(
     names: &[String],
 ) -> Result<InternalPrototype, String> {
     if signature.variadic {
-        return Err("the edit API cannot set a variadic signature".into());
+        return Err(
+            "an internal function's prototype in annotations/ holds no variadic list".into(),
+        );
     }
     if names.len() != signature.parameter_types.len() {
         return Err("internal parameter names must match the signature's parameter count".into());
@@ -75,9 +77,6 @@ pub(super) fn convert(
 ) -> Result<Proposal, String> {
     if model.trim().is_empty() || image.trim().is_empty() {
         return Err("batch conversion needs a model and image".into());
-    }
-    if answer.signature.value.variadic {
-        return Err("the edit API cannot set a variadic signature".into());
     }
     let reading = Reading { model, image };
     reading.source(&answer.name)?;
@@ -110,16 +109,31 @@ pub(super) fn convert(
         let signature_source = reading.source(&answer.signature)?;
         let arity =
             atlas_app::api::function::integer_arity(&answer.signature.value.parameter_types)?;
-        if arity == 0 && !answer.parameters.is_empty() {
+        let variadic = answer.signature.value.variadic;
+        if variadic && answer.parameters.is_empty() {
+            return Err(
+                "a variadic signature needs the fixed parameters before its variable list".into(),
+            );
+        }
+        if !variadic && arity == 0 && !answer.parameters.is_empty() {
             // The application's Arity(0) means no arguments of any ABI class.
             return Err("batch conversion cannot choose zero integer arity for a nonempty parameter list: the edit API declares no arguments".into());
         }
         // Arity(0) writes params: [] itself; a following NoArguments would refuse it as redundant.
-        edits.push(Edit::Arity {
-            function: function.clone(),
-            arity,
-            source: signature_source.clone(),
-            also: vec![],
+        // A variadic function has no fixed count: the parameters listed are those before the `...`.
+        edits.push(if variadic {
+            Edit::Variadic {
+                function: function.clone(),
+                source: signature_source.clone(),
+                also: vec![],
+            }
+        } else {
+            Edit::Arity {
+                function: function.clone(),
+                arity,
+                source: signature_source.clone(),
+                also: vec![],
+            }
         });
         edits.push(Edit::Returns {
             function: function.clone(),
@@ -317,6 +331,7 @@ pub(super) fn first_pass(edit: &Edit) -> bool {
         | Edit::Param { .. }
         | Edit::Returns { .. }
         | Edit::Arity { .. }
+        | Edit::Variadic { .. }
         | Edit::NoArguments { .. }
         | Edit::Structure { .. }
         | Edit::Field { .. }

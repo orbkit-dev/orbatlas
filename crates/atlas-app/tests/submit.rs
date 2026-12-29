@@ -20,6 +20,8 @@ mod source_again;
 mod support;
 #[path = "submit/tail_imports.rs"]
 mod tail_imports;
+#[path = "submit/variadic.rs"]
+mod variadic;
 use atlas_api::*;
 use atlas_app::{api::App, tiny};
 fn project() -> atlas_testkit::temp::TempDir {
@@ -54,11 +56,9 @@ fn project_over(
     types: bool,
     made: impl Fn(Vec<u8>) -> Vec<u8>,
 ) -> atlas_testkit::temp::TempDir {
-    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
-    let out = dir.join("build");
-    let (mut flags, mut also) = tiny::flags();
+    let (mut flags, mut also) = (Vec::new(), Vec::new());
     if types {
-        flags.push("-DTINY_PROTOTYPE_TYPES".into());
+        flags.push("-DTINY_PROTOTYPE_TYPES");
         also.extend([
             "sceTinyPrototypePid",
             "sceTinyPrototypeOffset",
@@ -66,23 +66,38 @@ fn project_over(
         ]);
     }
     if readonly {
-        flags.push("-DTINY_READONLY_GLOBAL".into());
+        flags.push("-DTINY_READONLY_GLOBAL");
         also.push("sceTinyReadsReadonly");
     }
     if loops {
-        flags.push("-DTINY_LOCAL_LOOPS".into());
+        flags.push("-DTINY_LOCAL_LOOPS");
         also.push("sceTinyLocalLoops");
     }
     if divisor {
-        flags.push("-DTINY_LOCAL_DIVISOR".into());
+        flags.push("-DTINY_LOCAL_DIVISOR");
         also.push("sceTinyLocalDivisor");
     }
+    project_built(readonly, &flags, &also, made)
+}
+/// The project over tiny's module built with `more` flags that export `exports`, beside a PS5 build
+/// of it where `ps5`.
+fn project_built(
+    ps5: bool,
+    more: &[&str],
+    exports: &[&'static str],
+    made: impl Fn(Vec<u8>) -> Vec<u8>,
+) -> atlas_testkit::temp::TempDir {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let out = dir.join("build");
+    let (mut flags, mut also) = tiny::flags();
+    flags.extend(more.iter().map(|f| f.to_string()));
+    also.extend(exports);
     let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
     let apart = out.join("unmeasured");
     let modules = tiny::Modules {
         copy: None,
         shells: Vec::new(),
-        ps5: readonly.then(|| {
+        ps5: ps5.then(|| {
             support::sce_module::build_ps5_exporting(&out.join("ps5"), &flags, &also).unwrap()
         }),
         tiny: support::sce_module::build_exporting(&out, &flags, &also).unwrap(),

@@ -171,6 +171,14 @@ Sony uses some of the numbers for other calls, so where no other export confirms
 count neither limits what you choose nor adds arguments to name. The card of the count and the
 evidence say what the list gives, and where the code shows no argument the count is left empty.
 
+### A function with a variable list
+
+A function like `printf` takes a variable list after its fixed arguments. Where the names file
+declares it so, the count's row reads *2, then a variable list*, only the fixed arguments have
+steps, and the header writes `...` after them. There is no count to choose: a variable list has
+none. The tool takes the declaration only for a function whose code saves the argument registers as
+such a function does.
+
 ### A step the tool cannot finish
 
 ![sceTinyTakesMode's argument count: nothing can still measure its upper limit](img/steps-no-measurement.png)
