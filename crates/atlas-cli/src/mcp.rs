@@ -347,16 +347,16 @@ impl<'a> Server<'a> {
                 .atlas
                 .listing(at, &function()?)
                 .map(|listing| {
-                    listing
-                        .lines
-                        .iter()
-                        .map(|l| {
+                    // The code of a library nothing measures says so first, as a comment.
+                    let banner = listing.banner.iter().map(|b| format!("; {b}"));
+                    banner
+                        .chain(listing.lines.iter().map(|l| {
                             l.line
                                 .tokens
                                 .iter()
                                 .map(|t| t.text.as_str())
                                 .collect::<String>()
-                        })
+                        }))
                         .collect::<Vec<_>>()
                         .join("\n")
                 })
@@ -636,7 +636,7 @@ fn tools() -> Vec<Value> {
         ("list_functions", "Atlas function list with image identities, filtered by library and optional query. view=internal lists internal functions. Returns API JSON.", vec!["library"], vec!["query", "view"]),
         ("function_c", "Decompiled C with built-in integer types in C spelling, cached for this session. function is a NID or fn_<address> from the API.", vec!["library", "function"], vec!["image"]),
         ("function_steps", "The GUI's names/ step rows and reading items, projected from Atlas steps and reading at one revision. function is a NID or fn_<address>; internal functions have reading items only. A reading item's stale field is a saved reason that no longer applies (orphan, moved or unverified).", vec!["library", "function"], vec!["image"]),
-        ("function_asm", "Assembly tokens with their instruction addresses. function is a NID or fn_<address>.", vec!["library", "function"], vec!["image"]),
+        ("function_asm", "Assembly tokens with their instruction addresses. function is a NID or fn_<address>. The code of a library that nothing measures begins with a `;` line that says so.", vec!["library", "function"], vec!["image"]),
         ("assembly_range", "Bounded assembly from a decoded instruction start, including shared stubs outside functions. address/end are decimal or 0x hex strings; optional count defaults to 64 and is capped at 200 (end is exclusive and uses that cap). Stops before a following function and at the executable segment end. Every instruction states its function or outside any function.", vec!["library", "address"], vec!["image", "end"]),
         ("code_pairs", "An exported function's code on this session's platform (here) beside its code on the other platform of the project (there; other is ps4 or ps5). One JSON object a line: the first says both platforms, firmwares and images and how the code stands: paired (the same instructions, with a level: identical, same_references, or same_instructions where a callee differs), different (no pairs), not_exported, not_measured or not_read. Then each reference not shown to be the same, with both sides; a global or an internal callee is always listed, since nothing shows it is the same one. Then each same_text: a text on both sides taken as the same string up to its first NUL; look at it, since a table can begin like a text and its rest is not compared. Then the pairs, fewer than instructions where the listing ends first. The level is about this function's own instructions and the names they reach: what a callee, an import or the kernel does is not compared, nor what a global holds, so check it before a claim is carried over. A model-reading source cites the at, insn and image of the side of its own platform only, never the other side's. Writes nothing.", vec!["library", "function", "other"], vec![]),
         ("xrefs", "Incoming call sites by function or containing address. With data: true, measured global accesses overlapping [address, address+size), with kind, width, function and image; size is a positive decimal or 0x hexadecimal string. Data mode excludes function. limit defaults to 100 (1..1000), with total and truncation note. Returns API JSON and measured analysis limits.", vec!["library"], vec!["function", "address", "image", "data", "size", "limit"]),

@@ -51,6 +51,38 @@ impl CorpusImage {
     }
 }
 
+/// A system image as the library of a [`FunctionId`]: `image:<console path>`
+/// (`image:/system/common/lib/libSceTiny.sprx`), for a file whose library's name opens another one:
+/// PS5 has some libraries in two files (atl-107.91). Its code is read only, as a corpus image's
+/// ([`CorpusImage`]). No library's name holds a `:`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct SystemImage {
+    /// The image's path on the console, as a measurement names it.
+    pub path: String,
+}
+
+impl SystemImage {
+    const PREFIX: &'static str = "image:";
+
+    /// The library a [`FunctionId`] of it names.
+    pub fn library(&self) -> String {
+        format!("{}{}", Self::PREFIX, self.path)
+    }
+
+    /// The system image `library` names, where it names one.
+    pub fn of(library: &str) -> Option<SystemImage> {
+        let path = library.strip_prefix(Self::PREFIX)?;
+        path.starts_with('/').then(|| SystemImage {
+            path: path.to_string(),
+        })
+    }
+
+    /// The image's file name.
+    pub fn file(&self) -> &str {
+        self.path.rsplit('/').next().unwrap_or(&self.path)
+    }
+}
+
 /// What a corpus is, by its id (ps4-abi decision-10, decision-13).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -489,5 +521,19 @@ mod tests {
         assert_eq!(None, CorpusImage::of("libSceTiny"));
         assert_eq!(None, CorpusImage::of("corpus:npxs"));
         assert_eq!(None, CorpusImage::of("corpus:/eboot.bin"));
+    }
+
+    #[test]
+    fn a_system_image_is_a_library_no_library_name_is() {
+        let i = SystemImage {
+            path: "/system/common/lib/libSceTiny.sprx".into(),
+        };
+        assert_eq!("image:/system/common/lib/libSceTiny.sprx", i.library());
+        assert_eq!(Some(i.clone()), SystemImage::of(&i.library()));
+        assert_eq!("libSceTiny.sprx", i.file());
+        // The controls: a library's name is none, nor a corpus's image.
+        assert_eq!(None, SystemImage::of("libSceTiny.native"));
+        assert_eq!(None, SystemImage::of("corpus:npxs/NPXS99999/eboot.bin"));
+        assert_eq!(None, CorpusImage::of(&i.library()));
     }
 }

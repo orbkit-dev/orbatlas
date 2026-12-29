@@ -688,6 +688,14 @@ pub fn unmeasured_banner(library: &str) -> String {
             c.image, c.corpus
         );
     }
+    if let Some(s) = atlas_api::SystemImage::of(library) {
+        return format!(
+            "{} is not measured: another file is read for the library that it exports. Its code is \
+             read from your own image in the store, read only: no steps, nothing of names/ or \
+             annotations/; its calls can be followed",
+            s.file()
+        );
+    }
     let why = if atlas_generate::libc_report::LIBC_LIBRARIES.contains(&library) {
         "libc is FreeBSD's in orbsdk, built over libkernel, so orbatlas measures and declares none \
          of it (ps4-abi decision-37)"

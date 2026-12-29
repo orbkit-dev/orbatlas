@@ -416,16 +416,31 @@ impl Code {
                     names: BTreeMap::new(),
                 });
             }
-            let image = atlas_measure::module_cache::unmeasured(
-                &self.cache,
-                self.home.as_deref(),
-                &platform,
-                library,
-                firmware,
-            )?;
+            let system = atlas_api::SystemImage::of(library);
+            let image = match &system {
+                Some(s) => atlas_measure::module_cache::system_image(
+                    &self.cache,
+                    &platform,
+                    &s.path,
+                    library,
+                    firmware,
+                ),
+                None => atlas_measure::module_cache::unmeasured(
+                    &self.cache,
+                    self.home.as_deref(),
+                    &platform,
+                    library,
+                    firmware,
+                ),
+            }?;
             let source = image["image"]["source_path"].as_str().unwrap_or("");
+            // A list names an export by its library: a system image's is the one its file is named
+            // after.
+            let named = system.as_ref().map_or(library, |s| {
+                s.file().rsplit_once('.').map_or(s.file(), |(n, _)| n)
+            });
             let names = session
-                .known_names_in(library, source)?
+                .known_names_in(named, source)?
                 .into_iter()
                 .map(|(nid, k)| (nid, k.name))
                 .collect();

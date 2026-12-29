@@ -48,6 +48,7 @@ use atlas_api::{
     StartJob, Started, StepAt, StepList, Steps, TokenAt, TokenMenu, TrialAsk, Versions, View,
 };
 use atlas_choices::entries::Entry;
+use atlas_measure::module_cache;
 use serde_json::{Map, Value};
 
 use crate::launch::Inputs;
@@ -500,6 +501,20 @@ impl Held {
         crate::launch::under(&self.inputs.root, file)
     }
 
+    /// `said` of `library`, which `platform` does not measure, with the name its native file is
+    /// measured under there, if it is (atl-107.91).
+    pub(crate) fn unmeasured_said(&self, said: String, platform: &str, library: &str) -> String {
+        let root = crate::launch::of_platform("measured", platform, "");
+        let root = crate::launch::under(&self.inputs.root, root);
+        module_cache::with_native_hint(said, &root, library)
+    }
+
+    /// Why `library` does not open: the session's platform does not measure it.
+    fn not_measured(&self, library: &str) -> String {
+        let said = format!("no library {library} is measured");
+        self.unmeasured_said(said, self.inputs.platform(), library)
+    }
+
     /// What was read of other platforms, forgotten: the store or measured/ changed, or the
     /// session moved to another platform.
     fn forget_others(&mut self) {
@@ -572,8 +587,8 @@ impl Held {
             _ => {}
         }
         let was = stamp();
-        let read = atlas_measure::module_cache::find(store, home, measured).and_then(|raw| {
-            let path = atlas_measure::module_cache::Wanted::of(store, home, measured)?.path;
+        let read = module_cache::find(store, home, measured).and_then(|raw| {
+            let path = module_cache::Wanted::of(store, home, measured)?.path;
             let name = path
                 .file_name()
                 .ok_or_else(|| format!("{} names no file", path.display()))?
@@ -696,17 +711,26 @@ impl Held {
         }
         if self.workbench.is_none() {
             if !atlas_format::layout::is_measured(&self.measured_file(lib)) {
-                return Err(missing(format!("no library {lib} is measured")));
+                return Err(missing(self.not_measured(lib)));
             }
             let wb = crate::launch::open_library(lib, &self.inputs).map_err(refused)?;
             self.workbench = Some(wb);
         }
-        let wb = self
-            .workbench
+        let opened = match self.workbench.as_mut() {
+            Some(wb) => library(wb, lib),
+            None => Err(refused("no workbench")),
+        };
+        if let Err(why) = opened {
+            // Only a library with a measured native file is said otherwise than it was refused.
+            let root = self.measured_file("");
+            return Err(match module_cache::native_hint(&root, lib) {
+                Some(_) => missing(self.not_measured(lib)),
+                None => why,
+            });
+        }
+        self.workbench
             .as_mut()
-            .ok_or_else(|| refused("no workbench"))?;
-        library(wb, lib)?;
-        Ok(wb)
+            .ok_or_else(|| refused("no workbench"))
     }
 
     /// The workbench for the code of `lib`: [`Self::workbench`] where it is measured, else the
@@ -716,12 +740,20 @@ impl Held {
         if atlas_format::layout::is_measured(&self.measured_file(lib)) {
             return self.workbench(lib);
         }
-        self.workbench.as_mut().ok_or_else(|| {
-            missing(format!(
+        if self.workbench.is_none() {
+            let said = format!(
                 "{lib} is not measured, and no measured library is open: its code is read at \
                  the firmware of a library a call into it is followed from"
-            ))
-        })
+            );
+            return Err(missing(self.unmeasured_said(
+                said,
+                self.inputs.platform(),
+                lib,
+            )));
+        }
+        self.workbench
+            .as_mut()
+            .ok_or_else(|| refused("no workbench"))
     }
 }
 
@@ -761,7 +793,7 @@ impl App {
     pub(crate) fn show(&self, library: &str) -> Result<(), String> {
         let mut held = self.held.borrow_mut();
         if !atlas_format::layout::is_measured(&held.measured_file(library)) {
-            return Err(format!("no library {library} is measured"));
+            return Err(held.not_measured(library));
         }
         held.workbench(library).map(|_| ()).map_err(|r| match r {
             Refusal::NotFound { why } | Refusal::Refused { why, .. } => why,
@@ -1236,6 +1268,10 @@ impl App {
         })
         .ok()
         .flatten()
+        .map(|said| {
+            let held = self.held.borrow();
+            held.unmeasured_said(said, held.inputs.platform(), &f.library)
+        })
     }
 
     /// The C of `f`, with the banner of a library nothing measures and the image it is read from.

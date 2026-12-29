@@ -429,7 +429,9 @@ hashing queries have no function-image measurement.
   with what its run recorded or why none did; a site clicked shows its caller's code at the call as
   a call followed is, decompiled then and kept. A corpus image is a library of its own
   (`CorpusImage`, `corpus:<id>/<image>`), its code read from the store's corpus as a library
-  nothing measures is: read only, the libraries' names applied to its calls into them. Its C is
+  nothing measures is: read only, the libraries' names applied to its calls into them. So is a
+  system image whose library's name opens another file (`SystemImage`, `image:<console path>`,
+  atl-107.91). A corpus image's C is
   kept across runs by atlas-app (`kept_c`, `~/.cache/orbatlas-c/<sha256>/<address>.json`, local
   only, never in a project or a repository), keyed by the image and address, the decompiling
   code's digest (an entry of another is dropped) and what decomp is told of the image (one told

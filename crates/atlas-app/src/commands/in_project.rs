@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use atlas_format::layout::Family;
 use atlas_measure::ceilings::Corpus;
 use atlas_measure::ingest::{files, ingest};
+use atlas_measure::module_cache;
 use atlas_project::pins::{Cache, Tree};
 use atlas_project::{Locator, Project, Store};
 use serde_json::Value;
@@ -369,8 +370,9 @@ impl Context {
         Ok((master, tree.short().to_string()))
     }
 
-    /// The inputs `library` of `platform`'s `firmware` is measured from (docs/measure.md): the
-    /// image named after it, else the image of the module the images exporting it share; that
+    /// The inputs `library` of `platform`'s `firmware` is measured from (docs/measure.md): its own
+    /// image ([`module_cache::own_image`]: on PS5 its native file before the plain one), else the
+    /// image of the module the images exporting it share; that
     /// image's `<stem>_sys.sprx` as a system image and `<stem>ForNeoMode.sprx` as a variant when
     /// either exports it; on PS4, FreeBSD's table for libkernel's module (PS5 has none,
     /// decision-20); the system modules as callers. Only the images laid out for `platform` are
@@ -405,7 +407,12 @@ impl Context {
             ));
         }
         let own = format!("{library}.sprx");
-        let base = match exporters.iter().find(|i| i.name == own) {
+        let files: Vec<&str> = exporters.iter().map(|i| i.name.as_str()).collect();
+        let own_image = module_cache::own_image(library, &files, |_| true);
+        let base = match exporters
+            .iter()
+            .find(|i| Some(i.name.as_str()) == own_image)
+        {
             Some(i) => (*i).clone(),
             None => {
                 let modules: BTreeSet<&str> = exporters
@@ -435,6 +442,20 @@ impl Context {
                 })?
             }
         };
+        // The library is measured as asked. That PS5 programs load another file, whose library has
+        // another name, is said, never acted on.
+        let native = format!("{library}{}", module_cache::NATIVE);
+        if let Some(i) = images.iter().find(|i| i.name == native) {
+            if !i.libraries.iter().any(|l| l == library) {
+                notes.push(format!(
+                    "{native} is the file that a PS5 program loads, and it exports {}, not \
+                     {library}: measure that name for the native library. {} is what is measured \
+                     here",
+                    i.libraries.join(", "),
+                    base.name
+                ));
+            }
+        }
         let stem = base.name.trim_end_matches(".sprx").to_string();
         let (system, variant) = (format!("{stem}_sys.sprx"), format!("{stem}ForNeoMode.sprx"));
         let mut measure = Measure {

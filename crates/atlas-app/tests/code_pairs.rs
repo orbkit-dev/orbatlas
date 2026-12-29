@@ -461,7 +461,38 @@ fn what_the_other_platform_lacks_is_an_answer() {
     let app = on_ps4(both);
     let caller = FunctionId::base(tiny::TINY_CALLER, nid(tiny::SET_CALLER));
     let p = app.code_pairs(app.revision(), &caller, "ps5").unwrap();
-    assert!(matches!(&p.code, CodeBeside::NotMeasured { .. }), "{p:?}");
+    let CodeBeside::NotMeasured { why } = &p.code else {
+        panic!("{p:?}")
+    };
+    // atl-107.91: PS5 measures its native file under a name of its own, which both answers say.
+    // The control: before that library is there, neither does.
+    let compared =
+        |app: &App| match app.platform_comparison(app.revision(), tiny::TINY_CALLER, "ps5") {
+            Err(Refusal::Refused { why, .. }) => why,
+            r => panic!("{r:?}"),
+        };
+    let native = format!("{}_native", tiny::TINY_CALLER);
+    assert!(!why.contains(&native), "{why}");
+    assert!(!compared(&app).contains(&native), "{}", compared(&app));
+    let ps5 = root.join("measured/ps5");
+    let core = std::fs::read(ps5.join(tiny::TINY).join("core.json")).unwrap();
+    let mut core: serde_json::Value = serde_json::from_slice(&core).unwrap();
+    core["library"] = native.clone().into();
+    core["image"]["source_path"] =
+        format!("/system/common/lib/{}.native.sprx", tiny::TINY_CALLER).into();
+    std::fs::create_dir(ps5.join(&native)).unwrap();
+    std::fs::write(
+        ps5.join(&native).join("core.json"),
+        serde_json::to_vec(&core).unwrap(),
+    )
+    .unwrap();
+    let app = on_ps4(both);
+    let p = app.code_pairs(app.revision(), &caller, "ps5").unwrap();
+    assert!(
+        matches!(&p.code, CodeBeside::NotMeasured { why } if why.contains(&native)),
+        "{p:?}"
+    );
+    assert!(compared(&app).contains(&native), "{}", compared(&app));
 }
 
 /// An image the store has lost, on either side, is said with its platform, and read once it is

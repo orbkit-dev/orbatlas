@@ -1102,6 +1102,18 @@ pub fn build_ps5(out: &Path, extra: &[&str]) -> Result<PathBuf, String> {
 /// As [`build_ps5`], exporting `also` beside [`EXPORTS`]: functions a `-D` flag adds to tiny.c, as
 /// [`build_exporting`] does on PS4.
 pub fn build_ps5_exporting(out: &Path, extra: &[&str], also: &[&str]) -> Result<PathBuf, String> {
+    build_ps5_exporting_as(out, extra, also, MODULE)
+}
+
+/// As [`build_ps5_exporting`], as the module and library `module` instead of libSceTiny, as
+/// [`build_exporting_as`] does on PS4: a PS5 library's native file exports it under the plain name
+/// or under one of its own (atl-107.91).
+pub fn build_ps5_exporting_as(
+    out: &Path,
+    extra: &[&str],
+    also: &[&str],
+    module: &str,
+) -> Result<PathBuf, String> {
     let exports: Vec<&str> = EXPORTS.iter().chain(also).copied().collect();
     build_laid_out(
         out,
@@ -1109,7 +1121,7 @@ pub fn build_ps5_exporting(out: &Path, extra: &[&str], also: &[&str]) -> Result<
         &Spec {
             source: "tiny.c",
             stem: "tiny",
-            module: MODULE,
+            module,
             exports: &exports,
             imports_from: None,
         },

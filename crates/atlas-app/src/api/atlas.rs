@@ -2298,9 +2298,10 @@ impl App {
         let firmware = self.held_other(other)?;
         let mut h = self.held.borrow_mut();
         let Some(measured) = h.measured_on(other, library) else {
+            let said = format!("{library} is not measured on {other}: Measure it there in Project");
             return Err(Refusal::Refused {
                 field: Some("other".into()),
-                why: format!("{library} is not measured on {other}: Measure it there in Project"),
+                why: h.unmeasured_said(said, other, library),
             });
         };
         let names = h.names_on(other, library);

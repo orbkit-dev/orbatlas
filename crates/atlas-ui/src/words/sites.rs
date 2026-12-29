@@ -4,7 +4,7 @@
 
 use atlas_api::{
     ArgumentAt, CallSite, CallSites, CorpusImage, CorpusKind, Extension, ImageNotRun, NotReached,
-    ResultAt, SiteGroup, SiteKind, SiteRecord, SiteSource, WrittenBy,
+    ResultAt, SiteGroup, SiteKind, SiteRecord, SiteSource, SystemImage, WrittenBy,
 };
 
 /// The tab's name, beside C, Assembly, Both and Manual page.
@@ -274,8 +274,12 @@ pub fn site_matches(s: &CallSite, typed: &str) -> bool {
 }
 
 /// The library a code view's banner and head name: a corpus image as a title's or Sony's
-/// application ("eboot.bin of retail title CUSA05952"), a library as it is.
+/// application ("eboot.bin of retail title CUSA05952"), a system image by its file, a library as it
+/// is.
 pub fn code_library(library: &str) -> String {
+    if let Some(s) = SystemImage::of(library) {
+        return s.file().to_string();
+    }
     match CorpusImage::of(library) {
         Some(c) => match c.kind() {
             CorpusKind::Title { title } => format!("{} of retail title {title}", c.image),
@@ -299,6 +303,10 @@ mod tests {
         assert_eq!(
             "NPXS99999/eboot.bin, Sony's application",
             code_library("corpus:npxs/NPXS99999/eboot.bin")
+        );
+        assert_eq!(
+            "libSceTiny.sprx",
+            code_library("image:/system/common/lib/libSceTiny.sprx")
         );
         // The control: a library is said as it is.
         assert_eq!("libSceTiny", code_library("libSceTiny"));

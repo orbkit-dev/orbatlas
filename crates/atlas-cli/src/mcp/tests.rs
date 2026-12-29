@@ -1700,3 +1700,30 @@ fn code_pairs_lists_every_pair_and_reference_over_pages_with_refusals_and_remove
         assert!(said.contains(limit), "{limit}");
     }
 }
+
+/// atl-107.91: the code of a library that nothing measures says so in its first line, as its C does.
+/// The control is a measured library's code, which has no such line.
+#[test]
+fn the_assembly_of_an_unmeasured_library_says_so_first() {
+    let mut recording = Fake::tiny().recording().clone();
+    let of = recording.code_views.listings.iter().find_map(|(f, l)| {
+        let l = l.as_ref().ok()?;
+        (l.banner.is_none() && !l.lines.is_empty()).then(|| f.clone())
+    });
+    let of = of.expect("a measured library's listing");
+    let mut args = json!({"library":of.library,"function":of.function});
+    if let Some(image) = &of.image {
+        args["image"] = json!(image);
+    }
+    let fake = Fake::new(recording.clone());
+    let plain = collect(&mut initialized(&fake), "function_asm", args.clone());
+    assert!(!plain.starts_with(';'), "{plain}");
+    for (f, l) in &mut recording.code_views.listings {
+        if let (true, Ok(l)) = (*f == of, l) {
+            l.banner = Some("libSynthetic is not measured".into());
+        }
+    }
+    let fake = Fake::new(recording);
+    let said = collect(&mut initialized(&fake), "function_asm", args);
+    assert_eq!(format!("; libSynthetic is not measured\n{plain}"), said);
+}

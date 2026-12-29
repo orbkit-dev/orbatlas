@@ -166,7 +166,16 @@ fn read_inputs(c: &Check) -> Result<Inputs, Stop> {
         hardware_path.as_deref().map(read_json).transpose(),
     ) {
         (Ok(m), Ok(h)) => (m, h),
-        (Err(e), _) | (_, Err(e)) => return Err(unreadable(e)),
+        // atl-107.91: a library measured before under the name of its plain file is measured under
+        // the native file's name now.
+        (Err(e), _) => {
+            let said = match measured_path.as_deref().map(beside) {
+                Some((root, l)) => atlas_measure::module_cache::with_native_hint(e, &root, &l),
+                None => e,
+            };
+            return Err(unreadable(said));
+        }
+        (_, Err(e)) => return Err(unreadable(e)),
     };
     let against = [measured_path.as_deref(), hardware_path.as_deref()]
         .into_iter()

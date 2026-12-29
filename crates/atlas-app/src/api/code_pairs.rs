@@ -304,6 +304,7 @@ impl App {
                 "{library} is not measured on {other}: Measure it there in Project, or run \
                  atlas-cli measure --library {library} --platform {other}"
             );
+            let why = atlas_measure::module_cache::with_native_hint(why, &measured, library);
             return Ok(answer(there, CodeBeside::NotMeasured { why }));
         }
         // A missing export is an answer, with the image that lacks it.

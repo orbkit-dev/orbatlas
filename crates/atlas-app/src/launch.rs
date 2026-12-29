@@ -285,7 +285,12 @@ pub fn open_library(library: &str, inputs: &Inputs) -> Result<Workbench, String>
     );
     let measured = under(&inputs.root, of_platform("measured", platform, library));
     if !atlas_format::layout::is_measured(&measured) {
-        return Err(format!("no library {library} is measured"));
+        let root = under(&inputs.root, of_platform("measured", platform, ""));
+        return Err(atlas_measure::module_cache::with_native_hint(
+            format!("no library {library} is measured"),
+            &root,
+            library,
+        ));
     }
     open(&names, &measured, inputs)
 }

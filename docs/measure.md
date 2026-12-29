@@ -33,9 +33,15 @@ what it gives is left untouched. The rules:
   `<platform>/firmware/<fw>` (`ps5/firmware/13.60` for the base), and the store must hold that group.
 - **The images looked in** are `<store>/<platform>/firmware/<fw>/system/common/lib`. A library that no image
   there exports is refused, and the refusal names that directory.
-- **The image** is `<name>.sprx` when it exports the library. When no such image does, the image is
-  the one named after the module that the exporting images share. libkernel_devtoollog is that case:
-  only libkernel_sys.sprx exports it, so its image is libkernel.sprx.
+- **The image** is the first of these that exports the library:
+  1. `<name>.native.sprx`;
+  2. `<name>.sprx`;
+  3. the only `.native.sprx` that exports it.
+
+  When none does, the image is the one named after the module that the exporting images share.
+  libkernel_devtoollog is that case: only libkernel_sys.sprx exports it, so its image is
+  libkernel.sprx. Only PS5 has `.native.sprx` files, so PS4's images are what they were
+  ([a library's native file](#a-librarys-native-file)).
 - **Other images of the library**, among those exporting it with the same module:
   - `<stem>_sys.sprx` is measured as a system image (`--system-image`);
   - `<stem>ForNeoMode.sprx` is measured as a variant (`--other-image`);
@@ -73,6 +79,27 @@ what it gives is left untouched. The rules:
 
 `--check` compares the result with the files instead of writing them. `--stdout` writes the one
 document the files assemble into.
+
+### A library's native file
+
+atl-107.91. A PS5 firmware has some libraries twice: `<name>.sprx` and `<name>.native.sprx`. PS5's
+libSceSysmodule holds two tables of modules. It gives a PS4 program the plain file and a PS5
+program the native one, so the native file is the one to measure for PS5.
+
+A native file exports its library under one of three names, and the library is always measured under
+the name that its image exports:
+
+| native file | library that it exports | measured with |
+|---|---|---|
+| `libSceAudiodec.native.sprx` | the plain name | `--library libSceAudiodec` |
+| `libSceSaveData.native.sprx` | a name of its own | `--library libSceSaveData_native` |
+| `libSceMsgDialog.native.sprx` | a name with a dot | `--library libSceMsgDialog.native` |
+
+`measure --library libSceSaveData` still measures the plain file, which some of PS5's own system
+programs use. A note then names the native library; nothing else is measured in its place. The code
+view of a library that nothing measures follows the same rule. Opening a library by its plain name,
+where only its native one is measured, is refused with that name; so is `check` with its old
+directory in `measured/`.
 
 ### A word only the loader knows
 

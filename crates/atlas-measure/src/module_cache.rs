@@ -158,12 +158,202 @@ pub fn open(store: &Path, home: Option<&Path>, measured: &Value) -> Result<Image
 /// the order the inputs rank them.
 pub const LIBRARY_DIRS: &[&str] = &["system/common/lib", "system/priv/lib"];
 
+/// How the file name of a PS5 library's native build ends. PS5's libSceSysmodule loads that file for
+/// a PS5 program, and the plain `<name>.sprx` for a PS4 program. PS4 has no such file.
+pub const NATIVE: &str = ".native.sprx";
+
+/// Which of `files`, the images of one directory by file name, is the image of `library`
+/// (atl-107.91): `<library>.native.sprx`, else `<library>.sprx`, else the only `.native.sprx`,
+/// each only where it `exports` the library. None where none of them does, or where several native
+/// files do and none is named after the library. A native file may export the library under the
+/// plain name or under a name of its own; `library` is always the name that the image exports.
+/// `exports` is asked of as few files as decide it.
+pub fn own_image<'a>(
+    library: &str,
+    files: &[&'a str],
+    mut exports: impl FnMut(&str) -> bool,
+) -> Option<&'a str> {
+    for own in [format!("{library}{NATIVE}"), format!("{library}.sprx")] {
+        if let Some(&file) = files.iter().find(|&&f| f == own) {
+            if exports(file) {
+                return Some(file);
+            }
+        }
+    }
+    let native: Vec<&str> = files
+        .iter()
+        .filter(|f| f.ends_with(NATIVE) && exports(f))
+        .copied()
+        .collect();
+    match native[..] {
+        [one] => Some(one),
+        _ => None,
+    }
+}
+
+/// The libraries that the image at `path` exports where it is laid out for `platform`, none where it
+/// is another platform's; or why it does not read.
+fn exported(path: &Path, platform: &str) -> Result<Vec<String>, String> {
+    std::fs::read(path)
+        .map_err(|e| e.to_string())
+        .and_then(atlas_image::sce::unwrap_self)
+        .and_then(|elf| atlas_image::sce::SceImage::parse(&elf).map_err(|e| e.to_string()))
+        .map(|image| {
+            if image.platform.name() == platform {
+                image.libraries
+            } else {
+                Vec::new()
+            }
+        })
+        .map_err(|why| format!("{}: {why}", path.display()))
+}
+
+/// The file names of the native files in `dir`, sorted; none where there is no such directory.
+fn native_files(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(NATIVE))
+        .collect();
+    names.sort();
+    names
+}
+
+/// The console path (`/system/common/lib/<file>`) of the image that the code of `library`, which
+/// nothing measures, is read from, below `root`, a firmware's directory in the store: in the first
+/// of [`LIBRARY_DIRS`] that holds one, [`own_image`], else the file named after the library. None
+/// where the store holds none; an image that has to be asked and does not read is refused, never
+/// passed over. `exports` is [`exported`], or what was kept of it.
+fn image_of(
+    root: &Path,
+    library: &str,
+    exports: &mut dyn FnMut(&Path) -> Result<Vec<String>, String>,
+) -> Result<Option<String>, String> {
+    let plain = format!("{library}.sprx");
+    for dir in LIBRARY_DIRS {
+        let at = root.join(dir);
+        let mut files = native_files(&at);
+        // A directory without a native file, as each of PS4's is, has nothing to choose from.
+        let mut found = None;
+        if !files.is_empty() {
+            files.push(plain.clone());
+            files.retain(|f| at.join(f).is_file());
+            let files: Vec<&str> = files.iter().map(String::as_str).collect();
+            let mut unread = None;
+            let own = own_image(library, &files, |file| match exports(&at.join(file)) {
+                Ok(libraries) => libraries.iter().any(|l| l == library),
+                Err(why) => {
+                    unread.get_or_insert(why);
+                    false
+                }
+            });
+            if let Some(why) = unread {
+                return Err(why);
+            }
+            found = own.map(str::to_string);
+        }
+        let file = found.unwrap_or_else(|| plain.clone());
+        if at.join(&file).is_file() {
+            return Ok(Some(format!("/{dir}/{file}")));
+        }
+    }
+    Ok(None)
+}
+
+/// The file's name in `path`, a console path of an image in one of [`LIBRARY_DIRS`]; none for any
+/// other path.
+fn system_file(path: &str) -> Option<&str> {
+    let below = path.strip_prefix('/')?;
+    LIBRARY_DIRS.iter().find_map(|dir| {
+        let file = below.strip_prefix(dir)?.strip_prefix('/')?;
+        (!file.is_empty() && !file.contains('/') && file != "..").then_some(file)
+    })
+}
+
+/// atl-107.91: the system image at the console path `path` (`/system/common/lib/<file>`), as the
+/// store at `store` holds it for `platform` at `firmware`, in the shape [`unmeasured`] gives, named
+/// `library`: a file whose library's name opens another one, or a measurement of another one. Its
+/// code is read only, and nothing of it is written anywhere.
+pub fn system_image(
+    store: &Path,
+    platform: &str,
+    path: &str,
+    library: &str,
+    firmware: &str,
+) -> Result<Value, String> {
+    system_file(path).ok_or_else(|| format!("{path} is no image of a system library"))?;
+    let file = firmware_dir(store, platform, firmware).join(path.trim_start_matches('/'));
+    let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(shape(platform, library, firmware, path, &raw))
+}
+
+/// An image that nothing measures, in the shape a measured one's file has.
+fn shape(platform: &str, library: &str, firmware: &str, path: &str, raw: &[u8]) -> Value {
+    let mut found = serde_json::json!({
+        "library": library,
+        "image": {
+            "firmware": firmware,
+            "source_path": path,
+            "sha256": atlas_shared::sha256(raw),
+        },
+        "functions": {},
+        "unmeasured": true,
+    });
+    // As a measured file names it: absent for PS4 (ps4-abi decision-29 §6b).
+    if platform != atlas_format::conventions::DEFAULT_PLATFORM {
+        found["image"]["platform"] = platform.into();
+    }
+    found
+}
+
+/// What to say after `library` was not found below `root`, a platform's root in measured/, where its
+/// native file is measured under a name of its own: a sentence with that name
+/// (`libSceSaveData_native`, from `libSceSaveData.native.sprx`, for libSceSaveData). None where
+/// `library` is measured, or no library of `root` whose name begins with it is of that file.
+pub fn native_hint(root: &Path, library: &str) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Core {
+        image: Where,
+    }
+    #[derive(serde::Deserialize)]
+    struct Where {
+        source_path: String,
+    }
+    if atlas_format::layout::has_library(root, library) {
+        return None;
+    }
+    let file = format!("{library}{NATIVE}");
+    atlas_format::layout::libraries(root)
+        .into_iter()
+        .filter(|l| l.starts_with(library))
+        .find_map(|l| {
+            let core =
+                atlas_format::layout::file(&atlas_format::layout::library_dir(root, &l), "core");
+            let core: Core = serde_json::from_str(&std::fs::read_to_string(core).ok()?).ok()?;
+            let path = core.image.source_path;
+            (path.rsplit('/').next() == Some(file.as_str())).then(|| {
+                format!("PS5 programs use the native library instead: {l}, measured from {path}")
+            })
+        })
+}
+
+/// `said`, a refusal that ends without a full stop, with [`native_hint`]'s sentence after it.
+pub fn with_native_hint(said: String, root: &Path, library: &str) -> String {
+    match native_hint(root, library) {
+        Some(hint) => format!("{said}. {hint}"),
+        None => said,
+    }
+}
+
 /// Which image of `library`, a library nothing measures, the store at `store` holds for `platform` at
 /// `firmware`
 /// (ps4-abi ABI-136.22): `{"library", "image": {"firmware", "source_path", "sha256"}, "functions": {},
 /// "unmeasured": true}`, in the shape [`open`] and the code read, its sha256 the file's own, since
-/// no measurement records one; or why the store holds none. It holds no measurement and is never
-/// written anywhere.
+/// no measurement records one; or why the store holds none. The image is [`own_image`]'s, as
+/// `measure --library` takes it, else the file named after the library. It holds no measurement and
+/// is never written anywhere.
 pub fn unmeasured(
     store: &Path,
     home: Option<&Path>,
@@ -173,28 +363,10 @@ pub fn unmeasured(
 ) -> Result<Value, String> {
     let cache = firmware_dir(store, platform, firmware);
     let file = format!("{library}.sprx");
-    for dir in LIBRARY_DIRS {
-        let path = cache.join(dir).join(&file);
-        let raw = match std::fs::read(&path) {
-            Ok(raw) => raw,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(e) => return Err(format!("{}: {e}", path.display())),
-        };
-        let mut found = serde_json::json!({
-            "library": library,
-            "image": {
-                "firmware": firmware,
-                "source_path": format!("/{dir}/{file}"),
-                "sha256": atlas_shared::sha256(&raw),
-            },
-            "functions": {},
-            "unmeasured": true,
-        });
-        // As a measured file names it: absent for PS4 (ps4-abi decision-29 §6b).
-        if platform != atlas_format::conventions::DEFAULT_PLATFORM {
-            found["image"]["platform"] = platform.into();
-        }
-        return Ok(found);
+    if let Some(path) = image_of(&cache, library, &mut |p| exported(p, platform))? {
+        let at = cache.join(path.trim_start_matches('/'));
+        let raw = std::fs::read(&at).map_err(|e| format!("{}: {e}", at.display()))?;
+        return Ok(shape(platform, library, firmware, &path, &raw));
     }
     let wanted = Wanted {
         library: library.to_string(),
@@ -319,4 +491,65 @@ pub fn corpus_images(store: &Path, platform: &str, corpus: &str) -> Option<Vec<S
     }
     let scanned = crate::ceilings::Corpus::scan(&root, corpus).ok()?;
     Some(scanned.images.iter().map(|p| scanned.label(p)).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::own_image;
+
+    /// `library`'s image where each of `images` is a file and the libraries it exports.
+    fn image<'a>(library: &str, images: &[(&'a str, &[&str])]) -> Option<&'a str> {
+        let files: Vec<&str> = images.iter().map(|(f, _)| *f).collect();
+        own_image(library, &files, |file| {
+            images
+                .iter()
+                .any(|(f, exports)| *f == file && exports.contains(&library))
+        })
+    }
+
+    #[test]
+    fn a_library_s_native_file_comes_before_the_plain_one_where_it_exports_it() {
+        let (plain, native) = ("libSceInvented.sprx", "libSceInvented.native.sprx");
+        let own: &[&str] = &["libSceInvented"];
+        assert_eq!(
+            Some(native),
+            image("libSceInvented", &[(plain, own), (native, own)])
+        );
+        // The controls: no native file, and a native file that exports another name.
+        assert_eq!(Some(plain), image("libSceInvented", &[(plain, own)]));
+        let other: &[&str] = &["libSceInvented_native"];
+        let both = [(plain, own), (native, other)];
+        assert_eq!(Some(plain), image("libSceInvented", &both));
+
+        // The other name is found by what the file exports; the control has two files that export it.
+        assert_eq!(Some(native), image("libSceInvented_native", &both));
+        let two = [both[0], both[1], ("libSceOther.native.sprx", other)];
+        assert_eq!(None, image("libSceInvented_native", &two));
+        // A name with a dot is the native file's own; the control is the plain name beside it.
+        let dotted: &[&str] = &["libSceInvented.native"];
+        let both = [(plain, own), (native, dotted)];
+        assert_eq!(Some(native), image("libSceInvented.native", &both));
+        assert_eq!(Some(plain), image("libSceInvented", &both));
+        // The plain file comes before a native file named after another library.
+        let both = [(plain, own), ("libSceOther.native.sprx", own)];
+        assert_eq!(Some(plain), image("libSceInvented", &both));
+        // An image that is no native file and has another name is left to the caller.
+        assert_eq!(None, image("libSceInvented", &[("libSceOther.sprx", own)]));
+    }
+
+    #[test]
+    fn an_image_is_asked_only_until_the_library_is_found() {
+        let files = ["a.native.sprx", "a.sprx", "b.native.sprx"];
+        let asked = |library: &str| {
+            let mut asked = Vec::new();
+            own_image(library, &files, |f| {
+                asked.push(f.to_string());
+                f == "a.sprx" || f == "b.native.sprx"
+            });
+            asked
+        };
+        assert_eq!(asked("a"), ["a.native.sprx", "a.sprx"]);
+        // The control: a library that no file is named after is looked for in every native file.
+        assert_eq!(asked("c"), ["a.native.sprx", "b.native.sprx"]);
+    }
 }
