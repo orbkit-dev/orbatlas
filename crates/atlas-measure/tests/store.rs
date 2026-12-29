@@ -630,6 +630,145 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
     out.sort();
 }
 
+/// The tables of modules in libSceSysmodule's image, each as the names of its rows, in the order of
+/// their addresses. A row is 0x40 bytes: at +0x10 a pointer to the module's name, which a relocation
+/// gives, and at +0x18 the name's length with its NUL. Rows without a name lie between them, so a
+/// table goes on over a gap of up to 0x500 bytes; the two tables are 0x4000 apart.
+fn module_tables(elf: &[u8]) -> Vec<Vec<String>> {
+    const ROW: u64 = 0x40;
+    let sce = SceImage::parse(elf).expect("libSceSysmodule parses");
+    let module = Module::parse_with(elf, &sce.load_spec()).expect("its module");
+    let bytes = |at: u64, len: usize| {
+        let segment = module.segment_at(at).ok()?;
+        let from = usize::try_from(at - segment.vaddr).ok()?;
+        segment.data.get(from..from.checked_add(len)?)
+    };
+    let mut rows: Vec<(u64, String)> = module
+        .relocations
+        .iter()
+        .filter_map(|r| {
+            let RelocKind::Relative { addend } = r.kind else {
+                return None;
+            };
+            let length = u64::from_le_bytes(bytes(r.offset + 8, 8)?.try_into().ok()?);
+            let length = usize::try_from(length)
+                .ok()
+                .filter(|n| (4..=64).contains(n))?;
+            let (nul, name) = bytes(u64::try_from(addend).ok()?, length)?.split_last()?;
+            let name = std::str::from_utf8(name).ok()?;
+            (*nul == 0 && name.starts_with("lib")).then(|| (r.offset - 0x10, name.to_string()))
+        })
+        .collect();
+    rows.sort();
+    let mut tables: Vec<Vec<String>> = Vec::new();
+    let mut last = None;
+    for (at, name) in rows {
+        let goes_on = last.is_some_and(|l| (at - l) % ROW == 0 && at - l <= 0x500);
+        last = Some(at);
+        match tables.last_mut() {
+            Some(table) if goes_on => table.push(name),
+            _ => tables.push(vec![name]),
+        }
+    }
+    tables
+}
+
+/// atl-107.91: the image that `module_cache::own_image` gives a PS5 library is the one that PS5's
+/// libSceSysmodule loads for a PS5 program. Its image has two tables of modules and imports
+/// sceKernelIsPs4Process, by which it takes the first for a PS4 program and the second for a PS5
+/// one (read in the code of 13.60; which table is taken is not read here). For each module with a
+/// native file, on both PS5 firmwares of the store: the second table names the native file, the
+/// first names none, and each library that the file exports is measured from it. The plain file of
+/// such a module is in the second table for libSceNgs2 and libSceSaveData alone.
+/// The controls: the rule over the same files without the native ones gives images that the second
+/// table does not name, and libSceAudioOut, which has a plain file only, is measured from that.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn a_ps5_library_s_image_is_the_one_that_libscesysmodule_loads_for_a_ps5_program() {
+    use atlas_measure::module_cache::{firmware_dir, own_image, LIBRARY_DIRS, NATIVE};
+    use std::collections::{BTreeMap, BTreeSet};
+    let store = store();
+    for firmware in ["13.60", "7.00"] {
+        let root = firmware_dir(&store, "ps5", firmware);
+        let read = |path: PathBuf| {
+            let raw = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            unwrap_self(raw).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+        };
+        let elf = read(root.join(LIBRARY_DIRS[0]).join("libSceSysmodule.sprx"));
+        let parsed = SceImage::parse(&elf).expect("parses");
+        let asks = atlas_shared::nid("sceKernelIsPs4Process");
+        assert!(parsed.imports.iter().any(|(n, _)| *n == asks), "{firmware}");
+        let tables = module_tables(&elf);
+        let [ps4, ps5] = &tables[..] else {
+            panic!("{firmware}: {} tables of modules", tables.len())
+        };
+        let (ps4, ps5): (BTreeSet<&String>, BTreeSet<&String>) =
+            (ps4.iter().collect(), ps5.iter().collect());
+        assert!(ps4.len() > 200 && ps5.len() > 200, "{firmware}");
+        assert!(ps4.iter().all(|n| !n.ends_with(".native")), "{ps4:?}");
+
+        let mut natives = 0;
+        let mut plain_too = BTreeSet::new();
+        let mut without = 0;
+        for dir in LIBRARY_DIRS {
+            let dir = root.join(dir);
+            // The files that matter here: the native ones, each one's plain file, and the control's.
+            let mut exports: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for entry in std::fs::read_dir(&dir).expect("the store").flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let twin = name.strip_suffix(".sprx").map(|n| format!("{n}{NATIVE}"));
+                let has_twin = twin.is_some_and(|t| dir.join(t).is_file());
+                if name.ends_with(NATIVE) || has_twin || name == "libSceAudioOut.sprx" {
+                    let image = SceImage::parse(&read(entry.path()));
+                    exports.insert(name, image.expect("parses").libraries);
+                }
+            }
+            let files: Vec<&str> = exports.keys().map(String::as_str).collect();
+            let plain: Vec<&str> = files
+                .iter()
+                .copied()
+                .filter(|f| !f.ends_with(NATIVE))
+                .collect();
+            let of = |library: &str, files: &[&str]| {
+                own_image(library, files, |f| exports[f].iter().any(|l| l == library))
+                    .map(str::to_string)
+            };
+            for file in files.iter().filter(|f| f.ends_with(NATIVE)) {
+                natives += 1;
+                let name = file.trim_end_matches(".sprx").to_string();
+                assert!(ps5.contains(&name), "{firmware}: PS5's table has no {name}");
+                let alone = file.trim_end_matches(NATIVE).to_string();
+                if ps5.contains(&alone) {
+                    plain_too.insert(alone.clone());
+                }
+                assert!(!exports[*file].is_empty(), "{file} exports no library");
+                for library in &exports[*file] {
+                    assert_eq!(Some(file.to_string()), of(library, &files), "{library}");
+                    if let Some(image) = of(library, &plain) {
+                        without += 1;
+                        assert_eq!(image, format!("{alone}.sprx"));
+                    }
+                }
+            }
+            if files.contains(&"libSceAudioOut.sprx") {
+                let image = of("libSceAudioOut", &files);
+                assert_eq!(image.as_deref(), Some("libSceAudioOut.sprx"));
+                assert!(ps5.contains(&"libSceAudioOut".to_string()));
+            }
+        }
+        assert_eq!(natives, 17, "{firmware}");
+        assert!(
+            without > 5,
+            "{firmware}: the control took {without} plain files"
+        );
+        assert_eq!(
+            plain_too.iter().map(String::as_str).collect::<Vec<_>>(),
+            ["libSceNgs2", "libSceSaveData"],
+            "{firmware}"
+        );
+    }
+}
+
 /// A NID as [`atlas_shared::nid`] makes it, but of SHA-1 over the name alone, without the suffix
 /// appended: the control's hash.
 fn nid_without_suffix(name: &str) -> String {

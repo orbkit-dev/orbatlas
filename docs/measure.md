@@ -84,7 +84,8 @@ document the files assemble into.
 
 atl-107.91. A PS5 firmware has some libraries twice: `<name>.sprx` and `<name>.native.sprx`. PS5's
 libSceSysmodule holds two tables of modules. It gives a PS4 program the plain file and a PS5
-program the native one, so the native file is the one to measure for PS5.
+program the native one, so the native file is the one to measure for PS5. A
+store test compares the rule with both tables.
 
 A native file exports its library under one of three names, and the library is always measured under
 the name that its image exports:
