@@ -113,6 +113,7 @@ fn naming() -> Naming<'static> {
         syscalls: table(),
         args: vec![None, Some("path".into())],
         errno: Some(errno_of_tiny),
+        tables: None,
     }
 }
 

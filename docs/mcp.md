@@ -121,7 +121,7 @@ and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
 | `list_functions` | optional `query` | `function_list`: grouped functions, names, NIDs, progress and evidence |
 | `function_c` | `function` | `function_c`: C lines with Ghidra built-in integer types in accepted C spelling |
 | `function_steps` | `function` | `steps` and `reading`: the GUI's names/ step rows and reading items, using its shared text functions |
-| `function_asm` | `function` | `listing`: unchanged line tokens, including their instruction addresses |
+| `function_asm` | `function` | `listing`: unchanged line tokens, including their instruction addresses; the cases of a jump table that is read are listed, a note at the jump says where one is not, and a table among the instructions is one line, no instructions |
 | `assembly_range` | `address`, optional `image`, `count` or `end` | `assembly_range`: bounded assembly, including shared code outside every measured function |
 | `code_pairs` | `function`, `other` | `code_pairs`: an export's instructions here beside those on the project's other platform, and every reference that differs |
 | `xrefs` | exactly one of `function` or `address`, optional `image`; data mode: `data: true`, `address`, `size`, optional `limit` | `call_sites` / `call_sites_at` for callers; `data_xrefs` for measured global accesses overlapping a data range |

@@ -19,6 +19,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::tables::{Data, Listed, Tables};
 use atlas_external::freebsd::Syscall;
 use atlas_format::measured::{self as model, Argument, FunctionRecord, Gate, Gates, Structure};
 pub use atlas_image::image::Jump;
@@ -149,6 +150,9 @@ pub struct Naming<'a> {
     pub args: Vec<Option<String>>,
     /// The errno template's recogniser; `None` labels no part of one.
     pub errno: Option<ErrnoTemplate>,
+    /// The image's jump tables: where one of them leads on past the end the branches give a function,
+    /// its listing goes on too (atl-107.86). `None` lists what the branches give.
+    pub tables: Option<&'a Tables>,
 }
 
 impl<'a> std::ops::Deref for Naming<'a> {
@@ -446,11 +450,15 @@ pub fn list_export(image: &Image, nid: &str, naming: &Naming) -> Result<Vec<Line
 /// A listing's instructions as the image alone decides them: which addresses start one. The names
 /// are laid over the one instruction whose text is asked ([`Self::text`]), so a check of many
 /// sources never writes a function's lines for each. [`list_range`], [`list_range_prefix`] and
-/// [`list_export`] list exactly these instructions, with exactly this text.
+/// [`list_export`] list exactly these instructions, with exactly this text. With [`Naming::tables`]
+/// they leave out the tables that lie among them, as [`Decoded::code`] does, and [`list_export`] lists
+/// what follows them in the function too.
 pub struct Decoded {
     /// The function's start, which no label names.
     address: u64,
     insns: Vec<Instruction>,
+    /// The tables passed over, each with where the instructions go on.
+    passed: Vec<(Data, u64)>,
     /// A bounded prefix has no local labels.
     prefix: bool,
 }
@@ -458,7 +466,19 @@ pub struct Decoded {
 impl Decoded {
     /// What [`list_range`] lists.
     pub fn range(image: &Image, start: u64, end: u64) -> Result<Decoded, String> {
-        Self::read(image, "", start, Some(end), None)
+        Self::read(image, "", start, Some(end), None, &Listed::default())
+    }
+
+    /// The code of `[start, end)`, its first `count` instructions where one is given, without the bytes
+    /// of the tables of `tables` that lie there.
+    pub fn code(
+        tables: &Tables,
+        start: u64,
+        end: u64,
+        count: Option<usize>,
+    ) -> Result<Decoded, String> {
+        let listed = in_range(tables, start, end, count);
+        Self::read(tables.image(), "", start, Some(end), count, &listed)
     }
 
     /// What [`list_range_prefix`] lists.
@@ -468,12 +488,19 @@ impl Decoded {
         end: u64,
         count: usize,
     ) -> Result<Decoded, String> {
-        Self::read(image, "", start, Some(end), Some(count))
+        Self::read(image, "", start, Some(end), Some(count), &Listed::default())
     }
 
     /// What [`list_export`] lists.
     pub fn export(image: &Image, nid: &str) -> Result<Decoded, String> {
-        Self::read(image, nid, exported(image, nid)?, None, None)
+        Self::read(
+            image,
+            nid,
+            exported(image, nid)?,
+            None,
+            None,
+            &Listed::default(),
+        )
     }
 
     fn read(
@@ -482,16 +509,32 @@ impl Decoded {
         address: u64,
         end: Option<u64>,
         prefix: Option<usize>,
+        listed: &Listed,
     ) -> Result<Decoded, String> {
-        let insns = match end {
-            Some(end) => decode_range_count(image, address, end, prefix)?,
-            None => image
-                .decode(address, LIMIT)
-                .map_err(|e| format!("{nid} at {address:#x}: {e}"))?,
+        let (insns, passed) = match end {
+            Some(end) => decode_around(image, address, end, prefix, &listed.data)?,
+            None => {
+                let decoded = image
+                    .decode(address, LIMIT)
+                    .map_err(|e| format!("{nid} at {address:#x}: {e}"));
+                let cases = listed.end.filter(|_| listed.cases);
+                // The branches alone may run into a table and read no instruction there.
+                let stop = match (&decoded, cases) {
+                    (Err(_), Some(_)) if !listed.data.is_empty() => None,
+                    _ => decoded.as_ref()?.last().map(Instruction::next_ip),
+                };
+                match stop.max(cases) {
+                    Some(to) if cases.is_some() || !listed.data.is_empty() => {
+                        decode_around(image, address, to, Some(LIMIT), &listed.data)?
+                    }
+                    _ => (decoded?, Vec::new()),
+                }
+            }
         };
         Ok(Decoded {
             address,
             insns,
+            passed,
             prefix: prefix.is_some(),
         })
     }
@@ -602,6 +645,61 @@ pub fn range_bytes(
     Ok(std::borrow::Cow::Owned(out))
 }
 
+/// The tables a listing of `[start, end)`, or of its first `count` instructions, passes over.
+fn in_range(tables: &Tables, start: u64, end: u64, count: Option<usize>) -> Listed {
+    let most = count.unwrap_or(LIMIT).min(LIMIT) as u64 * 15;
+    Listed {
+        data: tables.data(start, end.min(start.saturating_add(most))),
+        ..Default::default()
+    }
+}
+
+/// [`decode_range_count`] without the bytes of the tables `data`, which are in order: the code goes on
+/// behind each, and behind one whose end is not known at the first address the function leads to. With
+/// them the tables passed over, each with where the code goes on.
+#[allow(clippy::type_complexity)]
+fn decode_around(
+    image: &Image,
+    start: u64,
+    end: u64,
+    prefix: Option<usize>,
+    data: &[Data],
+) -> Result<(Vec<Instruction>, Vec<(Data, u64)>), String> {
+    let count = prefix.unwrap_or(LIMIT).min(LIMIT);
+    let (mut insns, mut passed) = (Vec::new(), Vec::new());
+    let mut at = start;
+    for d in data.iter().filter(|d| d.from < end && start < d.to) {
+        if at < d.from {
+            let part = decode_range_count(image, at, d.from, Some(count - insns.len()))?;
+            let stop = part.last().map_or(at, Instruction::next_ip);
+            insns.extend(part);
+            if insns.len() >= count {
+                return Ok((insns, passed));
+            }
+            // The last bytes before a table can be padding that is no whole instruction.
+            if stop + 15 <= d.from {
+                if prefix.is_some() {
+                    return Ok((insns, passed));
+                }
+                return Err(format!("{stop:#x}: not an instruction"));
+            }
+        }
+        let mut on = d.to;
+        if d.open {
+            on = d.next.unwrap_or(end).min(end);
+        }
+        at = at.max(on);
+        passed.push((d.clone(), at));
+    }
+    let left = count - insns.len();
+    if at < end && left > 0 {
+        let left = prefix.map(|_| left);
+        insns.extend(decode_range_count(image, at, end, left)?);
+        insns.truncate(count);
+    }
+    Ok((insns, passed))
+}
+
 /// Every instruction of `[start, end)`, decoded linearly.
 pub(crate) fn decode_range(
     image: &Image,
@@ -655,7 +753,14 @@ fn list_to_count(
 ) -> Result<Vec<Line>, String> {
     let record = measured["functions"][nid].function();
     let address = at(&record.address).ok_or_else(|| format!("{nid}: no measured address"))?;
-    let decoded = Decoded::read(image, nid, address, end, prefix)?;
+    let mut listed = match naming.tables.filter(|_| prefix.is_none()) {
+        Some(tables) => tables.listed(address),
+        None => Listed::default(),
+    };
+    if let (Some(tables), Some(end)) = (naming.tables, end) {
+        listed.data = in_range(tables, address, end, prefix).data;
+    }
+    let decoded = Decoded::read(image, nid, address, end, prefix, &listed)?;
     let insns = &decoded.insns;
 
     // The errno template (ps4-abi ABI-43): its callee's call, and its failure path.
@@ -694,8 +799,12 @@ fn list_to_count(
     let (mut out, positions) = heading(image, naming, nid, address, &record);
 
     let failure_at = failure.and_then(|f| insns.iter().position(|i| i.ip() == f));
+    let mut passed = decoded.passed.iter().peekable();
     for (index, insn) in insns.iter().enumerate() {
         let ip = insn.ip();
+        while let Some(table) = passed.next_if(|(d, _)| d.from < ip) {
+            out.push(passed_over(table));
+        }
         if locals.contains(&ip) {
             out.push(Line::plain(
                 None,
@@ -747,6 +856,10 @@ fn list_to_count(
             }
         }
 
+        if let Some(text) = listed.said.get(&ip) {
+            noted.note(said(text.clone()));
+        }
+
         let jump = jump(image, insn, &locals, &mut |text| noted.note(said(text)));
         out.push(Line {
             address: Some(ip),
@@ -762,7 +875,30 @@ fn list_to_count(
             out.push(line);
         }
     }
+    out.extend(passed.map(passed_over));
+    let stop = insns.last().map(Instruction::next_ip);
+    let stop = stop.max(decoded.passed.last().map(|(_, on)| *on));
+    if let (None, Some(stop), Some(to)) = (end, stop, listed.end) {
+        if stop < to {
+            let text = format!("the listing stops at {stop:#x}, the function at {to:#x}");
+            out.push(Line::note("; ", text));
+        }
+    }
     Ok(out)
+}
+
+/// What the line that stands for a table's bytes says they are.
+pub const NO_CODE: &str = "a jump table, no code";
+
+/// The line that stands for a table's bytes.
+fn passed_over((d, on): &(Data, u64)) -> Line {
+    let (from, entries) = (d.from, d.entries);
+    let text = if d.open {
+        format!("{from:#x}: {NO_CODE}: {entries} of its words are read, its end is not known, and nothing is listed up to {on:#x}")
+    } else {
+        format!("{from:#x} to {:#x}: {NO_CODE}: {entries} entries", d.to)
+    };
+    Line::note("; ", text)
 }
 
 /// The addresses `insn` may print a name for: its branch target, or its rip-relative operand.
@@ -1087,8 +1223,11 @@ pub fn passed_along(
     // The function's own instructions: where it hands a register on comes first, before where a
     // callee the run followed into does.
     let own_code: BTreeSet<u64> = at(&record.address)
-        .and_then(|a| image.decode(a, LIMIT).ok())
-        .map(|insns| insns.iter().map(Instruction::ip).collect())
+        .and_then(|a| {
+            let listed = naming.tables.map(|t| t.listed(a)).unwrap_or_default();
+            Decoded::read(image, nid, a, None, None, &listed).ok()
+        })
+        .map(|code| code.insns.iter().map(Instruction::ip).collect())
         .unwrap_or_default();
     let floor = atlas_choices::names::floor_of(&record, "arity").unwrap_or(0) as usize;
     let own = |register: &str| {

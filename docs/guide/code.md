@@ -51,7 +51,9 @@ precise words on its hover.
 
 ![pl1SObUN+Jg's assembly: addresses, instructions, the strings they load](img/code-listing.png)
 
-The assembly is the function's instructions, each at its address, with the string a load reaches
+The assembly is the function's instructions, each at its address, the cases of a `switch` among them
+where its jump table can be read (a note at the jump says where it cannot, and a table that lies among
+the instructions is one line), with the string a load reaches
 beside it, and each call by the callee's name.
 
 ![sceTinyErrnoWrapper's C and its assembly side by side, an instruction clicked](img/assembly-both.png)

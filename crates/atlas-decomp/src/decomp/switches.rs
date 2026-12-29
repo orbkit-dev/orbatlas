@@ -347,6 +347,7 @@ mod tests {
     fn table(end: End, targets: &[u64], after: Option<(usize, u64)>) -> Table {
         Table {
             at: 0x900,
+            width: 4,
             end,
             targets: targets.to_vec(),
             beyond: Vec::new(),

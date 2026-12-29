@@ -5,8 +5,10 @@
 //! `check` share this rule, including readings in caller corpora.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use atlas_decomp::listing::{Decoded, Line, Naming};
+use atlas_decomp::tables::Tables;
 use atlas_image::{callsites, image::Image};
 use serde_json::Value;
 
@@ -145,6 +147,8 @@ pub(crate) struct Evidence {
     pub(crate) import_sites: Vec<callsites::Site>,
     thunks: BTreeSet<u64>,
     import_callers: std::collections::BTreeMap<(String, String), BTreeSet<u64>>,
+    /// The image's jump tables, whose bytes are no instruction (atl-107.86).
+    pub(crate) tables: Arc<Tables>,
 }
 
 /// The conditional jumps that leave a function for the start of another, or for an import's PLT
@@ -214,7 +218,7 @@ fn conditional_tails(
 }
 
 impl Evidence {
-    pub(crate) fn read(elf: &[u8], image: &Image) -> Result<Self, String> {
+    pub(crate) fn read(elf: &[u8], image: &Arc<Image>) -> Result<Self, String> {
         let parsed = callsites::Image::parse(elf)?;
         let functions = parsed.functions();
         let starts = functions
@@ -283,6 +287,7 @@ impl Evidence {
             })
             .collect();
         let mut evidence = Self {
+            tables: Arc::new(Tables::new(Arc::clone(image), &functions)),
             functions,
             calls,
             import_sites,
@@ -333,7 +338,7 @@ impl Evidence {
     }
 
     /// The listing the instruction at `address` is read in, by the image alone; `None` where no
-    /// listing has an instruction that starts there.
+    /// listing has an instruction that starts there, as none has in a jump table that is read.
     pub(crate) fn listed(&self, image: &Image, address: u64) -> Result<Option<Decoded>, String> {
         let bounds = self
             .functions
@@ -342,7 +347,7 @@ impl Evidence {
             .find(|&&(start, end)| start <= address && address < end)
             .copied();
         if let Some((start, end)) = bounds {
-            if let Ok(code) = Decoded::range(image, start, end) {
+            if let Ok(code) = Decoded::code(&self.tables, start, end, None) {
                 if code.starts(address) {
                     return Ok(Some(code));
                 }
@@ -388,7 +393,7 @@ impl Evidence {
                 .min(segment.vaddr.saturating_add(segment.memsz))
         });
         loop {
-            let code = Decoded::range_prefix(image, anchor, end, 513)?;
+            let code = Decoded::code(&self.tables, anchor, end, Some(513))?;
             if code.starts(address) {
                 return Ok(Some(code));
             }
@@ -518,6 +523,7 @@ impl Evidence {
                     syscalls: naming.syscalls,
                     args: Vec::new(),
                     errno: naming.errno,
+                    tables: None,
                 };
                 std::iter::once(&code).chain(&alone).any(|code| {
                     listed(code, naming).is_some_and(|p| same_instruction(&q, &p))

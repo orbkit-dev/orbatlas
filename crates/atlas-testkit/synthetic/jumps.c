@@ -80,6 +80,14 @@
  *   sceJumpsEither    one of two tables, by the path taken.
  *   sceJumpsSelf      a branch to itself, before an indexed jump.
  *   sceJumpsDatum     reads a datum as an integer, sceJumpsTyped, whose table follows, as a float.
+ *   sceJumpsEarly     what its compare leaves for comes before its cases, and one of these jumps on to an
+ *                     end no branch leads to: its branches alone end it before the first case.
+ *   sceJumpsVast      so too, its first case longer than a listing.
+ *   sceJumpsWithin    as sceJumpsEarly, its table behind its cases among its own instructions, and behind
+ *                     the table the end one case jumps on to.
+ *   sceJumpsWithout   so too with no compare: a word that is no entry follows the table.
+ *   sceJumpsAfter     its table lies in the code behind the function's end.
+ *   sceJumpsLoaded    a jump to an address loaded from memory, and no other.
  *   sceJumpsOther     a caller of sceJumpsByte and sceJumpsOpen; sceJumpsCaller of sceJumpsDead and
  *                     sceJumpsOpen.
  */
@@ -878,4 +886,59 @@ __asm__(".text\n"
 	"jumps_either_table:\n .quad .Leither0\n .quad .Leither1\n .quad 0\n"
 	"jumps_either_second:\n .quad .Leither1\n .quad .Leither0\n .quad 0\n"
 	".section .data\n.p2align 2\njumps_datum:\n .long 0\n"
+	".text\n"
+	BEGIN("sceJumpsEarly")
+	" cmpl $2, %edi\n ja .Learly_other\n movl %edi, %eax\n" THROUGH("jumps_early_table")
+	CASE(".Learly_other", "0x70035FF")
+	".Learly0:\n movl $0x7003500, %eax\n jmp .Learly_end\n"
+	CASE(".Learly1", "0x7003501")
+	".Learly2:\n movl $0x7003502, %eax\n retq\n"
+	".Learly_end:\n addl $0x10, %eax\n retq\n"
+	END("sceJumpsEarly")
+
+	BEGIN("sceJumpsVast")
+	" cmpl $1, %edi\n ja .Lvast_other\n movl %edi, %eax\n" THROUGH("jumps_vast_table")
+	CASE(".Lvast_other", "0x70039FF")
+	".Lvast0:\n .rept 4000\n incl %eax\n .endr\n retq\n"
+	CASE(".Lvast1", "0x7003901")
+	END("sceJumpsVast")
+	".section .rodata\n"
+	"jumps_early_table:\n"
+	ENTRY("jumps_early_table", ".Learly0") ENTRY("jumps_early_table", ".Learly1")
+	ENTRY("jumps_early_table", ".Learly2")
+	NEXT("jumps_early_table")
+	"jumps_vast_table:\n"
+	ENTRY("jumps_vast_table", ".Lvast0") ENTRY("jumps_vast_table", ".Lvast1")
+	NEXT("jumps_vast_table")
+	".text\n"
+	BEGIN("sceJumpsWithin")
+	" cmpl $2, %edi\n ja .Lwithin_other\n movl %edi, %eax\n" THROUGH("jumps_within_table")
+	CASE(".Lwithin_other", "0x7003CFF")
+	".Lwithin0:\n movl $0x7003C00, %eax\n jmp .Lwithin_end\n"
+	CASE(".Lwithin1", "0x7003C01") CASE(".Lwithin2", "0x7003C02")
+	"jumps_within_table:\n"
+	ENTRY("jumps_within_table", ".Lwithin0") ENTRY("jumps_within_table", ".Lwithin1")
+	ENTRY("jumps_within_table", ".Lwithin2")
+	".Lwithin_end:\n addl $0x7003C10, %eax\n retq\n"
+	END("sceJumpsWithin")
+
+	BEGIN("sceJumpsWithout")
+	" movl %edi, %eax\n" THROUGH("jumps_without_table")
+	".Lwithout0:\n movl $0x7003D00, %eax\n addl $0x7003D20, %eax\n addl $0x7003D30, %eax\n jmp .Lwithout_end\n"
+	CASE(".Lwithout1", "0x7003D01")
+	"jumps_without_table:\n"
+	ENTRY("jumps_without_table", ".Lwithout0") ENTRY("jumps_without_table", ".Lwithout1")
+	" .long 0x1000000\n"
+	".Lwithout_end:\n addl $0x7003D10, %eax\n retq\n"
+	END("sceJumpsWithout")
+
+	BEGIN("sceJumpsAfter")
+	" cmpl $1, %edi\n ja .Lafter_other\n movl %edi, %eax\n" THROUGH("jumps_after_table")
+	CASE(".Lafter_other", "0x7003EFF") CASE(".Lafter0", "0x7003E00") CASE(".Lafter1", "0x7003E01")
+	END("sceJumpsAfter")
+	"jumps_after_table:\n"
+	ENTRY("jumps_after_table", ".Lafter0") ENTRY("jumps_after_table", ".Lafter1")
+	BEGIN("sceJumpsLoaded")
+	" movq (%rdi), %rcx\n movl $0x7003F00, %eax\n jmpq *%rcx\n"
+	END("sceJumpsLoaded")
 	".text\n");

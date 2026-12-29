@@ -32,7 +32,13 @@ pub enum Verdict {
 
 /// An image's code, each executable segment's `[start, end)`, or why it does not read.
 type Code = Result<Vec<(u64, u64)>, String>;
-type Instructions = Result<(atlas_image::image::Image, crate::reading::Evidence), String>;
+type Instructions = Result<
+    (
+        std::sync::Arc<atlas_image::image::Image>,
+        crate::reading::Evidence,
+    ),
+    String,
+>;
 
 /// The caller corpora of one platform of a store, `<store>/<platform>/callers`, each corpus's
 /// images and each image's code read once.
@@ -160,7 +166,7 @@ impl Corpora {
             .or_insert_with(|| {
                 let raw = std::fs::read(&path).map_err(|e| e.to_string())?;
                 let elf = atlas_image::sce::unwrap_self(raw)?;
-                let image = atlas_image::image::Image::read(elf.clone())?;
+                let image = std::sync::Arc::new(atlas_image::image::Image::read(elf.clone())?);
                 let evidence = crate::reading::Evidence::read(&elf, &image)?;
                 Ok((image, evidence))
             });

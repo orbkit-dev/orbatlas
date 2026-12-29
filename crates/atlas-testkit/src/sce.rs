@@ -1421,6 +1421,12 @@ pub const JUMPS_EXPORTS: &[&str] = &[
     "sceJumpsSelf",
     "sceJumpsDatum",
     "sceJumpsTyped",
+    "sceJumpsEarly",
+    "sceJumpsVast",
+    "sceJumpsWithin",
+    "sceJumpsWithout",
+    "sceJumpsAfter",
+    "sceJumpsLoaded",
 ];
 
 /// jumps.c built into `<out>/jumps.oelf`: module libSceJumps, whose jump tables lie one after

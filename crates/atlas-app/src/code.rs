@@ -19,6 +19,7 @@ use crate::Session;
 use atlas_decomp::decomp::{Decomp, Decompiler};
 use atlas_decomp::ghidra_facts::{self, Facts, Function, Library};
 use atlas_decomp::listing::{self, Jump, Line, Naming};
+use atlas_decomp::tables::Tables;
 use atlas_external::freebsd::Syscall;
 use atlas_image::ghidra_image::{self, BinaryImage};
 use atlas_image::image::Image;
@@ -113,9 +114,9 @@ struct Opened {
     evidence: crate::reading::Evidence,
     image: Arc<Image>,
     objects: Vec<atlas_decomp::objects::Exported>,
-    /// The image's jump tables (atl-107.76), each read when decomp reads its function wrong, and kept
-    /// with the image: they follow from it alone.
-    tables: std::sync::OnceLock<Arc<atlas_decomp::tables::Tables>>,
+    /// Its jump tables (atl-107.76), each read when decomp reads its function wrong, or the function is
+    /// listed or cited (atl-107.86), and kept with the image: they follow from it alone.
+    tables: Arc<Tables>,
     /// ATL-59.11: how many direct calls and jumps of the image reach each function start, an
     /// export or not, a conditional jump counted (ATL-107.66), which [`Image::unexported`]'s own
     /// count leaves out; none where the image lists no function.
@@ -127,17 +128,6 @@ struct Opened {
 }
 
 impl Opened {
-    fn tables(&self, facts: &Facts) -> Arc<atlas_decomp::tables::Tables> {
-        let new = || {
-            let image = Arc::clone(&self.image);
-            Arc::new(atlas_decomp::tables::Tables::new(
-                image,
-                facts.relocated.clone(),
-            ))
-        };
-        Arc::clone(self.tables.get_or_init(new))
-    }
-
     fn bounds(&self, address: u64) -> Option<(u64, u64)> {
         let i = self
             .functions
@@ -182,7 +172,7 @@ fn open_from(
     let path = atlas_measure::module_cache::Wanted::of(cache, home, measured)?.path;
     let at = |e: String| format!("{}: {e}", path.display());
     let elf = atlas_image::sce::unwrap_self(raw).map_err(at)?;
-    let image = Image::read(elf.clone()).map_err(at)?;
+    let image = Arc::new(Image::read(elf.clone()).map_err(at)?);
     let objects = atlas_decomp::objects::exported(&elf, &image);
     let evidence = crate::reading::Evidence::read(&elf, &image)?;
     let graph = crate::xrefs::FunctionGraph::read(&elf, &image, &evidence);
@@ -196,10 +186,10 @@ fn open_from(
     };
     let functions = evidence.functions.clone();
     Ok(Opened {
+        tables: Arc::clone(&evidence.tables),
         evidence,
-        image: Arc::new(image),
+        image,
         objects,
-        tables: std::sync::OnceLock::new(),
         direct_callers,
         graph,
         functions,
@@ -990,6 +980,15 @@ impl Code {
                     format!("stopped at exclusive end {end:#x} or before undecodable bytes"),
                 )
             };
+            // A table passed over is a line of its own there, and none of the instructions here.
+            let shown = raw
+                .iter()
+                .take_while(|l| l.address.is_none() || l.address != next_address);
+            let tables = shown
+                .filter(|l| l.address.is_none())
+                .flat_map(|l| &l.notes)
+                .filter(|n| n.contains(listing::NO_CODE));
+            let note = tables.fold(note, |note, table| format!("{note}; {table}"));
             Ok(atlas_api::AssemblyListing {
                 library: range.library.clone(),
                 image: measured["image"]["name"]
@@ -1158,7 +1157,9 @@ impl Code {
         let measured = view.as_ref();
         let mut images = self.images.borrow_mut();
         let image = self.opened(&mut images, measured)?;
-        f(image, &self.naming(session, measured, args))
+        let mut naming = self.naming(session, measured, args);
+        naming.tables = Some(&image.tables);
+        f(image, &naming)
     }
 
     /// The names the code of the image `measured` names is listed with, `measured` its own view.
@@ -1196,6 +1197,7 @@ impl Code {
             syscalls: &self.syscalls,
             args,
             errno: Some(crate::generator::errno_of),
+            tables: None,
         }
     }
 }
@@ -1755,7 +1757,7 @@ impl Code {
                         );
                         let images = self.images.borrow();
                         if let Some(Ok(opened)) = images.get(&library).map(|i| &i.opened) {
-                            decompiler.set_tables(&library, opened.tables(&facts));
+                            decompiler.set_tables(&library, Arc::clone(&opened.tables));
                         }
                         let open = Open {
                             decompiler_image: library.clone(),
@@ -2129,7 +2131,7 @@ impl Apart {
             self.facts.recoverable.clone(),
             self.given.decomp.clone(),
         );
-        decompiler.set_tables(&self.decompiler_image, opened.tables(&self.facts));
+        decompiler.set_tables(&self.decompiler_image, Arc::clone(&opened.tables));
         Ok(ApartReader {
             apart: self,
             opened,

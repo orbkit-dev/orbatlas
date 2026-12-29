@@ -11,12 +11,14 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 
 use atlas_decomp::decomp::{Decomp, Decompiler};
-use atlas_decomp::listing::Naming;
-use atlas_decomp::tables::{End, Tables};
+use atlas_decomp::listing::{self, Decoded, Line, Naming};
+use atlas_decomp::tables::{End, Listed, Tables};
+use atlas_image::callsites;
 use atlas_image::ghidra_image::{binary_image, BinaryImage};
 use atlas_image::image::{self, Image};
 use atlas_testkit::sce::JUMPS_EXPORTS;
 use atlas_testkit::{nid, sha256};
+use serde_json::json;
 
 fn raw() -> &'static Vec<u8> {
     static RAW: OnceLock<Vec<u8>> = OnceLock::new();
@@ -31,6 +33,8 @@ struct Module {
     image: Arc<Image>,
     written: BinaryImage,
     tables: Arc<Tables>,
+    /// What `.eh_frame` lists.
+    functions: Vec<(u64, u64)>,
 }
 
 fn module() -> Module {
@@ -46,13 +50,14 @@ fn module() -> Module {
         ..Default::default()
     };
     let written = binary_image(&image, &naming);
-    let relocated = atlas_decomp::cells::relocated(&image, &written);
     let image = Arc::new(image);
-    let tables = Arc::new(Tables::new(Arc::clone(&image), relocated));
+    let functions = callsites::Image::parse(raw()).expect("jumps").functions();
+    let tables = Arc::new(Tables::new(Arc::clone(&image), &functions));
     Module {
         image,
         written,
         tables,
+        functions,
     }
 }
 
@@ -100,6 +105,21 @@ impl Module {
             .rev()
             .map(|a| (self.tables.holder(a), a));
         held.find(|(held, a)| a != held).expect("a function")
+    }
+
+    /// Where `.eh_frame` ends the function `name`.
+    fn end(&self, name: &str) -> u64 {
+        let at = self.at(name);
+        self.functions.iter().find(|f| f.0 == at).expect(name).1
+    }
+
+    /// The listing of `name`, with `tables` or by its branches alone.
+    fn listing(&self, name: &str, tables: Option<&Tables>) -> Vec<Line> {
+        let naming = Naming {
+            tables,
+            ..Default::default()
+        };
+        listing::list_export(&self.image, &nid(name), &naming).expect(name)
     }
 
     fn c(&self, name: &str, told: bool) -> String {
@@ -849,4 +869,405 @@ fn a_function_runs_on_into_the_next_alone() {
                 .wrong(runs, &BTreeSet::from([runs, after]))
                 .is_empty()
     );
+}
+
+fn shown(lines: &[Line]) -> String {
+    lines.iter().map(|l| l.text() + "\n").collect()
+}
+
+/// The instructions of `lines`, each at its address.
+fn instructions(lines: &[Line]) -> Vec<u64> {
+    lines.iter().filter_map(|l| l.address).collect()
+}
+
+/// The notes of `lines` that speak of a jump or of where the listing ends.
+fn said(lines: &[Line]) -> Vec<&str> {
+    lines
+        .iter()
+        .flat_map(|l| &l.notes)
+        .map(String::as_str)
+        .filter(|n| {
+            n.contains("jump")
+                || n.contains("words")
+                || n.contains("cases")
+                || n.contains("the listing stops")
+        })
+        .collect()
+}
+
+/// atl-107.86: the cases of a table lie past what the function's branches lead to, and the listing has
+/// them, and what a case jumps on to; it is then the listing `.eh_frame`'s bounds give, in which a source
+/// is read. The control: without the tables it ends before the first case.
+#[test]
+fn a_listing_has_the_cases_its_table_leads_to() {
+    let m = module();
+    let lines = m.listing("sceJumpsEarly", Some(&m.tables));
+    let (text, alone) = (shown(&lines), m.listing("sceJumpsEarly", None));
+    for own in ["0x7003500", "0x7003501", "0x7003502", "0x70035ff"] {
+        assert!(text.contains(own), "{own}: {text}");
+    }
+    assert!(
+        text.contains("add    eax, 0x10") && said(&lines).is_empty(),
+        "{text}"
+    );
+    assert!(!foreign(&text), "{text}");
+    let (start, end) = (m.at("sceJumpsEarly"), m.end("sceJumpsEarly"));
+    let range = Decoded::range(&m.image, start, end).unwrap();
+    assert!(instructions(&lines).iter().all(|a| range.starts(*a)));
+    assert_eq!(
+        range.bounds().unwrap().1,
+        *instructions(&lines).last().unwrap()
+    );
+    let alone = shown(&alone);
+    assert!(alone.contains("0x70035ff"), "{alone}");
+    assert!(!alone.contains("0x7003500"), "the control: {alone}");
+}
+
+/// A table no compare ends: its cases are listed, the listing says how many words were read, and nothing
+/// of the function the words after them lead to. The control: those words do lead there.
+#[test]
+fn a_listing_reads_a_table_of_no_known_end_no_farther() {
+    let m = module();
+    let lines = m.listing("sceJumpsOpen", Some(&m.tables));
+    let text = shown(&lines);
+    assert!(
+        text.contains("0x7000d00") && text.contains("0x7000d02"),
+        "{text}"
+    );
+    assert!(!foreign(&text), "{text}");
+    let [note] = said(&lines)[..] else {
+        panic!("{text}")
+    };
+    assert!(
+        note.contains("the end of the jump's table is not known: 3 of its words"),
+        "{note}"
+    );
+    assert!(said(&m.listing("sceJumpsOpen", None)).is_empty());
+    let jumps = m.tables.jumps(m.at("sceJumpsOpen"), &BTreeSet::new());
+    let beyond = &jumps[0].1.as_ref().expect("a table").beyond;
+    let (next, end) = (m.at("sceJumpsNext"), m.end("sceJumpsNext"));
+    assert!(
+        beyond.iter().any(|t| (next..end).contains(t)),
+        "the control"
+    );
+}
+
+/// Where no table is read the listing ends as its branches do, and says so at the jump. The controls:
+/// a table that is read, and a call through a table of functions, say nothing.
+#[test]
+fn a_listing_says_which_jump_is_not_read() {
+    let m = module();
+    let lines = m.listing("sceJumpsHidden", Some(&m.tables));
+    let alone = m.listing("sceJumpsHidden", None);
+    assert_eq!(instructions(&alone), instructions(&lines));
+    let [note, last] = said(&lines)[..] else {
+        panic!("{}", shown(&lines))
+    };
+    assert_eq!("where this jump leads is not read", note);
+    let end = m.end("sceJumpsHidden");
+    assert!(
+        last.contains(&format!("the function at {end:#x}")),
+        "{last}"
+    );
+    let jump = lines.iter().find(|l| !l.notes.is_empty()).unwrap();
+    assert!(jump.text().contains("jmp    rax"), "{}", jump.text());
+    // As a range of its bounds too, which holds all of it, so nothing more is said.
+    let naming = Naming {
+        tables: Some(&m.tables),
+        ..Default::default()
+    };
+    let start = m.at("sceJumpsHidden");
+    let range = listing::list_range(&m.image, start, end, &naming).unwrap();
+    assert_eq!(vec![note], said(&range));
+    for name in ["sceJumpsEarly", "sceJumpsCalls"] {
+        assert!(said(&m.listing(name, Some(&m.tables))).is_empty(), "{name}");
+    }
+    let of = |name| m.tables.listed(m.at(name));
+    assert_eq!(Listed::default(), of("sceJumpsCalls"), "no case of it");
+    assert!(of("sceJumpsEarly").cases, "the control");
+    let calls = |tables| instructions(&m.listing("sceJumpsCalls", tables));
+    assert_eq!(calls(None), calls(Some(&m.tables)));
+}
+
+/// Where the image does not say where the function ends, nothing is listed past its branches, and the
+/// listing says so. The control: the same tables with the function's end.
+#[test]
+fn a_function_of_no_known_end_gains_no_code() {
+    let m = module();
+    let blind = Tables::new(Arc::clone(&m.image), &[]);
+    let lines = m.listing("sceJumpsEarly", Some(&blind));
+    let alone = instructions(&m.listing("sceJumpsEarly", None));
+    assert_eq!(alone, instructions(&lines));
+    let [note] = said(&lines)[..] else {
+        panic!("{}", shown(&lines))
+    };
+    assert!(
+        note.contains("does not say where the function ends"),
+        "{note}"
+    );
+    // The extent it would be read in can be most of the image, so nothing is.
+    assert_eq!((0, false), blind.asked());
+    let known = instructions(&m.listing("sceJumpsEarly", Some(&m.tables)));
+    assert!(known.len() > alone.len(), "the control");
+}
+
+/// A listing holds 4000 instructions, and one a table leads past them says where it is cut.
+#[test]
+fn a_listing_cut_short_says_where() {
+    let m = module();
+    let lines = m.listing("sceJumpsVast", Some(&m.tables));
+    let listed = instructions(&lines);
+    assert_eq!(4000, listed.len());
+    let end = m.end("sceJumpsVast");
+    let note = lines.last().unwrap().text();
+    assert!(
+        note.contains("the listing stops at")
+            && note.contains(&format!("the function at {end:#x}")),
+        "{note}"
+    );
+    assert!(said(&m.listing("sceJumpsEarly", Some(&m.tables))).is_empty());
+}
+
+/// Every function of the module keeps the listing its branches give it, and gains only its own code; a
+/// jump into what it gains names it by its label. The control: some do gain.
+#[test]
+fn a_listing_only_gains_and_only_its_own_code() {
+    let m = module();
+    let mut gained = BTreeSet::new();
+    for name in JUMPS_EXPORTS {
+        let (alone, lines) = (m.listing(name, None), m.listing(name, Some(&m.tables)));
+        let text = |l: &Line| Some((l.address?, listed_text(l)));
+        let (before, after): (Vec<_>, Vec<_>) = (
+            alone.iter().filter_map(text).collect(),
+            lines.iter().filter_map(text).collect(),
+        );
+        let kept = after[..before.len()].iter().map(|(at, text)| {
+            let label = text.split_once(".L").map(|(_, to)| to);
+            let to = label.and_then(|to| u64::from_str_radix(to, 16).ok());
+            let gained = to.is_some_and(|to| before.iter().all(|(at, _)| *at != to));
+            let text = text.replace(".L", if gained { "0x" } else { ".L" });
+            (*at, text)
+        });
+        assert_eq!(before, kept.collect::<Vec<_>>(), "{name}");
+        let last = after.last().expect(name).0;
+        if after.len() > before.len() {
+            assert!(last < m.end(name), "{name}");
+            gained.insert(*name);
+        }
+    }
+    for name in [
+        "sceJumpsEarly",
+        "sceJumpsOpen",
+        "sceJumpsMask",
+        "sceJumpsVast",
+    ] {
+        assert!(gained.contains(name), "{name}: {gained:?}");
+    }
+    assert!(!gained.contains("sceJumpsPlain"), "{gained:?}");
+}
+
+/// The bytes of a table that lies among a function's instructions, its words and no more: the jump goes
+/// through the address the `lea` before it loads.
+fn table_in(m: &Module, name: &str) -> (u64, u64) {
+    let jumps = m.tables.jumps(m.at(name), &BTreeSet::new());
+    let table = jumps[0].1.as_ref().expect(name);
+    (table.at, table.at + 4 * table.targets.len() as u64)
+}
+
+/// The instructions of `lines` that have a byte in `[from, to)`.
+fn among(m: &Module, lines: &[Line], (from, to): (u64, u64)) -> usize {
+    let holds = |at: &u64| {
+        let bytes = listing::range_bytes(&m.image, *at, *at + 15).unwrap();
+        let one = iced_x86::Decoder::with_ip(64, &bytes, *at, 0).decode();
+        *at < to && one.next_ip() > from
+    };
+    instructions(lines).iter().filter(|a| holds(a)).count()
+}
+
+/// atl-107.86: a table can lie among the function's own instructions. None of its bytes is listed, as an
+/// export's code or as a range, whole or a few instructions; one line says what lies there, and the code
+/// behind it is listed. The control: the bytes do decode, and are listed where no table is known.
+#[test]
+fn a_table_among_the_code_is_not_listed_as_code() {
+    let m = module();
+    for (name, entries, behind) in [
+        ("sceJumpsWithin", 3, "0x7003c10"),
+        ("sceJumpsWithout", 2, "0x7003d10"),
+    ] {
+        let (start, end) = (m.at(name), m.end(name));
+        let table = table_in(&m, name);
+        assert!(start < table.0 && table.1 < end, "{name}: among its code");
+        let naming = |tables| Naming {
+            tables,
+            ..Default::default()
+        };
+        let all = |tables| {
+            let naming = naming(tables);
+            [
+                listing::list_export(&m.image, &nid(name), &naming),
+                listing::list_range(&m.image, start, end, &naming),
+                listing::list_range_prefix(&m.image, start, end, &naming, 100),
+                // From the last instruction before the table on.
+                listing::list_range_prefix(&m.image, table.0 - 1, end, &naming, 100),
+            ]
+        };
+        for lines in all(Some(&*m.tables)) {
+            let lines = lines.expect(name);
+            let text = shown(&lines);
+            // The word after a table of no known end is none of the code either.
+            let word = 4 * u64::from(name == "sceJumpsWithout");
+            let data = (table.0, table.1 + word);
+            assert_eq!(0, among(&m, &lines, data), "{name}: {text}");
+            assert!(text.contains(behind), "{name}: {text}");
+            let says =
+                |l: &&Line| l.address.is_none() && l.text().contains("a jump table, no code");
+            let [line] = lines.iter().filter(says).collect::<Vec<_>>()[..] else {
+                panic!("{name}: {text}")
+            };
+            let line = line.text();
+            assert!(line.contains(&format!("{:#x}", table.0)), "{line}");
+            assert!(line.contains(&format!("{entries} ")), "{line}");
+            assert_eq!(name == "sceJumpsWithout", line.contains("is not known"));
+        }
+        let blind = listing::list_range_prefix(&m.image, table.0, end, &naming(None), 100);
+        assert!(among(&m, &blind.unwrap(), table) > 0, "the control: {name}");
+    }
+}
+
+/// So too a table behind the end of its function, in no function: the code of a range that runs on into
+/// it leaves it out. The control: the same range without the tables.
+#[test]
+fn a_table_behind_its_function_is_not_listed_as_code() {
+    let m = module();
+    let (from, table) = (m.at("sceJumpsAfter"), table_in(&m, "sceJumpsAfter"));
+    assert!(table.0 >= m.end("sceJumpsAfter"), "behind its end");
+    let list = |tables| {
+        let naming = Naming {
+            tables,
+            ..Default::default()
+        };
+        listing::list_range_prefix(&m.image, from, table.1, &naming, 100).unwrap()
+    };
+    let lines = list(Some(&*m.tables));
+    assert_eq!(0, among(&m, &lines, table), "{}", shown(&lines));
+    assert!(shown(&lines).contains("0x7003e01"), "{}", shown(&lines));
+    assert!(lines.last().unwrap().text().contains(listing::NO_CODE));
+    assert!(among(&m, &list(None), table) > 0, "the control");
+    let code = |count| Decoded::code(&m.tables, table.0, table.1, count).unwrap();
+    assert!(!code(Some(1)).starts(table.0) && !code(None).starts(table.0));
+}
+
+/// The note at a jump counts the words that lead into the function listed, and apart from them those
+/// that lead elsewhere, a cold part here. The control: a table that leads nowhere else.
+#[test]
+fn a_note_counts_the_cases_of_the_function_alone() {
+    let m = module();
+    let elsewhere = "1 of the table's words lead to code outside the function's extent";
+    let noted = |name| {
+        let lines = m.listing(name, Some(&m.tables));
+        said(&lines).concat()
+    };
+    let rare = noted("sceJumpsOpenRare");
+    assert!(rare.contains(elsewhere), "{rare}");
+    let (own, all) = own_and_all(&m, "sceJumpsOpenRare");
+    assert_eq!(all, own + 1);
+    let count = format!("{own} of its words lead into");
+    assert!(rare.contains(&count), "{rare}");
+    let known = noted("sceJumpsCold");
+    assert!(known.contains(elsewhere), "{known}");
+    assert!(!known.contains("is not known"), "{known}");
+    let open = noted("sceJumpsOpen");
+    assert!(
+        !open.contains("outside the function"),
+        "the control: {open}"
+    );
+}
+
+/// Where one entry of `.eh_frame` covers more than one function, a listing still ends at the next one's
+/// start; and of two entries with one start the nearer end counts. The control: the function alone.
+#[test]
+fn a_listing_ends_at_the_next_function_and_at_the_nearest_end() {
+    let m = module();
+    let (at, next) = (m.at("sceJumpsEarly"), m.at("sceJumpsVast"));
+    let (end, far) = (m.end("sceJumpsEarly"), m.end("sceJumpsVast"));
+    let list = |functions: &[(u64, u64)]| {
+        let tables = Tables::new(Arc::clone(&m.image), functions);
+        let lines = m.listing("sceJumpsEarly", Some(&tables));
+        *instructions(&lines).last().unwrap()
+    };
+    let last = list(&[(at, end)]);
+    assert!(at < last && last < end);
+    let covering = list(&[(at, far)]);
+    assert!(last <= covering && covering < next, "{covering:#x}");
+    // The last case alone lies past this end.
+    let near = m.listing("sceJumpsEarly", Some(&m.tables));
+    let cut = instructions(&near)[instructions(&near).len() - 2];
+    for both in [[(at, end), (at, cut)], [(at, cut), (at, end)]] {
+        assert!(list(&both) < cut, "{both:x?}");
+    }
+}
+
+/// A jump through a pointer loaded from memory goes through no table and gets no note, whether the
+/// function's end is known or not. The control: a jump of which nothing is known gets one in both.
+#[test]
+fn a_jump_through_a_pointer_gets_no_note() {
+    let m = module();
+    let blind = Tables::new(Arc::clone(&m.image), &[]);
+    let at = |name| {
+        let jumps = m.tables.jumps(m.at(name), &BTreeSet::new());
+        jumps.iter().find(|(_, t)| t.is_none()).expect(name).0
+    };
+    let has = |name, tables: &Tables| tables.listed(m.at(name)).said.contains_key(&at(name));
+    for tables in [&*m.tables, &blind] {
+        assert!(!has("sceJumpsHoist", tables));
+        assert!(!has("sceJumpsLoaded", tables));
+        assert!(has("sceJumpsHidden", tables), "the control");
+    }
+}
+
+/// atl-59.15 with atl-107.86: a call in a case only a table leads to is the function's own, so it is the
+/// one named before a callee's that lies lower. The control: without the tables it is not.
+#[test]
+fn a_register_passed_along_in_a_case_is_the_functions_own() {
+    let m = module();
+    let name = "sceJumpsEarly";
+    let case = *instructions(&m.listing(name, Some(&m.tables)))
+        .last()
+        .unwrap();
+    let callee = m.at("sceJumpsByte");
+    assert!(callee < case);
+    let edge = |at: u64| {
+        json!({"position": 0, "callee_position": 0, "at": format!("{at:#x}"),
+               "to": "import", "nid": nid("sceJumpsImported"), "moved": false})
+    };
+    let measured = json!({"functions": {nid(name): {
+        "address": format!("{:#x}", m.at(name)),
+        "arity": {"floor": {"value": 0}, "ceiling": {"value": 1}},
+        "flows": {"edges": [edge(callee), edge(case)]}}}});
+    let first = |tables| {
+        let naming = Naming {
+            tables,
+            ..Default::default()
+        };
+        listing::passed_along(&m.image, &measured, &nid(name), &naming, 0)[0].at
+    };
+    assert_eq!(case, first(Some(&*m.tables)));
+    assert_eq!(callee, first(None), "the control");
+}
+
+/// How many words of the table of `name` lead into the function, and how many it has.
+fn own_and_all(m: &Module, name: &str) -> (usize, usize) {
+    let (start, end) = (m.at(name), m.end(name));
+    // Asked for all the code it reads, its cold parts with it.
+    let far = BTreeSet::from([start, m.at("sceJumpsNext")]);
+    let jumps = m.tables.jumps(start, &far);
+    let targets = &jumps[0].1.as_ref().expect(name).targets;
+    let own = targets.iter().filter(|t| (start..end).contains(t)).count();
+    (own, targets.len())
+}
+
+/// The instruction of a line, without its notes.
+fn listed_text(l: &Line) -> String {
+    let spans = &l.spans[..l.note_at.unwrap_or(l.spans.len())];
+    spans.iter().map(|s| s.text.as_str()).collect()
 }

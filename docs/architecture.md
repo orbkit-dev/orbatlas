@@ -792,6 +792,24 @@ image calls, points at or jumps into but this function is the function's (a cold
 entry of its table leads there, or where a jump of it is not read. No table is read when an image
 is opened: what is read of a function is read when it is first needed, and is kept with the image.
 
+The assembly of an export ends, by the image alone, at the first `ret` or jump that no conditional
+branch leads past. A table's cases can lie after that, where the block for every other value comes
+before them. So where one of the function's tables is read, by the same `atlas_decomp::tables` and
+the same bound, the listing goes on to the end `.eh_frame` gives the function (`Tables::listed`,
+atl-107.86). That is the extent a source is verified in (`Evidence::listed`), so a listed case can be
+cited, and no other function's code is listed. The listing says at the jump where a table's end is not
+known, how many of its words lead out of the function listed, and where the jump is not read. Where the
+image gives the function no end no table is read, because nothing would be added, and the jump says that.
+Some modules keep a table in `.text`, behind the cases. No byte of a table that is read is an instruction:
+`Tables::data` gives the tables in a range, and a listing of an export or of a range and the check of a
+source (`Decoded::code`) leave their bytes out and go on behind them. One line of the listing says what
+lies there. Behind a table whose end is not known they go on where the function is known to lead.
+A jump through a pointer loaded from memory is no table and gets no note. A listing of such a function
+that stops before its end, where a jump is not read or at the 4000 instructions a listing holds, says
+so in its last line. The measurement, `Image::decode` and what they find are as
+before; so are the readers that take an export's instructions from it (the stack protector, the call
+effects and the syscall numbers decomp is told).
+
 A function that ends in a jump to an import is shown as a call of it and a return, whatever the size
 of the image (atl-107.80, `atlas_decomp::tail_imports`). The import's stub jumps to an address past
 the image, and decomp takes such a jump for a call only where it is longer than 0xffff bytes: in an

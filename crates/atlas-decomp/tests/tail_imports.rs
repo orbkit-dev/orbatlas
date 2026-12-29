@@ -52,9 +52,8 @@ fn module(large: bool) -> Module {
         ..Default::default()
     };
     let written = binary_image(&image, &naming);
-    let relocated = atlas_decomp::cells::relocated(&image, &written);
     let image = Arc::new(image);
-    let tables = Arc::new(Tables::new(Arc::clone(&image), relocated));
+    let tables = Arc::new(Tables::new(Arc::clone(&image), &[]));
     Module {
         image,
         written,

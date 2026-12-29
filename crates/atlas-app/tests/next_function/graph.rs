@@ -30,7 +30,7 @@ fn scanned_starts_exclude_import_stubs_with_a_planted_stub_control() {
     let path = atlas_testkit::sce::build_caller(&dir).unwrap();
     let raw = std::fs::read(path).unwrap();
     let elf = atlas_image::sce::unwrap_self(raw).unwrap();
-    let image = atlas_image::image::Image::read(elf.clone()).unwrap();
+    let image = std::sync::Arc::new(atlas_image::image::Image::read(elf.clone()).unwrap());
     let mut graph = FunctionGraph::read(
         &elf,
         &image,
@@ -84,7 +84,7 @@ fn a_conditional_jump_to_a_start_is_an_edge_with_and_without_unwind_bounds() {
         };
         let path = atlas_testkit::sce::build_exporting(&dir, flags, also).unwrap();
         let elf = atlas_image::sce::unwrap_self(std::fs::read(path).unwrap()).unwrap();
-        let image = atlas_image::image::Image::read(elf.clone()).unwrap();
+        let image = std::sync::Arc::new(atlas_image::image::Image::read(elf.clone()).unwrap());
         let evidence = crate::reading::Evidence::read(&elf, &image).unwrap();
         assert_eq!(evidence.functions.is_empty(), plain);
         let start = image.export_address(&atlas_shared::nid(own)).unwrap();
@@ -124,7 +124,7 @@ fn scanned_exports_keep_their_library_with_an_owner_removal_control() {
     let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let path = atlas_testkit::sce::build_caller(&dir).unwrap();
     let elf = atlas_image::sce::unwrap_self(std::fs::read(path).unwrap()).unwrap();
-    let image = atlas_image::image::Image::read(elf.clone()).unwrap();
+    let image = std::sync::Arc::new(atlas_image::image::Image::read(elf.clone()).unwrap());
     let mut graph = FunctionGraph::read(
         &elf,
         &image,

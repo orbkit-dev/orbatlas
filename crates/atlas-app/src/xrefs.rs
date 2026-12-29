@@ -40,7 +40,14 @@ pub fn caller_listing(
     }
     let listed = atlas_image::image::Image::read(raw)
         .map_err(|e| format!("{}: {e}", image.path.display()))?;
-    atlas_decomp::listing::list_range(&listed, start, end, naming)
+    // Of this one function; an image is read again for each caller shown.
+    let listed = std::sync::Arc::new(listed);
+    let tables = atlas_decomp::tables::Tables::new(std::sync::Arc::clone(&listed), &[(start, end)]);
+    let naming = Naming {
+        tables: Some(&tables),
+        ..naming.clone()
+    };
+    atlas_decomp::listing::list_range(&listed, start, end, &naming)
 }
 
 /// Where the index and the runs are read from.

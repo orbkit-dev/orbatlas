@@ -86,10 +86,8 @@ fn identical_bytes_keep_each_images_facts_with_same_image_hit_control() {
     }
 }
 
-/// atl-107.76: opening an image reads no jump table; a function decomp read wrong is what asks for
-/// them, and they stay with the image when it is opened in decomp again for what a person changed.
-#[test]
-fn jump_tables_are_read_when_a_reading_is_wrong_and_kept_with_the_image() {
+/// jumps.c's module in a store of its own, and its measurement.
+fn jumps_measured() -> (atlas_testkit::temp::TempDir, serde_json::Value) {
     let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let built = atlas_testkit::sce::build_jumps(&root.join("build")).unwrap();
     let modules = root.join("store/ps4/firmware/1.00/system/common/lib");
@@ -101,6 +99,153 @@ fn jump_tables_are_read_when_a_reading_is_wrong_and_kept_with_the_image() {
         ..Default::default()
     };
     let measured = atlas_measure::ingest::ingest(&placed, &options).unwrap();
+    (root, measured)
+}
+
+/// atl-107.86: the listing the application shows has the cases only a table leads to, and a source holds
+/// that quotes one, or a jump into them as the listing prints it now and as it did before. The controls:
+/// another function's instruction and another text are refused, and the branches alone list no case.
+#[test]
+fn a_case_only_a_table_leads_to_is_listed_and_quoted() {
+    let (root, measured) = jumps_measured();
+    let names = crate::NamesPath::new(root.join("names/libSceJumps.yaml")).unwrap();
+    let session = Session::from_parts(names, measured.clone(), None).unwrap();
+    let code = Code::open(&root.join("store"), &measured);
+    let lines = |name: &str| code.lines(&session, &atlas_testkit::nid(name)).unwrap();
+    let find = |name: &str, what: &str| {
+        let lines = lines(name);
+        let line = lines
+            .iter()
+            .find(|l| l.address.is_some() && l.text().contains(what));
+        let line = line.unwrap_or_else(|| panic!("{name}: {what}"));
+        (line.address.unwrap(), crate::reading::instruction(line))
+    };
+    let holds = |name: &str, (at, insn): (u64, &str)| {
+        let start = lines(name).iter().find_map(|l| l.address);
+        let source = json!({"kind":"model-reading", "model":"synthetic", "image":"libSceJumps.sprx",
+            "at":format!("{at:#x}"), "insn":insn});
+        let about = crate::reading::ReadingAbout::Code;
+        let verdict = code.reading_verdict(&session, &source, Ok(start), about, None);
+        matches!(verdict, crate::corpus_source::Verdict::Holds)
+    };
+    let (case, insn) = find("sceJumpsEarly", "0x7003501");
+    assert!(holds("sceJumpsEarly", (case, &insn)));
+    assert!(!holds("sceJumpsEarly", (case, "mov eax, 0x7003502")));
+    let (other, theirs) = find("sceJumpsNext", "0x7005e01");
+    assert!(!holds("sceJumpsEarly", (other, &theirs)));
+    assert!(holds("sceJumpsNext", (other, &theirs)));
+
+    let (jump, now) = find("sceJumpsHoist", "jmp    .L");
+    let before = now.replace(".L", "0x");
+    assert!(holds("sceJumpsHoist", (jump, &now)), "{now}");
+    assert!(holds("sceJumpsHoist", (jump, &before)), "{before}");
+
+    let image = Image::read(std::fs::read(root.join("build/jumps.oelf")).unwrap()).unwrap();
+    let nid = atlas_testkit::nid("sceJumpsEarly");
+    let alone = listing::list_export(&image, &nid, &Naming::default()).unwrap();
+    assert!(alone.iter().all(|l| l.address != Some(case)), "the control");
+}
+
+/// atl-107.86: no byte of a table that lies in the code can be cited, in its function or behind it, or
+/// is listed as a caller's code or as an assembly range; and the jump of a case is cited as the listing
+/// prints it, behind the table too. The controls: the first bytes of each table do decode, and the
+/// instruction before each is cited.
+#[test]
+fn a_table_among_the_code_is_no_source_and_a_case_beside_it_is_one() {
+    let (root, measured) = jumps_measured();
+    let names = crate::NamesPath::new(root.join("names/libSceJumps.yaml")).unwrap();
+    let session = Session::from_parts(names, measured.clone(), None).unwrap();
+    let code = Code::open(&root.join("store"), &measured);
+    let path = root.join("build/jumps.oelf");
+    let raw = std::fs::read(&path).unwrap();
+    let functions = atlas_image::callsites::Image::parse(&raw)
+        .unwrap()
+        .functions();
+    let image = Arc::new(Image::read(raw.clone()).unwrap());
+    let tables = Tables::new(Arc::clone(&image), &functions);
+    let naming = Naming::default();
+    for name in ["sceJumpsWithin", "sceJumpsWithout", "sceJumpsAfter"] {
+        let start = image.export_address(&atlas_testkit::nid(name)).unwrap();
+        let end = functions.iter().find(|f| f.0 == start).unwrap().1;
+        let verdict = |at: u64, insn: &str| {
+            let source = json!({"kind":"model-reading", "model":"synthetic",
+                "image":"libSceJumps.sprx", "at":format!("{at:#x}"), "insn":insn});
+            let about = crate::reading::ReadingAbout::Code;
+            code.reading_verdict(&session, &source, Ok(Some(start)), about, None)
+        };
+        let jumps = tables.jumps(start, &Default::default());
+        let table = jumps[0].1.as_ref().expect(name);
+        let to = table.at + 4 * table.targets.len() as u64;
+        let mut decoded = 0;
+        for at in table.at..to {
+            let one = listing::list_range_prefix(&image, at, at + 15, &naming, 1).unwrap();
+            let Some(line) = one.iter().find(|l| l.address.is_some()) else {
+                continue;
+            };
+            decoded += usize::from(at == table.at);
+            let verdict = verdict(at, &crate::reading::instruction(line));
+            let refused = matches!(
+                verdict,
+                crate::corpus_source::Verdict::Refused {
+                    code: "address-not-instruction",
+                    ..
+                }
+            );
+            assert!(refused, "{name} {at:#x}");
+        }
+        assert_eq!(1, decoded, "the control: {name}");
+
+        let lines = code.lines(&session, &atlas_testkit::nid(name)).unwrap();
+        for line in lines.iter().filter(|l| l.address.is_some()) {
+            let (at, insn) = (line.address.unwrap(), crate::reading::instruction(line));
+            let holds = verdict(at, &insn);
+            assert!(
+                matches!(holds, crate::corpus_source::Verdict::Holds),
+                "{name} {insn}"
+            );
+        }
+        let text: String = lines.iter().map(|l| l.text() + "\n").collect();
+        assert_eq!(
+            name != "sceJumpsAfter",
+            text.contains("jmp    .L"),
+            "{text}"
+        );
+
+        let range = atlas_api::AssemblyRange {
+            library: "libSceJumps".into(),
+            image: None,
+            address: start,
+            count: Some(100),
+            end: None,
+        };
+        let listed = code.assembly_range(&session, &measured, &range).unwrap();
+        assert!(listed
+            .lines
+            .iter()
+            .all(|l| !(table.at..to).contains(&l.address)));
+        assert!(
+            listed.lines.iter().any(|l| l.address < table.at),
+            "the control"
+        );
+        assert!(listed.note.contains(listing::NO_CODE), "{}", listed.note);
+
+        let caller = atlas_measure::xrefs::Image {
+            corpus: "modules".into(),
+            label: "libSceJumps.sprx".into(),
+            path: path.clone(),
+            sha256: atlas_shared::sha256(&raw),
+        };
+        let lines = crate::xrefs::caller_listing(&caller, start, end, &naming).unwrap();
+        let says = |l: &listing::Line| l.text().contains("a jump table, no code");
+        assert_eq!(table.at < end, lines.iter().any(says), "{name}");
+    }
+}
+
+/// atl-107.76: opening an image reads no jump table; a function decomp read wrong is what asks for
+/// them, and they stay with the image when it is opened in decomp again for what a person changed.
+#[test]
+fn jump_tables_are_read_when_a_reading_is_wrong_and_kept_with_the_image() {
+    let (root, measured) = jumps_measured();
     let session = || {
         let names = crate::NamesPath::new(root.join("names/libSceJumps.yaml")).unwrap();
         Session::from_parts(names, measured.clone(), None).unwrap()
@@ -110,7 +255,7 @@ fn jump_tables_are_read_when_a_reading_is_wrong_and_kept_with_the_image() {
     let tables = || {
         let images = code.images.borrow();
         let opened = images[&image_key(&measured)].opened.as_ref().ok().unwrap();
-        Arc::clone(opened.tables.get().expect("given to decomp"))
+        Arc::clone(&opened.tables)
     };
     let first = session();
     code.open_image(&first, &measured);

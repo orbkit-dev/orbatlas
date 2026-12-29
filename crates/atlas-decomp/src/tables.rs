@@ -24,6 +24,9 @@
 //! extent is `.eh_frame`'s for a function the image does not export; an export's ends where the next
 //! function starts.
 //!
+//! The assembly listing takes its functions' ends from the same tables ([`Tables::listed`],
+//! atl-107.86).
+//!
 //! Nothing is read when an image is opened: each part of this is read when it is first asked for, and
 //! kept as long as the image is.
 
@@ -37,7 +40,7 @@ use iced_x86::{
 };
 
 use crate::compiler::{rip, written};
-use crate::listing::{direct_target, range_bytes};
+use crate::listing::{direct_target, range_bytes, LIMIT};
 
 /// The most entries a table is read to: decomp's own limit (`jumptablemax`).
 const MOST: usize = 1024;
@@ -62,11 +65,40 @@ pub enum End {
     Extent,
 }
 
+/// What a listing takes from a function's jumps ([`Tables::listed`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Listed {
+    /// Whether a jump of it goes through a table that is read, to code of the function.
+    pub cases: bool,
+    /// The function's end, as `.eh_frame` gives it, where a jump of it leads to code the branches may
+    /// not: through a table read, or one that is not.
+    pub end: Option<u64>,
+    /// What is said of a jump, by its address.
+    pub said: BTreeMap<u64, String>,
+    /// The tables that lie among the function's instructions, in order.
+    pub data: Vec<Data>,
+}
+
+/// A table that is read and lies where code does: none of its bytes is an instruction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Data {
+    pub from: u64,
+    /// The end of the last entry read.
+    pub to: u64,
+    pub entries: usize,
+    /// Whether the table may go on past `to`: its end is not known.
+    pub open: bool,
+    /// Where it may, the first address from `to` on that code or a table of the function leads to.
+    pub next: Option<u64>,
+}
+
 /// An indirect jump through a table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Table {
     /// The table's address.
     pub at: u64,
+    /// The bytes of an entry.
+    pub width: u64,
     pub end: End,
     /// Where each entry leads, in order.
     pub targets: Vec<u64>,
@@ -108,16 +140,27 @@ impl Wrong {
 /// The tables of one image, read when they are asked for.
 pub struct Tables {
     image: Arc<Image>,
+    /// Where `.eh_frame` ends each function it lists, by its start.
+    ends: BTreeMap<u64, u64>,
     /// Each function's extent, by its start.
     extents: OnceLock<BTreeMap<u64, u64>>,
     /// Each word of the image that holds an address of it, and the address.
-    words: BTreeMap<u64, u64>,
+    words: OnceLock<BTreeMap<u64, u64>>,
     /// Which functions lead where, read once some reading left its function.
     whole: OnceLock<Whole>,
     /// The indirect jumps of the extents asked for, by their starts.
     bodies: Mutex<BTreeMap<u64, Arc<Indirect>>>,
     /// The tables of the functions asked for, by the extents that are the function.
     read: Mutex<BTreeMap<BTreeSet<u64>, Jumps>>,
+    /// Where a table begins in an executable segment and in no function `.eh_frame` lists, and the
+    /// first function that jumps through it.
+    strays: OnceLock<BTreeMap<u64, u64>>,
+}
+
+impl std::fmt::Debug for Tables {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tables").finish_non_exhaustive()
+    }
 }
 
 /// Each indirect jump through a register or an indexed word, and its table; `None` where none is read.
@@ -149,6 +192,16 @@ struct Indirect {
     out: BTreeSet<u64>,
 }
 
+impl Indirect {
+    /// Where the tables begin that a jump goes through.
+    fn at(&self) -> BTreeSet<u64> {
+        self.tables
+            .iter()
+            .filter_map(|(_, f)| Some(f.as_ref()?.at))
+            .collect()
+    }
+}
+
 /// A table before its end and its entries' meaning are settled.
 struct Found {
     at: u64,
@@ -174,16 +227,23 @@ impl Found {
 }
 
 impl Tables {
-    /// The tables of `image`, none of them read yet; `words` are those of its words that hold an
-    /// address of it ([`crate::cells::relocated`]).
-    pub fn new(image: Arc<Image>, words: BTreeMap<u64, u64>) -> Tables {
+    /// The tables of `image`, none of them read yet; `functions` are what `.eh_frame` lists, an
+    /// export's too, whose end `image` does not keep.
+    pub fn new(image: Arc<Image>, functions: &[(u64, u64)]) -> Tables {
+        let mut ends = BTreeMap::new();
+        for (start, end) in functions {
+            let least = ends.entry(*start).or_insert(*end);
+            *least = (*least).min(*end);
+        }
         Tables {
             image,
+            ends,
             extents: OnceLock::new(),
-            words,
+            words: OnceLock::new(),
             whole: OnceLock::new(),
             bodies: Mutex::default(),
             read: Mutex::default(),
+            strays: OnceLock::new(),
         }
     }
 
@@ -196,6 +256,13 @@ impl Tables {
     /// through.
     pub fn asked(&self) -> (usize, bool) {
         (lock(&self.read).len(), self.whole.get().is_some())
+    }
+
+    fn words(&self) -> &BTreeMap<u64, u64> {
+        self.words.get_or_init(|| {
+            let written = atlas_image::ghidra_image::binary_image(&self.image, &Default::default());
+            crate::cells::relocated(&self.image, &written)
+        })
     }
 
     fn extents(&self) -> &BTreeMap<u64, u64> {
@@ -259,7 +326,7 @@ impl Tables {
                     out.leads.entry(start).or_default().insert(next);
                 }
             }
-            out.functions.extend(self.words.values());
+            out.functions.extend(self.words().values());
             out.functions.extend(self.image.exports().keys());
             out.functions.extend(self.image.plt().keys());
             out
@@ -499,6 +566,173 @@ impl Tables {
         jumps
     }
 
+    /// What a listing of the function at `start` takes from its jumps (atl-107.86), by the tables its C
+    /// is told of: whether one of them is a `switch` whose table is read, where the function ends, the
+    /// tables that lie in it, and what is said of each jump that is not known to its end.
+    /// Where `.eh_frame` gives the function no end no table is read: its extent runs to the next start
+    /// that is known, which can be most of the image, and nothing found there would be listed.
+    pub fn listed(&self, start: u64) -> Listed {
+        let start = self.holder(start);
+        let Some(end) = self.end(start) else {
+            return self.unended(start);
+        };
+        let mut out = Listed::default();
+        let indirect = self.indirect(start);
+        if indirect.tables.is_empty() {
+            return out;
+        }
+        for (at, table) in self.tables_of(&self.function(start)).iter() {
+            if !(start..end).contains(at) {
+                continue;
+            }
+            match table {
+                None if indirect.out.contains(at) => {}
+                None => {
+                    out.end = Some(end);
+                    let said = "where this jump leads is not read";
+                    out.said.insert(*at, said.to_string());
+                }
+                Some(t) if t.calls => {}
+                Some(t) => {
+                    out.cases = true;
+                    out.end = Some(end);
+                    let own = |to: &&u64| (start..end).contains(*to);
+                    let n = t.targets.iter().filter(own).count();
+                    let others = t.targets.len() - n;
+                    let mut said = Vec::new();
+                    if t.end == End::Extent {
+                        said.push(format!("the end of the jump's table is not known: {n} of its words lead into the function's code"));
+                    }
+                    if others > 0 {
+                        said.push(format!("{others} of the table's words lead to code outside the function's extent, which is not listed here"));
+                    }
+                    if !said.is_empty() {
+                        out.said.insert(*at, said.join("; "));
+                    }
+                }
+            }
+        }
+        out.data = self.within(start);
+        out
+    }
+
+    /// Where `.eh_frame` ends the function at `start`, no farther than the next one's start.
+    fn end(&self, start: u64) -> Option<u64> {
+        let end = *self.ends.get(&start)?;
+        Some(end.min(*self.extents().get(&start)?))
+    }
+
+    /// [`Tables::listed`] of a function whose end the image does not say: the instructions its branches
+    /// give it, and what is said of each jump of theirs that is no import's.
+    fn unended(&self, start: u64) -> Listed {
+        let mut out = Listed::default();
+        let code = self.image.decode(start, LIMIT).unwrap_or_default();
+        let jumps = |x: &Instruction| x.flow_control() == FlowControl::IndirectBranch && through(x);
+        let Some(end) = code.last().filter(|_| code.iter().any(jumps)) else {
+            return out;
+        };
+        let bytes = range_bytes(&self.image, start, end.next_ip()).unwrap_or_default();
+        let mut body = Body::of(&bytes, start);
+        for i in body.through.clone() {
+            if !matches!(body.jump(i), Some(Leads::Out | Leads::To(_))) {
+                let said = "the image does not say where the function ends, so where this jump leads is not read: cases can be missing here";
+                out.said.insert(body.insns[i].ip(), said.to_string());
+            }
+        }
+        out
+    }
+
+    /// The tables of the function at `start` that lie in it, in order.
+    fn within(&self, start: u64) -> Vec<Data> {
+        let Some(end) = self.end(start) else {
+            return Vec::new();
+        };
+        let mut found = self.indirect(start).at();
+        found.retain(|at| (start..end).contains(at));
+        self.data_at(start, &found)
+    }
+
+    /// Those tables of the function at `start` that begin at one of `at`, in order.
+    fn data_at(&self, start: u64, at: &BTreeSet<u64>) -> Vec<Data> {
+        if at.is_empty() {
+            return Vec::new();
+        }
+        let own = self.function(start);
+        let jumps = self.tables_of(&own);
+        let read = || jumps.iter().filter_map(|(_, t)| t.as_ref());
+        let mut out: BTreeMap<u64, Data> = BTreeMap::new();
+        for t in read().filter(|t| at.contains(&t.at)) {
+            let to = t.at + t.targets.len() as u64 * t.width;
+            let open = t.end == End::Extent;
+            // Only of use where the end is not known.
+            let next = open.then(|| self.led(start, &own));
+            let next = next.iter().flatten().flat_map(|at| {
+                let bytes = range_bytes(&self.image, *at, *at + 15).unwrap_or_default();
+                let one = Decoder::with_ip(64, &bytes, *at, DecoderOptions::NONE).decode();
+                direct_target(&one)
+            });
+            let cases = read().filter(|t| !t.calls).flat_map(|t| t.targets.clone());
+            let data = Data {
+                from: t.at,
+                to,
+                entries: t.targets.len(),
+                open,
+                next: next.chain(cases).filter(|n| open && *n >= to).min(),
+            };
+            // Two jumps can go through one table.
+            let known = out.entry(t.at).or_insert_with(|| data.clone());
+            if known.to < to || known.to == to && known.open {
+                *known = data;
+            }
+        }
+        out.into_values().collect()
+    }
+
+    /// The tables read that lie in `[start, end)`: those of the functions `.eh_frame` lists there, and
+    /// where some of it is in no function, those of the whole image that lie in none.
+    pub fn data(&self, start: u64, end: u64) -> Vec<Data> {
+        let mut out = Vec::new();
+        let mut at = start;
+        let before = self.ends.range(..=start).next_back().map(|(s, _)| *s);
+        let functions = self.ends.range(before.unwrap_or(start)..end);
+        for (s, e) in functions.filter(|(_, e)| **e > start) {
+            if at < *s {
+                out.extend(self.strays(at, *s));
+            }
+            at = at.max(*e);
+            out.extend(self.within(*s));
+        }
+        if at < end {
+            out.extend(self.strays(at, end));
+        }
+        out.retain(|d| d.from < end && start < d.to);
+        out.sort_by_key(|d| d.from);
+        out.dedup();
+        out
+    }
+
+    /// The tables that lie in no function and can reach into `[start, end)`.
+    fn strays(&self, start: u64, end: u64) -> Vec<Data> {
+        let strays = self.strays.get_or_init(|| {
+            let mut out = BTreeMap::new();
+            for s in self.ends.keys() {
+                for at in self.indirect(*s).at() {
+                    let held = self.ends.range(..=at).next_back();
+                    let code = self.image.module().segment_at(at);
+                    if held.is_none_or(|(_, end)| *end <= at) && code.is_ok_and(|s| s.executable) {
+                        out.entry(at).or_insert(*s);
+                    }
+                }
+            }
+            out
+        });
+        let from = start.saturating_sub(MOST as u64 * 8);
+        strays
+            .range(from..end.max(from))
+            .flat_map(|(at, s)| self.data_at(*s, &BTreeSet::from([*at])))
+            .collect()
+    }
+
     /// The jumps of `jumps` that lead to what is `wrong`: those whose table, read on, goes there, and
     /// where that does not account for all of it, those no table is read for.
     pub fn blamed(
@@ -563,7 +797,7 @@ impl Tables {
     /// What the entry at `at` of the table `f` leads to.
     fn entry(&self, f: &Found, at: u64) -> Option<u64> {
         let b = range_bytes(&self.image, at, at.checked_add(f.width())?).ok()?;
-        if let (true, Some(to)) = (f.wide, self.words.get(&at)) {
+        if let (true, Some(to)) = (f.wide, self.words().get(&at)) {
             return Some(*to);
         }
         if f.wide {
@@ -638,6 +872,7 @@ impl Tables {
             .collect();
         Some(Table {
             at: f.at,
+            width,
             // One of more entries than are read ends nowhere here.
             end: f
                 .last

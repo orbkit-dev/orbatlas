@@ -60,6 +60,7 @@ fn naming() -> Naming<'static> {
         syscalls: &[],
         args: Vec::new(),
         errno: None,
+        tables: None,
     }
 }
 
