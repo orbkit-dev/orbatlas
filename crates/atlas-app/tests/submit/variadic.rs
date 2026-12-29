@@ -230,6 +230,12 @@ fn submitted_with_its_ellipsis(floor: Option<u64>) {
         manual.contains(".Fn sceTinyAddsList \"int32_t count\" \"...\""),
         "{manual}"
     );
+    // The manual has no other sentence that says the count is a reading (atl-107.83).
+    let words = manual.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        words.contains("The 1 parameter(s) before the ellipsis are a reading"),
+        "{manual}"
+    );
     let c = app.function_c(app.revision(), &function).unwrap();
     let line = |l: &CodeLine| l.tokens.iter().map(|t| t.text.as_str()).collect::<String>();
     let c: Vec<String> = c.lines.iter().map(line).collect();

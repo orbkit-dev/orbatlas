@@ -1271,6 +1271,16 @@ fn test_a_function_measured_variadic_lists_its_fixed_parameters_with_no_bound() 
             None,
         );
     }
+    // A ceiling that was measured holds the list (docs/names-schema.md): the one parameter named is
+    // more than none, and no more than one.
+    let ceiling = |ceiling: u64| {
+        let mut doc = unbounded(Some(true));
+        doc["functions"][PARAM_INIT]["arity"] = json!({"ceiling": {"value": ceiling}});
+        doc
+    };
+    let entry = param_init_variadic(true);
+    reject(&entry, "more-than-the-ceiling", &ceiling(0), None);
+    accept(&entry, &ceiling(1));
 }
 
 #[test]
