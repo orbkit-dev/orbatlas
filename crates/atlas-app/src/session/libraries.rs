@@ -386,7 +386,7 @@ impl Session {
                 let path = file.path.as_path().to_path_buf();
                 if let Some(faults) = faults.remove(&path) {
                     if let Ok(evidence) = &faults {
-                        let mut found = file.faults();
+                        let mut found = file.save_faults();
                         found.extend(evidence.clone());
                         diagnostics.insert(path.clone(), found);
                     }

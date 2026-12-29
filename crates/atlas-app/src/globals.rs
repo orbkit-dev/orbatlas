@@ -730,6 +730,10 @@ impl Session {
             .transpose()
             .map_err(Refusal)?;
         let laid = read.as_ref().and_then(|a| a.global_at(address).cloned());
+        let rests = laid
+            .as_ref()
+            .and_then(|g| self.shown_file()?.count_rests_on(g.at))
+            .map_or_else(String::new, |why| format!(": {why}"));
         let structures = read
             .map(|a| {
                 a.structures
@@ -750,8 +754,14 @@ impl Session {
                     format!("the variable {} a person laid there", g.name)
                 } else {
                     format!(
-                        "{}, an instance of the structure {} a person laid there",
-                        g.name, g.structure
+                        "{}, {} of the structure {} a person laid there{rests}",
+                        g.name,
+                        if g.count > 1 {
+                            format!("an array of {}", g.count)
+                        } else {
+                            "an instance".into()
+                        },
+                        g.structure
                     )
                 },
             ),

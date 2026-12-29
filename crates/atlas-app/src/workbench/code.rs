@@ -470,7 +470,16 @@ impl Workbench {
                 "a library nothing measures is read-only: its annotations/ is not this session's",
             ));
         }
-        let (source, _) = self.held_source_of(
+        // Any function of the image may place it, on what any that accesses it does (atl-107.48).
+        let size = self.session.shown_file().and_then(|f| {
+            let read = f.read().ok()?;
+            let structure = atlas_choices::annotations::type_name(structure);
+            read.structure(structure)?.size.checked_mul(count)
+        });
+        let over = size.map(|size| vec![(at, at.saturating_add(size))]);
+        let over = over.unwrap_or_default();
+        let (source, _) = self.held_source_over(
+            &over,
             Some(shown),
             crate::reading::entry_subject("globals", &Value::Null).1,
             "name",
@@ -489,13 +498,18 @@ impl Workbench {
             .shown_annotations()
             .and_then(|mut f| f.source_global(at, source))
             .map_err(|r| FieldRefusal::whole(r.0))?;
-        let array = if count > 1 {
-            format!(", an array of {count}")
+        let (array, rests) = if count > 1 {
+            let file = self.session.shown_file();
+            let rests = file.and_then(|f| f.count_rests_on(at));
+            (
+                format!(", an array of {count}"),
+                rests.map_or_else(String::new, |why| format!("; {why}")),
+            )
         } else {
-            String::new()
+            Default::default()
         };
         Ok(format!(
-            "{} at {at:#x}: an instance of {structure}{array}, in annotations/",
+            "{} at {at:#x}: an instance of {structure}{array}, in annotations/{rests}",
             name.trim()
         ))
     }

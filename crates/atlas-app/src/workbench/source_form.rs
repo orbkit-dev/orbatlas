@@ -94,11 +94,86 @@ impl Workbench {
         pick: &serde_json::Map<String, Value>,
         quote: &dyn Fn(u64) -> Option<String>,
     ) -> Result<(Value, Option<String>), crate::source_form::FieldRefusal> {
+        self.held_source_over(&[], shown, about, part, also, pick, quote)
+    }
+
+    /// [`Self::held_source_of`] for a structure laid over `ranges` of the image's data: a source
+    /// read in any function that accesses them holds as one read in the function shown does
+    /// (atl-107.48).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn held_source_over(
+        &self,
+        ranges: &[(u64, u64)],
+        shown: Option<&Shown>,
+        about: ReadingAbout,
+        part: &str,
+        also: &[String],
+        pick: &serde_json::Map<String, Value>,
+        quote: &dyn Fn(u64) -> Option<String>,
+    ) -> Result<(Value, Option<String>), crate::source_form::FieldRefusal> {
         let (source, quoted) = self.session.source_of(part, also, pick, quote)?;
-        match self.source_refusal(&source, shown, about) {
+        let refusal = self
+            .source_refusal(&source, shown, about)
+            .and_then(|r| self.refusal_over(ranges, &source, about, r));
+        match refusal {
             Some(r) => Err(r),
             None => Ok((source, quoted)),
         }
+    }
+
+    /// The ranges of data the line `target` is about, beside the code shown.
+    fn laid_over(&self, target: &Target) -> &[(u64, u64)] {
+        match target {
+            Target::Structure { .. } | Target::StructureSource => &self.structure_over,
+            _ => &[],
+        }
+    }
+
+    /// `refusal`, unless `source` is read in a function that accesses `ranges`, by measured/.
+    fn refusal_over(
+        &self,
+        ranges: &[(u64, u64)],
+        source: &Value,
+        about: ReadingAbout,
+        refusal: crate::source_form::FieldRefusal,
+    ) -> Option<crate::source_form::FieldRefusal> {
+        let at = source["at"].as_str().and_then(crate::reading::at);
+        let (Some(at), Ok(measured)) = (at, self.session.shown_measured()) else {
+            return Some(refusal);
+        };
+        let functions: std::collections::BTreeSet<u64> = ranges
+            .iter()
+            .flat_map(|&(start, end)| {
+                atlas_choices::annotations::accesses_touching(&measured["globals"], start, end)
+            })
+            .filter_map(|(_, a)| a["function"].as_str().and_then(crate::reading::at))
+            .collect();
+        // The one it can be in is the last that starts before it.
+        let own = functions.range(..=at).next_back();
+        if own.is_some_and(|own| {
+            self.source_refusal_at(source, Ok(Some(*own)), about, None)
+                .is_none()
+        }) {
+            return None;
+        }
+        if functions.is_empty() || !refusal.message.contains("is outside function") {
+            return Some(refusal);
+        }
+        let mut named: Vec<String> = functions.iter().map(|f| format!("fn_{f:x}")).collect();
+        let more = named.len().saturating_sub(8);
+        named.truncate(8);
+        if more > 0 {
+            named.push(format!("{more} more"));
+        }
+        Some(crate::source_form::FieldRefusal {
+            message: format!(
+                "{}. Cite an instruction of a function that accesses the data the structure is \
+                 laid over ({}; `xrefs` with `data` lists each access)",
+                refusal.message,
+                named.join(", ")
+            ),
+            ..refusal
+        })
     }
 
     /// [`Session::check_pick`], a source in a caller corpus held to the store (ATL-84).
@@ -328,7 +403,8 @@ impl Workbench {
             crate::source_form::FieldRefusal::whole("that is no source line of annotations/")
         })?;
         let subject = Self::evidence_subject(shown, target);
-        let (mut source, quote) = self.held_source_of(
+        let (mut source, quote) = self.held_source_over(
+            self.laid_over(target),
             Some(&subject),
             Self::evidence_about(target),
             what.part,
@@ -439,7 +515,8 @@ impl Workbench {
                 _ => "name",
             };
             let subject = Self::evidence_subject(shown, &target);
-            self.held_source_of(
+            self.held_source_over(
+                self.laid_over(&target),
                 Some(&subject),
                 Self::evidence_about(&target),
                 part,

@@ -109,12 +109,12 @@ fn joined(into: &mut Option<State>, state: State) {
     }
 }
 
-fn index(r: Register) -> Option<usize> {
+pub(crate) fn index(r: Register) -> Option<usize> {
     let full = r.full_register();
     (full.is_gpr64()).then(|| full.number())
 }
 
-fn mask(value: u64, width: usize) -> u64 {
+pub(crate) fn mask(value: u64, width: usize) -> u64 {
     if width >= 8 {
         value
     } else {
@@ -122,7 +122,7 @@ fn mask(value: u64, width: usize) -> u64 {
     }
 }
 
-fn immediate(kind: OpKind) -> bool {
+pub(crate) fn immediate(kind: OpKind) -> bool {
     matches!(
         kind,
         OpKind::Immediate8
@@ -220,7 +220,7 @@ fn taken(condition: ConditionCode, flags: Flags) -> Option<bool> {
 }
 
 /// The general registers `insn` writes, whole or in part.
-fn written(info: &mut InstructionInfoFactory, insn: &Instruction) -> Vec<usize> {
+pub(crate) fn written(info: &mut InstructionInfoFactory, insn: &Instruction) -> Vec<usize> {
     info.info(insn)
         .used_registers()
         .iter()
@@ -238,7 +238,7 @@ fn written(info: &mut InstructionInfoFactory, insn: &Instruction) -> Vec<usize> 
 }
 
 /// The registers a call may write.
-const LOST: [Register; 9] = [
+pub(crate) const LOST: [Register; 9] = [
     Register::RAX,
     Register::RCX,
     Register::RDX,
@@ -259,7 +259,7 @@ const ARGUMENTS: [Register; 6] = [
     Register::R9,
 ];
 
-fn calls(insn: &Instruction) -> bool {
+pub(crate) fn calls(insn: &Instruction) -> bool {
     matches!(
         insn.flow_control(),
         FlowControl::Call | FlowControl::IndirectCall
@@ -276,31 +276,50 @@ fn next(insn: &Instruction) -> Vec<u64> {
 }
 
 /// An instruction and where it goes; `None` outside the function.
-struct Node {
-    insn: Instruction,
-    to: Vec<Option<usize>>,
+pub(crate) struct Node {
+    pub insn: Instruction,
+    pub to: Vec<Option<usize>>,
 }
 
 /// A loop entered at one instruction only, with every way round to it.
-struct Loop {
-    first: usize,
-    held: BTreeSet<usize>,
+pub(crate) struct Loop {
+    pub first: usize,
+    pub held: BTreeSet<usize>,
     /// The registers its instructions write.
-    writes: BTreeSet<usize>,
+    pub writes: BTreeSet<usize>,
 }
 
 /// A function's instructions, each before those it leads to but for the ways round a loop.
-struct Function {
-    nodes: Vec<Node>,
-    loops: Vec<Loop>,
+pub(crate) struct Function {
+    pub nodes: Vec<Node>,
+    pub loops: Vec<Loop>,
+    /// The nearest instruction every path to each goes through, before it.
+    pub through: Vec<usize>,
+}
+
+/// The steps left to read a function in. One the code could make take minutes is not read, and
+/// says nothing; what is read is never cut short.
+pub(crate) struct Work(pub u64);
+
+impl Work {
+    pub(crate) fn take(&mut self, steps: usize) -> Option<()> {
+        self.0 = self.0.checked_sub(steps as u64)?;
+        Some(())
+    }
 }
 
 impl Function {
     /// `None` where it cannot be followed whole.
-    fn read(bytes: &[u8], start: u64) -> Option<Function> {
+    pub(crate) fn read(bytes: &[u8], start: u64) -> Option<Function> {
+        Self::read_within(bytes, start, &mut Work(u64::MAX))
+    }
+
+    /// [`Self::read`], given up where it takes more than `work`.
+    pub(crate) fn read_within(bytes: &[u8], start: u64, work: &mut Work) -> Option<Function> {
         let mut decoder = Decoder::with_ip(64, bytes, start, DecoderOptions::NONE);
         let mut listing = BTreeMap::new();
         while decoder.can_decode() {
+            work.take(1)?;
             let insn = decoder.decode();
             // A switch leads where this does not see.
             let switch = insn.flow_control() == FlowControl::IndirectBranch
@@ -350,11 +369,13 @@ impl Function {
         let mut changed = true;
         while changed {
             changed = false;
+            work.take(nodes.len())?;
             for i in 1..nodes.len() {
                 let mut one = usize::MAX;
                 for &p in from[i].iter().filter(|p| through[**p] != usize::MAX) {
                     let (mut a, mut b) = (p, if one == usize::MAX { p } else { one });
                     while a != b {
+                        work.take(1)?;
                         if a > b {
                             a = through[a];
                         } else {
@@ -374,6 +395,7 @@ impl Function {
             for &first in node.to.iter().flatten().filter(|to| **to <= i) {
                 let mut at = i;
                 while at > first {
+                    work.take(1)?;
                     at = through[at];
                 }
                 if at != first {
@@ -383,6 +405,7 @@ impl Function {
                 held.insert(first);
                 let mut pending = vec![i];
                 while let Some(at) = pending.pop() {
+                    work.take(1)?;
                     if held.insert(at) {
                         pending.extend(&from[at]);
                     }
@@ -407,7 +430,11 @@ impl Function {
                 }
             })
             .collect();
-        Some(Function { nodes, loops })
+        Some(Function {
+            nodes,
+            loops,
+            through,
+        })
     }
 }
 

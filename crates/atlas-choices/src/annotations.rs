@@ -15,6 +15,7 @@ use atlas_format::measured::{self as model, Access, GlobalAccess, Image};
 use serde_json::{Map, Value};
 
 use crate::names::{self, is_c_identifier, parse_address, Fault, Faults, FormatError};
+use crate::stepped::{self, Stepped};
 
 pub const SCHEMA: &str = "orbatlas-annotations/1";
 /// The data directory, at the repository's root.
@@ -1114,14 +1115,24 @@ fn prototype_type_fault(t: &str) -> Option<String> {
 
 /// Every contradiction in an annotations file, and what waits. `measured` is the measurement of
 /// the image it names, where there is one: then its library and its image are held to it, and no
-/// unexported function's address may be an export's.
+/// unexported function's address may be an export's. An array of a structure is held to the
+/// accesses at a known address alone: the image's indexed ones are [`check_with`]'s.
 pub fn check(doc: &Map<String, Value>, measured: Option<&Value>) -> Report {
+    check_with(doc, measured, &Stepped::Read(&|_| Vec::new()))
+}
+
+/// [`check`], an array of a structure held to the image's indexed accesses too (atl-107.48).
+pub fn check_with(
+    doc: &Map<String, Value>,
+    measured: Option<&Value>,
+    stepped: &Stepped<'_>,
+) -> Report {
     // ATL-40: today's inline form is checked as `read` migrates it.
     if needs_migration(doc) {
         let mut d = doc.clone();
         migrate(&mut d);
         if d != *doc {
-            return check(&d, measured);
+            return check_with(&d, measured, stepped);
         }
     }
     let mut f = Faults::default();
@@ -1232,7 +1243,7 @@ pub fn check(doc: &Map<String, Value>, measured: Option<&Value>) -> Report {
     check_functions(&mut f, doc, &exports);
     check_structures(&mut f, doc);
     check_locals(&mut f, doc);
-    check_globals(&mut f, doc, measured.map(|m| &m["globals"]));
+    check_globals(&mut f, doc, measured.map(|m| &m["globals"]), stepped);
     Report {
         faults: f.0,
         pending: f.1,
@@ -1657,13 +1668,20 @@ fn check_structures(f: &mut Faults, doc: &Map<String, Value>) {
 /// accesses to its range (ps4-abi ABI-152): a scalar by [`check_global_against`], an instance by
 /// [`check_instance_against`], each field of a structure beginning where an access to one of its
 /// instances began.
-fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Value>) {
+fn check_globals(
+    f: &mut Faults,
+    doc: &Map<String, Value>,
+    accesses: Option<&Value>,
+    stepped: &Stepped<'_>,
+) {
     let mut ranges: Vec<(u64, u64, String)> = Vec::new();
     let read = Annotations::of(doc);
     // Per structure, the offsets an access began at in any element of any instance of it.
     let mut starts: BTreeMap<String, BTreeSet<u64>> = BTreeMap::new();
     // What the instances' accesses refuse, said after a field no access begins, as a layout's is.
     let mut held_faults = Vec::new();
+    // Structures an array is of whose indexed accesses the image was not read for.
+    let mut unread = BTreeSet::new();
     for (i, entry) in items(doc, "globals").iter().enumerate() {
         let at = format!("globals[{i}]");
         let Some(entry) = entry.as_object() else {
@@ -1797,7 +1815,17 @@ fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Val
                     let element = g.element();
                     g.fields.retain(|f| f.size == element);
                 }
-                let (held, began) = check_instance_against(&at, &g, accesses);
+                let indexed = match stepped {
+                    Stepped::Read(read) if accesses.is_some() && g.count > 1 => {
+                        read(g.at..g.at.saturating_add(g.size))
+                    }
+                    Stepped::Unread(_) if g.count > 1 => {
+                        unread.insert(g.structure.clone());
+                        Vec::new()
+                    }
+                    _ => Vec::new(),
+                };
+                let (held, began) = check_instance_against(&at, &g, accesses, &indexed);
                 held_faults.extend(held.faults);
                 f.1.extend(held.pending);
                 starts.entry(g.structure.clone()).or_default().extend(began);
@@ -1828,15 +1856,21 @@ fn check_globals(f: &mut Faults, doc: &Map<String, Value>, accesses: Option<&Val
             };
             if !began.contains(&offset) && !field["type"].as_str().is_some_and(names::is_filler) {
                 let name = field["name"].as_str().unwrap_or("?");
-                f.add(
-                    format!("structures[{i}].fields[{j}] ({name})"),
-                    names::FIELD_NOT_AT_AN_ACCESS_START,
-                    format!(
-                        "{}: no access to an instance of {} begins at +{offset}",
-                        names::not_at_an_access_start(offset),
-                        s["name"].as_str().unwrap_or("?")
-                    ),
+                let structure = s["name"].as_str().unwrap_or("?");
+                let place = format!("structures[{i}].fields[{j}] ({name})");
+                let message = format!(
+                    "{}: no access to an instance of {structure} begins at +{offset}",
+                    names::not_at_an_access_start(offset),
                 );
+                // An access the image alone shows could begin there: nothing is contradicted yet.
+                match stepped {
+                    Stepped::Unread(why) if unread.contains(structure) => f.wait(
+                        place,
+                        names::FIELD_NOT_AT_AN_ACCESS_START,
+                        format!("{message} in measured/, and the code's index is not read: {why}"),
+                    ),
+                    _ => f.add(place, names::FIELD_NOT_AT_AN_ACCESS_START, message),
+                }
             }
         }
     }
@@ -1947,87 +1981,61 @@ pub fn accesses_touching(globals: &Value, start: u64, end: u64) -> Vec<(u64, &Va
     out
 }
 
-/// An instance of a structure (an array of them) held to the measured accesses to its range
-/// (ATL-40), element by element, by the rules a layout of names/ is held to its accesses: no access
-/// crosses a field's boundary, none runs across an element's edge, and a range no access touches
-/// is no instance of this image's code. Whether each field begins where an access began is held
-/// over every instance of its structure together, by the caller: the offsets accesses began at in
-/// each element are returned. With no measurement (`globals` `None`), nothing is held.
+/// The code of an array whose elements are not of the size of the code's step.
+pub const STEP_NOT_THE_ELEMENT: &str = "step-not-the-element-size";
+
+/// An instance of a structure (an array of them) held to the accesses of the image to its range
+/// (ATL-40), whichever functions make them, element by element, by the rules a layout of names/ is
+/// held to its accesses: no access crosses a field's boundary, none runs across an element's edge,
+/// and a range no access touches is no instance of this image's code. `indexed` are the accesses
+/// at `base + index * step` (atl-107.48): one that goes by the element is held as one to the first
+/// element is, and one of another step supports no array ([`stepped::conflict`]). Whether each
+/// field begins where an access began is held over every instance of its structure together, by the
+/// caller: the offsets accesses began at in each element are returned. With no measurement
+/// (`globals` `None`), nothing is held.
 pub fn check_instance_against(
     at: &str,
     g: &Global,
     globals: Option<&Value>,
+    indexed: &[stepped::Access],
 ) -> (Report, BTreeSet<u64>) {
     let mut f = Faults::default();
     let mut began = BTreeSet::new();
     let Some(globals) = globals else {
         return (Report::default(), began);
     };
-    let element = g.element();
     let end = g.at.saturating_add(g.size);
     let mut any = false;
+    // An access of a known width at a known address says there are bytes of the global there.
+    let mut known = false;
     for (address, access) in accesses_touching(globals, g.at, end) {
         let Some(access) = model::read::<GlobalAccess>(access) else {
             continue;
         };
         any = true;
         let width = access.width.flatten();
-        let last = address.saturating_add(width.unwrap_or(0));
-        let first = address.max(g.at);
-        let k = (first - g.at) / element;
-        let (lo, hi) = (g.at + k * element, g.at + (k + 1) * element);
-        if address < lo || last > hi {
-            f.add(
-                at,
-                "access-across-the-range",
-                format!(
-                    "the {}-byte {} at {address:#x} (instruction {}) runs across an edge of \
-                     [{lo:#x}, {hi:#x}), {} of {}: an instance holds each access to it whole",
-                    width.unwrap_or(0),
-                    access.access,
-                    access.at,
-                    if g.count > 1 {
-                        format!("element {k} of {}", g.name)
-                    } else {
-                        g.name.clone()
-                    },
-                    g.structure,
-                ),
-            );
-            continue;
-        }
-        let a = Access {
-            access: access.access,
-            offset: i64::try_from(address - lo).unwrap_or(i64::MAX),
-            width: width.unwrap_or(0),
-            at: Some(access.at),
-            ..Access::default()
-        };
-        began.extend(
-            names::access_starts(std::slice::from_ref(&a))
-                .into_iter()
-                .map(|(o, _)| o),
+        known |= width.is_some();
+        hold_to_element(
+            &mut f,
+            (at, g),
+            (address, width),
+            (&access.access, access.at, false),
+            &mut began,
         );
-        for (j, field) in g.fields.iter().enumerate() {
-            if let Some((o, w)) = names::crosses_field(field.offset, field.offset + field.size, &a)
-            {
-                f.add(
-                    format!("{at}.fields[{j}] ({})", field.name),
-                    "access-across-fields",
-                    format!(
-                        "the {w}-byte {} at +{o} of {} (instruction {}) crosses a boundary of \
-                         {}.{}, [{}, {}): a field holds each access to it whole, as a layout's \
-                         does",
-                        a.access,
-                        g.name,
-                        a.at.clone().unwrap_or_else(|| "?".into()),
-                        g.structure,
-                        field.name,
-                        field.offset,
-                        field.offset + field.size
-                    ),
-                );
-            }
+    }
+    if g.count > 1 {
+        for access in stepped::supporting(g, indexed) {
+            any = true;
+            hold_to_element(
+                &mut f,
+                (at, g),
+                (access.address, access.width),
+                (access.access, format!("{:#x}", access.at), access.zero),
+                &mut began,
+            );
+        }
+        if let Some(why) = stepped::conflict(g, indexed, known) {
+            f.add(at, STEP_NOT_THE_ELEMENT, why);
         }
     }
     if !any {
@@ -2048,6 +2056,72 @@ pub fn check_instance_against(
         },
         began,
     )
+}
+
+/// One access, at `address` of `width` bytes, held to the element of `g` it begins in and to its
+/// fields; where it begins in the element is added to `began`. `zero` where it is known to store it.
+fn hold_to_element(
+    f: &mut Faults,
+    (at, g): (&str, &Global),
+    (address, width): (u64, Option<u64>),
+    (kind, instruction, zero): (&str, String, bool),
+    began: &mut BTreeSet<u64>,
+) {
+    let element = g.element();
+    let last = address.saturating_add(width.unwrap_or(0));
+    let k = (address.max(g.at) - g.at) / element;
+    let (lo, hi) = (g.at + k * element, g.at + (k + 1) * element);
+    if address < lo || last > hi {
+        f.add(
+            at,
+            "access-across-the-range",
+            format!(
+                "the {}-byte {kind} at {address:#x} (instruction {instruction}) runs across an \
+                 edge of [{lo:#x}, {hi:#x}), {} of {}: an instance holds each access to it whole",
+                width.unwrap_or(0),
+                if g.count > 1 {
+                    format!("element {k} of {}", g.name)
+                } else {
+                    g.name.clone()
+                },
+                g.structure,
+            ),
+        );
+        return;
+    }
+    let a = Access {
+        access: kind.to_string(),
+        offset: i64::try_from(address - lo).unwrap_or(i64::MAX),
+        width: width.unwrap_or(0),
+        at: Some(instruction),
+        zero: zero.then_some(Some(true)),
+        ..Access::default()
+    };
+    began.extend(
+        names::access_starts(std::slice::from_ref(&a))
+            .into_iter()
+            .map(|(o, _)| o),
+    );
+    for (j, field) in g.fields.iter().enumerate() {
+        if let Some((o, w)) = names::crosses_field(field.offset, field.offset + field.size, &a) {
+            f.add(
+                format!("{at}.fields[{j}] ({})", field.name),
+                "access-across-fields",
+                format!(
+                    "the {w}-byte {} at +{o} of {} (instruction {}) crosses a boundary of \
+                     {}.{}, [{}, {}): a field holds each access to it whole, as a layout's \
+                     does",
+                    a.access,
+                    g.name,
+                    a.at.clone().unwrap_or_else(|| "?".into()),
+                    g.structure,
+                    field.name,
+                    field.offset,
+                    field.offset + field.size
+                ),
+            );
+        }
+    }
 }
 
 /// A scalar or typed array global held to the measured accesses to its range (ps4-abi ABI-152).

@@ -11,6 +11,32 @@ pub(super) struct Leaf<'a> {
     pub(super) edit: &'a Edit,
     /// The structures it renames or deletes, as far as is known: see [`choice::renames`].
     renames: Renames,
+    /// Of a structure it makes, the ranges the batch's instances lay it over (atl-107.48).
+    over: Vec<(u64, u64)>,
+}
+
+/// The ranges the instances of `leaves` lay the structure `edit` makes over; none for another edit.
+fn laid_over(edit: &Edit, leaves: &[Leaf]) -> Vec<(u64, u64)> {
+    let Edit::ImageStructure { name, size, .. } = edit else {
+        return Vec::new();
+    };
+    leaves
+        .iter()
+        .filter_map(|leaf| match leaf.edit {
+            Edit::GlobalInstance {
+                at,
+                structure,
+                count,
+                name: instance,
+                ..
+            } if !instance.trim().is_empty()
+                && atlas_choices::annotations::type_name(structure) == name.trim() =>
+            {
+                Some((*at, at.saturating_add(size.saturating_mul(*count))))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// When an edit is first tried, unless an earlier one of its choice still waits.
@@ -130,6 +156,18 @@ impl App {
         let mut said = Said::default();
         let mut found = Vec::new();
         leaves(batch, &mut Vec::new(), &mut found, &mut said.issues);
+        let over: Vec<_> = found.iter().map(|l| laid_over(l.edit, &found)).collect();
+        for (leaf, over) in found.iter_mut().zip(over) {
+            leaf.over = over;
+        }
+        let laid: std::collections::BTreeSet<String> = found
+            .iter()
+            .filter(|leaf| !leaf.over.is_empty())
+            .filter_map(|leaf| match leaf.edit {
+                Edit::ImageStructure { name, .. } => Some(name.trim().to_string()),
+                _ => None,
+            })
+            .collect();
         let (mut edits, mut last) = (Vec::new(), Vec::new());
         let given: Vec<_> = found
             .iter()
@@ -179,8 +217,13 @@ impl App {
                 targets.push(leaf);
             }
         }
-        // Diagnostic only: acceptance is decided by the final difference, never by these.
-        for leaf in &targets {
+        // Diagnostic only: acceptance is decided by the final difference, never by these. A
+        // structure the batch makes and lays needs no reference, nor does a change of it.
+        let theirs = |leaf: &&Leaf| match leaf.edit {
+            Edit::Restructure { structure, .. } => !laid.contains(structure),
+            _ => leaf.over.is_empty(),
+        };
+        for leaf in targets.iter().filter(theirs) {
             if let Err(refusal) = self.submit_target(function, leaf.edit) {
                 said.hints
                     .push(edit_issue(&leaf.path, leaf.edit, refusal, None));
@@ -243,7 +286,7 @@ impl App {
                         Ok((point, self.submit_structures(function)?))
                     })
                     .transpose()?;
-                let (done, target) = self.try_edit(function, edit)?;
+                let (done, target) = self.try_edit(function, edit, &waiting[i].0.over)?;
                 if let (Ok(_), Some((point, structures))) = (&done, there) {
                     let after = self.submit_structures(function)?;
                     waiting[i].0.renames = Renames {
@@ -308,7 +351,12 @@ impl App {
     }
 
     /// Try `edit` on the trial as it stands, and whether its target was there before it.
-    fn try_edit(&self, function: &FunctionId, edit: &Edit) -> Result<(Tried, bool), Refusal> {
+    fn try_edit(
+        &self,
+        function: &FunctionId,
+        edit: &Edit,
+        over: &[(u64, u64)],
+    ) -> Result<(Tried, bool), Refusal> {
         // A type this submission makes is referred to once it is assigned, later in the batch.
         let target = !matches!(edit, Edit::ImageStructure { .. })
             && self.submit_target(function, edit).is_ok();
@@ -323,7 +371,19 @@ impl App {
         let point = self.on(&function.library, |wb| Ok(wb.session.trial_point()))?;
         let mut messages = Vec::new();
         for request in &requests {
+            let lay = |over: Vec<(u64, u64)>| {
+                self.on(&function.library, |wb| {
+                    wb.structure_over = over;
+                    Ok(())
+                })
+            };
+            if !over.is_empty() {
+                lay(over.to_vec())?;
+            }
             let applied = self.run(request);
+            if !over.is_empty() {
+                lay(Vec::new())?;
+            }
             self.reads.borrow_mut().take();
             match applied {
                 Ok(message) => messages.push(message),
@@ -371,6 +431,7 @@ pub(super) fn leaves<'a>(
             path: path.clone(),
             edit,
             renames: choice::renames(edit),
+            over: Vec::new(),
         });
         return;
     };
@@ -469,6 +530,7 @@ mod tests {
                     path: vec![i],
                     edit,
                     renames: choice::renames(edit),
+                    over: Vec::new(),
                 })
                 .collect();
             in_tried_order(&mut leaves);

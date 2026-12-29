@@ -1749,6 +1749,18 @@ impl App {
         Ok(faults)
     }
 
+    /// The contradictions of a saved annotations file, its arrays held to the indexed accesses of
+    /// the review side's image (atl-107.48). Where that image is not read, what only they could
+    /// support is left out, as a source of the image is.
+    pub(crate) fn annotation_faults(
+        &self,
+        doc: &Map<String, Value>,
+        measured: &Value,
+    ) -> Vec<atlas_choices::names::Fault> {
+        let store = self.held.borrow().inputs.modules.clone();
+        crate::global_index::report_from(doc, measured, Some(&store)).faults
+    }
+
     /// Evidence in a saved file, held to the review side's store and symbol context, and the
     /// types of its globals to the sizes its image says (ATL-107.67).
     pub(crate) fn reading_faults(

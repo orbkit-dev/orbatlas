@@ -102,9 +102,17 @@ impl App {
                 Edit::Global { at, .. }
                 | Edit::GlobalScalar { at, .. }
                 | Edit::GlobalVariable { at, .. }
-                | Edit::GlobalInstance { at, .. }
                 | Edit::GlobalField { at, .. } => {
                     if global(*at) {
+                        Ok(())
+                    } else {
+                        Err(absent(format!("global {at:#x}")))
+                    }
+                }
+                // Any function of the image may lay one (atl-107.48); taking it away is an edit
+                // of a function that refers to it.
+                Edit::GlobalInstance { at, name, .. } => {
+                    if !name.trim().is_empty() || global(*at) {
                         Ok(())
                     } else {
                         Err(absent(format!("global {at:#x}")))

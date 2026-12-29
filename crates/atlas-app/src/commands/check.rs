@@ -314,7 +314,7 @@ fn check_annotations(path: &str, measured: Option<&str>, c: &Check, io: &mut Io<
             return 1;
         }
     };
-    let mut report = atlas_choices::annotations::check(&doc, Some(&measured));
+    let mut report = crate::global_index::report_from(&doc, &measured, store_of(c));
     let (held, unverified) = crate::reading::faults_at(
         &doc,
         &[&measured],

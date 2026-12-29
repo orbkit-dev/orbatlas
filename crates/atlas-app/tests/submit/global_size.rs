@@ -4,7 +4,7 @@
 use super::*;
 
 /// The function given the loop, and the bytes the loop goes over: four entries of eight.
-const SEARCHES: &str = "sceTinyLocalLoops";
+pub(super) const SEARCHES: &str = "sceTinyLocalLoops";
 const BYTES: u64 = 0x20;
 
 /// What the loop ends at, and whether another function's word lies inside the bytes.
@@ -22,6 +22,36 @@ const TABLE: Body = Body {
 /// The project with [`SEARCHES`] a search over a global after everything the module holds, and
 /// the global's address.
 fn searching(body: Body) -> (atlas_testkit::temp::TempDir, u64) {
+    over_a_global(0x40, |start, global| {
+        let mut code = vec![0x48, 0x8d, 0x0d];
+        code.extend_from_slice(&((global as i64 - (start + 7) as i64) as i32).to_le_bytes());
+        // xor eax,eax; jmp; add rax,8; cmp rax,0x20 or cmp rax,rsi; je; cmp [rcx+rax],edi; jne
+        code.extend_from_slice(&[0x31, 0xc0, 0xeb, 0x0a, 0x48, 0x83, 0xc0, 0x08]);
+        code.extend_from_slice(if body.constant_end {
+            &[0x48, 0x83, 0xf8, BYTES as u8]
+        } else {
+            &[0x48, 0x39, 0xf0, 0x90]
+        });
+        code.extend_from_slice(&[0x74, 0x0b, 0x39, 0x3c, 0x01, 0x75, 0xf1]);
+        // mov eax,1; ret; xor eax,eax; then the word inside, or nothing; ret
+        code.extend_from_slice(&[0xb8, 1, 0, 0, 0, 0xc3, 0x31, 0xc0]);
+        if body.word_inside {
+            // mov eax,[g+0x10]
+            let next = start + code.len() as u64 + 6;
+            code.extend_from_slice(&[0x8b, 0x05]);
+            code.extend_from_slice(&((global as i64 + 0x10 - next as i64) as i32).to_le_bytes());
+        }
+        code.push(0xc3);
+        code
+    })
+}
+
+/// The project with the body of [`SEARCHES`] what `body` makes of its address and the address of
+/// `size` bytes after everything the module holds, and that second address.
+pub(super) fn over_a_global(
+    size: u64,
+    body: impl Fn(u64, u64) -> Vec<u8>,
+) -> (atlas_testkit::temp::TempDir, u64) {
     let at = std::cell::Cell::new(0);
     let dir = project_over(false, true, false, false, |mut raw| {
         let image = atlas_image::image::Image::read(raw.clone()).unwrap();
@@ -44,8 +74,8 @@ fn searching(body: Body) -> (atlas_testkit::temp::TempDir, u64) {
         let global = end.next_multiple_of(0x40);
         assert!(headers
             .iter()
-            .all(|h| word(&raw, *h + 16) < end || word(&raw, *h + 16) >= global + 0x40));
-        let long = global + 0x40 - word(&raw, data + 16);
+            .all(|h| word(&raw, *h + 16) < end || word(&raw, *h + 16) >= global + size));
+        let long = global + size - word(&raw, data + 16);
         raw[data + 40..data + 48].copy_from_slice(&long.to_le_bytes());
         at.set(global);
         let text = *headers
@@ -56,25 +86,7 @@ fn searching(body: Body) -> (atlas_testkit::temp::TempDir, u64) {
             })
             .expect("the code's segment");
         let file = (word(&raw, text + 8) + start - word(&raw, text + 16)) as usize;
-        let mut code = vec![0x48, 0x8d, 0x0d];
-        code.extend_from_slice(&((global as i64 - (start + 7) as i64) as i32).to_le_bytes());
-        // xor eax,eax; jmp; add rax,8; cmp rax,0x20 or cmp rax,rsi; je; cmp [rcx+rax],edi; jne
-        code.extend_from_slice(&[0x31, 0xc0, 0xeb, 0x0a, 0x48, 0x83, 0xc0, 0x08]);
-        code.extend_from_slice(if body.constant_end {
-            &[0x48, 0x83, 0xf8, BYTES as u8]
-        } else {
-            &[0x48, 0x39, 0xf0, 0x90]
-        });
-        code.extend_from_slice(&[0x74, 0x0b, 0x39, 0x3c, 0x01, 0x75, 0xf1]);
-        // mov eax,1; ret; xor eax,eax; then the word inside, or nothing; ret
-        code.extend_from_slice(&[0xb8, 1, 0, 0, 0, 0xc3, 0x31, 0xc0]);
-        if body.word_inside {
-            // mov eax,[g+0x10]
-            let next = start + code.len() as u64 + 6;
-            code.extend_from_slice(&[0x8b, 0x05]);
-            code.extend_from_slice(&((global as i64 + 0x10 - next as i64) as i32).to_le_bytes());
-        }
-        code.push(0xc3);
+        let mut code = body(start, global);
         let bounds = atlas_image::callsites::Image::parse(&raw).unwrap();
         let (_, last) = bounds
             .functions()
@@ -265,18 +277,28 @@ fn only_a_size_that_is_known_refuses_whatever_shape_the_type_has() {
     }
     let edit = instance(&app, 4);
     command(&mut app, edit).unwrap();
-    // Its structure made smaller afterwards is the same type given.
+    // The loop's step is the element's size, whatever the array covers (atl-107.48).
     let shrink = |size| Edit::Restructure {
         function: function.clone(),
         structure: "SyntheticEntry".into(),
         change: StructureChange::Size { size },
     };
+    for size in [4, 16] {
+        let why = refused(&mut app, shrink(size)).1;
+        assert!(why.contains("step-not-the-element-size"), "{why}");
+        assert!(why.contains("in steps of 0x8 bytes"), "{why}");
+    }
+    // One structure over all of it, made smaller afterwards, is the same type given.
+    command(&mut app, Edit::Undo).unwrap();
+    command(&mut app, shrink(BYTES)).unwrap();
+    let edit = instance(&app, 1);
+    command(&mut app, edit).unwrap();
     says_both(
-        &refused(&mut app, shrink(4)).1,
-        "SyntheticEntry [4] is 0x10",
+        &refused(&mut app, shrink(16)).1,
+        "SyntheticEntry is 0x10",
         at,
     );
-    command(&mut app, shrink(16)).unwrap();
+    command(&mut app, shrink(64)).unwrap();
 }
 
 #[test]
@@ -520,7 +542,7 @@ fn an_exported_object_has_the_size_its_table_gives_and_an_imported_one_none() {
     command(&mut app, edit).unwrap();
 }
 
-fn git(repo: &std::path::Path, args: &[&str]) {
+pub(super) fn git(repo: &std::path::Path, args: &[&str]) {
     let out = atlas_shared::git::git()
         .env("HOME", repo)
         .env("XDG_CONFIG_HOME", repo)
@@ -541,7 +563,7 @@ fn git(repo: &std::path::Path, args: &[&str]) {
 }
 
 /// What a review of the working tree says the check found.
-fn reviewed(dir: &atlas_testkit::temp::TempDir) -> String {
+pub(super) fn reviewed(dir: &atlas_testkit::temp::TempDir) -> String {
     let mut app = open(dir);
     let started = app
         .start_job(StartJob {
@@ -706,7 +728,7 @@ fn the_last_listed_edit_of_a_global_or_a_structure_holds_though_the_first_waited
         structure: NAME.into(),
         change: StructureChange::Size { size },
     };
-    for (first, last) in [(16, 32), (32, 16)] {
+    for (first, last) in [(BYTES, 64), (64, BYTES)] {
         let (dir, at) = searching(TABLE);
         let mut app = open(&dir);
         let mut instance = instance.clone();
@@ -716,7 +738,7 @@ fn the_last_listed_edit_of_a_global_or_a_structure_holds_though_the_first_waited
         else {
             unreachable!()
         };
-        (*place, *count) = (at, BYTES / last);
+        (*place, *count) = (at, 1);
         let edits = [size(first), made.clone(), instance, size(last)]
             .into_iter()
             .chain(reasons.clone())

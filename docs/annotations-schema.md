@@ -105,6 +105,16 @@ Besides ps4-abi's codes, as they apply to the new form:
 | `access-across-the-range` | a measured access runs across an edge of an instance (of an element of an array) |
 | `access-inside-a-scalar` | an access starts inside a scalar; for a typed array, an access does not fit its element type (the message names its offset and width and recommends a structure) |
 | `no-access-in-range` | no measured access touches an instance's range |
+| `step-not-the-element-size` | no access goes over an array by its element's size, or by several of them in an unrolled loop, and one goes by another step (the message says the step and the instruction) |
+
+An array's elements are held to its indexed accesses too, those at `base + index * step`, where the
+step is the element's size, or several elements in an unrolled loop: every access of every function
+that goes by the step is made again one element further, and in more than one place an element where
+the step is only two (`atlas_choices::stepped`). measured/ does not list them, so they are read from
+the image in the store, of each function measured/ lists as taking an address in the array. Without
+the image, a field of an array where measured/ has no access begin is `pending` and refuses nothing.
+An element whose address is kept in memory or handed to another function is not followed, and
+neither is a function with a switch or one that takes too long to read.
 
 A structure no global is an instance of (a local's type) is held to no access.
 

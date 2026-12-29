@@ -120,6 +120,11 @@ or its fields say how far it reaches. **Add a field…** names one at an **offse
 are named most easily from the C ([A field read through a pointer](globals.md#a-field-read-through-a-pointer)).
 An instance of a structure with no size is refused: give it one first.
 
+An array of a structure is held to the code that goes over it by an index: the structure is as large
+as the code's step, and the refusal says the step where it is not. How many elements there are is
+your choice. The message and the panel say what the number rests on, the end of a loop or a guard
+that bounds the index, or that it is unknown.
+
 ![TinyHandleState, pointed to by atlas_variable, given a field at +0x8](img/module-state-pointed.png)
 
 ![tiny_handle retyped a pointer to TinyPair in its panel](img/module-state-global.png)

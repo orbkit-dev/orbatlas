@@ -949,6 +949,9 @@ pub struct Workbench {
     pub session: Session,
     /// The image structure last named, whose source the next line asks (ps4-abi ABI-166).
     structure_named: Option<String>,
+    /// The ranges of data, `(start, end)`, a submission's own instances lay the structure it makes
+    /// over: a source of it may be read where its bytes are accessed (atl-107.48).
+    pub(crate) structure_over: Vec<(u64, u64)>,
     /// Customize variable's C after, per pending value and the revision it was tried over
     /// (ps4-abi ABI-136.24).
     trials: RefCell<BTreeMap<Trial, Result<Arc<Pseudo>, TrialRefused>>>,
@@ -1093,6 +1096,7 @@ impl Workbench {
         Workbench {
             session,
             structure_named: None,
+            structure_over: Vec::new(),
             trials: RefCell::new(BTreeMap::new()),
             code: None,
             xrefs: None,

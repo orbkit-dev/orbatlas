@@ -370,3 +370,37 @@ fn readonly_global_ps4_missing_structure_refuses_with_repaired_control() {
 fn readonly_global_ps5_missing_structure_refuses_with_repaired_control() {
     missing_structure("ps5");
 }
+
+/// atl-107.48: an array laid over read-only data is refused as one structure there is: measured/
+/// lists no access to it, and no index stands in for one.
+#[test]
+fn a_read_only_global_supports_no_array() {
+    let (_dir, _root, app, function) = fixture("ps4");
+    let reading = app.reading(app.revision(), &function).unwrap();
+    let key = (reading.items.iter())
+        .find_map(|i| i.key.strip_prefix("global:"))
+        .unwrap();
+    let at = atlas_format::conventions::address(key).unwrap();
+    let source = source(&app, &function);
+    for count in [1, 2] {
+        let edits = vec![
+            Edit::ImageStructure {
+                function: function.clone(),
+                name: "SceSyntheticConstant".into(),
+                size: 8,
+                source: source.clone(),
+            },
+            Edit::GlobalInstance {
+                function: function.clone(),
+                at,
+                structure: "SceSyntheticConstant".into(),
+                name: "g_synthetic_constants".into(),
+                count,
+                source: source.clone(),
+            },
+        ];
+        let refusal = preview(&app, &function, edits).unwrap().refusal;
+        let said = format!("{refusal:?}");
+        assert!(said.contains("no-access-in-range"), "{said}");
+    }
+}

@@ -154,6 +154,9 @@ instruction start outside every measured function and export listing in its boun
 (such as a shared tail stub). Other functions refuse with `reading-outside-function`:
 `<address> is outside function <own> and its direct callees`. Image ownership and exact
 instruction quotations remain checked by the ordinary edit, submission, save and review gate.
+A `global_instance`, the `image_structure` of the same batch it lays, and a field of a structure
+that is laid may also cite an instruction of any function that accesses the global's bytes; the
+refusal of another one names those functions.
 For `step:returns`, `step:arity` and `step:param:N` signature choices only, an export measured
 as a whole function consisting of one indirect `jmp` may cite a caller in another measured
 image of the same platform and firmware. Set the source's `image` to that caller image.
@@ -479,6 +482,22 @@ size is known to differ from its global's is refused in the dry run and the subm
 sizes and where the global's is from: the image's export table, or a loop that goes over it to a
 constant end. An array of a structure is a `global_instance` with its `count`
 ([annotations-schema.md](annotations-schema.md)).
+
+A `global_instance` may be submitted from any function's batch in the same image, with the
+structures it needs, whether or not that function refers to the global. What supports it is the
+accesses of every function of the image to its bytes, writers and readers, and one that no measured
+access supports is refused. This is for a new instance on data that no global names yet. A change to
+a global that is there already (one value or an instance: its name, its count, its removal), a new
+`global_variable` and a change to a structure that is there already are still submitted from a
+function that refers to them. Where the code reaches an array only at `base + index * step`, give
+the structure the step as its size: an access of that step is held to the fields as one at a known
+address is, and `step-not-the-element-size` says the step where the size is another. A step can also
+be several elements, where the compiler unrolled the loop: then the size is the bytes after which
+the loop's accesses repeat, and an array of it is supported where those of every function that goes
+by the step do. A loop of only two elements a turn must also reach each in more than one place, as
+two equal fields half a structure apart look the same. The message says what the `count` rests on:
+the loop's end or the guard that bounds the index, or that it is unknown, as it is where a part of
+the index is not bounded. The count is a choice, never a measurement.
 
 `global_variable` uses the desktop editor's annotations check, also used by check and Save.
 A scalar refuses an access beginning inside it. An array instead accepts measured accesses

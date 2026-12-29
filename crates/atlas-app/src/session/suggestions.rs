@@ -522,6 +522,9 @@ impl Session {
     pub fn with_images(mut self, store: PathBuf, home: Option<PathBuf>) -> Session {
         // ATL-90, decision-25: the store's error codes, from its shell assemblies.
         self.error_tables = crate::error_names::Tables::of(Some(&store));
+        for file in self.annotation_documents.get_mut().values_mut() {
+            file.read_from(&store, home.as_deref());
+        }
         self.images = Some((store, home));
         self
     }

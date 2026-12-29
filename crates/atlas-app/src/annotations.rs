@@ -13,8 +13,10 @@ use std::sync::Arc;
 
 use atlas_choices::annotations::{self as core, Annotations, Storage};
 use atlas_choices::names::{parse_address, Fault};
+use atlas_choices::stepped::{self, Stepped};
 use serde_json::{json, Map, Value};
 
+use crate::global_index::Indexed;
 use crate::{unsaved, Refusal};
 
 /// A reading-open reason as stored. Policies checking reasons must use this same form.
@@ -229,6 +231,9 @@ pub(crate) struct File {
     pub path: AnnotationsPath,
     /// The image it is for, as measured: see [`image_of`].
     image: Arc<Value>,
+    /// That image's indexed accesses, which an array is held to (atl-107.48): none until the
+    /// session says which store to read it from.
+    indexed: Arc<Indexed>,
     pub doc: Doc,
     preamble: String,
     on_disk: Option<String>,
@@ -308,6 +313,7 @@ impl File {
         Ok(File {
             path,
             image: Arc::new(image_of(measured)),
+            indexed: Arc::new(Indexed::of(measured, None, None)),
             doc: doc.into(),
             preamble,
             on_disk,
@@ -388,7 +394,37 @@ impl File {
     }
 
     pub fn faults(&self) -> Vec<Fault> {
-        core::check(&self.doc, Some(&self.image)).faults
+        let read = |range| self.indexed.over(&self.image["globals"], range);
+        core::check_with(&self.doc, Some(&self.image), &Stepped::Read(&read)).faults
+    }
+
+    /// What a save refuses: as [`Self::faults`], but where the image cannot be read an array in the
+    /// file waits for it, as `check` without a store says; the edit that lays one never does.
+    pub(crate) fn save_faults(&self) -> Vec<Fault> {
+        crate::global_index::report(&self.doc, &self.image, &self.indexed).faults
+    }
+
+    /// The store its image is read from, where none was given before.
+    pub(crate) fn read_from(&mut self, store: &Path, home: Option<&Path>) {
+        if !self.indexed.has_store() {
+            self.indexed = Arc::new(Indexed::of(&self.image, Some(store), home));
+        }
+    }
+
+    /// What the count of the array at `at` rests on ([`stepped::count_rests_on`]); `None` where no
+    /// array is there.
+    pub fn count_rests_on(&self, at: u64) -> Option<String> {
+        let read = self.read().ok()?;
+        let g = read.globals.iter().find(|g| g.at == at && g.count > 1)?;
+        if let Err(why) = self.indexed.readable() {
+            return Some(format!(
+                "its count is a choice, and what it rests on is unknown: the image is not read: \
+                 {why}"
+            ));
+        }
+        let range = g.at..g.at.saturating_add(g.size);
+        let accesses = self.indexed.over(&self.image["globals"], range);
+        Some(stepped::count_rests_on(g, &accesses))
     }
 
     pub fn list(&self, section: &str) -> &[Value] {
@@ -1901,7 +1937,7 @@ impl File {
         evidence: Vec<Fault>,
     ) -> Result<(), crate::SaveRefusal> {
         let shown = self.shown();
-        let mut faults = self.faults();
+        let mut faults = self.save_faults();
         faults.extend(evidence);
         if let Some(first) = faults.first() {
             return Err(Refusal(format!(
@@ -2328,6 +2364,44 @@ mod structure_identity_tests {
                 assert_eq!(file.doc["structures"][1]["id"], expected[1]["id"]);
             }
         }
+    }
+
+    /// atl-107.48: with no image to read, an array only an index reaches is refused as it is laid
+    /// and does not hold up a save of the file it is in; one with a contradiction still does.
+    #[test]
+    fn a_saved_array_waits_for_its_image_and_a_new_one_is_refused() {
+        let temp = atlas_testkit::temp::TempDir::new().unwrap();
+        let measured = json!({"library":"libSynthetic", "image": {
+        "name":"libSynthetic.sprx", "source_path":"/synthetic/libSynthetic.sprx", "sha256":"a".repeat(64)},
+        "globals":{"addresses":[
+            {"address":"0x80", "accesses":[{"access":"address", "at":"0x10", "function":"0x10", "width":null}]}
+        ]}});
+        let mut file = File::open(&temp.join("annotations"), "ps4", "1.00", &measured).unwrap();
+        let source = |part: &str| json!({"for":[part], "kind":"reading", "image":"libSynthetic.sprx", "at":"0x10"});
+        file.doc.insert(
+            "structures".into(),
+            json!([{"id": format!("str_{}", "c".repeat(64)), "name":"Slot",
+            "size":16, "sources":[source("structure")],
+            "fields":[{"offset":8, "size":4, "name":"state", "sources":[source("name")]}]}]),
+        );
+        assert_eq!(file.save_faults(), []);
+        let refused = file.checked(|f| f.set_global_instance(0x80, "Slot", "g_slots", 4));
+        let refused = refused.unwrap_err().0;
+        assert!(
+            refused.contains("field-not-at-an-access-start"),
+            "{refused}"
+        );
+        // As the file holds one laid where the image was read.
+        file.doc.insert(
+            "globals".into(),
+            json!([{"at":"0x80", "name":"g_slots", "type":"Slot", "count":4, "sources":[
+                {"for":["name", "type"], "kind":"reading", "image":"libSynthetic.sprx", "at":"0x10"}]}]),
+        );
+        assert_eq!(file.save_faults(), []);
+        assert!(!file.faults().is_empty());
+        // The control: a contradiction no image is needed for.
+        file.doc["globals"][0]["at"] = json!("0x800");
+        assert_eq!(file.save_faults()[0].code, "no-access-in-range");
     }
 
     #[test]

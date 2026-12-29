@@ -628,6 +628,17 @@ impl Workbench {
         out
     }
 
+    /// The ranges of the image's data the globals of `structure` cover.
+    fn instances_of(&self, structure: &str) -> Vec<(u64, u64)> {
+        let name = atlas_choices::annotations::type_name(structure);
+        let read = self.session.shown_file().and_then(|f| f.read().ok());
+        read.iter()
+            .flat_map(|a| &a.globals)
+            .filter(|g| g.structure == name)
+            .map(|g| (g.at, g.at.saturating_add(g.size)))
+            .collect()
+    }
+
     /// The structure `structure` of the image shown changed by `change` (ATL-42), one edit: its
     /// sources as `change`'s picks write them, held to check's rules as it is made. The message,
     /// or the refusal with the field it is about.
@@ -643,8 +654,11 @@ impl Workbench {
             ));
         }
         let quote = self.quote_address(shown);
+        // A field is read wherever a global of the structure is accessed (atl-107.48).
+        let laid = self.instances_of(structure);
         let source = |part: &str, also: &[String], pick: &serde_json::Map<String, _>| {
-            self.held_source_of(
+            self.held_source_over(
+                &laid,
                 Some(shown),
                 crate::reading::entry_subject("structures", &serde_json::Value::Null).1,
                 part,

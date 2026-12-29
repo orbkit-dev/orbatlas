@@ -43,4 +43,5 @@ pub mod names;
 pub mod scopes;
 pub mod see_also;
 pub mod sets;
+pub mod stepped;
 pub mod structure_id;

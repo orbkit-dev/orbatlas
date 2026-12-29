@@ -36,7 +36,10 @@ impl Session {
 
     pub(crate) fn register_annotations(&self, files: Vec<annotations::File>) {
         let mut documents = self.annotation_documents.borrow_mut();
-        for file in files {
+        for mut file in files {
+            if let Some((store, home)) = &self.images {
+                file.read_from(store, home.as_deref());
+            }
             documents
                 .entry(file.path.as_path().to_path_buf())
                 .or_insert(file);

@@ -78,7 +78,9 @@ impl App {
         }
         self.on_edit_shown(function, |wb, shown| {
             for (file, annotations, old, new, same_image) in documents {
-                for change in difference(annotations, old, new) {
+                let changes = difference(annotations, old, new);
+                let laid = laid(&changes, same_image);
+                for change in changes {
                     let entry = change
                         .after
                         .or(change.before)
@@ -86,7 +88,11 @@ impl App {
                     let key = format!("{file}:{}:{}", change.section, change.identity);
                     let label = entry_label(annotations, &change.section, entry);
                     let mut why = Vec::new();
-                    if let Some(refusal) = scope_refusal(function, &change, targets, same_image) {
+                    let refusal = (!laid
+                        .contains(&(change.section.clone(), change.identity.clone())))
+                    .then(|| scope_refusal(function, &change, targets, same_image))
+                    .flatten();
+                    if let Some(refusal) = refusal {
                         why.push(refusal);
                     }
                     if change.before.and_then(|e| e.get("ready"))
@@ -313,6 +319,43 @@ fn scope_refusal(
     })
 }
 
+/// What any function of the image may choose in its annotations (atl-107.48), by section and
+/// identity: an instance laid where no global was, which check holds to the accesses of every
+/// function of the image, and the structures added that it is of or that one of those has a field
+/// of. A global and a structure that were there are the choices of a function that refers to them,
+/// and nothing of another image is.
+fn laid(changes: &[Change<'_>], same_image: bool) -> BTreeSet<(String, String)> {
+    let name = |ty: &Value| ty.as_str().and_then(atlas_api::type_link);
+    let mut out = BTreeSet::new();
+    let mut types = BTreeSet::new();
+    let added = |c: &&Change<'_>| same_image && c.annotations && c.before.is_none();
+    let of = |section| move |c: &&Change<'_>| c.section == section;
+    for change in changes.iter().filter(added).filter(of("globals")) {
+        let instance = change.after.filter(|e| {
+            e.as_object()
+                .is_some_and(atlas_choices::annotations::is_instance)
+        });
+        if let Some(instance) = instance {
+            out.insert((change.section.clone(), change.identity.clone()));
+            types.extend(name(&instance["type"]));
+        }
+    }
+    loop {
+        let before = out.len();
+        for change in changes.iter().filter(added).filter(of("structures")) {
+            let entry = change.after.expect("added");
+            if entry["name"].as_str().is_some_and(|n| types.contains(n)) {
+                out.insert((change.section.clone(), change.identity.clone()));
+                let fields = entry["fields"].as_array().into_iter().flatten();
+                types.extend(fields.filter_map(|f| name(&f["type"])));
+            }
+        }
+        if out.len() == before {
+            return out;
+        }
+    }
+}
+
 struct Change<'a> {
     annotations: bool,
     section: String,
@@ -465,6 +508,48 @@ mod registration_tests;
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// atl-107.48: what any function of the image may choose, and each thing that takes it away.
+    #[test]
+    fn only_what_was_not_there_in_the_same_image_is_any_function_s() {
+        let doc = |globals: serde_json::Value, structures: serde_json::Value| {
+            let doc = json!({"globals": globals, "structures": structures});
+            doc.as_object().unwrap().clone()
+        };
+        let slot = json!({"id":"str_1", "name":"SceSlot", "size":8, "fields":[
+            {"offset":0, "size":8, "name":"inner", "type":"struct SceInner"}]});
+        let inner = json!({"id":"str_2", "name":"SceInner", "size":8});
+        let table = json!({"at":"0x40", "name":"g_slots", "type":"SceSlot", "count":4});
+        let word = json!({"at":"0x40", "name":"g_word", "type":"uint32_t", "size":4});
+        let free = |before: &Map<String, Value>, after: &Map<String, Value>, annotations, same| {
+            laid(&difference(annotations, before, after), same).len()
+        };
+        let none = doc(json!([]), json!([]));
+        let after = doc(json!([table]), json!([slot, inner]));
+        assert_eq!(free(&none, &after, true, true), 3);
+        // Another image's, and names/.
+        assert_eq!(free(&none, &after, true, false), 0);
+        assert_eq!(free(&none, &after, false, true), 0);
+        // One value there, or an instance of another count or name, is changed: with it go the
+        // types that it alone would lay.
+        let mut fewer = table.clone();
+        fewer["count"] = 2.into();
+        for there in [&word, &fewer] {
+            let before = doc(json!([there]), json!([]));
+            assert_eq!(free(&before, &after, true, true), 0, "{there}");
+        }
+        // A structure there already, changed under a new instance: the instance alone.
+        let mut longer = slot.clone();
+        longer["size"] = 16.into();
+        let before = doc(json!([]), json!([longer, inner]));
+        assert_eq!(free(&before, &after, true, true), 1);
+        // A structure that nothing laid is of, and an instance taken away.
+        assert_eq!(free(&none, &doc(json!([]), json!([slot])), true, true), 0);
+        assert_eq!(
+            free(&after, &doc(json!([]), json!([slot, inner])), true, true),
+            0
+        );
+    }
 
     #[test]
     fn display_only_register_use_proves_only_its_own_choice_with_declaration_control() {

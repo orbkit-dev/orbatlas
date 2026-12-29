@@ -10,6 +10,7 @@ use std::sync::OnceLock;
 mod support;
 
 use atlas_choices::annotations::{self, check, read, write, Register, Storage};
+use atlas_choices::stepped;
 use serde_json::{json, Map, Value};
 
 /// The measurement of libSceIme written by hand for the tests (atlas-testkit's
@@ -1836,4 +1837,142 @@ fn an_entry_with_a_bad_name_is_left_out_and_said() {
         a.misnamed
     );
     assert!(a.misnamed.iter().all(|m| !m.contains(char::is_control)));
+}
+
+/// atl-107.48: an array the code reaches only by an index, `tiny_state` made four `TinyState`:
+/// measured/ holds the taken address alone, and what its elements are comes of the indexed accesses
+/// of any function of the image.
+fn indexed_codes(
+    count: u64,
+    indexed: impl Fn(u64) -> Vec<stepped::Access>,
+) -> Vec<(String, &'static str)> {
+    let at = tiny_state();
+    let mut measured = tiny().clone();
+    measured["globals"]["addresses"] = json!([{
+        "address": format!("{at:#x}"),
+        "accesses": [{"access": "address", "at": "0x40", "function": "0x40", "via": "rip",
+                      "width": null}],
+    }]);
+    let mut doc = tiny_doc();
+    doc["globals"] = json!([doc["globals"][0]]);
+    doc["globals"][0]["count"] = json!(count);
+    let all = indexed(at);
+    let read = |range: std::ops::Range<u64>| {
+        let inside = all.iter().filter(|a| range.contains(&a.address));
+        inside.cloned().collect::<Vec<_>>()
+    };
+    let report = annotations::check_with(&doc, Some(&measured), &stepped::Stepped::Read(&read));
+    assert!(report.pending.is_empty(), "{:?}", report.pending);
+    // Without the image nothing is contradicted, and each field but the first, at the address taken, is said to wait.
+    let unread = stepped::Stepped::Unread("synthetic: no store");
+    let unread = annotations::check_with(&doc, Some(&measured), &unread);
+    if count > 1 {
+        assert_eq!(unread.faults, []);
+        assert_eq!(unread.pending.len(), 2);
+        assert!(unread
+            .pending
+            .iter()
+            .all(|p| p.message.contains("synthetic: no store")));
+    } else {
+        assert_eq!((unread.faults.len(), unread.pending.len()), (2, 0));
+    }
+    report.faults.into_iter().map(|f| (f.at, f.code)).collect()
+}
+
+fn stepping(
+    address: u64,
+    function: u64,
+    access: &'static str,
+    width: u64,
+    step: u64,
+) -> stepped::Access {
+    stepped::Access {
+        address,
+        at: function + 8,
+        function,
+        access,
+        width: Some(width),
+        zero: false,
+        steps: vec![stepped::Step {
+            bytes: step,
+            bound: None,
+        }],
+    }
+}
+
+#[test]
+fn an_array_is_held_to_the_accesses_that_step_by_its_element() {
+    // A writer and two readers, each a function of its own.
+    let fields = |at: u64, step| {
+        vec![
+            stepping(at, 0x100, "write", 4, step),
+            stepping(at + 4, 0x200, "read", 4, step),
+            stepping(at + 8, 0x300, "read", 8, step),
+        ]
+    };
+    let codes = |got: &[(String, &'static str)]| got.iter().map(|(_, c)| *c).collect::<Vec<_>>();
+    assert_eq!(indexed_codes(4, |at| fields(at, 16)), []);
+    // The controls. No access in the range but the address taken: no field begins at one.
+    let none = indexed_codes(4, |_| Vec::new());
+    assert_eq!(codes(&none), ["field-not-at-an-access-start"; 2]);
+    // An access outside the range is none in it.
+    let outside = indexed_codes(4, |at| fields(at + 0x100, 16));
+    assert_eq!(codes(&outside), ["field-not-at-an-access-start"; 2]);
+    // One reader less, and its field alone has nothing.
+    let less = indexed_codes(4, |at| fields(at, 16)[..2].to_vec());
+    assert_eq!(codes(&less), ["field-not-at-an-access-start"]);
+    assert!(less[0].0.contains("(c)"), "{less:?}");
+    // Steps of another size support nothing, and are said.
+    let other = indexed_codes(4, |at| fields(at, 24));
+    assert!(
+        codes(&other).contains(&annotations::STEP_NOT_THE_ELEMENT),
+        "{other:?}"
+    );
+    assert!(codes(&other).contains(&"field-not-at-an-access-start"));
+    // One structure is no array: an index is no evidence of it.
+    let one = indexed_codes(1, |at| fields(at, 16));
+    assert_eq!(codes(&one), ["field-not-at-an-access-start"; 2]);
+}
+
+#[test]
+fn an_indexed_access_crosses_no_field_and_no_element() {
+    let with = |offset: u64, width| {
+        move |at: u64| {
+            vec![
+                stepping(at, 0x100, "write", 4, 16),
+                stepping(at + 4, 0x200, "read", 4, 16),
+                stepping(at + 8, 0x300, "read", 8, 16),
+                stepping(at + offset, 0x400, "write", width, 16),
+            ]
+        }
+    };
+    let across = indexed_codes(4, with(0, 8));
+    assert!(
+        across.iter().all(|(_, c)| *c == "access-across-fields"),
+        "{across:?}"
+    );
+    assert_eq!(across.len(), 2);
+    // A clear of the whole element crosses nothing, and begins no field (decision-21); a store of
+    // anything else as wide, the control, crosses all three.
+    for (zero, crossed) in [(true, 0), (false, 3)] {
+        let all = |at: u64| {
+            let mut all = with(0, 16)(at);
+            all[3].zero = zero;
+            all
+        };
+        assert_eq!(indexed_codes(4, all).len(), crossed);
+        // Without the reader of `c`, the clear alone does not begin it.
+        let alone = indexed_codes(4, |at| {
+            vec![stepped::Access {
+                zero: true,
+                ..stepping(at + 4, 0x400, "write", 12, 16)
+            }]
+        });
+        assert_eq!(alone.len(), 2, "{alone:?}");
+    }
+    let edge = indexed_codes(4, with(12, 8));
+    assert_eq!(edge.len(), 1);
+    assert_eq!(edge[0].1, "access-across-the-range");
+    // The control: whole in a field, and in a later element.
+    assert_eq!(indexed_codes(4, with(16 + 8, 8)), []);
 }

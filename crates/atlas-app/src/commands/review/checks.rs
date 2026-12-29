@@ -217,8 +217,8 @@ fn faults(
                 .and_then(|m| crate::commands::check::annotation_measured(&doc, &m));
             match measured {
                 Ok(m) => {
-                    for x in atlas_choices::annotations::check(&doc, Some(&m))
-                        .faults
+                    for x in side
+                        .annotation_faults(&doc, &m)
                         .into_iter()
                         .chain(side.reading_faults(&doc, &m))
                     {
