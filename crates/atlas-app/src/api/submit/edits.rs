@@ -183,7 +183,12 @@ impl App {
             })
             .collect();
         for leaf in found {
-            let refused = not_allowed(&leaf, function, model)?;
+            let mut refused = not_allowed(&leaf, function, model)?;
+            if let Edit::ConstantOwn { set, .. } | Edit::ConstantMake { set, .. } = leaf.edit {
+                let taken = self.submit_set_name(function, set)?;
+                let issue = |why| edit_issue(&leaf.path, leaf.edit, why, None);
+                refused.extend(taken.into_iter().map(issue));
+            }
             if !refused.is_empty() {
                 said.issues.extend(refused);
             } else if stage(leaf.edit) == Stage::VariableReason {
@@ -373,6 +378,10 @@ impl App {
                 let why = refused("a submission cannot save, discard, undo or redo");
                 return Ok((Err((why, Vec::new())), target));
             }
+            Err(why) if matches!(edit, Edit::ConstantOwn { .. }) => {
+                let sources = cited(edit, &why)?;
+                return Ok((Err((why, sources)), target));
+            }
             Err(why) => return Ok((Err((why, Vec::new())), target)),
         };
         let point = self.on(&function.library, |wb| Ok(wb.session.trial_point()))?;
@@ -398,7 +407,7 @@ impl App {
                     self.on(&function.library, |wb| {
                         wb.session.back_to(point).map_err(refused)
                     })?;
-                    return Ok((Err((why, sources(edit)?)), target));
+                    return Ok((Err((why.clone(), cited(edit, &why)?)), target));
                 }
             }
         }
@@ -418,6 +427,23 @@ impl Said {
                 .push(edit_issue(&leaf.path, leaf.edit, why.clone(), Some(source)));
         }
     }
+}
+
+/// The sources to show with why `edit` was refused. A set made whole has one for each value, and
+/// its refusal is one: of a row, shown with that row's source, or of none of them.
+fn cited(edit: &Edit, why: &Refusal) -> Result<Vec<Source>, Refusal> {
+    let Edit::ConstantOwn { rows, .. } = edit else {
+        return sources(edit);
+    };
+    let field = match why {
+        Refusal::Refused { field, .. } => field.as_deref().unwrap_or(""),
+        _ => "",
+    };
+    let row = field
+        .strip_prefix("rows[")
+        .and_then(|rest| rest.split_once(']')?.0.parse::<usize>().ok());
+    let source = row.and_then(|row| rows.get(row)?.source.clone());
+    Ok(source.into_iter().collect())
 }
 
 fn place(issue: &SubmitIssue) -> &[usize] {
@@ -466,6 +492,11 @@ fn not_allowed(
         Edit::Ready { .. } | Edit::StructureReady { .. } | Edit::TakeThere { .. }
     ) {
         return Ok(vec![issue("a model never sets ready", None)]);
+    }
+    let set = constants::refusals(leaf.edit, function);
+    if !set.is_empty() {
+        let issue = |why| edit_issue(&leaf.path, leaf.edit, why, None);
+        return Ok(set.into_iter().map(issue).collect());
     }
     if !submission_matches(leaf.edit, function) {
         return Ok(vec![issue(

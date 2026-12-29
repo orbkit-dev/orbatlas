@@ -506,11 +506,15 @@ fn every_edit_variant_keeps_the_alternate_submission_context_with_dropped_image_
         ),
         (
             "constant_make",
-            json!({"set":"SyntheticSet","kind":"enum","from":null,"bind":null}),
+            json!({"set":"SceSyntheticMade","kind":"enum","base":"int32_t","from":null,
+                "values":[{"value":1,"name":"SCE_SYNTHETIC_MADE"}],
+                "bind":{"target":"returns","function":function}}),
         ),
         (
             "constant_own",
-            json!({"set":"SyntheticSet","kind":"enum","base":"int32_t","rows":[]}),
+            json!({"set":"SceSyntheticOwn","kind":"enum","base":"int32_t",
+                "rows":[{"value":"1","name":"SCE_SYNTHETIC_OWN","source":source}],
+                "of":{"of":"returns","function":function}}),
         ),
         (
             "see_also",
@@ -557,7 +561,17 @@ fn every_edit_variant_keeps_the_alternate_submission_context_with_dropped_image_
         let edit: Edit = serde_json::from_value(value).unwrap_or_else(|e| panic!("{family}: {e}"));
         assert_eq!(edit.family(), family);
         let mut edits = baseline.clone();
-        if family == "arity" {
+        let makes_set = matches!(family, "constant_make" | "constant_own");
+        if makes_set {
+            // The set reaches the C only through a whole declaration.
+            edits.push(Edit::Arity {
+                function: function.clone(),
+                arity: 1,
+                source: source.clone(),
+                also: vec![],
+            });
+        }
+        if family == "arity" || makes_set {
             // Arity declares the written list. Keep this identity test's input savable,
             // rather than relying on an open reason to excuse a missing parameter.
             for (part, text) in [
@@ -633,6 +647,19 @@ fn every_edit_variant_keeps_the_alternate_submission_context_with_dropped_image_
         match expected_refusal(family) {
             None => {
                 answer.unwrap_or_else(|e| panic!("{family}: {e:?}"));
+                if makes_set {
+                    let c = app.function_c(app.revision(), &function).unwrap();
+                    let tokens = c.lines.iter().flat_map(|l| &l.tokens);
+                    let c: String = tokens.map(|t| t.text.as_str()).collect();
+                    let set = match family {
+                        "constant_make" => "SceSyntheticMade",
+                        _ => "SceSyntheticOwn",
+                    };
+                    assert!(
+                        c.contains(&format!("{set} sceTinyPassesField(")),
+                        "{family}: {c}"
+                    );
+                }
                 app.command(Command {
                     against: app.revision(),
                     edit: Edit::Undo,
@@ -668,7 +695,8 @@ fn expected_refusal(family: &str) -> Option<&'static str> {
     Some(match family {
         "batch" | "reading_open" | "function_name" | "param" | "returns" | "doc"
         | "returns_doc" | "error" | "arity" | "structure" | "field" | "local" | "value"
-        | "note" | "opaque" | "structure_unsure" | "remove_field" => return None,
+        | "note" | "opaque" | "structure_unsure" | "remove_field" | "constant_make"
+        | "constant_own" => return None,
         "error_name" => "say how you know the errors",
         "freebsd_page" | "paragraph" | "see_also" => "cannot be checked",
         "variadic" => "nothing measured says this function is variadic",
@@ -684,23 +712,13 @@ fn expected_refusal(family: &str) -> Option<&'static str> {
         "global_field" => "no structure at",
         "restructure" => "no structure of this file",
         "object" => "bad-object",
-        "constant_value"
-        | "constant_new"
-        | "constant_kind"
-        | "constant_base"
-        | "constant_from"
-        | "constant_remove_value"
-        | "constant_bind"
-        | "constant_unbind"
-        | "constant_remove"
-        | "constant_rename"
-        | "constant_make"
-        | "constant_own"
-        | "take"
-        | "save"
-        | "undo"
-        | "redo"
-        | "discard" => "one submission changes only",
+        // Values reach the editor: the set they name is not there.
+        "constant_value" | "constant_remove_value" => "no set SyntheticSet",
+        "constant_new" | "constant_kind" | "constant_base" | "constant_from" | "constant_bind"
+        | "constant_unbind" | "constant_remove" | "constant_rename" => {
+            "Any other change of a set is the owner's"
+        }
+        "take" | "save" | "undo" | "redo" | "discard" => "one submission changes only",
         "ready" | "structure_ready" | "take_there" => "a model never sets ready",
         "take_suggestion" => "no suggestion 999",
         "accept_flow" => "no flow proposes a name",

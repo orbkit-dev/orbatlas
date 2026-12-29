@@ -622,3 +622,183 @@ fn model_reading_fields_are_validated_on_values_and_bindings() {
         );
     }
 }
+
+/// A register is one number to each type: `0x80002200` loaded at 32 bits, and all ones at 32 and at
+/// 64 bits, as each base reads them, and with no integer known as the load's own width gives it.
+#[test]
+fn a_passed_value_is_the_number_that_the_base_reads() {
+    use constant_sets::{passed, read, Integer, Numbers};
+    let site = |bits: u64| json!([{"at": "0x10", "bits": bits}]);
+    let value = |v: &str, bits: u64| json!({"value": v, "sites": site(bits)});
+    let mut m = measured();
+    let record = &mut m["functions"][nid("sceTinyClockGet")];
+    let numbers = |record: &Value, base: Option<&str>| -> Numbers {
+        read(&passed(record, 0), None, base.and_then(Integer::of))
+    };
+    let mut hold = |v: &str, bits: u64, expected: &[(&str, i64)]| {
+        record["call_constants"]["arguments"][0]["values"] = json!([value(v, bits)]);
+        for (base, number) in expected {
+            let base = Some(*base).filter(|b| !b.is_empty());
+            let read = numbers(record, base);
+            assert_eq!(read.values, [(*number, 1)], "{v} at {bits} as {base:?}");
+            // What it is shown as is a value that a row of the base takes.
+            let row = names_row(constant_sets::value_words(*number));
+            let refused =
+                atlas_choices::family_rows::row_refusals(&row, base.unwrap_or(""), &|_| None);
+            assert!(refused.is_empty(), "{refused:?}");
+        }
+    };
+    hold(
+        "0x80002200",
+        32,
+        &[
+            ("uint32_t", 0x8000_2200),
+            ("int32_t", -0x7fff_de00),
+            ("uint64_t", 0x8000_2200),
+            ("int64_t", 0x8000_2200),
+            ("uint16_t", 0x2200),
+            ("unsigned int", 0x8000_2200),
+            ("size_t", 0x8000_2200),
+            ("", -0x7fff_de00),
+        ],
+    );
+    hold(
+        "0xffffffff",
+        32,
+        &[
+            ("int32_t", -1),
+            ("uint32_t", 0xffff_ffff),
+            ("int64_t", 0xffff_ffff),
+            ("uint8_t", 255),
+            ("int8_t", -1),
+            ("", -1),
+        ],
+    );
+    let all = "0xffffffffffffffff";
+    hold(all, 64, &[("int64_t", -1), ("int32_t", -1), ("", -1)]);
+    let beyond = numbers(record, Some("uint64_t"));
+    assert_eq!(beyond.beyond, [(u64::MAX, 1)]);
+    assert!(beyond.values.is_empty());
+    // One number once, however its sites load it.
+    let two = json!([value("0xffffffff", 32), value(all, 64)]);
+    record["call_constants"]["arguments"][0]["values"] = two;
+    assert_eq!(numbers(record, Some("int32_t")).values, [(-1, 2)]);
+    for no_integer in ["clockid_t", "void *", "double", "uint8_t [4]"] {
+        assert_eq!(Integer::of(no_integer), None, "{no_integer}");
+    }
+}
+
+fn names_row(value: String) -> [atlas_choices::family_rows::Row; 1] {
+    [atlas_choices::family_rows::Row {
+        value,
+        name: "SCE_TINY_VALUE".into(),
+        sourced: true,
+    }]
+}
+
+/// A family of FreeBSD's records no base, and its `#define`s have the header's own types: a value
+/// with the top bit is named whichever way the family gives it. With a base, both are the base's.
+/// The controls: a value that no `#define` has is a gap.
+#[test]
+fn a_family_names_a_value_with_the_top_bit() {
+    struct Top;
+    impl atlas_external::constants::Families for Top {
+        fn family(
+            &self,
+            _: &str,
+            _: &str,
+            _: &str,
+        ) -> Result<atlas_external::constants::Family, String> {
+            let top = ("TINY_TOP".to_string(), 0x8000_0000, 1);
+            Ok(("FreeBSD 11".into(), "0".repeat(40), vec![top]))
+        }
+    }
+    let mut m = measured();
+    for base in [None, Some("int32_t"), Some("uint32_t")] {
+        for (value, gaps) in [("0x80000000", 0), ("0x80000001", 1)] {
+            let record = &mut m["functions"][nid("sceTinyClockGet")];
+            record["call_constants"]["arguments"][0]["values"][0]["value"] = json!(value);
+            let mut set = clock_set();
+            set.as_object_mut().unwrap().remove("base");
+            if let Some(base) = base {
+                set["base"] = json!(base);
+            }
+            let found = constant_sets::argument_values(
+                &names_with(set, to_arg0("clockid")),
+                &Top,
+                "sceTinyClockGet",
+                0,
+                0,
+                Some("clockid_t"),
+                &*record,
+            );
+            assert_eq!(found.unwrap().gaps.len(), gaps, "{value} {base:?}");
+        }
+    }
+}
+
+/// A `#define` wider than the base of its set names nothing that the base holds, and is no part of a
+/// negative flags value. The controls: the bit pattern of a number of the base is that number, and
+/// a set without a base has the wide one as it is. Such a set names a passed value by either sign,
+/// whatever the parameter's type is, as the C does.
+#[test]
+fn a_define_wider_than_the_base_names_no_value_of_it() {
+    struct Wide;
+    impl atlas_external::constants::Families for Wide {
+        fn family(
+            &self,
+            _: &str,
+            _: &str,
+            _: &str,
+        ) -> Result<atlas_external::constants::Family, String> {
+            let all = [
+                ("TINY_WIDE", 1 << 32),
+                ("TINY_TOP", 1 << 31),
+                ("TINY_ONE", 1),
+                ("TINY_LEAST", -2),
+            ];
+            let all = all.map(|(n, v)| (n.to_string(), v, 1)).to_vec();
+            Ok(("FreeBSD 11".into(), "0".repeat(40), all))
+        }
+    }
+    let set = |base: Option<&str>| {
+        let mut set = clock_set();
+        set.as_object_mut().unwrap().remove("base");
+        set["kind"] = json!("flags");
+        if let Some(base) = base {
+            set["base"] = json!(base);
+        }
+        let names = names_with(set, to_arg0("clockid"));
+        constant_sets::sets(&names, &Wide).remove(0).0
+    };
+    let top = i64::from(i32::MIN);
+    let signed = set(Some("int32_t"));
+    assert_eq!(signed.name_of(0), None);
+    assert_eq!(signed.name_of(1 << 32), Some("TINY_WIDE"));
+    assert_eq!(signed.name_of(top), Some("TINY_TOP"));
+    let parts = |set: &constant_sets::Set, value: i64| -> Vec<String> {
+        set.parts(value).map(|m| m.name.clone()).collect()
+    };
+    assert_eq!(parts(&signed, top + 1), ["TINY_TOP", "TINY_ONE"]);
+    assert_eq!(parts(&set(Some("int64_t")), 1 << 32), ["TINY_WIDE"]);
+    assert_eq!(
+        set(Some("uint32_t")).name_of(0xffff_fffe),
+        Some("TINY_LEAST")
+    );
+    let none = set(None);
+    assert_eq!(none.name_of(1 << 32), Some("TINY_WIDE"));
+    let passed = constant_sets::Passed {
+        register: 0xffff_fffe,
+        narrow: true,
+        sites: 1,
+    };
+    for (ty, unnamed) in [("uint32_t", 0xffff_fff0), ("int32_t", -16)] {
+        let ty = constant_sets::Integer::of(ty);
+        let read = |register: u64| {
+            let passed = constant_sets::Passed { register, ..passed };
+            constant_sets::read(&[passed], Some(&none), ty).values
+        };
+        assert_eq!(read(0xffff_fffe), [(-2, 1)]);
+        assert_eq!(read(0xffff_fff0), [(unnamed, 1)]);
+    }
+}

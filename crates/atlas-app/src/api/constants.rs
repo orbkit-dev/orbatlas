@@ -191,6 +191,7 @@ pub fn details(
                 words: p.words.clone(),
                 sites: p.sites as u32,
                 name: p.name.clone(),
+                by_base: p.by_base.clone(),
             })
             .collect(),
         gaps: a.gaps.clone(),

@@ -90,6 +90,9 @@ pub(crate) enum ReadingAbout {
     /// source.
     Signature,
     Data,
+    /// Data that the described function or a direct callee of it refers to, quoted as what lies
+    /// there: what a submission may cite for a constant's value. `check` holds it as [`Self::Data`].
+    DataReferredTo,
 }
 
 /// The editor and persisted-entry classifier share the same signature vocabulary.
@@ -410,20 +413,24 @@ impl Evidence {
 
     /// Whether the code listed at `own` calls or jumps to the function at `start` (ATL-107.66).
     fn calls_directly(&self, image: &Image, own: u64, start: u64) -> bool {
-        let Some(code) = self.listed(image, own).ok().flatten() else {
-            return false;
-        };
+        self.listed(image, own)
+            .ok()
+            .flatten()
+            .is_some_and(|code| self.callees(image, own, &code).contains(&start))
+    }
+
+    /// What `code`, the listing at `own`, calls or jumps to from the function at `own`.
+    fn callees(&self, image: &Image, own: u64, code: &Decoded) -> BTreeSet<u64> {
         let Some((first, last)) = code.bounds() else {
-            return false;
+            return BTreeSet::new();
         };
         // The sites are sorted by where they are.
         let from = self.calls.partition_point(|c| c.at < first);
         self.calls[from..]
             .iter()
             .take_while(|c| c.at <= last)
-            .any(|c| {
+            .filter(|c| {
                 c.class != callsites::Class::Ref
-                    && c.target == start
                     && code.starts(c.at)
                     && c.function.map(|f| f.0).or_else(|| {
                         // Without unwind bounds a site belongs to the nearest start before it.
@@ -432,6 +439,61 @@ impl Evidence {
                         listed.max().max(exports.map(|(&s, _)| s))
                     }) == Some(own)
             })
+            .map(|c| c.target)
+            .collect()
+    }
+
+    /// Whether `source` quotes the data at `address`, and the function at `described` or one it
+    /// calls directly refers to that address. What the code cannot say is refused.
+    fn referred_to(
+        &self,
+        image: &Image,
+        source: &Value,
+        described: Subject,
+        address: u64,
+    ) -> Verdict {
+        let own = match described {
+            Ok(Some(own)) => own,
+            Ok(None) => {
+                return refused(
+                    "reading-outside-function",
+                    "at",
+                    format!("{address:#x} is data, and no function that refers to it is given"),
+                )
+            }
+            Err(why) => return refused("reading-outside-function", "at", why),
+        };
+        let listed = |start| self.listed(image, start).ok().flatten();
+        let refers = listed(own).is_some_and(|code| {
+            code.refers_to(address)
+                || self
+                    .callees(image, own, &code)
+                    .into_iter()
+                    .filter_map(listed)
+                    .any(|callee| callee.refers_to(address))
+        });
+        if !refers {
+            return refused(
+                "reading-outside-function",
+                "at",
+                format!(
+                    "{address:#x} is data that no instruction of function {own:#x} or of its \
+                     direct callees refers to"
+                ),
+            );
+        }
+        let quoted = source["insn"].as_str().unwrap_or("").trim();
+        if !lies_at(image, address, quoted) {
+            return refused(
+                "reading-instruction-mismatch",
+                "insn",
+                format!(
+                    "{address:#x} is data, and {quoted:?} is not what the image has there: quote \
+                     its bytes from that address on (`01 00 00 00`)"
+                ),
+            );
+        }
+        Verdict::Holds
     }
 
     pub(crate) fn verify(
@@ -452,6 +514,9 @@ impl Evidence {
         match image.module().segment_at(address) {
             Ok(segment) if segment.executable => {}
             Ok(_) if matches!(about, ReadingAbout::Data) => return Verdict::Holds,
+            Ok(_) if matches!(about, ReadingAbout::DataReferredTo) => {
+                return self.referred_to(image, source, described, address)
+            }
             Ok(_) => {
                 return refused(
                     "address-not-instruction",
@@ -463,7 +528,7 @@ impl Evidence {
                 return refused(
                     match about {
                         ReadingAbout::Code | ReadingAbout::Signature => "address-not-instruction",
-                        ReadingAbout::Data => "address-not-mapped",
+                        ReadingAbout::Data | ReadingAbout::DataReferredTo => "address-not-mapped",
                     },
                     "at",
                     format!("{address:#x} lies outside every mapped segment"),
@@ -540,6 +605,26 @@ impl Evidence {
         }
         Verdict::Holds
     }
+}
+
+/// Whether the image's file has at `address` the bytes that `quoted` says, as pairs of
+/// hexadecimal digits.
+fn lies_at(image: &Image, address: u64, quoted: &str) -> bool {
+    let data = image.module().segment_at(address).ok().and_then(|segment| {
+        let offset = usize::try_from(address - segment.vaddr).ok()?;
+        segment.data.get(offset..)
+    });
+    let Some(data) = data else {
+        return false;
+    };
+    let bytes: Option<Vec<u8>> = quoted
+        .split_whitespace()
+        .map(|pair| {
+            let digits = pair.len() == 2 && pair.bytes().all(|b| b.is_ascii_hexdigit());
+            digits.then(|| u8::from_str_radix(pair, 16).ok()).flatten()
+        })
+        .collect();
+    bytes.is_some_and(|bytes| !bytes.is_empty() && data.starts_with(&bytes))
 }
 
 fn refused(code: &'static str, field: &'static str, why: String) -> Verdict {
@@ -732,7 +817,7 @@ enum EntryImages<'a> {
 }
 
 /// The measured images available for an API fact; this list does not confer ownership.
-fn measured_images(complete: &Value) -> impl Iterator<Item = &str> {
+pub(crate) fn measured_images(complete: &Value) -> impl Iterator<Item = &str> {
     std::iter::once(crate::code::record_image(complete, &Value::Null)).chain(
         complete["other_images"]
             .as_object()

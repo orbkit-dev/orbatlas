@@ -418,6 +418,8 @@ impl App {
         edit: &Edit,
         submission: Option<&FunctionId>,
     ) -> Result<Vec<Req>, Refusal> {
+        let of_image = submission.and_then(|s| submit::constants::in_its_image(edit, s));
+        let edit = of_image.as_ref().unwrap_or(edit);
         let function = edit_context(edit);
         // Copies and nested constant bindings retain their image guards.
         if function.is_none() && !matches!(edit, Edit::Batch { .. }) {
@@ -606,7 +608,7 @@ impl App {
             | Edit::ConstantRemove { .. }
             | Edit::ConstantRename { .. }
             | Edit::ConstantMake { .. }
-            | Edit::ConstantOwn { .. } => self.constant_requests(edit),
+            | Edit::ConstantOwn { .. } => self.constant_requests(edit, image),
             // Save, undo, redo and discard are the history's, not the workbench's.
             Edit::Save { .. } | Edit::Undo | Edit::Redo | Edit::Discard => Ok(Vec::new()),
         }
@@ -1491,7 +1493,7 @@ impl App {
     }
 
     /// A constant set's edit.
-    fn constant_requests(&self, edit: &Edit) -> Result<Vec<Req>, Refusal> {
+    fn constant_requests(&self, edit: &Edit, image: Option<&str>) -> Result<Vec<Req>, Refusal> {
         Ok(match edit {
             Edit::ConstantValue {
                 library,
@@ -1615,7 +1617,9 @@ impl App {
                 of,
                 bind,
                 source,
-            } => self.own_requests(library, set, *kind, base, note, rows, of, bind, source)?,
+            } => self.own_requests(
+                library, image, set, *kind, base, note, rows, of, bind, source,
+            )?,
             // ATL-15: a set made whole, one edit: made, its family, each value, the binding.
             Edit::ConstantMake {
                 library,
@@ -1695,6 +1699,7 @@ impl App {
     fn own_requests(
         &self,
         library: &str,
+        image: Option<&str>,
         set: &str,
         kind: atlas_api::SetKind,
         base: &str,
@@ -1737,11 +1742,13 @@ impl App {
                 note: r.note.clone().filter(|n| !n.trim().is_empty()),
             };
             // The source read as the value's is, refused at its row.
-            self.on(library, |wb| constant_edit(wb, set, &ask).map(|_| ()))
-                .map_err(|e| match e {
-                    Refusal::Refused { why, .. } => at_row(i, "source", why),
-                    other => other,
-                })?;
+            self.on_image(library, image, |wb| {
+                constant_edit(wb, set, &ask).map(|_| ())
+            })
+            .map_err(|e| match e {
+                Refusal::Refused { why, .. } => at_row(i, "source", why),
+                other => other,
+            })?;
             values.push(ask);
         }
         let needs = of.is_some() || bind.is_some();
@@ -1834,10 +1841,7 @@ impl App {
         if !yours {
             return Err(Refusal::Refused {
                 field: Some("value".into()),
-                why: format!(
-                    "{set} has no value {was} of yours: a value a FreeBSD header defines is that \
-                     header's, and not edited"
-                ),
+                why: crate::constants::not_yours(set, was),
             });
         }
         if let Some(r) = refusals.into_iter().next() {
@@ -1869,17 +1873,38 @@ impl App {
         }
     }
 
+    /// The name a binding gives `function`: the rows' one, else what names/ calls it, for a
+    /// function that only another image of the library exports.
+    fn bound_name(&self, function: &FunctionId) -> String {
+        let name = self.name_of(function);
+        if name != function.function {
+            return name;
+        }
+        let named = self.on(&function.library, |wb| {
+            let functions = wb.session.names().get("functions");
+            let mut names = functions
+                .and_then(|f| f.as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|e| e["function"].as_str());
+            Ok(names
+                .find(|n| atlas_shared::nid(n) == function.function)
+                .map(String::from))
+        });
+        named.ok().flatten().unwrap_or(name)
+    }
+
     /// What a binding names, as names/ writes it: a function by its name.
     pub(crate) fn bind_target(&self, t: &BindTarget) -> atlas_choices::constant_sets::Target {
         use atlas_choices::constant_sets::Target as T;
         match t {
             BindTarget::Type { ty } => T::Type(ty.clone()),
             BindTarget::Param { function, param } => T::Param {
-                function: self.name_of(function),
+                function: self.bound_name(function),
                 param: *param,
             },
             BindTarget::Returns { function } => T::Returns {
-                function: self.name_of(function),
+                function: self.bound_name(function),
             },
             BindTarget::Field { structure, offset } => T::Field {
                 structure: structure.clone(),
@@ -1894,6 +1919,37 @@ impl App {
 
     pub(crate) fn see_also_listed(&self, f: &FunctionId) -> Result<Vec<String>, Refusal> {
         self.on_edit_function(f, |wb| Ok(wb.parameters(&f.function).0.see_also))
+    }
+}
+
+/// Hold a value to its set as it is typed ([`crate::Session::set_row_refusals`]), whichever edit
+/// brings it: to the set's base, and to its other values.
+pub(crate) fn held_value(
+    session: &crate::Session,
+    edit: &crate::constants::Edit,
+) -> Result<(), Refusal> {
+    let crate::constants::Edit::Value {
+        name: set,
+        value,
+        value_name,
+        ..
+    } = edit
+    else {
+        return Ok(());
+    };
+    let row = [atlas_choices::family_rows::Row {
+        value: value.to_string(),
+        name: value_name.clone(),
+        sourced: true,
+    }];
+    // A value that the set names already is named again in its place.
+    let was = session.person_value(set, *value).then_some(*value);
+    match session.set_row_refusals(set, was, &row).into_iter().next() {
+        Some(r) => Err(Refusal::Refused {
+            field: Some(r.field.key().into()),
+            why: r.why,
+        }),
+        None => Ok(()),
     }
 }
 

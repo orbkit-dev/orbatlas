@@ -530,6 +530,7 @@ impl App {
             }
             Req::Constant { lib, set, ask, .. } => self.on_image(lib, image, |wb| {
                 let edit = constant_edit(wb, set, ask)?;
+                held_value(&wb.session, &edit)?;
                 wb.session
                     .edit_constants(&edit)
                     .map_err(|r| Refusal::Refused {

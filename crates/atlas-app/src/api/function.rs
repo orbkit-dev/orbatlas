@@ -1510,11 +1510,6 @@ fn measured_width(fact: String) -> atlas_api::SourceLine {
     }
 }
 
-fn own_base(bits: u64) -> Option<String> {
-    Some(format!("int{bits}_t"))
-        .filter(|b| atlas_choices::constant_sets::BASES.contains(&b.as_str()))
-}
-
 /// A step's form, from the part of the names entry it settles (serve's editor.js drawStepForm).
 pub fn fill_in(
     at: &StepAt,
@@ -1572,7 +1567,10 @@ pub fn fill_in(
             fill.types.clone_from(&r.set_types);
             // ATL-85: a type of its own, a typedef of the width the return is established at.
             // ATL-86: the values its result is seen to take, proposed as its rows.
-            let base = r.return_bits.as_ref().and_then(|(b, _)| own_base(*b));
+            let base = r
+                .return_bits
+                .as_ref()
+                .and_then(|(b, _)| atlas_choices::constant_sets::base_like(*b, None));
             let (values, unsettled) = match &r.result_values {
                 Ok(v) => own_values(
                     &values_fact(v, r),
@@ -1722,7 +1720,9 @@ pub fn fill_in(
                                 function: at.function.clone(),
                                 index,
                             },
-                            base: x.measured.bits.and_then(own_base),
+                            base: x.measured.bits.and_then(|b| {
+                                atlas_choices::constant_sets::base_like(b, d.spelling.as_deref())
+                            }),
                             source: x.measured.bits.map(|b| {
                                 measured_width(format!(
                                     "the code uses argument {}'s register at {b} bits",

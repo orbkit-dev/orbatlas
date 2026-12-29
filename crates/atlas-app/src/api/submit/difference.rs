@@ -88,8 +88,10 @@ impl App {
                     let key = format!("{file}:{}:{}", change.section, change.identity);
                     let label = entry_label(annotations, &change.section, entry);
                     let mut why = Vec::new();
-                    let refusal = (!laid
-                        .contains(&(change.section.clone(), change.identity.clone())))
+                    // What a set may have changed is held by its uses, in submit_constants.
+                    let held = !annotations && same_image && change.section == "constants";
+                    let refusal = (!held
+                        && !laid.contains(&(change.section.clone(), change.identity.clone())))
                     .then(|| scope_refusal(function, &change, targets, same_image))
                     .flatten();
                     if let Some(refusal) = refusal {
@@ -492,6 +494,13 @@ pub(super) fn entry_label(annotations: bool, section: &str, entry: &Value) -> St
                 .and_then(Value::as_str)
                 .unwrap_or("?")
         ),
+        (false, "constants") => format!("set {}", entry["set"].as_str().unwrap_or("?")),
+        (false, "bindings") => {
+            format!(
+                "binding of the set {}",
+                entry["set"].as_str().unwrap_or("?")
+            )
+        }
         _ => section.to_string(),
     };
     atlas_api::words::plain(&match entry["name"].as_str() {

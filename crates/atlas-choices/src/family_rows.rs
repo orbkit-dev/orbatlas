@@ -54,6 +54,11 @@ pub struct RowRefusal {
 /// after a `-` (`-1`, `-0x10`); spaces around it are not part of it. `None` for anything else,
 /// and for a value no `i64` holds.
 pub fn parse_value(text: &str) -> Option<i64> {
+    i64::try_from(number(text)?).ok()
+}
+
+/// The number `text` is, whatever its size.
+fn number(text: &str) -> Option<i128> {
     let t = text.trim();
     let (digits, negative) = match t.strip_prefix('-') {
         Some(rest) => (rest, true),
@@ -66,21 +71,16 @@ pub fn parse_value(text: &str) -> Option<i64> {
         Some(rest) => (rest, 16),
         None => (digits, 10),
     };
-    let mut magnitude: u64 = 0;
+    let mut magnitude: i128 = 0;
     for c in digits.chars() {
         magnitude = magnitude
-            .checked_mul(radix as u64)?
-            .checked_add(c.to_digit(radix)? as u64)?;
+            .saturating_mul(i128::from(radix))
+            .saturating_add(i128::from(c.to_digit(radix)?));
     }
     if digits.is_empty() {
         return None;
     }
-    let signed = if negative {
-        -(magnitude as i128)
-    } else {
-        magnitude as i128
-    };
-    i64::try_from(signed).ok()
+    Some(if negative { -magnitude } else { magnitude })
 }
 
 /// Every refusal of `rows`, in row order and, within a row, value, name, source. `base` is the
@@ -93,19 +93,10 @@ pub fn row_refusals(
     base: &str,
     freebsd_define: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<RowRefusal> {
-    let (lo, hi) = crate::constant_sets::base_bits(base)
-        .map(|b| {
-            let bits = b as i128;
-            if base.starts_with('u') {
-                (0, (1 << bits) - 1)
-            } else {
-                (
-                    -2i128.pow((bits - 1) as u32),
-                    2i128.pow((bits - 1) as u32) - 1,
-                )
-            }
-        })
-        .unwrap_or((i128::MIN, i128::MAX));
+    let (lo, hi) = Some(base)
+        .filter(|b| crate::constant_sets::BASES.contains(b))
+        .and_then(crate::constant_sets::Integer::of)
+        .map_or((i128::MIN, i128::MAX), |integer| integer.range());
     let mut refusals = Vec::new();
     let mut values: Vec<(usize, i64)> = Vec::new();
     let mut names: Vec<(usize, &str)> = Vec::new();
@@ -126,7 +117,13 @@ pub fn row_refusals(
             refusals.push(RowRefusal {
                 row: i,
                 field: Field::Value,
-                why: format!("{v:?} is no value: 16, 0x10 or -1"),
+                why: match number(v) {
+                    Some(n) if n > 0 => {
+                        format!("{v} is too large: a value is at most {:#x}", i64::MAX)
+                    }
+                    Some(_) => format!("{v} is too small: a value is at least {}", i64::MIN),
+                    None => format!("{v:?} is no value: 16, 0x10 or -1"),
+                },
             });
         } else if let Some(x) = x {
             let x = x as i128;

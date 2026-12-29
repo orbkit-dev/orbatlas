@@ -2391,6 +2391,7 @@ mod tests {
             words: v.to_string(),
             sites: 1,
             name: n.map(str::to_string),
+            by_base: Vec::new(),
         };
         ArgumentDetails {
             row: ArgumentRow {

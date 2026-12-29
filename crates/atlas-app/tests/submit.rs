@@ -1,6 +1,8 @@
 //! The model gate over synthetic modules only. Each refusal is paired with a repaired control.
 #[path = "submit/batch_order.rs"]
 mod batch_order;
+#[path = "submit/constant_sets.rs"]
+mod constant_sets;
 #[path = "submit/global_arrays.rs"]
 mod global_arrays;
 #[path = "submit/global_size.rs"]

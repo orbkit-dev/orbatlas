@@ -483,6 +483,60 @@ Quoted and listed instructions share one renderer that collapses whitespace runs
 the ends; operand spelling and instruction-start addresses must still match. A model cannot set or change ready,
 including through nested or copied entries.
 
+### Constants of a function
+
+A set of constants is recorded with the function that takes or returns it. `constant_own` makes a
+new set. Its `of` names the return or a parameter of the submitted function, which gets the set as
+its type. A `bind` in place of `of` binds the set and keeps the recorded type, so the header still
+declares `int32_t`: prefer `of`. Each row has its own source, and `source` is that of the type or of
+the binding:
+
+```json
+{"edit": "constant_own", "library": "libSceTiny", "set": "SceTinyMode", "kind": "enum",
+ "base": "int32_t",
+ "of": {"of": "returns", "function": {"library": "libSceTiny", "function": "..."}},
+ "rows": [
+   {"value": "0", "name": "SCE_TINY_MODE_NONE", "source": {"kind": "model-reading", "...": "..."}},
+   {"value": "1", "name": "SCE_TINY_MODE_ONE", "source": {"kind": "model-reading", "...": "..."}}],
+ "source": {"kind": "model-reading", "...": "..."}}
+```
+
+`of` for a parameter is `{"of": "param", "function": {...}, "index": 0}`; `bind` is
+`{"target": "returns", "function": {...}}` or `{"target": "param", "function": {...}, "param": 0}`.
+The set, its type and the function's other choices go in one batch.
+
+- The source of a value is an instruction of the submitted function or of a function that it calls
+  directly. It can also be data, outside the executable segments, that one of them refers to with a
+  rip-relative operand: `at` is the address in that operand, so a table is cited at its start, and
+  `insn` is the bytes from that address on (`"01 00 00 00"`). Data that no such instruction refers
+  to is refused.
+- The set is a type of its name, so a new one needs a name that nothing uses. A name is refused that
+  another function, structure, local or global has as a type already, in any image of the library
+  and on either platform. The refusal names them. A type of FreeBSD's headers (`mode_t`), a word of
+  C or C++ and a name that the library's header has are refused too.
+- A value has to fit the base of its set. Take the base with the sign of the parameter's type: what
+  callers pass is asked for as that base reads it, `0x80002200` (2147492352) for `uint32_t` and
+  -0x7fffde00 (-2147474944) for `int32_t`. A `uint64_t` parameter that is passed more than 0x7fffffffffffffff gets no set: its row
+  is refused as too large, so leave the parameter its plain type, and never make an `int64_t` set
+  with the negative number. Its name is not a word of C or C++, a type, a function, an
+  object, a structure or a set of the library, nor the name of another number there: the header
+  defines each name once.
+- Another function uses the set by its name: a `param` or `returns` edit with `SceTinyMode` as the
+  type. The set is not made again.
+- `constant_value` (`library`, `set`, `value`, `name`, `source`) adds a value to a set that the
+  submitted function uses. It changes a value, and `constant_remove_value` removes one, only where no
+  other function, structure or global uses the set. The refusal names the others. A value that the
+  set does not have is not removed.
+- `constant_make` with `from` takes the names of a FreeBSD header, for example
+  `{"tree": "11", "header": "sys/sys/mman.h", "prefix": "MS_"}` with `kind` `flags` for the flags of
+  `sceKernelMsync`, and binds them with `bind`. It takes `values` too, all of them under its one
+  `source`. A `param` edit with the set as the type, in the same batch, makes the header declare it.
+  The save then writes the header's values to a file of `external/freebsd-man/constants/` too, which
+  goes in the same commit.
+
+A submission takes no other edit of a set: its kind, its base, its name, a binding on its own and
+its removal are the owner's.
+
 A global's type (`global_variable`, `global_scalar`, `global_instance`, `global`, `object`) whose
 size is known to differ from its global's is refused in the dry run and the submission with both
 sizes and where the global's is from: the image's export table, or a loop that goes over it to a

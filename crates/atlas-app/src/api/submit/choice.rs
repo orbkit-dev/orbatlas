@@ -311,8 +311,16 @@ fn things(edit: &Edit) -> Vec<Thing<'_>> {
         | Edit::ConstantBind { set, .. }
         | Edit::ConstantUnbind { set, .. }
         | Edit::ConstantRemove { set, .. }
-        | Edit::ConstantMake { set, .. }
-        | Edit::ConstantOwn { set, .. } => vec![Thing::Constants(set)],
+        | Edit::ConstantMake { set, .. } => vec![Thing::Constants(set)],
+        // It spells what it is for as the set.
+        Edit::ConstantOwn { set, of, .. } => std::iter::once(Thing::Constants(set))
+            .chain(of.iter().map(|of| {
+                Thing::Entry(Some(match of {
+                    atlas_api::OwnFor::Returns { .. } => Part::Returns,
+                    atlas_api::OwnFor::Param { index, .. } => Part::ParamType(*index),
+                }))
+            }))
+            .collect(),
         // The history's own commands write no choice, and no submission takes them.
         Edit::Save { .. } | Edit::Undo | Edit::Redo | Edit::Discard => Vec::new(),
     }
@@ -383,6 +391,35 @@ mod tests {
         );
         assert!(same(&field, &size), "the field's structure is not said");
         assert!(!same(&scalar(0x100), &size));
+    }
+
+    /// A set made for the return or a parameter writes that type, so it keeps its place beside an
+    /// edit of the same one. The controls: another parameter, and a set that is for neither.
+    #[test]
+    fn a_set_made_for_a_type_meets_the_edit_of_that_type() {
+        let function = json!({"library": "libSceTiny", "function": "fn_600"});
+        let own = |of: serde_json::Value| {
+            edit(
+                "constant_own",
+                json!({"library": "libSceTiny", "set": "SceMode", "kind": "enum",
+                    "base": "int32_t", "rows": [], "of": of}),
+            )
+        };
+        let returns = edit("returns", json!({"ty": "int32_t"}));
+        let param = |index: usize| {
+            edit(
+                "param",
+                json!({"index": index, "part": "type", "text": "int32_t"}),
+            )
+        };
+        let of_returns = own(json!({"of": "returns", "function": function}));
+        let of_param = own(json!({"of": "param", "function": function, "index": 1}));
+        assert!(same(&of_returns, &returns));
+        assert!(same(&of_param, &param(1)));
+        assert!(!same(&of_param, &param(0)));
+        assert!(!same(&of_param, &returns));
+        assert!(!same(&own(json!(null)), &returns));
+        assert!(same(&own(json!(null)), &of_param), "one set");
     }
 
     /// Every edit that gives a type holds back a rename and a delete of the structure the type

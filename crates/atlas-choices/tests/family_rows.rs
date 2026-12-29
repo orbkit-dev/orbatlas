@@ -508,3 +508,27 @@ fn a_value_edited_in_place_is_held_to_the_set_s_other_values() {
         )]
     );
 }
+
+/// A number that no value of names/ holds is said to be too large or too small. The control: a word
+/// is no value.
+#[test]
+fn a_number_out_of_reach_is_said_to_be_so() {
+    let greatest = "is too large: a value is at most 0x7fffffffffffffff";
+    let least = "is too small: a value is at least -9223372036854775808";
+    let huge = "9".repeat(60);
+    for (text, why) in [
+        (
+            "0x8100090022000000",
+            format!("0x8100090022000000 {greatest}"),
+        ),
+        (huge.as_str(), format!("{huge} {greatest}")),
+        (
+            "-9223372036854775809",
+            format!("-9223372036854775809 {least}"),
+        ),
+        ("0x81g", format!("\"0x81g\" {NO_VALUE}")),
+    ] {
+        let found = refusals(&[row(text, "TINY_A", true)], "uint64_t");
+        assert_eq!(found, vec![refused(0, Field::Value, &why)]);
+    }
+}

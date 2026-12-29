@@ -212,25 +212,24 @@ fn words_of(values: &[String]) -> String {
 }
 
 /// The base a family made is given until the person types one (decision-24): the width atlas-app
-/// proposes, else 32 bits, signed for one at a time and unsigned for flags.
+/// proposes, else 32 bits, unsigned for flags and where the base proposed is.
 pub fn default_base(kind: SetKind, proposed: Option<&str>) -> String {
     let bits = proposed
         .and_then(|b| b.trim_start_matches('u').strip_prefix("int"))
         .and_then(|b| b.strip_suffix("_t"))
         .unwrap_or("32");
-    match kind {
-        SetKind::Enum => format!("int{bits}_t"),
-        SetKind::Flags => format!("uint{bits}_t"),
-    }
+    let unsigned = kind == SetKind::Flags || proposed.is_some_and(|b| b.starts_with('u'));
+    format!("{}int{bits}_t", if unsigned { "u" } else { "" })
 }
 
 /// A number as the C prints it: decimal, or hex after `0x` (a number shown, never a row typed:
 /// a row's value is read by atlas-choices, [`Atlas::value_rows`]).
 pub fn parse_value(text: &str) -> Option<i64> {
     let t = text.trim();
-    match t.strip_prefix("0x") {
-        Some(h) => i64::from_str_radix(h, 16).ok(),
-        None => t.parse().ok(),
+    match (t.strip_prefix("0x"), t.strip_prefix("-0x")) {
+        (Some(h), _) => i64::from_str_radix(h, 16).ok(),
+        (None, Some(h)) => i64::from_str_radix(&format!("-{h}"), 16).ok(),
+        (None, None) => t.parse().ok(),
     }
 }
 
@@ -356,13 +355,20 @@ impl FamilyPanel {
     pub fn for_argument(d: &ArgumentDetails, own: bool, value: Option<i64>) -> FamilyPanel {
         let (function, position) = &d.row.argument;
         let from = d.make.from.as_ref();
-        let gaps: Vec<String> = if d.row.set.is_some() {
-            d.gaps.clone()
-        } else {
-            d.passed.iter().map(|p| p.words.clone()).collect()
+        let base = default_base(d.make.kind, d.make.base.as_deref());
+        let gaps: Vec<String> = match d.row.set {
+            Some(_) => d.gaps.clone(),
+            None => {
+                let words = d.passed.iter().map(|p| p.words_for(&base).to_string());
+                words.collect()
+            }
         };
         let first = value
-            .map(|v| v.to_string())
+            .map(|v| {
+                let passed = d.passed.iter().find(|p| p.value == v);
+                let read = passed.filter(|p| !p.by_base.is_empty());
+                read.map_or_else(|| v.to_string(), |p| p.words_for(&base).to_string())
+            })
             .or_else(|| gaps.first().cloned())
             .unwrap_or_default();
         FamilyPanel {
@@ -379,7 +385,7 @@ impl FamilyPanel {
             },
             name: d.make.name.clone(),
             kind: d.make.kind,
-            base: default_base(d.make.kind, d.make.base.as_deref()),
+            base,
             base_proposed: d.make.base.clone(),
             tree: from.map_or_else(|| "11".into(), |f| f.tree.clone()),
             header: from.map(|f| f.header.clone()).unwrap_or_default(),
@@ -455,6 +461,17 @@ impl FamilyPanel {
             }
         }
         self.proposed = values;
+    }
+
+    /// Its base from now on; a row of a value callers pass is that value as the new base reads it.
+    fn set_base(&mut self, base: String) {
+        for row in &mut self.rows {
+            let shown = |p: &&PassedValue| p.words_for(&self.base) == row.value.trim();
+            if let Some(p) = self.passed.iter().find(shown) {
+                row.value = p.words_for(&base).to_string();
+            }
+        }
+        self.base = base;
     }
 
     fn family(&self) -> Family {
@@ -579,7 +596,11 @@ impl FamilyPanel {
         let callers = if self.passed.is_empty() {
             String::new()
         } else {
-            let words: Vec<String> = self.passed.iter().map(|p| p.words.clone()).collect();
+            let words: Vec<String> = self
+                .passed
+                .iter()
+                .map(|p| p.words_for(&self.base).to_string())
+                .collect();
             format!(" Callers pass {}.", words_of(&words))
         };
         let mut parts: Vec<PanelPart> = Vec::new();
@@ -1068,7 +1089,8 @@ impl FamilyPanel {
                             SetKind::Enum
                         };
                         if !self.base_typed {
-                            self.base = default_base(self.kind, self.base_proposed.as_deref());
+                            let base = default_base(self.kind, self.base_proposed.as_deref());
+                            self.set_base(base);
                         }
                     }
                     "headers" => {
@@ -1114,7 +1136,7 @@ impl FamilyPanel {
                     "header" => self.header = text,
                     "prefix" => self.prefix = text,
                     "base" => {
-                        self.base = text;
+                        self.set_base(text);
                         self.base_typed = true;
                     }
                     other => {
@@ -1428,6 +1450,7 @@ mod tests {
     fn a_value_is_read_in_decimal_or_hex() {
         assert_eq!(parse_value("16"), Some(16));
         assert_eq!(parse_value(" 0x10 "), Some(16));
+        assert_eq!(parse_value("-0x7fffde00"), Some(-0x7fff_de00));
         // Control: a word is no value.
         assert_eq!(parse_value("sixteen"), None);
     }
@@ -1449,5 +1472,29 @@ mod tests {
         assert_eq!(row_field("source"), None);
         assert_eq!(row_field("rows[x].name"), None);
         assert_eq!(row_field("rows[1]"), None);
+    }
+
+    /// atl-107.88: a base proposed without a sign stays so, and a row of a value callers pass is the
+    /// number that the base takes, whichever base is picked. The control: a row typed stays.
+    #[test]
+    fn a_row_of_a_passed_value_follows_the_base() {
+        let base = |kind, proposed| default_base(kind, Some(proposed));
+        assert_eq!(base(SetKind::Enum, "uint32_t"), "uint32_t");
+        assert_eq!(base(SetKind::Enum, "int64_t"), "int64_t");
+        assert_eq!(base(SetKind::Flags, "int32_t"), "uint32_t");
+        let mut panel = FamilyPanel::blank("libSceTiny");
+        panel.passed = vec![PassedValue {
+            value: -0x7fff_de00,
+            words: "-0x7fffde00".into(),
+            sites: 1,
+            name: None,
+            by_base: vec![("uint32_t".into(), "0x80002200".into())],
+        }];
+        panel.rows = vec![Row::new("-0x7fffde00".into()), Row::new("16".into())];
+        for (base, shown) in [("uint32_t", "0x80002200"), ("int32_t", "-0x7fffde00")] {
+            panel.set_base(base.into());
+            assert_eq!(panel.rows[0].value, shown, "{base}");
+            assert_eq!(panel.rows[1].value, "16");
+        }
     }
 }

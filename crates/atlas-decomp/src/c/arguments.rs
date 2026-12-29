@@ -112,17 +112,7 @@ pub(crate) fn whole_arguments(lines: &[CLine]) -> Vec<(At, String, usize)> {
 /// A constant as decomp prints it (`0x2e`, `46`, `-1`) as the values a parameter of 32 bits or
 /// of 64 may hold: the 64-bit pattern, and where it fits in 32 bits, its sign-extended value.
 fn values(text: &str) -> Vec<i64> {
-    let Some(v) = constant_value(text) else {
-        return Vec::new();
-    };
-    let mut out = vec![v as i64];
-    if let Ok(narrow) = u32::try_from(v) {
-        let signed = i64::from(narrow as i32);
-        if signed != v as i64 {
-            out.push(signed);
-        }
-    }
-    out
+    constant_value(text).map_or_else(Vec::new, atlas_choices::constant_sets::readings)
 }
 
 /// `value` as a C character literal: printable ASCII, and the escapes C spells by a letter, and
@@ -152,11 +142,7 @@ pub(super) fn by_names(set: &atlas_choices::constant_sets::Set, value: i64) -> O
     if set.kind != "flags" || value == 0 {
         return None;
     }
-    let mut members: Vec<&atlas_choices::constant_sets::Member> = set
-        .members
-        .iter()
-        .filter(|m| m.value != 0 && m.value & value == m.value)
-        .collect();
+    let mut members: Vec<&atlas_choices::constant_sets::Member> = set.parts(value).collect();
     members.sort_by_key(|m| (std::cmp::Reverse(m.value.count_ones()), m.value));
     let mut covered = 0i64;
     let mut taken = Vec::new();
@@ -173,7 +159,9 @@ pub(super) fn by_names(set: &atlas_choices::constant_sets::Set, value: i64) -> O
     let mut parts: Vec<String> = taken.iter().map(|m| m.name.clone()).collect();
     let gap = value & !covered;
     if gap != 0 {
-        parts.push(format!("{gap:#x}"));
+        // In the base's width: the rest of a negative value has its sign's bits above it.
+        let bits = set.integer().map_or(64, |i| i.bits);
+        parts.push(format!("{:#x}", gap as u64 & (u64::MAX >> (64 - bits))));
     }
     Some(parts.join(" | "))
 }
@@ -191,10 +179,18 @@ pub(super) fn read_constants(p: &mut Pseudo, readings: &Readings) {
         };
         let t = &mut p.lines[li].tokens[ti];
         let number = t.text.clone();
-        let shown = values(&number).into_iter().find_map(|v| match &r.reads {
-            Reads::Character => character(v),
-            Reads::Set(set) => by_names(set, v),
-        });
+        let shown = match &r.reads {
+            Reads::Character => values(&number).into_iter().find_map(character),
+            Reads::Set(set) => {
+                // As its base reads it, as the gaps do; with no base, as either width does.
+                let read = set.integer().map(|i| {
+                    let v = constant_value(&number).and_then(|v| i.read(v));
+                    v.into_iter().collect()
+                });
+                let mut read = read.unwrap_or_else(|| values(&number)).into_iter();
+                read.find_map(|v| by_names(set, v))
+            }
+        };
         let Some(shown) = shown else { continue };
         t.reading = Some(Reading {
             words: format!(
@@ -332,6 +328,44 @@ mod tests {
         let e = oflags("enum");
         assert_eq!(Some("O_RDWR".into()), by_names(&e, 2));
         assert_eq!(None, by_names(&e, 0x201));
+    }
+
+    /// A constant is the number that the set's base reads (atl-107.88), as its gaps are: an
+    /// `int32_t`'s -1 and a `uint32_t`'s 0xffffffff are one register. The rest of a flags value is
+    /// in the base's width. The control: with no base either reading is named.
+    #[test]
+    fn a_constant_is_read_by_the_base_of_its_set() {
+        let read = |base: Option<&str>, value: i64, text: &str| {
+            let set = Set {
+                base: base.map(Into::into),
+                // Wider than 32 bits: in no value of a base of 32.
+                members: vec![member(value, "TINY_VALUE"), member(1 << 32, "TINY_WIDE")],
+                ..oflags("flags")
+            };
+            let reading = ghidra_facts::Reading {
+                reads: Reads::Set(set),
+                words: "the set".into(),
+            };
+            let readings = BTreeMap::from([("f".into(), BTreeMap::from([(0, reading)]))]);
+            let mut p = c_of_lines(vec![line(vec![
+                tok(F, "f"),
+                tok(S, "("),
+                tok(K, text),
+                tok(S, ")"),
+            ])]);
+            read_constants(&mut p, &readings);
+            p.lines[0].text()
+        };
+        let named = "f(TINY_VALUE)";
+        assert_eq!(read(Some("uint32_t"), 0x8000_2200, "0x80002200"), named);
+        assert_eq!(read(Some("int32_t"), -0x7fff_de00, "0x80002200"), named);
+        assert_eq!(read(Some("int32_t"), -1, "0xffffffff"), named);
+        assert_eq!(read(Some("int64_t"), -1, "0xffffffffffffffff"), named);
+        assert_eq!(read(Some("int64_t"), -1, "0xffffffff"), "f(0xffffffff)");
+        assert_eq!(read(None, -1, "0xffffffff"), named);
+        assert_eq!(read(None, 0xffff_ffff, "0xffffffff"), named);
+        let rest = read(Some("int32_t"), 1, "0x80000001");
+        assert_eq!(rest, "f(TINY_VALUE | 0x80000000)");
     }
 
     /// ATL-27: a character literal for printable ASCII, NUL and C's lettered escapes. The

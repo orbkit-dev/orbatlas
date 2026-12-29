@@ -251,3 +251,199 @@ fn a_function_pointer_argument_is_as_wide_as_an_address() {
         assert_eq!(base, a.make.base.as_deref(), "{ty}");
     }
 }
+
+const TAKES_FORMAT: &str = "sceKernelTestTakesFormat";
+
+/// A function whose callers pass its first parameter, measured at 32 bits, `values`.
+fn passing(dir: &atlas_testkit::temp::TempDir, values: [&str; 2]) -> (Session, String) {
+    let name = TAKES_FORMAT;
+    let n = nid(name);
+    let mut doc = measured();
+    let mut record = doc["functions"][nid("clock_gettime")].clone();
+    record["nid"] = json!(n);
+    record["widths"] = json!([{"position": 0, "bits": 32, "method": "sigprobe"}]);
+    let mut two = record["call_constants"]["arguments"][0]["values"].clone();
+    two.as_array_mut().expect("values").truncate(2);
+    for (value, register) in two.as_array_mut().expect("values").iter_mut().zip(values) {
+        value["value"] = json!(register);
+    }
+    record["call_constants"]["arguments"][0]["values"] = two;
+    doc["functions"][&n] = record;
+    let path = NamesPath::new(dir.join("names/libkernel.yaml")).expect("a names path");
+    let mut s = Session::from_parts(path, doc, None)
+        .expect("opens")
+        .with_tools(support::tools().clone());
+    s.name_function(&n, name).expect("named");
+    (s, n)
+}
+
+/// A set `name` of `base` for the parameter of [`passing`], with 7 named, bound where asked.
+fn format_set(s: &mut Session, name: &str, base: Option<&str>, bind: bool) {
+    use atlas_app::constants::Edit;
+    let source = json!({"kind": "reading", "image": "libkernel.sprx", "at": "0x10"});
+    let new = Edit::New {
+        name: name.into(),
+        kind: "enum".into(),
+        base: base.map(Into::into),
+    };
+    let value = Edit::Value {
+        name: name.into(),
+        value: 7,
+        value_name: "SCE_TINY_SEVEN".into(),
+        source: source.clone(),
+        note: None,
+    };
+    let bound = Edit::Bind {
+        name: name.into(),
+        target: Target::Param {
+            function: TAKES_FORMAT.into(),
+            param: 0,
+        },
+        source,
+    };
+    for edit in [new, value].into_iter().chain(bind.then_some(bound)) {
+        s.edit_constants(&edit).expect("edited");
+    }
+}
+
+/// atl-107.88: with no set, a passed value is shown as the base proposed takes it, and that base has the
+/// sign of the parameter's type; any other base has its number beside it. With a set, every view
+/// reads the value as the set's base does. The control: 7 is one number to all of them.
+#[test]
+fn a_passed_value_is_shown_as_the_base_takes_it() {
+    use atlas_app::constants::{arg_values, argument, list, set_view, Edit};
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let (mut s, n) = passing(&dir, ["0x7", "0x80002200"]);
+    let name = TAKES_FORMAT;
+    let (plain, signed) = ("0x80002200", "-0x7fffde00");
+    for (ty, shown, other, reads) in [
+        ("uint32_t", plain, "int32_t", signed),
+        ("int32_t", signed, "uint32_t", plain),
+    ] {
+        s.set_param(&n, 0, atlas_app::Part::Type, ty)
+            .expect("typed");
+        let a = argument(&s, &n, 0).expect("measured");
+        assert_eq!(a.make.base.as_deref(), Some(ty));
+        assert_eq!(a.passed[1].words, shown);
+        assert!(a.passed[1].by_base.contains(&(other.into(), reads.into())));
+        assert!(a.passed[0].by_base.is_empty(), "{:?}", a.passed[0]);
+        let v = arg_values(&s, &n, 0).expect("passed");
+        assert_eq!(v.passed, ["7", shown]);
+        let rows = list(&s).arguments;
+        let row = rows.iter().find(|r| r.nid == n).expect("listed");
+        assert_eq!(row.values, ["7", shown]);
+        // A set of the base, over a parameter of the other sign: the base decides.
+        s.edit_constants(&Edit::New {
+            name: "Format".into(),
+            kind: "enum".into(),
+            base: Some(other.into()),
+        })
+        .expect("a set");
+        s.edit_constants(&Edit::Bind {
+            name: "Format".into(),
+            target: Target::Param {
+                function: name.into(),
+                param: 0,
+            },
+            source: json!({"kind": "reading", "image": "libkernel.sprx", "at": "0x10"}),
+        })
+        .expect("bound");
+        let a = argument(&s, &n, 0).expect("measured");
+        assert_eq!(a.gaps, ["7", reads]);
+        assert!(a.passed.iter().all(|p| p.by_base.is_empty()));
+        assert_eq!(arg_values(&s, &n, 0).expect("passed").gaps, ["7", reads]);
+        let view = set_view(&s, "libkernel", "Format").expect("a set");
+        let words: Vec<_> = view.gaps.iter().map(|g| g.words.as_str()).collect();
+        let mut expected = ["7", reads];
+        expected.sort_by_key(|w| !w.starts_with('-'));
+        assert_eq!(words, expected);
+        s.edit_constants(&Edit::Remove {
+            name: "Format".into(),
+        })
+        .expect("removed");
+    }
+}
+
+/// With no set the parameter's type reads what is passed, before the base proposed from the measured
+/// width; and a set without a base shows what it does not name so. The controls: the type of the
+/// other sign.
+#[test]
+fn a_value_no_base_reads_is_the_parameter_types() {
+    use atlas_app::constants::{arg_values, argument, set_view};
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let (mut s, n) = passing(&dir, ["0x7", "0xffffffff"]);
+    let typed = |s: &mut Session, ty: &str| {
+        s.set_param(&n, 0, atlas_app::Part::Type, ty)
+            .expect("typed");
+    };
+    for (ty, shown) in [("int64_t", "0xffffffff"), ("int32_t", "-1")] {
+        typed(&mut s, ty);
+        assert_eq!(argument(&s, &n, 0).unwrap().make.base.unwrap(), "int32_t");
+        assert_eq!(arg_values(&s, &n, 0).unwrap().passed, ["7", shown]);
+    }
+    format_set(&mut s, "clockid_t", None, true);
+    for (ty, shown) in [("uint32_t", "0xffffffff"), ("int32_t", "-1")] {
+        typed(&mut s, ty);
+        let gaps = set_view(&s, "libkernel", "clockid_t").unwrap().gaps;
+        assert_eq!(gaps.len(), 1);
+        assert_eq!(gaps[0].words, shown);
+    }
+}
+
+/// A value above what a set records is counted, keeps the set's gaps open, and no set is proposed as
+/// naming all. The control: a value that the set names in its place.
+#[test]
+fn a_value_beyond_what_a_set_records_is_not_named() {
+    use atlas_app::constants::{argument, list, set_view};
+    let gaps_done = |s: &Session| {
+        let steps = set_view(s, "libkernel", "Format").unwrap().steps.steps;
+        let gaps = steps
+            .into_iter()
+            .find(|s| s.kind == atlas_app::steps::Kind::Gaps)
+            .unwrap();
+        gaps.state == atlas_app::steps::State::Done
+    };
+    for (high, named) in [("0x8100090022000000", false), ("0x7", true)] {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+        let (mut s, n) = passing(&dir, ["0x7", high]);
+        s.set_param(&n, 0, atlas_app::Part::Type, "uint64_t")
+            .expect("typed");
+        format_set(&mut s, "Format", Some("uint64_t"), false);
+        let existing = argument(&s, &n, 0).unwrap().make.existing;
+        assert_eq!(existing.is_some(), named);
+        let rows = list(&s).arguments;
+        let row = rows.iter().find(|r| r.nid == n).unwrap();
+        assert_eq!(row.passed, if named { 1 } else { 2 });
+        s.edit_constants(&atlas_app::constants::Edit::Remove {
+            name: "Format".into(),
+        })
+        .unwrap();
+        format_set(&mut s, "Format", Some("uint64_t"), true);
+        assert_eq!(gaps_done(&s), named);
+    }
+}
+
+/// A `#define` in the family panel is what the parameter's type holds it as, and one wider than the
+/// type stays itself: it names no 0. The control: the same families for an `int64_t`.
+#[test]
+fn a_family_is_held_to_the_parameters_type() {
+    use atlas_app::constants::family;
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let (mut s, n) = passing(&dir, ["0x0", "0x80000000"]);
+    for (ty, top) in [("int32_t", i64::from(i32::MIN)), ("int64_t", 1 << 31)] {
+        s.set_param(&n, 0, atlas_app::Part::Type, ty)
+            .expect("typed");
+        let of = |header: &str, prefix: &str, name: &str| {
+            let found = family(&s, "11", header, prefix, Some((&n, 0)));
+            let member = found.members.iter().find(|(_, m, _)| m == name);
+            let value = member.unwrap_or_else(|| panic!("{found:?}")).0;
+            (value, found.covers)
+        };
+        let (wide, covers) = of("sys/sys/limits.h", "LONG_", "LONG_MIN");
+        assert_eq!(wide, i64::MIN, "{ty}");
+        assert!(covers.is_empty(), "{covers:?}");
+        let (value, covers) = of("sys/sys/reboot.h", "RB_", "RB_BOOTINFO");
+        assert_eq!(value, top, "{ty}");
+        assert_eq!(covers.len(), 2, "{covers:?}");
+    }
+}

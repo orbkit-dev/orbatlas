@@ -104,6 +104,18 @@ pub struct PassedValue {
     pub words: String,
     pub sites: u32,
     pub name: Option<String>,
+    /// `(base, in words)` for each base that reads it as another number than the one proposed, no
+    /// set bound: a 32-bit `0x80002200` is `-0x7fffde00` for `int32_t`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub by_base: Vec<(String, String)>,
+}
+
+impl PassedValue {
+    /// The number a set of `base` names it by, as a row takes it.
+    pub fn words_for(&self, base: &str) -> &str {
+        let other = self.by_base.iter().find(|(b, _)| b == base.trim());
+        other.map_or(&self.words, |(_, words)| words)
+    }
 }
 
 /// A FreeBSD family proposed for an argument: what proposed it, what it covers of the values

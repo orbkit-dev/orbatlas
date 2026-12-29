@@ -2606,3 +2606,94 @@ fn a_missing_fingerprint_is_filled_in_another_image_s_file_by_its_library_only()
         );
     }
 }
+
+/// What another image of the library has as a type holds a set too: a new set takes no name that
+/// an internal function there has, and a value it uses is not changed. Each control is the same
+/// submission where that image does not name the set.
+#[test]
+fn a_set_is_held_to_the_annotations_of_another_image_with_unnamed_controls() {
+    let (_root, mut fixture) = fixture();
+    let app = &mut fixture.app;
+    let function = FunctionId::base(tiny::TINY, atlas_shared::nid("sceTinyStoresPair"));
+    let ours = source(app, &function);
+    let inside = fixture.internal.clone();
+    assert!(inside.image.is_some());
+    let user = Edit::Label {
+        function: inside.clone(),
+        address: app.function_c(app.revision(), &inside).unwrap().address,
+        name: "synthetic_mode".into(),
+        source: source(app, &inside),
+        prototype: Some(InternalPrototype {
+            returns: "SceTinyMode".into(),
+            params: vec![],
+        }),
+        description: None,
+    };
+    let value = |name: &str| Edit::ConstantValue {
+        library: tiny::TINY.into(),
+        set: "SceTinyMode".into(),
+        value: 1,
+        name: name.into(),
+        source: ours.clone(),
+        note: None,
+        was: None,
+    };
+    let own = Edit::ConstantOwn {
+        library: tiny::TINY.into(),
+        set: "SceTinyMode".into(),
+        kind: SetKind::Enum,
+        base: "uint32_t".into(),
+        note: None,
+        rows: vec![ValueRow {
+            value: "1".into(),
+            name: "SCE_TINY_MODE_ONE".into(),
+            source: Some(ours.clone()),
+            note: None,
+        }],
+        of: Some(OwnFor::Returns {
+            function: function.clone(),
+        }),
+        bind: None,
+        source: Some(ours.clone()),
+    };
+    let run = |app: &mut App, edit: Edit| {
+        app.command(Command {
+            against: app.revision(),
+            edit,
+        })
+        .unwrap();
+    };
+    let try_with = |app: &mut App, edit: Edit| {
+        let mut edits = edits(app, &function);
+        if matches!(edit, Edit::ConstantValue { .. }) {
+            edits.retain(|e| !matches!(e, Edit::Returns { .. }));
+        }
+        edits.push(edit);
+        app.submit_function(SubmitFunction {
+            against: app.revision(),
+            function: function.clone(),
+            model: MODEL.into(),
+            batch: Edit::Batch { edits },
+        })
+    };
+    let refused = |result: SubmitResult, says: &str| match result {
+        Err(SubmitRefusal::Items { items }) => assert!(
+            items.iter().any(|i| i.why.contains(says)
+                && i.why.contains(&inside.function)
+                && i.why.contains("libSceTiny_sys.sprx.yaml")),
+            "{items:#?}"
+        ),
+        other => panic!("{other:?}"),
+    };
+    run(app, user.clone());
+    refused(try_with(app, own.clone()), "is a type already");
+    run(app, Edit::Undo);
+    try_with(app, own).unwrap();
+    try_with(app, value("SCE_TINY_MODE_FIRST")).unwrap();
+    run(app, Edit::Undo);
+    run(app, user);
+    refused(
+        try_with(app, value("SCE_TINY_MODE_FIRST")),
+        "(SCE_TINY_MODE_ONE) is changed",
+    );
+}

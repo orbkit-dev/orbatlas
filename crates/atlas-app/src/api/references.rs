@@ -154,7 +154,7 @@ pub(super) fn function_addresses(c: &crate::code::Pseudo) -> BTreeSet<u64> {
 /// deleted type remains in the before set, but does not confer ownership of all its instances.
 #[derive(Default)]
 pub(super) struct References {
-    address: u64,
+    pub(super) address: u64,
     pub(super) globals: BTreeSet<u64>,
     pub(super) locals: std::collections::HashSet<Storage>,
     pub(super) values: std::collections::HashSet<Storage>,
@@ -217,7 +217,8 @@ impl References {
                             .as_str()
                             .is_some_and(|n| self.types.contains(n))
                 }
-                // No function editor writes a library-wide constant family or document metadata.
+                // A set's entry names no function: `submit_constants` holds it by its uses. No
+                // function editor writes document metadata.
                 _ => false,
             }
         }

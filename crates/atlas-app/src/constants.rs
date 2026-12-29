@@ -110,8 +110,7 @@ fn param_of(session: &Session, nid: &str, position: usize) -> Option<Value> {
 pub type Family3 = (String, String, String);
 
 /// Every argument callers pass constants to, `(nid, position)`, with what they pass.
-/// `(nid, position, [(value, sites)])`.
-type Passed = Vec<(String, usize, Vec<(i64, usize)>)>;
+type Passed = Vec<(String, usize, Vec<sets::Passed>)>;
 
 fn passed_everywhere(session: &Session) -> Passed {
     let mut out = Vec::new();
@@ -149,6 +148,13 @@ pub struct ParamInfo {
     pub name: Option<String>,
     pub ty: Option<String>,
     pub libc: bool,
+}
+
+impl ParamInfo {
+    /// The integer its type is, where it is a standard one.
+    fn integer(&self) -> Option<sets::Integer> {
+        self.ty.as_deref().and_then(sets::Integer::of)
+    }
 }
 
 /// The [`ParamInfo`] of argument `position` of `nid`.
@@ -276,7 +282,7 @@ fn via(b: &sets::Binding) -> String {
 /// Why no constant set is proposed for argument `position` of `record`, where none is (ATL-37):
 /// the measurement saw it used as a pointer, or callers pass it only 0, which says nothing of a
 /// set (NULL, or a default). `passed` is what callers pass it.
-pub fn no_set_proposed(record: &Value, position: usize, passed: &[(i64, usize)]) -> Option<String> {
+pub fn no_set_proposed(record: &Value, position: usize, passed: &[sets::Passed]) -> Option<String> {
     let pointer = record["classes"]
         .as_array()
         .into_iter()
@@ -285,7 +291,7 @@ pub fn no_set_proposed(record: &Value, position: usize, passed: &[(i64, usize)])
     if pointer {
         return Some("measured used as a pointer: no constant set names it".into());
     }
-    (!passed.is_empty() && passed.iter().all(|(v, _)| *v == 0))
+    (!passed.is_empty() && passed.iter().all(|p| p.register == 0))
         .then(|| "callers pass only 0: nothing to propose a set from".into())
 }
 
@@ -295,78 +301,125 @@ fn argument_row(
     session: &Session,
     resolved: &[(sets::Set, Option<String>)],
     (nid, position): (&str, usize),
-    passed: &[(i64, usize)],
+    passed: &[sets::Passed],
 ) -> ArgumentRow {
     let info = param_info(session, nid, position);
+    let declared = info.integer();
     let binding = bound(session, nid, position);
     let quiet = no_set_proposed(&session.measured()["functions"][nid], position, passed);
     let proposal = match &binding {
         Some(_) => None,
         None if quiet.is_some() => None,
-        None => covering_all(resolved, passed)
+        None => covering_all(resolved, passed, declared)
             .or_else(|| {
                 text_families(session, &info)
                     .first()
                     .map(|((_, _, prefix), _, _)| format!("{prefix}*"))
             })
             .or_else(|| {
-                let (s, n) = best_set(resolved, passed)?;
+                let (s, n) = best_set(resolved, passed, declared)?;
                 (n > 0).then_some(s)
             }),
     };
-    let gaps = binding
+    let set = binding
         .as_ref()
         .and_then(|b| resolved.iter().find(|(s, _)| s.name == b.set))
-        .map(|(s, _)| {
-            sets::gaps(s, passed)
-                .iter()
-                .map(|(v, _)| sets::value_words(*v))
-                .collect()
-        })
-        .unwrap_or_default();
+        .map(|(s, _)| s);
+    let integer = match set {
+        Some(_) => declared,
+        None => integer_of(session, nid, position, &info),
+    };
+    let numbers = sets::read(passed, set, integer);
     ArgumentRow {
         nid: nid.to_string(),
         position,
         function: crate::layouts::function_name(session, nid),
         param: info.name,
         ty: info.ty,
-        passed: passed.len(),
+        passed: numbers.values.len() + numbers.beyond.len(),
         set: binding.as_ref().map(|b| b.set.clone()),
         via: binding.as_ref().map(via),
         proposal,
-        values: passed.iter().map(|(v, _)| sets::value_words(*v)).collect(),
-        gaps,
+        gaps: set.map_or_else(Vec::new, |s| words(&sets::gaps(s, &numbers.values))),
+        values: all_words(&numbers),
     }
+}
+
+/// Values as a person reads each.
+fn words(values: &[(i64, usize)]) -> Vec<String> {
+    values.iter().map(|(v, _)| sets::value_words(*v)).collect()
+}
+
+/// Every number callers pass as a person reads it, those no set records after the others.
+fn all_words(numbers: &sets::Numbers) -> Vec<String> {
+    let mut out = words(&numbers.values);
+    out.extend(numbers.beyond.iter().map(|(v, _)| format!("{v:#x}")));
+    out
+}
+
+/// The base proposed for a set made for argument `position` of `nid` (decision-24): the width it is
+/// measured at, else its declared type's, with the sign of that type, signed where none is known.
+fn proposed_base(
+    session: &Session,
+    nid: &str,
+    position: usize,
+    info: &ParamInfo,
+) -> Option<String> {
+    use atlas_format::measured::FunctionRecord;
+    let ty = info.ty.as_deref();
+    let measured = session.measured()["functions"][nid]
+        .function()
+        .widths
+        .iter()
+        .flatten()
+        .find(|w| w.position == position as u64)
+        .map(|w| w.bits);
+    let bits = measured.or_else(|| {
+        let sizes = atlas_choices::names::structure_sizes(session.names(), session.measured());
+        atlas_choices::names::prototype_type_size(ty?, &sizes).map(|s| s * 8)
+    })?;
+    sets::base_like(bits, ty)
+}
+
+/// The integer the values of an argument no set is bound to are read as: its declared type's, else
+/// that of the base a set of it is proposed.
+fn integer_of(
+    session: &Session,
+    nid: &str,
+    position: usize,
+    info: &ParamInfo,
+) -> Option<sets::Integer> {
+    info.integer()
+        .or_else(|| sets::Integer::of(&proposed_base(session, nid, position, info)?))
 }
 
 /// An existing set naming every value passed, where one does.
 fn covering_all(
     resolved: &[(sets::Set, Option<String>)],
-    passed: &[(i64, usize)],
+    passed: &[sets::Passed],
+    integer: Option<sets::Integer>,
 ) -> Option<String> {
     if passed.is_empty() {
         return None;
     }
     resolved
         .iter()
-        .find(|(s, _)| passed.iter().all(|(v, _)| sets::names_value(s, *v)))
+        .find(|(s, _)| {
+            let numbers = sets::read(passed, Some(s), integer);
+            numbers.beyond.is_empty() && sets::gaps(s, &numbers.values).is_empty()
+        })
         .map(|(s, _)| s.name.clone())
 }
 
 /// The set naming most of the values passed, and how many.
 fn best_set(
     resolved: &[(sets::Set, Option<String>)],
-    passed: &[(i64, usize)],
+    passed: &[sets::Passed],
+    integer: Option<sets::Integer>,
 ) -> Option<(String, usize)> {
     resolved
         .iter()
-        .map(|(s, _)| {
-            let n = passed
-                .iter()
-                .filter(|(v, _)| sets::names_value(s, *v))
-                .count();
-            (s.name.clone(), n)
-        })
+        .map(|(s, _)| (s.name.clone(), sets::covers(s, passed, integer)))
         .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
 }
 
@@ -455,6 +508,10 @@ pub struct PassedValue {
     pub words: String,
     pub sites: usize,
     pub name: Option<String>,
+    /// What another base than the one proposed reads it as, `(base, in words)`, where that is
+    /// another number and no set is bound.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub by_base: Vec<(String, String)>,
 }
 
 /// A FreeBSD family proposed for an argument, read: what it covers, and its first `#define`.
@@ -516,6 +573,13 @@ pub fn argument(session: &Session, nid: &str, position: usize) -> Result<Argumen
         .and_then(|n| resolved.iter().find(|(s, _)| &s.name == n))
         .map(|(s, _)| s);
     let info = param_info(session, nid, position);
+    let declared = info.integer();
+    let integer = match set {
+        Some(set) => set.integer().or(declared),
+        None => integer_of(session, nid, position, &info),
+    };
+    let base = proposed_base(session, nid, position, &info);
+    let numbers = sets::read(&passed, set, integer);
     let mut families: Vec<FamilyProposal> = text_families(session, &info)
         .into_iter()
         .take(FAMILIES_SHOWN)
@@ -530,9 +594,7 @@ pub fn argument(session: &Session, nid: &str, position: usize) -> Result<Argumen
                 }
                 Err(e) => (Vec::new(), None, Some(e)),
             };
-            let (covers, misses): (Vec<_>, Vec<_>) = passed
-                .iter()
-                .partition(|(v, _)| members.iter().any(|(_, m, _)| m == v));
+            let (covers, misses) = held_to(&numbers, members.iter().map(|(_, m, _)| *m), integer);
             FamilyProposal {
                 family: (tree, header, prefix),
                 why,
@@ -541,8 +603,8 @@ pub fn argument(session: &Session, nid: &str, position: usize) -> Result<Argumen
                 } else {
                     members.len()
                 },
-                covers: covers.iter().map(|(v, _)| sets::value_words(*v)).collect(),
-                misses: misses.iter().map(|(v, _)| sets::value_words(*v)).collect(),
+                covers,
+                misses,
                 first,
                 none,
             }
@@ -569,13 +631,7 @@ pub fn argument(session: &Session, nid: &str, position: usize) -> Result<Argumen
     }
     let mut covering: Vec<(String, usize)> = resolved
         .iter()
-        .map(|(s, _)| {
-            let n = passed
-                .iter()
-                .filter(|(v, _)| sets::names_value(s, *v))
-                .count();
-            (s.name.clone(), n)
-        })
+        .map(|(s, _)| (s.name.clone(), sets::covers(s, &passed, declared)))
         .collect();
     covering.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     let function = row.function.clone();
@@ -598,26 +654,8 @@ pub fn argument(session: &Session, nid: &str, position: usize) -> Result<Argumen
     let best = families
         .iter()
         .find(|f| !f.covers.is_empty() && f.none.is_none());
-    let measured_bits = {
-        use atlas_format::measured::FunctionRecord;
-        record
-            .function()
-            .widths
-            .iter()
-            .flatten()
-            .find(|w| w.position == position as u64)
-            .map(|w| w.bits)
-    };
-    let declared_bits = info.ty.as_deref().and_then(|t| {
-        let sizes = atlas_choices::names::structure_sizes(session.names(), session.measured());
-        atlas_choices::names::prototype_type_size(t, &sizes).map(|s| s * 8)
-    });
-    let base = measured_bits
-        .or(declared_bits)
-        .map(|b| format!("int{b}_t"))
-        .filter(|b| sets::BASES.contains(&b.as_str()));
     let make = Make {
-        existing: covering_all(&resolved, &passed).filter(|_| !quiet),
+        existing: covering_all(&resolved, &passed, declared).filter(|_| !quiet),
         base,
         name: ty.clone().unwrap_or_else(|| match &info.name {
             Some(p) => format!("{function}_{p}"),
@@ -628,26 +666,86 @@ pub fn argument(session: &Session, nid: &str, position: usize) -> Result<Argumen
         targets,
     };
     Ok(Argument {
-        passed: passed
-            .iter()
-            .map(|(v, n)| PassedValue {
-                value: *v,
-                words: sets::value_words(*v),
-                sites: *n,
-                name: set.and_then(|s| s.name_of(*v)).map(str::to_string),
-            })
-            .collect(),
-        gaps: set.map_or_else(Vec::new, |s| {
-            sets::gaps(s, &passed)
-                .iter()
-                .map(|(v, _)| sets::value_words(*v))
-                .collect()
-        }),
+        gaps: set.map_or_else(Vec::new, |s| words(&sets::gaps(s, &numbers.values))),
+        passed: passed_values(&passed, &numbers, set, integer, make.base.as_deref()),
         sets: covering,
         families,
         make,
         row,
     })
+}
+
+/// Each number of `numbers`, which `passed` is as `integer`, with its name in `set`; where no set is bound,
+/// with what each base a set may be given instead of `base` reads it as.
+fn passed_values(
+    passed: &[sets::Passed],
+    numbers: &sets::Numbers,
+    set: Option<&sets::Set>,
+    integer: Option<sets::Integer>,
+    base: Option<&str>,
+) -> Vec<PassedValue> {
+    // A set is never narrower than the argument ([`sets::NOT_THE_BASE`]).
+    let least = base.and_then(sets::Integer::of).map_or(32, |i| i.bits);
+    let bases: Vec<(&str, sets::Integer)> = sets::BASES
+        .iter()
+        .filter_map(|b| Some((*b, sets::Integer::of(b)?)))
+        .filter(|(_, i)| set.is_none() && i.bits >= least)
+        .collect();
+    let mut out: Vec<PassedValue> = numbers
+        .values
+        .iter()
+        .map(|(v, n)| PassedValue {
+            value: *v,
+            words: sets::value_words(*v),
+            sites: *n,
+            name: set.and_then(|s| s.name_of(*v)).map(str::to_string),
+            by_base: Vec::new(),
+        })
+        .collect();
+    out.extend(numbers.beyond.iter().map(|(v, n)| PassedValue {
+        value: *v as i64,
+        words: format!("{v:#x}"),
+        sites: *n,
+        name: None,
+        by_base: Vec::new(),
+    }));
+    for value in &mut out {
+        let reads = |p: &&sets::Passed| {
+            all_words(&sets::read(&[**p], None, integer)) == [value.words.clone()]
+        };
+        let Some(p) = passed.iter().find(reads).filter(|_| set.is_none()) else {
+            continue;
+        };
+        value.by_base = bases
+            .iter()
+            .filter_map(|(b, i)| {
+                let read = sets::read(&[*p], None, Some(*i));
+                let words = all_words(&read).pop()?;
+                (words != value.words).then(|| (b.to_string(), words))
+            })
+            .collect();
+    }
+    out
+}
+
+/// Which of `numbers` a family's `members` name, and which not, as a person reads each; `integer`
+/// reads a member as it read the numbers.
+fn held_to(
+    numbers: &sets::Numbers,
+    members: impl Iterator<Item = i64>,
+    integer: Option<sets::Integer>,
+) -> (Vec<String>, Vec<String>) {
+    let members: BTreeSet<i64> = members.map(|m| member_as(m, integer)).collect();
+    let (covers, misses): (Vec<_>, Vec<_>) = numbers
+        .values
+        .iter()
+        .partition(|(v, _)| members.contains(v));
+    (words(&covers), words(&misses))
+}
+
+/// A `#define`'s value as `integer` holds it.
+fn member_as(member: i64, integer: Option<sets::Integer>) -> i64 {
+    integer.and_then(|i| i.held(member)).unwrap_or(member)
 }
 
 /// A value of the set as the middle column shows it.
@@ -752,6 +850,7 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
     // Every argument the set applies to, and what its callers pass.
     let mut used_by = Vec::new();
     let mut passed: BTreeMap<i64, (usize, BTreeSet<String>)> = BTreeMap::new();
+    let mut beyond: BTreeSet<u64> = BTreeSet::new();
     let mut preview = Vec::new();
     for (nid, position, values) in passed_everywhere(session) {
         let Some(b) = bound(session, &nid, position).filter(|b| b.set == name) else {
@@ -771,7 +870,10 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
                 "own".into()
             },
         });
-        for (v, n) in &values {
+        let declared = param_info(session, &nid, position).integer();
+        let numbers = sets::read(&values, Some(&set), declared);
+        beyond.extend(numbers.beyond.iter().map(|(v, _)| *v));
+        for (v, n) in &numbers.values {
             let slot = passed.entry(*v).or_default();
             slot.0 += n;
             slot.1.insert(function.clone());
@@ -911,7 +1013,13 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
             passed_to: to.iter().cloned().collect(),
         })
         .collect();
-    let steps = set_steps(&set, &entry, &raw_bindings, &gaps, unread.as_deref());
+    let steps = set_steps(
+        &set,
+        &entry,
+        &raw_bindings,
+        (&gaps, &beyond),
+        unread.as_deref(),
+    );
     // decision-24: its typedef, before the prototypes, then its values after them.
     let path = format!("names/{library}.yaml");
     let headers = session.tools().headers();
@@ -966,7 +1074,7 @@ fn set_steps(
     set: &sets::Set,
     entry: &Value,
     bindings: &[Value],
-    gaps: &[Gap],
+    (gaps, beyond): (&[Gap], &BTreeSet<u64>),
     unread: Option<&str>,
 ) -> Steps {
     let done = |b: bool| if b { State::Done } else { State::Todo };
@@ -1015,12 +1123,18 @@ fn set_steps(
     let mut gap = steps::step(
         Kind::Gaps,
         "gaps",
-        if gaps.is_empty() {
-            "every value callers pass is named".to_string()
-        } else {
+        if !gaps.is_empty() {
             format!("callers pass {} that no name covers", words.join(", "))
+        } else if !beyond.is_empty() {
+            let beyond: Vec<String> = beyond.iter().map(|v| format!("{v:#x}")).collect();
+            format!(
+                "callers pass {}, more than a set records",
+                beyond.join(", ")
+            )
+        } else {
+            "every value callers pass is named".to_string()
         },
-        done(gaps.is_empty()),
+        done(gaps.is_empty() && beyond.is_empty()),
     );
     if !gaps.is_empty() {
         gap.why = "a value no name covers stays a number in the C until you name it".into();
@@ -1087,19 +1201,22 @@ pub fn family(
         }
         Err(e) => (Vec::new(), Some(e), None),
     };
+    let integer = at.and_then(|(nid, p)| integer_of(session, nid, p, &param_info(session, nid, p)));
     let passed = at
         .map(|(nid, p)| sets::passed(&session.measured()["functions"][nid], p))
         .unwrap_or_default();
-    let (covers, misses): (Vec<_>, Vec<_>) = passed
-        .iter()
-        .partition(|(v, _)| members.iter().any(|(_, m, _)| m == v));
+    let numbers = sets::read(&passed, None, integer);
+    let (covers, misses) = held_to(&numbers, members.iter().map(|(_, m, _)| *m), integer);
     Yield {
         tree: tree.into(),
         header: header.into(),
         prefix: prefix.into(),
-        members: members.into_iter().map(|(n, v, l)| (v, n, l)).collect(),
-        covers: covers.iter().map(|(v, _)| sets::value_words(*v)).collect(),
-        misses: misses.iter().map(|(v, _)| sets::value_words(*v)).collect(),
+        members: members
+            .into_iter()
+            .map(|(n, v, l)| (member_as(v, integer), n, l))
+            .collect(),
+        covers,
+        misses,
         none,
         first,
     }
@@ -1175,18 +1292,22 @@ pub fn arg_values(session: &Session, nid: &str, position: usize) -> Option<ArgVa
     if binding.is_none() && passed.is_empty() {
         return None;
     }
-    let words = |l: &[(i64, usize)]| l.iter().map(|(v, _)| sets::value_words(*v)).collect();
     let found = binding
         .as_ref()
-        .and_then(|b| resolved.iter().find(|(s, _)| s.name == b.set));
+        .and_then(|b| resolved.iter().find(|(s, _)| s.name == b.set))
+        .map(|(s, _)| s);
+    let info = param_info(session, nid, position);
+    let declared = info.integer();
+    let integer = match found {
+        Some(_) => declared,
+        None => integer_of(session, nid, position, &info),
+    };
+    let numbers = sets::read(&passed, found, integer);
     let mut proposals: Vec<Proposal> = resolved
         .iter()
         .map(|(s, _)| Proposal {
             set: s.name.clone(),
-            covers: passed
-                .iter()
-                .filter(|(v, _)| sets::names_value(s, *v))
-                .count(),
+            covers: sets::covers(s, &passed, declared),
         })
         .collect();
     proposals.sort_by(|a, b| b.covers.cmp(&a.covers).then(a.set.cmp(&b.set)));
@@ -1202,9 +1323,9 @@ pub fn arg_values(session: &Session, nid: &str, position: usize) -> Option<ArgVa
                 "own".into()
             }
         }),
-        names: found.map_or(0, |(s, _)| s.members.len()),
-        gaps: found.map_or_else(Vec::new, |(s, _)| words(&sets::gaps(s, &passed))),
-        passed: words(&passed),
+        names: found.map_or(0, |s| s.members.len()),
+        gaps: found.map_or_else(Vec::new, |s| words(&sets::gaps(s, &numbers.values))),
+        passed: all_words(&numbers),
         proposals,
     })
 }
@@ -1303,6 +1424,14 @@ fn target_value(t: &Target) -> Map<String, Value> {
         }
     }
     m
+}
+
+/// Why a value that the set `set` does not record itself is not edited or removed.
+pub(crate) fn not_yours(set: &str, value: i64) -> String {
+    format!(
+        "{set} has no value {value} of yours: a value a FreeBSD header defines is that header's, \
+         and not edited"
+    )
 }
 
 fn apply(doc: &mut Map<String, Value>, edit: &Edit) -> Result<(), Refusal> {
@@ -1417,11 +1546,13 @@ fn apply(doc: &mut Map<String, Value>, edit: &Edit) -> Result<(), Refusal> {
             let o = constants[i]
                 .as_object_mut()
                 .ok_or(Refusal("a set".into()))?;
-            if let Some(v) = o.get_mut("values").and_then(Value::as_array_mut) {
-                v.retain(|x| x["value"] != json!(value));
-                if v.is_empty() {
-                    o.remove("values");
-                }
+            let values = o.get_mut("values").and_then(Value::as_array_mut);
+            let Some(v) = values.filter(|v| v.iter().any(|x| x["value"] == json!(value))) else {
+                return refuse(not_yours(name, *value));
+            };
+            v.retain(|x| x["value"] != json!(value));
+            if v.is_empty() {
+                o.remove("values");
             }
         }
         Edit::Bind {
@@ -1690,12 +1821,20 @@ mod tests {
     fn a_pointer_or_a_zero_alone_is_proposed_no_set() {
         let record = json!({"classes": [{"position": 1, "class": "pointer"},
                                         {"position": 0, "class": "integer"}]});
-        assert!(no_set_proposed(&record, 1, &[(4, 2)]).is_some_and(|w| w.contains("pointer")));
-        assert!(no_set_proposed(&record, 0, &[(0, 3)]).is_some_and(|w| w.contains("only 0")));
-        assert!(no_set_proposed(&json!({}), 2, &[(0, 1)]).is_some());
+        let passed = |register, sites| sets::Passed {
+            register,
+            narrow: true,
+            sites,
+        };
+        assert!(no_set_proposed(&record, 1, &[passed(4, 2)]).is_some_and(|w| w.contains("pointer")));
+        assert!(no_set_proposed(&record, 0, &[passed(0, 3)]).is_some_and(|w| w.contains("only 0")));
+        assert!(no_set_proposed(&json!({}), 2, &[passed(0, 1)]).is_some());
         // Controls.
-        assert_eq!(no_set_proposed(&record, 0, &[(0, 3), (4, 1)]), None);
-        assert_eq!(no_set_proposed(&record, 2, &[(4, 1)]), None);
+        assert_eq!(
+            no_set_proposed(&record, 0, &[passed(0, 3), passed(4, 1)]),
+            None
+        );
+        assert_eq!(no_set_proposed(&record, 2, &[passed(4, 1)]), None);
         assert_eq!(no_set_proposed(&record, 0, &[]), None);
     }
 

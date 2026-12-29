@@ -553,6 +553,14 @@ impl Decoded {
         self.at(address).is_some()
     }
 
+    /// Whether an instruction of the listing reads, writes or takes the address `address` as its
+    /// rip-relative operand.
+    pub fn refers_to(&self, address: u64) -> bool {
+        self.insns
+            .iter()
+            .any(|i| i.is_ip_rel_memory_operand() && i.ip_rel_memory_address() == address)
+    }
+
     /// The first and the last instruction's address; `None` where the listing has none.
     pub fn bounds(&self) -> Option<(u64, u64)> {
         Some((self.insns.first()?.ip(), self.insns.last()?.ip()))

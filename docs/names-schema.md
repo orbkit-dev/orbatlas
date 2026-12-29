@@ -328,6 +328,16 @@ headers declare as a type (`clockid_t`) is that header's: no typedef of ours.
   decomp shows an OR, and a value no name has stays a number, also where decomp spells it as an
   OR of an `enum`'s members. The header is unchanged: a typedef of the base and `#define`s.
 
+- **What callers pass is read as the base reads it** (atl-107.88). `call_constants` records the
+  register at the call, and `0x80002200` in it is 0x80002200 to a set of `uint32_t` and -0x7fffde00
+  to one of `int32_t`. A gap is the number a value of the set takes, in every view, in the C and in
+  the step that asks for a name; a `#define` of FreeBSD's is held in the base too, unless it is wider
+  than the base: then it names nothing. A set with no base names a register by its 64 bits or by
+  its low 32 with their sign. What it does not name, and a value with no set, is read by the
+  parameter's own type where that is a standard integer, else, with no set, as the base proposed for
+  one takes it. A number above 0x7fffffffffffffff (a `uint64_t`'s) has no value in names/: the step of its
+  argument stays open and says so.
+
 | code | when |
 |---|---|
 | `bad-set` | a `base` that is no fixed-width integer of the list |
@@ -562,7 +572,9 @@ A reading about data (a global, a structure or any of its fields, a scalar or
 object, or a constant's value) may cite either an instruction accessing it or
 the data's own bytes. An address in an executable segment must start an
 instruction; an address in a mapped non-executable segment reads data bytes and
-passes. An address outside all mapped segments is refused. The attached subject
+passes. For a constant's value in a model's submission the gate asks more
+([mcp.md](mcp.md)): the submitted function or a direct callee refers to the data, and `insn`
+quotes it. An address outside all mapped segments is refused. The attached subject
 and the address select the rule; no provenance field is added (owner, 2026-12-04).
 
 For a model reading at an instruction, `insn` must equal the listing's mnemonic

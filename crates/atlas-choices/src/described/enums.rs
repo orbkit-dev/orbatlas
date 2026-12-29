@@ -41,31 +41,6 @@ pub fn enum_width(base: Option<&str>) -> (u64, bool) {
     }
 }
 
-/// `value` as an enum of `size` bytes and `signed` holds it, or `None` where it cannot.
-fn held(value: i64, size: u64, signed: bool) -> Option<i64> {
-    let bits = (size * 8) as u32;
-    if bits >= 64 {
-        return Some(value);
-    }
-    let (min, max) = if signed {
-        (-(1i64 << (bits - 1)), (1i64 << (bits - 1)) - 1)
-    } else {
-        (0, (1i64 << bits) - 1)
-    };
-    // A value written as the bit pattern of a signed one (`0xffffffff` of an `int32_t`) is held
-    // as that one, and the other way round.
-    let pattern = (1i64 << bits) - 1;
-    if (min..=max).contains(&value) {
-        Some(value)
-    } else if signed && (0..=pattern).contains(&value) {
-        Some(value - (1i64 << bits))
-    } else if !signed && (-(1i64 << (bits - 1))..0).contains(&value) {
-        Some(value + (1i64 << bits))
-    } else {
-        None
-    }
-}
-
 /// The `<type>` element of the enum `name`, of `size` bytes and `signed`, with `members`; its id
 /// a hash of its name, as decomp's own `parse line enum` gives one.
 fn type_element(name: &str, size: u64, signed: bool, members: &[(String, i64)]) -> String {
@@ -97,6 +72,10 @@ impl Enums {
                     continue;
                 };
                 let (size, signed) = enum_width(bases.get(&set.name).map(String::as_str));
+                let integer = constant_sets::Integer {
+                    bits: size as u32 * 8,
+                    signed,
+                };
                 let name = match &b.target {
                     constant_sets::Target::Type(t) if usable_name(t, &BTreeSet::new()) => t.clone(),
                     _ => set.name.clone(),
@@ -107,7 +86,7 @@ impl Enums {
                     .members
                     .iter()
                     .filter_map(|m| {
-                        let v = held(m.value, size, signed)?;
+                        let v = integer.held(m.value)?;
                         seen.insert(v).then(|| (m.name.clone(), v))
                     })
                     .filter(|(n, _)| crate::names::is_c_identifier(n))

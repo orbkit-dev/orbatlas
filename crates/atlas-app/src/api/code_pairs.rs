@@ -209,7 +209,7 @@ impl Held {
 impl App {
     /// `f` over the workbench with `library` as a session on `other` opened at `firmware` reads its
     /// code current, its names and annotations as their files are now.
-    fn on_other<T>(
+    pub(super) fn on_other<T>(
         &self,
         library: &str,
         other: &str,

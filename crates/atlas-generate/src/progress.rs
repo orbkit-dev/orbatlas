@@ -1236,10 +1236,16 @@ fn arg_elements(
             .iter()
             .map(|(g, _)| atlas_choices::constant_sets::value_words(*g))
             .collect();
+        let beyond: Vec<String> = v.beyond.iter().map(|(b, _)| format!("{b:#x}")).collect();
         let methods = match &v.unread {
             Some(why) => vec![Method::NoneKnown(format!(
                 "the set {}'s FreeBSD family is not read: {why}",
                 v.set.name
+            ))],
+            None if gaps.is_empty() => vec![Method::NoneKnown(format!(
+                "callers pass {}, and names/ records no value above {:#x}",
+                beyond.join(", "),
+                i64::MAX
             ))],
             None => vec![Method::Person(format!(
                 "a name in the set {} for the value(s) callers pass that it does not name: {}",
@@ -1249,7 +1255,7 @@ fn arg_elements(
         };
         out.push(Element::chosen(
             format!("arg {i} values"),
-            v.gaps.is_empty() && v.unread.is_none(),
+            v.gaps.is_empty() && v.beyond.is_empty() && v.unread.is_none(),
             methods,
         ));
     }

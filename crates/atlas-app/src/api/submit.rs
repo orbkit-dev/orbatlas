@@ -1,10 +1,12 @@
 //! The model gate: trial the ordinary requests, inspect the resulting steps and reading,
 //! validate its complete state difference, then adopt that exact state as one history entry.
 mod choice;
+pub(crate) mod constants;
 mod difference;
 mod edits;
 pub(crate) mod naming;
 mod prototype;
+mod taken;
 mod target;
 mod types;
 
@@ -199,6 +201,15 @@ impl App {
                 [&targets_before, &targets_after],
                 &mut issues,
             )?;
+            app.submit_constants(
+                &function,
+                targets_after.address,
+                [&before, &after],
+                &mut issues,
+            )?;
+            let made = app.submit_structures(&function)?;
+            let made = made.difference(&types.structures).cloned().collect();
+            app.submit_names(&function, [&before, &after], &made, &mut issues)?;
             app.submit_sources(&function, &after, &mut issues)?;
             app.submit_unknown_types(&function, &types, &batch, &mut issues)?;
             // Run Save's full file preflight, outside the projected editing image.
@@ -350,6 +361,7 @@ fn submission_matches(edit: &Edit, submitted: &FunctionId) -> bool {
         | Edit::Note { function, .. }
         | Edit::TakeSuggestion { function, .. }
         | Edit::AcceptFlow { function, .. } => function == submitted,
+        // Held to the function by what it is for, and by the uses of the set once it is made.
         Edit::ConstantValue { .. }
         | Edit::ConstantNew { .. }
         | Edit::ConstantKind { .. }
@@ -361,8 +373,8 @@ fn submission_matches(edit: &Edit, submitted: &FunctionId) -> bool {
         | Edit::ConstantRemove { .. }
         | Edit::ConstantRename { .. }
         | Edit::ConstantMake { .. }
-        | Edit::ConstantOwn { .. }
-        | Edit::StructureReady { .. }
+        | Edit::ConstantOwn { .. } => constants::refusals(edit, submitted).is_empty(),
+        Edit::StructureReady { .. }
         | Edit::Take { .. }
         | Edit::TakeThere { .. }
         | Edit::Save { .. }

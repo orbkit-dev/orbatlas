@@ -39,7 +39,7 @@ fn types_of<'v>(value: &'v Value, out: &mut Vec<&'v str>) {
 
 /// Each entry that gives a type, with its section. A reason's fingerprint is no choice of a type:
 /// it is what the C said.
-fn typed(doc: &Map<String, Value>) -> impl Iterator<Item = (&str, &Value, Vec<&str>)> {
+pub(super) fn typed(doc: &Map<String, Value>) -> impl Iterator<Item = (&str, &Value, Vec<&str>)> {
     doc.iter()
         .filter(|(section, _)| *section != "reading_open")
         .flat_map(|(section, entries)| {
@@ -52,7 +52,10 @@ fn typed(doc: &Map<String, Value>) -> impl Iterator<Item = (&str, &Value, Vec<&s
 }
 
 /// The names of a document's structures: of names/, or of an image's annotations.
-fn structures(annotations: bool, doc: &Map<String, Value>) -> impl Iterator<Item = String> + '_ {
+pub(super) fn structures(
+    annotations: bool,
+    doc: &Map<String, Value>,
+) -> impl Iterator<Item = String> + '_ {
     let key = if annotations { "name" } else { "structure" };
     doc.get("structures")
         .and_then(Value::as_array)

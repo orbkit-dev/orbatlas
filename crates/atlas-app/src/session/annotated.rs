@@ -34,6 +34,25 @@ impl Session {
         }
     }
 
+    /// The annotations of every image of the library that has a file, by its path: of each
+    /// measured version, the base image and the others, one the session has not read yet too.
+    pub(crate) fn annotation_files(
+        &self,
+    ) -> Result<std::collections::BTreeMap<PathBuf, serde_json::Map<String, Value>>, String> {
+        let mut out = std::collections::BTreeMap::new();
+        for complete in self.complete_measurements() {
+            for name in crate::reading::measured_images(complete) {
+                let view = crate::code::measured_image(complete, name)?;
+                let Some(path) = self.catalog_annotation_key(&view)? else {
+                    continue;
+                };
+                let files = self.annotation_documents.borrow();
+                out.insert(path.clone(), serde_json::Map::clone(&files[&path].doc));
+            }
+        }
+        Ok(out)
+    }
+
     pub(crate) fn register_annotations(&self, files: Vec<annotations::File>) {
         let mut documents = self.annotation_documents.borrow_mut();
         for mut file in files {

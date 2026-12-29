@@ -1208,6 +1208,27 @@ type the batch gives name an `SceXxx` that this library's files do not declare (
 constant set) and decomp is not told. A structure of another library's files does not count, and a
 name that was undeclared before the batch is left alone.
 
+A set of constants is of a library and its entry names no function, so `submit/constants.rs`
+holds it to the submitted function by its uses (atl-107.88). The kind of edit is decided before the
+batch is tried: only a set made whole for the return or a parameter of that function, and values.
+The rest is decided on the result: what in names/ and in the annotations of every image of the
+library uses the set, and whether each value the batch brings is read in the function or in one it
+calls directly. A value may be read in data as well (`ReadingAbout::DataReferredTo`): only at an
+address that a rip-relative operand of one of those functions has, and only as the bytes that
+the file has there. `check` knows no function for a set's value and takes any mapped data, so
+the gate is the narrower of the two.
+
+A new set is a type of its name wherever that name is spelled. `submit/taken.rs` therefore refuses a
+name that anything but the submitted function had as a type before the batch, in names/ and in the
+annotations of every image of the library, on each platform the project holds. A platform whose own
+names file has a set of that name is left out, because its types mean that set. The same file refuses
+a new set, value or structure of the image that takes a name the library's header or C has already.
+
+What callers pass an argument is a register, and `atlas_choices::constant_sets::read` alone says which
+number it is: as the base of the set reads it, else as the parameter's type or the base proposed
+does. The steps, the gate, the Constants workspace and the family panel take its numbers, and the C
+reads a constant by the same `Integer`.
+
 When nothing applies any more the batch is refused; the first of a pair that waits is then given
 up, and the later one is tried for its own refusal. A reason for an open step keeps its listed
 place: it is refused after an edit that does the step and taken before one. A batch costs at most

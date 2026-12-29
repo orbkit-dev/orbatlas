@@ -118,6 +118,21 @@ impl Set {
             .map(|m| m.name.as_str())
     }
 
+    /// The members a flags `value` is made of. One wider than the base is in no value, though a
+    /// negative one has its bits.
+    pub fn parts(&self, value: i64) -> impl Iterator<Item = &Member> {
+        let base = self.integer();
+        self.members.iter().filter(move |m| {
+            let in_value = m.value != 0 && m.value & value == m.value;
+            in_value && base.is_none_or(|b| b.holds(m.value))
+        })
+    }
+
+    /// The integer its base is, where it records one.
+    pub fn integer(&self) -> Option<Integer> {
+        self.base.as_deref().and_then(Integer::of)
+    }
+
     /// Where the set's values come from: the FreeBSD family, a person's or a model's names.
     pub fn source_words(&self) -> String {
         let mut parts = Vec::new();
@@ -274,9 +289,13 @@ pub fn sets(names: &Map<String, Value>, families: &dyn Families) -> Vec<(Set, Op
         if let Some((tree, header, prefix)) = &from {
             match families.family(tree, header, prefix) {
                 Ok((label, commit, family)) => {
+                    // A #define has the header's own type: `0x80000000` is unsigned there, and
+                    // -0x80000000 in a set of `int32_t`. One wider than the base stays as it is, and
+                    // names nothing that the base holds.
+                    let base = entry["base"].as_str().and_then(Integer::of);
                     for (n, v, line) in family {
                         members.push(Member {
-                            value: v,
+                            value: base.and_then(|b| b.held(v)).unwrap_or(v),
                             name: n,
                             origin: Origin::Freebsd {
                                 tree: label.clone(),
@@ -830,33 +849,175 @@ pub fn bound_to_field<'b>(
     })
 }
 
-/// The values measured at call sites of argument `position` (`call_constants`, ps4-abi ABI-160), each with
-/// how many sites passed it, as the value the parameter's C type reads: a 32-bit load's value
-/// sign-extended, so `mov $-1, %edi` is -1.
-pub fn passed(record: &impl FunctionRecord, position: usize) -> Vec<(i64, usize)> {
+/// The base of `bits` for a set that stands for the type `ty`: of its sign, signed where `ty` is no
+/// integer known here.
+pub fn base_like(bits: u64, ty: Option<&str>) -> Option<String> {
+    let unsigned = ty.and_then(Integer::of).is_some_and(|i| !i.signed);
+    let base = format!("{}int{bits}_t", if unsigned { "u" } else { "" });
+    BASES.contains(&base.as_str()).then_some(base)
+}
+
+/// The integer a type of C reads a register as: its low `bits`, with a sign or without one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Integer {
+    pub bits: u32,
+    pub signed: bool,
+}
+
+impl Integer {
+    /// The integer `spelling` is, a base of [`BASES`] or another standard type; `None` for any
+    /// other type (a FreeBSD typedef's sign is not known here).
+    pub fn of(spelling: &str) -> Option<Integer> {
+        let t = bare_type(spelling)?;
+        let signed = match t.as_str() {
+            "void" | "float" | "double" => return None,
+            "bool" | "char16_t" | "size_t" | "uintptr_t" => false,
+            t => !t.starts_with('u'),
+        };
+        let bytes = atlas_shared::types::type_size(&t, &BTreeMap::new())?;
+        Some(Integer {
+            bits: bytes as u32 * 8,
+            signed,
+        })
+    }
+
+    /// The least and the greatest number it holds.
+    pub fn range(self) -> (i128, i128) {
+        if self.signed {
+            let top = 1i128 << (self.bits - 1);
+            (-top, top - 1)
+        } else {
+            (0, (1i128 << self.bits) - 1)
+        }
+    }
+
+    /// `value` as this integer holds it: itself, or, written as the bit pattern of a number of the
+    /// other sign (`0xffffffff` of an `int32_t`), that number. `None` where it holds neither.
+    pub fn held(self, value: i64) -> Option<i64> {
+        if self.bits >= 64 || self.holds(value) {
+            return Some(value);
+        }
+        let other = Integer {
+            signed: !self.signed,
+            ..self
+        };
+        other.holds(value).then(|| self.read(value as u64))?
+    }
+
+    fn holds(self, value: i64) -> bool {
+        let (least, greatest) = self.range();
+        (least..=greatest).contains(&i128::from(value))
+    }
+
+    /// What `register` is as this integer. `None` for an unsigned one above `i64::MAX`, which
+    /// names/ records no value for.
+    pub fn read(self, register: u64) -> Option<i64> {
+        let shift = 64 - self.bits;
+        let high = register << shift;
+        if self.signed {
+            Some(high as i64 >> shift)
+        } else {
+            i64::try_from(high >> shift).ok()
+        }
+    }
+}
+
+/// A constant callers pass an argument, as `call_constants` records it: the register's 64 bits at
+/// the call, which no type reads yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Passed {
+    pub register: u64,
+    /// Whether every site loads it with a 32-bit instruction, which clears the upper half.
+    pub narrow: bool,
+    /// How many sites pass it.
+    pub sites: usize,
+}
+
+/// The constants measured at the call sites of argument `position` (`call_constants`, ps4-abi
+/// ABI-160). What number each is, the type says: [`read`].
+pub fn passed(record: &impl FunctionRecord, position: usize) -> Vec<Passed> {
     let mut out = Vec::new();
     let record = record.function();
     let arguments = record.call_constants.iter().flat_map(|c| &c.arguments);
     for a in arguments.filter(|a| a.position == position as u64) {
         for v in &a.values {
-            let Some(raw) = v
+            let Some(register) = v
                 .value
                 .strip_prefix("0x")
                 .and_then(|h| u64::from_str_radix(h, 16).ok())
             else {
                 continue;
             };
-            let sites = v.sites.len();
-            let narrow = v.sites.iter().all(|s| s.bits == Some(32));
-            let value = if narrow {
-                i64::from(raw as u32 as i32)
-            } else {
-                raw as i64
-            };
-            out.push((value, sites));
+            out.push(Passed {
+                register,
+                narrow: v.sites.iter().all(|s| s.bits == Some(32)),
+                sites: v.sites.len(),
+            });
         }
     }
     out
+}
+
+/// The numbers a set without a base may name `register` by, in the order they are tried: its 64
+/// bits, and where it fits in 32, those with their sign.
+pub fn readings(register: u64) -> Vec<i64> {
+    let mut out = vec![register as i64];
+    if let Ok(narrow) = u32::try_from(register) {
+        let signed = i64::from(narrow as i32);
+        if signed != register as i64 {
+            out.push(signed);
+        }
+    }
+    out
+}
+
+/// The number `p` is: as the base of `set` reads it, `None` where that is a number no set records. A
+/// set without a base names it by any of its [`readings`], as the C does. Otherwise `integer` reads
+/// it; where none is known, a 32-bit load is read with its sign, so `mov $-1, %edi` is -1.
+fn number(p: &Passed, set: Option<&Set>, integer: Option<Integer>) -> Option<i64> {
+    if let Some(base) = set.and_then(Set::integer) {
+        return base.read(p.register);
+    }
+    let mut readings = readings(p.register).into_iter();
+    if let Some(v) = readings.find(|v| set.is_some_and(|s| names_value(s, *v))) {
+        return Some(v);
+    }
+    match integer {
+        Some(integer) => integer.read(p.register),
+        None if p.narrow => Some(i64::from(p.register as u32 as i32)),
+        None => Some(p.register as i64),
+    }
+}
+
+/// What callers pass, each a number with how many sites pass it, one number once.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Numbers {
+    pub values: Vec<(i64, usize)>,
+    /// Those above what names/ can record a value for (`i64::MAX`).
+    pub beyond: Vec<(u64, usize)>,
+}
+
+/// `passed` in the width and the sign of what reads it, the one rule for every view of a passed
+/// value: the base of the set bound to the argument, else `integer`, what its parameter's type is
+/// or what a set made for it is proposed as.
+pub fn read(passed: &[Passed], set: Option<&Set>, integer: Option<Integer>) -> Numbers {
+    let mut out = Numbers::default();
+    for p in passed {
+        match number(p, set, integer) {
+            Some(v) => match out.values.iter_mut().find(|(x, _)| *x == v) {
+                Some((_, sites)) => *sites += p.sites,
+                None => out.values.push((v, p.sites)),
+            },
+            None => out.beyond.push((p.register, p.sites)),
+        }
+    }
+    out
+}
+
+/// How many of the values callers pass `set` names, each read as [`read`] reads it for that set.
+pub fn covers(set: &Set, passed: &[Passed], integer: Option<Integer>) -> usize {
+    let numbers = read(passed, Some(set), integer);
+    numbers.values.len() - gaps(set, &numbers.values).len()
 }
 
 /// The values callers pass that `set` does not name: the gaps (ps4-abi decision-41). A flags set names a
@@ -878,11 +1039,7 @@ pub fn names_value(set: &Set, value: i64) -> bool {
     if set.kind != "flags" || value == 0 {
         return false;
     }
-    let covered = set
-        .members
-        .iter()
-        .filter(|m| m.value != 0 && m.value & value == m.value)
-        .fold(0i64, |acc, m| acc | m.value);
+    let covered = set.parts(value).fold(0i64, |acc, m| acc | m.value);
     covered == value
 }
 
@@ -894,6 +1051,8 @@ pub struct ArgValues {
     pub binding: Binding,
     pub passed: Vec<(i64, usize)>,
     pub gaps: Vec<(i64, usize)>,
+    /// What callers pass that no set can record ([`Numbers::beyond`]).
+    pub beyond: Vec<(u64, usize)>,
     /// Why the set's FreeBSD family could not be read, where it could not.
     pub unread: Option<String>,
 }
@@ -915,13 +1074,15 @@ pub fn argument_values(
     let (set, unread) = sets(names, families)
         .into_iter()
         .find(|(s, _)| s.name == binding.set)?;
-    let passed = passed(record, position);
-    let gaps = gaps(&set, &passed);
+    let integer = ty.and_then(Integer::of);
+    let numbers = read(&passed(record, position), Some(&set), integer);
+    let gaps = gaps(&set, &numbers.values);
     Some(ArgValues {
         set,
         binding,
-        passed,
+        passed: numbers.values,
         gaps,
+        beyond: numbers.beyond,
         unread,
     })
 }
