@@ -21,7 +21,8 @@ cargo run --release --manifest-path <orbatlas>/Cargo.toml -p atlas-cli -- <comma
   with no timestamp.
 - `measure --library <name>`: measure a library of the project, its image and every other input
   found in `orbatlas.toml` and the store; `measure --all` regenerates every file of `measured/`
-  (`--check` compares instead of writing). `measure --image <elf> --library <name>` measures one
+  (`--check` compares instead of writing), and with `--kind reach` every library's `reach.json`
+  alone. `measure --image <elf> --library <name>` measures one
   image with every input given, without a project. [measure.md](measure.md) has the rules.
 - `ingest-klog [--raw <dir>] [--cut-from <dir>]`: `measured/ps4/hardware/` from the console's runs;
   `--raw` holds each klog to its raw capture, `--cut-from` cuts it again from it with the user id

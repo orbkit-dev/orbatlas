@@ -25,6 +25,7 @@ mod gates;
 mod identity;
 mod kernel;
 mod kernel_calls;
+mod reach;
 mod structure;
 mod values;
 pub use corpus::*;
@@ -37,6 +38,7 @@ pub use kernel_calls::{
     order, READINGS, REASONS, REF_KINDS, SITE_CLASSES, SITE_NOT_READ, STATE_LIMIT, STRING_MAX,
     WATCHED_NAMES,
 };
+pub use reach::check_reach_file;
 
 /// The versions this validator knows. A file naming any other is rejected, not read hopefully.
 pub const VERSIONS: &[&str] = &[crate::schema::MEASURED];
@@ -61,16 +63,37 @@ pub struct Fault {
 /// others of its directory; an image's `kernel.json`, or its directory, read back and held as an
 /// image's (ATL-88 stage 2); an identity file, a library's, an image's or a platform's class file,
 /// read back and held on its own (decision-31; the files of a platform held to one another are
-/// [`check_identity_root`]'s), a directory's other files read without it. Empty means valid.
+/// [`check_identity_root`]'s), a directory's other files read without it; a library's reach file
+/// the same way, but its directory's faults hold the file's too (atl-107.87). Empty means valid.
 /// `under_measured` defaults to whether the path lies inside a directory called `measured`.
 pub fn check_file(path: &Path, under_measured: Option<bool>) -> Vec<Fault> {
+    let mut faults = check_path(path, under_measured);
+    let reach = crate::layout::file(path, crate::reach::KIND);
+    if reach.is_file() {
+        faults.extend(check_reach_at(&reach));
+    }
+    faults
+}
+
+/// The reach file at `path`, on its own.
+fn check_reach_at(path: &Path) -> Vec<Fault> {
+    match crate::reach::read(path) {
+        Ok(doc) => check_reach_file(&doc),
+        Err(e) => vec![fault("", "bad-files", e)],
+    }
+}
+
+fn check_path(path: &Path, under_measured: Option<bool>) -> Vec<Fault> {
     let under_measured = under_measured.unwrap_or_else(|| is_under_measured(path));
-    let identity_file = path.is_file()
-        && std::fs::read_to_string(path)
-            .ok()
-            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-            .is_some_and(|d| crate::identity::is_identity_file(&d));
-    if identity_file {
+    let file = path
+        .is_file()
+        .then(|| std::fs::read_to_string(path).ok())
+        .flatten()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    if file.as_ref().is_some_and(crate::reach::is_reach_file) {
+        return check_reach_at(path);
+    }
+    if file.is_some_and(|d| crate::identity::is_identity_file(&d)) {
         return match crate::identity::read(path) {
             Ok(doc) if doc["schema"].as_str() == Some(crate::identity::CLASSES_SCHEMA) => {
                 check_classes_file(&doc)

@@ -30,6 +30,7 @@ pub mod image_kernel;
 pub mod images;
 pub mod layout;
 pub mod measured;
+pub mod reach;
 pub mod render;
 pub mod roots;
 pub mod runs;

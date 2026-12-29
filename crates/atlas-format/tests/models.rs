@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use atlas_format::callers::Corpus;
 use atlas_format::hardware::Hardware;
 use atlas_format::measured::{self, Bounds, Ceiling, Floor, Measured};
-use atlas_format::{identity, image_kernel, schema, validate};
+use atlas_format::{identity, image_kernel, reach, schema, validate};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -40,6 +40,12 @@ fn reference() -> BTreeMap<String, Value> {
         for rel in identity::every(&root) {
             let doc = identity::read(&root.join(&rel))
                 .unwrap_or_else(|e| panic!("{platform}/{rel}: {e}"));
+            out.insert(format!("measured/{platform}/{rel}"), doc);
+        }
+        // atl-107.87: and each library's reach file.
+        for rel in reach::every(&root) {
+            let doc =
+                reach::read(&root.join(&rel)).unwrap_or_else(|e| panic!("{platform}/{rel}: {e}"));
             out.insert(format!("measured/{platform}/{rel}"), doc);
         }
     }
@@ -103,6 +109,11 @@ fn every_reference_file_reads_into_its_model_and_back_unchanged() {
                     d
                 })
             }
+            reach::SCHEMA => round_trip::<reach::Reach>(&doc[reach::KIND]).map(|r| {
+                let mut d = doc.clone();
+                d[reach::KIND] = r;
+                d
+            }),
             other => panic!("{path}: a schema no model reads: {other:?}"),
         };
         let back = back.unwrap_or_else(|e| panic!("{path}: {e}"));
@@ -141,6 +152,8 @@ fn faults(path: &str, doc: &Value) -> Vec<validate::Fault> {
         validate::check_identity_file(doc)
     } else if named == identity::CLASSES_SCHEMA {
         validate::check_classes_file(doc)
+    } else if named == reach::SCHEMA {
+        validate::check_reach_file(doc)
     } else {
         validate::check_value(doc, true)
     }

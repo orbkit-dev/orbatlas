@@ -556,7 +556,7 @@
       "tiny"
     ],
     "notes": [
-      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 0482fb1852e4954849d020a9b76ceff42779e900fc5c4f9ed75d100829e9697f: use that orbatlas, or regenerate measured/ and record this one"
+      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 8d3f5be3fd0d01c903efa0aeed42d9a0bb527a4227b6fb475a6b43ddb12ff6f6: use that orbatlas, or regenerate measured/ and record this one"
     ],
     "actions": [
       {
@@ -857,7 +857,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 0482fb1852e4954849d020a9b76ceff42779e900fc5c4f9ed75d100829e9697f: use that orbatlas, or regenerate measured/ and record this one",
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 8d3f5be3fd0d01c903efa0aeed42d9a0bb527a4227b6fb475a6b43ddb12ff6f6: use that orbatlas, or regenerate measured/ and record this one",
               "ps4/firmware/9.00: 1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
               "ps4/firmware/9.00: 5 of its 5 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
@@ -1092,7 +1092,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 0482fb1852e4954849d020a9b76ceff42779e900fc5c4f9ed75d100829e9697f: use that orbatlas, or regenerate measured/ and record this one",
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 8d3f5be3fd0d01c903efa0aeed42d9a0bb527a4227b6fb475a6b43ddb12ff6f6: use that orbatlas, or regenerate measured/ and record this one",
               "ps4/firmware/9.00: 1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
               "ps4/firmware/9.00: 5 of its 5 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
@@ -1317,7 +1317,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 0482fb1852e4954849d020a9b76ceff42779e900fc5c4f9ed75d100829e9697f: use that orbatlas, or regenerate measured/ and record this one",
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 8d3f5be3fd0d01c903efa0aeed42d9a0bb527a4227b6fb475a6b43ddb12ff6f6: use that orbatlas, or regenerate measured/ and record this one",
               "ps4/firmware/9.00: 1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
               "ps4/firmware/9.00: 5 of its 5 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
@@ -1489,17 +1489,19 @@
               "note: identity: ps4/firmware/11.00: Sce.Vsh.dll.sprx is no Sony image (no PT_DYNAMIC; not a Sony image)",
               "measure: measured/ps4/images/libSceTinyOuter.sprx/identity.json",
               "measure: measured/ps4/libSceTinyCaller/identity.json",
-              "measured: 14 file(s) written, 10 kept as they were"
+              "measure: measured/ps4/libSceTiny/reach.json",
+              "measure: measured/ps4/libSceTinyCaller/reach.json",
+              "measured: 16 file(s) written, 10 kept as they were"
             ],
             "done": 19,
             "total": 19,
             "state": {
               "state": "succeeded",
-              "message": "measured/ regenerated: 19 file(s), made with measuring digest 0482fb1852e4954849d020a9b76ceff42779e900fc5c4f9ed75d100829e9697f"
+              "message": "measured/ regenerated: 19 file(s), made with measuring digest 8d3f5be3fd0d01c903efa0aeed42d9a0bb527a4227b6fb475a6b43ddb12ff6f6"
             }
           },
           "finished": {
-            "Ok": "measured/ regenerated: 19 file(s), made with measuring digest 0482fb1852e4954849d020a9b76ceff42779e900fc5c4f9ed75d100829e9697f"
+            "Ok": "measured/ regenerated: 19 file(s), made with measuring digest 8d3f5be3fd0d01c903efa0aeed42d9a0bb527a4227b6fb475a6b43ddb12ff6f6"
           },
           "project": {
             "root": "tiny-stale",

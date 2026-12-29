@@ -1248,6 +1248,28 @@ pub fn build_thunk_caller(out: &Path) -> Result<PathBuf, String> {
     )
 }
 
+/// As [`build_caller`], with a function that calls an import while its own second argument is still in
+/// its register (atl-107.87); standard recordings stay fixed.
+pub fn build_leftover_caller(out: &Path) -> Result<PathBuf, String> {
+    let mut exports = CALLER_EXPORTS.to_vec();
+    exports.push("sceTinyCallerKeeps");
+    build_spec(
+        out,
+        &[
+            "-DTINY_LEFTOVER",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &Spec {
+            source: "tiny_caller.c",
+            stem: "tiny_caller",
+            module: CALLER_MODULE,
+            exports: &exports,
+            imports_from: Some(MODULE),
+        },
+    )
+}
+
 /// As [`build_caller`], as the module `module`, importing tiny.c's exports from the library
 /// `imports_from`: a caller of a library built from tiny.c under another name (ps4-abi ABI-136.22).
 pub fn build_caller_as(out: &Path, module: &str, imports_from: &str) -> Result<PathBuf, String> {

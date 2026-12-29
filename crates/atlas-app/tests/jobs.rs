@@ -466,9 +466,14 @@ fn measure_all_asked_to_stop_stops_between_files_and_writes_nothing_more() {
             "libSceTiny/identity.json"
         ]
     );
+    // And the library's reach file (atl-107.87).
+    assert_eq!(
+        atlas_format::reach::every(&to.join("ps4")),
+        ["libSceTiny/reach.json"]
+    );
     assert_eq!(
         tree(&to).len(),
-        atlas_format::layout::LIBRARY_KINDS.len() + 1 + 3
+        atlas_format::layout::LIBRARY_KINDS.len() + 1 + 3 + 1
     );
 }
 

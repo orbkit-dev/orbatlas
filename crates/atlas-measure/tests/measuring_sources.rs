@@ -15,9 +15,9 @@ use std::path::{Path, PathBuf};
 #[path = "../build.rs"]
 mod build;
 
-/// Where the ingest, the corpora, the sweep and the identity kind's files (ATL-100.5) enter this
-/// crate.
-const ROOTS: &[&str] = &["ingest", "ceilings", "corpus", "identity"];
+/// Where the ingest, the corpora, the sweep, and the identity (ATL-100.5) and reach (atl-107.87)
+/// kinds' files enter this crate.
+const ROOTS: &[&str] = &["ingest", "ceilings", "corpus", "identity", "reach"];
 
 /// The crates of ours a path may name, as written in code and as a directory.
 const CRATES: &[(&str, &str)] = &[
@@ -543,7 +543,7 @@ fn pins_toml_pins_each_kinds_digest() {
     other.insert("values".into(), "0".repeat(64));
     assert_ne!(other, built);
     // Every kind of a library's files and of a corpus's has its digest, and the identity kind's
-    // (decision-31), and nothing else does.
+    // (decision-31) and the reach kind's (atl-107.87), and nothing else does.
     let named: BTreeSet<String> = atlas_format::layout::LIBRARY_KINDS
         .iter()
         .map(|k| k.to_string())
@@ -552,7 +552,10 @@ fn pins_toml_pins_each_kinds_digest() {
                 .iter()
                 .map(|k| format!("callers/{k}")),
         )
-        .chain([atlas_format::identity::KIND.to_string()])
+        .chain([
+            atlas_format::identity::KIND.to_string(),
+            atlas_format::reach::KIND.to_string(),
+        ])
         .collect();
     assert_eq!(named, built.keys().cloned().collect::<BTreeSet<_>>());
 }
@@ -712,6 +715,17 @@ fn a_change_to_one_groups_code_moves_only_the_kinds_made_from_it() {
     ] {
         assert_eq!(moved(rel), (set(&["identity"]), false), "{rel}");
     }
+    // atl-107.87: so does the reach kind's.
+    for rel in [
+        "crates/atlas-measure/src/reach.rs",
+        "crates/atlas-measure/src/reach/ceiling.rs",
+        "crates/atlas-measure/src/reach/file.rs",
+        "crates/atlas-measure/src/reach/value.rs",
+        "crates/atlas-measure/src/reach/walk.rs",
+        "crates/atlas-format/src/reach.rs",
+    ] {
+        assert_eq!(moved(rel), (set(&["reach"]), false), "{rel}");
+    }
     assert_eq!(
         moved("crates/atlas-measure/src/globals.rs"),
         (set(&["globals", "structures"]), false)
@@ -738,11 +752,13 @@ fn a_change_to_one_groups_code_moves_only_the_kinds_made_from_it() {
         moved("crates/atlas-image/src/strings.rs"),
         (set(&["kernel", "identity"]), true)
     );
-    // core's code moves the kernel kind too: its stubs and stub calls are core's wrappers' readings.
+    // core's code moves the kernel kind too: its stubs and stub calls are core's wrappers' readings;
+    // and the reach kind, which reads the core files (atl-107.87).
     let core = set(&[
         "core",
         "gates",
         "kernel",
+        "reach",
         "structures",
         "callers/core",
         "callers/structures",
@@ -765,6 +781,7 @@ fn a_change_to_one_groups_code_moves_only_the_kinds_made_from_it() {
                 "core",
                 "structures",
                 "values",
+                "reach",
                 "callers/core",
                 "callers/structures",
                 "callers/values"

@@ -1,0 +1,101 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! What the code reaches through a function's arguments (atl-107.87), read and never run: the
+//! `reach` kind. [`value`] is what is known of a register, [`walk`] the reading of a function and
+//! of those it calls, [`ceiling`] how many registers an import takes, [`file`] a library's file. The
+//! `reach` digest group (build.rs).
+
+pub mod ceiling;
+pub mod file;
+pub mod value;
+pub mod walk;
+
+use std::collections::BTreeMap;
+
+use atlas_image::image::{Image, Imported};
+
+pub use ceiling::Ceilings;
+pub use value::{Base, Steps, Value};
+pub use walk::{Reader, Summary};
+
+/// An image's code as the reading takes it: its functions' extents and bytes, and what its import
+/// tables name.
+#[derive(Debug, Clone, Default)]
+pub struct Code {
+    /// Each run of bytes from a function's start to its segment's end, by the start.
+    bytes: BTreeMap<u64, Vec<u8>>,
+    /// Each function's end by its start, none of them a PLT entry.
+    ends: BTreeMap<u64, u64>,
+    /// PLT entry, and GOT slot or data word, by the import it is.
+    plt: BTreeMap<u64, Imported>,
+    got: BTreeMap<u64, Imported>,
+    /// How many registers the imports take.
+    ceilings: Ceilings,
+}
+
+impl Code {
+    /// The same code, its imports held to `ceilings`.
+    pub fn held_to(self, ceilings: Ceilings) -> Code {
+        Code { ceilings, ..self }
+    }
+
+    /// The code of `image`, whose `.eh_frame` lists the extents `functions`.
+    pub fn of(image: &Image, functions: &[(u64, u64)]) -> Result<Code, String> {
+        let mut code = Code {
+            plt: image.plt().clone(),
+            got: image.got().clone(),
+            ..Code::default()
+        };
+        let mut functions = functions.to_vec();
+        functions.sort_unstable();
+        for (start, end) in functions {
+            if end <= start || code.plt.contains_key(&start) {
+                continue;
+            }
+            if code.held(start).is_none() {
+                code.bytes.insert(start, image.bytes_from(start)?);
+            }
+            code.ends.insert(start, end);
+        }
+        Ok(code)
+    }
+
+    /// The code of functions given one by one, `(start, bytes)`, with what the import tables name.
+    pub fn given(
+        functions: impl IntoIterator<Item = (u64, Vec<u8>)>,
+        plt: BTreeMap<u64, Imported>,
+        got: BTreeMap<u64, Imported>,
+    ) -> Code {
+        let bytes: BTreeMap<u64, Vec<u8>> = functions.into_iter().collect();
+        let ends = bytes.iter().map(|(s, b)| (*s, s + b.len() as u64));
+        Code {
+            ends: ends.collect(),
+            bytes,
+            plt,
+            got,
+            ceilings: Ceilings::default(),
+        }
+    }
+
+    /// The bytes held from `at` on.
+    fn held(&self, at: u64) -> Option<&[u8]> {
+        let (from, bytes) = self.bytes.range(..=at).next_back()?;
+        bytes
+            .get(usize::try_from(at - from).ok()?..)
+            .filter(|b| !b.is_empty())
+    }
+
+    /// The bytes of the function at `start`; none where there is none.
+    fn bytes(&self, start: u64) -> &[u8] {
+        let length = self.ends.get(&start).map_or(0, |end| end - start);
+        let held = self.held(start).unwrap_or_default();
+        &held[..held
+            .len()
+            .min(usize::try_from(length).unwrap_or(usize::MAX))]
+    }
+
+    pub fn is_function(&self, start: u64) -> bool {
+        self.ends.contains_key(&start)
+    }
+}

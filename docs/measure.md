@@ -8,6 +8,7 @@ project, with the project's directory as the working directory, over the store
 atlas-cli measure --image <elf> --library <name> [inputs...]   # one image, every input a flag
 atlas-cli measure --library <name> [--platform <p>] [--firmware <fw>] [--out <file> | --stdout] [--check]
 atlas-cli measure --all [--out <dir>] [--check]
+atlas-cli measure --all --kind reach [--out <dir>] [--check]
 ```
 
 ## `--library`: the inputs, found
@@ -160,6 +161,7 @@ measured/<platform>/images/<image>/kernel.json               an image no library
 measured/<platform>/<library>/identity.json                  the same code across images (decision-31)
 measured/<platform>/images/<image>/identity.json             the same, of an image no library reads
 measured/<platform>/identity/classes.json                    the classes of the same code, each once
+measured/<platform>/<library>/reach.json                     what the code reaches through each argument
 ```
 
 `images/` and `identity/` hold no library ([below](#the-images-no-library-reads),
@@ -204,8 +206,9 @@ validator, the checker, the generator, the site, the app, the CLI and the tests 
 every fact is made by (atlas-probe and atlas-image, the ingest that loops over the exports, the
 format the files are written in), and a group per part only some kinds come from: `sweep` (the
 caller sweep), `walk` (atlas-probe's reading of the values a result takes), `callers`, `gates`,
-`core`, `globals`, `kernel`, `structures`, `values`, `corpus` and `identity`. Each kind (`KINDS`) is made from the groups it
-lists, and a corpus's kinds also read the callee's `core` and `gates` files:
+`core`, `globals`, `kernel`, `structures`, `values`, `corpus`, `identity` and `reach`. Each kind (`KINDS`) is made from the groups it
+lists; a corpus's kinds also read the callee's `core` and `gates` files, and the reach kind the
+`core` files of the libraries it imports from:
 
 | kind | made from | reads |
 |---|---|---|
@@ -219,6 +222,7 @@ lists, and a corpus's kinds also read the callee's `core` and `gates` files:
 | `callers/structures` | base, sweep, callers, gates, core, structures, corpus | core, gates |
 | `callers/values` | base, sweep, walk, callers, gates, values, corpus | core, gates |
 | `identity` | base, walk, kernel, identity | |
+| `reach` | base, reach | core |
 
 The identity kind lists `walk` and `kernel` because a body's one jump is read by the walk's flow
 (atlas-probe's `values/form`) and its strings by atlas-image's one reader of them (`strings`, the
@@ -635,6 +639,141 @@ classes of 35,919 members), 28.3 MB of image files and a 4.6 MB class file as wr
 4.1 MB (12.3 MB and 2.1 MB compact). Made in about 2.4 s per platform (release, 12 threads), peak
 memory about 2.4 GB.
 
+## What the code reaches through each argument
+
+atl-107.87. A run records the accesses of the one path it takes. The `reach` kind reads the code
+instead and runs nothing: for each function a library exports from the image it is measured from, at
+the platform's reference firmware, every access through each of its six register arguments, in the
+function and in the functions it calls. atlas-measure's `reach` is the reading, atlas-format's
+`reach` its model and `validate::check_reach_file` its rules. It is not one of
+`layout::LIBRARY_KINDS`: a library's directory reads the same with or without its `reach.json`, and
+a reader takes a missing one as no reading. `validate` on the directory holds the file too.
+
+```text
+measured/<platform>/<library>/reach.json
+```
+
+The file is a kind's file as the library writer writes it (`schema` `orbatlas/2`, `kind` `reach`,
+`library`, `digest`, `methods`) and reads back into `{schema: "orbatlas-reach/1", library, reach}`.
+Its record names the `image` and its `sha256`, the `method`, what it `assumes` and the `task`, and
+holds:
+
+- **`counts`**: `exports`, the addresses the library exports a function at; `read`, those
+  `.eh_frame` gives an extent; `no_extent`, the rest, not read.
+- **`ceilings`**, by library and NID: the most argument registers an import takes, for each import a
+  call was held to one ([below](#how-many-registers-an-import-takes)), and 0 for `__stack_chk_fail`.
+- **`functions`**, by `address`, with the `nids` exported there and their **`arguments`**, each one an
+  access was found through. Of an argument that is not listed the file says nothing: it may be
+  unused, handed on or lost, or its function not read. A function with none to list is left out.
+- **`accesses`** of an argument, by `offset` from the pointer the caller passes (negative below it):
+  the `width`, whether it is a `read` or a `write` (an instruction that does both is two), the
+  instruction (`at`), the start of the `function` that holds it, and the calls `through` which the
+  export gets there, in order; an access of the export itself has none.
+  - **`steps`**: the access is at `offset` and any multiple of one of these, an element of an array
+    whose index is not known. At most four, none a multiple of another. Without `steps` the offset
+    is exact.
+  - **`fill`**: a write of more than one byte whose every byte is this one, on every way to it. The
+    reading says no other value.
+- **`handed`**: the pointer, or an address counted from it, in a parameter register at a call of an
+  import that may take that register, with the `offset`, the import's NID and library and the
+  register's place. It is a note and no evidence of a field: the code does not say whether the
+  import has that parameter, nor what it does there.
+- **`lost`**: what was done with the pointer and not followed, in one word each:
+
+| word | the pointer |
+|---|---|
+| `indirect-call` | was given to a call through a register or memory |
+| `indirect-jump` | was alive in a function at a jump whose targets the code does not name |
+| `instruction` | was taken by an instruction the reading has no rule for, or was alive where string instructions are made to run downwards |
+| `recursion` | was given to a function on the way to its own call |
+| `repeat` | was given to a string instruction with no constant count, or one of no known width |
+| `stack` | was in a stack slot that a function called reads as its own argument, or that was written for a call of code not read; or in one whose place is no longer known |
+| `stored` | was written to memory that is no stack slot of the function's own, or put in a vector |
+| `system-call` | was in an argument register at a system call |
+| `unknown-index` | was moved by an amount nothing bounds, and then used |
+| `unknown-pointer` | was used through a value made from it in a way not followed, such as one of two objects |
+| `unread-code` | was alive at a jump to code no function's extent holds, or to a part of the function that has an extent of its own |
+
+An argument with neither `lost` nor `handed` was followed completely (`Argument::is_whole`): every use
+of the pointer is one of its accesses, or none (a comparison, a cache hint, an address made and not
+used). How far they reach is known only where none has `steps`.
+
+**That it was followed is shown, not presumed.** Every value names the arguments it may have been made
+from, whatever instruction made it, and keeps them through a join, a sum, a multiple and its low half.
+Such a value stands in a general register or in a stack slot the function alone writes, and nowhere
+else: put anywhere else, or taken by an instruction with no rule, it is `lost`, and so is one an access
+or a call uses that is not the pointer itself at an offset. A new or a rare instruction can so make an
+argument incomplete, and never one that is not complete look whole.
+
+**How it reads.** What each register, stack slot and vector holds before an instruction is what all
+the ways to it agree on: an argument, a stack address or an address of the image, with a constant
+and the possible steps of an index; a number; or nothing. Two offsets of one pointer agree on a
+step, two objects on nothing. A function called or jumped to by address is read for the numbers it
+is given, and a compare of two numbers takes one way: so a mode an export passes on picks the mode's
+own accesses. Calls inside a ring of functions that call one another are not followed, so what a
+function is read as does not depend on which export led to it. The same access by several calls is
+written once, with the fewest calls, the lowest addresses first.
+
+### How many registers an import takes
+
+A register that still holds the pointer at a call hands it to nobody where the callee does not take
+that register. A function of the image is read, so that is seen. Of an import it is known from its
+measured arity ceiling, in the `core` file of the library that provides it, of the same platform and
+firmware (atlas-measure's `reach::ceiling`). The ceiling counts only where it is a proof:
+
+- its basis is the one the caller sweep writes, method and assumption, by their ids. That basis bounds
+  the integer registers from above by something seen: a caller compiled against the prototype left the
+  register as an earlier call had left it, so the function has no such argument. One caller is enough.
+  A register no caller was seen to set is no evidence there, and gives no ceiling;
+- it is of the function's own callers, not taken over from a wrapper or its callee (`via`);
+- the record does not contradict it: no floor above it, no contradiction noted, no SDK gate whose
+  arms differ, no other image;
+- the function is not variadic, whose callers set as many registers as they pass, nor is one it
+  passes its registers on to. The prologue shows that, and a system call's stub has none: its ceiling
+  counts only where the kernel is known to read no more. PS5's `ioctl` is why: its callers show 2, and
+  it takes three.
+
+One import is held to less than was measured: `__stack_chk_fail` takes no register. It is
+`void __stack_chk_fail(void)` by the platform's ABI, which the compiler calls and no person, giving it
+nothing, and it does not return. The caller sweep cannot show that, because the compiler need not
+clear a register before the call.
+
+Without a ceiling an import may take all six. A ceiling is one of the registers alone: what a call may find
+on the stack, a register a callee keeps and memory are read as they are without it. `measure --all`
+makes the reach files after the `core` files, from what it has just measured, and none of a platform
+where a library failed; `--kind reach` refuses a `core` file of other code; and `--check` names a file
+whose ceilings are others now.
+
+**What it assumes** is written in every file (`assumes`), and tests/reach_walk.rs shows for each
+what the reading says where it does not hold:
+
+- a callee writes at or above the address it is given, never below it. A stack slot below every
+  stack address the function takes is then the function's own;
+- a function is told apart for at most 64 different sets of constants; the next is read for any, so
+  an access may be written that its constant excludes;
+- a pointer moved by an index stays in the object it started in, and an index computed in 32 bits
+  does not wrap;
+- a string instruction runs upwards as a function begins; one that turns them loses what is alive;
+- a callee keeps rbx, rbp, rsp and r12 to r15; what it leaves in another register but rax and rdx,
+  or finds in one that passes no argument, is nobody's;
+- an import takes no register past its ceiling: its callers were compiled against its prototype; and
+  `__stack_chk_fail` takes none, by the platform's ABI;
+- the flags, and a register taken from itself, hold nothing of a pointer;
+- the handler of an exception is not read, and nothing says so.
+
+**It is held to the runs.** A store test (atlas-measure's
+`the_reading_of_the_code_and_the_runs_give_the_same_offsets`) reads every library of both platforms
+and compares each access a run recorded with the reading of the same instruction through the same
+argument, those the file does not list with it: it fails at the first whose offset or width the
+reading does not have, and at one that an argument followed completely, or not used at all for the
+reading, does not have.
+
+`measure --all` makes these files with the rest. `measure --all --kind reach` makes them alone, in
+seconds, since nothing but the `core` files is needed beside the image; with `--check` it compares
+them. Into the project's own measured/ it writes each file whose bytes differ and, where that leaves
+no file stale, records this orbatlas's measuring digest in orbatlas.toml; otherwise it names the
+first stale one and leaves the digest. No other kind is made alone.
+
 ## SDK gates
 
 A function's `sdk_gates` are the compares of the compiled SDK (`sceKernelGetCompiledSdkVersion`'s
@@ -730,6 +869,9 @@ every other platform `store.needs` names a firmware of, each from its own root (
   reference firmware in the store: made together every run, since a class spans images; then only
   the files whose bytes differ are written. A library at another firmware has none. What is made is
   held to the validator, the files to one another, before any is written.
+- each library's `reach.json` at the reference firmware
+  ([above](#what-the-code-reaches-through-each-argument)), held to the validator before it is
+  written. A library at another firmware has none.
 
 **Every file is produced and compared** (owner, 2026-12-16, amending decision-26 §3).
 `measure --all` computes exactly what `measure --all --check` computes, from the current project,

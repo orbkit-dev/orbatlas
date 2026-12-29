@@ -1068,3 +1068,192 @@ fn identity_lists_the_classes_and_an_images_functions() {
     assert_eq!(1, code);
     assert!(err.starts_with("FAILED"), "{err}");
 }
+
+/// atl-107.87: `measure --all` gives each library its reach file, and a change of that kind's code
+/// (its file at another digest, or none, as a measured/ made before the kind) writes it alone;
+/// `--kind reach` does the same without measuring anything else, and records this orbatlas's
+/// digest. The controls: with another kind's file stale too, `--kind reach` leaves that file and
+/// the recorded digest as they were and names it; a library whose image is gone fails; no other
+/// kind is made alone.
+#[test]
+fn a_librarys_reach_file_is_made_with_the_rest_and_alone() {
+    let w = World::new("reach");
+    let rel = "ps4/libSceTiny/reach.json".to_string();
+    let before = w.files();
+    assert!(before.contains_key(&rel), "{:?}", before.keys());
+    let doc = atlas_format::reach::read(&w.measured(&rel)).expect("reads back");
+    let record = atlas_format::reach::Reach::of(&doc["reach"]).expect("typed");
+    assert_eq!(record.image, "libSceTiny.sprx");
+    assert!(record.counts.exports > 0);
+
+    let digest = || {
+        let project = Project::open(&w.project).expect("opens");
+        project.file.orbatlas.measuring_digest
+    };
+    let older = || {
+        let mut project = Project::open(&w.project).expect("opens");
+        project.file.orbatlas.measuring_digest = "0".repeat(64);
+        project.save().expect("saved");
+    };
+    let current = digest();
+    let alone = |check: bool| {
+        w.run(InProject {
+            kind: Some("reach".into()),
+            check,
+            ..InProject::default()
+        })
+    };
+    for all in [true, false] {
+        for gone in [true, false] {
+            if gone {
+                std::fs::remove_file(w.measured(&rel)).expect("removed");
+            } else {
+                assert_eq!(w.stale(&["reach"]), [rel.as_str()]);
+            }
+            older();
+            for (code, _, err) in [w.all(true), alone(true)] {
+                assert_eq!(1, code, "{err}");
+                assert!(err.contains(&format!("{rel}: stale: made at")), "{err}");
+            }
+            let (code, _, err) = if all { w.all(false) } else { alone(false) };
+            assert_eq!(0, code, "{err}");
+            assert_eq!(written(&err), [rel.as_str()], "{err}");
+            assert_eq!(w.files(), before);
+            assert_eq!(digest(), current);
+        }
+    }
+    let (code, out, err) = alone(true);
+    assert_eq!(0, code, "{err}");
+    assert!(out.contains("1 file(s), each what its inputs give now"));
+
+    // The controls.
+    let stale = w.stale(&["reach", "gates"]);
+    assert_eq!(stale.len(), 2, "{stale:?}");
+    older();
+    let (code, _, err) = alone(false);
+    assert_eq!(0, code, "{err}");
+    assert_eq!(written(&err), [rel.as_str()], "{err}");
+    assert!(
+        err.contains("1 other file(s)") && err.contains("libSceTiny/gates.json"),
+        "{err}"
+    );
+    assert_eq!(digest(), "0".repeat(64));
+    let (code, _, err) = w.run(InProject {
+        kind: Some("gates".into()),
+        ..InProject::default()
+    });
+    assert_eq!(2, code, "{err}");
+    let image = w
+        .store
+        .join("ps4/firmware/11.00")
+        .join(SYSTEM_LIB)
+        .join("libSceTiny.sprx");
+    std::fs::remove_file(image).expect("removed");
+    let (code, _, err) = alone(false);
+    assert_eq!(1, code, "{err}");
+    assert!(err.contains(&format!("{rel}: ")), "{err}");
+    assert!(w.measured(&rel).is_file());
+}
+
+/// atl-107.87: an import takes as many registers as its measured ceiling allows, so a reach file
+/// follows the `core` files of the libraries it imports from. The caller's own second argument is
+/// still in its register at a call of a function of one parameter: with that ceiling it is followed
+/// completely, with a higher one it is handed on. `--check` names the caller's file, and no other,
+/// where the ceiling is another; `measure
+/// --all` makes the reach files after the `core` files, from what it just measured; `--kind reach`
+/// makes none from a `core` file of other code; and none is made where a library failed.
+#[test]
+fn a_reach_file_follows_the_ceilings_of_what_it_imports() {
+    let w = World::new("ceilings");
+    let caller = atlas_testkit::sce::build_leftover_caller(&w.s.0.join("leftover"))
+        .expect("the caller builds");
+    let lib = w.store.join("ps4/firmware/11.00").join(SYSTEM_LIB);
+    std::fs::copy(&caller, lib.join("libSceTinyCaller.sprx")).expect("copy");
+    let (code, _, err) = w.run(InProject {
+        library: Some("libSceTinyCaller".into()),
+        ..InProject::default()
+    });
+    assert_eq!(0, code, "{err}");
+    // It was an image no library is measured from.
+    std::fs::remove_dir_all(w.measured("ps4/images/libSceTinyCaller.sprx")).expect("removed");
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    w.assert_current();
+    let before = w.files();
+    let rel = "ps4/libSceTinyCaller/reach.json";
+    let core = w.measured("ps4/libSceTiny/core.json");
+    let nid = atlas_shared::nid("sceTinyTakesPath");
+    let keeps = atlas_shared::nid("sceTinyCallerKeeps");
+    let read = || {
+        let doc = atlas_format::reach::read(&w.measured(rel)).expect("reads back");
+        let record = atlas_format::reach::Reach::of(&doc["reach"]).expect("typed");
+        let ceiling = record.ceilings["libSceTiny"].get(&nid).copied();
+        let mut functions = record.functions.into_iter();
+        let f = functions.find(|f| f.nids.contains(&keeps)).expect("listed");
+        let second = f
+            .arguments
+            .into_iter()
+            .find(|a| a.arg == 1)
+            .expect("listed");
+        let handed: Vec<u8> = second.handed.iter().map(|h| h.parameter).collect();
+        (ceiling, second.is_whole(), handed)
+    };
+    // Written by the ingest from the caller's runs, on the basis that counts.
+    assert_eq!(read(), (Some(1), true, vec![]));
+
+    let alone = |check: bool| {
+        w.run(InProject {
+            kind: Some("reach".into()),
+            check,
+            ..InProject::default()
+        })
+    };
+    let plant = |key: &str, value: serde_json::Value| {
+        let text = std::fs::read_to_string(&core).expect("read");
+        let mut doc: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        match key {
+            "digest" => doc[key] = value,
+            _ => doc["functions"][&nid]["arity"]["ceiling"][key] = value,
+        }
+        std::fs::write(&core, atlas_format::render::render(&doc)).expect("planted");
+    };
+    plant("value", serde_json::json!(2));
+    let (code, _, err) = alone(true);
+    assert_eq!(1, code, "{err}");
+    assert!(err.contains(&format!("{rel}: not what its inputs give")));
+    assert!(!err.contains("libSceTiny/reach.json"), "{err}");
+    let (code, _, err) = alone(false);
+    assert_eq!(0, code, "{err}");
+    assert_eq!(written(&err), [rel]);
+    assert_eq!(read(), (Some(2), false, vec![1]));
+
+    // The measurement is made first: one run puts both back.
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    assert_eq!(written(&err), ["ps4/libSceTiny/core.json", rel]);
+    assert_eq!(w.files(), before);
+
+    // A core file of other code.
+    plant("digest", serde_json::json!("0".repeat(64)));
+    for check in [true, false] {
+        let (code, _, err) = alone(check);
+        assert_eq!(1, code, "{err}");
+        assert!(err.contains("libSceTiny/core.json: not what this orbatlas measures"));
+        assert!(written(&err).is_empty());
+    }
+    let (code, _, err) = w.all(false);
+    assert_eq!(0, code, "{err}");
+    assert_eq!(w.files(), before);
+
+    // A library whose measurement fails: the reach files stay as they are.
+    std::fs::remove_file(lib.join("libSceTiny.sprx")).expect("removed");
+    let out = w.s.0.join("out");
+    let (code, _, err) = w.run(InProject {
+        out: Some(out.clone()),
+        ..InProject::default()
+    });
+    assert_eq!(1, code, "{err}");
+    assert!(err.contains("ps4: no reach.json made"), "{err}");
+    assert!(written(&err).iter().all(|f| !f.contains("reach.json")));
+    assert!(!out.join(rel).exists());
+}

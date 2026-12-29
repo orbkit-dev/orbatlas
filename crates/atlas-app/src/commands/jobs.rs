@@ -1006,7 +1006,6 @@ fn moved(from: &Path, to: &Path) -> Result<(), String> {
 
 /// measured/ swapped for `made`, and the digest recorded; on any failure both are as they were.
 fn swap(made: &Path, measured: &Path, root: &Path) -> Result<(), String> {
-    let mut project = Project::open(root).map_err(|e| e.to_string())?;
     let old = made.with_file_name("measured-old");
     let io = |what: &Path| {
         let what = what.display().to_string();
@@ -1017,16 +1016,23 @@ fn swap(made: &Path, measured: &Path, root: &Path) -> Result<(), String> {
         let _ = std::fs::rename(&old, measured);
         return Err(format!("{}: {e}", made.display()));
     }
-    let digest = super::project::running().measuring_digest;
-    if project.file.orbatlas.measuring_digest != digest {
-        project.file.orbatlas.measuring_digest = digest;
-        if let Err(e) = project.save() {
-            let _ = std::fs::rename(measured, made);
-            let _ = std::fs::rename(&old, measured);
-            return Err(e.to_string());
-        }
+    if let Err(e) = record_digest(root) {
+        let _ = std::fs::rename(measured, made);
+        let _ = std::fs::rename(&old, measured);
+        return Err(e);
     }
     std::fs::remove_dir_all(&old).map_err(io(&old))
+}
+
+/// This orbatlas's measuring digest recorded in the orbatlas.toml of the project at `root`.
+pub(crate) fn record_digest(root: &Path) -> Result<(), String> {
+    let mut project = Project::open(root).map_err(|e| e.to_string())?;
+    let digest = super::project::running().measuring_digest;
+    if project.file.orbatlas.measuring_digest == digest {
+        return Ok(());
+    }
+    project.file.orbatlas.measuring_digest = digest;
+    project.save().map_err(|e| e.to_string())
 }
 
 /// A directory typed in a job's dialog, `~` read as the home and a relative one below the project.

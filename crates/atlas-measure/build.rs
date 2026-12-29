@@ -163,12 +163,26 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "atlas-measure/identity/file",
         ],
     ),
+    // What the code reaches through each argument (atl-107.87): the reading, its values, how many
+    // registers an import takes, a library's file, and their model.
+    (
+        "reach",
+        &[
+            "atlas-format/reach",
+            "atlas-measure/reach",
+            "atlas-measure/reach/ceiling",
+            "atlas-measure/reach/file",
+            "atlas-measure/reach/value",
+            "atlas-measure/reach/walk",
+        ],
+    ),
 ];
 
 /// Each kind of fact's file, as a digest names it (a corpus's kinds under `callers/`): the groups it
 /// is made from, and the kinds whose files it reads. The kinds of a library and of a corpus are
 /// atlas-format's `layout::LIBRARY_KINDS` and `layout::CORPUS_KINDS`; `identity` (decision-31) is a
-/// platform's files beside them, atlas-format's `identity`.
+/// platform's files beside them, atlas-format's `identity`, and `reach` (atl-107.87) a library's
+/// file beside them, atlas-format's `reach`.
 pub const KINDS: &[(&str, &[&str], &[&str])] = &[
     ("core", &["base", "sweep", "callers", "gates", "core"], &[]),
     ("gates", &["base", "core", "gates"], &[]),
@@ -222,6 +236,8 @@ pub const KINDS: &[(&str, &[&str], &[&str])] = &[
     // one jump by the walk's flow (atlas-probe's form, the walk group's): both groups are listed,
     // so the identity kind moves with them and they stay where they are.
     ("identity", &["base", "walk", "kernel", "identity"], &[]),
+    // An import takes as many registers as the ceiling of its record in `core` allows.
+    ("reach", &["base", "reach"], &["core"]),
 ];
 
 /// The modules the sweep of a caller corpus reaches, beside the whole crates (all of whose files it

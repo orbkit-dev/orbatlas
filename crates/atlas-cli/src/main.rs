@@ -55,6 +55,9 @@ const USAGE: &str = "usage:
                  in a project: every file of measured/ whose digest is not this orbatlas's made
                  again, every platform store.needs names a firmware of, the others kept;
                  --check measures every file, compares and writes nothing
+  atlas-cli measure --all --kind reach [--out <dir>] [--check]
+                 the same of every library's reach.json alone: what the code reaches through
+                 each argument, read from the images in seconds
   atlas-cli validate [--measured] <file or library directory>...
   atlas-cli check <names.yaml> [<measured/p/lib/>] [--hardware <measured/ps4/hardware/lib.json>]
                 [--corpus <measured/p/callers/id/lib/>]... [--no-corpora] [--no-hardware]
@@ -138,6 +141,7 @@ const MEASURE: Spec = Spec {
         "--callers",
         "--callers-name",
         "--import-return",
+        "--kind",
     ],
     repeated: &["--other-image", "--system-image"],
     exclusive: &[
@@ -145,6 +149,8 @@ const MEASURE: Spec = Spec {
         ("--all", "--library"),
         ("--all", "--image"),
         ("--check", "--stdout"),
+        ("--kind", "--library"),
+        ("--kind", "--image"),
     ],
     positional: (0, 0),
 };
@@ -764,6 +770,7 @@ fn measure_in_project(p: &Parsed, io: &mut Io<'_>) -> i32 {
         firmware: owned(p, "--firmware"),
         out: path(p, "--out"),
         stdout: p.has("--stdout"),
+        kind: owned(p, "--kind"),
         check: p.has("--check"),
         sweep_cache: sweep_cache(p),
     };

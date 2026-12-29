@@ -1014,3 +1014,233 @@ fn the_identity_files_of_the_stores_firmware_hold_to_their_rules() {
         );
     }
 }
+
+/// What the runs of `structures` (a library's `structures.json`) and its reading say of the same
+/// instruction: how many of the runs' accesses are at an instruction the reading reached through
+/// the same argument, how many are not, and the first whose offset no reading of it has, or that is
+/// at no instruction of an argument whose every use the reading says it followed.
+fn runs_and_reading(
+    structures: &serde_json::Map<String, Value>,
+    reading: &atlas_format::reach::Reach,
+) -> (usize, usize, Option<String>) {
+    use atlas_format::reach::Direction;
+    let (mut read, mut unread) = (0, 0);
+    for (key, layout) in structures {
+        // A layout of another image's function, or of what a function returns.
+        if layout.get("only_in").is_some() {
+            continue;
+        }
+        let (Some(nid), Some(arg)) = (
+            layout["from"]["function_nid"].as_str(),
+            layout["from"]["arg"].as_u64(),
+        ) else {
+            continue;
+        };
+        let arguments: Vec<_> = reading
+            .functions
+            .iter()
+            .filter(|f| f.nids.iter().any(|n| n == nid))
+            .flat_map(|f| &f.arguments)
+            .filter(|a| u64::from(a.arg) == arg)
+            .collect();
+        // One the reading does not list of a function it read is not used at all.
+        let read_it = reading
+            .functions
+            .iter()
+            .any(|f| f.nids.iter().any(|n| n == nid));
+        let whole = read_it && arguments.iter().all(|a| a.is_whole());
+        let known: Vec<_> = arguments.iter().flat_map(|a| &a.accesses).collect();
+        for run in layout["accesses"].as_array().into_iter().flatten() {
+            let at = run["at"].as_str().expect("an instruction");
+            let direction = match run["access"].as_str() {
+                Some("read") => Direction::Read,
+                Some("write") => Direction::Write,
+                _ => continue,
+            };
+            let there: Vec<_> = known
+                .iter()
+                .filter(|a| format!("{:#x}", a.at) == at && a.access == direction)
+                .collect();
+            if there.is_empty() && whole {
+                let what = format!("{key}: at {at} a run {}", run["access"]);
+                let said = "and the reading followed every use and has none there";
+                return (read, unread, Some(format!("{what}, {said}")));
+            }
+            if there.is_empty() {
+                unread += 1;
+                continue;
+            }
+            read += 1;
+            let offset = run["offset"].as_i64().expect("an offset");
+            // The bytes the run saw there: one turn of a string instruction, or all.
+            let width = run["width"].as_u64().expect("a width");
+            let same = there.iter().any(|a| {
+                let apart = offset.wrapping_sub(a.offset).unsigned_abs();
+                let offsets = apart == 0 || a.steps.iter().any(|s| apart % s == 0);
+                offsets && a.width == width
+            });
+            if !same {
+                return (
+                    read,
+                    unread,
+                    Some(format!(
+                        "{key}: at {at} a run {} {width} bytes at offset {offset}, and the reading \
+                         at {:?}",
+                        run["access"],
+                        there
+                            .iter()
+                            .map(|a| (a.offset, a.width, &a.steps))
+                            .collect::<Vec<_>>()
+                    )),
+                );
+            }
+        }
+    }
+    (read, unread, None)
+}
+
+/// The first export of `library` the reading finds an access of through a register past the ceiling
+/// `most` gives its NID, and how many have an access and a ceiling.
+fn past_a_ceiling(
+    reading: &atlas_format::reach::Reach,
+    most: &dyn Fn(&str) -> Option<u8>,
+) -> (usize, Option<String>) {
+    let mut held = 0;
+    for f in &reading.functions {
+        let accessed = f.arguments.iter().filter(|a| !a.accesses.is_empty());
+        let Some(last) = accessed.map(|a| a.arg).max() else {
+            continue;
+        };
+        for nid in &f.nids {
+            let Some(most) = most(nid) else { continue };
+            held += 1;
+            if last >= most {
+                return (
+                    held,
+                    Some(format!("{nid}: argument {last}, and it takes {most}")),
+                );
+            }
+        }
+    }
+    (held, None)
+}
+
+/// atl-107.87: every library's reading held to its runs, both platforms: at each instruction both
+/// reached through the same argument, the offsets are the same (or a multiple of an index's step
+/// apart) and so are the widths, no run has an access that an argument followed whole lacks, or one
+/// not listed, and every file is valid. No function has an access through a register past the
+/// ceiling its callers gave it, which bounds what an import takes. The controls: a reading whose accesses are moved, one whose
+/// widths are others, one that lost them without a word and one that does not list the arguments
+/// are named as different.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn the_reading_of_the_code_and_the_runs_give_the_same_offsets() {
+    for platform in ["ps4", "ps5"] {
+        let root = atlas_testkit::reference::root()
+            .join("measured")
+            .join(platform);
+        let (mut read, mut unread, mut size, mut controlled) = (0, 0, 0, false);
+        // Functions held to their ceilings, and libraries that would not hold to one less.
+        let (mut bounded, mut lowered) = (0, 0);
+        let started = std::time::Instant::now();
+        let mut ceilings = atlas_measure::reach::Ceilings::default();
+        for library in atlas_format::layout::libraries(&root) {
+            let doc = atlas_format::layout::read(&root, &library).expect("reads");
+            let firmware = doc["image"]["firmware"].as_str().expect("a firmware");
+            ceilings.add(&library, &doc, firmware);
+        }
+        assert_ne!(ceilings, atlas_measure::reach::Ceilings::default());
+        for library in atlas_format::layout::libraries(&root) {
+            let doc = atlas_format::layout::read(&root, &library).expect("reads");
+            let image = &doc["image"];
+            let path = store()
+                .join(platform)
+                .join("firmware")
+                .join(image["firmware"].as_str().expect("a firmware"))
+                .join(
+                    image["source_path"]
+                        .as_str()
+                        .expect("a source path")
+                        .trim_start_matches('/'),
+                );
+            let text = atlas_measure::reach::file::library(&path, &library, &ceilings)
+                .unwrap_or_else(|e| panic!("{platform} {library}: {e}"));
+            size += text.len();
+            let file: Value = serde_json::from_str(&text).expect("JSON");
+            let back = atlas_format::reach::assemble(&file).expect("reads back");
+            assert_eq!(
+                atlas_format::validate::check_reach_file(&back),
+                Vec::new(),
+                "{platform} {library}"
+            );
+            // What is compared is the whole reading, the arguments the file does not list with it.
+            let raw = std::fs::read(&path).expect("the image");
+            let reading = atlas_measure::reach::file::reading(raw, "", &library, &ceilings)
+                .unwrap_or_else(|e| panic!("{platform} {library}: {e}"));
+            assert_eq!(image["sha256"], reading.sha256.as_str(), "{library}");
+            let (n, past) =
+                past_a_ceiling(&reading, &|nid| ceilings.of(Some(library.as_str()), nid));
+            assert_eq!(past, None, "{platform} {library}");
+            bounded += n;
+            let one_less = |nid: &str| Some(ceilings.of(Some(library.as_str()), nid)?.max(1) - 1);
+            lowered += usize::from(past_a_ceiling(&reading, &one_less).1.is_some());
+            let Some(structures) = doc["structures"].as_object() else {
+                continue;
+            };
+            let (r, u, differs) = runs_and_reading(structures, &reading);
+            assert_eq!(differs, None, "{platform} {library}");
+            read += r;
+            unread += u;
+            // The control, once a platform: every access moved.
+            if r > 0 && !controlled {
+                let mut moved = reading.clone();
+                for a in moved
+                    .functions
+                    .iter_mut()
+                    .flat_map(|f| &mut f.arguments)
+                    .flat_map(|a| &mut a.accesses)
+                {
+                    a.offset += 1 << 40;
+                    a.steps.clear();
+                }
+                let named = |r: &atlas_format::reach::Reach| {
+                    let (_, _, differs) = runs_and_reading(structures, r);
+                    differs.expect("a difference")
+                };
+                assert!(named(&moved).contains("the reading at"));
+                let mut wider = reading.clone();
+                for a in wider
+                    .functions
+                    .iter_mut()
+                    .flat_map(|f| &mut f.arguments)
+                    .flat_map(|a| &mut a.accesses)
+                {
+                    a.width += 1;
+                }
+                assert!(named(&wider).contains("the reading at"));
+                for a in moved.functions.iter_mut().flat_map(|f| &mut f.arguments) {
+                    a.accesses.clear();
+                    a.lost.clear();
+                    a.handed.clear();
+                }
+                assert!(named(&moved).contains("has none there"));
+                for f in &mut moved.functions {
+                    f.arguments.clear();
+                }
+                assert!(named(&moved).contains("has none there"));
+                controlled = true;
+            }
+        }
+        assert!(controlled, "{platform}: no run was compared");
+        assert!(
+            bounded > 100 && lowered > 10,
+            "{platform}: {bounded}, {lowered}"
+        );
+        assert!(read > 1000, "{platform}: {read} accesses compared");
+        eprintln!(
+            "{platform}: {read} accesses of the runs at an instruction the reading reached, each at \
+             its offset; {unread} at one it did not; {size} bytes, in {:?}",
+            started.elapsed()
+        );
+    }
+}

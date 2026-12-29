@@ -131,3 +131,12 @@ __asm__(".pushsection .text\n"
         ".size sceTinyThunkConditionalCaller, .-sceTinyThunkConditionalCaller\n"
         ".popsection\n");
 #endif
+
+#ifdef TINY_LEFTOVER
+/* atl-107.87: at the call rsi still holds out, which sceTinyTakesPath does not take. */
+int32_t sceTinyCallerKeeps(int32_t first, int32_t *out)
+{
+	out[0] = first;
+	return sceTinyTakesPath((const char *)&gCallerCounter) + out[1];
+}
+#endif

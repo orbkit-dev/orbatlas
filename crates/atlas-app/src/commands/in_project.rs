@@ -14,6 +14,7 @@ use atlas_format::layout::Family;
 use atlas_measure::ceilings::Corpus;
 use atlas_measure::ingest::{files, ingest};
 use atlas_measure::module_cache;
+use atlas_measure::reach::Ceilings;
 use atlas_project::pins::{Cache, Tree};
 use atlas_project::{Locator, Project, Store};
 use serde_json::Value;
@@ -82,6 +83,8 @@ pub struct InProject {
     /// place of the project's measured/.
     pub out: Option<PathBuf>,
     pub stdout: bool,
+    /// `--all`: the files of this kind alone. Only [`ALONE`] is made apart from the others.
+    pub kind: Option<String>,
     /// Compare with what is there and write nothing.
     pub check: bool,
     /// Where each caller image's sweep is kept; `None` recomputes every one.
@@ -557,6 +560,12 @@ pub fn in_project(m: &InProject, locator: &Locator, cache: Cache, io: &mut Io<'_
             );
             return super::USAGE;
         }
+        if let Some(kind) = m.kind.as_deref().filter(|k| *k != ALONE) {
+            io.err(&format!(
+                "--kind {kind}: only the files of {ALONE} are made without the others"
+            ));
+            return super::USAGE;
+        }
         if m.platform.is_some() {
             io.err(
                 "measure --all measures every platform store.needs names a firmware of: \
@@ -574,6 +583,7 @@ pub fn in_project(m: &InProject, locator: &Locator, cache: Cache, io: &mut Io<'_
     };
     match &m.library {
         Some(library) => one(&mut ctx, library, m, io),
+        None if m.kind.is_some() => reach_alone(&mut ctx, m.out.as_deref(), m.check, io),
         None => all(&mut ctx, m.out.as_deref(), m.check, io),
     }
 }
@@ -783,6 +793,13 @@ pub fn stale_files(measured: &Path) -> Vec<String> {
                 out.push(format!("{}{rel}", platform_dir(platform)));
             }
         }
+        // atl-107.87: and each library's reach file, at the reach kind's digest.
+        for library in &libraries {
+            let rel = atlas_format::reach::library_rel(library);
+            if reach_stale(&root.join(&rel)) {
+                out.push(format!("{}{rel}", platform_dir(platform)));
+            }
+        }
     }
     out.sort();
     out
@@ -822,7 +839,20 @@ struct Sink<'s, 'i> {
     io: &'s mut Io<'i>,
 }
 
-impl Sink<'_, '_> {
+impl<'a, 'b> Sink<'a, 'b> {
+    fn new(to: &Path, there: &Path, check: bool, io: &'a mut Io<'b>) -> Sink<'a, 'b> {
+        Sink {
+            to: to.to_path_buf(),
+            there: there.to_path_buf(),
+            check,
+            given: BTreeSet::new(),
+            bad: 0,
+            written: 0,
+            kept: 0,
+            io,
+        }
+    }
+
     /// `text` as the file `rel`: compared with it (`check`), or written where it differs.
     fn emit(&mut self, rel: &str, text: &str) {
         self.given.insert(rel.to_string());
@@ -902,6 +932,27 @@ impl Sink<'_, '_> {
         self.io.err(line);
         self.bad += 1;
     }
+
+    /// What came of the run, said: 1 where anything failed or differs, else 0.
+    fn end(self) -> i32 {
+        let (n, bad) = (self.given.len(), self.bad);
+        if bad > 0 {
+            self.io.err(&format!("{bad} difference(s) or failure(s)"));
+        } else if self.check {
+            self.io.out(&format!(
+                "{}: {n} file(s), each what its inputs give now",
+                self.to.display()
+            ));
+        } else {
+            self.io.out(&format!(
+                "{}: {} file(s) written, {} kept as they were",
+                self.to.display(),
+                self.written,
+                self.kept
+            ));
+        }
+        i32::from(bad > 0)
+    }
 }
 
 /// `measure --all`: every file of measured/ regenerated (ps4-abi's ingest, regen script and
@@ -960,21 +1011,8 @@ pub fn all_into(
     io: &mut Io<'_>,
 ) -> Ran {
     let measured = ctx.measured();
-    let mut sink = Sink {
-        to: to.to_path_buf(),
-        there: there.to_path_buf(),
-        check,
-        given: BTreeSet::new(),
-        bad: 0,
-        written: 0,
-        kept: 0,
-        io,
-    };
-    // PS4 always, as before; every other platform store.needs names a firmware of (ATL-66.3), each
-    // from its own root, measured/<platform>/ (decision-26).
-    let mut platforms = vec![PS4.to_string()];
-    platforms.extend(ctx.platforms().into_iter().filter(|p| p != PS4));
-    for platform in &platforms {
+    let mut sink = Sink::new(to, there, check, io);
+    for platform in &measured_platforms(ctx) {
         let base = atlas_format::layout::root(&measured, platform);
         let reference = match ctx.reference(platform) {
             Ok(r) => r,
@@ -1004,6 +1042,9 @@ pub fn all_into(
         // its file name, with the libraries read from it; `None` once a library's is not known
         // (it failed).
         let mut held: Option<Held> = Some(Held::new());
+        // How many registers the reference firmware's functions take, for the reach files; `None`
+        // once a library's measurement failed.
+        let mut ceilings = Some(Ceilings::default());
         for (firmware, dir) in &roots {
             for library in atlas_format::layout::libraries(dir) {
                 if cancelled() {
@@ -1039,11 +1080,17 @@ pub fn all_into(
                 let doc = match made {
                     Ok((files, doc)) => {
                         hold(doc["kernel"]["image"].as_str());
+                        if let Some(c) = ceilings.as_mut().filter(|_| at_reference) {
+                            c.add(&library, &doc, firmware);
+                        }
                         sink.emit_kinds(&rel, &files, Family::Library);
                         doc
                     }
                     Err(e) => {
                         hold(None);
+                        if at_reference {
+                            ceilings = None;
+                        }
                         for kind in Family::Library.kinds() {
                             sink.given.insert(format!("{rel}/{kind}.json"));
                         }
@@ -1082,6 +1129,17 @@ pub fn all_into(
             return Ran::Cancelled;
         }
         identity_into(ctx, &mut sink, platform, &reference, held.as_ref());
+        if reach_into(
+            ctx,
+            &mut sink,
+            platform,
+            &reference,
+            ceilings.as_ref(),
+            cancelled,
+        ) == Some(Ran::Cancelled)
+        {
+            return Ran::Cancelled;
+        }
         for (library, specs) in by_library {
             for spec in specs {
                 for kind in Family::Corpus.kinds() {
@@ -1131,23 +1189,7 @@ pub fn all_into(
             there.join(&rel).display()
         ));
     }
-    let (n, bad) = (sink.given.len(), sink.bad);
-    if bad > 0 {
-        sink.io.err(&format!("{bad} difference(s) or failure(s)"));
-    } else if check {
-        sink.io.out(&format!(
-            "{}: {n} file(s), each what its inputs give now",
-            sink.to.display()
-        ));
-    } else {
-        sink.io.out(&format!(
-            "{}: {} file(s) written, {} kept as they were",
-            sink.to.display(),
-            sink.written,
-            sink.kept
-        ));
-    }
-    Ran::Done(i32::from(bad > 0))
+    Ran::Done(sink.end())
 }
 
 /// ATL-88 stage 2 (owner 2026-10-18): `measured/<platform>/images/<image>/kernel.json` for every
@@ -1256,6 +1298,124 @@ fn identity_stale(path: &Path) -> bool {
             Family::Library,
             atlas_format::identity::KIND,
         ))
+}
+
+/// The platforms `measure --all` covers: PS4 always, and every other `store.needs` names a firmware
+/// of (ATL-66.3), each from its own root, `measured/<platform>/` (decision-26).
+fn measured_platforms(ctx: &Context) -> Vec<String> {
+    let mut platforms = vec![PS4.to_string()];
+    platforms.extend(ctx.platforms().into_iter().filter(|p| p != PS4));
+    platforms
+}
+
+/// The kind whose files `measure --all --kind` makes alone: read from the image and, of the other
+/// kinds' files, the `core` ones as they are.
+pub const ALONE: &str = atlas_format::reach::KIND;
+
+/// Whether the reach file at `path` is missing or records a digest other than the one this
+/// orbatlas makes the kind at.
+fn reach_stale(path: &Path) -> bool {
+    atlas_format::layout::recorded_digest(path)
+        != Some(atlas_measure::ingest::kind_digest(
+            Family::Library,
+            atlas_format::reach::KIND,
+        ))
+}
+
+/// atl-107.87: `reach.json` of each library measured of `platform`'s `reference` firmware, read
+/// from the image its other files are measured from, its imports held to `ceilings` (those of every
+/// library's `core` as this run gives it, or as it is in measured/ where only these files are
+/// made), and held to the validator before it is written. Where they are not all known (`None`, a
+/// library failed), nothing is made, the files there are kept, and that is said.
+/// `Some(Ran::Cancelled)` where `cancelled` answered true.
+fn reach_into(
+    ctx: &mut Context,
+    sink: &mut Sink<'_, '_>,
+    platform: &str,
+    reference: &str,
+    ceilings: Option<&Ceilings>,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<Ran> {
+    use atlas_format::reach;
+    let root = atlas_format::layout::root(&ctx.measured(), platform);
+    let Some(ceilings) = ceilings else {
+        for rel in reach::every(&atlas_format::layout::root(&sink.there, platform)) {
+            sink.keep(&format!("{}{rel}", platform_dir(platform)));
+        }
+        sink.fail(&format!(
+            "Error: {platform}: no {}.json made: a library's measurement failed, so how many \
+             registers its functions take is not known",
+            reach::KIND
+        ));
+        return None;
+    };
+    for library in atlas_format::layout::libraries(&root) {
+        if cancelled() {
+            return Some(Ran::Cancelled);
+        }
+        let rel = format!("{}{}", platform_dir(platform), reach::library_rel(&library));
+        let made = ctx
+            .find(platform, &library, reference)
+            .and_then(|found| {
+                atlas_measure::reach::file::library(&found.measure.image, &library, ceilings)
+            })
+            .and_then(|text| valid_reach(&text).map(|()| text));
+        match made {
+            Ok(text) => sink.emit_kind(&rel, &text, Family::Library, reach::KIND),
+            Err(e) => {
+                sink.given.insert(rel.clone());
+                sink.fail(&format!("{}: {e}", sink.to.join(&rel).display()));
+            }
+        }
+    }
+    None
+}
+
+/// The reach file `text` where it reads back and the validator finds no fault in it, else why.
+fn valid_reach(text: &str) -> Result<(), String> {
+    let doc = serde_json::from_str::<Value>(text)
+        .map_err(|e| e.to_string())
+        .and_then(|v| atlas_format::reach::assemble(&v))?;
+    match atlas_format::validate::check_reach_file(&doc).first() {
+        None => Ok(()),
+        Some(f) => Err(format!("{}: {}: {}", f.at, f.code, f.message)),
+    }
+}
+
+/// `measure --all --kind reach`: every library's `reach.json` as [`all`] makes it and no other
+/// file, in seconds. Into the project's own measured/, this orbatlas's measuring digest is
+/// recorded where no other file is left stale: what [`super::jobs::regenerate`] records.
+fn reach_alone(ctx: &mut Context, out: Option<&Path>, check: bool, io: &mut Io<'_>) -> i32 {
+    let measured = ctx.measured();
+    let to = out.map_or_else(|| measured.clone(), Path::to_path_buf);
+    let mut sink = Sink::new(&to, &to, check, io);
+    for platform in &measured_platforms(ctx) {
+        let root = atlas_format::layout::root(&measured, platform);
+        let given = ctx
+            .reference(platform)
+            .and_then(|reference| Ok((Ceilings::read(&root, &reference)?, reference)));
+        match given {
+            Ok((ceilings, reference)) => {
+                let ceilings = Some(&ceilings);
+                reach_into(ctx, &mut sink, platform, &reference, ceilings, &|| false);
+            }
+            Err(e) => sink.fail(&format!("Error: {platform}: {e}")),
+        }
+    }
+    let code = sink.end();
+    if code == 0 && !check && out.is_none() {
+        let stale = stale_files(&measured);
+        if let Some(first) = stale.first() {
+            io.err(&format!(
+                "{} other file(s) are not this orbatlas's, the first {first}: measure --all",
+                stale.len()
+            ));
+        } else if let Err(e) = super::jobs::record_digest(&ctx.project.root) {
+            io.err(&format!("FAILED  {e}"));
+            return 1;
+        }
+    }
+    code
 }
 
 /// decision-31 (ATL-100.5, layout (e)): the identity kind's files of `platform`'s `reference`

@@ -25,6 +25,7 @@ pub mod images;
 pub mod ingest;
 pub mod kernel;
 pub mod module_cache;
+pub mod reach;
 pub mod syscall_stub;
 pub mod variadic;
 pub mod wrappers;

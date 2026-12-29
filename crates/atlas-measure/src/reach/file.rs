@@ -1,0 +1,191 @@
+// Copyright (c) 2026 Mikołaj Mikołajczyk
+// SPDX-License-Identifier: BSD-2-Clause
+
+//! A library's `reach.json` (atl-107.87): its exports in the image it is measured from, read by
+//! [`super::walk`], written as atlas-format's `reach` writes it, at the kind's digest.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use atlas_format::layout::Family;
+use atlas_format::reach::{self as model, Access, Argument, Counts, Function, Handed, Reach};
+use atlas_image::callsites;
+use atlas_image::image::Image;
+use atlas_image::sce::{self, SceImage};
+
+use super::walk::{Reader, Summary, MAX_VARIANTS};
+use super::{Ceilings, Code};
+
+/// What the record was made by.
+pub const TASK: &str = "atl-107.87";
+
+/// How each access was found.
+pub fn method() -> String {
+    format!(
+        "Each function the library exports from its image, bounded by .eh_frame, read as code and \
+         never run: what every register and stack slot holds before each instruction is what all \
+         the ways to it agree on (an argument and a constant, a multiple of an index's possible \
+         steps beside it; a number; nothing). An access is written where its address is an \
+         argument's, exactly or by such steps. A function called or jumped to by address is read \
+         for the constants it is given, which decide its compares of two numbers, and what it \
+         reaches is counted from what it is passed; for more than {MAX_VARIANTS} different \
+         constants it is read once more for any. The same access by several calls is written with \
+         the shortest way, the lowest addresses first. Every value names the arguments it may be \
+         made from. Where one leaves the registers and the stack slots the function alone writes, \
+         or an instruction with no rule takes it, that is named (lost), and so is each import the \
+         pointer is given to (handed): an argument with neither was followed completely. An import \
+         takes the registers below its measured ceiling (ceilings, from the core file of the library \
+         that provides it), and every one where it has none; __stack_chk_fail takes none. An argument no access was found through \
+         is not listed, and nothing is said of it."
+    )
+}
+
+/// What each access assumes.
+pub const ASSUMES: &str = "A function called is given the constants the reading saw; for more \
+     different ones than it is read for, both ways of a compare are taken, so an access may be one \
+     no caller of it makes. A callee writes only inside the object it is given: at or above the \
+     address passed, never below it. So a stack slot below every stack address the function takes \
+     is written by the function alone, and holds what it stored there. A pointer moved by an index \
+     stays inside the object it started in, and an index computed in 32 bits does not wrap. A \
+     string instruction runs upwards as a function begins. A callee keeps rbx, rbp, rsp and r12 to \
+     r15, and what it leaves in another register but rax and rdx, or finds in one that passes no \
+     argument, is nobody's. An import takes no register past its measured ceiling: its callers were \
+     compiled against its prototype. __stack_chk_fail takes no argument by the platform's ABI: the \
+     compiler makes its calls. Flags, and a register taken from itself, hold nothing of a \
+     pointer. An exception's handler is not read.";
+
+/// The file of `library`, measured from the image at `path`, its imports held to `ceilings`.
+pub fn library(path: &Path, library: &str, ceilings: &Ceilings) -> Result<String, String> {
+    let at = |e: String| format!("{}: {e}", path.display());
+    let bytes = std::fs::read(path).map_err(|e| at(e.to_string()))?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| at("no file name".into()))?
+        .to_string_lossy();
+    let record = record(bytes, &name, library, ceilings).map_err(at)?;
+    let digest = crate::digests::kind_digest(Family::Library, model::KIND);
+    model::render(library, &record, &digest).map_err(at)
+}
+
+/// The record of `library` in the image `raw` (a plain ELF or a decrypted SELF), named `name`: of
+/// its [`reading`], the arguments an access was found through.
+pub fn record(
+    raw: Vec<u8>,
+    name: &str,
+    library: &str,
+    ceilings: &Ceilings,
+) -> Result<Reach, String> {
+    let mut record = reading(raw, name, library, ceilings)?;
+    for f in &mut record.functions {
+        f.arguments.retain(|a| !a.accesses.is_empty());
+    }
+    record.functions.retain(|f| !f.arguments.is_empty());
+    Ok(record)
+}
+
+/// The whole reading of `library`, with the arguments nothing but `lost` or `handed` is known of: of
+/// an argument of a function it lists, one it does not list is not used at all.
+pub fn reading(
+    raw: Vec<u8>,
+    name: &str,
+    library: &str,
+    ceilings: &Ceilings,
+) -> Result<Reach, String> {
+    let sha256 = atlas_shared::sha256(&raw);
+    let elf = sce::unwrap_self(raw)?;
+    let sce_image = SceImage::parse(&elf).map_err(|e| e.to_string())?;
+    let mut exports: BTreeMap<u64, Vec<String>> = BTreeMap::new();
+    for e in &sce_image.exports {
+        if e.is_function && e.library == library {
+            exports.entry(e.address).or_default().push(e.nid.clone());
+        }
+    }
+    let extents = callsites::Image::parse(&elf)
+        .map(|p| p.functions())
+        .unwrap_or_default();
+    let code = Code::of(&Image::read(elf)?, &extents)?.held_to(ceilings.clone());
+    let mut reader = Reader::new(&code);
+    let (mut functions, mut read) = (Vec::new(), 0);
+    for (address, mut nids) in exports.clone() {
+        if !code.is_function(address) {
+            continue;
+        }
+        read += 1;
+        let arguments = arguments(&reader.read(address));
+        if !arguments.is_empty() {
+            nids.sort();
+            nids.dedup();
+            functions.push(Function {
+                address,
+                nids,
+                arguments,
+            });
+        }
+    }
+    let exports = exports.len() as u64;
+    Ok(Reach {
+        image: name.to_string(),
+        sha256,
+        method: method(),
+        assumes: ASSUMES.to_string(),
+        task: TASK.to_string(),
+        counts: Counts {
+            exports,
+            read,
+            no_extent: exports - read,
+        },
+        ceilings: reader.ceilings,
+        functions,
+    })
+}
+
+/// The arguments `summary` has something of: an access, an import one is handed to, or what was
+/// lost.
+pub fn arguments(summary: &Summary) -> Vec<Argument> {
+    let mut out = Vec::new();
+    for arg in 0..model::ARGUMENTS {
+        let mut accesses: Vec<Access> = summary
+            .accesses
+            .iter()
+            .filter(|(p, _)| p.argument == arg)
+            .map(|(p, (through, fill))| Access {
+                offset: p.offset,
+                width: p.width,
+                access: p.direction,
+                at: p.at,
+                function: p.function,
+                fill: *fill,
+                steps: p.steps.list(),
+                through: through.clone(),
+            })
+            .collect();
+        accesses.sort();
+        let mut handed: Vec<Handed> = summary
+            .given
+            .iter()
+            .filter(|(g, _)| g.argument == arg)
+            .map(|(g, through)| Handed {
+                offset: g.offset,
+                nid: g.nid.clone(),
+                library: g.library.clone(),
+                parameter: g.parameter,
+                at: g.at,
+                function: g.function,
+                steps: g.steps.list(),
+                through: through.clone(),
+            })
+            .collect();
+        handed.sort();
+        let lost = &summary.lost[usize::from(arg)];
+        if accesses.is_empty() && handed.is_empty() && lost.is_empty() {
+            continue;
+        }
+        out.push(Argument {
+            arg,
+            lost: lost.iter().map(|w| w.to_string()).collect(),
+            accesses,
+            handed,
+        });
+    }
+    out
+}
