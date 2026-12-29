@@ -540,6 +540,28 @@ pub struct ReviewChange {
     pub choices: Vec<ReviewChoice>,
 }
 
+impl ReviewChange {
+    /// Whether it is a variable's reason saved under the variable's new name and otherwise as it
+    /// was (atl-107.77).
+    pub fn is_renamed_reason(&self) -> bool {
+        self.kind == ChangeKind::ReadingOpen
+            && matches!(&self.fields[..], [one]
+                if one.field == "item" && one.before.is_some() && one.after.is_some())
+    }
+
+    /// How the entry changes, in words.
+    pub fn state_words(&self) -> &'static str {
+        if self.is_renamed_reason() {
+            RENAMED_REASON
+        } else {
+            self.state.words()
+        }
+    }
+}
+
+/// What a review says of a reason whose variable alone has another name.
+pub const RENAMED_REASON: &str = "renamed, same reason";
+
 /// One part of an entry, before and after; `None` where it is not there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FieldChange {
@@ -661,12 +683,29 @@ pub struct ReviewFunctionSummary {
 pub enum ReviewChoiceKind {
     Name,
     Returns,
-    Parameter { position: usize },
-    Local { storage: String },
-    Global { address: String },
-    Structure { id: String },
-    Field { structure: String, offset: String },
-    ReadingOpen { key: String },
+    Parameter {
+        position: usize,
+    },
+    Local {
+        storage: String,
+    },
+    Global {
+        address: String,
+    },
+    Structure {
+        id: String,
+    },
+    Field {
+        structure: String,
+        offset: String,
+    },
+    ReadingOpen {
+        key: String,
+        /// The name the same reason was saved under before, where the decompiler numbered its
+        /// variable again (atl-107.77).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        was: Option<String>,
+    },
     Other,
 }
 
@@ -718,6 +757,9 @@ pub struct ReviewOpenItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stale: Option<crate::ReadingOpenStatus>,
     pub key: String,
+    /// The key the file has, where the C now has another name for the variable the reason is of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub written: Option<String>,
     pub reason: String,
     pub sources: Vec<ReviewChoiceSource>,
     /// None when the item cannot be matched to the head's reading or form steps.

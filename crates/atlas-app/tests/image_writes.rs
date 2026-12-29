@@ -2488,7 +2488,8 @@ fn mcp_mends_every_stale_variable_reason_and_the_function_leaves_the_queue() {
         (
             ReadingOpenStatus::Orphan,
             Some(edit(gone, again)),
-            vec![edit(gone, None)],
+            // Two reasons of one fingerprint for one variable: both are stale and both go.
+            vec![edit(gone, None), edit(&key, None), edit(&key, again)],
         ),
         (ReadingOpenStatus::Unverified, None, vec![edit(&key, again)]),
     ] {

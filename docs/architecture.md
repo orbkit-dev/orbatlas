@@ -742,6 +742,9 @@ After a batch ends, new functions require a new batch. Handles live for the desc
 functions. It lists locals and parameters, internal callees (including function addresses passed
 as values), globals, and an internal function's own name, prototype and description. Each item
 keeps its missing choices and the explicit reason, if any, from annotations/ `reading_open`.
+Which variable of the C a saved `variable:` reason is of is said in one place,
+`api/reading_follow.rs` (atl-107.77): by groups of one type and first use, never by the name. Every
+reader asks it, and the review pairs its two files by the same groups.
 Decompiler spellings use the same recognizer as the site's leak check, rather than a second
 regular expression. Missing C is a refusal, never an empty complete reading.
 
@@ -839,7 +842,8 @@ head-advance function. Earlier decisions remain only in history at the new head.
 used to compare each entry, separately from its displayed subject: annotations use the image
 and address, locals their function and storage (including stack ranges), reading-open reasons
 their function and item, names labels their address, and objects their NID and library.
-Renaming any of these preserves the submitting function's ownership. Structures are types at
+Renaming any of these preserves the submitting function's ownership, and a variable's reason that
+is saved under the variable's new name hands its owners to that key. Structures are types at
 no address. Their required persistent `id` (ATL-107.15) names a logical structure in one
 file, shared by every default, firmware and SDK variant. Version copies and repeated takes
 keep the source ID. Ownership uses that logical ID; comparison distinguishes applicability

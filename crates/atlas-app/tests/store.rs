@@ -4392,9 +4392,11 @@ fn reference_variable_reading_reasons_still_mean_the_current_c() {
                         .is_some_and(|s| s.starts_with("variable:"))
             }) {
                 assert!(
-                    read.items
-                        .iter()
-                        .any(|i| Some(i.key.as_str()) == entry["item"].as_str()),
+                    // Under its own key, or followed to its variable's name of now.
+                    read.items.iter().any(|i| {
+                        Some(i.key.as_str()) == entry["item"].as_str()
+                            || i.left_open.as_deref() == entry["reason"].as_str()
+                    }),
                     "{path}: the exact annotation document was not retained by reading"
                 );
             }

@@ -71,6 +71,7 @@ impl App {
                 mut issues,
                 hints: target_hints,
                 reasons: mut given,
+                variables,
             } = app.submit_edits(&function, &model, &batch)?;
             let has_public_measurement = app.on_edit_shown(&function, |wb, _| {
                 Ok(wb.session.shown_measured().map_err(unread)?["functions"]
@@ -106,7 +107,7 @@ impl App {
                     }
                 }
             }
-            let reading = app.reading_of(&function)?;
+            let reading = app.reading_after(&function, variables.as_ref())?;
             if !reading.may_submit() {
                 for item in &reading.items {
                     let orphan = item

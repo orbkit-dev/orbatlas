@@ -2155,6 +2155,119 @@ fn retained_reason_counts_only_while_unresolved(platform: &str, names_only: bool
     }
 }
 
+/// atl-107.77: an edit of a function whose C numbers its variables otherwise than its file writes
+/// the reasons under the names of now, and the review of that save says so in one row each. Before
+/// that edit the review of the file as it is lists each under its variable's name and writes
+/// nothing.
+#[test]
+fn a_followed_reasons_new_name_is_one_row_of_the_review() {
+    let _l = lock();
+    let mut app = open();
+    let function = atlas_api::FunctionId::base(tiny::TINY, atlas_shared::nid("fnSevenArgs"));
+    let read = app.reading(app.revision(), &function).unwrap();
+    let source = atlas_api::Source::Reading {
+        corpus: None,
+        image: read.image.clone(),
+        at: format!("{:#x}", read.address),
+    };
+    let reason = |key: &str, text: &str| atlas_api::Edit::ReadingOpen {
+        function: function.clone(),
+        item: key.into(),
+        reason: Some(text.into()),
+        source: source.clone(),
+    };
+    let run = |app: &mut atlas_app::api::App, edit| {
+        let against = app.revision();
+        app.command(atlas_api::Command { against, edit }).unwrap();
+    };
+    let keys = [1, 2].map(|n| format!("variable:param_{n}"));
+    let edits = keys
+        .iter()
+        .map(|k| reason(k, &format!("Needs caller {}", &k[k.len() - 1..])));
+    let edits = edits.collect();
+    run(&mut app, atlas_api::Edit::Batch { edits });
+    run(&mut app, atlas_api::Edit::Save { confirmed: vec![] });
+    // The names an earlier numbering gave them; the second is the first one's name now.
+    let path = repo().join(format!("annotations/ps4/11.00/{}.yaml", tiny::TINY));
+    let text = std::fs::read_to_string(&path).unwrap();
+    let old = text
+        .replace("variable:param_1", "variable:param_0")
+        .replace("variable:param_2", "variable:param_1");
+    assert!(old != text && old.contains("variable:param_0"));
+    std::fs::write(&path, &old).unwrap();
+    git_as(&["add", "annotations"]);
+    let who = [
+        "-c",
+        "user.name=Synthetic Reviewer",
+        "-c",
+        "user.email=reviewer@example.invalid",
+    ];
+    let commit = ["commit", "--quiet", "-m", "Earlier names"];
+    git_as(&[&who[..], &commit[..]].concat());
+
+    let mut app = tiny::open(&scratch().join(tiny::REVIEW), &support::settings()).unwrap();
+    run(&mut app, reason(&keys[1], "Read again"));
+    run(&mut app, atlas_api::Edit::Save { confirmed: vec![] });
+    let review = mine_reviewed(&mut app);
+    let rows: Vec<_> = review
+        .changes
+        .iter()
+        .filter(|c| c.kind == ChangeKind::ReadingOpen)
+        .collect();
+    let [renamed, edited] = &rows[..] else {
+        panic!("one row for each reason: {rows:?}")
+    };
+    assert!(
+        renamed.is_renamed_reason() && !edited.is_renamed_reason(),
+        "{rows:?}"
+    );
+    assert_eq!(edited.state, atlas_api::ChangeState::Changed);
+    let summary = atlas_app::review::summary(&review);
+    assert_eq!(
+        summary.matches("renamed, same reason").count(),
+        1,
+        "{summary}"
+    );
+    for (row, key, text, was) in [
+        (renamed, &keys[0], "Needs caller 1", "variable:param_0"),
+        (edited, &keys[1], "Read again", "variable:param_1"),
+    ] {
+        let detail = app.review_detail(app.revision(), row.id).unwrap();
+        let item = detail.open_items.iter().find(|i| i.key == *key).unwrap();
+        assert_eq!((item.reason.as_str(), item.stale), (text, None));
+        assert_eq!((item.open, &item.written), (Some(true), &None));
+        assert!(detail.choices.iter().any(|c| c.kind
+            == atlas_api::ReviewChoiceKind::ReadingOpen {
+                key: key.to_string(),
+                was: Some(was.into()),
+            }));
+    }
+
+    // Control: the file as it was, with no edit of the function. The review lists the reasons
+    // under the variables' names and says the file's, and the file stays as it is.
+    let touched = old.replace("Needs caller 1", "Reason in other words");
+    std::fs::write(&path, &touched).unwrap();
+    let mut app = tiny::open(&scratch().join(tiny::REVIEW), &support::settings()).unwrap();
+    let review = mine_reviewed(&mut app);
+    assert!(review.changes.iter().all(|c| !c.is_renamed_reason()));
+    let change = review
+        .changes
+        .iter()
+        .find(|c| c.kind == ChangeKind::ReadingOpen);
+    let detail = app
+        .review_detail(app.revision(), change.unwrap().id)
+        .unwrap();
+    for (key, written) in [
+        (&keys[0], "variable:param_0"),
+        (&keys[1], "variable:param_1"),
+    ] {
+        let item = detail.open_items.iter().find(|i| i.key == *key).unwrap();
+        assert_eq!(item.written.as_deref(), Some(written));
+        assert_eq!((item.stale, item.open), (None, Some(true)));
+    }
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), touched);
+}
+
 fn review_sources(annotations: bool, corpus: bool) {
     use serde_json::json;
     let _l = lock();

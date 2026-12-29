@@ -1,4 +1,5 @@
 //! One reading computation for the GUI and submit_function.
+use super::reading_follow::{Variables, VARIABLE};
 use super::*;
 use atlas_api::{Reading, ReadingItem, ReadingNeed as Need, Subject, TokenKind};
 use atlas_choices::{annotations::Annotations, names};
@@ -83,7 +84,10 @@ impl App {
         &self,
         function: &FunctionId,
     ) -> Result<Vec<atlas_api::ReviewOpenItem>, Refusal> {
-        let reading = self.reading_of(function).ok();
+        let placed =
+            self.on_shown_function(function, |wb, shown| placed(wb, shown, function, None));
+        let (reading, variables) = placed.ok().unzip();
+        let variables: Variables = variables.unwrap_or_default();
         let steps = self.steps(self.revision(), function).ok();
         self.on_shown_function(function, |wb, shown| {
             let measured = shown.measured(&wb.session).map_err(unread)?;
@@ -100,7 +104,9 @@ impl App {
                         == Some(address)
                 })
                 .filter_map(|e| {
-                    let key = e["item"].as_str()?;
+                    let saved = e["item"].as_str()?;
+                    let of = variables.of(saved);
+                    let key = of.and_then(|of| of.as_deref().ok()).unwrap_or(saved);
                     let open = reading
                         .as_ref()
                         .and_then(|r| r.items.iter().find(|i| i.key == key).map(|i| !i.settled()))
@@ -113,10 +119,15 @@ impl App {
                                 .map(atlas_api::Step::takes_reason)
                         });
                     Some(atlas_api::ReviewOpenItem {
-                        stale: reading
-                            .as_ref()
-                            .and_then(|r| r.items.iter().find(|i| i.key == key))
-                            .and_then(|i| i.stale.as_ref().map(|s| s.status)),
+                        // A variable can show its own reason and another's stale one.
+                        stale: match of {
+                            Some(of) => of.as_ref().err().copied(),
+                            None => reading
+                                .as_ref()
+                                .and_then(|r| r.items.iter().find(|i| i.key == key))
+                                .and_then(|i| i.stale.as_ref().map(|s| s.status)),
+                        },
+                        written: (key != saved).then(|| saved.into()),
                         key: key.into(),
                         reason: e["reason"].as_str()?.into(),
                         sources: crate::commands::review::choices::sources(e, "reason"),
@@ -128,7 +139,18 @@ impl App {
     }
 
     pub(crate) fn reading_of(&self, function: &FunctionId) -> Result<Reading, Refusal> {
-        self.on_shown_function(function, |wb, shown| reading(wb, shown, function))
+        self.reading_after(function, None)
+    }
+
+    /// The reading a submission leaves, the variable reasons as it knows them.
+    pub(super) fn reading_after(
+        &self,
+        function: &FunctionId,
+        known: Option<&Variables>,
+    ) -> Result<Reading, Refusal> {
+        self.on_shown_function(function, |wb, shown| {
+            Ok(placed(wb, shown, function, known)?.0)
+        })
     }
 }
 
@@ -138,6 +160,17 @@ pub(super) fn reading(
     shown: &Shown,
     function: &FunctionId,
 ) -> Result<Reading, Refusal> {
+    placed(wb, shown, function, None).map(|(reading, _)| reading)
+}
+
+/// [`reading`], and what each saved variable reason is of; as a submission knows
+/// it, else paired afresh ([`Variables::paired`]).
+pub(super) fn placed(
+    wb: &mut Workbench,
+    shown: &Shown,
+    function: &FunctionId,
+    known: Option<&Variables>,
+) -> Result<(Reading, Variables), Refusal> {
     if matches!(shown, Shown::Unmeasured(_)) {
         return Err(refused("this image is read only"));
     }
@@ -208,7 +241,9 @@ pub(super) fn reading(
     let f = file.as_deref();
     let mut items = BTreeMap::<String, ReadingItem>::new();
     let mut put = |key: String, label: String, needs: Vec<Need>| {
+        // Which variable a reason is of is said by `apply`, never by its name.
         let left_open = f
+            .filter(|_| !key.starts_with(VARIABLE))
             .and_then(|f| {
                 f.list("reading_open").iter().find(|e| {
                     e["function"]
@@ -393,27 +428,35 @@ pub(super) fn reading(
     for item in wb.session.choice_reading(&function.function) {
         put(item.key, item.label, item.needs);
     }
-    super::reading_open::apply(
+    let variables = super::reading_open::apply(
         &mut items,
         f.map_or(&[], |f| f.list("reading_open")),
         c.address,
         &super::reading_open::fingerprints(&p),
         &has,
+        known,
     );
     let saved = f.map_or(&[][..], |f| f.list("reading_open"));
     // Sorted, as the items are: the file's order is of its last save.
     let unlisted_reasons: BTreeSet<String> = super::reading_open::saved_keys(saved, c.address)
         .filter(|key| atlas_api::can_leave(key))
-        .filter(|key| !items.get(*key).is_some_and(ReadingItem::has_reason))
+        .filter(|key| {
+            let shown = match variables.of(key) {
+                Some(Ok(now)) => now,
+                _ => *key,
+            };
+            !items.get(shown).is_some_and(ReadingItem::has_reason)
+        })
         .map(str::to_string)
         .collect();
-    Ok(Reading {
+    let reading = Reading {
         function: function.clone(),
         image: c.image.clone().unwrap_or_default(),
         address: c.address,
         items: items.into_values().collect(),
         unlisted_reasons: unlisted_reasons.into_iter().collect(),
-    })
+    };
+    Ok((reading, variables))
 }
 
 /// Only parameters of the function whose checked libc declaration supplied the C's names.

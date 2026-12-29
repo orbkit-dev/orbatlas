@@ -724,7 +724,7 @@ pub fn summary(r: &Review) -> String {
             "    {} {}: {}",
             c.kind.words(),
             c.subject,
-            c.state.words()
+            c.state_words()
         ));
         for f in &c.fields {
             let side = |s: &Option<String>| s.clone().unwrap_or_else(|| "(none)".into());
@@ -766,6 +766,22 @@ fn functions(
     ))
 }
 
+/// The owners of each entry's old key given to its new one, all as they were before the commit: one
+/// entry may take the key another gives up.
+fn inherit<K: Ord + Clone, F: Ord + Clone>(
+    owners: &mut BTreeMap<K, BTreeSet<F>>,
+    transitions: &[(K, K)],
+) {
+    let inherited: Vec<_> = transitions
+        .iter()
+        .filter_map(|(old, new)| Some((new.clone(), owners.get(old)?.clone())))
+        .collect();
+    for (new, inherited) in inherited {
+        // A disjoint variant may still use the old ID after a copied entry moves.
+        owners.entry(new).or_default().extend(inherited);
+    }
+}
+
 /// Group the existing entry diff by function. A model commit describes its submitted function;
 /// its globals and internal callees are owned by that submission too.
 fn owned(
@@ -790,12 +806,7 @@ fn owned(
         if let Some(id) = &model {
             model_ids.insert(id.clone());
         }
-        for (old, new) in &changed.transitions {
-            if let Some(inherited) = owners.get(old).cloned() {
-                // A disjoint variant may still use the old ID after a copied entry moves.
-                owners.entry(new.clone()).or_default().extend(inherited);
-            }
-        }
+        inherit(&mut owners, &changed.transitions);
         let mut affected: BTreeSet<_> = model.iter().cloned().collect();
         for change in &changed.changes {
             // A correction need not be a model commit. Globals have no direct owner, and
@@ -1513,6 +1524,21 @@ mod function_tests {
     #[test]
     fn ordinary_global_corrections_reset_the_submitting_functions_approval() {
         heads_follow_corrections(true, false, false);
+    }
+
+    /// Control: a key that nothing gives up keeps its owners alone.
+    #[test]
+    fn a_chain_of_new_keys_gives_each_the_owners_of_one_old_key() {
+        let set = |of: &[&'static str]| of.iter().copied().collect::<BTreeSet<_>>();
+        let mut owners = BTreeMap::from([(1, set(&["a"])), (2, set(&["b"])), (9, set(&["z"]))]);
+        inherit(&mut owners, &[(1, 2), (2, 3), (7, 8)]);
+        assert_eq!(
+            owners[&3],
+            set(&["b"]),
+            "not the owner that key 2 has just got"
+        );
+        assert_eq!(owners[&2], set(&["a", "b"]));
+        assert_eq!((&owners[&9], owners.get(&8)), (&set(&["z"]), None));
     }
 
     #[test]

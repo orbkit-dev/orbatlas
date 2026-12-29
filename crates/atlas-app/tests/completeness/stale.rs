@@ -75,7 +75,11 @@ fn orphan_moved_and_legacy_variable_reasons_return_work_until_verified_again() {
         let mut broken = good.clone();
         let entry = &mut broken["reading_open"][variable];
         match field {
-            "item" => entry["item"] = json!("variable:vanished_synthetic_variable"),
+            // With the fingerprint the C has, it would be followed (follow.rs).
+            "item" => {
+                entry["item"] = json!("variable:vanished_synthetic_variable");
+                entry["fingerprint"]["first_use"] = json!("0xfffffff0");
+            }
             "type" => entry["fingerprint"]["type"] = json!("struct AnotherSyntheticVariable *"),
             "first_use" => entry["fingerprint"]["first_use"] = json!("0xfffffff0"),
             "fingerprint" => {

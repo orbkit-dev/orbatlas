@@ -511,6 +511,27 @@ impl File {
         })
     }
 
+    /// The reasons of `function` saved under the first key of each of `names` given its second, all
+    /// at once: a name one gives up may be the one another takes. Nothing else of them changes.
+    pub(crate) fn rename_reading_open(
+        &mut self,
+        function: u64,
+        names: &[(String, String)],
+    ) -> Result<(), Refusal> {
+        self.checked(|f| {
+            for entry in f.list_mut("reading_open")? {
+                if entry["function"].as_str().and_then(parse_address) != Some(function) {
+                    continue;
+                }
+                let new = names.iter().find(|(old, _)| entry["item"] == *old);
+                if let Some((_, new)) = new {
+                    entry["item"] = json!(new);
+                }
+            }
+            Ok(())
+        })
+    }
+
     /// The text read from the disk; none where there was no file.
     pub(crate) fn read_text(&self) -> Option<&str> {
         self.on_disk.as_deref()

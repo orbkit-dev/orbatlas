@@ -867,6 +867,15 @@ struct List<'a> {
     kind: ChangeKind,
     keyed: &'a dyn Fn(&Value) -> Option<(String, String)>,
     function: &'a dyn Fn(&Value) -> Option<FunctionId>,
+    /// The entries of the two sides that are one entry whatever their keys, by their places; none
+    /// where the keys say it all.
+    same: Same,
+}
+
+type Same = fn(&[Value], &[Value]) -> Vec<(usize, usize)>;
+
+fn by_key_alone(_: &[Value], _: &[Value]) -> Vec<(usize, usize)> {
+    Vec::new()
 }
 
 /// One file's lists compared, entry by entry, after the file itself where it is added or removed
@@ -879,7 +888,7 @@ fn compare<'m>(
     sides: Sides<'m>,
     out: &mut Vec<ReviewChange>,
     entry_keys: &mut BTreeMap<usize, String>,
-    entry_owners: &mut BTreeMap<usize, BTreeSet<atlas_api::ReviewFunctionId>>,
+    (entry_owners, transfers): OwnershipOutputs<'_>,
 ) -> BTreeSet<ReadingIdentity> {
     let mut readings = BTreeSet::new();
     let (file, before, after) = sides;
@@ -922,12 +931,33 @@ fn compare<'m>(
             }
             at
         };
-        let (in_b, in_a) = (by_key(&b), by_key(&a));
-        let mut keys: Vec<&String> = b.iter().map(|(k, _)| k).collect();
-        keys.extend(a.iter().map(|(k, _)| k).filter(|k| !in_b.contains_key(*k)));
-        for k in keys {
-            let was = in_b.get(k).map(|i| &b[*i].1);
-            let now = in_a.get(k).map(|i| &a[*i].1);
+        let in_a = by_key(&a);
+        let listed = |doc: Option<&'m Map<String, Value>>| {
+            let list = doc.and_then(|m| m.get(l.key)).and_then(Value::as_array);
+            list.map_or(&[][..], Vec::as_slice)
+        };
+        let same = (l.same)(listed(before), listed(after));
+        let after_of: BTreeMap<usize, usize> = same.iter().copied().collect();
+        let taken: BTreeSet<usize> = same.iter().map(|(_, j)| *j).collect();
+        let mut rows = Vec::new();
+        let mut left = BTreeSet::from_iter(0..a.len());
+        for (i, (k, was)) in b.iter().enumerate() {
+            // An entry that is one with another is not compared by its key as well.
+            let now = after_of
+                .get(&i)
+                .or_else(|| in_a.get(k).filter(|j| !taken.contains(j)))
+                .copied();
+            if let Some(j) = now {
+                left.remove(&j);
+            }
+            rows.push((now.map_or(k, |j| &a[j].0), Some(was), now.map(|j| &a[j].1)));
+            if let Some(j) = now.filter(|j| a[*j].0 != *k) {
+                let key = |k: &str| (file.to_string(), l.kind.words().to_string(), k.to_string());
+                transfers.push((key(k), key(&a[j].0)));
+            }
+        }
+        rows.extend(left.into_iter().map(|j| (&a[j].0, None, Some(&a[j].1))));
+        for (k, was, now) in rows {
             if let Some(mut change) = entry_change(library, file, l, was, now) {
                 change.id = out.len();
                 let mut owners = BTreeSet::new();
@@ -1150,36 +1180,42 @@ fn names<'m>(
             kind: ChangeKind::Function,
             keyed: &function_key,
             function: &export,
+            same: by_key_alone,
         },
         List {
             key: "structures",
             kind: ChangeKind::Structure,
             keyed: &structure_key,
             function: &none,
+            same: by_key_alone,
         },
         List {
             key: "labels",
             kind: ChangeKind::InternalFunction,
             keyed: &label_key,
             function: &label_function,
+            same: by_key_alone,
         },
         List {
             key: "constants",
             kind: ChangeKind::ConstantSet,
             keyed: &set_key,
             function: &none,
+            same: by_key_alone,
         },
         List {
             key: "bindings",
             kind: ChangeKind::Binding,
             keyed: &binding_key,
             function: &none,
+            same: by_key_alone,
         },
         List {
             key: "objects",
             kind: ChangeKind::Object,
             keyed: &object_key,
             function: &none,
+            same: by_key_alone,
         },
     ];
     compare(
@@ -1189,7 +1225,7 @@ fn names<'m>(
         sides,
         out,
         entry_keys,
-        entry_owners,
+        (entry_owners, adoptions),
     )
 }
 
@@ -1255,30 +1291,35 @@ fn annotations<'m>(
             kind: ChangeKind::ReadingOpen,
             keyed: &reading_key,
             function: &local_function,
+            same: crate::api::reading_follow::same_reasons,
         },
         List {
             key: "structures",
             kind: ChangeKind::ImageStructure,
             keyed: &name_key,
             function: &none,
+            same: by_key_alone,
         },
         List {
             key: "globals",
             kind: ChangeKind::Global,
             keyed: &global_key,
             function: &none,
+            same: by_key_alone,
         },
         List {
             key: "functions",
             kind: ChangeKind::InternalFunction,
             keyed: &function_key,
             function: &at_function,
+            same: by_key_alone,
         },
         List {
             key: "locals",
             kind: ChangeKind::Local,
             keyed: &local_key,
             function: &local_function,
+            same: by_key_alone,
         },
     ];
     compare(
@@ -1288,7 +1329,7 @@ fn annotations<'m>(
         sides,
         out,
         entry_keys,
-        entry_owners,
+        (entry_owners, adoptions),
     )
 }
 
@@ -1404,6 +1445,87 @@ mod tests {
             ["0x30", "0x40"]
         );
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// atl-107.77: a reason saved under its variable's new name is one row and keeps its owners,
+    /// also where the old name is another reason's now. Controls: another text is a changed reason,
+    /// and one of another first use is a reason removed and one added.
+    #[test]
+    fn a_reason_whose_variable_was_numbered_again_is_one_row() {
+        let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+        let file = "annotations/ps4/11.00/libSynthetic.yaml";
+        let write = |side: &str, reasons: &[(&str, &str, &str)]| {
+            let path = root.join(side).join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let entry = |(name, at, reason): &(&str, &str, &str)| {
+                serde_json::json!({"function": "0x10", "item": format!("variable:{name}"),
+                    "reason": reason, "fingerprint": {"type": "int", "first_use": at}})
+            };
+            let entries: Vec<_> = reasons.iter().map(entry).collect();
+            let doc = serde_json::json!({"schema": atlas_choices::annotations::SCHEMA,
+                "library": "libSynthetic", "reading_open": entries});
+            let text = atlas_choices::annotations::write(doc.as_object().unwrap(), "");
+            std::fs::write(path, text).unwrap();
+        };
+        let before = [
+            ("uVar1", "0x20", "first"),
+            ("uVar2", "0x20", "second"),
+            ("uVar3", "0x30", "third"),
+        ];
+        write("before", &before);
+        let files = [ChangedFile {
+            path: file.into(),
+            status: "M".into(),
+        }];
+        let read = |after: &[(&str, &str, &str)]| {
+            write("after", after);
+            changes(&root.join("before"), &root.join("after"), &files, None)
+        };
+        let renamed = read(&[
+            ("uVar2", "0x20", "first"),
+            ("uVar3", "0x20", "second, edited"),
+            ("uVar4", "0x30", "third"),
+        ]);
+        let [first, second, third] = &renamed.changes[..] else {
+            panic!("{:?}", renamed.changes)
+        };
+        for (change, was, now) in [(first, "uVar1", "uVar2"), (third, "uVar3", "uVar4")] {
+            assert!(change.is_renamed_reason(), "{change:?}");
+            assert_eq!(change.state_words(), "renamed, same reason");
+            assert_eq!(
+                renamed.key(change).2.split(' ').next_back().unwrap(),
+                format!("variable:{now}")
+            );
+            let moved = |(old, new): &(_, _)| {
+                let key = |k: &(String, String, String)| k.2.clone();
+                (key(old), key(new))
+                    == (
+                        format!("0x10 variable:{was}"),
+                        format!("0x10 variable:{now}"),
+                    )
+            };
+            assert!(
+                renamed.transitions.iter().any(moved),
+                "{:?}",
+                renamed.transitions
+            );
+        }
+        assert_eq!(second.state, ChangeState::Changed);
+        assert!(!second.is_renamed_reason());
+        assert_eq!(second.state_words(), second.state.words());
+        let said = |field: &str| second.fields.iter().find(|f| f.field == field).unwrap();
+        assert_eq!(said("item").before.as_deref(), Some("variable:uVar2"));
+        assert_eq!(said("reason").after.as_deref(), Some("second, edited"));
+
+        let other = read(&[
+            ("uVar1", "0x20", "first"),
+            ("uVar2", "0x20", "second"),
+            ("uVar4", "0x40", "third"),
+        ]);
+        let states: Vec<_> = other.changes.iter().map(|c| c.state).collect();
+        assert_eq!(states, [ChangeState::Removed, ChangeState::Added]);
+        assert!(other.changes.iter().all(|c| !c.is_renamed_reason()));
+        assert!(other.transitions.is_empty());
     }
 
     #[test]

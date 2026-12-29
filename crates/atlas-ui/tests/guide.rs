@@ -1642,6 +1642,7 @@ fn described(review: &mut atlas_fake::ReviewRecord) {
     let reason = |at: &str, insn: &str| vec![model(at, insn)];
     detail.open_items = vec![
         ReviewOpenItem {
+            written: None,
             stale: None,
             key: "documentation".into(),
             reason: "A documentation pass comes later.".into(),
@@ -1649,6 +1650,7 @@ fn described(review: &mut atlas_fake::ReviewRecord) {
             open: Some(true),
         },
         ReviewOpenItem {
+            written: None,
             stale: None,
             key: "local:axVar4".into(),
             reason: "A vector temporary without register or stack storage.".into(),
@@ -1656,6 +1658,7 @@ fn described(review: &mut atlas_fake::ReviewRecord) {
             open: Some(true),
         },
         ReviewOpenItem {
+            written: None,
             stale: None,
             key: "local:pcVar1".into(),
             reason: "An unreachable trap temporary after the stack check.".into(),

@@ -801,6 +801,10 @@ pub fn change_note(c: &ReviewChange, conflicts: &[&str]) -> String {
             }
         };
     }
+    if c.is_renamed_reason() {
+        let was = c.fields[0].before.as_deref().unwrap_or_default();
+        return renamed_reason(was);
+    }
     match c.state {
         ChangeState::Added if noted => "added · not in the measurements".into(),
         ChangeState::Added => format!("{} added", c.kind.words()),
@@ -814,6 +818,11 @@ pub fn change_note(c: &ReviewChange, conflicts: &[&str]) -> String {
             }
         }
     }
+}
+
+/// A variable's reason kept under the new name the decompiler gave the variable.
+pub fn renamed_reason(was: &str) -> String {
+    format!("{} · was {}", atlas_api::RENAMED_REASON, super::plain(was))
 }
 
 /// What a change does in its row, after the file its entry is in where that is a library's

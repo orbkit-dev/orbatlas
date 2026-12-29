@@ -251,20 +251,25 @@ reading_open:
 `variable:<decompiler spelling>` for a variable without storage, `function:<address>` for an
 internal function, or `global:<address>`. Repeated uses are one item. Reasons must be nonempty
 single lines, sourced through the usual source gate; a model retains its model-reading source.
-There is at most one reason per (function, item). `ReadingOpen` with no reason removes it.
-Variable keys also save an optional `fingerprint` with `type` (the displayed C type,
-whitespace normalized) and `first_use` (a hexadecimal instruction address). Keys absent
-from current C are orphan; a changed fingerprint is moved; a missing fingerprint is
-unverified. These stale reasons remain visible in reading and review but never apply,
-and their functions return to the queue. Re-saving an unverified reason adds its
-fingerprint, and `atlas-cli fill-reading-fingerprints` does it for every reason saved before there
-were any; replacing a moved or orphan reason first requires removing it. A part the
-C does not give (an undeclared stack area has no type) is absent, and absence is compared
-like any other answer. A `local:` key is its storage and needs no
-fingerprint: its reason is an orphan once the C has no local there, and otherwise applies. So is a
-`global:` or `function:` reason once the function's C no longer refers to that global or function,
-and a `step:` reason once its form has no such step. An item that is only settled, or a step that is
-done, keeps its reason. See [MCP's variable reason rules](mcp.md#variable-reasons-and-changed-c).
+There is at most one reason per (function, item). `ReadingOpen` with no reason removes it. Variable
+keys also save an optional `fingerprint` with `type` (the displayed C type, whitespace normalized)
+and `first_use` (a hexadecimal instruction address). The reason is of the variable its fingerprint
+leads to, not of the one that has its name now: the reasons and the open variables of one
+fingerprint are paired in the order of their numbers where they are equally many. Where they are
+not, all of them are stale: moved, or orphan where the C has no variable of that name. A missing
+fingerprint is followed nowhere and is unverified; an empty one is of the variable of its own name
+or stale. The key in the file is therefore the name at the last edit of that function, which writes
+the followed reasons under their names of now. `check` reads no C, so it holds the form of a key
+and a fingerprint and says nothing of what they are of. These stale reasons remain visible in
+reading and review but never apply, and their functions return to the queue. Re-saving an
+unverified reason adds its fingerprint, and `atlas-cli fill-reading-fingerprints` does it for every
+reason saved before there were any; replacing a moved or orphan reason first requires removing it.
+A part the C does not give (an undeclared stack area has no type) is absent, and absence is
+compared like any other answer. A `local:` key is its storage and needs no fingerprint: its reason
+is an orphan once the C has no local there, and otherwise applies. So is a `global:` or `function:`
+reason once the function's C no longer refers to that global or function, and a `step:` reason once
+its form has no such step. An item that is only settled, or a step that is done, keeps its reason.
+See [MCP's variable reason rules](mcp.md#variable-reasons-and-changed-c).
 
 The reader, writer and checker in atlas-choices preserve and validate the section. The session
 saves, undoes and reviews it like every annotation. Review shows the reason as an open reading

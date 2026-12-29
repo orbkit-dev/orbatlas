@@ -2201,20 +2201,78 @@ impl App {
             None => return Err(refused("an edit of nothing")),
         };
         let before = self.edits_of(&library)?;
-        let mut messages = Vec::new();
-        for r in &reqs {
-            match self.run(r) {
-                Ok(m) => messages.push(m),
-                Err(refused) => {
-                    self.restore(before)?;
-                    return Err(refused);
-                }
+        let functions = edited(&command.edit).into_iter();
+        let (reasons_only, others): (Vec<_>, Vec<_>) = functions
+            .filter(|(function, _)| function.library == library)
+            .partition(|(_, only_reasons)| *only_reasons);
+        let run = || -> Result<Vec<String>, Refusal> {
+            // atl-107.77: the followed names are written with the edit, one entry of the history.
+            // A reason changes nothing of the C, so where there is nothing else they are written
+            // over the C the function has already.
+            for (function, _) in &reasons_only {
+                self.write_followed(function)?;
             }
-        }
+            reqs.iter().map(|r| self.run(r)).collect()
+        };
+        let ran = match reasoned(&command.edit) {
+            Some(first) => self.reason_reads.holding(first, run),
+            None => run(),
+        };
+        let messages = ran.and_then(|messages| {
+            // The C is another one now, and can number its variables otherwise.
+            for (function, _) in &others {
+                self.write_followed(function)?;
+            }
+            Ok(messages)
+        });
+        let messages = match messages {
+            Ok(messages) => messages,
+            Err(refused) => {
+                self.restore(before)?;
+                return Err(refused);
+            }
+        };
         let after = self.edits_of(&library)?;
         let message = messages.join(" · ");
         self.history.edited(before, after, message.clone());
         self.applied(message)
+    }
+}
+
+/// The functions `edit` changes an entry of, on the session's own platform: not one whose C only
+/// shows what is edited. Each with whether it changes nothing but saved reasons of it.
+fn edited(edit: &Edit) -> BTreeMap<FunctionId, bool> {
+    let one = |function: &FunctionId| BTreeMap::from([(function.clone(), false)]);
+    match edit {
+        Edit::Batch { edits } => {
+            let mut all = BTreeMap::new();
+            for (function, only_reasons) in edits.iter().flat_map(edited) {
+                *all.entry(function).or_insert(true) &= only_reasons;
+            }
+            all
+        }
+        Edit::ReadingOpen { function, .. } => BTreeMap::from([(function.clone(), true)]),
+        Edit::Local(local) => one(&local.local.function),
+        Edit::Value { function, .. }
+        | Edit::SplitLocal { function, .. }
+        | Edit::MergeRanges { function, .. }
+        | Edit::ErrorName { function, .. } => one(function),
+        Edit::Label {
+            function, address, ..
+        } => one(&FunctionId {
+            function: format!("fn_{address:x}"),
+            ..function.clone()
+        }),
+        other => other.function().map(one).unwrap_or_default(),
+    }
+}
+
+/// The function the first reason of `edit` is of.
+fn reasoned(edit: &Edit) -> Option<&FunctionId> {
+    match edit {
+        Edit::Batch { edits } => edits.iter().find_map(reasoned),
+        Edit::ReadingOpen { function, .. } => Some(function),
+        _ => None,
     }
 }
 

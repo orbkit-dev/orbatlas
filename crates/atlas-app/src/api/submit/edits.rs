@@ -108,6 +108,8 @@ pub(super) struct Said {
     /// What to say of each reason the batch saved if the function, with all its edits, has lost
     /// what the reason's key names.
     pub(super) reasons: std::collections::BTreeMap<String, SubmitIssue>,
+    /// What the function's variable reasons are of, as the batch leaves them.
+    pub(super) variables: Option<super::super::reading_follow::Variables>,
 }
 
 /// The later edit an edit was given up for: its path, and whether it changes the same choice.
@@ -193,7 +195,11 @@ impl App {
         in_tried_order(&mut edits);
         let mut messages = Vec::new();
         let mut targets = Vec::new();
-        for group in [edits, last] {
+        for (group, reasons) in [(edits, false), (last, true)] {
+            if reasons {
+                // The other edits are made, so this is the C the variables' keys are of.
+                self.write_followed(function)?;
+            }
             let refused = self.apply_waiting(function, group, &mut messages, &mut targets)?;
             let alone = refused.len() == 1 && said.issues.is_empty();
             for (leaf, mut why, sources, before) in refused {
@@ -229,6 +235,7 @@ impl App {
                     .push(edit_issue(&leaf.path, leaf.edit, refusal, None));
             }
         }
+        said.variables = self.known_variables(function);
         messages.sort_by(|a, b| a.0.cmp(&b.0));
         for (path, edit, item) in given {
             if messages.iter().any(|(applied, _)| *applied == path) {

@@ -72,6 +72,7 @@ fn recording(with_choices: bool, long: bool) -> Recording {
     };
     detail.open_items = if with_choices {
         vec![atlas_api::ReviewOpenItem {
+            written: None,
             stale: None,
             key: "documentation".into(),
             reason: "Documentation pass comes later.".into(),
@@ -666,6 +667,7 @@ fn removed_and_replaced_open_reasons_show_both_sides_evidence_beside_current_rea
         let mut reason = detail.choices[0].clone();
         reason.kind = ReviewChoiceKind::ReadingOpen {
             key: "documentation".into(),
+            was: None,
         };
         reason.field = "reason".into();
         reason.before = Some("Earlier reason needs review".into());
@@ -739,6 +741,7 @@ fn an_owned_callees_open_reasons_keep_their_function_and_text_with_own_and_remov
         // The reviewed function leaves an item of the same key open.
         reason.kind = ReviewChoiceKind::ReadingOpen {
             key: "documentation".into(),
+            was: None,
         };
         reason.field = "reason".into();
         let mut function = own.clone();
@@ -1051,5 +1054,49 @@ fn review_shows_stale_reason_status_with_the_same_reason_verified_as_control() {
             .query_all_by_label_contains("Documentation pass comes later.")
             .next()
             .is_some());
+    }
+}
+
+/// atl-107.77: a reason saved under its variable's new name is one line, said to be renamed.
+/// Controls: with no old name nothing is said, and a stale one says that it is stale.
+#[test]
+fn a_reason_of_a_renamed_variable_says_so_on_its_own_line() {
+    use atlas_api::ReadingOpenStatus as Status;
+    for (was, stale) in [
+        (Some("variable:uVar1"), None),
+        (Some("variable:uVar1"), Some(Status::Moved)),
+        (None, None),
+    ] {
+        let mut recording = recording(true, false);
+        let detail = recording.review.as_mut().unwrap().function_details[0]
+            .1
+            .as_mut()
+            .unwrap();
+        let mut reason = detail.choices[0].clone();
+        reason.kind = ReviewChoiceKind::ReadingOpen {
+            key: "variable:uVar2".into(),
+            was: was.map(str::to_string),
+        };
+        reason.field = "reason".into();
+        reason.before = Some("Needs a caller".into());
+        reason.after = reason.before.clone();
+        detail.choices = vec![reason];
+        // Numbered once more since: the item is under the variable's name of now.
+        let item = &mut detail.open_items[0];
+        item.key = "variable:uVar3".into();
+        item.written = Some("variable:uVar2".into());
+        item.reason = "Needs a caller".into();
+        item.stale = stale;
+        let h = over(recording, 1900.0);
+        let count = |text: &str| h.query_all_by_label_contains(text).count();
+        assert_eq!(
+            count("renamed, same reason · was") > 0,
+            was.is_some() && stale.is_none()
+        );
+        assert_eq!(count(Status::Moved.words()) > 0, stale.is_some());
+        // One line of it: neither a removed reason nor one more under the file's name.
+        assert_eq!(count("no longer open"), 0);
+        assert_eq!(count("status unavailable"), 0);
+        assert_eq!(count("Before: "), 0);
     }
 }

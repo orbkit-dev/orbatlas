@@ -139,7 +139,9 @@ and after. The C, scrolled to, fills the column.
 
 **Left open** is one list: each item, its reason and the address and instruction it was read at;
 a reason the pull request changed says what it was, and one of another function names that
-function. Acceptance keeps those items open.
+function. Acceptance keeps those items open. When the C changes, the decompiler may number its
+variables again; a reason then follows its variable, and the review shows one row, *renamed, same
+reason · was iVar1*, instead of a reason removed and another added.
 
 The result comes after the function's own sections. **C** opens **After** by default: the complete
 C from the pull request, in a pane that fills the rest of the column (scrolled to, the whole

@@ -24,12 +24,14 @@ impl ReadingNeed {
     }
 }
 
-/// Why a saved reason cannot apply to the function as it is now. Only a variable's key can come to
-/// mean another one: every other reason is an orphan or it applies.
+/// Why a saved reason cannot apply to the function as it is now. Only a variable's reason follows
+/// its variable to another key, and only it can be moved: every other one is an orphan or applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadingOpenStatus {
     Orphan,
+    /// The reasons and the open variables of its type and first use are not equally many, so which
+    /// is whose is not known, and the C still has a variable of its name.
     Moved,
     Unverified,
 }
@@ -37,7 +39,9 @@ impl ReadingOpenStatus {
     pub fn words(self) -> &'static str {
         match self {
             Self::Orphan => "orphan: the function no longer has what the key names",
-            Self::Moved => "moved: key means a different variable",
+            Self::Moved => {
+                "moved: which variable it is of is not known any more; remove it and read again"
+            }
             Self::Unverified => "unverified: re-read and save the reason again",
         }
     }
@@ -49,7 +53,8 @@ pub struct StaleReadingOpen {
     pub reason: String,
 }
 
-/// Storage keys are stable; generated variable names require a saved fingerprint.
+/// Storage keys are stable; a reason of a generated variable name goes by its saved fingerprint,
+/// and the item is the variable it is of now.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ReadingItem {
     pub key: String,
@@ -58,7 +63,8 @@ pub struct ReadingItem {
     /// A reason never removes a need.
     pub needs: Vec<ReadingNeed>,
     pub left_open: Option<String>,
-    /// Retained for display only. Never grants submission, including for a settled item.
+    /// Retained for display only. Never grants submission, including for a settled item. A variable
+    /// can have `left_open` beside it: the stale reason is another's, saved under its name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stale: Option<StaleReadingOpen>,
 }

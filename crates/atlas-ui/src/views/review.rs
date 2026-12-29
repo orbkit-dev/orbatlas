@@ -82,7 +82,7 @@ pub struct ReviewView {
 /// The label a change's row is found by: what it is, its entry, how it changes and, for an entry,
 /// the file it is in (a library's names/ and annotations/ may hold an entry of the same name).
 pub fn row_label(c: &ReviewChange) -> String {
-    let said = format!("{} {} ({})", c.kind.words(), c.subject, c.state.words());
+    let said = format!("{} {} ({})", c.kind.words(), c.subject, c.state_words());
     if c.kind == atlas_api::ChangeKind::File {
         said
     } else {

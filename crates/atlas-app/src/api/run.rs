@@ -145,22 +145,11 @@ impl App {
                         &wb.quote_address(shown),
                     )
                     .map_err(field_refused)?;
-                let address = wb.shown_address(shown).map_err(unread)?;
+                let function = function_id(lib, nid, image);
                 if reason.is_some() {
-                    let function = function_id(lib, nid, image);
                     self.check_reason(wb, shown, &function, item)?;
                 }
-                let fingerprint = if item.starts_with("variable:") && reason.is_some() {
-                    let p = wb.decompile(shown).map_err(refused)?;
-                    Some(super::reading_open::for_reason(&p, item))
-                } else {
-                    None
-                };
-                wb.session
-                    .shown_annotations()
-                    .map_err(|r| refused(r.0))?
-                    .set_reading_open(address, item, reason.as_deref(), source, fingerprint)
-                    .map_err(|r| refused(r.0))?;
+                self.write_reason(wb, shown, &function, item, reason.as_deref(), source)?;
                 self.reason_reads.written(item);
                 Ok("Reading reason saved".into())
             }),

@@ -882,12 +882,20 @@ impl ReviewView {
             .filter(|c| matches!(c.kind, ReviewChoiceKind::ReadingOpen { .. }))
             .collect();
         let key_of = |choice: &ReviewChoice| match &choice.kind {
-            ReviewChoiceKind::ReadingOpen { key } => key.clone(),
+            ReviewChoiceKind::ReadingOpen { key, .. } => key.clone(),
             _ => String::new(),
         };
         // The change of an item still listed: the same function's, under the same key.
         let is_of = |ch: &ReviewChoice, item: &atlas_api::ReviewOpenItem| {
-            ch.after.is_some() && key_of(ch) == item.key && elsewhere(ch, own).is_none()
+            let written = item.written.as_ref().unwrap_or(&item.key);
+            ch.after.is_some() && key_of(ch) == *written && elsewhere(ch, own).is_none()
+        };
+        // The same reason under its variable's new name.
+        let renamed = |ch: &ReviewChoice| match &ch.kind {
+            ReviewChoiceKind::ReadingOpen { was: Some(was), .. } if ch.before == ch.after => {
+                Some(words::renamed_reason(was))
+            }
+            _ => None,
         };
         let apart: Vec<&&ReviewChoice> = changed
             .iter()
@@ -958,11 +966,19 @@ impl ReviewView {
             r.on_hover_text(&said);
         };
         for item in &detail.open_items {
-            let state = item.stale.map(|s| s.words()).or(match item.open {
-                Some(true) => None,
-                Some(false) => Some("resolved"),
-                None => Some("status unavailable"),
-            });
+            let renamed = changed
+                .iter()
+                .find(|ch| is_of(ch, item))
+                .and_then(|ch| renamed(ch));
+            let state = item
+                .stale
+                .map(|s| s.words())
+                .or(match item.open {
+                    Some(true) => None,
+                    Some(false) => Some("resolved"),
+                    None => Some("status unavailable"),
+                })
+                .or(renamed.as_deref());
             let reason_change = changed
                 .iter()
                 .find(|ch| is_of(ch, item) && ch.before.is_some() && ch.before != ch.after);
@@ -990,7 +1006,7 @@ impl ReviewView {
                         ui,
                         &key,
                         reason,
-                        Some("status unavailable"),
+                        Some(renamed(choice).as_deref().unwrap_or("status unavailable")),
                         was,
                         &choice.sources,
                         if was.is_some() {

@@ -1,4 +1,5 @@
-//! Variable reasons are bound to what the current C says of a variable, never to its name alone.
+//! Variable reasons are bound to what the current C says of a variable, never to its name alone:
+//! `reading_follow.rs` says which variable each is of.
 //! Every other key is an identity, a storage, an address or a step, so its reason only needs the
 //! function to still have it: [`Has::lost`] is the one rule for what it no longer has.
 use std::cell::RefCell;
@@ -11,6 +12,7 @@ use atlas_format::conventions::address;
 use serde_json::{json, Value};
 
 use super::reading::local_key;
+use super::reading_follow::{Current, Variables, VARIABLE};
 use crate::workbench::{Shown, Workbench};
 
 fn is_step(key: &str) -> bool {
@@ -84,6 +86,21 @@ pub(super) fn saved_keys(entries: &[Value], function: u64) -> impl Iterator<Item
         .filter_map(|e| e["item"].as_str())
 }
 
+/// Whether the file holds a reason of the function shown under a key that `wanted` takes.
+fn saved_in_file(
+    wb: &Workbench,
+    shown: &Shown,
+    wanted: impl Fn(&str) -> bool,
+) -> Result<bool, Refusal> {
+    let measured = shown.measured(&wb.session).map_err(super::unread)?;
+    let at = wb.shown_address(shown).map_err(super::unread)?;
+    let file = wb
+        .session
+        .read_annotations_file(measured)
+        .map_err(super::unread)?;
+    Ok(file.is_some_and(|f| saved_keys(f.list("reading_open"), at).any(wanted)))
+}
+
 /// The storage keys of every local the C has, a named range of a slot beside its slot. The items
 /// do not say it: definitions that share a name are one item, under the first one's key.
 pub(super) fn locals(p: &Pseudo) -> BTreeSet<String> {
@@ -103,7 +120,7 @@ pub(super) fn locals(p: &Pseudo) -> BTreeSet<String> {
 /// What the C said of a variable. A part the C does not give (an undeclared `&stack0x...` has no
 /// type, an unused declaration no instruction) is absent, in the file too: absence is compared
 /// like any other answer, so such a variable can still be left open and is never guessed at.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Fingerprint {
     ty: Option<String>,
     first_use: Option<u64>,
@@ -120,7 +137,12 @@ impl Fingerprint {
         Value::Object(value)
     }
 
-    fn read(value: &Value) -> Option<Self> {
+    /// Whether it says anything of its variable: the C can give neither part.
+    pub(super) fn tells(&self) -> bool {
+        self.ty.is_some() || self.first_use.is_some()
+    }
+
+    pub(super) fn read(value: &Value) -> Option<Self> {
         let value = value.as_object()?;
         Some(Self {
             ty: match value.get("type") {
@@ -149,7 +171,7 @@ pub(super) fn fingerprints(p: &Pseudo) -> BTreeMap<String, Fingerprint> {
             {
                 continue;
             }
-            let key = format!("variable:{}", token.text);
+            let key = format!("{VARIABLE}{}", token.text);
             let print = found.entry(key).or_default();
             if let Some(at) = token.address {
                 print.first_use = Some(print.first_use.map_or(at, |a| a.min(at)));
@@ -218,14 +240,20 @@ pub(super) fn gone() -> Refusal {
     )
 }
 
-fn check(items: &[ReadingItem], has: &Has, key: &str) -> Result<(), Refusal> {
-    present(items, has, key)?;
-    let item = items.iter().find(|i| i.key == key);
-    if item
-        .and_then(|i| i.stale.as_ref())
-        .is_some_and(|s| s.status == Status::Moved)
-    {
-        return Err(super::refused("this reading key is stale; remove its old reason and re-read the current C before writing a new reason"));
+/// A new reason for the variable `key` refused where the reason saved under that name is stale, or
+/// is another variable's whose own name is not free yet.
+fn free(variables: &Variables, key: &str) -> Result<(), Refusal> {
+    if variables.is_stale(key) {
+        return Err(super::refused(
+            "this reading key is stale; remove its old reason and re-read the current C before \
+             writing a new reason",
+        ));
+    }
+    if variables.is_held(key) {
+        return Err(super::refused(
+            "the file still keeps another variable's reason under this name, because a stale \
+             reason holds that variable's own name: remove the function's stale reasons first",
+        ));
     }
     Ok(())
 }
@@ -240,6 +268,9 @@ struct Held {
     shown: Option<Vec<atlas_api::Step>>,
     /// See [`steps`].
     steps: Option<Option<BTreeSet<String>>>,
+    /// What the saved variable reasons are of, kept as the submission's own reasons change them:
+    /// what is left of a group part of the way through is never paired again.
+    variables: Option<Variables>,
 }
 
 /// Where a submission's [`Held`] is, of the one function it was read for.
@@ -275,6 +306,15 @@ impl Reads {
             let mut items = held.items.iter().flat_map(|(items, _)| items);
             if items.any(|i| i.key == key && i.stale.is_some()) {
                 held.items = None;
+            }
+        }
+    }
+
+    /// The variable reasons of `function` are now as `variables` says.
+    fn keep(&self, function: &FunctionId, variables: Variables) {
+        if let Some((its, held)) = &mut *self.0.borrow_mut() {
+            if its == function {
+                held.variables = Some(variables);
             }
         }
     }
@@ -325,14 +365,143 @@ impl super::App {
         key: &str,
     ) -> Result<bool, Refusal> {
         self.on_shown_function(function, |wb, shown| {
-            let measured = shown.measured(&wb.session).map_err(super::unread)?;
-            let at = wb.shown_address(shown).map_err(super::unread)?;
-            let file = wb
-                .session
-                .read_annotations_file(measured)
-                .map_err(super::unread)?;
-            Ok(file.is_some_and(|f| saved_keys(f.list("reading_open"), at).any(|k| k == key)))
+            if key.starts_with(VARIABLE) {
+                // A C that cannot be read stops no removal: the file's own names are left.
+                if let Ok(variables) = self.variables(wb, shown, function) {
+                    return Ok(variables.shows(key));
+                }
+            }
+            saved_in_file(wb, shown, |k| k == key)
         })
+    }
+
+    /// What the variable reasons saved for `function` are of.
+    fn variables(
+        &self,
+        wb: &mut Workbench,
+        shown: &Shown,
+        function: &FunctionId,
+    ) -> Result<Variables, Refusal> {
+        self.reason_reads.get(
+            function,
+            |h| &mut h.variables,
+            || {
+                let read = super::reading::placed(wb, shown, function, None)?;
+                Ok(read.1)
+            },
+        )
+    }
+
+    /// `edit` made over what the variable reasons of `function` are of, before and after every
+    /// followed one is written under its variable's name, in the file that `function` is edited in.
+    fn renaming(
+        &self,
+        wb: &mut Workbench,
+        shown: &Shown,
+        function: &FunctionId,
+        mut variables: Variables,
+        edit: impl FnOnce(&mut Workbench, &mut Variables) -> Result<(), Refusal>,
+    ) -> Result<(), Refusal> {
+        let address = wb.shown_address(shown).map_err(super::unread)?;
+        let write = |wb: &mut Workbench, variables: &mut Variables| {
+            let names = variables.rename();
+            if names.is_empty() {
+                return Ok(());
+            }
+            let mut file = wb
+                .session
+                .shown_annotations()
+                .map_err(|r| super::refused(r.0))?;
+            file.rename_reading_open(address, &names)
+                .map_err(|r| super::refused(r.0))
+        };
+        write(wb, &mut variables)?;
+        edit(wb, &mut variables)?;
+        // A reason removed may have held the name of one that was followed.
+        write(wb, &mut variables)?;
+        self.reason_reads.keep(function, variables);
+        Ok(())
+    }
+
+    /// The followed variable reasons of `function`, which an edit changed, written under the names
+    /// their variables have now. Where the C cannot be read nothing is followed.
+    pub(super) fn write_followed(&self, function: &FunctionId) -> Result<(), Refusal> {
+        self.on_edit_shown(function, |wb, shown| {
+            if !saved_in_file(wb, shown, |k| k.starts_with(VARIABLE)).unwrap_or(false) {
+                return Ok(());
+            }
+            match self.variables(wb, shown, function) {
+                Ok(variables) => self.renaming(wb, shown, function, variables, |_, _| Ok(())),
+                Err(_) => Ok(()),
+            }
+        })
+    }
+
+    /// The reason of `item` written, or removed, in the annotations of the function shown.
+    pub(super) fn write_reason(
+        &self,
+        wb: &mut Workbench,
+        shown: &Shown,
+        function: &FunctionId,
+        item: &str,
+        reason: Option<&str>,
+        source: Value,
+    ) -> Result<(), Refusal> {
+        let address = wb.shown_address(shown).map_err(super::unread)?;
+        let set = |wb: &mut Workbench, item: &str, reason: Option<&str>, fingerprint| {
+            let mut file = wb
+                .session
+                .shown_annotations()
+                .map_err(|r| super::refused(r.0))?;
+            file.set_reading_open(address, item, reason, source.clone(), fingerprint)
+                .map_err(|r| super::refused(r.0))
+        };
+        if !item.starts_with(VARIABLE) {
+            return set(wb, item, reason, None);
+        }
+        let variables = match self.variables(wb, shown, function) {
+            Ok(variables) => variables,
+            // A removal needs no C.
+            Err(_) if reason.is_none() => return set(wb, item, None, None),
+            Err(why) => return Err(why),
+        };
+        let fingerprint = match reason {
+            Some(_) => {
+                let p = wb.decompile(shown).map_err(super::refused)?;
+                Some(for_reason(&p, item))
+            }
+            None => None,
+        };
+        self.renaming(wb, shown, function, variables, |wb, variables| {
+            let gone = match reason {
+                Some(_) => variables.replaced(item),
+                None => variables.removed(item).into_iter().collect(),
+            };
+            for key in gone {
+                set(wb, &key, None, None)?;
+                variables.drop_entry(&key);
+            }
+            if reason.is_some() {
+                set(wb, item, reason, fingerprint)?;
+                variables.given(item);
+            }
+            Ok(())
+        })
+    }
+
+    /// What the variable reasons of `function` are of once a submission has made its edits, as those
+    /// edits left them: a reason it gave is of its variable, and one that was stale and that it left
+    /// as it was stays stale, whatever it did to the others of the group. `None` where it is not
+    /// known, or where there are none.
+    pub(super) fn known_variables(&self, function: &FunctionId) -> Option<Variables> {
+        self.on_shown_function(function, |wb, shown| {
+            if !saved_in_file(wb, shown, |k| k.starts_with(VARIABLE))? {
+                return Ok(None);
+            }
+            self.variables(wb, shown, function).map(Some)
+        })
+        .ok()
+        .flatten()
     }
 
     /// The items of `function` and its [`locals`], as it has them now.
@@ -416,7 +585,14 @@ impl super::App {
             return Ok(());
         }
         let (items, has) = self.now(wb, shown, function, key)?;
-        check(&items, &has, key)
+        present(&items, &has, key)?;
+        if key.starts_with(VARIABLE) {
+            // As the write finds them: the followed reasons get their names first.
+            let mut variables = self.variables(wb, shown, function)?;
+            variables.rename();
+            free(&variables, key)?;
+        }
+        Ok(())
     }
 
     /// A new reason for `key` refused where `function` has nothing it names.
@@ -503,14 +679,31 @@ impl super::App {
     }
 }
 
-/// The one comparison path used by reading, the queue, submission, review and store tests.
+/// The one comparison path used by reading, the queue, submission, review and store tests: what
+/// each saved reason of `function` says of its `items`, and what each variable reason is of. See
+/// [`Variables::paired`]; a submission says with `known` what its own edits left.
 pub(super) fn apply(
     items: &mut BTreeMap<String, ReadingItem>,
     entries: &[Value],
     function: u64,
     current: &BTreeMap<String, Fingerprint>,
     has: &Has,
-) {
+    known: Option<&Variables>,
+) -> Variables {
+    let listed: BTreeMap<String, Current> = items
+        .iter()
+        .filter(|(key, _)| key.starts_with(VARIABLE))
+        .map(|(key, item)| {
+            let print = current.get(key).cloned().unwrap_or_default();
+            let open = !item.needs.is_empty();
+            (key.clone(), Current { open, print })
+        })
+        .collect();
+    let variables = match known {
+        Some(known) => known.clone(),
+        None => Variables::paired(entries, function, &listed),
+    };
+    let mut followed = Vec::new();
     for entry in entries {
         if entry["function"].as_str().and_then(address) != Some(function) {
             continue;
@@ -521,17 +714,15 @@ pub(super) fn apply(
         let Some(reason) = entry["reason"].as_str() else {
             continue;
         };
-        let status = if has.lost(key, items.contains_key(key)) {
-            Some(Status::Orphan)
-        } else if !key.starts_with("variable:") {
-            None
-        } else {
-            let now = current.get(key).cloned().unwrap_or_default();
-            match Fingerprint::read(&entry["fingerprint"]) {
-                Some(saved) if saved == now => None,
-                Some(_) => Some(Status::Moved),
-                None => Some(Status::Unverified),
+        let status = match variables.of(key) {
+            Some(Ok(now)) => {
+                followed.push((now, entry, reason));
+                None
             }
+            Some(Err(status)) => Some(*status),
+            None => has
+                .lost(key, items.contains_key(key))
+                .then_some(Status::Orphan),
         };
         if let Some(status) = status {
             let item = items.entry(key.into()).or_insert_with(|| ReadingItem {
@@ -548,6 +739,15 @@ pub(super) fn apply(
             });
         }
     }
+    // After the stale ones: a variable can have its own reason and, under its name in the file,
+    // the stale reason of another.
+    for (now, entry, reason) in followed {
+        let backed = atlas_choices::names::backed_parts("reading-open", entry).contains("reason");
+        if let Some(item) = items.get_mut(now).filter(|_| backed) {
+            item.left_open = Some(reason.into());
+        }
+    }
+    variables
 }
 
 #[cfg(test)]
@@ -672,7 +872,7 @@ mod tests {
         let key = "variable:uVar1";
         let none = Has::default();
         // The C lost the key (an earlier edit of the batch changed it): no reason is written.
-        assert!(check(&[], &none, key).is_err());
+        assert!(present(&[], &none, key).is_err());
         // Control: a local the C has under another definition's name is not said to be gone.
         let local = "local:stack:-0x28";
         assert!(present(&[], &none, local).is_err());
@@ -685,17 +885,41 @@ mod tests {
         assert!(present(&[], &has, "step:doc").is_ok());
         assert!(present(&[], &has, "step:param:3").is_err());
         assert!(present(&[], &none, "step:param:3").is_ok());
-        for (stale, allowed) in [
+        // An item that only shows an orphan is not the function's; a moved reason's key is.
+        for (stale, there) in [
             (None, true),
             (Some(Status::Unverified), true),
-            (Some(Status::Moved), false),
+            (Some(Status::Moved), true),
             (Some(Status::Orphan), false),
         ] {
-            assert_eq!(
-                check(&[item(stale)], &none, key).is_ok(),
-                allowed,
-                "{stale:?}"
-            );
+            assert_eq!(present(&[item(stale)], &none, key).is_ok(), there);
+        }
+        // What stands under the key: nothing, the variable's own reason, one never verified, and
+        // the controls, a stale one and one of another variable whose own name is not free.
+        let entry = |key: &str, first_use: Option<&str>| {
+            let mut entry = json!({"function":"0x10","item":key,"reason":"Old reason"});
+            if let Some(at) = first_use {
+                entry["fingerprint"] = json!({"type":"int","first_use":at});
+            }
+            entry
+        };
+        let current = [("variable:uVar1", 0x20), ("variable:uVar2", 0x30)].map(|(key, at)| {
+            let print = Fingerprint {
+                ty: Some("int".into()),
+                first_use: Some(at),
+            };
+            (key.to_string(), Current { open: true, print })
+        });
+        let current = BTreeMap::from(current);
+        for (entries, allowed) in [
+            (vec![], true),
+            (vec![entry(key, Some("0x20"))], true),
+            (vec![entry(key, None)], true),
+            (vec![entry(key, Some("0x99"))], false),
+            (vec![entry(key, Some("0x30"))], false),
+        ] {
+            let of = Variables::paired(&entries, 0x10, &current);
+            assert_eq!(free(&of, key).is_ok(), allowed, "{entries:?}");
         }
     }
 
@@ -720,6 +944,7 @@ mod tests {
             0x10,
             &BTreeMap::new(),
             &Has::default(),
+            None,
         );
         assert_eq!(items[key].stale.as_ref().unwrap().status, Status::Moved);
         assert!(!items[key].settled());
@@ -736,6 +961,7 @@ mod tests {
             0x10,
             &current,
             &Has::default(),
+            None,
         );
         assert!(items[key].stale.is_none());
         assert!(items[key].settled());
@@ -749,6 +975,7 @@ mod tests {
             0x10,
             &BTreeMap::new(),
             &Has::default(),
+            None,
         );
         assert!(items[key].stale.is_none());
         // Control: without any fingerprint the same entry is unverified.
@@ -760,6 +987,7 @@ mod tests {
             0x10,
             &BTreeMap::new(),
             &Has::default(),
+            None,
         );
         assert_eq!(
             items[key].stale.as_ref().unwrap().status,
@@ -773,6 +1001,7 @@ mod tests {
             0x11,
             &BTreeMap::new(),
             &Has::default(),
+            None,
         );
         assert!(items[key].stale.is_none());
     }
@@ -822,7 +1051,7 @@ mod tests {
                 locals: locals(p),
                 steps: None,
             };
-            apply(&mut items, &[entry], 0x10, &fingerprints(p), &has);
+            apply(&mut items, &[entry], 0x10, &fingerprints(p), &has, None);
             items.remove(key)
         };
         // In the C and not listed: nothing is said of it, and no item is made up.
@@ -911,7 +1140,7 @@ mod tests {
                 steps: steps.map(|s| s.iter().map(|k| k.to_string()).collect()),
             };
             let entry = json!({"function":"0x10","item":key,"reason":"Old reason"});
-            apply(&mut items, &[entry], 0x10, &BTreeMap::new(), &has);
+            apply(&mut items, &[entry], 0x10, &BTreeMap::new(), &has, None);
             items.remove(key)
         };
         let orphan = |item: Option<ReadingItem>, label: &str| {

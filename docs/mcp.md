@@ -600,12 +600,31 @@ the local's storage, which is its identity, so its reason needs no fingerprint. 
 
 Where C is read, the ordinary `Atlas::reading` path compares saved variable reasons
 with the current items. `function_steps`, the GUI reading and review, submission and
-`next_function` all use that result. An absent key is **orphan**, a changed type or first
-use is **moved**, and an entry without a fingerprint is **unverified**. The reading
-retains the old reason in `stale` (`status`, `reason`), displays it as a stale reason,
-and leaves `left_open` empty. Even an otherwise settled item cannot use a stale reason
-to pass submission. Orphans remain explicit reading rows. The queue returns functions
-holding any of these entries.
+`next_function` all use that result.
+
+The decompiler numbers its variables again when the C changes, so a reason follows its variable by
+the fingerprint, not by the name it was saved under. For one function:
+
+1. the saved reasons are grouped by fingerprint;
+2. the open variables of the current C are grouped the same way;
+3. a group of the same size on both sides is paired in the order of the numbers (`uVar9` before
+   `uVar10`), and each reason applies at once to the variable it is paired with;
+4. a group whose sizes differ is stale, all of it: which of its variables came or went is not known.
+
+A reading shows a followed reason under its variable's key of now, and no edit is needed for it. A
+reason without a fingerprint, or with an empty one, is never followed. In a stale group a reason is
+**moved** where the C still has a variable of its name and **orphan** where it has none; an entry
+without a fingerprint is **unverified**, or an orphan likewise. The reading retains the old reason
+in `stale` (`status`, `reason`), displays it as a stale reason, and leaves `left_open` empty. Even
+an otherwise settled item cannot use a stale reason to pass submission. Orphans remain explicit
+reading rows. The queue returns functions holding any of these entries. One row can hold both a
+`reason` and a `stale` one: the first is the variable's own, the second another variable's, saved
+under what is this one's name now.
+
+The name in the file changes only with an edit of that function: the followed reasons are written
+under their variables' names in the same edit, undone and saved with it. Reading, checking and
+reviewing write nothing. A name that a stale reason still holds is not free, so what follows to it
+keeps its old name in the file until that reason is removed.
 
 A `local:` reason is an orphan by the same path once the C has no local in that storage, or in
 that named range of it. Where the C has the local, the reason stays as it is, named or not: it is
@@ -641,13 +660,22 @@ and MCP `submit_function`, including dry runs. Re-read the current C, remove the
 reason (`reason: null`) and write one for the variable's current key; one batch may hold
 both, the removal first. A key the function does not have takes no reason.
 
-In a submission a `variable:` key means the variable of the resulting C, the one its dry run
-shows, wherever the batch holds the reason. Naming a variable takes its generated key out of
-that C, so the batch gives no reason for it, and removes the one saved before if there is one:
-the gate refuses either left in place and says which. A `local:` key keeps its meaning when the
-local is named, wherever the batch holds the reason. An edit that takes the local out of the C
-makes a reason saved before an orphan, and one given in the same batch is refused or an orphan:
-the submission is refused until the batch leaves it out.
+What to do with a stale variable reason: remove **every** stale one the reading shows, orphans too,
+and give a new reason to each variable that is still open. Do not take an old text over by its key:
+the variable that has the name now may be another one, so read the C first. Removing or adding only
+some reasons of a group does not bring back the others in the same submission; the gate still
+refuses them as stale. A reason that the batch gives is of its variable, so where the batch forgets
+one variable of a group the gate asks for that one alone. By hand, one edit at a time, a group
+counts again as soon as its sizes are equal, so look at the rows that come back.
+
+In a submission a `variable:` key means the variable of the resulting C, the one its dry run shows,
+wherever the batch holds the reason. Naming a variable takes its generated key out of that C, so
+the batch gives no reason for it, and removes the one saved before if there is one: the gate
+refuses either left in place and says which. Where that variable shared its type and first use with
+others, their reasons are stale with it and are removed and given again too. A `local:` key keeps
+its meaning when the local is named, wherever the batch holds the reason. An edit that takes the
+local out of the C makes a reason saved before an orphan, and one given in the same batch is
+refused or an orphan: the submission is refused until the batch leaves it out.
 
 Re-saving an unverified entry directly adds its fingerprint. “Returned once” means once
 until that re-reading is saved: repeated reads do not consume the work, and reopening after the fingerprint
@@ -671,10 +699,13 @@ reason is then bound to the variable that has the name now, and is not returned.
 Close the application and the MCP servers of the project first: one that read the files before keeps
 the old text, and overwriting the file from there takes the new fingerprints away again.
 
-`atlas-cli check` remains a form check and does not decompile. The ignored atlas-app
+`atlas-cli check` remains a form check and does not decompile, with a store or without one. It can
+say that a key, a fingerprint, a reason and its source are well formed and that no key is there
+twice; it cannot say whether a variable reason still has its variable, is followed or is stale. That
+takes the C: open the function, or ask `function_steps` or `next_function`. The ignored atlas-app
 store test `reference_variable_reading_reasons_still_mean_the_current_c` audits all
 saved reasons but `taken:` ones from the committed reference HEAD against C in their exact images,
-using the same reading path. It fails on orphan and moved reasons and prints how many are
+using the same reading path. It fails on orphan and moved reasons, not on followed ones, and prints how many are
 unverified. Run it with `ORBATLAS_STORE=/path/to/your/store
 RUSTC_WRAPPER= cargo xtask store-tests`; the store is read only, and absence of
 `ORBATLAS_STORE` fails even if the reference has no variable reasons.

@@ -20,6 +20,7 @@ use crate::commands::jobs;
 pub mod layouts;
 pub mod project;
 pub(crate) mod reading;
+pub(crate) mod reading_follow;
 mod reading_open;
 mod references;
 mod requests;

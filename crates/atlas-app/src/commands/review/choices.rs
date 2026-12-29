@@ -93,6 +93,10 @@ pub(crate) fn of(
             "reason",
             Kind::ReadingOpen {
                 key: shown["item"].as_str().unwrap_or_default().into(),
+                was: before
+                    .and_then(|e| e["item"].as_str())
+                    .filter(|was| shown["item"] != **was)
+                    .map(str::to_string),
             },
             before.and_then(|e| e.get("reason")),
             after.and_then(|e| e.get("reason")),
@@ -679,7 +683,8 @@ mod tests {
             assert_eq!(
                 reason.kind,
                 Kind::ReadingOpen {
-                    key: "local:synthetic".into()
+                    key: "local:synthetic".into(),
+                    was: None,
                 }
             );
             assert_eq!(reason.before.as_deref(), Some("Needs a caller"));
