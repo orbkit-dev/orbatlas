@@ -1247,6 +1247,32 @@ fn test_the_same_function_declared_with_the_ellipsis_is_accepted() {
     accept(&param_init_variadic(true), &synthetic_variadic(true));
 }
 
+/// How many parameters are fixed is a reading, so a function measured variadic lists them with no
+/// bound measured (owner, 2026-12-29). The controls: measured fixed, and with no verdict.
+#[test]
+fn test_a_function_measured_variadic_lists_its_fixed_parameters_with_no_bound() {
+    let unbounded = |verdict: Option<bool>| {
+        let mut doc = synthetic_variadic(verdict.unwrap_or(true));
+        let record = obj(&mut doc["functions"][PARAM_INIT]);
+        for bounds in ["arity", "float_arity", "stack_arity"] {
+            record.remove(bounds);
+        }
+        if verdict.is_none() {
+            record.remove("variadic");
+        }
+        doc
+    };
+    accept(&param_init_variadic(true), &unbounded(Some(true)));
+    for verdict in [Some(false), None] {
+        reject(
+            &param_init_variadic(true),
+            "params-without-arity",
+            &unbounded(verdict),
+            None,
+        );
+    }
+}
+
 #[test]
 fn test_an_ellipsis_where_the_prologue_says_fixed_is_refused() {
     reject(

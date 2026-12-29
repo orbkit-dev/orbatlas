@@ -406,7 +406,10 @@ pub(super) fn check_params(
         );
         return;
     };
-    if floor.is_none() && ceiling.is_none() && declared_variadic {
+    // A variadic function's fixed parameters are a reading, each with its source: neither bound
+    // says how many they are, so a measurement with none refuses no list (owner, 2026-12-29).
+    if floor.is_none() && ceiling.is_none() && declared_variadic && measured_variadic != Some(true)
+    {
         f.add(
             format!("{at}.params"),
             "params-without-arity",

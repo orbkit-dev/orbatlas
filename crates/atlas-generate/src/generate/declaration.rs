@@ -821,6 +821,11 @@ pub fn claim_note(
     fixed: bool,
 ) -> Option<String> {
     let mut notes = Vec::new();
+    if let Some(n) = names::fixed_before_ellipsis(entry, record).filter(|_| fixed) {
+        notes.push(format!(
+            "{n} parameter(s) before the ellipsis: a reading, not measured"
+        ));
+    }
     if fixed && entry["variadic"] != true {
         let arity = record.arity.as_ref();
         // The floor a choice is held to, and beside it the one only FreeBSD's table gives.
@@ -1015,6 +1020,13 @@ pub(super) fn function_provenance(
                 marks.join("; ")
             )));
         }
+    }
+    if let Some(n) = names::fixed_before_ellipsis(entry, record) {
+        lines.extend(w(format!(
+            "The {n} parameter(s) before the ellipsis are a reading, by their sources above. No \
+             measurement gives their number: a variadic function saves its argument registers \
+             whether they carry arguments or not."
+        )));
     }
     if let Some(n) = names::chosen_arity(entry) {
         // ps4-abi decision-39: the person's number, beside the bounds recorded above, never over them.

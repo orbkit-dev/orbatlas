@@ -128,10 +128,22 @@ fn count_step(app: &App, function: &FunctionId) -> FillIn {
 /// but the prose settled; the same batch with a fixed count in place of the variadic is refused.
 #[test]
 fn a_function_measured_variadic_is_submitted_with_its_ellipsis_and_a_fixed_list_is_refused() {
+    submitted_with_its_ellipsis(Some(3));
+}
+
+/// The same with no bound measured, as PS5's sceKernelFcntl is: how many parameters are fixed is a
+/// reading either way (owner, 2026-12-29).
+#[test]
+fn a_function_measured_variadic_with_no_bound_is_submitted_with_its_ellipsis() {
+    submitted_with_its_ellipsis(None);
+}
+
+fn submitted_with_its_ellipsis(floor: Option<u64>) {
     let dir = variadic_project();
-    // Past the fixed argument, as the register save area makes it in sceKernelFcntl.
-    remeasured(&dir, |record| {
-        record["arity"]["floor"]["value"] = serde_json::json!(3);
+    // Past the fixed argument, as the register save area makes it in PS4's sceKernelFcntl.
+    remeasured(&dir, |record| match floor {
+        Some(floor) => record["arity"]["floor"]["value"] = serde_json::json!(floor),
+        None => record["arity"] = serde_json::json!({}),
     });
     let mut app = tiny::open(&dir, &support::settings()).unwrap();
     let (function, _) = functions();
@@ -141,8 +153,8 @@ fn a_function_measured_variadic_is_submitted_with_its_ellipsis_and_a_fixed_list_
         steps.iter().filter(|s| s.kind == "param").count()
     };
     assert_eq!(
-        arguments(&app),
-        3,
+        arguments(&app) as u64,
+        floor.unwrap_or(0),
         "the control: undeclared, the floor counts"
     );
     let whole = |app: &mut App, count: Edit| {
@@ -204,6 +216,27 @@ fn a_function_measured_variadic_is_submitted_with_its_ellipsis_and_a_fixed_list_
     assert!(
         header.contains("int32_t sceTinyAddsList(int32_t count, ...);"),
         "{header}"
+    );
+    assert!(
+        header.contains("1 parameter(s) before the ellipsis: a reading, not measured"),
+        "{header}"
+    );
+    let manual = app
+        .result(app.revision(), &function)
+        .unwrap()
+        .manual
+        .join("\n");
+    assert!(
+        manual.contains(".Fn sceTinyAddsList \"int32_t count\" \"...\""),
+        "{manual}"
+    );
+    let c = app.function_c(app.revision(), &function).unwrap();
+    let line = |l: &CodeLine| l.tokens.iter().map(|t| t.text.as_str()).collect::<String>();
+    let c: Vec<String> = c.lines.iter().map(line).collect();
+    assert!(
+        c.iter()
+            .any(|l| l.contains("sceTinyAddsList(int32_t count,...)")),
+        "{c:#?}"
     );
 }
 
@@ -438,7 +471,11 @@ fn a_source_backs_the_mark_only_where_it_is() {
             "fnFixedTwoNoVa",
             "nothing measured says this function is variadic",
         ),
-        (&function, "sceTinyAddsList", "the edit `variadic` does"),
+        (
+            &function,
+            "sceTinyAddsList",
+            "in one batch it is listed before",
+        ),
     ] {
         run(
             &mut app,

@@ -472,7 +472,9 @@ description uses `{"edit":"doc","function":{"library":"...","function":"..."},
 function's name/prototype/description uses `Edit::Label`, with the same sourced API fields as
 the desktop. A public function measured variadic takes
 `{"edit":"variadic","function":{...},"source":{...}}` in place of `arity`, with only the parameters
-before the variable list; a function measured fixed, or with no verdict, refuses it
+before the variable list, at least one. How many there are is a reading, each parameter with its
+source, and not measured: a function measured variadic takes them whether or not it has a floor or a
+ceiling. A function measured fixed, or with no verdict, refuses it
 ([names-schema.md](names-schema.md)). The edit variants and their wire fields are defined by
 [`atlas_api::Edit`](../crates/atlas-api/src/lib.rs) (the serialized tag is `edit`, in snake_case).
 Model sources carry `kind: "model-reading"`, `model`, `image`, `at` and `insn`. Evidence must

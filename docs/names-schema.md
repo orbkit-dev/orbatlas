@@ -234,11 +234,15 @@ chosen settles neither).
 alone: `int32_t f(int32_t fd, int32_t cmd, ...)`. The prologue's verdict (ps4-abi ABI-6) decides
 whether it may stand, and `params` must list one parameter at least. A chosen `arity` never stands
 beside it. The measured floor counts the register save area too, so it does not bound `params`.
+How many fixed parameters there are is therefore a reading, each with its source, and never measured,
+which the header says. A function measured variadic may list them with neither a floor nor a ceiling
+measured; a measured ceiling still holds them.
 
 The app writes it in one edit (`Edit::Variadic`), always with its source, an item of the entry's
 `sources` with `for: ["variadic"]`. The edit refuses a function with no
 variadic verdict, or measured fixed, in check's words, and takes away a chosen arity and an empty
-`params`; a source of another part may back `variadic` too only where the mark is there. The other
+`params`; a source of another part may back `variadic` too only where the mark is there, so in one
+batch the edit `variadic` is listed first. The other
 codes below are the save's and the submission's. Once sourced, it settles the argument count: the
 count, the float and the stack arguments past the list are the variable ones.
 
@@ -249,7 +253,7 @@ count, the float and the stack arguments past the list are the variable ones.
 | `declared-variadic-unmeasured` | `variadic: true` where no verdict was measured |
 | `variadic-without-params` | `variadic: true` with no `params`, or with `params: []` |
 | `arity-of-a-variadic` | a chosen `arity` beside `variadic: true` |
-| `params-without-arity` | `variadic: true` with `params`, for a function with neither an integer floor nor a ceiling measured |
+| `params-without-arity` | `variadic: true` with `params`, for a function not measured variadic and with neither an integer floor nor a ceiling measured |
 
 ## An errno-wrapper's ERRORS, entry by entry (ATL-57, decision-17)
 
@@ -562,7 +566,8 @@ passes. An address outside all mapped segments is refused. The attached subject
 and the address select the rule; no provenance field is added (owner, 2026-12-04).
 
 For a model reading at an instruction, `insn` must equal the listing's mnemonic
-and operands exactly, without changing case or whitespace. Where the source has
+and operands exactly, without changing case or whitespace, but for a symbol that had no name yet when
+it was quoted ([architecture.md](architecture.md)). Where the source has
 a described function, the instruction must belong to it or one of its direct
 callees, including tail calls. Transitive callees do not qualify. A source at
 data bytes still requires the model source's nonempty fields; it has no

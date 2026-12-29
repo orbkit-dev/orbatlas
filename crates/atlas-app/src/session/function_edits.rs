@@ -886,7 +886,8 @@ impl Session {
     /// may have none, else the edit that sets it.
     pub(crate) fn not_declared_variadic(&self, nid: &str) -> &'static str {
         names::variadic_refusal(&self.lib.measured["functions"][nid].function()).map_or(
-            "the entry does not declare it variadic: the edit `variadic` does, with this source",
+            "the entry does not declare it variadic yet: the edit `variadic` does, with its own \
+             source, and in one batch it is listed before an edit whose source backs it too",
             |(_, why)| why,
         )
     }
