@@ -83,13 +83,10 @@ struct Fault {
     conflict: Conflict,
 }
 
-/// The library a file is of: `names/libX.yaml`'s, `annotations/libX/…`'s.
+/// The library a file is of, by its whole name: `names/libX.yaml`'s, `names/ps5/libX.native.yaml`'s,
+/// `annotations/ps5/13.60/libX.yaml`'s.
 fn library_of(file: &str) -> Option<String> {
-    let rest = file
-        .strip_prefix("names/")
-        .or_else(|| file.strip_prefix("annotations/"))?;
-    let lib = rest.split(['/', '.']).next()?;
-    (!lib.is_empty()).then(|| lib.to_string())
+    super::mine::of_file(file).map(|(_, library)| library)
 }
 
 /// The entry a fault at `at` is about, and the NID its name hashes to where it is a function's.
@@ -885,6 +882,23 @@ pub(crate) fn merged(first: ReviewCheck, other: ReviewCheck, platform: &str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fault_s_library_is_the_whole_name_of_its_file() {
+        let of = |file: &str| super::library_of(file);
+        let is = |library: &str| Some(library.to_string());
+        assert_eq!(is("libSceInvented"), of("names/libSceInvented.yaml"));
+        assert_eq!(
+            is("libSceInvented.native"),
+            of("names/ps5/libSceInvented.native.yaml")
+        );
+        assert_eq!(
+            is("libSceInvented.native"),
+            of("annotations/ps5/13.60/libSceInvented.native.yaml")
+        );
+        // The control: a set is of no library.
+        assert_eq!(None, of("sets/invented.list"));
+    }
 
     #[test]
     fn measured_s_console_part_is_told_from_the_rest() {

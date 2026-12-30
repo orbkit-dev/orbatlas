@@ -498,8 +498,9 @@ fn beside(measured: &str) -> (PathBuf, String) {
         .parent()
         .filter(|d| !d.as_os_str().is_empty())
         .map_or_else(|| ".".into(), Path::to_path_buf);
+    // The whole name: a library's own may have a dot (libSceMsgDialog.native).
     let library = path
-        .file_stem()
+        .file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
     (dir, library)

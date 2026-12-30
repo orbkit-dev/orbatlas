@@ -101,6 +101,11 @@ view of a library that nothing measures follows the same rule. Opening a library
 where only its native one is measured, is refused with that name; so is `check` with its old
 directory in `measured/`.
 
+The two files of a library have the same function at different addresses, so an address of one is
+never looked up in the other. A call site opens the file that it lies in. Where the library's name
+opens the other file, the site's function is one of the file itself
+(`image:/system/common/lib/libSceAvPlayer.sprx` as the library), which is read only.
+
 ### A word only the loader knows
 
 atl-107.79. An image with a thread-local variable of its own carries a pair of words for it: the

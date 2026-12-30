@@ -1280,8 +1280,9 @@ impl Session {
     /// holds it to. The other libraries beside `measured_path` open on demand.
     pub fn open(path: NamesPath, measured_path: &Path) -> Result<Session, String> {
         let measured_dir = measured_path.parent().unwrap_or(Path::new("."));
+        // The whole name of the directory: a library's own may have a dot (libSceMsgDialog.native).
         let library = measured_path
-            .file_stem()
+            .file_name()
             .and_then(|s| s.to_str())
             .ok_or_else(|| format!("{}: no library name", measured_path.display()))?;
         let names_dir = path

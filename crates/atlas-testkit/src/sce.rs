@@ -1132,13 +1132,21 @@ pub fn build_ps5_exporting_as(
 /// tiny_caller.c built as a PS5 module, `<out>/tiny_caller.ps5.prx`: module libSceTinyCaller,
 /// importing tiny.c's exports from libSceTiny by NID, as [`build_caller`] does on PS4.
 pub fn build_caller_ps5(out: &Path) -> Result<PathBuf, String> {
+    build_caller_ps5_as(out, &[], CALLER_MODULE)
+}
+
+/// As [`build_caller_ps5`], as the module and library `module`; `extra` goes to the compiler. A PS5
+/// library that lies in two files is two such modules with different code (atl-107.91).
+pub fn build_caller_ps5_as(out: &Path, extra: &[&str], module: &str) -> Result<PathBuf, String> {
+    let mut flags = vec!["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+    flags.extend(extra);
     build_laid_out(
         out,
-        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+        &flags,
         &Spec {
             source: "tiny_caller.c",
             stem: "tiny_caller",
-            module: CALLER_MODULE,
+            module,
             exports: CALLER_EXPORTS,
             imports_from: Some(MODULE),
         },

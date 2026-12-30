@@ -76,7 +76,7 @@ pub(super) fn names_header(
             part.header(target, library),
         ),
     };
-    let guard = format!("{}_{}_NAMES_H", target.prefix, file.to_uppercase());
+    let guard = target.guard(&file, Some("NAMES"));
     let exports: Vec<&String> = measured["functions"]
         .as_object()
         .map(|m| {

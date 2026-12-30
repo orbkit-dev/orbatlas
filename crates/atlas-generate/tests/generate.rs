@@ -2099,7 +2099,8 @@ fn generated_with_runs(
     let measured_dir = scratch.0.join("measured/ps4");
     std::fs::create_dir_all(&names_dir).expect("mkdir");
     std::fs::create_dir_all(&measured_dir).expect("mkdir");
-    write_names(&names_dir.join("libSceIme.yaml"), names);
+    let library = names["library"].as_str().expect("a library");
+    write_names(&names_dir.join(format!("{library}.yaml")), names);
     // The module entry point, exported without the sce prefix, measured without an arity.
     let mut measured = measured_doc();
     let entry = atlas_shared::nid("InitializeImeModule");
@@ -2108,20 +2109,28 @@ fn generated_with_runs(
         "variadic": {"value": false, "method": "prologue read", "task": "ABI-6"},
         "assumptions": {"ceiling_from_first_call": null, "import_call_returns": "placeholder"},
         "not_established": {"arity": "written for the tests"}});
+    measured["library"] = library.into();
+    for record in measured["functions"]
+        .as_object_mut()
+        .expect("functions")
+        .values_mut()
+    {
+        record["library"] = library.into();
+    }
     support::write_library(&measured_dir, &measured);
     for (run, function) in runs {
         let dir = scratch.0.join("hardware").join(run);
         std::fs::create_dir_all(&dir).expect("mkdir");
         let record = json!({"schema": atlas_format::runs::RUN_DIR_SCHEMA, "run": run,
                             "log": "run.klog", "targets": {},
-                            "calls": {"init": {"function": function, "library": "libSceIme"}}});
+                            "calls": {"init": {"function": function, "library": library}}});
         std::fs::write(dir.join("run.json"), record.to_string()).expect("write");
         std::fs::write(dir.join("run.klog"), "").expect("write");
     }
     let result = generate(
         &names_dir,
         &measured_dir,
-        &["libSceIme".to_string()],
+        &[library.to_string()],
         support::pinned().headers(),
     );
     (result, scratch)
@@ -2187,6 +2196,65 @@ fn an_export_without_the_sce_prefix_is_declared_in_its_own_header_after_a_consol
     assert!(files
         .values()
         .all(|text| !text.contains(" InitializeImeModule(")));
+}
+
+/// atl-107.91: a library with a dot in its name has headers whose include guards are macros' names,
+/// so each header compiles alone with every warning an error, in C and C++, and its guard is not
+/// the one of the library with an underscore there. The control is the guard with the dot kept, as
+/// it was written: the same header is refused. (A names header needs a list of known names; its guard
+/// is tested beside `Target::guard`.)
+#[test]
+fn a_library_with_a_dot_in_its_name_has_headers_that_compile() {
+    let run = json!([console_run(&["function", "returns"], NONSCE_RUN)]);
+    let guards = |library: &str| {
+        let mut names = with_unprefixed(run.clone());
+        names.insert("library".into(), library.into());
+        let (result, scratch) = generated_with_runs(&names, &[(NONSCE_RUN, "InitializeImeModule")]);
+        let files = result.expect("generates");
+        let include = scratch.0.join("include");
+        std::fs::create_dir_all(include.join("orbis")).expect("mkdir");
+        for (name, text) in &files {
+            std::fs::write(include.join("orbis").join(name), text).expect("write");
+        }
+        let mut guards = Vec::new();
+        for kind in ["h", "unprefixed.h"] {
+            let header = format!("{library}.{kind}");
+            let guard = files[&header]
+                .lines()
+                .find_map(|l| l.strip_prefix("#ifndef "))
+                .expect("a guard")
+                .to_string();
+            for cxx in [false, true] {
+                let compiled = compile_header(&include, &header, cxx);
+                assert!(
+                    compiled.status.success(),
+                    "{header}: {}",
+                    String::from_utf8_lossy(&compiled.stderr)
+                );
+            }
+            guards.push(guard);
+        }
+        (guards, include, scratch)
+    };
+    let (dotted, include, _scratch) = guards("libSceIme.native");
+    assert_eq!(
+        dotted,
+        [
+            "ORBIS_LIBSCEIME_dot_NATIVE_H",
+            "ORBIS_LIBSCEIME_dot_NATIVE_UNPREFIXED_H"
+        ]
+    );
+    let (underscore, ..) = guards("libSceIme_native");
+    assert!(underscore.iter().all(|g| !dotted.contains(g)));
+
+    let header = include.join("orbis/libSceIme.native.h");
+    let text = std::fs::read_to_string(&header).expect("written");
+    std::fs::write(&header, text.replace("_dot_", ".")).expect("write");
+    let compiled = compile_header(&include, "libSceIme.native.h", false);
+    assert!(
+        !compiled.status.success(),
+        "a dot in a macro's name compiled"
+    );
 }
 
 /// Each way the console run can fail to back the declaration refuses the header: a run that is not

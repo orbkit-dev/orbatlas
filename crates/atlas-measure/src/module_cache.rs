@@ -7,6 +7,7 @@
 //! must be the one `measured/` records; an image from another firmware, or another dump, is refused
 //! with a message that says what to copy and from where. Nothing here writes a file.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -260,6 +261,89 @@ fn image_of(
         }
     }
     Ok(None)
+}
+
+/// The library name by which the code of each system image of one firmware opens, where one does
+/// (atl-107.91): two files may export one library, and its name opens one of them alone.
+#[derive(Debug, Clone)]
+pub struct ImageNames {
+    root: PathBuf,
+    platform: String,
+    /// The native files, once listed.
+    natives: Option<Vec<PathBuf>>,
+    exports: BTreeMap<PathBuf, Result<Vec<String>, String>>,
+}
+
+impl ImageNames {
+    /// Of `platform` at `firmware` in the store at `store`; nothing is read before it is asked.
+    pub fn new(store: &Path, platform: &str, firmware: &str) -> ImageNames {
+        ImageNames {
+            root: firmware_dir(store, platform, firmware),
+            platform: platform.to_string(),
+            natives: None,
+            exports: BTreeMap::new(),
+        }
+    }
+
+    fn exports(&mut self, path: &Path) -> Result<Vec<String>, String> {
+        let platform = &self.platform;
+        self.exports
+            .entry(path.to_path_buf())
+            .or_insert_with(|| exported(path, platform))
+            .clone()
+    }
+
+    /// The console path of the image at `path`, where it is one of this firmware's.
+    pub fn console_path(&self, path: &Path) -> Option<String> {
+        let below = path.strip_prefix(&self.root).ok()?.to_str()?;
+        system_file(&format!("/{below}"))?;
+        Some(format!("/{below}"))
+    }
+
+    /// The names a library may have whose image is the file at `path`: the file's own name without
+    /// its extension, or, for a native file, each library that it exports, the one with the plain
+    /// name first. A native file's name does not say what its library is called.
+    pub fn libraries(&mut self, path: &Path) -> Vec<String> {
+        let file = path.file_name().unwrap_or_default().to_string_lossy();
+        let stem = file.rsplit_once('.').map_or(&*file, |(stem, _)| stem);
+        if let Some(plain) = file.strip_suffix(NATIVE) {
+            let mut exports = self.exports(path).unwrap_or_default();
+            exports.sort_by_key(|l| (l != plain, l != stem));
+            if !exports.is_empty() {
+                return exports;
+            }
+        }
+        vec![stem.to_string()]
+    }
+
+    /// Whether the code of `library`, where nothing measures it, is read from the file at `path`:
+    /// what [`unmeasured`] answers, without reading an image that cannot change the answer.
+    pub fn opens(&mut self, library: &str, path: &Path) -> bool {
+        let natives = self.natives.get_or_insert_with(|| {
+            let dirs = LIBRARY_DIRS.iter().map(|dir| self.root.join(dir));
+            dirs.flat_map(|dir| native_files(&dir).into_iter().map(move |f| dir.join(f)))
+                .collect()
+        });
+        let natives = natives.clone();
+        let exports_it = |names: &mut ImageNames, native: &PathBuf| {
+            names
+                .exports(native)
+                .map_or(true, |l| l.iter().any(|l| l == library))
+        };
+        if !natives.iter().any(|n| exports_it(self, n)) {
+            // No native file is this library's, so the first file named after it is.
+            let plain = format!("{library}.sprx");
+            let mut files = LIBRARY_DIRS.iter().map(|d| self.root.join(d).join(&plain));
+            return files.find(|f| f.is_file()).as_deref() == Some(path);
+        }
+        let root = self.root.clone();
+        let found = image_of(&root, library, &mut |p| self.exports(p));
+        found.ok().flatten().is_some_and(|console| {
+            console
+                .strip_prefix('/')
+                .is_some_and(|below| root.join(below) == path)
+        })
+    }
 }
 
 /// The file's name in `path`, a console path of an image in one of [`LIBRARY_DIRS`]; none for any

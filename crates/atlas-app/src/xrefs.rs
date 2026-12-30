@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use atlas_choices::see_also::callers::SharedCaller;
 use atlas_decomp::listing::{Line, Naming};
+use atlas_measure::module_cache::ImageNames;
 use atlas_measure::xrefs::{self, Index, Site};
 use serde::Serialize;
 use serde_json::Value;
@@ -78,8 +79,11 @@ pub struct Row {
     pub function: String,
     pub at: u64,
     pub class: String,
-    /// In the library's own image.
+    /// In an image that exports the function itself.
     pub own: bool,
+    /// In the image the library was measured from: the addresses there are the measurement's.
+    #[serde(skip)]
+    pub measured_image: bool,
     /// A ceiling run reached the site.
     pub reached: bool,
     /// The site as one line: `● run  system libX.sprx fn_1234 0x1240 call (own image)`.
@@ -166,6 +170,40 @@ fn labels_in(
     }
 }
 
+/// The platform and firmware `session`'s image was measured on.
+fn place_of(session: &Session) -> (String, String) {
+    let image = &session.measured()["image"];
+    let platform = image["platform"]
+        .as_str()
+        .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
+    let firmware = image["firmware"].as_str().unwrap_or("");
+    (platform.to_string(), firmware.to_string())
+}
+
+/// Whether the name of `library` opens the code of `image` without a measurement. Where one is there,
+/// the name opens the image measured, whichever file that is.
+fn opens_unmeasured(
+    session: &Session,
+    names: &mut ImageNames,
+    library: &str,
+    image: &xrefs::Image,
+) -> bool {
+    session.with_library(library, |_| ()).is_none() && names.opens(library, &image.path)
+}
+
+/// Which of the libraries `could`, the names that an image may be known by, a site of the image is
+/// shown under: the one that is measured from it, else the one whose code opens from it, else the
+/// first.
+fn library_of_image(
+    could: &[String],
+    mut measured: impl FnMut(&str) -> bool,
+    mut opens: impl FnMut(&str) -> bool,
+) -> String {
+    let found = could.iter().find(|l| measured(l));
+    let found = found.or_else(|| could.iter().find(|l| opens(l)));
+    found.or(could.first()).cloned().unwrap_or_default()
+}
+
 /// Whether `image` is the library's own, the one it was measured from (`own_image`, its sha256).
 fn is_own(own_image: &str, image: &xrefs::Image) -> bool {
     !own_image.is_empty() && image.sha256 == own_image
@@ -226,6 +264,9 @@ pub struct Xrefs {
     runs: Option<((String, String), Runs)>,
     /// The callers of the library's functions and what was chosen from them (ATL-63).
     callers: Option<CallersRead>,
+    /// atl-107.91: the library names that open the system images, for the platform and firmware
+    /// they were read for.
+    names: Option<((String, String), ImageNames)>,
 }
 
 impl Xrefs {
@@ -241,6 +282,20 @@ impl Xrefs {
             index: None,
             runs: None,
             callers: None,
+            names: None,
+        }
+    }
+
+    /// The names of the system images of the platform and firmware `session`'s image was measured
+    /// on, taken out with what was read of them; the caller puts them back in [`Self::names`].
+    fn names_of(&mut self, session: &Session) -> ((String, String), ImageNames) {
+        let key = place_of(session);
+        match self.names.take() {
+            Some((k, names)) if k == key => (k, names),
+            _ => {
+                let names = ImageNames::new(&self.config.modules, &key.0, &key.1);
+                (key, names)
+            }
         }
     }
 
@@ -299,12 +354,7 @@ impl Xrefs {
 
     /// The index for the platform and firmware `session`'s image was measured on.
     fn index_of(&mut self, session: &Session) -> Result<(&Index, Option<f64>), String> {
-        let image = &session.measured()["image"];
-        let firmware = image["firmware"].as_str().unwrap_or("").to_string();
-        let platform = image["platform"]
-            .as_str()
-            .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM)
-            .to_string();
+        let (platform, firmware) = place_of(session);
         self.index(&platform, &firmware)
     }
 
@@ -408,6 +458,7 @@ impl Xrefs {
                     at: s.at,
                     class: s.class.name().to_string(),
                     own: s.own,
+                    measured_image: is_own(&own_image, image),
                     reached,
                     text: format!(
                         "{:<5} {:<10} {} {function} {:#x} {}{}",
@@ -444,6 +495,7 @@ impl Xrefs {
         use atlas_api::{CallSite, CorpusImage, CorpusKind, SiteGroup, SiteSource};
         let library = session.library().to_string();
         let (files, own_image, labels) = self.context(session)?;
+        let (names_key, mut names_of) = self.names_of(session);
         let (index, _) = self.index_of(session)?;
         let runs = xrefs::RunsOf::new(nid, &files);
         let none = BTreeMap::new();
@@ -520,11 +572,18 @@ impl Xrefs {
         }
         // The functions a library of the project measures, by their address: a caller there opens
         // as that library's function.
-        let mut measured: BTreeMap<(String, String), Option<CallerImage>> = BTreeMap::new();
+        let mut measured: BTreeMap<(String, PathBuf), Option<CallerImage>> = BTreeMap::new();
         for s in index.of(nid, Some(&library)) {
             let image = &index.images[s.image as usize];
             // A person's label names a function of the library's own image alone.
-            let in_own = s.own || is_own(&own_image, image);
+            // atl-107.91: an image that exports the function, and is not one of the library's
+            // measured images, is another file of the same library: its addresses are its own.
+            let in_own = is_own(&own_image, image)
+                || s.own
+                    && measured
+                        .entry((library.clone(), image.path.clone()))
+                        .or_insert_with(|| caller_image(session, &library, image))
+                        .is_some();
             let names = if in_own { &labels } else { &none };
             let start = s.function().map(|(f, _)| f);
             let mut caller = start.map(|f| (function_name(names, f), f));
@@ -549,16 +608,21 @@ impl Xrefs {
             };
             let fn_of = |start: u64| format!("fn_{start:x}");
             let (g, library_of, title, opens) = if image.corpus == xrefs::SYSTEM {
-                let stem = image
-                    .label
-                    .rsplit('/')
-                    .next()
-                    .and_then(|l| l.split('.').next())
-                    .unwrap_or(&image.label)
-                    .to_string();
-                let lib = if in_own { library.clone() } else { stem };
+                let lib = if in_own {
+                    library.clone()
+                } else {
+                    let could = names_of.libraries(&image.path);
+                    let measures = |l: &str| {
+                        measured
+                            .entry((l.to_string(), image.path.clone()))
+                            .or_insert_with(|| caller_image(session, l, image))
+                            .is_some()
+                    };
+                    let opens = |l: &str| opens_unmeasured(session, &mut names_of, l, image);
+                    library_of_image(&could, measures, opens)
+                };
                 let map = measured
-                    .entry((lib.clone(), image.label.clone()))
+                    .entry((lib.clone(), image.path.clone()))
                     .or_insert_with(|| caller_image(session, &lib, image))
                     .as_ref();
                 // Navigation retains the export identity even when no name has been chosen.
@@ -571,12 +635,23 @@ impl Xrefs {
                         *start,
                     );
                 }
-                let opens = start.map(|f| {
-                    atlas_api::FunctionId::base(
-                        lib.clone(),
-                        export.map_or_else(|| fn_of(f), |(nid, _)| nid.clone()),
-                    )
-                });
+                // The id opens the image that the site lies in, never another file of the library.
+                let place = match map {
+                    Some(m) => Some((lib.clone(), m.other.clone())),
+                    None if opens_unmeasured(session, &mut names_of, &lib, image) => {
+                        Some((lib.clone(), None))
+                    }
+                    None => names_of
+                        .console_path(&image.path)
+                        .map(|path| (atlas_api::SystemImage { path }.library(), None)),
+                };
+                let opens = start
+                    .zip(place)
+                    .map(|(f, (library, image))| atlas_api::FunctionId {
+                        library,
+                        function: export.map_or_else(|| fn_of(f), |(nid, _)| nid.clone()),
+                        image,
+                    });
                 let g = if in_own { 0 } else { 1 };
                 (g, Some((lib, map.is_some())), None, opens)
             } else {
@@ -610,6 +685,7 @@ impl Xrefs {
             });
         }
         let problems = index.problems.clone();
+        self.names = Some((names_key, names_of));
         Ok(atlas_api::CallSites {
             function: function.clone(),
             groups,
@@ -695,13 +771,16 @@ impl Xrefs {
 type Exports = BTreeMap<u64, (String, Option<String>)>;
 
 struct CallerImage {
+    /// The image's name in the measurement, where it is not the library's base image: an id
+    /// without it means the base image.
+    other: Option<String>,
     exports: Exports,
     labels: BTreeMap<u64, String>,
 }
 
 /// Chosen names and labels of this exact project image at the selected firmware.
 fn caller_image(session: &Session, library: &str, image: &xrefs::Image) -> Option<CallerImage> {
-    let (exports, measured) = session.with_library(library, |l| {
+    let (exports, measured, other) = session.with_library(library, |l| {
         let complete = std::iter::once(&l.measured)
             .chain(l.older.iter().map(|(_, m)| m))
             .find(|m| m["image"]["firmware"] == session.selection().firmware)?;
@@ -715,7 +794,14 @@ fn caller_image(session: &Session, library: &str, image: &xrefs::Image) -> Optio
             .into_iter()
             .map(|e| (e.nid(), e.function))
             .collect();
-        let exports = measured["functions"]
+        let name_of = |nid: &String| {
+            let known = || l.known.get(nid).map(|k| k.name.clone());
+            named.get(nid).cloned().or_else(known)
+        };
+        let name = crate::code::record_image(&measured, &Value::Null);
+        let base = crate::code::record_image(complete, &Value::Null);
+        let other = (name != base).then(|| name.to_string());
+        let mut exports: Exports = measured["functions"]
             .as_object()
             .into_iter()
             .flatten()
@@ -723,16 +809,30 @@ fn caller_image(session: &Session, library: &str, image: &xrefs::Image) -> Optio
                 let at = r["address"]
                     .as_str()
                     .and_then(atlas_format::conventions::address)?;
-                let name = named
-                    .get(nid)
-                    .cloned()
-                    .or_else(|| l.known.get(nid).map(|k| k.name.clone()));
-                Some((at, (nid.clone(), name)))
+                Some((at, (nid.clone(), name_of(nid))))
             })
             .collect();
-        Some((exports, measured))
+        if other.is_some() {
+            // The measurement has no address here of an export that the base image has too. The
+            // image's own table has it, and an export's id is its NID.
+            let read = std::fs::read(&image.path).map_err(|e| e.to_string());
+            let read = read.and_then(atlas_image::sce::unwrap_self);
+            if let Ok(binary) = read.and_then(atlas_image::image::Image::read) {
+                for (at, nids) in binary.exports() {
+                    let measured = |nid: &&String| {
+                        complete["functions"].get(nid.as_str()).is_some()
+                            && binary.export_address(nid) == Some(*at)
+                    };
+                    if let Some(nid) = nids.iter().filter(measured).min() {
+                        exports.insert(*at, (nid.clone(), name_of(nid)));
+                    }
+                }
+            }
+        }
+        Some((exports, measured, other))
     })??;
     Some(CallerImage {
+        other,
         exports,
         labels: session.labels_of(&measured),
     })
@@ -808,6 +908,16 @@ fn not_reached(m: xrefs::Missed) -> atlas_api::NotReached {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_image_with_several_libraries_is_shown_under_the_one_measured_from_it() {
+        let could = ["libA", "libB", "libC"].map(String::from);
+        let is = |name: &'static str| move |l: &str| l == name;
+        assert_eq!("libC", library_of_image(&could, is("libC"), is("libB")));
+        // The controls: none is measured from it, and the name of none opens it.
+        assert_eq!("libB", library_of_image(&could, |_| false, is("libB")));
+        assert_eq!("libA", library_of_image(&could, |_| false, |_| false));
+    }
 
     #[test]
     fn export_caller_uses_names_and_internal_caller_uses_annotations_with_removal_controls() {

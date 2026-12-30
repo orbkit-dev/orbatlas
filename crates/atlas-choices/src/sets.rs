@@ -52,6 +52,12 @@ fn is_identifier(token: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// Whether `name` could be a library's: an identifier, or several with a dot between them
+/// (libSceMsgDialog.native).
+fn is_library(name: &str) -> bool {
+    name.split('.').all(is_identifier)
+}
+
 /// Whether `token` has a NID's shape: 11 characters of Sony's base64 alphabet.
 fn is_nid_shape(token: &str) -> bool {
     token.len() == 11
@@ -125,7 +131,7 @@ pub fn read(name: &str, text: &str) -> Result<Set, String> {
             Some((l, n)) => (Some(l.to_string()), n),
             None => (None, head),
         };
-        if library.as_deref().is_some_and(|l| !is_identifier(l))
+        if library.as_deref().is_some_and(|l| !is_library(l))
             || !(is_identifier(token) || is_nid_shape(token))
         {
             faults.push(format!(":{line}: {head}: not `[<library>:]<name or NID>`"));
@@ -345,6 +351,24 @@ mod tests {
             .or_default()
             .insert("libkernel".into());
         e
+    }
+
+    #[test]
+    fn an_entry_s_library_may_have_a_dot_in_its_name() {
+        let read = |head: &str| read("t", &format!("schema {SCHEMA}\n{head}  owner: a reason\n"));
+        let set = read("libSceInvented.native:sceInvented").expect("reads");
+        assert_eq!(
+            Some("libSceInvented.native"),
+            set.entries[0].library.as_deref()
+        );
+        // The controls: a dot with nothing beside it, and a function's name with one.
+        for head in [
+            "libSceInvented.:sceInvented",
+            ".native:sceInvented",
+            "sceInvented.native",
+        ] {
+            assert!(read(head).is_err(), "{head}");
+        }
     }
 
     #[test]

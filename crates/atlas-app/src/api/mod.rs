@@ -1432,7 +1432,7 @@ impl App {
                 .unwrap_or_default(),
             library: lib.to_string(),
             libraries: self
-                .on_edit_function(f, |wb| Ok(wb.session.libraries()))
+                .on_edit_function(f, |wb| Ok(wb.session.images_opened()))
                 .unwrap_or_default(),
             return_bits: self
                 .on_edit_function(f, |wb| {

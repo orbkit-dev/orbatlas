@@ -63,6 +63,29 @@ impl Target {
         TARGETS.iter().copied().find(|t| t.platform == platform)
     }
 
+    /// The include guard of the header of `name`, a library or an image without its extension:
+    /// `ORBIS_LIBSCEPAD_H`, with `kind` before the last part where the header has one
+    /// (`ORBIS_LIBSCEPAD_NAMES_H`). `name` is written in capitals, and each character that a macro's
+    /// name cannot have as a word in small letters: `libSceMsgDialog.native` gives
+    /// `PROSPERO_LIBSCEMSGDIALOG_dot_NATIVE_H`. Nothing else in a guard is in small letters, so a
+    /// name with a dot never gets the guard of another name, `libSceMsgDialog_native` or
+    /// `libSceMsgDialog_dot_native` among them.
+    pub fn guard(&self, name: &str, kind: Option<&str>) -> String {
+        let mut out = format!("{}_", self.prefix);
+        for c in name.chars() {
+            match c {
+                'a'..='z' | 'A'..='Z' | '0'..='9' | '_' => out.push(c.to_ascii_uppercase()),
+                '.' => out.push_str("_dot_"),
+                other => out.push_str(&format!("_u{:x}_", u32::from(other))),
+            }
+        }
+        for part in kind.into_iter().chain(["H"]) {
+            out.push('_');
+            out.push_str(part);
+        }
+        out
+    }
+
     /// The tree a measurement is of: the platform its image names, PS4 where it names none.
     pub fn of(measured: &Value) -> Target {
         measured["image"]["platform"]
@@ -130,6 +153,45 @@ impl Target {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// atl-107.91: a library may have a dot in its name; a macro may not.
+    #[test]
+    fn a_guard_is_a_macro_s_name_and_two_names_never_share_one() {
+        // What every name without a dot had before.
+        assert_eq!("ORBIS_LIBSCEPAD_H", ORBIS.guard("libScePad", None));
+        assert_eq!(
+            "PROSPERO_LIBKERNEL_SYS_NAMES_H",
+            PROSPERO.guard("libkernel_sys", Some("NAMES"))
+        );
+        assert_eq!(
+            "PROSPERO_LIBSCEMSGDIALOG_dot_NATIVE_H",
+            PROSPERO.guard("libSceMsgDialog.native", None)
+        );
+        let names = [
+            "a.b",
+            "a_b",
+            "ab",
+            "a_dot_b",
+            "a__dot__b",
+            "a-b",
+            "a_u2d_b",
+            "a_.b",
+            "a._b",
+            "a..b",
+        ];
+        let guards: std::collections::BTreeSet<String> =
+            names.iter().map(|n| ORBIS.guard(n, None)).collect();
+        assert_eq!(names.len(), guards.len(), "{guards:?}");
+        let is_name = |g: &str| g.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        assert!(guards.iter().all(|g| is_name(g)), "{guards:?}");
+        // The controls: the dot as an underscore gives two names one guard, and the dot kept is no
+        // macro's name.
+        assert_eq!(
+            ORBIS.guard(&"a.b".replace('.', "_"), None),
+            ORBIS.guard("a_b", None)
+        );
+        assert!(!is_name("ORBIS_A.B_H"));
+    }
 
     /// A tree is read from where a root lies and from what its image names; the controls, a
     /// directory named for no platform and an image naming none, are PS4's.

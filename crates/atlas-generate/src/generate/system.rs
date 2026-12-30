@@ -54,7 +54,7 @@ pub fn system_header_text(
     let target = crate::platform::Target::of(measured);
     let header = part.header(target, library);
     let stem = crate::roots::stem(image);
-    let guard = format!("{}_{}_H", target.prefix, stem.to_uppercase());
+    let guard = target.guard(stem, None);
     let other = other_image(measured, image).image;
     let base = base_image(measured);
     let mut out: Vec<String> = banner(

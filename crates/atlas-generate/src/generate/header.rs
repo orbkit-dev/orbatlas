@@ -118,7 +118,7 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
     } = *h;
 
     let target = crate::platform::Target::of(measured);
-    let guard = format!("{}_{}_H", target.prefix, library.to_uppercase());
+    let guard = target.guard(library, None);
     let image = base_image(measured);
     let mut out: Vec<String> = banner(
         &target.header(&format!("{library}.h")),

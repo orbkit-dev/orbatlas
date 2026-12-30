@@ -62,6 +62,11 @@ fn names_file(dir: &Path) {
 
 /// A names file declaring `functions`, each returning a 32-bit integer.
 fn names_file_of(dir: &Path, functions: &[&str]) {
+    names_file_as(dir, LIBRARY, functions);
+}
+
+/// [`names_file_of`], the library called `library`.
+fn names_file_as(dir: &Path, library: &str, functions: &[&str]) {
     let returns = "  returns: \"int32_t\"\n  sources:\n  - {\"for\": [\"returns\"], \"kind\": \
                    \"measurement\", \"fact\": \"returns: a 32-bit write to eax\"}\n";
     let entries: String = functions
@@ -69,9 +74,9 @@ fn names_file_of(dir: &Path, functions: &[&str]) {
         .map(|f| format!("- function: \"{f}\"\n{returns}"))
         .collect();
     let text =
-        format!("schema: \"ps4-abi-names/1\"\nlibrary: \"{LIBRARY}\"\n\nfunctions:\n{entries}");
+        format!("schema: \"ps4-abi-names/1\"\nlibrary: \"{library}\"\n\nfunctions:\n{entries}");
     std::fs::create_dir_all(dir).expect("mkdir");
-    std::fs::write(dir.join(format!("{LIBRARY}.yaml")), text).expect("write");
+    std::fs::write(dir.join(format!("{library}.yaml")), text).expect("write");
 }
 
 /// libSceTiny's header from `doc`, the names file declaring `functions`.
@@ -155,20 +160,25 @@ fn the_header_speaks_for_the_base_image_and_names_the_other() {
 /// Every header generated for `doc` with the names file declaring both functions, and with
 /// `external` naming them from each image's own module table.
 fn headers(dir: &Scratch, doc: &Value) -> BTreeMap<String, String> {
+    headers_of(dir, doc, LIBRARY)
+}
+
+/// [`headers`], the library called `library`.
+fn headers_of(dir: &Scratch, doc: &Value, library: &str) -> BTreeMap<String, String> {
     let measured = dir.join("measured/ps4");
     std::fs::create_dir_all(&measured).expect("mkdir");
     support::write_library(&measured, doc);
-    names_file(&dir.join("names"));
+    names_file_as(&dir.join("names"), library, &[GROWS, LATER]);
     let external = dir.join("external");
     let table = |image: &str, names: &[&str]| {
         let symbols: Vec<Value> = names.iter().map(|n| json!([nid(n), "9.00", n])).collect();
         let path = external.join(format!("system/common/lib/{image}.json"));
         std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-        let doc = json!({"libraries": [{"library": LIBRARY, "export": true, "symbols": symbols}]});
+        let doc = json!({"libraries": [{"library": library, "export": true, "symbols": symbols}]});
         std::fs::write(path, doc.to_string()).expect("write");
     };
-    table("libSceTiny.sprx", &[GROWS]);
-    for image in [SYS, NEO] {
+    table(&format!("{library}.sprx"), &[GROWS]);
+    for image in [&format!("{library}_sys.sprx"), NEO] {
         table(image, &[GROWS, LATER]);
     }
     atlas_generate::generate::generate_with(
@@ -177,9 +187,49 @@ fn headers(dir: &Scratch, doc: &Value) -> BTreeMap<String, String> {
         Some(&external),
         None,
         support::pinned().headers(),
-        &[LIBRARY.into()],
+        &[library.into()],
     )
     .expect("generates")
+}
+
+/// atl-107.91: a dot in a library's or an image's name is no part of a macro's name, so the guards of
+/// the names headers and of a system image's headers write it as a word. The control is the pair
+/// without a dot, whose guards are what they were.
+#[test]
+fn the_guards_of_the_names_and_the_system_headers_have_no_dot() {
+    let guards = |name: &str| {
+        let text = system()
+            .to_string()
+            .replace("libSceTiny.sprx", &format!("{name}.sprx"))
+            .replace(SYS, &format!("{name}_sys.sprx"))
+            .replace("\"libSceTiny\"", &format!("\"{name}\""));
+        let doc: Value = serde_json::from_str(&text).expect("JSON");
+        let dir = Scratch::new("guards");
+        let files = headers_of(&dir, &doc, name);
+        [".names.h", "_sys.h", "_sys.names.h"].map(|end| {
+            let text = &files[&format!("{name}{end}")];
+            let guard = text.lines().find_map(|l| l.strip_prefix("#ifndef "));
+            let guard = guard.expect("a guard").to_string();
+            assert!(text.contains(&format!("#define {guard}\n")), "{text}");
+            guard
+        })
+    };
+    assert_eq!(
+        [
+            "ORBIS_LIBSCETINY_dot_NATIVE_NAMES_H",
+            "ORBIS_LIBSCETINY_dot_NATIVE_SYS_H",
+            "ORBIS_LIBSCETINY_dot_NATIVE_SYS_NAMES_H",
+        ],
+        guards("libSceTiny.native").each_ref().map(String::as_str)
+    );
+    assert_eq!(
+        [
+            "ORBIS_LIBSCETINY_NAMES_H",
+            "ORBIS_LIBSCETINY_SYS_H",
+            "ORBIS_LIBSCETINY_SYS_NAMES_H",
+        ],
+        guards(LIBRARY).each_ref().map(String::as_str)
+    );
 }
 
 /// AC4, AC2: an export only a system image has is declared in that image's own header and names.h,

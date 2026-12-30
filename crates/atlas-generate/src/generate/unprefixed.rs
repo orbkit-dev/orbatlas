@@ -96,7 +96,7 @@ pub fn unprefixed_header_text(
         .collect();
 
     let target = crate::platform::Target::of(measured);
-    let guard = format!("{}_{}_UNPREFIXED_H", target.prefix, library.to_uppercase());
+    let guard = target.guard(library, Some("UNPREFIXED"));
     let image = base_image(measured);
     let mut out: Vec<String> = banner(
         &target.header(&format!("{library}.{UNPREFIXED}.h")),

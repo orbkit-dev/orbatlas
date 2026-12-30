@@ -594,9 +594,10 @@ pub struct Reads {
     pub prototypes: Vec<(String, crate::Proposal)>,
     /// The pinned FreeBSD trees, as a source names them by commit.
     pub trees: Vec<atlas_external::Tree>,
-    /// The function's library, and every library opened: where a call site's code can be shown.
+    /// The function's library, and every library opened with the file name of its image: where a
+    /// call site's code can be shown.
     pub library: String,
-    pub libraries: Vec<String>,
+    pub libraries: Vec<(String, String)>,
     /// The library's constant sets, each a type a return may spell (decision-24).
     pub set_types: Vec<atlas_api::SetType>,
     /// The width the return is established at (decision-24: what a set of one's own made from the
@@ -881,14 +882,22 @@ fn corpus_of(corpus: &str) -> Option<String> {
 /// hashes to. A corpus's image is no library opened.
 fn opens(
     library: &str,
-    libraries: &[String],
+    libraries: &[(String, String)],
     (corpus, image, own, label): (&str, &str, bool, &str),
 ) -> Option<FunctionId> {
     let of = if own {
         library.to_string()
     } else if corpus == atlas_measure::xrefs::SYSTEM {
-        let stem = image.rsplit('/').next()?.split('.').next()?.to_string();
-        libraries.contains(&stem).then_some(stem)?
+        // The library measured from that image, whatever its name; the one named as the image is,
+        // where two are.
+        let file = image.rsplit('/').next()?;
+        let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+        let of = |named: bool| {
+            libraries
+                .iter()
+                .find(|(library, image)| image == file && (!named || library == stem))
+        };
+        of(true).or_else(|| of(false))?.0.clone()
     } else {
         return None;
     };
@@ -1274,7 +1283,7 @@ pub fn evidence(step: &crate::steps::Step, r: &Reads) -> Vec<EvidenceEntry> {
                                 opens: opens(
                                     &r.library,
                                     &r.libraries,
-                                    (&row.corpus, &row.image, row.own, &row.function),
+                                    (&row.corpus, &row.image, row.measured_image, &row.function),
                                 ),
                             })
                             .collect(),
@@ -2075,6 +2084,30 @@ mod prototype_text_tests {
 
     /// atl-107.71: libc's page declares a function pointer around its name, as a parameter and as
     /// what the function returns. The controls: a plain pointer and a value, beside the name.
+    #[test]
+    fn a_call_site_opens_the_library_measured_from_its_image() {
+        let opened = |library: &str, image: &str| (library.to_string(), image.to_string());
+        let libraries = [
+            opened("libSceInvented", "libSceInvented.native.sprx"),
+            // The library named as the image is, second: it is taken for its name, not its place.
+            opened("libSceOther_tools", "libSceOther.sprx"),
+            opened("libSceOther", "libSceOther.sprx"),
+            opened("libSceOwn_native", "libSceOwn.native.sprx"),
+        ];
+        let of = |image: &str| {
+            let site = (atlas_measure::xrefs::SYSTEM, image, false, "fn_40");
+            super::opens("libSceMine", &libraries, site).map(|f| f.library)
+        };
+        let is = |library: &str| Some(library.to_string());
+        assert_eq!(is("libSceInvented"), of("lib/libSceInvented.native.sprx"));
+        assert_eq!(is("libSceOwn_native"), of("libSceOwn.native.sprx"));
+        assert_eq!(is("libSceOther"), of("libSceOther.sprx"));
+        // The controls: the plain file of a library measured from its native one, whose addresses
+        // are others, and an image that no opened library is measured from.
+        assert_eq!(None, of("libSceInvented.sprx"));
+        assert_eq!(None, of("libSceAbsent.sprx"));
+    }
+
     #[test]
     fn a_page_s_function_pointers_stand_around_their_names() {
         let shown = |returns: &str, params: &[&str]| {

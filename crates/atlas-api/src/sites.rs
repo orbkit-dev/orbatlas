@@ -243,7 +243,7 @@ pub struct CallSite {
     /// (`libSceInjectedBundle.sprx`, `eboot.bin`, `NPXS20001/eboot.bin`).
     pub image: String,
     /// The library the image is, among the store's libraries: its name, and whether the project
-    /// measures it. None in a corpus.
+    /// measures it from this image. None in a corpus.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library: Option<(String, bool)>,
     /// The title it is of, in a corpus: a retail title's id, Sony's application's.
@@ -262,7 +262,9 @@ pub struct CallSite {
     pub kind: SiteKind,
     pub record: SiteRecord,
     /// The caller as the code view opens it: a function of a library of the project, one of a
-    /// library nothing measures, or one of a corpus image ([`CorpusImage`]), read only. None where
+    /// library nothing measures, one of a system image that no library's name opens
+    /// ([`SystemImage`]), or one of a corpus image ([`CorpusImage`]), read only: always code of
+    /// [`Self::image`]. None where
     /// it lies in no function.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opens: Option<FunctionId>,

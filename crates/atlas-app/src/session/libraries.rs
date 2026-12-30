@@ -83,6 +83,20 @@ impl Session {
         out
     }
 
+    /// Every library opened with the file name of the image it is measured from.
+    pub(crate) fn images_opened(&self) -> Vec<(String, String)> {
+        self.libraries()
+            .into_iter()
+            .filter_map(|library| {
+                let image = self.with_library(&library, |l| {
+                    let path = l.measured["image"]["source_path"].as_str()?;
+                    Some(path.rsplit('/').next().unwrap_or(path).to_string())
+                })??;
+                Some((library, image))
+            })
+            .collect()
+    }
+
     /// Whether any library opened has a change not saved.
     pub fn any_dirty(&self) -> bool {
         let dirty = |l: &Library| l.dirty;
