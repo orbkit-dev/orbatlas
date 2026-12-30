@@ -1059,7 +1059,8 @@ fn sce_error(name: &str, w: &str) -> bool {
 /// there (`at 0x690`, `address 0x690`); elsewhere it is a value a description may give, such as a
 /// size (`0x28 bytes`). A version is a firmware after that word; elsewhere it is behaviour a
 /// description may state, such as what a function does for a program of SDK 3.00. On a page of
-/// an HTTP library a method is the request's, such as GET. A date alone is
+/// an HTTP library a method is the request's, such as GET, and an input method is how a person
+/// types a text. A date alone is
 /// behaviour, such as the first day a clock counts from; a run's name goes on after its date.
 fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
     let library = section(page, "LIBRARY");
@@ -1091,7 +1092,8 @@ fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
                 Some("a task")
             } else if w.starts_with("decision-") && digits(b, 9, 1) {
                 Some("a decision")
-            } else if lower.starts_with("method") && !http {
+            } else if lower.starts_with("method") && !http && !before.eq_ignore_ascii_case("input")
+            {
                 Some("a method")
             } else if lower.starts_with("0x")
                 && ["at", "address"]
@@ -1162,6 +1164,13 @@ fn no_page_says_how_a_fact_was_learned_and_a_planted_task_is_caught() {
     assert_eq!(1, how_learned(&request).len(), "control");
     let http = request.replace("libkernel", "libSceHttp");
     assert_eq!(Vec::<(String, &str, String)>::new(), how_learned(&http));
+    // An input method is no way to learn a fact; the plant "its method" below is the control.
+    let typed = page.replace(
+        rv,
+        &format!("{rv}The input method starts with the dialog.\n"),
+    );
+    assert_ne!(*page, typed);
+    assert_eq!(Vec::<(String, &str, String)>::new(), how_learned(&typed));
     for (plant, what) in [
         ("(ABI-43)", "a task"),
         ("(decision-24)", "a decision"),
