@@ -26,7 +26,9 @@ cargo run --release --manifest-path <orbatlas>/Cargo.toml -p atlas-cli -- <comma
   image with every input given, without a project. [measure.md](measure.md) has the rules.
 - `ingest-klog [--raw <dir>] [--cut-from <dir>]`: `measured/ps4/hardware/` from the console's runs;
   `--raw` holds each klog to its raw capture, `--cut-from` cuts it again from it with the user id
-  masked ([klog-cut.md](klog-cut.md)).
+  masked ([klog-cut.md](klog-cut.md)). `<dir>` is the store's `hardware/`: a value known from a
+  module's file ([hardware-schema.md](hardware-schema.md#known-values)) is held to the file in that
+  store.
 - `resave`: every file a person wrote (names/, annotations/, sets/, the runs' records) written again
   under orbatlas's schema names; names/ and annotations/ through the desktop's save.
 - `fill-reading-fingerprints [--platform <p>] [--library <name>] [--dry-run]`: the saved reasons of

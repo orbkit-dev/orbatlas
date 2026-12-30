@@ -5,9 +5,11 @@
 //! run with its provenance and control, every number from a run whose control passed, a stepped
 //! record's changes recomputed from its dumps. Moved from atlas-measure's `hardware` (decision-8).
 
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use super::{is_sdk, padding_faults, Fault};
+use crate::hardware::known::{known, Known};
 use crate::hardware::{
     compare_steps, hex32, holds_user_id, is_console, parse_dump, parse_hex_string, size_of, sizing,
     StepBytes, SCHEMA, USER_TOKEN,
@@ -429,6 +431,7 @@ fn validate_structure(at: &str, rec: &Value, runs: &Map<String, Value>, f: &mut 
             "no corroboration, and no statement that there is none",
         ));
     }
+    known_ok(at, rec, &obs, f);
     // An input is bytes the harness sets and the call did not write: one that overlaps what an
     // observation saw written contradicts itself.
     for (i, input) in rec["inputs"].as_array().into_iter().flatten().enumerate() {
@@ -459,6 +462,43 @@ fn validate_structure(at: &str, rec: &Value, runs: &Map<String, Value>, f: &mut 
                 ));
             }
         }
+    }
+}
+
+/// What was known of a structure's bytes without its dumps, computed again from the values and the
+/// dumps: where each begins a field, or why not, and the widths that fit.
+fn known_ok(at: &str, rec: &Value, obs: &[Value], f: &mut Vec<Fault>) {
+    let Some(given) = rec.get("known") else {
+        return;
+    };
+    let at = format!("{at}.known");
+    let list: Vec<Known> = match Deserialize::deserialize(given) {
+        Ok(list) => list,
+        Err(e) => {
+            f.push(fault(
+                at,
+                "bad-known",
+                format!("not a list of known values: {e}"),
+            ));
+            return;
+        }
+    };
+    let of = |k: &Known| {
+        k.values
+            .iter()
+            .cloned()
+            .map(|v| (k.offset, v))
+            .collect::<Vec<_>>()
+    };
+    match known(obs, list.iter().flat_map(of).collect()) {
+        Err(e) => f.push(fault(at, "known-not-in-the-dump", e)),
+        Ok(again) if json!(again) != *given => f.push(fault(
+            at,
+            "known-disagrees-with-observation",
+            "where a known value begins a field, or why it shows none, and the widths that fit are \
+             what the values and the dumps give",
+        )),
+        Ok(_) => {}
     }
 }
 

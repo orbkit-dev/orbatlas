@@ -114,7 +114,10 @@ pub(super) fn root_files(runs: &[&Run]) -> Result<BTreeMap<String, String>, Stri
                 return Err(format!("{key}: runs disagree about which function this is"));
             }
             let (section, value) = match kind {
-                0 => ("structures", structure(&from, &task, &list)),
+                0 => {
+                    let of = structure(&from, &task, &list);
+                    ("structures", of.map_err(|e| format!("{key}: {e}"))?)
+                }
                 1 => ("read_floors", floor(&from, &task, &list)),
                 // ps4-abi ABI-55: present only in a file some stepped run reaches.
                 3 => (
@@ -144,7 +147,7 @@ pub(super) fn root_files(runs: &[&Run]) -> Result<BTreeMap<String, String>, Stri
     Ok(out)
 }
 
-pub(super) fn structure(from: &Value, task: &str, list: &[&Observed]) -> Value {
+pub(super) fn structure(from: &Value, task: &str, list: &[&Observed]) -> Result<Value, String> {
     let mut observations: Vec<Value> = list.iter().map(|o| o.value.clone()).collect();
     let mut corroboration = Vec::new();
     for o in &mut observations {
@@ -226,17 +229,24 @@ pub(super) fn structure(from: &Value, task: &str, list: &[&Observed]) -> Value {
     } else {
         rec["corroboration"] = json!(corroboration);
     }
+    let values = list.iter().flat_map(|o| o.known.iter().cloned()).collect();
+    let known = known(rec["observations"].as_array().map_or(&[], |o| o), values)?;
     not_established.insert(
         "types".into(),
-        json!(
+        json!(if known.is_empty() {
             "a written byte is a byte: nothing here says where a field begins or what its type is"
-        ),
+        } else {
+            "a written byte is a byte: nothing here says where a field begins or what its type is, but for the values known without the dump (see known)"
+        }),
     );
+    if !known.is_empty() {
+        rec["known"] = json!(known);
+    }
     if !inputs.is_empty() {
         rec["inputs"] = json!(inputs);
     }
     rec["not_established"] = Value::Object(not_established);
-    rec
+    Ok(rec)
 }
 
 /// `[from, end)` without the holes, as `[[start, end], ...]`.

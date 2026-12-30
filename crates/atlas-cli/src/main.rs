@@ -86,6 +86,8 @@ const USAGE: &str = "usage:
                       [--raw <dir of raw captures>] [--cut-from <dir of raw captures>] [--check]
                  --cut-from cuts every klog again from its raw capture, the user ids masked
                  (docs/klog-cut.md), then holds it to it
+                 --raw is the store's hardware/: a value known from a module's file is held to the
+                 file in that store (docs/hardware-schema.md)
   atlas-cli hints --library <name> --callers <dir>... [--out <file>] [--measured <dir>]
                 [--external <dir>]
                  into ~/.cache/ps4-abi-hints/<library>.json unless --out, where the desktop reads them

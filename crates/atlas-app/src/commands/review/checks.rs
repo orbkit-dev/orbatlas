@@ -726,6 +726,18 @@ pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
             "{run}: {raw} is the owner's capture, not public and not in the pull request: the \
              klog is held to the cut's rule, not to the capture"
         ));
+        let corroboration = doc["corroboration"].as_array().into_iter().flatten();
+        let files: BTreeSet<&str> = corroboration
+            .filter_map(|c| c["source"]["image"].as_str())
+            .collect();
+        if !files.is_empty() {
+            let files: Vec<&str> = files.into_iter().collect();
+            lines.push(format!(
+                "{run}: values are known from {}, the owner's module files, which are not public \
+                 either: their form is held here, and the files by ingest-klog --raw",
+                files.join(", ")
+            ));
+        }
     }
     // measured/hardware is what ingest-klog gives the head's runs, byte for byte.
     let given =

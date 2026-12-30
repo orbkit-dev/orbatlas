@@ -590,6 +590,66 @@ fn the_references_klogs_are_their_raw_captures_masked() {
     assert!(err.contains("filtered to"), "{err}");
 }
 
+/// Every value the reference knows from a module's file is what the store's file gives
+/// ([`atlas_measure::hardware::verify_images`]). The control: a copy that says another sha256, and
+/// one that says another value, are refused.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn the_references_values_from_a_module_file_are_the_files() {
+    use atlas_measure::hardware::verify_images;
+    let theirs = atlas_testkit::reference::root().join("hardware");
+    let n = verify_images(&theirs, &store()).unwrap_or_else(|e| panic!("the reference: {e}"));
+    assert!(n > 0, "no value checked");
+    for (key, faulty) in [("sha256", "another sha256"), ("bytes", "does not give")] {
+        let s = Scratch::new(&format!("module-file-{key}"));
+        let copy = s.0.join("hardware");
+        assert!(
+            copy_with_one_value(&theirs, &copy, key),
+            "no value to change"
+        );
+        let err = verify_images(&copy, &store()).expect_err("a changed value is refused");
+        assert!(err.contains(faulty), "{err}");
+    }
+}
+
+/// `from`'s records copied to `to`, `key` of the first value known from a module's segment changed:
+/// whether one was.
+fn copy_with_one_value(from: &Path, to: &Path, key: &str) -> bool {
+    let mut changed = false;
+    std::fs::create_dir_all(to).expect("mkdir");
+    for entry in std::fs::read_dir(from).expect("hardware/") {
+        let path = entry.expect("an entry").path();
+        let dest = to.join(path.file_name().expect("a name"));
+        if path.is_dir() {
+            changed |= copy_with_one_value(&path, &dest, key);
+            continue;
+        }
+        let mut bytes = std::fs::read(&path).expect("read");
+        if !changed && path.extension().is_some_and(|e| e == "json") {
+            let mut doc: Value = serde_json::from_slice(&bytes).expect("json");
+            let mut all = doc["corroboration"].as_array_mut().into_iter().flatten();
+            let of_a_segment = |c: &&mut Value| {
+                let reads = c["source"]["reads"].as_str();
+                reads.is_some_and(|r| r.starts_with("segment_size"))
+            };
+            if let Some(c) = all.find(of_a_segment) {
+                let held = if key == "bytes" {
+                    &mut c[key]
+                } else {
+                    &mut c["source"][key]
+                };
+                let was = held.as_str().expect("hex");
+                let last = if was.ends_with('0') { "1" } else { "0" };
+                *held = format!("{}{last}", &was[..was.len() - 1]).into();
+                changed = true;
+                bytes = serde_json::to_vec(&doc).expect("json");
+            }
+        }
+        std::fs::write(&dest, &bytes).expect("write");
+    }
+    changed
+}
+
 /// `from` copied to `to`, the first klog's first `user id <user>` written as a number instead:
 /// whether one was.
 fn copy_planted(from: &Path, to: &Path) -> bool {

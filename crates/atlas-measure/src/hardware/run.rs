@@ -4,6 +4,7 @@
 //! One run: its record and its log read together, every observation held to what the record
 //! declares, and the run's directory.
 
+use super::sources::{corroborate, Told};
 use super::*;
 
 /// The guard-catch control's verdict (ps4-abi ABI-102): the runtime's own read of `bytes`, searched with the
@@ -149,7 +150,13 @@ pub(super) fn read_run(
         record.insert("stepped".into(), Value::Object(stepped_verdicts));
     }
 
-    corroborate(&doc, &mut observed, gates.control_passed).map_err(e)?;
+    let told = Told {
+        doc: &doc,
+        log_text: &log_text,
+        by_tag: &by_tag,
+        control_passed: gates.control_passed,
+    };
+    corroborate(&told, &mut observed).map_err(e)?;
 
     Ok(Run {
         id: id.to_string(),
@@ -286,6 +293,7 @@ fn read_target(
             from,
             task,
             value,
+            known: Vec::new(),
         };
         return Ok((library, Some(seen)));
     }
@@ -320,6 +328,7 @@ fn read_target(
         from,
         task,
         value,
+        known: Vec::new(),
     };
     Ok((library, Some(seen)))
 }
@@ -685,71 +694,6 @@ fn observe(
         }
         other => return Err(format!("targets.{tag}: no method {other:?}")),
     })
-}
-
-/// Corroboration: each claimed value has to be in the dump where it is claimed to be. A run whose
-/// control failed has no dump to hold it, and yields nothing to corroborate.
-fn corroborate(doc: &Value, observed: &mut [Observed], control_passed: bool) -> Result<(), String> {
-    let claimed = doc["corroboration"]
-        .as_array()
-        .ok_or_else(|| "corroboration is a list".to_string())?;
-    for (i, c) in claimed.iter().enumerate().filter(|_| control_passed) {
-        let here = format!("corroboration[{i}]");
-        let cm = c
-            .as_object()
-            .ok_or_else(|| format!("{here} is an object"))?;
-        unknown_keys(cm, CORROBORATION_KEYS, &here)?;
-        for key in ["reads_as", "matches"] {
-            strings(&c[key], &format!("{here}.{key}"))?;
-        }
-        let tag = strings(&c["tag"], "tag")?;
-        let offset = c["offset"]
-            .as_u64()
-            .ok_or_else(|| format!("{here}.offset is a number"))? as usize;
-        // decision-14: a masked user id is equal only to a masked user id.
-        let want = c["bytes"]
-            .as_str()
-            .and_then(parse_dump)
-            .filter(|b| !b.is_empty())
-            .ok_or_else(|| {
-                format!("{here}.bytes is hex bytes, {USER_TOKEN} for a masked user id")
-            })?;
-        let source = c["source"]
-            .as_object()
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| format!("{here}.source says where the matching value comes from"))?;
-        if !(source.contains_key("raw_line") && source.contains_key("text")
-            || source.contains_key("harness"))
-        {
-            return Err(format!(
-                "{here}.source is {{raw_line, text}} or {{harness}}"
-            ));
-        }
-        let Some(obs) = observed
-            .iter_mut()
-            .find(|o| o.kind == Kind::Structure && o.value["tag"] == tag)
-        else {
-            return Err(format!("{here}: no two-fill observation tagged {tag}"));
-        };
-        let dump = obs.value["first_fill_dump"]
-            .as_str()
-            .and_then(parse_dump)
-            .unwrap_or_default();
-        if dump.get(offset..offset + want.len()) != Some(want.as_slice()) {
-            return Err(format!(
-                "{here}: the dump of {tag} does not hold {} at {offset}",
-                dump_string(&want)
-            ));
-        }
-        let mut entry = c.clone();
-        entry["run"] = json!(id_of(doc));
-        if let Some(list) = obs.value["corroboration"].as_array_mut() {
-            list.push(entry);
-        } else {
-            obs.value["corroboration"] = json!([entry]);
-        }
-    }
-    Ok(())
 }
 
 /// What a directory run's record claims beyond a flat one's, checked against its log and its

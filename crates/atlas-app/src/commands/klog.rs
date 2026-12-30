@@ -19,7 +19,8 @@ pub struct IngestKlog {
     /// The reference root's files, by default measured/hardware.
     pub out: Option<PathBuf>,
     pub external: Option<PathBuf>,
-    /// The raw captures each klog is held to before anything is read.
+    /// The raw captures each klog is held to before anything is read, `<store>/hardware`. The module
+    /// files a value was known from are held to the store beside them.
     pub raw: Option<PathBuf>,
     /// The raw captures each klog is cut from again, the user ids masked (decision-14), before it
     /// is held to them and read.
@@ -93,6 +94,15 @@ pub fn ingest_klog(k: &IngestKlog, io: &mut Io<'_>) -> i32 {
     if let Some(raw) = k.raw.as_ref().or(k.cut_from.as_ref()) {
         match atlas_measure::hardware::verify_raw(&dir, raw) {
             Ok(n) => io.err(&format!("{n} klog(s) are what their raw capture holds")),
+            Err(e) => {
+                io.err(&format!("FAILED  {e}"));
+                return 1;
+            }
+        }
+        let store = raw.parent().unwrap_or(Path::new(""));
+        match atlas_measure::hardware::verify_images(&dir, store) {
+            Ok(0) => {}
+            Ok(n) => io.err(&format!("{n} value(s) are what their module file holds")),
             Err(e) => {
                 io.err(&format!("FAILED  {e}"));
                 return 1;

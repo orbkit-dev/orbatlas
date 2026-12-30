@@ -15,6 +15,8 @@ pub use crate::schema::HARDWARE as SCHEMA;
 
 use crate::measured::{Corroboration, Extent, Structure};
 
+pub mod known;
+
 /// A word as the klog spells it: eight hex digits.
 pub fn hex32(s: &str) -> Option<u32> {
     let s = s.trim();
@@ -147,16 +149,24 @@ pub struct Sizing {
 /// +0 on, or from the end of an input declared to begin at +0. `None` where they did not, or where
 /// one byte between the input and the first one written is of neither.
 pub fn sizing(observation: &Value) -> Option<Sizing> {
-    let number = |v: &Value, key: &str| v[key].as_u64();
-    let written = &observation["written"];
-    let (first, end) = (number(written, "first")?, number(written, "end")?);
+    let (first, end) = written(observation)?;
     let covered = match observation.get("input") {
         None => first == 0,
-        Some(input) => number(input, "offset") == Some(0) && number(input, "bytes") == Some(first),
+        Some(input) => {
+            input["offset"].as_u64() == Some(0) && input["bytes"].as_u64() == Some(first)
+        }
     };
+    covered.then_some(Sizing { end, input: first })
+}
+
+/// `[first, end)` as both calls of `observation` wrote it: `None` where one of them did not return
+/// 0, or a byte was seen written in one fill only.
+pub fn written(observation: &Value) -> Option<(u64, u64)> {
+    let written = &observation["written"];
     let clean = observation["rc"] == json!([0, 0])
         && observation["one_fill_only"] == json!({"0xaa": 0, "0x55": 0});
-    (covered && clean).then_some(Sizing { end, input: first })
+    let ends = written["first"].as_u64().zip(written["end"].as_u64());
+    ends.filter(|_| clean)
 }
 
 /// What a call did to an input, read from the dump after it.
@@ -389,6 +399,9 @@ pub struct Sized {
     pub written: Option<Vec<[u64; 2]>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub corroboration: Option<Vec<Corroboration>>,
+    /// What was known of its bytes without the dumps, by offset (atl-107.94).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub known: Vec<known::Known>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }

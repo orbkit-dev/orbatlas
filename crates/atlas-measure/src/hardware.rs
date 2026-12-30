@@ -16,6 +16,7 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use atlas_format::hardware::known::{known, KnownValue};
 use atlas_format::hardware::{
     compare_steps, dump_string, hex32, hex8, hex_string, holds_user_id, is_console, mask_text,
     parse_dump, StepBytes,
@@ -54,6 +55,7 @@ const RUN_KEYS: &[&str] = &[
     "void",
     "context",
     "corroboration",
+    "expected",
 ];
 /// A directory run's record: a flat one's keys, the calls it made that measure nothing, the
 /// guard-catch control that gates its floors (ps4-abi ABI-102), and, where recorded, the host process's SDK
@@ -139,6 +141,8 @@ struct Observed {
     from: Value,
     task: String,
     value: Value,
+    /// What was known of its dump without reading it, by offset (atl-107.94).
+    known: Vec<(u64, KnownValue)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -162,14 +166,18 @@ struct Run {
 
 // --- the parts, a module each --------------------------------------------------------------------
 
+mod expected;
 mod fills;
 mod log;
+mod module_file;
 mod records;
 mod run;
+mod sources;
 mod stepped;
 mod user_id;
 use fills::*;
 pub use log::*;
+pub use module_file::verify_images;
 pub use records::*;
 pub use run::*;
 use stepped::*;

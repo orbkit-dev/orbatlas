@@ -37,3 +37,80 @@ the observations again (`input-disagrees-with-observation`).
 
 The input is a field of the structure: a field may begin at +0 and where the writes begin, and none
 lies across that line (`field-across-the-input`).
+
+## Known values
+
+A dump says which bytes a call wrote. It does not say where one field ends and the next begins. A
+value that somebody knew without reading the dump does: where the dump holds it, a field begins. A
+run's record gives such values in two lists.
+
+`corroboration` names one value of one observation each:
+
+```json
+{"tag": "mod1", "offset": 264, "bytes": "00 40 1a 00 00 00 00 00", "reads_as": "0x1a4000",
+ "matches": "where the kernel says the mapping begins", "source": {"dump": "query", "offset": 0}}
+```
+
+`source` has one of these forms, and `ingest-klog` holds the value to it:
+
+| form | the value is known from |
+|---|---|
+| `raw_line`, `text` | the line `text` of the raw log, which holds the value as a whole word |
+| `klog_line`, `words`, `minus` | what line `klog_line` of the run's klog says after `words`, less what it says after `minus` |
+| `dump`, `offset`, `width`, `minus` | `width` bytes at `offset` of the dump of another function's call, less those at `minus` |
+| `image`, `sha256`, `reads` | the file a module was loaded from: `file_name`, `segment_size[k]` (in whole pages), `segment_count` or `dynamic_data` |
+| `harness` | what the program's author says. It is shown and proves nothing |
+
+`minus` is optional, and so is `width`, which is that of `bytes` where it is left out. A line that is
+quoted is one of text: a row of a dump, an extent or a fault is the result itself, of whatever call,
+and is refused. The time and the level that a line begins with are not what it says. A line printed after the call may repeat the dump, so such a source carries `after_the_call`. The file of a
+module is the owner's and is never published: the record has its path, its sha256 and the value, and
+`ingest-klog --raw` holds them to the file in the store.
+
+`expected` names a word of the lines `<tag>: expected: …` that a program prints before its calls. It
+is read for every valid call of the function, so that none is chosen for agreeing:
+
+```json
+{"function": "synthQuery", "arg": 1, "word": "start", "plus": "length", "offset": 8, "bytes": 8}
+```
+
+`bytes` is the width of a number and `text: true` stands for text, which ends at a comma or a
+semicolon. `plus` adds the number after another word. The value follows the word after a space, `=`
+or `:`. A line without the word expects nothing, and the observation lists the word in
+`expected_not_said`, so that a reader sees which calls it was not read for. A line that has it and
+disagrees with the dump refuses the record, unless `except` gives the tag and a
+reason; the observation then says so in `expected_left_out`.
+
+### `known` of a structure
+
+`ingest-klog` writes what the values show, by offset, and the validator computes it again from the
+observations (`known-disagrees-with-observation`):
+
+```json
+"known": [{"offset": 0, "values": [{"run": "…", "tag": "…", "kind": "integer", "bytes": "03 00 00 00",
+            "reads_as": "0x3", "source": {…}}, …],
+           "proved": {"values": 2}, "widths": {"integer": [1, 2, 4]}}]
+```
+
+`proved` says why a field begins there. One of these is enough:
+
+- `values`: that many different values, none of them 0, are known at the offset. Two are different
+  where a byte that both hold differs. A number written once with 2 bytes and once with 1 is one
+  value, and so is one seen in two calls.
+- `stretch`: at least two known values of one observation touch each other, and together have at
+  least 3 bytes that are not 0. A value that is itself 0 ends a stretch, and a value refused for
+  another reason below is of none.
+
+Where a value ends is what its record says. A number that ends in zeros reads the same with fewer
+bytes, so it may touch the next value only by the width that a person gave it. `given_widths` of a
+stretch lists such values where the proof needs them, and every text about the field says that it
+rests on them.
+
+Without `proved`, `why_not` gives the reason. Two values of which one begins inside the other show no
+field, nor do values of two kinds, nor integers that no one width reads. A value of a void observation, of a run whose control failed, or of a masked user id is no
+known value.
+
+`widths` are those the field may have. For an integer they are the widths at which every value known
+there reads the same, up to the next field that is shown. For text and bytes, `between` gives the
+most bytes a value filled and the most that may still be of the field. Where only one width is left,
+the width is shown too; otherwise only the begin is.
