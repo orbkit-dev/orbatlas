@@ -17,12 +17,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
-use atlas_format::reach::{Direction, ARGUMENTS};
+use atlas_format::reach::{By, Direction, ARGUMENTS, COPIES};
 use iced_x86::{
     ConditionCode, Decoder, DecoderOptions, EncodingKind, FlowControl, Instruction,
     InstructionInfo, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register, UsedMemory,
 };
 
+use super::copy::{joined, moves, Move, Piece, FIELD};
 use super::value::{Base, From, Steps, Value, FRAME};
 use super::Code;
 
@@ -85,6 +86,18 @@ pub struct Given {
     pub steps: Steps,
 }
 
+/// A copy of one object that an argument is, or is made, without the way to it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Copied {
+    pub argument: u8,
+    pub offset: i64,
+    pub bytes: u64,
+    pub direction: Direction,
+    pub by: By,
+    pub at: Vec<u64>,
+    pub function: u64,
+}
+
 /// What a function reaches through its arguments, itself and in what it calls.
 #[derive(Debug, Clone, Default)]
 pub struct Summary {
@@ -92,11 +105,14 @@ pub struct Summary {
     /// byte it repeats where every way to it stores the same.
     pub accesses: BTreeMap<Place, (Chain, Option<u8>)>,
     pub given: BTreeMap<Given, Chain>,
+    pub copies: BTreeMap<Copied, Chain>,
     /// For each input, the arguments first, what of it was not followed (atlas-format's
     /// `reach::LOST`).
     pub lost: [BTreeSet<&'static str>; INPUTS.len()],
     /// What the two registers of a returned value may be made from.
     returned: [From; 2],
+    /// What each register no callee need keep ([`VOLATILE`]) may hold of the inputs at a return.
+    leaves: [From; 16],
     /// The bytes read above the return address, from and to, counted from the stack pointer at the
     /// entry: its caller's. To [`i64::MAX`]: from an address taken there on.
     stack: BTreeSet<(i64, i64)>,
@@ -146,12 +162,25 @@ impl Summary {
         }
     }
 
+    fn copy(&mut self, copied: Copied, chain: Chain) {
+        let there = self.copies.entry(copied).or_insert_with(|| chain.clone());
+        if shorter(&chain, there) {
+            *there = chain;
+        }
+    }
+
     /// The inputs anything at all is done through.
     fn used(&self) -> From {
         let accesses = self.accesses.keys().map(|p| p.argument);
         let given = self.given.keys().map(|g| g.argument);
         let lost = bits(From::MAX).filter(|a| !self.lost[usize::from(*a)].is_empty());
         accesses.chain(given).chain(lost).fold(0, |m, a| m | 1 << a)
+    }
+
+    /// The inputs something is reached through. One only handed on, stored or given to code not read
+    /// is none of them: that is said of every register an argument may be passed in.
+    fn reached(&self) -> From {
+        self.accesses.keys().fold(0, |m, p| m | 1 << p.argument)
     }
 
     /// The argument `value` points to, with the offset and the steps; or that it was not followed.
@@ -215,6 +244,17 @@ impl Summary {
                     ..g.clone()
                 };
                 self.give(given, way(chain));
+            }
+            // An element's, whichever it is, is no copy of the argument.
+            for (c, chain) in &callee.copies {
+                if c.argument == n && steps.is_exact() {
+                    let copied = Copied {
+                        argument,
+                        offset: offset.wrapping_add(c.offset),
+                        ..c.clone()
+                    };
+                    self.copy(copied, way(chain));
+                }
             }
         }
     }
@@ -302,6 +342,13 @@ struct State {
     aligned: Option<(i64, i64)>,
     /// What slots held whose place is no longer known.
     dropped: From,
+    /// What each register may still hold of what the calls since its last write were given: a callee
+    /// need not keep it, and may leave it.
+    left_by_calls: [From; 16],
+    /// How many low bytes of each register were written since, all else as the calls left it.
+    written_low: [usize; 16],
+    /// The return address was written, so a return jumps to another place.
+    returns_elsewhere: bool,
 }
 
 impl State {
@@ -321,6 +368,9 @@ impl State {
             compared: None,
             aligned: None,
             dropped: 0,
+            left_by_calls: [0; 16],
+            written_low: [0; 16],
+            returns_elsewhere: false,
         }
     }
 
@@ -343,6 +393,13 @@ impl State {
             self.unalign();
         }
         self.dropped |= other.dropped;
+        for (a, b) in self.left_by_calls.iter_mut().zip(other.left_by_calls) {
+            *a |= b;
+        }
+        for (a, b) in self.written_low.iter_mut().zip(other.written_low) {
+            *a = (*a).min(b);
+        }
+        self.returns_elsewhere |= other.returns_elsewhere;
         let keys: BTreeSet<SlotKey> = self
             .slots
             .keys()
@@ -427,6 +484,7 @@ impl State {
             return;
         }
         let place = slot_key(to);
+        self.returns_elsewhere |= self.may_write_return_address(to, width);
         for (key, slot) in std::mem::take(&mut self.slots) {
             let Some((aligned, offset)) = place else {
                 self.leave(key, slot.forgotten());
@@ -455,6 +513,27 @@ impl State {
                     self.leave((aligned, from), beside);
                 }
             }
+        }
+    }
+
+    /// Whether a write of `width` bytes at the frame address `to` may cover the return address. One of
+    /// a width or at a place not known stays in the object it starts in.
+    fn may_write_return_address(&self, to: Value, width: Option<u64>) -> bool {
+        match (slot_key(to), to) {
+            (Some(key), _) => {
+                let (least, most) = self.bounds(key);
+                let end = width.map_or(i64::MAX, |w| most.saturating_add_unsigned(w));
+                least < ABOVE && end > 0 && (width.is_some() || most >= 0)
+            }
+            (
+                None,
+                Value::Known {
+                    base: Base::Frame,
+                    offset,
+                    ..
+                },
+            ) => (0..ABOVE).contains(&offset),
+            _ => false,
         }
     }
 
@@ -586,11 +665,14 @@ impl State {
             _ => Value::UNKNOWN,
         };
         let (scale, displacement) = rest;
-        Some(
-            part(base)
-                .plus(part(index).times(i64::from(scale)))
-                .plus(Value::number(displacement as i64)),
-        )
+        let scale = i64::from(scale);
+        // One register twice is one value: `x + 2 * x` is a multiple of 3, whatever `x` is.
+        let sum = if base == index {
+            part(index).times(scale + 1)
+        } else {
+            part(base).plus(part(index).times(scale))
+        };
+        Some(sum.plus(Value::number(displacement as i64)))
     }
 
     /// The address of the instruction's memory operand.
@@ -798,6 +880,8 @@ fn is_system_call(i: &Instruction) -> bool {
 pub struct Reader<'a> {
     code: &'a Code,
     bodies: HashMap<u64, Rc<BTreeMap<u64, Instruction>>>,
+    /// The moves from memory to memory of each function.
+    moves: HashMap<u64, Rc<Vec<Move>>>,
     /// Each function's place among those that call one another in a ring.
     rings: HashMap<u64, usize>,
     summaries: HashMap<(u64, Constants), Rc<Summary>>,
@@ -811,6 +895,7 @@ impl<'a> Reader<'a> {
         Reader {
             code,
             bodies: HashMap::new(),
+            moves: HashMap::new(),
             rings: HashMap::new(),
             summaries: HashMap::new(),
             variants: HashMap::new(),
@@ -1024,6 +1109,12 @@ impl<'a> Reader<'a> {
                 state.registers[n] = Value::Unknown {
                     from: source | kept,
                 };
+                if surely(r.access()) {
+                    state.written_low[n] = state.written_low[n].max(low_bytes(register));
+                    if register.size() >= 4 {
+                        state.left_by_calls[n] = 0;
+                    }
+                }
             }
             if let Some(v) = vector(register) {
                 state.vectors[v] = None;
@@ -1052,6 +1143,8 @@ impl<'a> Reader<'a> {
         let moved = i.stack_pointer_increment();
         if is_call(i) {
             state.registers[RSP] = rsp;
+            state.left_by_calls = self.left(start, i, &old);
+            state.written_low = [0; 16];
             for r in VOLATILE {
                 state.registers[r] = Value::UNKNOWN;
             }
@@ -1134,6 +1227,31 @@ impl<'a> Reader<'a> {
         all.map(|from| from & !FRAME)
     }
 
+    /// What each register may still hold after the call, or the jump out of the function, at `i`: of a
+    /// function read, what it leaves there; of code not read, what stood there. Nothing in those it
+    /// returns in ([`Reader::returned`]), nor in those it keeps.
+    fn left(&mut self, start: u64, i: &Instruction, state: &State) -> [From; 16] {
+        let held = |r: usize| state.registers[r].from() | state.left_by_calls[r];
+        let mut left = [0; 16];
+        let callee = match self.target(i) {
+            Some(Target::Function(to)) if self.rings.get(&to) != self.rings.get(&start) => {
+                Some(self.summary(to, [None; ARGUMENTS as usize]))
+            }
+            _ => None,
+        };
+        for r in VOLATILE {
+            left[r] = !FRAME
+                & match &callee {
+                    _ if r == RAX || r == RDX => 0,
+                    Some(callee) => (0..INPUTS.len())
+                        .filter(|n| callee.leaves[r] & (1 << n) != 0)
+                        .fold(0, |all, n| all | held(INPUTS[n])),
+                    None => held(r),
+                };
+        }
+        left
+    }
+
     /// How many registers the import `nid` of `library` may take: as many as its ceiling allows, and
     /// every one where it has none that counts.
     fn taken(&mut self, nid: &str, library: Option<&str>) -> usize {
@@ -1184,6 +1302,13 @@ impl<'a> Reader<'a> {
                 above(i, state, m, &mut out);
             }
             leaks(i, state, facts, &taken, &mut out);
+            // A register used as a call left it.
+            for r in facts.used_registers().iter().filter(|r| reads(r.access())) {
+                let n = r.register().full_register().number();
+                if r.register().is_gpr() && r.register().size() > state.written_low[n] {
+                    out.lose(state.left_by_calls[n], "unknown-pointer");
+                }
+            }
             out.lose(state.dropped, "stack");
             if is_system_call(i) {
                 let passed = given(&state.inputs()[..PASSED]) | state.registers[10].from();
@@ -1196,6 +1321,17 @@ impl<'a> Reader<'a> {
             if i.flow_control() == FlowControl::Return {
                 out.returned[0] |= state.registers[RAX].from();
                 out.returned[1] |= state.registers[RDX].from();
+                for r in VOLATILE {
+                    out.leaves[r] |= state.registers[r].from() | state.left_by_calls[r];
+                }
+                if state.returns_elsewhere || state.registers[RSP] != Value::exact(Base::Frame, 0) {
+                    // A jump, to code not read.
+                    out.unread(state, "indirect-jump");
+                    out.onward = true;
+                    for returned in &mut out.returned {
+                        *returned |= state.alive();
+                    }
+                }
             }
             // Out of the function, by a call or for good.
             let leaves = successors(i, state)
@@ -1205,6 +1341,12 @@ impl<'a> Reader<'a> {
                 self.leave(start, i, state, &body, &mut out);
             }
         }
+        let moves = Rc::clone(
+            self.moves
+                .entry(start)
+                .or_insert_with(|| Rc::new(moves(&body))),
+        );
+        copies(&moves, &body, &states, start, &mut out);
         if taken.0[2] != i64::MAX {
             out.stack.insert((taken.0[2], i64::MAX));
         }
@@ -1262,10 +1404,20 @@ impl<'a> Reader<'a> {
                 let callee = self.summary(to, constants);
                 out.take(&callee, &inputs, i.ip());
                 out.take_stack(&callee, state, call);
+                let reached = callee.reached();
+                for (n, r) in INPUTS.into_iter().enumerate() {
+                    if reached & (1 << n) != 0 {
+                        out.lose(state.left_by_calls[r], "unknown-pointer");
+                    }
+                }
                 if !call {
                     let [first, second] = through(&callee, &inputs);
                     out.returned[0] |= first;
                     out.returned[1] |= second;
+                    let left = self.left(start, i, state);
+                    for (all, from) in out.leaves.iter_mut().zip(left) {
+                        *all |= from;
+                    }
                     out.onward |= callee.onward;
                     for (n, value) in inputs.iter().enumerate() {
                         if callee.left & (1 << n) == 0 {
@@ -1301,6 +1453,9 @@ impl<'a> Reader<'a> {
                         function: start,
                         steps,
                     };
+                    if let Some(copied) = copied_by_import(&given, &inputs) {
+                        out.copy(copied, Vec::new());
+                    }
                     out.give(given, Vec::new());
                 }
                 out.lose(state.words(call), "stack");
@@ -1583,7 +1738,105 @@ fn accesses(i: &Instruction, state: &State, m: &UsedMemory, function: u64, out: 
             function,
             steps,
         };
+        // The whole of a string instruction repeated a constant number of times.
+        let moved = matches!(
+            i.mnemonic(),
+            Mnemonic::Movsb | Mnemonic::Movsw | Mnemonic::Movsd | Mnemonic::Movsq
+        );
+        if moved
+            && i.is_string_instruction()
+            && steps.is_exact()
+            && width > element(i, m).max(FIELD)
+        {
+            let copied = Copied {
+                argument,
+                offset,
+                bytes: width,
+                direction,
+                by: By::String,
+                at: vec![i.ip()],
+                function,
+            };
+            out.copy(copied, Vec::new());
+        }
         out.access(place, Vec::new(), fill);
+    }
+}
+
+/// The copy an import that copies memory makes of what it is `given`, for a constant number of
+/// bytes.
+fn copied_by_import(given: &Given, inputs: &Inputs) -> Option<Copied> {
+    let copies = COPIES.iter().any(|n| atlas_shared::nid(n) == given.nid);
+    let direction = match given.parameter {
+        0 => Direction::Write,
+        1 => Direction::Read,
+        _ => return None,
+    };
+    let bytes = inputs[2].as_number().and_then(|n| u64::try_from(n).ok())?;
+    (copies && bytes > 0 && given.steps.is_exact()).then(|| Copied {
+        argument: given.argument,
+        offset: given.offset,
+        bytes,
+        direction,
+        by: By::Import,
+        at: vec![given.at],
+        function: given.function,
+    })
+}
+
+/// The copies the function's own moves make of an argument, or to one: the moves whose place in the
+/// argument is one distance from their place at the other end, all counted from one origin there.
+fn copies(
+    moves: &[Move],
+    body: &BTreeMap<u64, Instruction>,
+    states: &BTreeMap<u64, State>,
+    function: u64,
+    out: &mut Summary,
+) {
+    let mut found: BTreeMap<_, Vec<Piece>> = BTreeMap::new();
+    for m in moves {
+        for (direction, of, other) in [
+            (Direction::Read, m.from, m.to),
+            (Direction::Write, m.to, m.from),
+        ] {
+            let address = states
+                .get(&of.at)
+                .and_then(|s| s.operand_address(&body[&of.at]));
+            let Some(Value::Known {
+                base: Base::Argument(argument),
+                offset,
+                steps,
+                ..
+            }) = address
+            else {
+                continue;
+            };
+            if !steps.is_exact() {
+                continue;
+            }
+            let apart = offset.wrapping_sub(other.displacement);
+            let piece = Piece {
+                offset,
+                width: m.width,
+                at: of.at,
+            };
+            let object = (argument, direction, other.origin, apart);
+            found.entry(object).or_default().push(piece);
+        }
+    }
+    for ((argument, direction, ..), pieces) in found {
+        if let Some((offset, bytes, at)) = joined(pieces) {
+            let copied = Copied {
+                argument,
+                offset,
+                bytes,
+                direction,
+                by: By::Moves,
+                at,
+                function,
+            };
+            out.copy(copied, Vec::new());
+        }
     }
 }
 
@@ -1690,6 +1943,35 @@ fn made_from(i: &Instruction, state: &State, facts: &InstructionInfo, read: u16)
     })
 }
 
+/// How many of the low bytes of a general register a write of `r`, it or a part of it, covers.
+fn low_bytes(r: Register) -> usize {
+    match r {
+        Register::AH | Register::BH | Register::CH | Register::DH => 0,
+        _ => r.size(),
+    }
+}
+
+/// Whether `i` only compares what it reads, and leaves the answer in the flags.
+fn compares(i: &Instruction) -> bool {
+    use Mnemonic as M;
+    matches!(
+        i.mnemonic(),
+        M::Cmp
+            | M::Test
+            | M::Bt
+            | M::Ptest
+            | M::Vptest
+            | M::Comiss
+            | M::Comisd
+            | M::Ucomiss
+            | M::Ucomisd
+            | M::Vcomiss
+            | M::Vcomisd
+            | M::Vucomiss
+            | M::Vucomisd
+    )
+}
+
 /// What `i` takes out of the registers and slots the reading follows: to memory that is no slot of
 /// the function's own, to a vector or another register, or to where no rule here says.
 fn leaks(
@@ -1748,7 +2030,7 @@ fn leaks(
         out.lose(from, "stored");
     } else if !writes_memory
         && written().next().is_none()
-        && i.rflags_modified() == 0
+        && !compares(i)
         && i.flow_control() == FlowControl::Next
         && !harmless
     {
@@ -1810,6 +2092,7 @@ fn made(i: &Instruction, state: &State) -> Option<Value> {
         }
         M::Mov if i.op0_register().size() >= 4 => of(1),
         M::Movsxd => of(1).signed_low(),
+        M::Add if itself => of(0).times(2),
         M::Add => of(0).plus(of(1)),
         M::Sub => of(0).minus(of(1)),
         M::Inc => of(0).plus(Value::number(1)),

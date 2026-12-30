@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use atlas_format::layout::Family;
-use atlas_format::reach::{self as model, Access, Argument, Counts, Function, Handed, Reach};
+use atlas_format::reach::{
+    self as model, Access, Argument, Copied, Counts, Function, Handed, Reach,
+};
 use atlas_image::callsites;
 use atlas_image::image::Image;
 use atlas_image::sce::{self, SceImage};
@@ -35,8 +37,12 @@ pub fn method() -> String {
          or an instruction with no rule takes it, that is named (lost), and so is each import the \
          pointer is given to (handed): an argument with neither was followed completely. An import \
          takes the registers below its measured ceiling (ceilings, from the core file of the library \
-         that provides it), and every one where it has none; __stack_chk_fail takes none. An argument no access was found through \
-         is not listed, and nothing is said of it."
+         that provides it), and every one where it has none; __stack_chk_fail takes none. A \
+         copy (copies) is the bytes that one straight run of code, with no jump and no call, loads \
+         and stores unchanged, each piece as far from one other place as the next, without a gap \
+         and with a piece wider than 8 bytes; or that one string instruction, or one call of \
+         memcpy or memmove, moves by a constant count. An argument \
+         no access was found through is not listed, and nothing is said of it."
     )
 }
 
@@ -48,9 +54,12 @@ pub const ASSUMES: &str = "A function called is given the constants the reading 
      is written by the function alone, and holds what it stored there. A pointer moved by an index \
      stays inside the object it started in, and an index computed in 32 bits does not wrap. A \
      string instruction runs upwards as a function begins. A callee keeps rbx, rbp, rsp and r12 to \
-     r15, and what it leaves in another register but rax and rdx, or finds in one that passes no \
-     argument, is nobody's. An import takes no register past its measured ceiling: its callers were \
-     compiled against its prototype. __stack_chk_fail takes no argument by the platform's ABI: the \
+     r15. What it leaves in another register but rax and rdx is nobody's until an instruction uses \
+     it, or a callee reaches something through it: one that only hands such a register on, or \
+     stores it, or a jump to code not read, is not named. What it finds in a register that passes no \
+     argument is nobody's. An import takes no register past its measured ceiling: its callers were \
+     compiled against its prototype, and a function of its library that it passes its registers on \
+     to, and that no record describes, is not variadic. __stack_chk_fail takes no argument by the platform's ABI: the \
      compiler makes its calls. Flags, and a register taken from itself, hold nothing of a \
      pointer. An exception's handler is not read.";
 
@@ -176,6 +185,21 @@ pub fn arguments(summary: &Summary) -> Vec<Argument> {
             })
             .collect();
         handed.sort();
+        let mut copies: Vec<Copied> = summary
+            .copies
+            .iter()
+            .filter(|(c, _)| c.argument == arg)
+            .map(|(c, through)| Copied {
+                offset: c.offset,
+                bytes: c.bytes,
+                access: c.direction,
+                by: c.by,
+                at: c.at.clone(),
+                function: c.function,
+                through: through.clone(),
+            })
+            .collect();
+        copies.sort();
         let lost = &summary.lost[usize::from(arg)];
         if accesses.is_empty() && handed.is_empty() && lost.is_empty() {
             continue;
@@ -185,6 +209,7 @@ pub fn arguments(summary: &Summary) -> Vec<Argument> {
             lost: lost.iter().map(|w| w.to_string()).collect(),
             accesses,
             handed,
+            copies,
         });
     }
     out

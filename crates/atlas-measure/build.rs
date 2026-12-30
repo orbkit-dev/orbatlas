@@ -171,6 +171,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "atlas-format/reach",
             "atlas-measure/reach",
             "atlas-measure/reach/ceiling",
+            "atlas-measure/reach/copy",
             "atlas-measure/reach/file",
             "atlas-measure/reach/value",
             "atlas-measure/reach/walk",

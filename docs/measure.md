@@ -678,12 +678,28 @@ holds:
   import that may take that register, with the `offset`, the import's NID and library and the
   register's place. It is a note and no evidence of a field: the code does not say whether the
   import has that parameter, nor what it does there.
+- **`copies`**: what is copied of the argument (`access` `read`), or to it (`write`), as the bytes of
+  one object: the first `offset`, how many `bytes`, the instructions (`at`), their `function` and the
+  calls `through`. It repeats no access; it says which of them belong together. Three things are a
+  copy (`by`):
+  - `moves`: loads whose values are stored unchanged, each piece as far from its place in the copy as
+    the next, in one straight run of code with no jump and no call in it. The pieces leave no gap, and
+    at least one is wider than 8 bytes, which no field is: fields moved one after the other are no
+    copy. A run with a gap between two pieces is none in any part. `at` has the argument's own
+    instruction of each piece, by offset.
+  - `string`: a string instruction that moves more than one element, a constant number of times.
+  - `import`: a call of `memcpy` or `memmove` for a constant number of bytes. The pointer is `handed`
+    there, and no access is known of it.
+
+  A copy is at least as long as the code shows. It may be of the first part of a larger object, such
+  as an array it starts with, which is why a copy of one piece in particular is weak evidence of a
+  size.
 - **`lost`**: what was done with the pointer and not followed, in one word each:
 
 | word | the pointer |
 |---|---|
 | `indirect-call` | was given to a call through a register or memory |
-| `indirect-jump` | was alive in a function at a jump whose targets the code does not name |
+| `indirect-jump` | was alive in a function at a jump whose targets the code does not name, or at a return that is one: the stack pointer is not where it was at the entry, or the return address was written |
 | `instruction` | was taken by an instruction the reading has no rule for, or was alive where string instructions are made to run downwards |
 | `recursion` | was given to a function on the way to its own call |
 | `repeat` | was given to a string instruction with no constant count, or one of no known width |
@@ -703,7 +719,8 @@ from, whatever instruction made it, and keeps them through a join, a sum, a mult
 Such a value stands in a general register or in a stack slot the function alone writes, and nowhere
 else: put anywhere else, or taken by an instruction with no rule, it is `lost`, and so is one an access
 or a call uses that is not the pointer itself at an offset. A new or a rare instruction can so make an
-argument incomplete, and never one that is not complete look whole.
+argument incomplete. One that is not complete looks whole only where something assumed, as listed
+below, does not hold.
 
 **How it reads.** What each register, stack slot and vector holds before an instruction is what all
 the ways to it agree on: an argument, a stack address or an address of the image, with a constant
@@ -729,20 +746,20 @@ firmware (atlas-measure's `reach::ceiling`). The ceiling counts only where it is
 - the record does not contradict it: no floor above it, no contradiction noted, no SDK gate whose
   arms differ, no other image;
 - the function is not variadic, whose callers set as many registers as they pass, nor is one it
-  passes its registers on to. The prologue shows that, and a system call's stub has none: its ceiling
-  counts only where the kernel is known to read no more. PS5's `ioctl` is why: its callers show 2, and
-  it takes three.
+  passes its registers on to, where the library's records have that one. The prologue shows that,
+  and a system call's stub has none: its ceiling counts only where the kernel is known to read no
+  more. PS5's `ioctl` is why: its callers show 2, and it takes three.
 
 One import is held to less than was measured: `__stack_chk_fail` takes no register. It is
 `void __stack_chk_fail(void)` by the platform's ABI, which the compiler calls and no person, giving it
 nothing, and it does not return. The caller sweep cannot show that, because the compiler need not
 clear a register before the call.
 
-Without a ceiling an import may take all six. A ceiling is one of the registers alone: what a call may find
-on the stack, a register a callee keeps and memory are read as they are without it. `measure --all`
-makes the reach files after the `core` files, from what it has just measured, and none of a platform
-where a library failed; `--kind reach` refuses a `core` file of other code; and `--check` names a file
-whose ceilings are others now.
+Without a ceiling an import may take all six. A ceiling is one of the registers alone: what a call
+may find on the stack, a register a callee keeps and memory are read as they are without it.
+`measure --all` makes the reach files after the `core` files, from what it has just measured, and
+none of a platform where a library failed; `--kind reach` refuses a `core` file of other code; and
+`--check` names a file whose ceilings are others now.
 
 **What it assumes** is written in every file (`assumes`), and tests/reach_walk.rs shows for each
 what the reading says where it does not hold:
@@ -754,10 +771,16 @@ what the reading says where it does not hold:
 - a pointer moved by an index stays in the object it started in, and an index computed in 32 bits
   does not wrap;
 - a string instruction runs upwards as a function begins; one that turns them loses what is alive;
-- a callee keeps rbx, rbp, rsp and r12 to r15; what it leaves in another register but rax and rdx,
-  or finds in one that passes no argument, is nobody's;
+- a callee keeps rbx, rbp, rsp and r12 to r15. What it leaves in another register but rax and rdx is
+  nobody's by the convention, and hand-written code does not hold to it: the AES routines of PS5's
+  libSceSsl call helpers and go on using rdi, rsi and r11. So such a register used before it is written
+  again is `unknown-pointer` for what it may hold, and so is one that a function called reaches
+  something through. One that a function called only hands on or stores, or that is there at a jump
+  to code not read, is not named;
+- what a callee finds in a register that passes no argument is nobody's;
 - an import takes no register past its ceiling: its callers were compiled against its prototype; and
-  `__stack_chk_fail` takes none, by the platform's ABI;
+  `__stack_chk_fail` takes none, by the platform's ABI. A function its library does not export, and
+  to which it passes its registers on, is not variadic: no record says so of it;
 - the flags, and a register taken from itself, hold nothing of a pointer;
 - the handler of an exception is not read, and nothing says so.
 

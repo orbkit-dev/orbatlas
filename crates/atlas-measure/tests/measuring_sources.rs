@@ -719,6 +719,7 @@ fn a_change_to_one_groups_code_moves_only_the_kinds_made_from_it() {
     for rel in [
         "crates/atlas-measure/src/reach.rs",
         "crates/atlas-measure/src/reach/ceiling.rs",
+        "crates/atlas-measure/src/reach/copy.rs",
         "crates/atlas-measure/src/reach/file.rs",
         "crates/atlas-measure/src/reach/value.rs",
         "crates/atlas-measure/src/reach/walk.rs",

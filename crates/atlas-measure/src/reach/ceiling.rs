@@ -97,7 +97,8 @@ impl Ceilings {
 /// SDK; and none for a function that may be variadic, whose callers set as many registers as they
 /// pass. That is read from a prologue, which a system call's stub does not have, so a stub's counts
 /// only where the kernel is known to read no more. A function that passes its registers on is held to
-/// both rules at its callee as well. `methods` is a file's table of its methods, by id.
+/// both rules at its callee as well, where the library's records have the callee: ⚠ of one that no
+/// export is they have nothing, and whether it is variadic is not known. Such a ceiling counts. `methods` is a file's table of its methods, by id.
 fn bound(
     functions: &Map<String, Value>,
     nid: &str,

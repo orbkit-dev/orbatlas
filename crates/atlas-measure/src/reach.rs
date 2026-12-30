@@ -3,10 +3,12 @@
 
 //! What the code reaches through a function's arguments (atl-107.87), read and never run: the
 //! `reach` kind. [`value`] is what is known of a register, [`walk`] the reading of a function and
-//! of those it calls, [`ceiling`] how many registers an import takes, [`file`] a library's file. The
+//! of those it calls, [`copy`] which of its moves copy one object,
+//! [`ceiling`] how many registers an import takes, [`file`] a library's file. The
 //! `reach` digest group (build.rs).
 
 pub mod ceiling;
+pub mod copy;
 pub mod file;
 pub mod value;
 pub mod walk;

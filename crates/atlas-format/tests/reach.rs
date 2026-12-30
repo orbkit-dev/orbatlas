@@ -7,7 +7,9 @@
 //! with or without the file, and is valid where the file is. Every value is invented.
 
 use atlas_format::layout::{self, Family};
-use atlas_format::reach::{self, Access, Argument, Counts, Direction, Function, Handed, Reach};
+use atlas_format::reach::{
+    self, Access, Argument, By, Copied, Counts, Direction, Function, Handed, Reach,
+};
 use atlas_format::validate::{check_file, check_reach_file, Fault};
 use serde_json::{json, Value};
 
@@ -66,11 +68,23 @@ fn record() -> Reach {
                         },
                     ],
                     handed: vec![],
+                    copies: vec![],
                 },
                 Argument {
                     arg: 2,
                     lost: Default::default(),
-                    accesses: vec![access(16, 0x1034)],
+                    accesses: vec![
+                        Access {
+                            width: 16,
+                            access: Direction::Read,
+                            ..access(0, 0x1034)
+                        },
+                        Access {
+                            access: Direction::Read,
+                            ..access(16, 0x1038)
+                        },
+                        access(16, 0x103c),
+                    ],
                     handed: vec![Handed {
                         offset: 8,
                         nid: "CCCCCCCCCCC".into(),
@@ -81,6 +95,26 @@ fn record() -> Reach {
                         steps: vec![],
                         through: vec![],
                     }],
+                    copies: vec![
+                        Copied {
+                            offset: 0,
+                            bytes: 20,
+                            access: Direction::Read,
+                            by: By::Moves,
+                            at: vec![0x1034, 0x1038],
+                            function: 0x1000,
+                            through: vec![],
+                        },
+                        Copied {
+                            offset: 8,
+                            bytes: 96,
+                            access: Direction::Read,
+                            by: By::Import,
+                            at: vec![0x1030],
+                            function: 0x1000,
+                            through: vec![],
+                        },
+                    ],
                 },
             ],
         }],
@@ -128,6 +162,8 @@ fn an_argument_lost_or_handed_on_is_not_whole() {
     assert!(whole.is_whole());
 }
 
+const COPY_BYTES: &str = "/reach/functions/0/arguments/1/copies/0/bytes";
+
 /// Each rule, by a record that breaks it alone.
 #[test]
 fn a_planted_broken_copy_is_refused() {
@@ -138,7 +174,7 @@ fn a_planted_broken_copy_is_refused() {
         check_reach_file(&doc)
     };
     assert_eq!(plant(&|_| {}), Vec::<Fault>::new());
-    let cases: [(&str, &str, Value); 34] = [
+    let cases: [(&str, &str, Value); 49] = [
         ("/schema", "bad-schema-version", json!("orbatlas-reach/2")),
         ("/library", "empty-string", json!("")),
         ("/reach/sha256", "bad-format", json!("12")),
@@ -264,6 +300,72 @@ fn a_planted_broken_copy_is_refused() {
             "bad-value",
             json!(6),
         ),
+        // A copy longer than its pieces, shorter, from elsewhere, the other way, by one instruction,
+        // of a piece that is none, in another function, and by an import never handed it.
+        (COPY_BYTES, "contradiction", json!(24)),
+        (COPY_BYTES, "contradiction", json!(16)),
+        (COPY_BYTES, "bad-value", json!(0)),
+        (
+            "/reach/functions/0/arguments/1/copies/0/offset",
+            "contradiction",
+            json!(-4),
+        ),
+        (
+            "/reach/functions/0/arguments/1/copies/0/access",
+            "contradiction",
+            json!("write"),
+        ),
+        (
+            "/reach/functions/0/arguments/1/copies/0/by",
+            "contradiction",
+            json!("string"),
+        ),
+        (
+            "/reach/functions/0/arguments/1/copies/0/by",
+            "bad-value",
+            json!("hand"),
+        ),
+        (
+            "/reach/functions/0/arguments/1/copies/0/at",
+            "contradiction",
+            json!(["0x1034", "0x103c"]),
+        ),
+        (
+            "/reach/functions/0/arguments/1/copies/0/at",
+            "empty-array",
+            json!([]),
+        ),
+        (
+            "/reach/functions/0/arguments/1/copies/0/function",
+            "contradiction",
+            json!("0x2000"),
+        ),
+        // Narrow pieces alone.
+        (
+            "/reach/functions/0/arguments/1/accesses/0/width",
+            "contradiction",
+            json!(8),
+        ),
+        (
+            "/reach/functions/0/arguments/1/copies/1/at",
+            "contradiction",
+            json!(["0x1034"]),
+        ),
+        (
+            "/reach/functions/0/arguments/1/copies/1/access",
+            "contradiction",
+            json!("write"),
+        ),
+        (
+            "/reach/functions/0/arguments/1/copies/1/offset",
+            "bad-order",
+            json!(-1),
+        ),
+        (
+            "/reach/functions/0/arguments/1/copies",
+            "empty-array",
+            json!([]),
+        ),
     ];
     for (at, code, value) in cases {
         let faults = plant(&|d| *d.pointer_mut(at).expect("there") = value.clone());
@@ -271,6 +373,36 @@ fn a_planted_broken_copy_is_refused() {
             faults.iter().any(|f| f.code == code),
             "{at} as {value}: {faults:?}"
         );
+    }
+    // A copy that is wrong in one way only: of pieces no wider than a field, with a gap, from after
+    // its first piece, of an element of an array, and of a pointer handed at another offset.
+    type Edit = ((&'static str, usize, &'static str), Value);
+    let edits: [&[Edit]; 5] = [
+        &[
+            (("accesses", 0, "width"), json!(8)),
+            (("accesses", 1, "offset"), json!(8)),
+            (("copies", 0, "bytes"), json!(12)),
+        ],
+        &[
+            (("accesses", 1, "offset"), json!(20)),
+            (("accesses", 2, "offset"), json!(20)),
+            (("copies", 0, "bytes"), json!(24)),
+        ],
+        &[
+            (("copies", 0, "offset"), json!(4)),
+            (("copies", 0, "bytes"), json!(16)),
+        ],
+        &[(("accesses", 1, "steps"), json!([64]))],
+        &[(("copies", 1, "offset"), json!(9))],
+    ];
+    for edit in edits {
+        let faults = plant(&|d| {
+            for ((list, at, key), value) in edit {
+                d["reach"]["functions"][0]["arguments"][1][list][at][key] = value.clone();
+            }
+        });
+        let codes: Vec<_> = faults.iter().map(|f| f.code).collect();
+        assert_eq!(codes, ["contradiction"], "{edit:?}: {faults:?}");
     }
     // Each word there is.
     for word in reach::LOST {

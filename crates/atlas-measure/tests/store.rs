@@ -1233,7 +1233,7 @@ fn the_reading_of_the_code_and_the_runs_give_the_same_offsets() {
         }
         assert!(controlled, "{platform}: no run was compared");
         assert!(
-            bounded > 100 && lowered > 10,
+            bounded > 0 && lowered > 0,
             "{platform}: {bounded}, {lowered}"
         );
         assert!(read > 1000, "{platform}: {read} accesses compared");

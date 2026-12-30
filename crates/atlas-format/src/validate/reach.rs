@@ -6,7 +6,7 @@
 
 use super::kernel::address;
 use super::*;
-use crate::reach::{self, Reach, ARGUMENTS, KIND, LOST, MAX_STEPS};
+use crate::reach::{self, By, Copied, Direction, Reach, ARGUMENTS, KIND, LOST, MAX_STEPS};
 
 /// Every fault of a reach file read back ([`crate::reach::assemble`]): `schema`, `library` and the
 /// `reach` record. Empty: valid.
@@ -153,7 +153,12 @@ impl Checker {
     }
 
     fn reach_argument(&mut self, at: &str, value: &Value, export: Option<u64>) {
-        let Some(a) = self.obj(at, value, &["arg", "accesses"], &["lost", "handed"]) else {
+        let Some(a) = self.obj(
+            at,
+            value,
+            &["arg", "accesses"],
+            &["lost", "handed", "copies"],
+        ) else {
             return;
         };
         self.register(&join(at, "arg"), a.get("arg"));
@@ -178,15 +183,23 @@ impl Checker {
                 self.reach_handed(&format!("{at}[{i}]"), x, export);
             }
         }
+        if let Some(copies) = a.get("copies") {
+            let at = join(at, "copies");
+            let list = self.array(&at, Some(copies), true);
+            for (i, x) in list.into_iter().flatten().enumerate() {
+                self.reach_copied(&format!("{at}[{i}]"), x, a);
+            }
+        }
         // Each list in the model's order, each entry once.
         if let Ok(typed) = serde_json::from_value::<reach::Argument>(value.clone()) {
             let rises = typed.accesses.windows(2).all(|w| w[0] < w[1])
-                && typed.handed.windows(2).all(|w| w[0] < w[1]);
+                && typed.handed.windows(2).all(|w| w[0] < w[1])
+                && typed.copies.windows(2).all(|w| w[0] < w[1]);
             if !rises {
                 self.fault(
                     at,
                     "bad-order",
-                    "accesses and handed ascend by offset, each once",
+                    "accesses, handed and copies ascend by offset, each once",
                 );
             }
         }
@@ -234,6 +247,79 @@ impl Checker {
         }
         self.register(&join(at, "parameter"), x.get("parameter"));
         self.reach_place(at, x, export);
+    }
+
+    /// A copy: what it is made of is in the argument's other lists. The accesses its instructions
+    /// make cover it without a gap, and one is wider than a field; an import's is a pointer handed.
+    fn reach_copied(&mut self, at: &str, value: &Value, argument: &Map<String, Value>) {
+        let Some(x) = self.obj(
+            at,
+            value,
+            &["offset", "bytes", "access", "by", "at", "function"],
+            &["through"],
+        ) else {
+            return;
+        };
+        self.integer(&join(at, "bytes"), x.get("bytes"), 1);
+        self.string_if(at, x, "access", Shape::OneOf(&["read", "write"]));
+        self.string_if(at, x, "by", Shape::OneOf(&["moves", "string", "import"]));
+        let list = join(at, "at");
+        for (i, a) in self
+            .array(&list, x.get("at"), true)
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            self.string(&format!("{list}[{i}]"), a, Shape::Address);
+        }
+        let Ok(copy) = serde_json::from_value::<Copied>(value.clone()) else {
+            return self.fault(at, "bad-value", "a copy of bytes of the argument");
+        };
+        let of = |key: &str| {
+            let list = argument.get(key).and_then(Value::as_array);
+            let inside = |v: &&Value| v["function"] == x["function"] && v["steps"].is_null();
+            list.into_iter().flatten().filter(inside)
+        };
+        let shown = match copy.by {
+            By::Import => {
+                let parameter = u64::from(copy.access == Direction::Read);
+                copy.at.len() == 1
+                    && of("handed").any(|h| {
+                        h["offset"] == x["offset"]
+                            && h["parameter"] == parameter
+                            && h["at"] == x["at"][0]
+                    })
+            }
+            by => {
+                let pieces: Vec<reach::Access> = of("accesses")
+                    .filter_map(|a| serde_json::from_value(a.clone()).ok())
+                    .collect();
+                let mut end = Some(copy.offset);
+                let mut wide = false;
+                for instruction in &copy.at {
+                    let piece = pieces.iter().find(|a| {
+                        a.at == *instruction
+                            && a.access == copy.access
+                            && a.offset >= copy.offset
+                            && end.is_some_and(|e| a.offset <= e)
+                    });
+                    wide |= piece.is_some_and(|p| p.width > 8);
+                    end = piece.zip(end).and_then(|(p, end)| {
+                        Some(end.max(p.offset.checked_add_unsigned(p.width)?))
+                    });
+                }
+                let whole = end == copy.offset.checked_add_unsigned(copy.bytes);
+                whole && wide && (by == By::Moves || copy.at.len() == 1)
+            }
+        };
+        if !shown {
+            self.fault(
+                at,
+                "contradiction",
+                "the argument's own accesses, or its pointer handed to an import, make the copy, \
+                 without a gap",
+            );
+        }
     }
 
     /// An argument register's number.

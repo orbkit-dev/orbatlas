@@ -18,6 +18,7 @@
 //! - [`Argument::lost`] says what of the pointer was not followed ([`LOST`]), and
 //!   [`Argument::handed`] each import it is handed to. Without either every use of it was followed
 //!   ([`Argument::is_whole`]).
+//! - [`Argument::copies`] lists what is copied of it, or to it, as one object ([`Copied`]).
 //! - An argument no access was found through is not listed. Nothing is said of it: it may be unused,
 //!   handed on or lost, or its function not read.
 //!
@@ -172,6 +173,42 @@ pub struct Handed {
     pub through: Vec<u64>,
 }
 
+/// How a [`Copied`] is made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum By {
+    /// Loads whose values are stored as they are, in one straight run of code.
+    Moves,
+    /// A string instruction repeated a constant number of times.
+    String,
+    /// A call of an import that copies memory, for a constant number of bytes. The pointer is
+    /// [`Argument::handed`] there, and no access is known of it.
+    Import,
+}
+
+/// The names of the imports a [`By::Import`] is a call of: `(to, from, bytes)` all three.
+pub const COPIES: &[&str] = &["memcpy", "memmove"];
+
+/// Bytes of the argument copied as those of one object, from or to one other place, without a gap.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Copied {
+    /// Where it starts, from the pointer the caller passes.
+    pub offset: i64,
+    pub bytes: u64,
+    /// `read`: the argument is copied. `write`: it is what is copied to.
+    pub access: Direction,
+    pub by: By,
+    /// Of [`By::Moves`] the instruction of each piece that is the argument's access, by its offset;
+    /// else the one instruction.
+    #[serde(with = "hex::list")]
+    pub at: Vec<u64>,
+    #[serde(with = "hex")]
+    pub function: u64,
+    #[serde(with = "hex::list", default, skip_serializing_if = "Vec::is_empty")]
+    pub through: Vec<u64>,
+}
+
 /// One argument of an export an access was found through.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -184,6 +221,8 @@ pub struct Argument {
     pub accesses: Vec<Access>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub handed: Vec<Handed>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub copies: Vec<Copied>,
 }
 
 impl Argument {

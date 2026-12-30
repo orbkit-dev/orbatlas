@@ -95,7 +95,7 @@ fn an_access_is_counted_from_the_argument_through_every_call() {
         a.jmp(H)
     };
     let h: Build = &|a| {
-        a.mov(qword_ptr(rdi + 8), rsi)?;
+        a.mov(qword_ptr(rdi + 8), rax)?;
         a.ret()
     };
     let read = read(&[(F, f), (G, g), (H, h)]);
@@ -364,9 +364,9 @@ fn an_indirect_call_is_named_and_leaves_no_volatile_register() {
             a.ret()
         })])
     };
-    let lost = vec!["indirect-call".to_string()];
-    assert_eq!(of(false), (vec![], lost.clone()));
-    assert_eq!(of(true), (vec![exact(4, 4)], lost));
+    let left = why(&["indirect-call", "unknown-pointer"]);
+    assert_eq!(of(false), (vec![], left));
+    assert_eq!(of(true), (vec![exact(4, 4)], why(&["indirect-call"])));
 }
 
 /// A system call leaves its results in rax and rdx and no volatile register as it was.
@@ -958,6 +958,29 @@ fn a_store_of_one_repeated_byte_is_told_from_the_rest() {
     };
     assert_eq!(twice(-1), None);
     assert_eq!(twice(0), Some(0));
+}
+
+/// A size that is no power of two, as a compiler scales an index by it: the register added to
+/// itself is one value, and the step the whole size. The control adds another register, whose value
+/// is another.
+#[test]
+fn an_index_added_to_itself_is_scaled() {
+    let of = |scaled: Build| {
+        first(&[(F, &|a| {
+            a.mov(eax, dword_ptr(rdx))?;
+            a.mov(ecx, dword_ptr(rdx + 4))?;
+            scaled(a)?;
+            a.shl(rax, 5)?;
+            a.mov(dword_ptr(rdi + rax + 0x1c), 1)?;
+            a.ret()
+        })])
+    };
+    let steps = |n: u64| (vec![(0x1c, 4, vec![n])], NOTHING);
+    assert_eq!(of(&|a| a.lea(rax, rax + rax * 2)), steps(96));
+    assert_eq!(of(&|a| a.lea(rax, rax + rax * 4)), steps(160));
+    assert_eq!(of(&|a| a.add(rax, rax)), steps(64));
+    assert_eq!(of(&|a| a.lea(rax, rax + rcx * 2)), steps(32));
+    assert_eq!(of(&|a| a.add(rax, rcx)), steps(32));
 }
 
 /// Elements of one of two sizes at one offset, by which the index is scaled.
@@ -1954,4 +1977,381 @@ fn a_register_pushed_to_align_the_stack_is_no_argument() {
     };
     assert_eq!(of(rax), NOTHING);
     assert_eq!(of(rcx), why(&["stack"]));
+}
+
+/// An instruction that writes no general register is one with no rule, whatever flags it sets,
+/// unless it only compares. The x87 unit's sets some, and what it loads is in its own registers.
+#[test]
+fn a_pointer_loaded_into_the_x87_unit_is_named() {
+    let of = |load: Build| {
+        first(&[(F, &|a| {
+            a.push(rdi)?;
+            load(a)?;
+            a.pop(rax)?;
+            a.ret()
+        })])
+    };
+    let integer = of(&|a| {
+        a.fild(qword_ptr(rsp))?;
+        a.fistp(qword_ptr(rsi))
+    });
+    let real = of(&|a| {
+        a.fld(qword_ptr(rsp))?;
+        a.fstp(qword_ptr(rsp - 32))
+    });
+    for (_, lost) in [integer, real] {
+        assert_eq!(lost, why(&["instruction"]));
+    }
+    // The controls: each that only compares.
+    let compares: [Build; 5] = [
+        &|a| a.cmp(qword_ptr(rsp), 0),
+        &|a| a.test(rdi, rdi),
+        &|a| a.bt(qword_ptr(rsp), 3),
+        &|a| a.ptest(xmm0, xmmword_ptr(rsp)),
+        &|a| a.ucomisd(xmm0, qword_ptr(rsp)),
+    ];
+    for compare in compares {
+        assert_eq!(of(compare).1, NOTHING);
+    }
+}
+
+/// What is lost of the first two arguments.
+fn both(f: Build) -> [Vec<String>; 2] {
+    let code = code(&[(F, f)]);
+    let summary = Reader::new(&code).read(F);
+    [0, 1].map(|n| summary.lost[n].iter().map(|w| w.to_string()).collect())
+}
+
+/// A return to another place than the caller is a jump to code not read, with all that is alive.
+#[test]
+fn a_return_that_is_a_jump_is_named() {
+    let pushed = both(&|a| {
+        a.push(rsi)?;
+        a.ret()
+    });
+    let written = both(&|a| {
+        a.mov(qword_ptr(rsp), rsi)?;
+        a.ret()
+    });
+    // Changed where it stands, it is no slot that holds a value.
+    let moved = both(&|a| {
+        a.add(qword_ptr(rsp), 8)?;
+        a.ret()
+    });
+    let on_one_way = both(&|a| {
+        let mut out = a.create_label();
+        a.test(edx, edx)?;
+        a.je(out)?;
+        a.mov(qword_ptr(rsp), rsi)?;
+        a.set_label(&mut out)?;
+        a.ret()
+    });
+    // At an index from the return address on: an array of the caller's begins there or before.
+    let indexed = both(&|a| {
+        a.mov(qword_ptr(rsp + rcx * 8), 0)?;
+        a.ret()
+    });
+    for lost in [pushed, written, moved, on_one_way, indexed] {
+        assert_eq!(lost, [why(&["indirect-jump"]), why(&["indirect-jump"])]);
+    }
+    // The controls: the stack pointer where it was, and a write beside the return address, on
+    // either side of it.
+    let kept = both(&|a| {
+        a.push(rsi)?;
+        a.pop(rsi)?;
+        a.mov(dword_ptr(rsp - 4), 1)?;
+        a.mov(dword_ptr(rsp + 8), 1)?;
+        a.ret()
+    });
+    assert_eq!(kept, [NOTHING, NOTHING]);
+    // Nor one of no known length to a buffer below it, which stays in the buffer.
+    let filled = both(&|a| {
+        a.mov(r8, rdi)?;
+        a.lea(rdi, rsp - 0x40)?;
+        a.xor(eax, eax)?;
+        a.rep().stosb()?;
+        a.ret()
+    });
+    assert_eq!(filled, [NOTHING, NOTHING]);
+    // What the code jumped to returns may be anything it finds.
+    let returned = first(&[
+        (F, &|a| {
+            a.call(G)?;
+            a.mov(dword_ptr(rax + 4), 1)?;
+            a.ret()
+        }),
+        (G, &|a| {
+            a.push(rsi)?;
+            a.ret()
+        }),
+    ]);
+    assert_eq!(returned.1, why(&["indirect-jump", "unknown-pointer"]));
+}
+
+/// A caller finds its own argument passed on the stack read by such a return's code too.
+#[test]
+fn a_return_that_is_a_jump_finds_the_stack_of_its_caller() {
+    let of = |jumps: bool| {
+        first(&[
+            (F, &|a| {
+                a.push(rdi)?;
+                a.xor(edi, edi)?;
+                a.call(G)?;
+                a.pop(rax)?;
+                a.ret()
+            }),
+            (G, &move |a| {
+                a.push(rsi)?;
+                if !jumps {
+                    a.pop(rcx)?;
+                }
+                a.ret()
+            }),
+        ])
+        .1
+    };
+    assert_eq!((of(true), of(false)), (why(&["stack"]), NOTHING));
+}
+
+/// A register no convention has a callee keep, used after a call as it left it: hand-written code
+/// knows what its helper leaves. It may be what stood there, or anything the callee was given.
+#[test]
+fn a_register_used_as_a_call_left_it_is_named() {
+    let of = |used: AsmRegister64, again: bool| {
+        first(&[
+            (F, &move |a| {
+                a.push(rbx)?;
+                a.mov(rbx, rdi)?;
+                a.call(G)?;
+                if again {
+                    a.mov(used, rbx)?;
+                }
+                a.mov(dword_ptr(used + 4), 1)?;
+                a.pop(rbx)?;
+                a.ret()
+            }),
+            (G, &|a| {
+                a.mov(r11, rdi)?;
+                a.ret()
+            }),
+        ])
+    };
+    for used in [rdi, r11] {
+        assert_eq!(of(used, false), (vec![], why(&["unknown-pointer"])));
+        // The control: written since the call.
+        assert_eq!(of(used, true), (vec![exact(4, 4)], NOTHING));
+    }
+    // Left by what the callee calls, or jumps to for good. The control overwrites it.
+    for (jumps, keeps) in [(false, true), (true, true), (false, false), (true, false)] {
+        let lost = first(&[
+            (F, &|a| {
+                a.push(rdi)?;
+                a.call(G)?;
+                a.mov(dword_ptr(r11 + 4), 1)?;
+                a.pop(rax)?;
+                a.ret()
+            }),
+            (G, &move |a| {
+                if jumps {
+                    return a.jmp(H);
+                }
+                a.call(H)?;
+                a.ret()
+            }),
+            (H, &move |a| {
+                a.mov(r11, rdi)?;
+                if !keeps {
+                    a.xor(r11d, r11d)?;
+                }
+                a.ret()
+            }),
+        ])
+        .1;
+        let expected = if keeps {
+            why(&["unknown-pointer"])
+        } else {
+            NOTHING
+        };
+        assert_eq!(lost, expected, "{jumps} {keeps}");
+    }
+    // Of code not read it may be what stood there.
+    let import = |after: Build| {
+        first(&[(F, &|a| {
+            a.push(rdi)?;
+            a.mov(r11, rdi)?;
+            a.mov(rcx, rdi)?;
+            a.call(IMPORT)?;
+            after(a)?;
+            a.pop(rax)?;
+            a.ret()
+        })])
+        .1
+    };
+    let named = |lost: Vec<String>| lost.contains(&"unknown-pointer".to_string());
+    assert!(named(import(&|a| a.mov(dword_ptr(r11), 1))));
+    // Written in part, the rest is as it was; the part alone is what was written.
+    assert!(named(import(&|a| {
+        a.mov(r11b, 5)?;
+        a.mov(dword_ptr(r11), 1)
+    })));
+    assert!(!named(import(&|a| {
+        a.mov(r11b, 5)?;
+        a.cmp(r11b, 5)
+    })));
+    // The second byte is not the first, and a write that may not be made leaves it.
+    assert!(named(import(&|a| {
+        a.mov(ch, 5)?;
+        a.cmp(cl, 5)
+    })));
+    assert!(named(import(&|a| {
+        a.cmove(r11, rbx)?;
+        a.mov(dword_ptr(r11), 1)
+    })));
+    // Written on one of two ways, whichever is read first.
+    for (written_first, part) in [(true, true), (true, false), (false, true), (false, false)] {
+        let ways: Build = &|a| {
+            let (mut other, mut both) = (a.create_label(), a.create_label());
+            let write = |a: &mut CodeAssembler| match part {
+                true => a.mov(r11b, 5),
+                false => a.xor(r11d, r11d),
+            };
+            a.test(ebx, ebx)?;
+            a.jne(other)?;
+            if written_first {
+                write(a)?;
+            }
+            a.nop()?;
+            a.set_label(&mut both)?;
+            a.cmp(r11b, 5)?;
+            a.pop(rax)?;
+            a.ret()?;
+            a.set_label(&mut other)?;
+            if !written_first {
+                write(a)?;
+            }
+            a.jmp(both)
+        };
+        assert!(named(import(ways)), "{written_first} {part}");
+    }
+    // Through another function that reads it.
+    let on = |reads: bool| {
+        first(&[
+            (F, &|a| {
+                a.call(G)?;
+                a.call(H)?;
+                a.ret()
+            }),
+            (G, &|a| a.ret()),
+            (H, &move |a| {
+                if reads {
+                    a.mov(dword_ptr(rdi + 4), 1)?;
+                }
+                a.ret()
+            }),
+        ])
+        .1
+    };
+    assert_eq!((on(true), on(false)), (why(&["unknown-pointer"]), NOTHING));
+}
+
+/// The onward jump of a function called is its caller's too, however many jumps away.
+#[test]
+fn an_argument_on_the_stack_is_found_two_jumps_on() {
+    let of = |leaves: bool| {
+        first(&[
+            (F, &|a| {
+                a.push(rdi)?;
+                a.xor(edi, edi)?;
+                a.call(G)?;
+                a.pop(rax)?;
+                a.ret()
+            }),
+            (G, &|a| a.jmp(H)),
+            (H, &move |a| if leaves { a.jmp(IMPORT) } else { a.ret() }),
+        ])
+        .1
+    };
+    assert_eq!((of(true), of(false)), (why(&["stack"]), NOTHING));
+}
+
+/// `bsf` of zero leaves its destination as it was, so the pointer may still be in it.
+#[test]
+fn a_register_written_perhaps_may_hold_what_it_held() {
+    let of = |surely: bool| {
+        first(&[(F, &move |a| {
+            a.mov(rax, rdi)?;
+            if surely {
+                a.popcnt(rax, rsi)?;
+            } else {
+                a.bsf(rax, rsi)?;
+            }
+            a.mov(dword_ptr(rax + 0x40), 1)?;
+            a.ret()
+        })])
+    };
+    assert_eq!(of(false), (vec![], why(&["unknown-pointer"])));
+    assert_eq!(of(true), (vec![], NOTHING));
+}
+
+/// The stack pointer itself stored: its slots are no longer the function's alone.
+#[test]
+fn the_stack_pointer_stored_is_a_frame_address_taken() {
+    let of = |stored: AsmRegister64| {
+        first(&[
+            (F, &move |a| {
+                a.push(rdi)?;
+                a.mov(qword_ptr(rsi), stored)?;
+                a.call(G)?;
+                a.pop(rax)?;
+                a.mov(dword_ptr(rax + 4), 1)?;
+                a.ret()
+            }),
+            (G, &|a| a.ret()),
+        ])
+    };
+    assert_eq!(of(rsp), (vec![], why(&["stored"])));
+    assert_eq!(of(rdx), (vec![exact(4, 4)], NOTHING));
+}
+
+/// A system call's fourth argument is in r10, where no call passes one.
+#[test]
+fn a_pointer_only_a_system_call_takes_is_named() {
+    let of = |to: AsmRegister64| {
+        first(&[(F, &move |a| {
+            a.mov(to, rdi)?;
+            a.xor(edi, edi)?;
+            a.syscall()?;
+            a.ret()
+        })])
+        .1
+    };
+    assert_eq!((of(r10), of(r11)), (why(&["system-call"]), NOTHING));
+}
+
+/// Where the stack pointer is not known, a callee that reads its stack may read any slot.
+#[test]
+fn a_slot_is_lost_to_a_callee_that_reads_an_unknown_place_of_the_stack() {
+    let of = |reads: bool| {
+        first(&[
+            (F, &|a| {
+                a.push(rbp)?;
+                a.mov(rbp, rsp)?;
+                a.sub(rsp, 0x20)?;
+                a.mov(qword_ptr(rbp - 8), rdi)?;
+                a.xor(edi, edi)?;
+                a.sub(rsp, rcx)?;
+                a.call(G)?;
+                a.leave()?;
+                a.ret()
+            }),
+            (G, &move |a| {
+                if reads {
+                    a.mov(eax, dword_ptr(rsp + 8))?;
+                }
+                a.ret()
+            }),
+        ])
+        .1
+    };
+    assert_eq!((of(true), of(false)), (why(&["stack"]), NOTHING));
 }

@@ -107,6 +107,9 @@ fn a_function_that_may_be_variadic_has_no_ceiling() {
             })
         };
         assert_eq!((to(true), to(false)), (None, Some(2)), "{key}");
+        // Assumed of one with no record here, because no export is it.
+        let unknown = json!({"callee": "0x200", "callee_nid": null});
+        assert_eq!(with(key, unknown), Some(2), "{key}");
     }
 }
 
@@ -126,7 +129,7 @@ fn a_system_calls_stub_is_held_to_what_the_kernel_reads() {
     for key in ["errno_wrapper", "forwarder"] {
         let to = |callee: &str| {
             of(|doc| {
-                doc["functions"][NID][key] = json!({"callee": callee, "callee_nid": null});
+                doc["functions"][NID][key] = json!({"callee": callee, "callee_nid": CALLEE});
                 doc["functions"][NID]["syscalls"] = call("0x20a", Value::Null);
             })
         };
