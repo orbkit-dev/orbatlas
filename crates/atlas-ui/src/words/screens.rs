@@ -1238,6 +1238,7 @@ pub fn header_fact(f: &atlas_api::HeaderFact) -> String {
         } => format!("It returns {value}."),
         HeaderFact::Chosen { element, value } => format!("{}: {value}.", super::element(element)),
         HeaderFact::Measured { value } => super::fact(value),
+        HeaderFact::Known { said, .. } => said.clone(),
         HeaderFact::Access {
             offset,
             width,

@@ -6,6 +6,7 @@
 use super::*;
 
 use atlas_choices::reach;
+use atlas_format::hardware::known::Known;
 use atlas_format::measured::{Structure, StructureRecord};
 
 /// How an access reached its bytes.
@@ -128,6 +129,10 @@ pub struct Model {
     pub unplaced: Vec<Access>,
     /// `[start, end)` a console saw written (ps4-abi decision-9), and an input the caller sets before.
     pub written: Vec<(u64, u64)>,
+    /// What was known of the bytes without a console's dumps, by offset
+    /// ([`atlas_format::hardware::known`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub known: Vec<Known>,
     pub fields: Vec<Value>,
     pub bound: Option<String>,
     pub opaque: bool,
@@ -170,6 +175,7 @@ pub fn model(session: &Session, key: &str) -> Model {
     let mut accesses = Vec::new();
     let mut unplaced = Vec::new();
     let mut written = Vec::new();
+    let mut known = Vec::new();
     let shown = |k: usize, a: &atlas_format::measured::Access| {
         let kind = match (a.access.as_str(), a.zero) {
             ("read", _) => Kind::Read,
@@ -198,8 +204,10 @@ pub fn model(session: &Session, key: &str) -> Model {
         unplaced.extend(inside.iter().filter_map(|a| shown(k, a)));
         let ranges = atlas_format::hardware::console_ranges(record);
         written.extend(ranges.into_iter().map(|[s, e]| (s, e)));
+        known.extend(atlas_format::hardware::console_known(record));
     }
     accesses.sort_by_key(|a| (a.offset, a.width, a.key));
+    known.sort_by_key(|k| k.offset);
     unplaced.sort_by_key(|a| (a.offset, a.width, a.key));
     let extent = settled
         .as_ref()
@@ -218,6 +226,7 @@ pub fn model(session: &Session, key: &str) -> Model {
         accesses,
         unplaced,
         written,
+        known,
         fields,
         bound: entry
             .as_ref()

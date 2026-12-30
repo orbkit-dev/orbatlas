@@ -80,10 +80,14 @@ pub(super) fn comment(text: &str) -> Vec<String> {
 }
 
 /// `_Static_assert(cond, "…")` with the message wrapped as adjacent string literals. ⚠ The message
-/// carries the whole method, untruncated: it is read at the moment a build fails.
+/// carries the whole method, untruncated: it is read at the moment a build fails. A text a console
+/// returned is quoted in it, so what ends a C string is escaped.
 pub(super) fn assertion(condition: &str, message: &str) -> Vec<String> {
     let mut lines = vec![format!("_Static_assert({condition},")];
-    let parts = wrap(message, 104, "");
+    let message = message.replace('\\', "\\\\").replace('"', "\\\"");
+    // `??` begins a trigraph in standard C: `??/` is a backslash.
+    let message = message.replace("??", "?\\?").replace("??", "?\\?");
+    let parts = wrap(&message, 104, "");
     let last = parts.len() - 1;
     for (i, part) in parts.iter().enumerate() {
         if i == last {
@@ -131,4 +135,22 @@ pub(super) fn image_line_of(measured: &Value, only_in: Option<&str>) -> String {
         said(&image.firmware),
         short(image.sha256.as_deref().unwrap_or(""))
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A message that quotes a text stays one C string: what ends a string in it is escaped. The
+    /// control is the message without a quotation, which is written as it is.
+    #[test]
+    fn a_quoted_text_does_not_end_the_message_of_an_assertion() {
+        let written = |message| assertion("1", message)[1].trim().to_string();
+        assert_eq!(
+            written(r#"it returned "a\b" there"#),
+            r#""it returned \"a\\b\" there");"#
+        );
+        assert_eq!(written("a ??/ b ???/ c?"), r#""a ?\?/ b ?\?\?/ c?");"#);
+        assert_eq!(written("it returned 0x3"), r#""it returned 0x3");"#);
+    }
 }

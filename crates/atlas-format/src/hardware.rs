@@ -262,6 +262,16 @@ pub fn console_ranges(record: &Structure) -> Vec<[u64; 2]> {
     input.into_iter().chain(written).collect()
 }
 
+/// What was known of the bytes of `record` without a console's dumps, laid over as its input is.
+pub fn console_known(record: &Structure) -> Vec<known::Known> {
+    let list = record.rest.get(KNOWN).cloned();
+    list.and_then(|l| serde_json::from_value(l).ok())
+        .unwrap_or_default()
+}
+
+/// The key [`console_known`] is laid under.
+pub const KNOWN: &str = "console_known";
+
 /// One step of a stepped observation, as [`compare_steps`] reads it.
 pub struct StepBytes {
     pub control: bool,

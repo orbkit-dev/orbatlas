@@ -165,7 +165,7 @@ fn field_step(
         .map(|e| open_of(e))
         .collect();
     let mut s = if row.filler {
-        filler_step(row, points, offset, end)
+        filler_step(row, points, &m.known, offset, end)
     } else {
         let named = row.name_status == '●' && row.type_status != '✗';
         let mut s = step(
@@ -206,6 +206,7 @@ fn field_step(
 fn filler_step(
     row: &crate::layouts::FieldRow,
     points: &std::collections::BTreeSet<u64>,
+    known: &[atlas_format::hardware::known::Known],
     offset: u64,
     end: u64,
 ) -> Step {
@@ -227,10 +228,23 @@ fn filler_step(
     s.why = if splits.is_empty() {
         "no access begins or ends inside: nothing to split until evidence appears".into()
     } else {
-        format!(
-            "an access begins or ends at {}: split there, and name the field",
+        let by = |k: &&atlas_format::hardware::known::Known| {
+            k.proved.is_some() && offset < k.offset && k.offset < end
+        };
+        let known: Vec<String> = known.iter().filter(by).map(|k| k.said()).collect();
+        let what = if known.is_empty() {
+            "an access begins or ends"
+        } else {
+            "an access or a known value begins or ends"
+        };
+        let why = format!(
+            "{what} at {}: split there, and name the field",
             splits.join(", ")
-        )
+        );
+        match known.is_empty() {
+            true => why,
+            false => format!("{why}. {}", known.join(" ")),
+        }
     };
     s
 }

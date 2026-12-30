@@ -6,8 +6,9 @@
 
 use super::*;
 
+use atlas_choices::begins::{begins, By};
 use atlas_choices::reach;
-use atlas_format::hardware::{console_input, console_ranges};
+use atlas_format::hardware::console_input;
 use atlas_shared::types::Sizes;
 
 /// `uint8_t[92] x` is not C: an array spells its count after the name, and a pointer keeps its stars
@@ -240,37 +241,26 @@ pub(super) fn field_lines(
     let (mut lines, mut asserts, mut evidence) = (Vec::new(), Vec::new(), Vec::new());
     // Which access began at which offset, so an offset is attributed to the access that established
     // it (ps4-abi decision-21) and not to one that merely covers it, nor to the extent, which is a different
-    // measurement. A clear begins no field. The layout that gives the size first, then every
-    // other bound layout in the order the entry binds them. A console's written run begins one too.
-    let mut began: BTreeMap<u64, (&str, &Access)> = BTreeMap::new();
-    let mut console_began: BTreeMap<u64, (&str, &str)> = BTreeMap::new();
+    // measurement. The layout that gives the size first, then every other bound layout in the order
+    // the entry binds them.
     let spans = names::field_spans(
         entry["fields"].as_array().map_or(&[][..], Vec::as_slice),
         sizes,
     );
-    let ordered =
-        std::iter::once((key, record)).chain(records.iter().copied().filter(|(k, _)| *k != key));
-    for (k, r) in ordered {
-        for (offset, access) in names::access_starts(&r.accesses, &spans) {
-            began.entry(offset).or_insert((k, access));
-        }
-        let run = r.write_extent.as_ref().and_then(|e| e.console.as_deref());
-        for [start, _] in console_ranges(r) {
-            let what = match console_input(r) {
-                Some(input) if start < input.bytes => {
-                    "an input the program set before the call begins"
-                }
-                _ => "a write a console run saw began",
-            };
-            let by = (what, run.unwrap_or(k));
-            console_began.entry(start).or_insert(by);
-        }
-    }
+    let ordered = std::iter::once((key, record));
+    let ordered: Vec<(&str, &Structure)> = ordered
+        .chain(records.iter().copied().filter(|(k, _)| *k != key))
+        .collect();
+    let begins = begins(&ordered, &spans);
     for field in entry["fields"].as_array().into_iter().flatten() {
         let spelling = field["type"].as_str().unwrap_or("");
         let field_name = field["name"].as_str().unwrap_or("");
         let offset = field["offset"].as_u64().unwrap_or(0);
-        let filler = names::is_filler(spelling);
+        let by = begins.by(offset);
+        // Bytes somebody named where a value was known are no filler: that value says what they are.
+        let known = matches!(by, Some((_, By::Known(_))));
+        let filler =
+            names::is_filler(spelling) && (!known || names::is_mechanical_name(field_name, offset));
         let mut notes = Vec::new();
         if filler {
             notes.push("no measured type; filler".to_string());
@@ -301,8 +291,17 @@ pub(super) fn field_lines(
             .into_iter()
             .flatten()
             .find(|s| names::is_freebsd_header_source(s));
-        let why = match (began.get(&offset), filler) {
-            (Some((key, access)), false) => {
+        let run = |key: &str| {
+            let of = records.iter().find(|(k, _)| *k == key);
+            let run = of.and_then(|(_, r)| r.write_extent.as_ref()?.console.clone());
+            run.unwrap_or_else(|| key.to_string())
+        };
+        let why = match by {
+            _ if filler => format!(
+                "{name}.{field_name} is at offset {offset}: no access established a type there, so \
+                 it is filler, and its place follows the fields declared before it. {inside}"
+            ),
+            Some((key, By::Access(access))) => {
                 let (access_method, access_task) = fact(
                     &format!("{key}.accesses at {offset}"),
                     Some(&access.basis),
@@ -321,7 +320,7 @@ pub(super) fn field_lines(
                     ),
                 }
             }
-            (None, false) if header.is_some() => {
+            _ if header.is_some() => {
                 let h = header.unwrap_or(&Value::Null);
                 format!(
                     "{name}.{field_name} is at offset {offset}, where FreeBSD's header {} at {} \
@@ -330,21 +329,27 @@ pub(super) fn field_lines(
                     short(h["commit"].as_str().unwrap_or(""))
                 )
             }
-            (None, false) => match console_began.get(&offset) {
-                Some((what, run)) => format!(
-                    "{name}.{field_name} is at offset {offset}, where {what}: {run} (decision-9)."
-                ),
-                None => {
-                    return refuse(format!(
-                        "{name}.{field_name}: no access began at offset {offset}, and nothing \
-                         else establishes a field there (decision-21)"
-                    ))
-                }
-            },
-            (_, true) => format!(
-                "{name}.{field_name} is at offset {offset}: no access established a type there, so \
-                 it is filler, and its place follows the fields declared before it. {inside}"
+            Some((key, By::Known(known))) => format!(
+                "{name}.{field_name} is at offset {offset}. {} {} (decision-9).",
+                known.said(),
+                known.console.as_deref().unwrap_or(key)
             ),
+            Some((key, By::Input)) => format!(
+                "{name}.{field_name} is at offset {offset}, where an input the program set before \
+                 the call begins: {} (decision-9).",
+                run(key)
+            ),
+            Some((key, By::Write)) => format!(
+                "{name}.{field_name} is at offset {offset}, where a write a console run saw began: \
+                 {} (decision-9).",
+                run(key)
+            ),
+            None => {
+                return refuse(format!(
+                    "{name}.{field_name}: no access began at offset {offset}, and nothing else \
+                     establishes a field there (decision-21)"
+                ))
+            }
         };
         asserts.extend(assertion(
             &format!("offsetof({name}, {field_name}) == {offset}"),

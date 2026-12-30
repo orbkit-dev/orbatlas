@@ -114,3 +114,19 @@ known value.
 there reads the same, up to the next field that is shown. For text and bytes, `between` gives the
 most bytes a value filled and the most that may still be of the field. Where only one width is left,
 the width is shown too; otherwise only the begin is.
+
+### What a known value lets a person do
+
+An offset with `proved` is one where a field may begin, beside those where an access, a write of the
+console or an input begins. `atlas_choices::begins` holds all of them, and `check`, the points an
+editor splits at, the progress and the generated header ask it. A named field is refused where:
+
+- nothing shows that a field begins at its offset (`field-not-at-an-access-start`); a value known
+  there that proves nothing is named with its reason;
+- another field is shown to begin inside it (`known-value-inside-a-field`);
+- its width is none of `widths` (`width-against-a-known-value`);
+- a known value alone shows its begin, and an access of the code crosses it
+  (`access-across-a-known-value`). A clear and a piece of a copy cross no field.
+
+Every text about a known value says that the call returned it. None says that the library's code
+accesses the field.

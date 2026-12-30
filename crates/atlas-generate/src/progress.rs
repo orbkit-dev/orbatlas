@@ -653,12 +653,8 @@ fn layout_elements(facts: &Facts, key: &str) -> Vec<Element> {
     atlas_choices::reach::settle(&mut own, end);
     let fields = entry.and_then(|e| e["fields"].as_array());
     let spans = names::field_spans(fields.map_or(&[][..], Vec::as_slice), &sizes);
-    let mut starts: Vec<u64> = names::access_starts(&own[0].1.accesses, &spans)
-        .into_iter()
-        .map(|(o, _)| o)
-        .collect();
-    starts.sort_unstable();
-    for offset in starts {
+    let begins = atlas_choices::begins::begins(&[(key, &own[0].1)], &spans);
+    for offset in begins.owed() {
         let named = entry
             .and_then(|e| e["fields"].as_array())
             .into_iter()

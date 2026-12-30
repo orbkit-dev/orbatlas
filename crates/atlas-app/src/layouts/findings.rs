@@ -258,6 +258,17 @@ pub(crate) fn access_items(session: &Session, m: &Model) -> Vec<Item> {
             )
         });
     }
+    for known in &m.known {
+        let tone = match known.proved {
+            Some(_) => Tone::Measured,
+            None => Tone::Dim,
+        };
+        for (i, line) in known.lines().into_iter().enumerate() {
+            let line = format!("{} {line}", if i == 0 { "" } else { "     " });
+            let tone = if i == 0 { tone } else { Tone::Dim };
+            out.push(at(item(line, tone), Some(known.offset)));
+        }
+    }
     if !m.unplaced.is_empty() {
         out.push(item(
             "  in an array inside, whose index the code does not name: evidence of no field",

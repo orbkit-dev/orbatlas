@@ -120,6 +120,12 @@ pub enum HeaderFact {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         read: Option<String>,
     },
+    /// What was known of the bytes at `offset` without a console's dump of them (atl-107.94), as a
+    /// reader is told it.
+    Known {
+        offset: u64,
+        said: String,
+    },
 }
 
 /// A file of the site as `atlas-cli site` would write it now, by its path in the site.

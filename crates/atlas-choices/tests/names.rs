@@ -1481,6 +1481,109 @@ fn test_a_named_field_inside_an_access_is_refused() {
     accept(&two_fields(8), &at_four);
 }
 
+/// What a console's run lays over a layout where a value was known at `offset`
+/// (docs/hardware-schema.md, "Known values"), one that shows a field of one of `widths`.
+fn known_at(offset: u64, widths: &[u64]) -> Value {
+    json!({"offset": offset, "proved": {"values": 2}, "widths": {"integer": widths},
+           "values": [
+        {"run": "synth-a", "tag": "one", "kind": "integer", "bytes": "03 00 00 00",
+         "reads_as": "0x3", "source": {"raw_line": 1, "text": "a synthetic line: 0x3"}},
+        {"run": "synth-b", "tag": "one", "kind": "integer", "bytes": "05 00 00 00",
+         "reads_as": "0x5", "source": {"raw_line": 1, "text": "a synthetic line: 0x5"}}]})
+}
+
+/// [`synthetic_with`] `accesses`, and `known` laid over it.
+fn known_beside(accesses: Value, known: Value) -> Value {
+    let mut m = synthetic_with(accesses);
+    m["structures"][STRUCT]["console_known"] = json!([known]);
+    m
+}
+
+/// A field begins where a value known without a console's dump shows one (atl-107.94), a clear
+/// alone having reached it. The controls: no value, one elsewhere, and one that shows nothing,
+/// whose reason the refusal gives.
+#[test]
+fn a_named_field_begins_where_a_known_value_shows_one() {
+    let cleared = || json!([store(0, 4, false), store(4, 12, true)]);
+    accept(
+        &two_fields(4),
+        &known_beside(cleared(), known_at(4, &[1, 2, 4])),
+    );
+    let refused = vec!["field-not-at-an-access-start"];
+    assert_eq!(refused, codes(&two_fields(4), &synthetic_with(cleared())));
+    let elsewhere = known_beside(cleared(), known_at(12, &[1, 2, 4]));
+    assert_eq!(refused, codes(&two_fields(4), &elsewhere));
+    let mut zero = known_at(4, &[]);
+    let known = zero.as_object_mut().expect("an object");
+    known.remove("proved");
+    known.remove("widths");
+    known.insert("why_not".into(), json!("0 proves nothing"));
+    let zero = known_beside(cleared(), zero);
+    assert_eq!(refused, codes(&two_fields(4), &zero));
+    let said = check(&two_fields(4), &zero)
+        .into_iter()
+        .any(|f| f.message.contains("0 proves nothing"));
+    assert!(said, "the refusal says why the value shows nothing");
+}
+
+/// A field holds what is known of its bytes: its width reads as the value there, and no other field
+/// is shown inside it. The control of both is the same field over values that fit.
+#[test]
+fn a_named_field_is_held_to_the_known_values_it_lies_over() {
+    let begun = || json!([store(0, 4, false), store(4, 4, false), store(8, 8, true)]);
+    for (known, refused) in [
+        (known_at(4, &[1, 2, 4]), vec![]),
+        (known_at(4, &[1, 2]), vec!["width-against-a-known-value"]),
+        (known_at(6, &[1, 2]), vec!["known-value-inside-a-field"]),
+        (known_at(8, &[1, 2]), vec![]),
+    ] {
+        let m = known_beside(begun(), known.clone());
+        assert_eq!(refused, codes(&two_fields(4), &m), "{known}");
+    }
+}
+
+/// An array of `char` needs no access, but it says that text lies there: it is held to the known
+/// values too. Bytes nobody described are not, however they are named.
+#[test]
+fn an_array_of_char_is_held_to_the_known_values() {
+    let begun = || json!([store(0, 4, false), store(4, 4, false), store(8, 8, true)]);
+    let spelled = |ty: &str| {
+        let mut doc = two_fields(4);
+        doc["structures"][0]["fields"][1]["type"] = json!(ty);
+        doc
+    };
+    let mut text = known_at(4, &[]);
+    text["widths"] = json!({"between": [5, 8]});
+    for (known, refused) in [
+        (known_at(6, &[1, 2]), vec!["known-value-inside-a-field"]),
+        (text, vec!["width-against-a-known-value"]),
+        (known_at(4, &[4]), vec![]),
+    ] {
+        let m = known_beside(begun(), known.clone());
+        assert_eq!(refused, codes(&spelled("char[4]"), &m), "{known}");
+        assert_eq!(Vec::<&str>::new(), codes(&spelled("uint8_t[4]"), &m));
+    }
+}
+
+/// The code and a run disagree where an access crosses a begin that a known value alone shows. A
+/// clear and a piece of a copy cross no field, and where an access begins too, the code says so.
+#[test]
+fn an_access_across_a_known_value_refuses_the_field() {
+    let known = || known_at(4, &[1, 2, 4]);
+    let across = known_beside(json!([store(0, 8, false), store(8, 8, true)]), known());
+    assert!(codes(&two_fields(4), &across).contains(&"access-across-a-known-value"));
+    let mut piece = store(0, 8, false);
+    piece["piece"] = json!(true);
+    for accesses in [
+        json!([store(0, 16, true)]),
+        json!([piece, store(8, 8, true)]),
+        json!([store(0, 8, false), store(4, 4, false), store(8, 8, true)]),
+    ] {
+        let m = known_beside(accesses.clone(), known());
+        assert_eq!(Vec::<&str>::new(), codes(&two_fields(4), &m), "{accesses}");
+    }
+}
+
 /// Where a store may begin a field: a store of zero no wider than 8 bytes, a wide store of
 /// something else, and a read of any width. The control is the same wide store with zero in it.
 #[test]

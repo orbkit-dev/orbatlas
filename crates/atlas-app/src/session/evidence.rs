@@ -642,6 +642,11 @@ impl Session {
             ));
         }
         out.extend(self.read_evidence(key));
+        for known in atlas_format::hardware::console_known(&record.structure()) {
+            let mut lines = known.lines().into_iter();
+            out.extend(lines.next());
+            out.extend(lines.map(|line| format!("  {line}")));
+        }
         for h in record["holes"].as_array().into_iter().flatten() {
             out.push(format!(
                 "hole +{} {} byte(s) — nothing reached it",
@@ -739,6 +744,12 @@ impl Session {
                 };
                 format!("{} +{}/{}{read}", a.access, a.offset, a.width)
             })
+            .chain(
+                atlas_format::hardware::console_known(&record.structure())
+                    .into_iter()
+                    .filter(|k| k.proved.is_some() && offset <= k.offset && k.offset < end)
+                    .map(|k| format!("known value +{}", k.offset)),
+            )
             .collect();
         let mut extent = record["write_extent"]["bytes"]
             .as_u64()

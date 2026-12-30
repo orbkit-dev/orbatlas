@@ -5,6 +5,8 @@
 
 use super::*;
 
+use atlas_format::hardware::known::{Kind as IsKnown, Known};
+
 /// A type the accesses under a field suggest, with the access it rests on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TypeSuggestion {
@@ -47,6 +49,29 @@ pub fn type_suggestions(m: &Model, i: usize) -> Vec<TypeSuggestion> {
                 why: why.clone(),
             });
         }
+    }
+    // What a console's dump shows of the value known there (atl-107.94).
+    let here = |k: &&Known| k.offset == offset && k.proved.is_some();
+    for known in m.known.iter().filter(here) {
+        let kind = known.values.first().map(|v| v.kind);
+        let fits = |w: u64| known.widths.as_ref().is_some_and(|k| k.allow(w));
+        let types: Vec<(String, u64)> = match kind {
+            Some(IsKnown::Integer) => [1, 2, 4, 8]
+                .into_iter()
+                .filter(|w| fits(*w) && offset + w <= end && widths.insert(*w))
+                .flat_map(|w| ["uint", "int"].map(|sign| (format!("{sign}{}_t", w * 8), w)))
+                .collect(),
+            Some(IsKnown::Text) if fits(end - offset) => {
+                vec![(format!("char[{}]", end - offset), end - offset)]
+            }
+            _ => Vec::new(),
+        };
+        out.extend(types.into_iter().map(|(ty, width)| TypeSuggestion {
+            rank: 0,
+            ty,
+            width,
+            why: known.said(),
+        }));
     }
     out.truncate(9);
     for (n, s) in out.iter_mut().enumerate() {

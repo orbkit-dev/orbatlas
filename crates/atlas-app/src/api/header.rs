@@ -392,6 +392,20 @@ fn structure_evidence(wb: &Workbench, key: Option<&str>) -> Vec<atlas_api::Heade
 }
 
 fn structure_facts(measured: &serde_json::Value, keys: &[&str]) -> Vec<atlas_api::HeaderEvidence> {
+    let known = keys.iter().flat_map(|key| {
+        let record = measured["structures"][*key].structure().into_owned();
+        atlas_format::hardware::console_known(&record)
+    });
+    let known = known.map(|k| atlas_api::HeaderEvidence {
+        fact: atlas_api::HeaderFact::Known {
+            offset: k.offset,
+            said: k.said(),
+        },
+        origin: atlas_api::Origin::Measured,
+        source: None,
+        at: Vec::new(),
+        precise: k.lines().join("\n"),
+    });
     keys.iter()
         .copied()
         .flat_map(|key| {
@@ -431,6 +445,7 @@ fn structure_facts(measured: &serde_json::Value, keys: &[&str]) -> Vec<atlas_api
                 precise: read.unwrap_or_else(|| a.to_string()),
             })
         })
+        .chain(known)
         .collect()
 }
 

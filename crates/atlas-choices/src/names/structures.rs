@@ -5,6 +5,7 @@
 //! began, and every byte of it was touched (ps4-abi decision-21, decision-22).
 
 use super::*;
+use crate::begins::{begins, Begins};
 use atlas_format::hardware::{console_input, console_ranges};
 
 pub(super) fn check_structures(
@@ -252,20 +253,23 @@ pub(super) fn check_fields(
         };
         end = field_end;
         // Two rules for a named field: it BEGINS where an access began (ps4-abi decision-21), and every
-        // byte of it was TOUCHED by some access. Filler may begin anywhere.
+        // byte of it was TOUCHED by some access. Filler may begin anywhere. An array of `char` may
+        // too, but whoever writes one says that text lies there, so it is held to what is known.
+        let field = Field {
+            named: &named,
+            name: name.and_then(Value::as_str),
+            sources: field
+                .get("sources")
+                .and_then(Value::as_array)
+                .map_or(&[][..], Vec::as_slice),
+            offset,
+            end,
+            size,
+        };
         if !is_filler(spelling) {
-            let field = Field {
-                named: &named,
-                name: name.and_then(Value::as_str),
-                sources: field
-                    .get("sources")
-                    .and_then(Value::as_array)
-                    .map_or(&[][..], Vec::as_slice),
-                offset,
-                end,
-                size,
-            };
             check_named_field(f, &field, &reached, records.len(), headers);
+        } else if array(&collapse(spelling)).is_some_and(|(base, _)| base.trim() == "char") {
+            held_to_known_values(f, &field, &reached);
         }
     }
     if end != measured_size {
@@ -313,8 +317,8 @@ fn measured_size(f: &mut Faults, at: &str, records: &[(&str, &Structure)]) -> Op
 struct Reached<'r> {
     /// Each byte some access or console write touched.
     touched: Vec<bool>,
-    /// Where a named field may begin (ps4-abi decision-21).
-    starts: BTreeSet<u64>,
+    /// Where a named field may begin (ps4-abi decision-21), and by what.
+    begins: Begins<'r>,
     /// Every access, with the key of its layout.
     accesses: Vec<(&'r str, &'r Access)>,
     /// The structure's fields ([`field_spans`]), which say what is a clear.
@@ -333,10 +337,8 @@ fn reached<'r>(
 ) -> Reached<'r> {
     let measured_size = size;
     let mut touched = vec![false; usize::try_from(measured_size).unwrap_or(0)];
-    // Where a named field may begin (ps4-abi decision-21): the first byte of an access, except a
-    // clear, which is the evidence of an extent only, and a piece of a copy. Every bound layout's
-    // accesses count, and every one is held to the fields (ps4-abi decision-22).
-    let mut starts = BTreeSet::new();
+    // Every bound layout's accesses count, and every one is held to the fields (ps4-abi
+    // decision-22).
     let accesses: Vec<(&str, &Access)> = records
         .iter()
         .flat_map(|(key, r)| r.accesses.iter().map(move |a| (*key, a)))
@@ -345,9 +347,6 @@ fn reached<'r>(
         let (Ok(offset), width) = (u64::try_from(access.offset), access.width) else {
             continue;
         };
-        if begins_field(access, &fields) {
-            starts.insert(offset);
-        }
         if offset.checked_add(width).is_none_or(|e| e > measured_size) {
             f.add(
                 format!("{at}.measured"),
@@ -366,12 +365,11 @@ fn reached<'r>(
         }
     }
     // A byte a console run saw written is touched too (ps4-abi decision-9), and so is an input the
-    // caller sets at the start; a written run begins where a write began, and the input at 0. Its values are the call's, not a width, so it is never taken for a clear.
+    // caller sets at the start.
     let input = records.iter().filter_map(|(_, r)| console_input(r));
     let input = input.map(|i| i.bytes).max();
     for (_, record) in records {
         for [start, end] in console_ranges(record) {
-            starts.insert(start);
             for byte in start..end.min(measured_size) {
                 if let Some(t) = touched.get_mut(byte as usize) {
                     *t = true;
@@ -381,7 +379,7 @@ fn reached<'r>(
     }
     Reached {
         touched,
-        starts,
+        begins: begins(records, &fields),
         accesses,
         fields,
         input: input.unwrap_or(0),
@@ -397,6 +395,50 @@ struct Field<'a> {
     offset: u64,
     end: u64,
     size: u64,
+}
+
+/// A named field holds what a console's dumps hold of values known without them (atl-107.94), one
+/// from a FreeBSD header too: no other such value begins inside it, its bytes read as the values
+/// known where it begins, and no access crosses a begin that such a value alone shows.
+fn held_to_known_values(f: &mut Faults, field: &Field, reached: &Reached) {
+    let Field {
+        named,
+        offset,
+        end,
+        size,
+        ..
+    } = *field;
+    if let Some(known) = reached.begins.inside((offset, end)) {
+        f.add(
+            named,
+            "known-value-inside-a-field",
+            format!(
+                "another field begins inside this one, of {size} byte(s) from {offset}. {}",
+                known.said()
+            ),
+        );
+    } else if let Some((known, _)) = reached.begins.refuses(offset, size) {
+        f.add(
+            named,
+            "width-against-a-known-value",
+            format!(
+                "a field of {size} byte(s) does not read as the value known here. {}",
+                known.said()
+            ),
+        );
+    }
+    let accesses = reached.accesses.iter().map(|(_, a)| *a);
+    if let Some(a) = reached.begins.across(offset, accesses, &reached.fields) {
+        f.add(
+            named,
+            "access-across-a-known-value",
+            format!(
+                "the {}-byte {} at +{} crosses byte {offset}, where only a value known without the \
+                 console's dump shows a field: the code and the run disagree, and neither is taken",
+                a.width, a.access, a.offset
+            ),
+        );
+    }
 }
 
 /// Two rules for a named field: it BEGINS where an access began (ps4-abi decision-21), or at the member
@@ -417,13 +459,13 @@ fn check_named_field(
         end,
         size,
     } = *field;
-    let (starts, accesses, touched) = (&reached.starts, &reached.accesses, &reached.touched);
+    let (starts, accesses, touched) = (&reached.begins, &reached.accesses, &reached.touched);
     // ps4-abi decision-21's amendment: a field named from a pinned FreeBSD header begins at the
     // header's member boundary. A clear may cross it; every other access lies inside
     // it. The header is looked up in the pinned tree wherever a field cites one, an access
     // having begun there or not: the citation is a claim of its own (ps4-abi ABI-111).
     let cited = sources.iter().any(is_freebsd_header_source);
-    let at_access = starts.contains(&offset);
+    let at_access = starts.contains(offset);
     let unverified = cited
         .then(|| header_boundary(sources, name.unwrap_or(""), offset, size, headers))
         .flatten();
@@ -477,17 +519,20 @@ fn check_named_field(
                 );
             }
         }
-    } else if unverified.is_none() && !starts.contains(&offset) {
+    } else if unverified.is_none() && !starts.contains(offset) {
+        let known = starts.unproved(offset).map(|k| k.said());
         f.add(
             named,
             FIELD_NOT_AT_AN_ACCESS_START,
             format!(
                 "{}: what lies here is uint8_t[N] filler until another access begins at \
-                 it",
-                not_at_an_access_start(offset)
+                 it{}",
+                not_at_an_access_start(offset),
+                known.map_or(String::new(), |k| format!(". {k}"))
             ),
         );
     }
+    held_to_known_values(f, field, reached);
     if offset < reached.input && reached.input < end {
         f.add(
             named,

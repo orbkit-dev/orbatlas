@@ -369,14 +369,14 @@ fn as_older(doc: &Value) -> Value {
 /// What is wrong with `text`, a names file, over `measured` and over it again as a second root at
 /// 9.00: it does not come back byte for byte, or a fault is reported over one root or two, or the
 /// two disagree in what differs.
-fn not_unchanged(text: &str, measured: &Value) -> Vec<String> {
+fn not_unchanged(text: &str, measured: &Value, hardware: Option<&Value>) -> Vec<String> {
     let mut wrong = Vec::new();
     let (names_doc, comments) = names::read_commented(text).expect("reads");
     // Byte for byte: the reader and the writer with the two new keys give the file back.
     if text != names::write_commented(&names_doc, &names::preamble(text), &comments) {
         wrong.push("not written back byte for byte".to_string());
     }
-    let one = support::report(&names_doc, Some(measured), None, &[]);
+    let one = support::report(&names_doc, Some(measured), hardware, &[]);
     wrong.extend(
         one.faults
             .iter()
@@ -385,7 +385,7 @@ fn not_unchanged(text: &str, measured: &Value) -> Vec<String> {
     let two = scopes::report_versions(
         &names_doc,
         Some(measured),
-        None,
+        hardware,
         &[],
         &[("9.00".into(), as_older(measured))],
         headers(),
@@ -396,10 +396,67 @@ fn not_unchanged(text: &str, measured: &Value) -> Vec<String> {
             .iter()
             .map(|f| format!("two roots: {} {}", f.at, f.code)),
     );
-    if one.differs != two.differs {
+    let differs: Vec<_> = two
+        .differs
+        .iter()
+        .filter(|f| !waits_for_a_run(&names_doc, hardware, &f.at, &f.message))
+        .collect();
+    if one.differs.iter().collect::<Vec<_>>() != differs {
         wrong.push("one root and two differ in what differs".to_string());
     }
     wrong
+}
+
+/// Whether what differs is only that a console's run sized the structure at `at`: the runs are of
+/// the newest version alone, so at an older root the structure waits for a run there.
+fn waits_for_a_run(
+    names: &serde_json::Map<String, Value>,
+    hardware: Option<&Value>,
+    at: &str,
+    message: &str,
+) -> bool {
+    let Some(name) = at.strip_prefix("structures.") else {
+        return false;
+    };
+    let layout = names
+        .get("structures")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|e| e["structure"] == name)
+        .and_then(|e| e["measured"].as_str());
+    let sized = layout
+        .zip(hardware)
+        .is_some_and(|(l, h)| h["structures"].get(l).is_some());
+    sized && message.starts_with("firmware 9.00: no-measured-size: ")
+}
+
+/// The control of [`waits_for_a_run`]: a structure no run sized, another fault of the sized one, and
+/// a thing that is no structure still differ.
+#[test]
+fn control_only_a_structure_that_a_run_sized_waits_for_a_run() {
+    let names = serde_json::json!({"structures": [
+        {"structure": "Sized", "measured": "layout-a"},
+        {"structure": "Other", "measured": "layout-b"},
+    ]});
+    let names = names.as_object().expect("an object");
+    let hardware = serde_json::json!({"structures": {"layout-a": {}}});
+    let no_size = "firmware 9.00: no-measured-size: the measurement has no extent";
+    let waits = |at: &str, message: &str| waits_for_a_run(names, Some(&hardware), at, message);
+    assert!(waits("structures.Sized", no_size));
+    assert!(!waits("structures.Other", no_size));
+    assert!(!waits(
+        "structures.Sized",
+        "firmware 9.00: size-disagrees: 8"
+    ));
+    assert!(!waits("functions.Sized", no_size));
+    assert!(!waits_for_a_run(names, None, "structures.Sized", no_size));
+}
+
+/// What a console's runs measured of `lib` below the platform's `root`, where there are any.
+fn hardware(root: &std::path::Path, lib: &str) -> Option<Value> {
+    let text = std::fs::read_to_string(root.join(format!("hardware/{lib}.json"))).ok()?;
+    Some(serde_json::from_str(&text).expect("a console's measurement reads"))
 }
 
 /// A rule over orbdata's HEAD (decision-22): every names file whose library has a measured file
@@ -424,7 +481,8 @@ fn todays_names_files_pass_unchanged_against_one_root_and_two() {
         let measured: Value = atlas_format::layout::read(&root, lib).expect("assembles");
         seen += 1;
         assert_eq!(
-            not_unchanged(&text, &measured),
+            // A console's runs size structures no image does, and `check` reads them too.
+            not_unchanged(&text, &measured, hardware(&root, lib).as_ref()),
             Vec::<String>::new(),
             "{path}"
         );
@@ -442,7 +500,7 @@ fn control_a_when_over_one_root_and_a_file_not_written_back_are_refused() {
     let path = atlas_testkit::synthetic("libSceIme.measured.json");
     let measured: Value =
         serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("JSON");
-    assert_eq!(not_unchanged(&text, &measured), Vec::<String>::new());
+    assert_eq!(not_unchanged(&text, &measured, None), Vec::<String>::new());
     let (names_doc, _) = names::read_commented(&text).expect("reads");
     let mut scoped = names_doc.clone();
     let mut variant = scoped["functions"][0].clone();
@@ -458,7 +516,7 @@ fn control_a_when_over_one_root_and_a_file_not_written_back_are_refused() {
     let unwritten = text.replacen("\n\nfunctions:", "\nfunctions:", 1);
     assert_ne!(unwritten, text, "the plant took");
     assert_eq!(
-        not_unchanged(&unwritten, &measured),
+        not_unchanged(&unwritten, &measured, None),
         ["not written back byte for byte"]
     );
 }

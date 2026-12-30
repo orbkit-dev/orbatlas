@@ -124,6 +124,165 @@ pub struct Known {
     /// Of the field, where one begins there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub widths: Option<Widths>,
+    /// ⚠ Laid over, as a size's `console` is, never in the file: the runs of `values`, for a
+    /// provenance line. The runs that gave the layout its size may be others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub console: Option<String>,
+}
+
+impl Known {
+    /// The values as a reader reads them, each once, in the order of the runs.
+    fn read(&self) -> String {
+        let mut all: Vec<&str> = Vec::new();
+        for v in &self.values {
+            if !all.contains(&v.reads_as.as_str()) {
+                all.push(&v.reads_as);
+            }
+        }
+        let more = all.len().saturating_sub(SHOWN);
+        all.truncate(SHOWN);
+        let last = match more {
+            0 => all.pop().filter(|_| !all.is_empty()),
+            _ => None,
+        };
+        match (last, more) {
+            (Some(last), _) => format!("{} and {last}", all.join(", ")),
+            (None, 0) => self.values.first().map_or("", |v| &v.reads_as).to_string(),
+            (None, more) => format!("{} and {more} more", all.join(", ")),
+        }
+    }
+
+    /// What is known here, and what it shows, for a reader. ⚠ It says what the call returned, never
+    /// that the library's code accesses a field.
+    pub fn said(&self) -> String {
+        let (at, values) = (self.offset, self.read());
+        match (&self.why_not, &self.widths) {
+            (Some(why), _) => {
+                format!("No field is shown at +{at:#x} (known here: {values}): {why}.")
+            }
+            (None, widths) => {
+                // What rests on a width a person wrote is not hidden behind the proof.
+                let rests = self.proved.as_ref().filter(|p| p.values.is_none());
+                let rests = rests.and_then(|p| p.stretch.as_ref()?.rests());
+                format!(
+                    "+{at:#x}: in console runs the call returned a known value here ({values}). \
+                     {}.{}",
+                    widths.as_ref().map_or(NOT_MEASURED.into(), Widths::said),
+                    rests.map_or(String::new(), |r| format!(" {r}"))
+                )
+            }
+        }
+    }
+}
+
+impl Known {
+    /// Everything a reader is shown of this offset, a line each: what it shows, by what, and each
+    /// value with what it was known from.
+    pub fn lines(&self) -> Vec<String> {
+        let mut out = vec![self.said()];
+        if let Some(proof) = &self.proved {
+            out.push(proof.said());
+        }
+        out.extend(self.values.iter().map(KnownValue::said));
+        out
+    }
+}
+
+impl Stretch {
+    /// The widths a run's record gave that its values touch by, a sentence for a reader.
+    fn rests(&self) -> Option<String> {
+        let given = self.given_widths.iter();
+        let given: Vec<String> = given
+            .map(|g| format!("{} at +{:#x}", g.bytes, g.offset))
+            .collect();
+        (!given.is_empty()).then(|| {
+            format!(
+                "That a field begins here rests on the width in bytes that the run's record gives \
+                 a value: {}. The value reads the same with fewer.",
+                given.join(", ")
+            )
+        })
+    }
+}
+
+impl Proof {
+    /// For a reader, one sentence.
+    pub fn said(&self) -> String {
+        let values = self
+            .values
+            .map(|n| format!("{n} different values that are not 0 are known there"));
+        let stretch = self.stretch.as_ref().map(|s| {
+            format!(
+                "the known values from +{:#x} to +{:#x} touch each other, with {} bytes that are \
+                 not 0",
+                s.from, s.end, s.not_zero
+            )
+        });
+        let both: Vec<String> = values.into_iter().chain(stretch).collect();
+        format!("A field begins there: {}.", both.join(", and "))
+    }
+}
+
+impl KnownValue {
+    /// The value and what it was known from, for a reader.
+    fn said(&self) -> String {
+        let s = &self.source;
+        let text = |key: &str| s[key].as_str().unwrap_or("");
+        let from = if s["expected"].is_string() {
+            format!(
+                "line {} of the run's log, before the call: {}",
+                s["klog_line"],
+                text("text")
+            )
+        } else if s["klog_line"].is_u64() {
+            let when = if s["after_the_call"] == true {
+                ", printed after the call"
+            } else {
+                ""
+            };
+            format!(
+                "line {} of the run's log{when}: {}",
+                s["klog_line"],
+                text("text")
+            )
+        } else if s["raw_line"].is_u64() {
+            format!("the console's log: {}", text("text"))
+        } else if s["dump"].is_string() {
+            format!("the dump of {} at +{}", text("dump"), s["offset"])
+        } else {
+            format!("{} of the file {}", text("reads"), text("image"))
+        };
+        format!(
+            "{} in {} of {}, known from {from}",
+            self.reads_as, self.tag, self.run
+        )
+    }
+}
+
+/// How many values a reader is shown of one offset.
+const SHOWN: usize = 3;
+
+const NOT_MEASURED: &str = "The width is not measured";
+
+impl Widths {
+    /// For a reader, without a full stop.
+    pub fn said(&self) -> String {
+        match (self, self.only()) {
+            (Widths::Integer(_), Some(1)) => "The width is shown: 1 byte".into(),
+            (Widths::Integer(_), Some(w)) => format!("The width is shown: {w} bytes"),
+            (Widths::Integer(fit), None) => match fit.split_last() {
+                Some((last, fit)) => {
+                    let fit: Vec<String> = fit.iter().map(u64::to_string).collect();
+                    format!("{NOT_MEASURED}: {} or {last} bytes fit", fit.join(", "))
+                }
+                None => "No width of an integer reads as every value known here".into(),
+            },
+            (Widths::Between(least, _), Some(_)) => format!("The width is shown: {least} bytes"),
+            (Widths::Between(least, most), None) => {
+                format!("{NOT_MEASURED}: at least {least} bytes, at most {most}")
+            }
+        }
+    }
 }
 
 /// An observation's dump, and what the call wrote of it: `[from, end)`.
@@ -218,6 +377,7 @@ pub fn known(observations: &[Value], values: Vec<(u64, KnownValue)>) -> Result<V
                 proved,
                 why_not,
                 widths,
+                console: None,
             }
         })
         .collect())
@@ -572,5 +732,23 @@ mod tests {
             ..number
         };
         assert_eq!(given(text), [(0, 0), (0, 0), (0, 0)]);
+    }
+
+    /// A proof that needs a width a person gave says so wherever the field is spoken of. The
+    /// control has another value there, which proves the field without it.
+    #[test]
+    fn what_rests_on_a_given_width_is_said() {
+        let calls = [
+            wrote("a", 0, &[1, 0, 0, 0, 2, 3]),
+            wrote("b", 0, &[1, 0, 0, 0, 9, 3]),
+        ];
+        let said = |more: Vec<(u64, KnownValue)>| {
+            let mut values = vec![(0, value("a", &[1, 0, 0, 0])), (4, value("a", &[2, 3]))];
+            values.extend(more);
+            known(&calls, values).expect("known")[1].said()
+        };
+        let rests = "rests on the width in bytes that the run's record gives a value: 4 at +0x0";
+        assert!(said(Vec::new()).contains(rests), "{}", said(Vec::new()));
+        assert!(!said(vec![(4, value("b", &[9, 3]))]).contains(rests));
     }
 }

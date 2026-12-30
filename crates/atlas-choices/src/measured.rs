@@ -322,20 +322,23 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
             });
         }
         // A run ps4-abi recorded is known by its binary's sha256 (ps4-abi decision-26).
-        let runs: Vec<String> = size
-            .runs
-            .iter()
-            .map(|r| match read::<Run>(&hardware["runs"][r]) {
-                Some(run) => run.shown(r),
-                None => format!("{r} (orbsdk ?, firmware ?)"),
-            })
-            .collect();
+        let cited = |runs: &[&str]| {
+            let runs = runs
+                .iter()
+                .map(|r| match read::<Run>(&hardware["runs"][r]) {
+                    Some(run) => run.shown(r),
+                    None => format!("{r} (orbsdk ?, firmware ?)"),
+                });
+            format!(
+                "measured/ps4/hardware/{}.json, console run(s) {}",
+                hardware["library"].as_str().unwrap_or(""),
+                runs.collect::<Vec<_>>().join(", ")
+            )
+        };
+        let sized_by: Vec<&str> = size.runs.iter().map(|r| r.as_ref()).collect();
+        let console = cited(&sized_by);
         let mut size = json!(size);
-        size["console"] = json!(format!(
-            "measured/ps4/hardware/{}.json, console run(s) {}",
-            hardware["library"].as_str().unwrap_or(""),
-            runs.join(", ")
-        ));
+        size["console"] = json!(console);
         let rec = &mut doc["structures"][key];
         // The image's own write extent stays beside the console's exact one, so both can be shown
         // (ps4-abi doc-5 §7.3). The image's access extent stays as it is: another measurement (ps4-abi ABI-151).
@@ -344,6 +347,16 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
         }
         rec["write_extent"] = size;
         rec["console_written"] = json!(sized.written.unwrap_or_default());
+        if !sized.known.is_empty() {
+            // Each by the runs that returned its values, which need not be all that sized it.
+            let known = sized.known.iter().cloned().map(|mut known| {
+                let mut runs: Vec<&str> = known.values.iter().map(|v| v.run.as_str()).collect();
+                runs.dedup();
+                known.console = Some(cited(&runs));
+                known
+            });
+            rec[hardware::KNOWN] = json!(known.collect::<Vec<_>>());
+        }
         if let Some(c) = &sized.corroboration {
             rec["corroboration"] = json!(c);
         }
