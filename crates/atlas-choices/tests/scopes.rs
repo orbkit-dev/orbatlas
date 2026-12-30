@@ -478,7 +478,7 @@ fn todays_names_files_pass_unchanged_against_one_root_and_two() {
         if !atlas_format::layout::has_library(&root, lib) {
             continue;
         }
-        let measured: Value = atlas_format::layout::read(&root, lib).expect("assembles");
+        let measured: Value = atlas_choices::reach::read(&root, lib).expect("assembles");
         seen += 1;
         assert_eq!(
             // A console's runs size structures no image does, and `check` reads them too.

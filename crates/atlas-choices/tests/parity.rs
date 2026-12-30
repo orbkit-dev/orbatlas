@@ -50,7 +50,7 @@ fn at_head(library: &str) -> Inputs {
         .join("measured")
         .join(platform);
     let measured = atlas_format::layout::has_library(&root, lib).then(|| {
-        atlas_format::layout::read(&root, lib).unwrap_or_else(|e| panic!("{library}: {e}"))
+        atlas_choices::reach::read(&root, lib).unwrap_or_else(|e| panic!("{library}: {e}"))
     });
     let hardware = json(&format!("measured/{platform}/hardware/{lib}.json"));
     // Every measured/<p>/callers/<id>/<lib>/, in corpus order (ps4-abi's corpora_beside).
