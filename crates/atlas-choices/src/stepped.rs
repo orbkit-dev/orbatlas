@@ -14,7 +14,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
+use atlas_format::measured;
+use serde_json::json;
+
 use crate::annotations::Global;
+use crate::reach::PIECE;
 
 /// An access at `address + index * step` for an index the code computes.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -28,11 +32,17 @@ pub struct Access {
     pub access: &'static str,
     /// In bytes; `None` where only the address is taken.
     pub width: Option<u64>,
-    /// It stores zero, read for a store wider than 8 bytes alone: a clear, which neither begins a
-    /// field nor crosses one (ps4-abi decision-21).
-    pub zero: bool,
+    /// The byte a store of more than one writes to each: what may be a clear, which neither begins a
+    /// field nor crosses one ([`crate::names::is_clear`]).
+    pub fill: Option<u8>,
+    /// It is a piece of a copy in a function the element's address is given to, and not where the
+    /// copy starts: it begins no field ([`crate::reach::is_piece`]).
+    pub piece: bool,
     /// Every step it goes by, the largest first: an array inside the element has its own.
     pub steps: Vec<Step>,
+    /// The calls to `function` from the one that computes the element's address, in order: none
+    /// where that one makes the access itself (atl-107.84).
+    pub through: Vec<u64>,
 }
 
 /// One index of an access.
@@ -64,7 +74,72 @@ impl Access {
     pub fn steps_by(&self, element: u64) -> bool {
         self.steps.iter().any(|s| s.bytes == element)
     }
+
+    /// It as a layout's access is, for the rules of one, its offset the caller's to say.
+    pub(crate) fn of_an_element(&self) -> measured::Access {
+        let fill = self.fill.map(|byte| ("fill".to_string(), json!(byte)));
+        let piece = self.piece.then(|| (PIECE.to_string(), json!(true)));
+        measured::Access {
+            access: self.access.to_string(),
+            width: self.width.unwrap_or(0),
+            at: Some(self.place()),
+            zero: self.fill.map(|byte| Some(byte == 0)),
+            rest: fill.into_iter().chain(piece).collect(),
+            ..measured::Access::default()
+        }
+    }
+
+    /// The instruction, and for one made through calls its function and each call, for a reader.
+    pub fn place(&self) -> String {
+        match self.through.as_slice() {
+            [] => format!("{:#x}", self.at),
+            calls => format!(
+                "{:#x} in fn_{:x}, {}",
+                self.at,
+                self.function,
+                through(calls)
+            ),
+        }
+    }
 }
+
+/// The way to an access made in a function called, for a reader.
+fn through(calls: &[u64]) -> String {
+    let all: Vec<String> = calls.iter().map(|c| format!("{c:#x}")).collect();
+    match all.as_slice() {
+        [one] => format!("through the call at {one}"),
+        _ => format!("through the calls at {}", all.join(", ")),
+    }
+}
+
+/// The functions that reach `g` through an element's address they are given, each with the calls
+/// that lead there; `None` where there is none. Said of the array, so that a reader sees which of
+/// its evidence comes through a call.
+pub fn through_calls(g: &Global, all: &[Access]) -> Option<String> {
+    let ways: BTreeSet<(u64, &[u64])> = supporting(g, all)
+        .into_iter()
+        .filter(|a| !a.through.is_empty())
+        .map(|a| (a.function, a.through.as_slice()))
+        .collect();
+    let said: Vec<String> = ways
+        .iter()
+        .take(SAID)
+        .map(|(function, calls)| format!("fn_{function:x} {}", through(calls)))
+        .collect();
+    let more = match ways.len().saturating_sub(SAID) {
+        0 => String::new(),
+        n => format!(", and {n} more"),
+    };
+    (!said.is_empty()).then(|| {
+        format!(
+            "an element's address is handed to functions that reach its fields: {}{more}",
+            said.join(", ")
+        )
+    })
+}
+
+/// How many functions [`through_calls`] names.
+const SAID: usize = 6;
 
 /// The accesses of `all` that support `g`: those that go by its element, and those of a loop that
 /// goes by several of them a turn ([`unrolled`]).
@@ -234,7 +309,9 @@ mod tests {
             function: 0x20,
             access: "read",
             width: Some(width),
-            zero: false,
+            fill: None,
+            piece: false,
+            through: Vec::new(),
             steps: steps
                 .iter()
                 .cloned()
@@ -257,6 +334,25 @@ mod tests {
         assert_eq!(conflict(&array(0x40, 4), &by(8), true), None);
         // Values side by side are no elements.
         assert_eq!(conflict(&array(0x40, 4), &by(4), false), None);
+    }
+
+    #[test]
+    fn only_a_function_called_is_said_to_be_given_the_element() {
+        let own = access(0x1000, 4, &[(0x40, None)]);
+        let given = Access {
+            function: 0x99,
+            through: vec![0x24, 0x28],
+            ..own.clone()
+        };
+        let g = array(0x40, 4);
+        assert_eq!(through_calls(&g, std::slice::from_ref(&own)), None);
+        assert_eq!(
+            through_calls(&g, &[own, given]).as_deref(),
+            Some(
+                "an element's address is handed to functions that reach its fields: fn_99 through \
+                 the calls at 0x24, 0x28"
+            )
+        );
     }
 
     #[test]

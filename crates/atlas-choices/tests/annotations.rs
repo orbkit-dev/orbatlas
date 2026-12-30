@@ -1892,7 +1892,9 @@ fn stepping(
         function,
         access,
         width: Some(width),
-        zero: false,
+        fill: None,
+        piece: false,
+        through: Vec::new(),
         steps: vec![stepped::Step {
             bytes: step,
             bound: None,
@@ -1954,22 +1956,63 @@ fn an_indexed_access_crosses_no_field_and_no_element() {
     assert_eq!(across.len(), 2);
     // A clear of the whole element crosses nothing, and begins no field (decision-21); a store of
     // anything else as wide, the control, crosses all three.
-    for (zero, crossed) in [(true, 0), (false, 3)] {
+    for (fill, crossed) in [(Some(0), 0), (Some(0xff), 0), (None, 3)] {
         let all = |at: u64| {
             let mut all = with(0, 16)(at);
-            all[3].zero = zero;
+            all[3].fill = fill;
             all
         };
         assert_eq!(indexed_codes(4, all).len(), crossed);
         // Without the reader of `c`, the clear alone does not begin it.
         let alone = indexed_codes(4, |at| {
             vec![stepped::Access {
-                zero: true,
+                fill: Some(0),
                 ..stepping(at + 4, 0x400, "write", 12, 16)
             }]
         });
         assert_eq!(alone.len(), 2, "{alone:?}");
     }
+    // A store of zero wider than 8 bytes is a clear whatever field it cuts, as in names/; of another
+    // byte, the control, it crosses the field at 8.
+    let cut = |fill| {
+        move |at: u64| {
+            let mut all = with(0, 12)(at);
+            all[3].fill = Some(fill);
+            all
+        }
+    };
+    assert_eq!(indexed_codes(4, cut(0)), []);
+    assert_ne!(indexed_codes(4, cut(0xff)), []);
+    // One byte repeated over the fields at 0 and 4 is a clear there, and as wide as the field at 8 it
+    // begins that one: the rule of names/ (atl-107.84).
+    let repeated = |offset| {
+        move |at: u64| {
+            let mut all = with(offset, 8)(at);
+            all[3].fill = Some(0xff);
+            all
+        }
+    };
+    assert_eq!(indexed_codes(4, repeated(0)), []);
+    let only = |at: u64| repeated(8)(at)[3..].to_vec();
+    let began = indexed_codes(4, only);
+    assert!(began.iter().all(|(place, _)| !place.contains("(c)")));
+    assert_eq!(began.len(), 1, "{began:?}");
+    // A piece of a copy begins none, and crosses a boundary as any access does.
+    let piece = |offset, width| {
+        move |at: u64| {
+            let mut all = with(offset, width)(at);
+            all[3].piece = true;
+            all
+        }
+    };
+    let only = |at: u64| piece(8, 8)(at)[3..].to_vec();
+    let begun = |at: u64| with(8, 8)(at)[3..].to_vec();
+    assert_eq!(indexed_codes(4, only).len(), 2);
+    assert_eq!(indexed_codes(4, begun).len(), 1);
+    assert_eq!(indexed_codes(4, piece(8, 8)), []);
+    let across = indexed_codes(4, piece(0, 8));
+    assert!(across.iter().all(|(_, c)| *c == "access-across-fields"));
+    assert_eq!(across.len(), 2);
     let edge = indexed_codes(4, with(12, 8));
     assert_eq!(edge.len(), 1);
     assert_eq!(edge[0].1, "access-across-the-range");

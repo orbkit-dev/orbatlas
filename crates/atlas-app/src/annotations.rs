@@ -411,8 +411,16 @@ impl File {
         }
     }
 
-    /// What the count of the array at `at` rests on ([`stepped::count_rests_on`]); `None` where no
-    /// array is there.
+    /// The functions that reach the image's data in `range` through an address they are given, by
+    /// the image read (atl-107.84); none where it cannot be.
+    pub(crate) fn reached_through_calls(&self, range: std::ops::Range<u64>) -> Vec<u64> {
+        let accesses = self.indexed.over(&self.image["globals"], range);
+        let given = accesses.iter().filter(|a| !a.through.is_empty());
+        given.map(|a| a.function).collect()
+    }
+
+    /// What the count of the array at `at` rests on ([`stepped::count_rests_on`]), and the calls its
+    /// evidence comes through ([`stepped::through_calls`]); `None` where no array is there.
     pub fn count_rests_on(&self, at: u64) -> Option<String> {
         let read = self.read().ok()?;
         let g = read.globals.iter().find(|g| g.at == at && g.count > 1)?;
@@ -424,7 +432,11 @@ impl File {
         }
         let range = g.at..g.at.saturating_add(g.size);
         let accesses = self.indexed.over(&self.image["globals"], range);
-        Some(stepped::count_rests_on(g, &accesses))
+        let count = stepped::count_rests_on(g, &accesses);
+        Some(match stepped::through_calls(g, &accesses) {
+            Some(calls) => format!("{count}; {calls}"),
+            None => count,
+        })
     }
 
     pub fn list(&self, section: &str) -> &[Value] {

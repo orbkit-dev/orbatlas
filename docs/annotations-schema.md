@@ -113,8 +113,19 @@ that goes by the step is made again one element further, and in more than one pl
 the step is only two (`atlas_choices::stepped`). measured/ does not list them, so they are read from
 the image in the store, of each function measured/ lists as taking an address in the array. Without
 the image, a field of an array where measured/ has no access begin is `pending` and refuses nothing.
-An element whose address is kept in memory or handed to another function is not followed, and
-neither is a function with a switch or one that takes too long to read.
+
+An element's address that a function computes and hands to another function of the image, in a
+parameter register of a call by its address, is followed into it (atl-107.84): what that function
+and those it calls reach through the parameter is held as an access to the element, read as
+`reach.json` is ([measure.md](measure.md#what-the-code-reaches-through-each-argument)). It comes
+through a call, and that is said: with what the array's count rests on, and in a refusal, which
+names the function and each call. A parameter changed before the access, an address of another
+object, an import and a call through a register or memory give nothing. An address kept in memory
+is not followed, and neither is a function with a switch or one that takes too long to read. A piece
+of a copy that function makes of the element begins no field, but for the one the copy starts with
+([names-schema.md](names-schema.md#where-a-field-begins-and-what-the-code-was-read-doing-atl-10787)).
+A copy the first function makes itself, at `base + index * step`, is not told from other accesses:
+a field may begin at each of its loads and stores.
 
 A structure no global is an instance of (a local's type) is held to no access.
 
@@ -122,10 +133,12 @@ A structure no global is an instance of (a local's type) is held to no access.
 
 One rule says what is a clear, for names/ and annotations/ alike (`atlas_choices::names::is_clear`,
 [names-schema.md](names-schema.md#a-clear)): a store of zero wider than 8 bytes, or a store of one
-repeated byte wider than **each** field it overlaps (owner, 2026-12-29). It begins no field and
-crosses none. measured/ records no value a store to a global writes, so there it is known only of
-the accesses read from the image. Every other access that crosses a field's boundary is refused,
-a copy of the whole structure among them, whatever narrower accesses prove of the fields inside.
+repeated byte wider than **each** field it overlaps (owner, 2026-12-29) that covers each of them
+whole. It begins no field and crosses none. measured/ records no value a store to a global writes,
+so there it is known only of the accesses read from the image: an array's indexed ones, and those
+through an element's address handed to a function. Every other access that crosses a field's
+boundary is refused, a copy of the whole structure among them, whatever narrower accesses prove of
+the fields inside.
 
 A typed array global accepts full-width accesses aligned to its scalar element size. Nested
 arrays use their innermost elements. A structure element needs an explicit size and a known

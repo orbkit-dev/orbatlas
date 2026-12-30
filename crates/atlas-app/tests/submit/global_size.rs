@@ -52,12 +52,23 @@ pub(super) fn over_a_global(
     size: u64,
     body: impl Fn(u64, u64) -> Vec<u8>,
 ) -> (atlas_testkit::temp::TempDir, u64) {
+    over_a_global_of(size, |start, global| {
+        vec![(SEARCHES, body(start(SEARCHES), global))]
+    })
+}
+
+/// The same with the bodies of the exports `bodies` names, given where each export starts.
+pub(super) fn over_a_global_of(
+    size: u64,
+    bodies: impl Fn(&dyn Fn(&str) -> u64, u64) -> Vec<(&'static str, Vec<u8>)>,
+) -> (atlas_testkit::temp::TempDir, u64) {
     let at = std::cell::Cell::new(0);
     let dir = project_over(false, true, false, false, |mut raw| {
         let image = atlas_image::image::Image::read(raw.clone()).unwrap();
-        let start = image
-            .export_address(&atlas_shared::nid(SEARCHES))
-            .expect("the loops");
+        let start = |export: &str| {
+            let at = image.export_address(&atlas_shared::nid(export));
+            at.unwrap_or_else(|| panic!("{export} is exported"))
+        };
         let word = |raw: &[u8], at: usize| u64::from_le_bytes(raw[at..at + 8].try_into().unwrap());
         let half = |raw: &[u8], at: usize| u16::from_le_bytes([raw[at], raw[at + 1]]) as usize;
         let headers: Vec<usize> = (0..half(&raw, 56))
@@ -78,25 +89,28 @@ pub(super) fn over_a_global(
         let long = global + size - word(&raw, data + 16);
         raw[data + 40..data + 48].copy_from_slice(&long.to_le_bytes());
         at.set(global);
-        let text = *headers
-            .iter()
-            .find(|h| {
-                let first = word(&raw, **h + 16);
-                first <= start && start < first + word(&raw, **h + 32)
-            })
-            .expect("the code's segment");
-        let file = (word(&raw, text + 8) + start - word(&raw, text + 16)) as usize;
-        let mut code = body(start, global);
-        let bounds = atlas_image::callsites::Image::parse(&raw).unwrap();
-        let (_, last) = bounds
-            .functions()
-            .into_iter()
-            .find(|(first, _)| *first == start)
-            .expect("the loops' bounds");
-        let room = (last - start) as usize;
-        assert!(code.len() <= room, "{} of {room} bytes", code.len());
-        code.resize(room, 0x90);
-        raw[file..file + room].copy_from_slice(&code);
+        let bounds = atlas_image::callsites::Image::parse(&raw)
+            .unwrap()
+            .functions();
+        for (export, mut code) in bodies(&start, global) {
+            let start = start(export);
+            let text = *headers
+                .iter()
+                .find(|h| {
+                    let first = word(&raw, **h + 16);
+                    first <= start && start < first + word(&raw, **h + 32)
+                })
+                .expect("the code's segment");
+            let file = (word(&raw, text + 8) + start - word(&raw, text + 16)) as usize;
+            let (_, last) = bounds
+                .iter()
+                .find(|(first, _)| *first == start)
+                .expect("the function's bounds");
+            let room = (last - start) as usize;
+            assert!(code.len() <= room, "{} of {room} bytes", code.len());
+            code.resize(room, 0x90);
+            raw[file..file + room].copy_from_slice(&code);
+        }
         raw
     });
     (dir, at.get())

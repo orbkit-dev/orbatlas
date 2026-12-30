@@ -129,7 +129,8 @@ impl Workbench {
         }
     }
 
-    /// `refusal`, unless `source` is read in a function that accesses `ranges`, by measured/.
+    /// `refusal`, unless `source` is read in a function that accesses `ranges`, by measured/, or
+    /// through an element's address that a function gives it, by the image read (atl-107.84).
     fn refusal_over(
         &self,
         ranges: &[(u64, u64)],
@@ -141,12 +142,19 @@ impl Workbench {
         let (Some(at), Ok(measured)) = (at, self.session.shown_measured()) else {
             return Some(refusal);
         };
+        let file = self.session.read_annotations_file(measured).ok().flatten();
+        let given = ranges
+            .iter()
+            .zip(std::iter::repeat(file.as_deref()))
+            .filter_map(|(&(start, end), file)| Some(file?.reached_through_calls(start..end)))
+            .flatten();
         let functions: std::collections::BTreeSet<u64> = ranges
             .iter()
             .flat_map(|&(start, end)| {
                 atlas_choices::annotations::accesses_touching(&measured["globals"], start, end)
             })
             .filter_map(|(_, a)| a["function"].as_str().and_then(crate::reading::at))
+            .chain(given)
             .collect();
         // The one it can be in is the last that starts before it.
         let own = functions.range(..=at).next_back();

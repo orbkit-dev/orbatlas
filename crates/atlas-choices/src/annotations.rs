@@ -2018,8 +2018,13 @@ pub fn check_instance_against(
         hold_to_element(
             &mut f,
             (at, g),
-            (address, width),
-            (&access.access, access.at, false),
+            address,
+            Access {
+                access: access.access,
+                width: width.unwrap_or(0),
+                at: Some(access.at),
+                ..Access::default()
+            },
             &mut began,
         );
     }
@@ -2029,8 +2034,8 @@ pub fn check_instance_against(
             hold_to_element(
                 &mut f,
                 (at, g),
-                (access.address, access.width),
-                (access.access, format!("{:#x}", access.at), access.zero),
+                access.address,
+                access.of_an_element(),
                 &mut began,
             );
         }
@@ -2066,17 +2071,17 @@ fn field_spans(fields: &[GlobalField]) -> Vec<(u64, u64)> {
         .collect()
 }
 
-/// One access, at `address` of `width` bytes, held to the element of `g` it begins in and to its
-/// fields; where it begins in the element is added to `began`. `zero` where it is known to store it.
+/// The access `a`, at `address`, held to the element of `g` it begins in and to its fields; where a
+/// field may begin at it in the element is added to `began`.
 fn hold_to_element(
     f: &mut Faults,
     (at, g): (&str, &Global),
-    (address, width): (u64, Option<u64>),
-    (kind, instruction, zero): (&str, String, bool),
+    address: u64,
+    mut a: Access,
     began: &mut BTreeSet<u64>,
 ) {
     let element = g.element();
-    let last = address.saturating_add(width.unwrap_or(0));
+    let last = address.saturating_add(a.width);
     let k = (address.max(g.at) - g.at) / element;
     let (lo, hi) = (g.at + k * element, g.at + (k + 1) * element);
     if address < lo || last > hi {
@@ -2084,9 +2089,11 @@ fn hold_to_element(
             at,
             "access-across-the-range",
             format!(
-                "the {}-byte {kind} at {address:#x} (instruction {instruction}) runs across an \
+                "the {}-byte {} at {address:#x} (instruction {}) runs across an \
                  edge of [{lo:#x}, {hi:#x}), {} of {}: an instance holds each access to it whole",
-                width.unwrap_or(0),
+                a.width,
+                a.access,
+                a.at.as_deref().unwrap_or("?"),
                 if g.count > 1 {
                     format!("element {k} of {}", g.name)
                 } else {
@@ -2098,14 +2105,7 @@ fn hold_to_element(
         return;
     }
     let spans = field_spans(&g.fields);
-    let a = Access {
-        access: kind.to_string(),
-        offset: i64::try_from(address - lo).unwrap_or(i64::MAX),
-        width: width.unwrap_or(0),
-        at: Some(instruction),
-        zero: zero.then_some(Some(true)),
-        ..Access::default()
-    };
+    a.offset = i64::try_from(address - lo).unwrap_or(i64::MAX);
     began.extend(
         names::access_starts(std::slice::from_ref(&a), &spans)
             .into_iter()

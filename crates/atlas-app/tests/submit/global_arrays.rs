@@ -1,7 +1,7 @@
 //! atl-107.48: any function of an image lays an instance over the image's data, on the accesses of
 //! every function of it, an array's by its index too. Over tiny's module with one function's body
 //! and one table written here; the function that submits never touches the table.
-use super::global_size::{git, over_a_global, reviewed, SEARCHES};
+use super::global_size::{git, over_a_global, over_a_global_of, reviewed, SEARCHES};
 use super::*;
 
 /// The table's elements, and the index its reader lets through.
@@ -113,6 +113,80 @@ fn a_function_that_never_touches_a_table_lays_it_and_its_count_s_guard_is_said()
     let done = submitted(&mut app, edits).unwrap();
     assert!(done.message.contains("what it rests on is unknown"));
     assert!(!done.message.contains("a guard in"), "{}", done.message);
+}
+
+/// atl-107.84: a function gives an element's address to another, which gives it to a third, which
+/// alone reads +8 of it: a field begins there, and an instruction of the third may be cited for it.
+/// The controls: a field where it touches nothing, and the same field where the address given is of
+/// no element.
+#[test]
+fn an_element_is_laid_out_by_what_the_function_it_is_given_to_does() {
+    const GIVEN: &str = "sceTinyPassesFieldComputed";
+    const USES: &str = "sceTinyPassesField";
+    let project = |given: [u8; 4]| {
+        over_a_global_of(0x100, |starts, global| {
+            let start = starts(SEARCHES);
+            // cmp edi,3; ja out; mov eax,edi; imul rax,rax,0x18
+            let mut code = vec![0x83, 0xff, HIGHEST, 0x77, 0x16, 0x89, 0xf8];
+            code.extend_from_slice(&[0x48, 0x6b, 0xc0, ELEMENT as u8]);
+            // lea rcx,[table]; `given`; jmp to the function given it; out: ret
+            let to = |target: u64, from: u64, opcode: &[u8]| {
+                let next = from + opcode.len() as u64 + 4;
+                let gone = (target as i64 - next as i64) as i32;
+                [opcode, &gone.to_le_bytes()].concat()
+            };
+            let taken = to(global, start + code.len() as u64, &[0x48, 0x8d, 0x0d]);
+            code.extend_from_slice(&taken);
+            code.extend_from_slice(&given);
+            let gone = to(starts(GIVEN), start + code.len() as u64, &[0xe9]);
+            code.extend_from_slice(&gone);
+            code.push(0xc3);
+            let on = to(starts(USES), starts(GIVEN), &[0xe9]);
+            vec![(SEARCHES, code), (GIVEN, on)]
+        })
+    };
+    let edits = |app: &App, at: u64, fields: &[(u64, u64, &str)]| {
+        let mut edits = laid(app, SUBMITS, at, ELEMENT, 4);
+        edits.extend(
+            fields
+                .iter()
+                .map(|&(o, size, name)| field(app, o, size, name)),
+        );
+        let cited = source(app, &f(USES));
+        for edit in &mut edits {
+            if let Edit::ImageStructure { source, .. }
+            | Edit::GlobalInstance { source, .. }
+            | Edit::Restructure {
+                change: StructureChange::Field { source, .. },
+                ..
+            } = edit
+            {
+                *source = cited.clone();
+            }
+        }
+        edits
+    };
+    let used = [(8, 8, "path")];
+    // lea rdi,[rcx+rax]
+    let (dir, at) = project([0x48, 0x8d, 0x3c, 0x01]);
+    let mut app = open(&dir);
+    let wrong = edits(&app, at, &[(0xc, 4, "nothing")]);
+    let said = why(&issues(submitted(&mut app, wrong)));
+    assert!(said.contains("field-not-at-an-access-start"), "{said}");
+    let right = edits(&app, at, &used);
+    let done = submitted(&mut app, right).unwrap();
+    assert!(
+        done.message.contains("through the calls"),
+        "{}",
+        done.message
+    );
+
+    // lea rdi,[rsi+rax]
+    let (dir, at) = project([0x48, 0x8d, 0x3c, 0x06]);
+    let mut app = open(&dir);
+    let nothing = edits(&app, at, &used);
+    let said = why(&issues(submitted(&mut app, nothing)));
+    assert!(said.contains("is outside function"), "{said}");
 }
 
 #[test]

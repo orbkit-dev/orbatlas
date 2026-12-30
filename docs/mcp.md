@@ -155,8 +155,9 @@ instruction start outside every measured function and export listing in its boun
 `<address> is outside function <own> and its direct callees`. Image ownership and exact
 instruction quotations remain checked by the ordinary edit, submission, save and review gate.
 A `global_instance`, the `image_structure` of the same batch it lays, and a field of a structure
-that is laid may also cite an instruction of any function that accesses the global's bytes; the
-refusal of another one names those functions.
+that is laid may also cite an instruction of any function that accesses the global's bytes, itself
+or through an element's address another function gives it; the refusal of another one names those
+functions.
 For `step:returns`, `step:arity` and `step:param:N` signature choices only, an export measured
 as a whole function consisting of one indirect `jmp` may cite a caller in another measured
 image of the same platform and firmware. Set the source's `image` to that caller image.
