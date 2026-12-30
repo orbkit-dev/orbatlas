@@ -83,6 +83,9 @@ const SIZE_ASSUMES: &str = "the object begins at the pointer the function was gi
     writes every field of what it fills. A trailing field the call had no value for would not be \
     written and would leave the extent short, so this is exact for the call as made and a lower bound \
     on the type";
+/// What a size with an input before the first byte written assumes besides.
+const INPUT_ASSUMES: &str = "The bytes before the first one written are an input the program set, \
+    from the pointer on (see inputs), so they are of the object";
 const FLOOR_METHOD: &str = "console, page-boundary search: the structure placed so that only its \
     first N bytes are readable, a PROT_NONE page after them, every call inside a SIGSEGV handler; the \
     floor is the smallest N at which the call returned instead of faulting";

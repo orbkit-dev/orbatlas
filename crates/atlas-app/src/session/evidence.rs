@@ -601,6 +601,10 @@ impl Session {
         match &record["write_extent"] {
             Value::Object(size) => {
                 out.push(format!("write extent {} bytes", fmt_value(&size["bytes"])));
+                let size_value = &record["write_extent"];
+                out.extend(
+                    atlas_format::hardware::input_said(size_value).map(|said| format!("  {said}")),
+                );
                 out.push(format!("  assumes: {}", fmt_value(&size["assumes"])));
                 out.push(format!("  method: {}", fmt_value(&size["method"])));
             }

@@ -859,18 +859,45 @@ const SWVER: &str = "2026-01-12-synth-c";
 const SWVER_KEY: &str = "libkernel:Mv1zUObHvXI:arg0";
 
 #[test]
-fn an_input_the_harness_sets_is_recorded_as_not_written_and_gives_no_size() {
-    let files = ingest_run_edited(SWVER, |l| l, |r| r).expect("the control ingests");
-    let kernel: Value = serde_json::from_str(&files["libkernel.json"]).expect("JSON");
-    let rec = &kernel["structures"][SWVER_KEY];
-    assert!(
-        rec.get("size").is_none(),
-        "nothing measured the start: {rec}"
-    );
+fn an_input_the_harness_sets_is_of_the_size_and_said() {
+    let kernel = |log: fn(String) -> String, input: Value| {
+        let edit = |mut r: Value| {
+            for (key, value) in input.as_object().expect("an object") {
+                r["targets"]["swver"]["input"][key] = value.clone();
+            }
+            r
+        };
+        let files = ingest_run_edited(SWVER, log, edit).expect("ingests");
+        let kernel: Value = serde_json::from_str(&files["libkernel.json"]).expect("JSON");
+        assert_eq!(codes(&kernel), Vec::<&str>::new());
+        kernel["structures"][SWVER_KEY].clone()
+    };
+    let rec = kernel(|l| l, json!({}));
+    assert_eq!(rec["size"]["bytes"], 40);
+    assert_eq!(rec["size"]["input"], json!({"bytes": 8}));
+    assert_eq!(rec["written"], json!([[8, 40]]));
     assert_eq!(rec["inputs"][0]["bytes"], 8);
-    assert!(rec["not_established"]["size"]
+    let kept = kernel(|l| l, json!({"value": "28 00 00 00 00 00 00 00"}));
+    assert_eq!(kept["size"]["input"], json!({"bytes": 8, "after": "kept"}));
+
+    // One byte between the input and the first one written is of neither, so there is no size.
+    let gap = kernel(
+        |l| l.replace("28 00 00 00 00 00 00 00", "28 00 00 00 00 00 00 aa"),
+        json!({"bytes": 7}),
+    );
+    assert!(gap.get("size").is_none(), "{gap}");
+    assert!(gap["not_established"]["size"]
         .as_str()
-        .is_some_and(|s| s.contains("not the same as not measured")));
+        .is_some_and(|s| s.contains("a byte of neither is not measured")));
+    // A value of another length than the input is refused.
+    let short = |mut r: Value| {
+        r["targets"]["swver"]["input"]["value"] = json!("28 00");
+        r
+    };
+    refused(
+        ingest_run_edited(SWVER, |l| l, short),
+        "as many as the input has",
+    );
     // Without the declaration, the size field's bytes are an unexplained write outside the extent.
     refused(
         ingest_run_edited(
@@ -895,6 +922,18 @@ fn an_input_inside_what_was_written_is_refused() {
         |d| d["structures"][SWVER_KEY]["inputs"][0]["bytes"] = json!(12),
         "input-written",
     );
+}
+
+/// The input a size counts is the observations': the control is the file as ingested.
+#[test]
+fn a_size_whose_input_its_observations_do_not_show_is_refused() {
+    for plant in [json!({"bytes": 4}), json!({"bytes": 8, "after": "cleared"})] {
+        planted(
+            "libkernel.json",
+            |d| d["structures"][SWVER_KEY]["size"]["input"] = plant.clone(),
+            "input-disagrees-with-observation",
+        );
+    }
 }
 
 /// ps4-abi ABI-128: an SDK value has one shape, defined once (atlas-measure's `validate::is_sdk`), so a run's

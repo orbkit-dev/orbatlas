@@ -172,6 +172,9 @@ pub(crate) fn extent_items(record: &Value) -> Vec<Item> {
                 Tone::Measured,
             ));
             out.push(item(format!("         {runs}"), Tone::Dim));
+            if let Some(input) = atlas_format::hardware::input_said(size) {
+                out.push(item(format!("         {input}"), Tone::Dim));
+            }
             if let Some(e) = image["bytes"].as_u64() {
                 out.push(agreement(
                     e <= exact,

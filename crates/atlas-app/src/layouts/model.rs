@@ -126,7 +126,7 @@ pub struct Model {
     /// field ([`reach::unplaced`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unplaced: Vec<Access>,
-    /// `[start, end)` a console saw written (ps4-abi decision-9).
+    /// `[start, end)` a console saw written (ps4-abi decision-9), and an input the caller sets before.
     pub written: Vec<(u64, u64)>,
     pub fields: Vec<Value>,
     pub bound: Option<String>,
@@ -191,17 +191,13 @@ pub fn model(session: &Session, key: &str) -> Model {
         let records: Vec<(&str, &Structure)> = records.iter().map(|(k, r)| (*k, r)).collect();
         names::bound_size(&records).ok().flatten()
     };
-    for (k, key) in keys.iter().enumerate() {
-        let record = &measured["structures"][key];
-        accesses.extend(records[k].1.accesses.iter().filter_map(|a| shown(k, a)));
+    for (k, (_, record)) in records.iter().enumerate() {
+        accesses.extend(record.accesses.iter().filter_map(|a| shown(k, a)));
         let within = settled.as_ref().map(|(size, _)| *size);
-        let inside = reach::unplaced(&records[k].1, within);
+        let inside = reach::unplaced(record, within);
         unplaced.extend(inside.iter().filter_map(|a| shown(k, a)));
-        for range in record["console_written"].as_array().into_iter().flatten() {
-            if let (Some(s), Some(e)) = (range[0].as_u64(), range[1].as_u64()) {
-                written.push((s, e));
-            }
-        }
+        let ranges = atlas_format::hardware::console_ranges(record);
+        written.extend(ranges.into_iter().map(|[s, e]| (s, e)));
     }
     accesses.sort_by_key(|a| (a.offset, a.width, a.key));
     unplaced.sort_by_key(|a| (a.offset, a.width, a.key));

@@ -13,7 +13,7 @@ use serde_json::{json, Map, Value};
 
 pub use crate::schema::HARDWARE as SCHEMA;
 
-use crate::measured::{Corroboration, Extent};
+use crate::measured::{Corroboration, Extent, Structure};
 
 /// A word as the klog spells it: eight hex digits.
 pub fn hex32(s: &str) -> Option<u32> {
@@ -132,6 +132,124 @@ fn mask_after(line: &str, words: &str, len: impl Fn(&str) -> usize) -> String {
 /// Whether `text` holds a user id the text rules of [`mask_text`] mask, in any line.
 pub fn holds_user_id(text: &str) -> bool {
     text.lines().any(|l| mask_text(l) != l)
+}
+
+/// What one two-fill observation shows of a structure's size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sizing {
+    /// One past the last byte the call wrote.
+    pub end: u64,
+    /// The bytes before the first one it wrote: an input the program sets, from +0 on.
+    pub input: u64,
+}
+
+/// The size a structure's `observation` shows: both calls returned 0 and wrote the same bytes, from
+/// +0 on, or from the end of an input declared to begin at +0. `None` where they did not, or where
+/// one byte between the input and the first one written is of neither.
+pub fn sizing(observation: &Value) -> Option<Sizing> {
+    let number = |v: &Value, key: &str| v[key].as_u64();
+    let written = &observation["written"];
+    let (first, end) = (number(written, "first")?, number(written, "end")?);
+    let covered = match observation.get("input") {
+        None => first == 0,
+        Some(input) => number(input, "offset") == Some(0) && number(input, "bytes") == Some(first),
+    };
+    let clean = observation["rc"] == json!([0, 0])
+        && observation["one_fill_only"] == json!({"0xaa": 0, "0x55": 0});
+    (covered && clean).then_some(Sizing { end, input: first })
+}
+
+/// What a call did to an input, read from the dump after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum After {
+    /// As the program set it.
+    Kept,
+    /// Every byte 0.
+    Cleared,
+    /// Something else.
+    Changed,
+}
+
+/// The input at the start of a structure, before the bytes the call writes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Input {
+    pub bytes: u64,
+    /// `None` where no run declares the value it set, or the runs differ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<After>,
+}
+
+/// What the call left of the input `observation` declares with its `value`.
+fn after(observation: &Value) -> Option<After> {
+    let input = observation.get("input")?;
+    let set = parse_dump(input["value"].as_str()?)?;
+    let dump = parse_dump(observation["first_fill_dump"].as_str()?)?;
+    let from = usize::try_from(input["offset"].as_u64()?).ok()?;
+    let left = dump.get(from..from.checked_add(set.len())?)?;
+    // A masked byte is of no known value.
+    if left.contains(&None) || set.contains(&None) {
+        return None;
+    }
+    Some(match left == set {
+        true => After::Kept,
+        false if left.iter().all(|b| *b == Some(0)) => After::Cleared,
+        false => After::Changed,
+    })
+}
+
+/// The size `observations` agree on, and the input before it where they all have the same one. ⚠ An
+/// input of one alone gives no size: another call wrote those bytes, or left them out.
+pub fn size_of(observations: &[Value]) -> Option<(u64, Option<Input>)> {
+    let all: Vec<Sizing> = observations.iter().map(sizing).collect::<Option<_>>()?;
+    let one = *all.first()?;
+    if all.iter().any(|s| *s != one) {
+        return None;
+    }
+    let bytes = Some(one.input).filter(|b| *b > 0);
+    let mut left = observations.iter().filter_map(after);
+    let after = left.next().filter(|a| left.all(|b| b == *a));
+    Some((one.end, bytes.map(|bytes| Input { bytes, after })))
+}
+
+impl Input {
+    /// The size of `bytes` the input is a part of, for a reader: what the console wrote, what the
+    /// program sets, and what the call did to it.
+    pub fn said(&self, bytes: u64) -> String {
+        let after = match self.after {
+            Some(After::Kept) => "The call left them as they were",
+            Some(After::Cleared) => "The call set them to 0",
+            Some(After::Changed) => "The call changed them",
+            None => "What the call does to them is not known",
+        };
+        format!(
+            "the console wrote {:#x} to {bytes:#x}, and the caller sets the {} byte(s) before. \
+             {after}",
+            self.bytes, self.bytes
+        )
+    }
+}
+
+/// [`Input::said`] of a `size` read as JSON, where it has an input.
+pub fn input_said(size: &Value) -> Option<String> {
+    let input: Input = serde_json::from_value(size.get("input")?.clone()).ok()?;
+    Some(input.said(size["bytes"].as_u64()?))
+}
+
+/// The input at the start of `record`, where a console sized it with one. ⚠ Laid over a measured
+/// layout as its `console` is, under a key of the extent's own, so that the measuring code, which
+/// writes no such thing, does not change.
+pub fn console_input(record: &Structure) -> Option<Input> {
+    let input = record.write_extent.as_ref()?.rest.get("input")?;
+    serde_json::from_value(input.clone()).ok()
+}
+
+/// Every range of `record` a console run reached, `[first, end]`: an input the caller sets, and
+/// what the call wrote.
+pub fn console_ranges(record: &Structure) -> Vec<[u64; 2]> {
+    let input = console_input(record).map(|input| [0, input.bytes]);
+    let written = record.console_written.iter().flatten().copied();
+    input.into_iter().chain(written).collect()
 }
 
 /// One step of a stepped observation, as [`compare_steps`] reads it.
@@ -275,12 +393,16 @@ pub struct Sized {
     pub rest: Map<String, Value>,
 }
 
-/// An exact size: the bytes the call wrote, from the runs whose control passed.
+/// An exact size: the bytes the call wrote, with an input before them, from the runs whose control
+/// passed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Size {
     pub bytes: u64,
     #[serde(default)]
     pub runs: Vec<String>,
+    /// The bytes at its start that the caller sets, not the call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<Input>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
@@ -315,6 +437,83 @@ pub struct VoidRun {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An observation of a call that wrote `[first, end)` after an input of 8 bytes, all invented.
+    fn with_input(first: u64, end: u64, left: &str) -> Value {
+        json!({
+            "rc": [0, 0], "written": {"first": first, "end": end},
+            "one_fill_only": {"0xaa": 0, "0x55": 0},
+            "input": {"offset": 0, "bytes": 8, "why": "a test", "value": "18 00 00 00 00 00 00 00"},
+            "first_fill_dump": format!("{left} 01 02 03 04"),
+        })
+    }
+
+    /// The bytes before the first one written are of the size where an input covers them all, and
+    /// the dump says what the call did to it. Each control is the same with one thing taken away.
+    #[test]
+    fn an_input_at_the_start_is_of_the_size() {
+        const SET: &str = "18 00 00 00 00 00 00 00";
+        const CLEAR: &str = "00 00 00 00 00 00 00 00";
+        let good = with_input(8, 12, SET);
+        let sized = |after| Some((12, Some(Input { bytes: 8, after })));
+        assert_eq!(
+            size_of(std::slice::from_ref(&good)),
+            sized(Some(After::Kept))
+        );
+        let clear = with_input(8, 12, CLEAR);
+        assert_eq!(
+            size_of(std::slice::from_ref(&clear)),
+            sized(Some(After::Cleared))
+        );
+        let other = with_input(8, 12, "19 00 00 00 00 00 00 00");
+        assert_eq!(size_of(&[other]), sized(Some(After::Changed)));
+        // Runs that differ, a value not declared and a masked one say nothing of the input.
+        assert_eq!(size_of(&[good.clone(), clear]), sized(None));
+        let mut undeclared = good.clone();
+        undeclared["input"]["value"] = Value::Null;
+        assert_eq!(size_of(&[undeclared]), sized(None));
+        let masked = with_input(8, 12, "<user> 00 00 00 00");
+        assert_eq!(size_of(&[masked]), sized(None));
+
+        // One byte of neither, two ends, and a call that failed or was seen in one fill only.
+        assert_eq!(size_of(&[with_input(9, 12, SET)]), None);
+        assert_eq!(size_of(&[good.clone(), with_input(8, 11, SET)]), None);
+        // Two inputs, and one beside a call that wrote from +0 on.
+        let mut shorter = with_input(4, 12, SET);
+        shorter["input"]["bytes"] = json!(4);
+        let mut none = with_input(0, 12, SET);
+        none.as_object_mut().expect("an object").remove("input");
+        for other in [shorter, none] {
+            assert!(size_of(std::slice::from_ref(&other)).is_some());
+            assert_eq!(size_of(&[good.clone(), other]), None);
+        }
+        for (pointer, value) in [
+            ("/input", Value::Null),
+            ("/input/offset", json!(1)),
+            ("/input/bytes", json!(7)),
+            ("/rc", json!([0, -1])),
+            ("/one_fill_only/0xaa", json!(1)),
+        ] {
+            let mut bad = good.clone();
+            *bad.pointer_mut(pointer).expect(pointer) = value;
+            assert_eq!(size_of(&[bad]), None, "{pointer}");
+        }
+        assert_eq!(size_of(&[]), None);
+    }
+
+    #[test]
+    fn a_size_with_an_input_says_who_wrote_what() {
+        let said = |after| Input { bytes: 8, after }.said(0x160);
+        let start = "the console wrote 0x8 to 0x160, and the caller sets the 8 byte(s) before. ";
+        for (after, end) in [
+            (Some(After::Kept), "The call left them as they were"),
+            (Some(After::Cleared), "The call set them to 0"),
+            (Some(After::Changed), "The call changed them"),
+            (None, "What the call does to them is not known"),
+        ] {
+            assert_eq!(said(after), format!("{start}{end}"));
+        }
+    }
 
     /// decision-14: a dump reads `<user>` as four masked bytes and writes them back as it read
     /// them; the control: any other word that is not two hex digits is refused.

@@ -5,6 +5,7 @@
 //! began, and every byte of it was touched (ps4-abi decision-21, decision-22).
 
 use super::*;
+use atlas_format::hardware::{console_input, console_ranges};
 
 pub(super) fn check_structures(
     f: &mut Faults,
@@ -318,6 +319,8 @@ struct Reached<'r> {
     accesses: Vec<(&'r str, &'r Access)>,
     /// The structure's fields ([`field_spans`]), which say what is a clear.
     fields: Vec<(u64, u64)>,
+    /// Where an input the caller sets at the start ends, 0 where a console saw none.
+    input: u64,
 }
 
 /// What `records` reach of a structure of `size` bytes, each access past it a fault.
@@ -362,10 +365,12 @@ fn reached<'r>(
             }
         }
     }
-    // A byte a console run saw written is touched too (ps4-abi decision-9), and a written run begins where
-    // a write began. Its values are the call's, not a width, so it is never taken for a clear.
+    // A byte a console run saw written is touched too (ps4-abi decision-9), and so is an input the
+    // caller sets at the start; a written run begins where a write began, and the input at 0. Its values are the call's, not a width, so it is never taken for a clear.
+    let input = records.iter().filter_map(|(_, r)| console_input(r));
+    let input = input.map(|i| i.bytes).max();
     for (_, record) in records {
-        for &[start, end] in record.console_written.iter().flatten() {
+        for [start, end] in console_ranges(record) {
             starts.insert(start);
             for byte in start..end.min(measured_size) {
                 if let Some(t) = touched.get_mut(byte as usize) {
@@ -379,6 +384,7 @@ fn reached<'r>(
         starts,
         accesses,
         fields,
+        input: input.unwrap_or(0),
     }
 }
 
@@ -479,6 +485,17 @@ fn check_named_field(
                 "{}: what lies here is uint8_t[N] filler until another access begins at \
                  it",
                 not_at_an_access_start(offset)
+            ),
+        );
+    }
+    if offset < reached.input && reached.input < end {
+        f.add(
+            named,
+            "field-across-the-input",
+            format!(
+                "this field begins at {offset} and ends at {end}, and the caller sets the first {} \
+                 byte(s) alone before the call, which writes the rest: they are fields of their own",
+                reached.input
             ),
         );
     }

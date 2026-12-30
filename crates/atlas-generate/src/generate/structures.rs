@@ -7,6 +7,7 @@
 use super::*;
 
 use atlas_choices::reach;
+use atlas_format::hardware::{console_input, console_ranges};
 use atlas_shared::types::Sizes;
 
 /// `uint8_t[92] x` is not C: an array spells its count after the name, and a pointer keeps its stars
@@ -112,7 +113,10 @@ fn structure_parts(
     let read = reach::size_said(size);
     evidence.push(match &read {
         Some(said) => format!("{name}: {said}, from {key}."),
-        None => format!("{name}: {bytes} bytes, from {key}."),
+        None => match console_input(record) {
+            Some(input) => format!("{name}: {bytes} bytes, from {key}: {}.", input.said(bytes)),
+            None => format!("{name}: {bytes} bytes, from {key}."),
+        },
     });
     evidence.extend(ready);
     evidence.push(format!("method: {method}"));
@@ -239,7 +243,7 @@ pub(super) fn field_lines(
     // measurement. A clear begins no field. The layout that gives the size first, then every
     // other bound layout in the order the entry binds them. A console's written run begins one too.
     let mut began: BTreeMap<u64, (&str, &Access)> = BTreeMap::new();
-    let mut console_began: BTreeMap<u64, &str> = BTreeMap::new();
+    let mut console_began: BTreeMap<u64, (&str, &str)> = BTreeMap::new();
     let spans = names::field_spans(
         entry["fields"].as_array().map_or(&[][..], Vec::as_slice),
         sizes,
@@ -251,8 +255,15 @@ pub(super) fn field_lines(
             began.entry(offset).or_insert((k, access));
         }
         let run = r.write_extent.as_ref().and_then(|e| e.console.as_deref());
-        for [start, _] in r.console_written.iter().flatten() {
-            console_began.entry(*start).or_insert(run.unwrap_or(k));
+        for [start, _] in console_ranges(r) {
+            let what = match console_input(r) {
+                Some(input) if start < input.bytes => {
+                    "an input the program set before the call begins"
+                }
+                _ => "a write a console run saw began",
+            };
+            let by = (what, run.unwrap_or(k));
+            console_began.entry(start).or_insert(by);
         }
     }
     for field in entry["fields"].as_array().into_iter().flatten() {
@@ -320,9 +331,8 @@ pub(super) fn field_lines(
                 )
             }
             (None, false) => match console_began.get(&offset) {
-                Some(run) => format!(
-                    "{name}.{field_name} is at offset {offset}, where a write a console run saw \
-                     began: {run} (decision-9)."
+                Some((what, run)) => format!(
+                    "{name}.{field_name} is at offset {offset}, where {what}: {run} (decision-9)."
                 ),
                 None => {
                     return refuse(format!(

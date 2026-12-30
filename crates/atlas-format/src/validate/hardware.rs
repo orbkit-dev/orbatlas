@@ -9,8 +9,8 @@ use serde_json::{json, Map, Value};
 
 use super::{is_sdk, padding_faults, Fault};
 use crate::hardware::{
-    compare_steps, hex32, holds_user_id, is_console, parse_dump, parse_hex_string, StepBytes,
-    SCHEMA, USER_TOKEN,
+    compare_steps, hex32, holds_user_id, is_console, parse_dump, parse_hex_string, size_of, sizing,
+    StepBytes, SCHEMA, USER_TOKEN,
 };
 use atlas_shared::nid;
 
@@ -369,17 +369,22 @@ fn validate_structure(at: &str, rec: &Value, runs: &Map<String, Value>, f: &mut 
         }
         let bytes = size["bytes"].as_u64();
         for (i, o) in obs.iter().enumerate() {
-            let agrees = o["rc"] == json!([0, 0])
-                && o["written"]["first"] == 0
-                && o["written"]["end"].as_u64() == bytes
-                && o["one_fill_only"] == json!({"0xaa": 0, "0x55": 0});
-            if !agrees {
+            if sizing(o).map(|s| s.end) != bytes {
                 f.push(fault(
                     format!("{at}.observations[{i}]"),
                     "size-disagrees-with-observation",
                     format!("the size is {bytes:?} and this observation is not a clean write of exactly that"),
                 ));
             }
+        }
+        let input = size_of(&obs).and_then(|(_, input)| input);
+        if size.get("input").cloned() != input.map(|i| json!(i)) {
+            f.push(fault(
+                format!("{at}.size.input"),
+                "input-disagrees-with-observation",
+                "the bytes the caller sets before what the call writes, and what the call did to \
+                 them, are what the observations and their dumps show",
+            ));
         }
         for (i, h) in rec["holes"].as_array().into_iter().flatten().enumerate() {
             let end = h["offset"]

@@ -160,22 +160,15 @@ pub(super) fn structure(from: &Value, task: &str, list: &[&Observed]) -> Value {
         }
     }
     let mut not_established = Map::new();
-    let clean = |o: &Value| {
-        o["rc"] == json!([0, 0])
-            && o["written"]["first"] == 0
-            && o["one_fill_only"] == json!({"0xaa": 0, "0x55": 0})
-    };
-    let ends: BTreeSet<u64> = observations
-        .iter()
-        .filter_map(|o| o["written"]["end"].as_u64())
-        .collect();
+    let sized = atlas_format::hardware::size_of(&observations);
+    let nothing = observations.iter().all(|o| o["written"].is_null());
     let mut rec = json!({"from": from, "observations": observations});
     let runs: BTreeSet<&str> = list
         .iter()
         .filter_map(|o| o.value["run"].as_str())
         .collect();
-    if observations_all(&rec, clean) && ends.len() == 1 {
-        let bytes = *ends.iter().next().unwrap_or(&0);
+    if let Some((bytes, input)) = sized {
+        let from = input.as_ref().map_or(0, |i| i.bytes);
         rec["size"] = json!({
             "bytes": bytes,
             "method": SIZE_METHOD,
@@ -183,6 +176,10 @@ pub(super) fn structure(from: &Value, task: &str, list: &[&Observed]) -> Value {
             "task": task,
             "runs": runs.iter().collect::<Vec<_>>(),
         });
+        if let Some(input) = input {
+            rec["size"]["assumes"] = json!(format!("{SIZE_ASSUMES}. {INPUT_ASSUMES}"));
+            rec["size"]["input"] = json!(input);
+        }
         // Holes, when every observation located them and they agree.
         let located: BTreeSet<String> = rec["observations"]
             .as_array()
@@ -192,7 +189,7 @@ pub(super) fn structure(from: &Value, task: &str, list: &[&Observed]) -> Value {
             .collect();
         match (located.len(), rec["observations"][0]["holes"]["at"].clone()) {
             (1, Value::Array(at)) => {
-                let written = written_ranges(bytes, &at);
+                let written = written_ranges((from, bytes), &at);
                 rec["holes"] = json!(at
                     .iter()
                     .map(|h| json!({"offset": h["offset"], "bytes": h["bytes"], "note": "untouched by both fills inside the extent: a field the call had no value for, or bytes nothing uses; nothing here tells which"}))
@@ -206,7 +203,7 @@ pub(super) fn structure(from: &Value, task: &str, list: &[&Observed]) -> Value {
                 );
             }
         }
-    } else if ends.is_empty() {
+    } else if nothing {
         not_established.insert(
             "size".into(),
             json!("nothing was written through this argument in any run, so there is no extent"),
@@ -217,7 +214,7 @@ pub(super) fn structure(from: &Value, task: &str, list: &[&Observed]) -> Value {
             json!(if inputs.is_empty() {
                 "the observations disagree, or one of them failed or wrote from past the start".to_string()
             } else {
-                "the call wrote from past the start, and the bytes before it are an input the harness sets (see inputs): not written by the call, which is not the same as not measured, and still leaves the object's start unmeasured, so no size".to_string()
+                "the observations disagree, or one of them failed, or the input the program sets (see inputs) does not begin at the start and end where the call's writes begin: a byte of neither is not measured, so no size".to_string()
             }),
         );
     }
@@ -242,16 +239,10 @@ pub(super) fn structure(from: &Value, task: &str, list: &[&Observed]) -> Value {
     rec
 }
 
-pub(super) fn observations_all(rec: &Value, f: impl Fn(&Value) -> bool) -> bool {
-    rec["observations"]
-        .as_array()
-        .is_some_and(|v| !v.is_empty() && v.iter().all(f))
-}
-
-/// `[0, size)` without the holes, as `[[start, end], ...]`.
-pub(super) fn written_ranges(size: u64, holes: &[Value]) -> Vec<[u64; 2]> {
+/// `[from, end)` without the holes, as `[[start, end], ...]`.
+pub(super) fn written_ranges((from, end): (u64, u64), holes: &[Value]) -> Vec<[u64; 2]> {
     let mut out = Vec::new();
-    let mut at = 0;
+    let mut at = from;
     for h in holes {
         let (o, n) = (
             h["offset"].as_u64().unwrap_or(0),
@@ -262,8 +253,8 @@ pub(super) fn written_ranges(size: u64, holes: &[Value]) -> Vec<[u64; 2]> {
         }
         at = o + n;
     }
-    if size > at {
-        out.push([at, size]);
+    if end > at {
+        out.push([at, end]);
     }
     out
 }

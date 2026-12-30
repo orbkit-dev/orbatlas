@@ -106,7 +106,7 @@ fn touched(record: &Structure, extent: u64) -> Vec<bool> {
             mark(o, o.saturating_add(a.width));
         }
     }
-    for &[from, to] in record.console_written.iter().flatten() {
+    for [from, to] in atlas_format::hardware::console_ranges(record) {
         mark(from, to);
     }
     out

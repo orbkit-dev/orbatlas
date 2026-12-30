@@ -486,7 +486,18 @@ fn with_inputs(value: &mut Value, t: &Map<String, Value>, tag: &str) -> Result<(
             && input["bytes"].as_u64().is_some_and(|b| b > 0)
             && input["why"].as_str().is_some_and(|w| !w.trim().is_empty());
         if !ok {
-            return Err(format!("targets.{tag}.input is {{offset, bytes, why}}"));
+            return Err(format!(
+                "targets.{tag}.input is {{offset, bytes, why}}, and may have value"
+            ));
+        }
+        // What it was set to, so that the dump says what the call did to it.
+        if let Some(set) = input.get("value") {
+            let set = set.as_str().and_then(parse_dump);
+            if set.is_none_or(|v| Some(v.len() as u64) != input["bytes"].as_u64()) {
+                return Err(format!(
+                    "targets.{tag}.input.value is hex bytes, as many as the input has"
+                ));
+            }
         }
         value["input"] = input.clone();
     }
