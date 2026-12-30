@@ -13,7 +13,8 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use atlas_api::{
-    Atlas, CallSite, Fact, FunctionId, ListQuery, Refusal, SiteSource, StepAt, SystemImage, Where,
+    Atlas, CallAt, CallSite, CorpusImage, Edit, Fact, Followed, FunctionId, ListQuery, Refusal,
+    SiteSource, StepAt, SubmitFunction, SystemImage, View, Where,
 };
 use atlas_app::api::App;
 use atlas_app::commands::in_project::{in_project, InProject, SYSTEM_LIB};
@@ -473,7 +474,7 @@ fn a_call_site_opens_the_file_that_it_lies_in() {
             .unwrap_or_else(|r| panic!("{r}"));
         let banner = c.banner.expect("read only");
         assert!(
-            banner.starts_with("libSceTinyCaller.sprx is not measured"),
+            banner.starts_with("The code of the file libSceTinyCaller.sprx, "),
             "{banner}"
         );
         let calls = c.lines.iter().flat_map(|l| &l.calls);
@@ -703,4 +704,294 @@ fn a_library_s_own_call_in_a_system_image_opens_that_image() {
         std::collections::BTreeSet::from([id(None), id(Some(sys))]),
         opened
     );
+}
+
+/// The code of the file at the console path `path`, asked by its id, or why it is refused.
+fn code_of(a: &App, library: &str, function: &str) -> Result<atlas_api::Listing, String> {
+    let f = FunctionId::base(library, function);
+    a.listing(a.revision(), &f).map_err(|r| r.to_string())
+}
+
+#[test]
+fn an_id_by_a_path_reads_a_system_library_s_file_and_no_other() {
+    let w = World::new(true);
+    w.measure(PLAIN);
+    // Each path below leads to a file that is there and that reads.
+    let root = module_cache::firmware_dir(&w.store, "ps5", FIRMWARE);
+    let built = root.join(SYSTEM_LIB).join("libSceTinyCaller.sprx");
+    std::fs::create_dir_all(root.join(SYSTEM_LIB).join("deeper")).expect("mkdir");
+    std::fs::create_dir_all(root.join("system/other")).expect("mkdir");
+    for file in [
+        root.join(SYSTEM_LIB).join("deeper/a.sprx"),
+        root.join("system/other/a.sprx"),
+        root.join("a.sprx"),
+        w.store.join("a.sprx"),
+        w.dir.join("a.sprx"),
+    ] {
+        std::fs::copy(&built, file).expect("copy");
+    }
+    let a = w.open();
+    a.function_list(a.revision(), &ListQuery::of(PLAIN))
+        .unwrap_or_else(|r| panic!("{r}"));
+    let nid = atlas_shared::nid("sceTinyCallerOne");
+    let outside = w.dir.join("a.sprx").display().to_string();
+    for path in [
+        "/system/common/lib/deeper/a.sprx",
+        "/system/common/lib/../other/a.sprx",
+        "/system/common/lib/deeper/../libSceTinyCaller.sprx",
+        "/system/common/lib/..",
+        "/system/common/lib/",
+        "/system/common/lib//libSceTinyCaller.sprx",
+        "/system/other/a.sprx",
+        "/a.sprx",
+        "/../../../a.sprx",
+        "/../../../../a.sprx",
+        outside.as_str(),
+    ] {
+        let library = SystemImage { path: path.into() }.library();
+        let why = code_of(&a, &library, &nid).expect_err(path);
+        assert!(
+            why.contains("is no image of a system library"),
+            "{path}: {why}"
+        );
+    }
+    // The control: the same file by its own path.
+    let library = SystemImage {
+        path: at("libSceTinyCaller.sprx"),
+    };
+    let l = code_of(&a, &library.library(), &nid).unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(Some("libSceTinyCaller.sprx"), l.image.as_deref());
+
+    // A file that is not there is refused by its path on the console, not by the store's.
+    let store = w.store.display().to_string();
+    let absent = SystemImage {
+        path: at("libSceAbsent.sprx"),
+    };
+    let corpus = CorpusImage {
+        corpus: "npxs".into(),
+        image: "NPXS99999/eboot.bin".into(),
+    };
+    for (library, said) in [
+        (
+            absent.library(),
+            "the store has no /system/common/lib/libSceAbsent.sprx for ps5 firmware 7.00",
+        ),
+        (
+            corpus.library(),
+            "NPXS99999/eboot.bin of the corpus npxs: No such file",
+        ),
+    ] {
+        let why = code_of(&a, &library, &nid).expect_err("refused");
+        assert!(why.contains(said), "{why}");
+        assert!(!why.contains(&store), "{why}");
+    }
+}
+
+#[test]
+fn the_banner_of_a_file_s_code_is_true_for_each_file() {
+    let w = World::new(true);
+    w.measure(PLAIN);
+    let a = w.open();
+    a.function_list(a.revision(), &ListQuery::of(PLAIN))
+        .unwrap_or_else(|r| panic!("{r}"));
+    // The file that a library is measured from, the one beside it, and one that an unmeasured
+    // library's name opens.
+    for file in [
+        "libSceTiny.native.sprx",
+        "libSceTiny.sprx",
+        "libSceTinyCaller.native.sprx",
+    ] {
+        let id = SystemImage { path: at(file) }.library();
+        let name = if file.starts_with("libSceTinyCaller") {
+            "sceTinyCallerOne"
+        } else {
+            CALLED
+        };
+        let l = code_of(&a, &id, &atlas_shared::nid(name)).unwrap_or_else(|why| panic!("{why}"));
+        assert_eq!(Some(file), l.image.as_deref());
+        let banner = l.banner.expect("read only");
+        assert!(
+            banner.contains(file) && banner.contains("read only"),
+            "{banner}"
+        );
+        assert!(!banner.contains("not measured"), "{banner}");
+        assert!(!banner.contains("another file is read"), "{banner}");
+    }
+    // Nor does a call followed in the file that is measured.
+    let own = sites(&a, CALLED);
+    let caller = own
+        .iter()
+        .filter_map(|(_, s)| s.opens.as_ref())
+        .find(|f| f.library == PLAIN)
+        .expect("a call in the measured file");
+    let path = at("libSceTiny.native.sprx");
+    let f = FunctionId::base(SystemImage { path }.library(), caller.function.clone());
+    let c = a
+        .function_c(a.revision(), &f)
+        .unwrap_or_else(|r| panic!("{r}"));
+    let followed = c
+        .lines
+        .iter()
+        .enumerate()
+        .flat_map(|(line, l)| (0..l.calls.len()).map(move |call| (line, call)))
+        .find_map(|(line, call)| {
+            let function = f.clone();
+            let call = CallAt {
+                function,
+                line,
+                call,
+            };
+            match a.follow(a.revision(), View::C, &call) {
+                Ok(Followed::Place { message, .. }) => Some(message),
+                _ => None,
+            }
+        });
+    let said = format!(
+        "libSceTiny.native.sprx: {}: its code, read-only",
+        atlas_shared::nid(CALLED)
+    );
+    assert_eq!(Some(said), followed);
+
+    // The control: by a library's name, one that nothing measures is said to be so.
+    let l = code_of(&a, CALLER, &atlas_shared::nid("sceTinyCallerOne"));
+    let banner = l.unwrap_or_else(|why| panic!("{why}")).banner;
+    assert!(banner.is_some_and(|b| b.contains("is not measured")));
+}
+
+#[test]
+fn nothing_but_the_code_of_a_file_is_answered() {
+    let w = World::new(true);
+    w.measure(PLAIN);
+    let mut a = w.open();
+    a.function_list(a.revision(), &ListQuery::of(PLAIN))
+        .unwrap_or_else(|r| panic!("{r}"));
+    let nid = atlas_shared::nid("sceTinyCallerOne");
+    let system = SystemImage {
+        path: at("libSceTinyCaller.sprx"),
+    };
+    let corpus = CorpusImage {
+        corpus: "npxs".into(),
+        image: "NPXS99999/eboot.bin".into(),
+    };
+    for library in [system.library(), corpus.library()] {
+        let f = FunctionId::base(library.clone(), nid.clone());
+        let r = a.revision();
+        let range = atlas_api::AssemblyRange {
+            library: library.clone(),
+            image: None,
+            address: 0,
+            count: None,
+            end: None,
+        };
+        let said = |r: Refusal| r.to_string();
+        let mut answers = vec![
+            a.function_list(r, &ListQuery::of(&library)).err().map(said),
+            a.assembly_range(r, &range).err().map(said),
+            a.layouts(r, &library).err().map(said),
+            a.module_state(r, &library).err().map(said),
+            a.code_pairs(r, &f, "ps4").err().map(said),
+            a.next_function(r, std::slice::from_ref(&library))
+                .err()
+                .map(said),
+        ];
+        // Of a file that reads: the corpus's is not in this store.
+        if library == system.library() {
+            let submitted = a.submit_function(SubmitFunction {
+                against: r,
+                function: f.clone(),
+                model: "a-model".into(),
+                batch: Edit::Batch {
+                    edits: vec![Edit::Doc {
+                        function: f.clone(),
+                        param: None,
+                        text: "Invented.".into(),
+                        source: atlas_api::Source::Measurement {
+                            fact: "invented".into(),
+                        },
+                        also: Vec::new(),
+                    }],
+                },
+            });
+            answers.push(submitted.err().map(|r| format!("{r:?}")));
+        }
+        for (i, why) in answers.into_iter().enumerate() {
+            let why = why.unwrap_or_else(|| panic!("{library}: question {i} is answered"));
+            assert!(
+                why.contains(&format!("{library} is read only")),
+                "question {i}: {why}"
+            );
+            assert!(!why.contains("names file"), "{why}");
+        }
+    }
+    // The control: a library of the project is answered.
+    a.layouts(a.revision(), PLAIN)
+        .unwrap_or_else(|r| panic!("{r}"));
+    a.module_state(a.revision(), PLAIN)
+        .unwrap_or_else(|r| panic!("{r}"));
+}
+
+#[test]
+fn a_library_s_name_opens_a_site_only_in_the_image_of_the_firmware_shown() {
+    // Both libraries are measured at two firmwares, and the caller's code differs. The project
+    // needs the older one.
+    let w = World::new(false);
+    let lib = w.dir.join("dump-newer").join(SYSTEM_LIB);
+    std::fs::create_dir_all(&lib).expect("mkdir");
+    let flags = &["-falign-functions=256"];
+    let built = sce::build_caller_ps5_as(&w.dir.join("newer"), flags, CALLER).expect("built");
+    std::fs::copy(built, lib.join("libSceTinyCaller.sprx")).expect("copy");
+    let same = w.dir.join("dump").join(SYSTEM_LIB).join("libSceTiny.sprx");
+    std::fs::copy(same, lib.join("libSceTiny.sprx")).expect("copy");
+    let read = &atlas_app::commands::store::read_dump;
+    Store::open(&w.store)
+        .and_then(|s| s.add_firmware(&w.dir.join("dump-newer"), "ps5", "8.00", read))
+        .expect("a second firmware");
+    let needs = |firmware: &str| {
+        let mut p = Project::open(&w.project).expect("the project");
+        p.file.store.needs = vec![format!("ps5/firmware/{firmware}")];
+        p.save().expect("saved");
+    };
+    let measure = || {
+        w.measure(PLAIN);
+        w.measure(CALLER);
+    };
+    measure();
+    let older = w.dir.join("older");
+    std::fs::create_dir_all(&older).expect("mkdir");
+    for library in [PLAIN, CALLER] {
+        std::fs::rename(w.root().join(library), older.join(library)).expect("moved");
+    }
+    needs("8.00");
+    measure();
+    std::fs::create_dir_all(w.root().join("firmware")).expect("mkdir");
+    std::fs::rename(older, w.root().join("firmware").join(FIRMWARE)).expect("moved");
+    // Under the library's own name a site opens the code of the firmware shown, so a site has that
+    // name only where its address is in that code.
+    let by_name = |firmware: &str| {
+        needs(firmware);
+        let a = atlas_app::commands::project::open_read_only_on(
+            &w.project,
+            Some("ps5"),
+            Some(firmware),
+            &w.locator(),
+            Ok(support::settings()),
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+        .app;
+        let found = sites(&a, CALLED);
+        let of_caller = found
+            .iter()
+            .filter(|(_, s)| s.image == "libSceTinyCaller.sprx");
+        let named: Vec<_> = of_caller
+            .filter_map(|(_, s)| Some((s.opens.as_ref()?, s.at)))
+            .filter(|(f, _)| f.library == CALLER)
+            .collect();
+        for (f, at) in &named {
+            assert!(read_at(&a, f, *at).1, "{firmware}: {f:?} has no {at:#x}");
+        }
+        named.len()
+    };
+    by_name(FIRMWARE);
+    // The control: at the newer firmware the sites open by the name.
+    assert!(by_name("8.00") > 0);
 }

@@ -909,6 +909,41 @@ fn not_reached(m: xrefs::Missed) -> atlas_api::NotReached {
 mod tests {
     use super::*;
 
+    /// The names read for one firmware are not the next one's. The control is the same firmware
+    /// asked again, whose names are kept.
+    #[test]
+    fn the_names_of_the_images_are_of_the_firmware_asked_for() {
+        let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+        let store = dir.join("store");
+        let session = |firmware: &str| {
+            Session::from_parts(
+                crate::NamesPath::new(dir.join("names/libSynthetic.yaml")).expect("a names path"),
+                serde_json::json!({"library": "libSynthetic", "functions": {}, "structures": {},
+                    "image": {"firmware": firmware, "platform": "ps5", "name": "a.sprx",
+                        "source_path": "/system/common/lib/a.sprx", "sha256": "a".repeat(64)}}),
+                None,
+            )
+            .expect("a session")
+        };
+        let file = |firmware: &str| {
+            let root = atlas_measure::module_cache::firmware_dir(&store, "ps5", firmware);
+            root.join("system/common/lib/a.sprx")
+        };
+        let mut x = Xrefs::new(Config {
+            modules: store.clone(),
+            corpora: None,
+            cache: None,
+            measured_dir: None,
+        });
+        for (asked, other) in [("2.00", "1.00"), ("2.00", "1.00"), ("1.00", "2.00")] {
+            let (key, names) = x.names_of(&session(asked));
+            assert_eq!(("ps5", asked), (key.0.as_str(), key.1.as_str()));
+            assert!(names.console_path(&file(asked)).is_some(), "{asked}");
+            assert!(names.console_path(&file(other)).is_none(), "{asked}");
+            x.names = Some((key, names));
+        }
+    }
+
     #[test]
     fn an_image_with_several_libraries_is_shown_under_the_one_measured_from_it() {
         let could = ["libA", "libB", "libC"].map(String::from);

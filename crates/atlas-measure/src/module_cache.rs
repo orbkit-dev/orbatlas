@@ -369,7 +369,13 @@ pub fn system_image(
 ) -> Result<Value, String> {
     system_file(path).ok_or_else(|| format!("{path} is no image of a system library"))?;
     let file = firmware_dir(store, platform, firmware).join(path.trim_start_matches('/'));
-    let raw = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    // Said without the store's own path: the id names the image, not where a person keeps it.
+    let raw = std::fs::read(&file).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => {
+            format!("the store has no {path} for {platform} firmware {firmware}")
+        }
+        _ => format!("the store's {path} for {platform} firmware {firmware} does not read: {e}"),
+    })?;
     Ok(shape(platform, library, firmware, path, &raw))
 }
 
@@ -501,10 +507,12 @@ pub fn corpus_image(
     }
     let path = corpora_dir(store, platform).join(corpus).join(image);
     let sha256 = atlas_shared::sha256_file(&path).map_err(|e| {
+        // Said without the store's own path, as [`system_image`]'s refusal is.
+        let own = format!("{}: ", path.display());
         format!(
-            "{}: {e}\nThe corpus {corpus} is read from the store: add it with  atlas-cli store \
-             add-callers <dir> --id {corpus} --platform {platform}",
-            path.display()
+            "{image} of the corpus {corpus}: {}\nThe corpus {corpus} is read from the store: add \
+             it with  atlas-cli store add-callers <dir> --id {corpus} --platform {platform}",
+            e.strip_prefix(&own).unwrap_or(&e)
         )
     })?;
     let mut found = serde_json::json!({

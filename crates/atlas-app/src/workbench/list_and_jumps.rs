@@ -554,11 +554,16 @@ impl Workbench {
 
     /// Where following leads into a function of a library nothing measures.
     pub(crate) fn unmeasured_followed(u: Unmeasured) -> Followed {
-        Followed::Place {
-            message: format!(
+        // A file named by its path may be the one that a library is measured from.
+        let message = match atlas_api::SystemImage::of(&u.library) {
+            Some(s) => format!("{}: {}: its code, read-only", s.file(), u.name),
+            None => format!(
                 "{}: {}, not measured: its code, read-only",
                 u.library, u.name
             ),
+        };
+        Followed::Place {
+            message,
             library: u.library,
             function: u.function,
         }

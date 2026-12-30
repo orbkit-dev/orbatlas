@@ -690,9 +690,9 @@ pub fn unmeasured_banner(library: &str) -> String {
     }
     if let Some(s) = atlas_api::SystemImage::of(library) {
         return format!(
-            "{} is not measured: another file is read for the library that it exports. Its code is \
-             read from your own image in the store, read only: no steps, nothing of names/ or \
-             annotations/; its calls can be followed",
+            "The code of the file {}, read by its path and not by a library's name, which may open \
+             another file. It is read from your own image in the store, read only: no steps, \
+             nothing of names/ or annotations/; its calls can be followed",
             s.file()
         );
     }

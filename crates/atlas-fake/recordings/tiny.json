@@ -630073,7 +630073,7 @@
         {
           "Err": {
             "not_found": {
-              "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
+              "why": "corpus:cusa-99999/eboot.bin is read only: it names a file of the store and no library of the project, so there is nothing of it but its code"
             }
           }
         }
@@ -630090,7 +630090,7 @@
         {
           "Err": {
             "not_found": {
-              "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
+              "why": "corpus:cusa-99999/eboot.bin is read only: it names a file of the store and no library of the project, so there is nothing of it but its code"
             }
           }
         }
@@ -639353,7 +639353,7 @@
         {
           "Err": {
             "not_found": {
-              "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
+              "why": "corpus:cusa-99999/eboot.bin is read only: it names a file of the store and no library of the project, so there is nothing of it but its code"
             }
           }
         }
@@ -639366,7 +639366,7 @@
         {
           "Err": {
             "not_found": {
-              "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
+              "why": "corpus:cusa-99999/eboot.bin is read only: it names a file of the store and no library of the project, so there is nothing of it but its code"
             }
           }
         }
@@ -639963,7 +639963,7 @@
         {
           "Err": {
             "not_found": {
-              "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
+              "why": "corpus:cusa-99999/eboot.bin is read only: it names a file of the store and no library of the project, so there is nothing of it but its code"
             }
           }
         }
@@ -639983,7 +639983,7 @@
         {
           "Err": {
             "not_found": {
-              "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
+              "why": "corpus:cusa-99999/eboot.bin is read only: it names a file of the store and no library of the project, so there is nothing of it but its code"
             }
           }
         }
@@ -640245,7 +640245,7 @@
         {
           "Err": {
             "not_found": {
-              "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
+              "why": "corpus:cusa-99999/eboot.bin is read only: it names a file of the store and no library of the project, so there is nothing of it but its code"
             }
           }
         }
@@ -640260,7 +640260,7 @@
         {
           "Err": {
             "not_found": {
-              "why": "corpus:cusa-99999/eboot.bin: names/corpus:cusa-99999/eboot.bin.yaml is not a names file: this tool writes names/<lib>.yaml and nothing else (decision-1)"
+              "why": "corpus:cusa-99999/eboot.bin is read only: it names a file of the store and no library of the project, so there is nothing of it but its code"
             }
           }
         }

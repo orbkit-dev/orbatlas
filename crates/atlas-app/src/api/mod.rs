@@ -706,6 +706,12 @@ impl Held {
 
     /// The workbench with `lib` current, opened on the first library asked for.
     fn workbench(&mut self, lib: &str) -> Result<&mut Workbench, Refusal> {
+        if atlas_api::SystemImage::of(lib).is_some() || atlas_api::CorpusImage::of(lib).is_some() {
+            return Err(missing(format!(
+                "{lib} is read only: it names a file of the store and no library of the project, so \
+                 there is nothing of it but its code"
+            )));
+        }
         if self.beside.as_ref().is_some_and(|b| !b.is_of(lib)) {
             self.let_beside_go();
         }

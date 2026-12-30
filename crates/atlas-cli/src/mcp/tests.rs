@@ -1727,3 +1727,88 @@ fn the_assembly_of_an_unmeasured_library_says_so_first() {
     let said = collect(&mut initialized(&fake), "function_asm", args);
     assert_eq!(format!("; libSynthetic is not measured\n{plain}"), said);
 }
+
+/// atl-107.91: an id comes from a model, so a path in it is held to the system libraries' two
+/// directories: no other file of the disk is read through the tools. The control is a library's own
+/// file by its path.
+#[test]
+fn a_path_in_an_id_reads_no_file_but_a_system_library_s() {
+    use atlas_app::{settings::Settings, tiny};
+    let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let build = |dir: &str, flags: &[&str], exports: &[&str]| {
+        let flags = [
+            &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+            flags,
+        ]
+        .concat();
+        atlas_testkit::sce::build_copy_as(&root.join(dir), &flags, exports, tiny::TINY).unwrap()
+    };
+    let newer = ["-DTINY_VERSIONS", "-DTINY_VERSIONS_NEWER"];
+    let base = build("base", &newer, &["fnNoArgs"]);
+    let exports = [
+        "fnBumps",
+        "fnNoArgs",
+        "sceTinySdkGate",
+        "sceKernelGetCompiledSdkVersion",
+    ];
+    let alternate = build("alternate", &["-DTINY_SDK_REACH"], &exports);
+    let fixture =
+        tiny::image_reads(&root, &base, &alternate, &Settings::located().unwrap()).unwrap();
+    let firmware = root.join("store/ps4/firmware/11.00");
+    let lib = firmware.join("system/common/lib");
+    std::fs::create_dir_all(lib.join("deeper")).unwrap();
+    for file in [
+        lib.join("deeper/a.sprx"),
+        firmware.join("a.sprx"),
+        root.join("a.sprx"),
+    ] {
+        std::fs::copy(&base, file).unwrap();
+    }
+    let mut server = initialized(&fixture.app);
+    collect(
+        &mut server,
+        "list_functions",
+        json!({"library": tiny::TINY}),
+    );
+    let mut ask = |tool: &str, args: Value| {
+        let r = server
+            .call(&json!({"name": tool, "arguments": args}))
+            .unwrap();
+        let said = r["content"][0]["text"].as_str().unwrap();
+        (r["isError"] == true, said.to_string())
+    };
+    let code =
+        |path: &str| json!({"library": format!("image:{path}"), "function": fixture.base.function});
+    let outside = root.join("a.sprx").display().to_string();
+    for tool in ["function_asm", "function_c"] {
+        for path in [
+            "/system/common/lib/deeper/a.sprx",
+            "/system/common/lib/../../../a.sprx",
+            "/a.sprx",
+            "/../../../../a.sprx",
+            outside.as_str(),
+        ] {
+            let (refused, said) = ask(tool, code(path));
+            assert!(refused, "{tool} {path}: {said}");
+            assert!(said.contains("is no image of a system library"), "{said}");
+        }
+        let (refused, said) = ask(tool, code("/system/common/lib/libSceTiny.sprx"));
+        assert!(!refused, "{tool}: {said}");
+    }
+    // Nothing of a file but its code: the tools that ask for a library say so.
+    for library in [
+        "image:/system/common/lib/libSceTiny.sprx",
+        "corpus:npxs/NPXS99999/eboot.bin",
+    ] {
+        for (tool, args) in [
+            ("list_functions", json!({"library": library})),
+            (
+                "assembly_range",
+                json!({"library": library, "address": "0x0", "count": 1}),
+            ),
+        ] {
+            let (refused, said) = ask(tool, args);
+            assert!(refused && said.contains("is read only"), "{tool}: {said}");
+        }
+    }
+}
