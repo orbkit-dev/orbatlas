@@ -1403,7 +1403,15 @@ fn sourced(entry: &Map<String, Value>, parts: &[&str]) -> Vec<(&'static str, Str
         }
         let mut faults = crate::names::Faults::default();
         if let Some(source) = s.as_object() {
-            crate::names::check_source_fields(&mut faults, "", source);
+            if crate::names::check_source_fields(&mut faults, "", source)
+                == Some(crate::names::MODEL_RUN)
+            {
+                faults.add(
+                    "",
+                    "bad-source",
+                    "a run shows a model the type of a structure's field, and nothing of a set",
+                );
+            }
         } else {
             faults.add("", "bad-source", "a source is a JSON object");
         }

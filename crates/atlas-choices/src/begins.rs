@@ -8,9 +8,9 @@
 //! at, the progress and the generated header all ask here, so that none accepts what another
 //! refuses.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use atlas_format::hardware::known::{Known, Widths};
+use atlas_format::hardware::known::{Known, KnownValue, Widths};
 use atlas_format::hardware::{console_input, console_known, console_ranges};
 use atlas_format::measured::{Access, Structure};
 
@@ -118,6 +118,54 @@ impl<'r> Begins<'r> {
     pub fn refuses(&self, offset: u64, width: u64) -> Option<(&Known, &Widths)> {
         let mut here = self.known().filter(|k| k.offset == offset);
         here.find_map(|k| Some((k, k.widths.as_ref().filter(|w| !w.allow(width))?)))
+    }
+
+    /// Whether what observation `tag` of `run` returned shows a field of `width` bytes at
+    /// `offset`: a value that is not 0 is known of it there, the values known there prove that a
+    /// field begins ([`atlas_format::hardware::known`]), and one of `width` bytes reads as all of
+    /// them. The error is the reason, for a reader.
+    pub fn shown_by(
+        &self,
+        offset: u64,
+        width: u64,
+        (run, tag): (&str, &str),
+    ) -> Result<(), String> {
+        let cited = format!("{tag} of run {run} shows no field at +{offset:#x}");
+        let all = || self.known().chain(&self.unproved);
+        let here = || all().filter(|k| k.offset == offset);
+        let of_it = |k: &&Known| k.values.iter().any(|v| v.run == run && v.tag == tag);
+        let Some(known) = here().find(of_it) else {
+            let others: BTreeSet<String> = here()
+                .flat_map(|k| &k.values)
+                .map(|v| format!("{} of {}", v.tag, v.run))
+                .collect();
+            let others = match others.len() {
+                0 => "Nothing is known there of any run of this layout".to_string(),
+                _ => {
+                    let others: Vec<String> = others.into_iter().collect();
+                    format!("A value is known there of: {}", others.join(", "))
+                }
+            };
+            return Err(format!(
+                "{cited}: no value was known of it there without its dump. A void observation, and \
+                 a run of another function, library or platform, shows nothing here. {others}"
+            ));
+        };
+        if known.proved.is_none() {
+            return Err(format!("{cited}. {}", known.said()));
+        }
+        let own = known.values.iter().filter(|v| v.run == run && v.tag == tag);
+        let is_zero = |v: &KnownValue| v.bytes.split_whitespace().all(|b| b == "00");
+        if own.clone().all(is_zero) {
+            return Err(format!(
+                "{cited}: the value known of it there is 0, and 0 proves nothing. {}",
+                known.said()
+            ));
+        }
+        if known.widths.as_ref().is_some_and(|w| !w.allow(width)) {
+            return Err(format!("{cited} of {width} byte(s). {}", known.said()));
+        }
+        Ok(())
     }
 
     /// An access of `records` that begins before `offset` and ends after it, where a known value

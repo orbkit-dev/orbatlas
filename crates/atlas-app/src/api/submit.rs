@@ -244,6 +244,15 @@ impl App {
                     }
                     Ok(())
                 })?;
+            } else {
+                // What else is open must not hide a run that shows nothing.
+                app.on(library, |wb| {
+                    let faults = wb.session.faults().into_iter();
+                    for fault in faults.filter(|f| f.code == "run-shows-no-field") {
+                        issues.push(choice_issue(fault, None));
+                    }
+                    Ok(())
+                })?;
             }
             // Legacy nested paths help clients repair a refused request. They never decide
             // acceptance: only request/source failures, completeness and the actual difference do.
@@ -422,13 +431,17 @@ fn missing_source_issue(
     issues: &mut Vec<SubmitIssue>,
 ) {
     if fault.code == "missing-source" {
-        issues.push(SubmitIssue {
-            item: SubmitItem::Choice {
-                key: fault.at.clone(),
-            },
-            label: label.unwrap_or_else(|| atlas_api::words::plain(&fault.at)),
-            why: atlas_api::words::plain(&fault.message),
-            source: None,
-        });
+        issues.push(choice_issue(fault, label));
+    }
+}
+
+fn choice_issue(fault: atlas_choices::names::Fault, label: Option<String>) -> SubmitIssue {
+    SubmitIssue {
+        item: SubmitItem::Choice {
+            key: fault.at.clone(),
+        },
+        label: label.unwrap_or_else(|| atlas_api::words::plain(&fault.at)),
+        why: atlas_api::words::plain(&fault.message),
+        source: None,
     }
 }

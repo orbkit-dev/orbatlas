@@ -11,6 +11,8 @@ mod global_size;
 mod local_copies;
 #[path = "submit/local_typedefs.rs"]
 mod local_typedefs;
+#[path = "submit/model_runs.rs"]
+mod model_runs;
 #[path = "submit/prototype_types.rs"]
 mod prototype_types;
 #[path = "submit/quoted_labels.rs"]

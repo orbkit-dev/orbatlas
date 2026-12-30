@@ -44,6 +44,12 @@ pub fn cite(source: &Value, trees: &[Tree]) -> Cited {
             field("at"),
             field("insn")
         ),
+        "model-run" => format!(
+            "model {} by a console run, {} of {}",
+            field("model"),
+            field("tag"),
+            field("run")
+        ),
         "argument-flow" => flow(field("chain"), trees),
         other => other.to_string(),
     };
@@ -78,6 +84,11 @@ pub fn by(source: &Value, trees: &[Tree]) -> atlas_api::By {
             tree: tree(&field("commit"), trees),
         },
         "console-run" => By::Run { run: field("run") },
+        "model-run" => By::ModelRun {
+            model: field("model"),
+            run: field("run"),
+            tag: field("tag"),
+        },
         "sony-string" => By::SonyString {
             text: field("text"),
             image: field("image"),

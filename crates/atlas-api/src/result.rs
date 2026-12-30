@@ -37,7 +37,7 @@ impl Origin {
     pub fn of_kind(kind: &str) -> Origin {
         match kind {
             "reading" => Origin::Person,
-            "model-reading" => Origin::Model,
+            "model-reading" | "model-run" => Origin::Model,
             "freebsd" => Origin::Freebsd,
             _ => Origin::Measured,
         }
@@ -47,7 +47,7 @@ impl Origin {
     pub fn of(source: &Source) -> Origin {
         match source {
             Source::Reading { .. } => Origin::Person,
-            Source::ModelReading { .. } => Origin::Model,
+            Source::ModelReading { .. } | Source::ModelRun { .. } => Origin::Model,
             Source::Freebsd { .. } => Origin::Freebsd,
             Source::ConsoleRun { .. }
             | Source::SonyString { .. }
@@ -187,6 +187,14 @@ mod tests {
             line: 1,
         };
         let run = Source::ConsoleRun { run: "r".into() };
+        let by_a_run = Source::ModelRun {
+            model: "synthetic/model".into(),
+            run: "r".into(),
+            tag: "t".into(),
+        };
+        assert_eq!(Origin::of(&by_a_run), Origin::Model);
+        assert_eq!(Origin::of_kind(&by_a_run.pick()["kind"]), Origin::Model);
+        assert_eq!(Source::from_pick(&by_a_run.pick()), Ok(by_a_run));
         for s in [&reading, &line, &run] {
             assert_eq!(Origin::of(s), Origin::of_kind(&s.pick()["kind"]));
         }

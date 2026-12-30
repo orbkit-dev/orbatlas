@@ -1221,6 +1221,7 @@ pub fn source_kind(s: &Source) -> &'static str {
         Source::ModelReading { .. } => "model-reading",
         Source::Freebsd { .. } => "freebsd",
         Source::ConsoleRun { .. } => "console-run",
+        Source::ModelRun { .. } => "model-run",
         Source::SonyString { .. } => "sony-string",
         Source::CallSite { .. } => "call-site",
         Source::ArgumentFlow { .. } => "argument-flow",

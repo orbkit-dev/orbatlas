@@ -622,6 +622,32 @@ keeps the rest of the line. The reader and writer keep every field through savin
 Evidence identifies the model and instruction, and review lists them with the choice's source.
 A merged batch is accepted; a model never sets `ready`.
 
+## A model's choice by a console's run (atl-107.94)
+
+A value that a console's run returned, and that was known without its dump, can show where a field
+begins and how wide it may be ([hardware-schema.md](hardware-schema.md#known-values)). The owner
+allowed models to cite such a run on 2026-12-30. The kind is `model-run`, with three required
+fields: `model`, as in `model-reading`; `run`, the run's id; and `tag`, the observation of that
+run.
+
+```yaml
+{"for": ["type"], "kind": "model-run", "model": "example/model", "run": "synthetic-run", "tag": "call1"}
+```
+
+It backs the `type` of a field of names/ and nothing else (a structure of annotations/ has no run
+laid over it that could show the field, so `bad-source` there): a name and a `doc` are the model's
+words, and cite a reading as before. The offset is the field's own, so it is not repeated. `check`
+and the edit gate hold the source to the run (`run-shows-no-field`): a value of that observation is
+known at the field's offset and is not 0, the values known there prove that a field begins, and one
+of the type's width reads as each of them. Where several widths fit, the choice among them is the
+model's, and the header says that the width is not measured.
+
+Why the model's name is in it: a value shows a field and never its signedness or its meaning, so
+the type is still somebody's choice, and a review lists it as the model's. A person's `console-run`
+is unchanged. The size of a structure has no source in names/: it is the measured extent, which
+`check` holds the fields to. A take to the other platform leaves the source behind, as it does one
+of an image.
+
 ## Reading addresses held to the image (atl-107.7)
 
 The edit gate and `check` use the same verifier for a person's `reading` and a

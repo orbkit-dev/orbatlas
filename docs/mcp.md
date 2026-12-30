@@ -480,6 +480,11 @@ ceiling. A function measured fixed, or with no verdict, refuses it
 [`atlas_api::Edit`](../crates/atlas-api/src/lib.rs) (the serialized tag is `edit`, in snake_case).
 Model sources carry `kind: "model-reading"`, `model`, `image`, `at` and `insn`. Evidence must
 pass the ordinary instruction, image, function scope and quotation checks described above.
+The type of a structure's field may cite a console's run instead: `kind: "model-run"`, `model`,
+`run` and `tag`. It is refused, with the reason, where the values known of that observation do not
+show a field of that width at the field's offset
+([names-schema.md](names-schema.md#a-models-choice-by-a-consoles-run-atl-10794)). The field's name
+keeps a `model-reading` source.
 Quoted and listed instructions share one renderer that collapses whitespace runs and trims
 the ends; operand spelling and instruction-start addresses must still match. A model cannot set or change ready,
 including through nested or copied entries.

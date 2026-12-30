@@ -44,5 +44,28 @@ pub(super) fn check_labels(f: &mut Faults, names: &Map<String, Value>) {
 pub fn source_faults(at: &str, what: &str, entry: &Map<String, Value>) -> Vec<Fault> {
     let mut f = Faults::default();
     check_entry_sources(&mut f, at, what, entry);
+    // A run is laid over the layouts of names/ alone, so nothing here can hold a model's claim to it.
+    if what == "field" {
+        no_run_backs_it(&mut f, at, entry);
+    }
     f.0
+}
+
+/// ⚠ A field that nothing holds to what a run is known to have returned takes no [`MODEL_RUN`]
+/// source: the run it names might not exist.
+fn no_run_backs_it(f: &mut Faults, at: &str, field: &Map<String, Value>) {
+    let sources = field.get("sources").and_then(Value::as_array);
+    for (i, source) in sources.into_iter().flatten().enumerate() {
+        if source["kind"] == MODEL_RUN {
+            f.add(
+                format!("{at}.sources[{i}]"),
+                "bad-source",
+                format!(
+                    "a {MODEL_RUN} source backs the type of a field of names/ alone, which is held \
+                     to the values known of the run: no run is laid over a structure of an image's \
+                     own"
+                ),
+            );
+        }
+    }
 }

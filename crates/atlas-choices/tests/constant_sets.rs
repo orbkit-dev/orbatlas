@@ -119,6 +119,21 @@ fn check_refuses_what_a_constant_set_may_not_say() {
             .iter()
             .any(|f| f.ends_with("missing-source"))
     );
+    // A run shows a model a structure's field, never a value of a set or where it is used.
+    let run = |part: &str| {
+        json!([{"for": [part], "kind": "model-run", "model": "synthetic/model",
+                                     "run": "no-such-run", "tag": "no-such-tag"}])
+    };
+    let mut by_run = with_value(99, "SCE_CLOCK", true);
+    by_run["values"][0]["sources"] = run("value");
+    let mut bound = to_arg0("clockid");
+    bound["sources"] = run("binding");
+    for found in [
+        refused(by_run, to_arg0("clockid")),
+        refused(clock_set(), bound),
+    ] {
+        assert!(found.iter().any(|f| f.ends_with("bad-source")), "{found:?}");
+    }
     // A prefix the header defines nothing by.
     let mut nothing = clock_set();
     nothing["from"]["prefix"] = json!("CLOCK_NOSUCH_");

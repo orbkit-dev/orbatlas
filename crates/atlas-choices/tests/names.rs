@@ -1542,6 +1542,73 @@ fn a_named_field_is_held_to_the_known_values_it_lies_over() {
     }
 }
 
+/// A field a model typed from a console's run ([`names::MODEL_RUN`]) rests on a value of that
+/// observation that shows it, whatever else shows the field: here an access begins there too. The
+/// controls take away the value, its proof, its place, its width, and the part it may back.
+#[test]
+fn a_type_from_a_run_rests_on_a_value_that_shows_the_field() {
+    let by = |tag: &str, spelling: &str, parts: Value| {
+        let mut doc = two_fields(4);
+        let field = &mut doc["structures"][0]["fields"][1];
+        field["type"] = json!(spelling);
+        let sources = field["sources"].as_array_mut().expect("sources");
+        sources.push(
+            json!({"for": parts, "kind": "model-run", "model": "synthetic/model",
+                            "run": "synth-a", "tag": tag}),
+        );
+        doc
+    };
+    let typed = |tag| by(tag, "uint32_t", json!(["type"]));
+    let begun = || json!([store(0, 4, false), store(4, 12, true), store(4, 4, false)]);
+    let shown = || known_beside(begun(), known_at(4, &[1, 2, 4]));
+    accept(&typed("one"), &shown());
+    let refused = vec!["run-shows-no-field"];
+    assert_eq!(refused, codes(&typed("two"), &shown()));
+    let mut another = typed("one");
+    another["structures"][0]["fields"][1]["sources"][1]["run"] = json!("synth-c");
+    assert_eq!(refused, codes(&another, &shown()));
+    assert_eq!(refused, codes(&typed("one"), &synthetic_with(begun())));
+    let elsewhere = known_beside(begun(), known_at(8, &[1, 2, 4]));
+    assert_eq!(refused, codes(&typed("one"), &elsewhere));
+    let mut unproved = known_at(4, &[1, 2, 4]);
+    unproved
+        .as_object_mut()
+        .expect("an object")
+        .remove("proved");
+    unproved["why_not"] = json!("one value of one byte");
+    assert_eq!(
+        refused,
+        codes(&typed("one"), &known_beside(begun(), unproved))
+    );
+    // The run's own value is 0, where two others prove the field.
+    let mut zero = known_at(4, &[1, 2, 4]);
+    zero["values"][0]["bytes"] = json!("00 00 00 00");
+    assert_eq!(refused, codes(&typed("one"), &known_beside(begun(), zero)));
+    // Bytes are held to it too, though nothing else holds them to a width.
+    let bytes = by("one", "uint8_t[4]", json!(["type"]));
+    accept(&bytes, &shown());
+    let narrow = || known_beside(begun(), known_at(4, &[1, 2]));
+    assert_eq!(refused, codes(&bytes, &narrow()));
+    let named = by("one", "uint32_t", json!(["name"]));
+    assert_eq!(vec!["bad-source"], codes(&named, &shown()));
+    // Nor does it back what a function takes or returns.
+    for (what, part) in [
+        ("param", "type"),
+        ("function", "returns"),
+        ("global", "type"),
+    ] {
+        let entry = json!({"name": "state", "type": "uint32_t", "returns": "int32_t",
+            "sources": [
+                {"for": ["name", "function"], "kind": "reading", "image": "i", "at": "0x10"},
+                {"for": [part], "kind": "model-run", "model": "synthetic/model",
+                 "run": "synth-a", "tag": "one"}]});
+        let entry = entry.as_object().expect("an object");
+        let faults = names::source_faults("entry", what, entry);
+        let refused = |f: &names::Fault| f.message.contains("alone, not the");
+        assert!(faults.iter().any(refused), "{what} {part}: {faults:?}");
+    }
+}
+
 /// An array of `char` needs no access, but it says that text lies there: it is held to the known
 /// values too. Bytes nobody described are not, however they are named.
 #[test]

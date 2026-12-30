@@ -186,6 +186,12 @@ pub enum By {
     },
     /// What a console run printed.
     Run { run: String },
+    /// A model, from a value the observation `tag` of a console's run returned.
+    ModelRun {
+        model: String,
+        run: String,
+        tag: String,
+    },
     /// A caller's call site, or a line of the code a person read.
     CallSite {
         /// The caller corpus the image is of, where it is one (ATL-84).

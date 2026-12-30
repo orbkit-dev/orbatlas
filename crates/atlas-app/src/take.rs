@@ -233,7 +233,10 @@ fn strip_image_sources(entry: &mut Map<String, Value>) {
     for (key, value) in entry {
         if key == "sources" {
             if let Some(sources) = value.as_array_mut() {
-                sources.retain(|s| crate::reading::source_image(s).is_none());
+                // What is known of a run is of the platform it was made on.
+                sources.retain(|s| {
+                    crate::reading::source_image(s).is_none() && s["kind"] != names::MODEL_RUN
+                });
             }
         } else {
             match value {
@@ -444,7 +447,9 @@ mod tests {
             );
             // A new schema kind must be considered explicitly by this test.
             assert_eq!(fields.contains(&"image"), image_bound, "{kind}");
-            let part = if *kind == "measurement" {
+            // A run's value is of the platform it was made on, as an image's line is.
+            let image_bound = image_bound || *kind == names::MODEL_RUN;
+            let part = if matches!(*kind, "measurement" | names::MODEL_RUN) {
                 "type"
             } else {
                 "name"

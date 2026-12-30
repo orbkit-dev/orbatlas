@@ -251,6 +251,12 @@ fn pick_map(source: &Source) -> Map<String, Value> {
             put("kind", "console-run".into());
             put("run", run.clone().into());
         }
+        Source::ModelRun { model, run, tag } => {
+            put("kind", atlas_choices::names::MODEL_RUN.into());
+            put("model", model.clone().into());
+            put("run", run.clone().into());
+            put("tag", tag.clone().into());
+        }
         Source::SonyString { image, at, text } => {
             put("kind", "sony-string".into());
             put("image", image.clone().into());

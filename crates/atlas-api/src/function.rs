@@ -916,6 +916,11 @@ impl Source {
                 set("line", &line.to_string());
             }
             Source::ConsoleRun { run } => set("run", run),
+            Source::ModelRun { model, run, tag } => {
+                set("model", model);
+                set("run", run);
+                set("tag", tag);
+            }
             Source::SonyString { image, at, text } => {
                 set("image", image);
                 set("at", at);
@@ -943,6 +948,7 @@ impl Source {
             Source::CallSite { .. } => "call-site",
             Source::Freebsd { .. } => "freebsd",
             Source::ConsoleRun { .. } => "console-run",
+            Source::ModelRun { .. } => "model-run",
             Source::SonyString { .. } => "sony-string",
             Source::ArgumentFlow { .. } => "argument-flow",
             Source::Measurement { .. } => "measurement",
@@ -984,6 +990,11 @@ impl Source {
                 })?,
             },
             "console-run" => Source::ConsoleRun { run: get("run")? },
+            "model-run" => Source::ModelRun {
+                model: get("model")?,
+                run: get("run")?,
+                tag: get("tag")?,
+            },
             "sony-string" => Source::SonyString {
                 image: get("image")?,
                 at: get("at")?,

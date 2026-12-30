@@ -743,6 +743,9 @@ pub fn source_said(s: &atlas_api::Source) -> String {
         }
         Source::Measurement { fact } => plain(fact),
         Source::ConsoleRun { run } => format!("console run {run}"),
+        Source::ModelRun { model, run, tag } => {
+            format!("model {model} by console run {run}, {tag}")
+        }
         Source::SonyString { image, text, .. } => format!("a string in {image}: {text}"),
         Source::ArgumentFlow { chain } => plain(chain),
         Source::SonyName {

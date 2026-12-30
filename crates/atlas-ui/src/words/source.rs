@@ -127,6 +127,12 @@ pub fn pick_words(pick: &Pick) -> String {
         ),
         "freebsd" => format!("FreeBSD's {}:{}", at("file"), at("line")),
         "console-run" => format!("a console run: {}", at("run")),
+        "model-run" => format!(
+            "model {} by a console run: {}, {}",
+            at("model"),
+            at("run"),
+            at("tag")
+        ),
         "sony-string" => format!("a string in {}: {}", at("image"), at("text")),
         "call-site" => format!("a call site: {} {}", pick_image(pick), at("at")),
         "argument-flow" => format!("where the argument goes: {}", at("chain")),

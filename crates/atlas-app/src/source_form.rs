@@ -65,6 +65,10 @@ pub fn accepts(part: &str, kind: &str) -> bool {
     if kind == names::SONY_NAME {
         return false;
     }
+    // A run shows a model a field's type, never a name.
+    if kind == names::MODEL_RUN {
+        return part == "type";
+    }
     match part {
         "arity" => ARITY_KINDS.contains(&kind),
         // The prologue's reading is a measurement (ps4-abi ABI-6), so it may back the variadic.
@@ -875,3 +879,17 @@ mod constant;
 
 pub use annotation::*;
 pub use constant::*;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A run backs a model's type alone. The control is a person's run, which may back a name.
+    #[test]
+    fn a_models_run_is_offered_for_a_type_alone() {
+        let parts = ["type", "name", "returns", "arity", "doc", "variadic"];
+        let run = parts.map(|part| accepts(part, names::MODEL_RUN));
+        assert_eq!(run, [true, false, false, false, false, false]);
+        assert!(accepts("name", "console-run"));
+    }
+}

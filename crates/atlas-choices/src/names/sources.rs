@@ -18,6 +18,8 @@ pub const SOURCE_KINDS: &[(&str, &[&str])] = &[
     ("reading", &["image", "at"]),
     // Owner, 2026-12-02 (atl-107): hosted models may read code; keep their provenance.
     ("model-reading", &["model", "image", "at", "insn"]),
+    // Owner, 2026-12-30 (atl-107.94): a model may cite a console's run for the type of a field.
+    (MODEL_RUN, &["model", "run", "tag"]),
     // decision-25: a name in Sony's image, an error code's, read from an enum named ErrorCode of
     // the shell's assemblies in the person's store (atlas_choices::error_codes): the assembly as the
     // store files it below the firmware's directory, its platform and firmware, the value and the
@@ -30,6 +32,10 @@ pub const SOURCE_KINDS: &[(&str, &[&str])] = &[
 /// decision-25: the kind of source that names an error code by Sony's image. It backs an error's
 /// `name` alone, or a reading names a code absent from Sony's table (decision-25 amended).
 pub const SONY_NAME: &str = "sony-name";
+/// The kind of source by which a model gives a field's type from a value a console's run is known
+/// to have returned there: the model, the run and the tag of the observation. It backs a field's
+/// `type` alone, and only where the value shows the field ([`crate::begins::Begins::shown_by`]).
+pub const MODEL_RUN: &str = "model-run";
 /// The kinds of source a `doc` may cite (ps4-abi decision-24): a console run is the one expected. Never a
 /// measurement, which shows no behaviour a sentence could describe.
 pub const DOC_KINDS: &[&str] = &[
@@ -45,7 +51,7 @@ pub const DOC_KINDS: &[&str] = &[
 pub const PROSE_PARTS: &[&str] = &["doc", "returns_doc", "errors", "freebsd_page", "reason"];
 pub(super) const SOURCE_KEYS: &[&str] = &[
     "for", "key", "kind", "fact", "corpus", "image", "at", "text", "commit", "run", "chain",
-    "note", "platform", "firmware", "value", "enum", "flow", "model", "insn",
+    "note", "platform", "firmware", "value", "enum", "flow", "model", "insn", "tag",
 ];
 /// ATL-84: the kinds of source that may name a caller corpus, `corpus`, beside their image: a line
 /// read, or a call site, in a title's or Sony's application. Its id is the store's
@@ -546,6 +552,18 @@ pub(super) fn check_entry_sources(
             };
             if let Some(why) = why {
                 f.add(&here, "bad-source", why);
+                continue;
+            }
+            if kind == MODEL_RUN && (what, part) != ("field", "type") {
+                f.add(
+                    &here,
+                    "bad-source",
+                    format!(
+                        "a {MODEL_RUN} source backs the type of a structure's field alone, not \
+                         the {part} of a {what}: a value a run returned shows where a field \
+                         begins and how wide it may be, and gives no name and no words"
+                    ),
+                );
                 continue;
             }
             // ps4-abi decision-24: a doc says what a function does, which no measurement shows; it cites a

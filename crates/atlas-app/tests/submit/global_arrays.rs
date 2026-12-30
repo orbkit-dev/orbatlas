@@ -115,6 +115,52 @@ fn a_function_that_never_touches_a_table_lays_it_and_its_count_s_guard_is_said()
     assert!(!done.message.contains("a guard in"), "{}", done.message);
 }
 
+/// A console's run is laid over no structure of the image's own, so nothing could hold a model's
+/// claim to it: the type of such a field cites no run (atl-107.94). The control is a reading.
+#[test]
+fn a_field_of_the_image_s_own_structure_cites_no_run() {
+    let typed = |by: fn(Source) -> Source| {
+        let (dir, at) = table(true);
+        let mut app = open(&dir);
+        let (function, read) = (f(SEARCHES), source(&app, &f(SEARCHES)));
+        let mut edits = laid(&app, SEARCHES, at, ELEMENT, 4);
+        edits.push(Edit::Restructure {
+            function: function.clone(),
+            structure: "SceSyntheticSlot".into(),
+            change: StructureChange::Field {
+                offset: 8,
+                size: 4,
+                name: "state".into(),
+                ty: None,
+                source: read.clone(),
+            },
+        });
+        edits.push(Edit::GlobalField {
+            function: function.clone(),
+            at,
+            offset: 8,
+            size: 4,
+            part: Part::Type,
+            text: "uint32_t".into(),
+            source: by(read),
+        });
+        edits.extend(reasons(&app, &function, true));
+        let edits = of_the_resulting_c(&app, &function, edits);
+        submit(&mut app, &function, edits)
+    };
+    typed(|read| read).unwrap();
+    let refusal = typed(|_| Source::ModelRun {
+        model: "synthetic/model".into(),
+        run: "no-such-run".into(),
+        tag: "no-such-tag".into(),
+    });
+    let Err(SubmitRefusal::Items { items }) = refusal else {
+        panic!("{refusal:?}");
+    };
+    let said = why(&items);
+    assert!(said.contains("a structure's field in names/"), "{said}");
+}
+
 /// atl-107.84: a function gives an element's address to another, which gives it to a third, which
 /// alone reads +8 of it: a field begins there, and an instruction of the third may be cited for it.
 /// The controls: a field where it touches nothing, and the same field where the address given is of

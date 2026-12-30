@@ -147,6 +147,8 @@ Rules. `xtask check-deps` enforces them over `cargo metadata`, and the gate runs
   A model's reading is `Source::ModelReading { model, image, at, insn }` (owner, 2026-12-02,
   atl-107): names/ and annotations/ keep the model and the instruction it read, with its image
   and address. Evidence and review distinguish it from the person's reading (`Origin::Model`).
+  `Source::ModelRun { model, run, tag }` is a model's too: a field's type by a value a console's run
+  is known to have returned (owner, 2026-12-30, atl-107.94).
   Merging the batch accepts its choices; a model never sets ready.
 
 ## Function image read views

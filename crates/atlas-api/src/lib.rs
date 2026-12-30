@@ -485,6 +485,13 @@ pub enum Source {
     },
     /// What a console run printed.
     ConsoleRun { run: String },
+    /// A model's choice of a field's type by a value the observation `tag` of a console's run is
+    /// known to have returned there (atl-107.94). `check` holds it to what is known of the run.
+    ModelRun {
+        model: String,
+        run: String,
+        tag: String,
+    },
     /// A log or error text Sony's image references.
     SonyString {
         image: String,
@@ -545,6 +552,7 @@ impl Source {
             }
             Source::Freebsd { commit, file, line } => format!("freebsd {commit} {file}:{line}"),
             Source::ConsoleRun { run } => format!("console-run {run}"),
+            Source::ModelRun { model, run, tag } => format!("model-run {model} {run} {tag}"),
             Source::SonyString { image, at, text } => format!("sony-string {image} {at} {text}"),
             Source::CallSite { corpus, image, at } => {
                 format!("call-site {} {at}", in_corpus(corpus.as_deref(), image))

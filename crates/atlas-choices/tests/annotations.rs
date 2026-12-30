@@ -1619,6 +1619,40 @@ fn model_readings_in_annotations_round_trip_and_require_address_and_instruction(
     }
 }
 
+/// Nothing holds a field of an image's own structure to a run, so none backs its type
+/// (atl-107.94). The control is a reading in its place.
+#[test]
+fn no_run_backs_the_type_of_an_images_own_field() {
+    let typed = |by: Value| {
+        let mut doc = good();
+        let read = json!({"for": ["structure", "name"], "kind": "reading", "image": "synthetic",
+                          "at": "0x10"});
+        doc.insert(
+            "structures".into(),
+            json!([{
+            "id": format!("str_{}", "1".repeat(64)), "name": "SyntheticSlot", "size": 8,
+            "sources": [read],
+            "fields": [{"offset": 0, "size": 4, "name": "state", "type": "uint32_t",
+                        "sources": [{"for": ["name"], "kind": "reading", "image": "synthetic",
+                                     "at": "0x10"}, by]}]}]),
+        );
+        doc
+    };
+    let read = json!({"for": ["type"], "kind": "reading", "image": "synthetic", "at": "0x10"});
+    assert!(
+        codes(&typed(read.clone())).is_empty(),
+        "{:?}",
+        codes(&typed(read))
+    );
+    let run = json!({"for": ["type"], "kind": "model-run", "model": "synthetic/model",
+                     "run": "no-such-run", "tag": "no-such-tag"});
+    reject(
+        &typed(run),
+        "bad-source",
+        "structures[0].fields[0].sources[1]",
+    );
+}
+
 #[test]
 fn reading_reasons_round_trip_and_require_an_identity_reason_and_source() {
     let mut d = good();

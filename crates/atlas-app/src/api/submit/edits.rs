@@ -506,10 +506,26 @@ fn not_allowed(
     }
     Ok(sources(leaf.edit)?
         .into_iter()
-        .filter(|source| !matches!(source, Source::ModelReading { model: id, .. } if id == model))
+        // `check` holds a run to a field's type, and to what is known of it there.
+        .filter(|source| {
+            // Only a field of names/ is held to the run, so only its type may cite one.
+            let typed = matches!(
+                leaf.edit,
+                Edit::Field {
+                    part: Part::Type,
+                    ..
+                }
+            );
+            !match source {
+                Source::ModelReading { model: id, .. } => id == model,
+                Source::ModelRun { model: id, .. } => typed && id == model,
+                _ => false,
+            }
+        })
         .map(|source| {
             issue(
-                "a model's choice needs ModelReading with the submitted model's id",
+                "a model's choice needs ModelReading with the submitted model's id (or ModelRun, \
+                 for the type of a structure's field in names/)",
                 Some(source),
             )
         })

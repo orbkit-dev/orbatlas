@@ -186,6 +186,9 @@ pub fn by(b: &By) -> String {
         }
         By::SonyString { text, image } => format!("a string in {image}: \u{201c}{text}\u{201d}"),
         By::Run { run } => format!("console run {run}"),
+        By::ModelRun { model, run, tag } => {
+            format!("model {model} by console run {run}, {tag}")
+        }
         By::CallSite { corpus, image, at } => {
             format!(
                 "a call site in {} at {at}",
@@ -1170,6 +1173,7 @@ fn proposed(s: &Step, t: &StepTake) -> String {
             "Every part of the prototype is done, so whether it is ready is your judgement".into()
         }
         Some(By::Run { .. }) => "A console run shows it".into(),
+        Some(By::ModelRun { model, .. }) => format!("Model {model} took it from a console run"),
         Some(By::CallSite { .. }) => "A call site shows it".into(),
         Some(By::Reading { .. }) => "You read it so in the code".into(),
         Some(By::ModelReading { model, .. }) => format!("Model {model} read it so in the code"),

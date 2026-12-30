@@ -266,6 +266,7 @@ pub(super) fn check_fields(
             end,
             size,
         };
+        shown_by_its_runs(f, &field, &reached);
         if !is_filler(spelling) {
             check_named_field(f, &field, &reached, records.len(), headers);
         } else if array(&collapse(spelling)).is_some_and(|(base, _)| base.trim() == "char") {
@@ -395,6 +396,22 @@ struct Field<'a> {
     offset: u64,
     end: u64,
     size: u64,
+}
+
+/// A field whose type a model took from a console's run ([`MODEL_RUN`]) is shown by what is known of
+/// that run: the source is a claim of its own, whatever else shows the field.
+fn shown_by_its_runs(f: &mut Faults, field: &Field, reached: &Reached) {
+    for source in field.sources.iter().filter(|s| s["kind"] == MODEL_RUN) {
+        let (Some(run), Some(tag)) = (source["run"].as_str(), source["tag"].as_str()) else {
+            continue; // `check_entry_sources` says what the source lacks.
+        };
+        if let Err(why) = reached
+            .begins
+            .shown_by(field.offset, field.size, (run, tag))
+        {
+            f.add(field.named, "run-shows-no-field", why);
+        }
+    }
 }
 
 /// A named field holds what a console's dumps hold of values known without them (atl-107.94), one
