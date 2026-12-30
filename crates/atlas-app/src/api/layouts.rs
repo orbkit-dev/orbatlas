@@ -317,6 +317,7 @@ pub fn accesses(m: &crate::layouts::Model) -> Vec<atlas_api::LayoutAccess> {
             }
             .into(),
             at: address(&a.at),
+            read: a.said.clone(),
         })
         .collect()
 }

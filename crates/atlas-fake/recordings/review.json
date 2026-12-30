@@ -893,8 +893,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 91,
-                "mean_percent": 23.09058,
+                "entries": 92,
+                "mean_percent": 23.67495,
                 "tally": {
                   "groups": [
                     [
@@ -927,7 +927,7 @@
                     ]
                   ],
                   "queued": 66,
-                  "permille": 247
+                  "permille": 248
                 }
               },
               {
@@ -3112,8 +3112,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 91,
-                "mean_percent": 23.09058,
+                "entries": 92,
+                "mean_percent": 23.67495,
                 "tally": {
                   "groups": [
                     [
@@ -3146,7 +3146,7 @@
                     ]
                   ],
                   "queued": 66,
-                  "permille": 247
+                  "permille": 248
                 }
               },
               {
@@ -5118,8 +5118,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 91,
-                "mean_percent": 23.09058,
+                "entries": 92,
+                "mean_percent": 23.67495,
                 "tally": {
                   "groups": [
                     [
@@ -5152,7 +5152,7 @@
                     ]
                   ],
                   "queued": 66,
-                  "permille": 247
+                  "permille": 248
                 }
               },
               {
@@ -10504,8 +10504,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 91,
-                "mean_percent": 23.09058,
+                "entries": 92,
+                "mean_percent": 23.67495,
                 "tally": {
                   "groups": [
                     [
@@ -10538,7 +10538,7 @@
                     ]
                   ],
                   "queued": 66,
-                  "permille": 247
+                  "permille": 248
                 }
               },
               {
@@ -11261,8 +11261,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 91,
-                "mean_percent": 23.09058,
+                "entries": 92,
+                "mean_percent": 23.67495,
                 "tally": {
                   "groups": [
                     [
@@ -11295,7 +11295,7 @@
                     ]
                   ],
                   "queued": 66,
-                  "permille": 247
+                  "permille": 248
                 }
               },
               {
@@ -12340,8 +12340,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 91,
-                "mean_percent": 23.09058,
+                "entries": 92,
+                "mean_percent": 23.67495,
                 "tally": {
                   "groups": [
                     [
@@ -12374,7 +12374,7 @@
                     ]
                   ],
                   "queued": 66,
-                  "permille": 247
+                  "permille": 248
                 }
               },
               {
@@ -13534,8 +13534,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 91,
-                "mean_percent": 23.09058,
+                "entries": 92,
+                "mean_percent": 23.67495,
                 "tally": {
                   "groups": [
                     [
@@ -13568,7 +13568,7 @@
                     ]
                   ],
                   "queued": 66,
-                  "permille": 247
+                  "permille": 248
                 }
               },
               {
@@ -14737,8 +14737,8 @@
             "libraries": [
               {
                 "library": "libSceTiny",
-                "entries": 91,
-                "mean_percent": 23.09058,
+                "entries": 92,
+                "mean_percent": 23.67495,
                 "tally": {
                   "groups": [
                     [
@@ -14771,7 +14771,7 @@
                     ]
                   ],
                   "queued": 66,
-                  "permille": 247
+                  "permille": 248
                 }
               },
               {

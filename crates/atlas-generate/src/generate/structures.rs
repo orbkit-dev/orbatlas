@@ -6,6 +6,9 @@
 
 use super::*;
 
+use atlas_choices::reach;
+use atlas_shared::types::Sizes;
+
 /// `uint8_t[92] x` is not C: an array spells its count after the name, and a pointer keeps its stars
 /// against the type, which is the spelling the names file uses.
 pub(super) fn declaration(spelling: &str, name: &str) -> String {
@@ -19,9 +22,10 @@ pub(super) fn structure_text(
     entry: &Value,
     measured: &Value,
     names_path: &str,
+    sizes: &Sizes,
 ) -> Result<(Vec<String>, Vec<String>), Refused> {
     let name = entry["structure"].as_str().unwrap_or("");
-    let (_, definition, asserts) = structure_parts(entry, measured, names_path)?;
+    let (_, definition, asserts) = structure_parts(entry, measured, names_path, sizes)?;
     let mut lines = vec![format!(
         "/* evidence: {} */",
         crate::type_pages::evidence_url(crate::platform::Target::of(measured), name)
@@ -31,13 +35,15 @@ pub(super) fn structure_text(
 }
 
 /// The evidence for structure `entry`, a sentence each: what the header's comment above it said
-/// before ATL-34, and each field's notes and sources. Its type's page lists it (ATL-35).
+/// before ATL-34, and each field's notes and sources. Its type's page lists it (ATL-35). `sizes`
+/// are the names file's ([`names::structure_sizes`]).
 pub fn structure_evidence(
     entry: &Value,
     measured: &Value,
     names_path: &str,
+    sizes: &Sizes,
 ) -> Result<Vec<String>, Refused> {
-    structure_parts(entry, measured, names_path).map(|(evidence, _, _)| evidence)
+    structure_parts(entry, measured, names_path, sizes).map(|(evidence, _, _)| evidence)
 }
 
 /// Every `_Static_assert` the header carries for structure `entry`, as it carries them: what its
@@ -46,8 +52,9 @@ pub fn structure_asserts(
     entry: &Value,
     measured: &Value,
     names_path: &str,
+    sizes: &Sizes,
 ) -> Result<Vec<String>, Refused> {
-    structure_parts(entry, measured, names_path).map(|(_, _, asserts)| asserts)
+    structure_parts(entry, measured, names_path, sizes).map(|(_, _, asserts)| asserts)
 }
 
 /// A structure's evidence, its definition, and its asserts.
@@ -57,6 +64,7 @@ fn structure_parts(
     entry: &Value,
     measured: &Value,
     names_path: &str,
+    sizes: &Sizes,
 ) -> Result<StructureParts, Refused> {
     let name = entry["structure"].as_str().unwrap_or("");
     let mut lines = Vec::new();
@@ -77,11 +85,10 @@ fn structure_parts(
     }
 
     // ps4-abi decision-22: every layout bound, the size from the largest extent or a console's exact size.
-    let keys = names::bound_keys(entry);
-    let owned: Vec<(&str, Structure)> = keys
-        .iter()
-        .map(|k| (*k, measured["structures"][*k].structure().into_owned()))
-        .collect();
+    // What the code was read doing counts beside the runs (atl-107.87).
+    let Some(owned) = reach::bound(entry, measured, sizes) else {
+        return refuse(format!("{name}: a layout bound to it is not measured"));
+    };
     let records: Vec<(&str, &Structure)> = owned.iter().map(|(k, r)| (*k, r)).collect();
     let key = match names::bound_size(&records) {
         Ok(Some((_, key))) => key,
@@ -101,7 +108,12 @@ fn structure_parts(
         Some(&size.basis),
         "the measured extent",
     )?;
-    evidence.push(format!("{name}: {bytes} bytes, from {key}."));
+    // By the code read alone, where it was read and not how code is read (atl-107.87).
+    let read = reach::size_said(size);
+    evidence.push(match &read {
+        Some(said) => format!("{name}: {said}, from {key}."),
+        None => format!("{name}: {bytes} bytes, from {key}."),
+    });
     evidence.extend(ready);
     evidence.push(format!("method: {method}"));
     evidence.push(format!("assumes: {}", said(&size.basis.assumes)));
@@ -165,7 +177,10 @@ fn structure_parts(
     lines.push(format!("struct {name} {{"));
     let mut asserts = assertion(
         &format!("sizeof({name}) == {bytes}"),
-        &format!("{name} is {bytes} bytes. {method}. {task}."),
+        &match &read {
+            Some(said) => format!("{name} is {said}. {task}."),
+            None => format!("{name} is {bytes} bytes. {method}. {task}."),
+        },
     );
     for (other, extent, m, t) in &others {
         asserts.extend(assertion(
@@ -178,11 +193,15 @@ fn structure_parts(
         &StructSize {
             name,
             key,
-            bytes,
-            method: &method,
-            task: &task,
+            inside: &match &read {
+                Some(said) => format!("The structure it lies inside is {said}. {task}."),
+                None => format!(
+                    "The {bytes}-byte extent it lies inside was measured: {method}. {task}."
+                ),
+            },
         },
         &records,
+        sizes,
     )?;
     lines.extend(fields);
     asserts.extend(field_asserts);
@@ -192,13 +211,12 @@ fn structure_parts(
     Ok((evidence, lines, asserts))
 }
 
-/// A structure's size as [`field_lines`] cites it: the layout that gives it and how it was measured.
+/// A structure's size as [`field_lines`] cites it: the layout that gives it, and the sentence that
+/// says how it is known, for a field that no access established.
 pub(super) struct StructSize<'s> {
     name: &'s str,
     key: &'s str,
-    bytes: u64,
-    method: &'s str,
-    task: &'s str,
+    inside: &'s str,
 }
 
 /// Each field of `entry` as the struct declares it, and the `_Static_assert` of its offset, which
@@ -209,28 +227,27 @@ pub(super) fn field_lines(
     entry: &Value,
     size: &StructSize,
     records: &[(&str, &Structure)],
+    sizes: &Sizes,
 ) -> Result<StructureParts, Refused> {
-    let StructSize {
-        name,
-        key,
-        bytes,
-        method,
-        task,
-    } = *size;
+    let StructSize { name, key, inside } = *size;
     let Some(record) = records.iter().find(|(k, _)| *k == key).map(|(_, r)| *r) else {
         return refuse(format!("{name}: {key} is not among its layouts"));
     };
     let (mut lines, mut asserts, mut evidence) = (Vec::new(), Vec::new(), Vec::new());
     // Which access began at which offset, so an offset is attributed to the access that established
     // it (ps4-abi decision-21) and not to one that merely covers it, nor to the extent, which is a different
-    // measurement. A wide clear begins no field. The layout that gives the size first, then every
+    // measurement. A clear begins no field. The layout that gives the size first, then every
     // other bound layout in the order the entry binds them. A console's written run begins one too.
     let mut began: BTreeMap<u64, (&str, &Access)> = BTreeMap::new();
     let mut console_began: BTreeMap<u64, &str> = BTreeMap::new();
+    let spans = names::field_spans(
+        entry["fields"].as_array().map_or(&[][..], Vec::as_slice),
+        sizes,
+    );
     let ordered =
         std::iter::once((key, record)).chain(records.iter().copied().filter(|(k, _)| *k != key));
     for (k, r) in ordered {
-        for (offset, access) in names::access_starts(&r.accesses) {
+        for (offset, access) in names::access_starts(&r.accesses, &spans) {
             began.entry(offset).or_insert((k, access));
         }
         let run = r.write_extent.as_ref().and_then(|e| e.console.as_deref());
@@ -280,18 +297,24 @@ pub(super) fn field_lines(
                     Some(&access.basis),
                     &format!("the access at offset {offset}"),
                 )?;
-                format!(
-                    "{name}.{field_name} is at offset {offset}, where an access of {} byte(s) \
-                     began. {access_method}. {access_task}.",
-                    access.width
-                )
+                let width = access.width;
+                match reach::said(access) {
+                    // Where it was read, not how code is read.
+                    Some(read) => format!(
+                        "{name}.{field_name} is at offset {offset}, where an access of {width} \
+                         byte(s) begins, {read}. {access_task}."
+                    ),
+                    None => format!(
+                        "{name}.{field_name} is at offset {offset}, where an access of {width} \
+                         byte(s) began. {access_method}. {access_task}."
+                    ),
+                }
             }
             (None, false) if header.is_some() => {
                 let h = header.unwrap_or(&Value::Null);
                 format!(
                     "{name}.{field_name} is at offset {offset}, where FreeBSD's header {} at {} \
-                     puts the member, in the pinned tree (decision-21's amendment). The \
-                     {bytes}-byte extent it lies inside was measured: {method}. {task}.",
+                     puts the member, in the pinned tree (decision-21's amendment). {inside}",
                     text(&h["at"]),
                     short(h["commit"].as_str().unwrap_or(""))
                 )
@@ -310,8 +333,7 @@ pub(super) fn field_lines(
             },
             (_, true) => format!(
                 "{name}.{field_name} is at offset {offset}: no access established a type there, so \
-                 it is filler, and its place follows the fields declared before it. The \
-                 {bytes}-byte extent it lies inside was measured: {method}. {task}."
+                 it is filler, and its place follows the fields declared before it. {inside}"
             ),
         };
         asserts.extend(assertion(
@@ -399,7 +421,13 @@ pub fn structure_block(
     names_path: &str,
 ) -> Result<Vec<String>, String> {
     let entry = structure_entry(names_doc, name).ok_or_else(|| format!("no structure {name}"))?;
-    let (mut lines, asserts) = structure_text(entry, measured, names_path).map_err(|r| r.0)?;
+    let (mut lines, asserts) = structure_text(
+        entry,
+        measured,
+        names_path,
+        &names::constant_set_sizes(names_doc),
+    )
+    .map_err(|r| r.0)?;
     if !asserts.is_empty() {
         lines.push(String::new());
         lines.extend(asserts);

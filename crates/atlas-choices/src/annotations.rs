@@ -2058,6 +2058,14 @@ pub fn check_instance_against(
     )
 }
 
+/// The spans of `fields`, which say what is a clear among them ([`names::is_clear`]).
+fn field_spans(fields: &[GlobalField]) -> Vec<(u64, u64)> {
+    fields
+        .iter()
+        .map(|f| (f.offset, f.offset.saturating_add(f.size)))
+        .collect()
+}
+
 /// One access, at `address` of `width` bytes, held to the element of `g` it begins in and to its
 /// fields; where it begins in the element is added to `began`. `zero` where it is known to store it.
 fn hold_to_element(
@@ -2089,6 +2097,7 @@ fn hold_to_element(
         );
         return;
     }
+    let spans = field_spans(&g.fields);
     let a = Access {
         access: kind.to_string(),
         offset: i64::try_from(address - lo).unwrap_or(i64::MAX),
@@ -2098,12 +2107,14 @@ fn hold_to_element(
         ..Access::default()
     };
     began.extend(
-        names::access_starts(std::slice::from_ref(&a))
+        names::access_starts(std::slice::from_ref(&a), &spans)
             .into_iter()
             .map(|(o, _)| o),
     );
     for (j, field) in g.fields.iter().enumerate() {
-        if let Some((o, w)) = names::crosses_field(field.offset, field.offset + field.size, &a) {
+        if let Some((o, w)) =
+            names::crosses_field((field.offset, field.offset + field.size), &a, &spans)
+        {
             f.add(
                 format!("{at}.fields[{j}] ({})", field.name),
                 "access-across-fields",
@@ -2216,7 +2227,12 @@ pub fn check_global_against(
             ),
         );
     }
-    let starts: BTreeSet<u64> = names::access_starts(&inside)
+    let spans: Vec<(u64, u64)> = items(global, "fields")
+        .iter()
+        .filter_map(|f| Some((f["offset"].as_u64()?, f["size"].as_u64()?)))
+        .map(|(offset, size)| (offset, offset.saturating_add(size)))
+        .collect();
+    let starts: BTreeSet<u64> = names::access_starts(&inside, &spans)
         .into_iter()
         .map(|(o, _)| o)
         .collect();
@@ -2272,7 +2288,7 @@ pub fn check_global_against(
             );
         }
         for access in &inside {
-            if let Some((o, w)) = names::crosses_field(offset, offset + width, access) {
+            if let Some((o, w)) = names::crosses_field((offset, offset + width), access, &spans) {
                 f.add(
                     &fat,
                     "access-across-fields",

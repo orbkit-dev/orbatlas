@@ -281,10 +281,14 @@ fn structure_chains_store_published_sources_and_read_legacy_chains() {
         );
         let entry = &reopened.names()["structures"][reopened.structure_entry(&layout).unwrap()];
         assert_eq!(&entry["sources"][0], proposal);
-        let evidence =
-            atlas_generate::generate::structure_evidence(entry, &doc, "names/libSceTiny.yaml")
-                .unwrap()
-                .join("\n");
+        let evidence = atlas_generate::generate::structure_evidence(
+            entry,
+            &doc,
+            "names/libSceTiny.yaml",
+            &atlas_shared::types::Sizes::default(),
+        )
+        .unwrap()
+        .join("\n");
         assert!(
             evidence.contains(chain) && evidence.contains(&published),
             "{evidence}"

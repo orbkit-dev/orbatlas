@@ -26,7 +26,7 @@ pub fn type_suggestions(m: &Model, i: usize) -> Vec<TypeSuggestion> {
     for a in m
         .accesses
         .iter()
-        .filter(|a| a.offset == offset && !a.clear && offset + a.width <= end)
+        .filter(|a| a.offset == offset && a.is_boundary() && offset + a.width <= end)
     {
         let bits = match a.width {
             1 => "8",

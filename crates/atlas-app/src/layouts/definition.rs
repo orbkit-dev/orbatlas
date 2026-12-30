@@ -20,7 +20,14 @@ pub fn definition_context(session: &Session, key: &str) -> Vec<String> {
     let size = &record["write_extent"];
     parts.push(match size["bytes"].as_u64() {
         Some(b) => format!("{b} B · {}", method_word(size)),
-        None => "no extent".into(),
+        // By the code read alone (atl-107.87).
+        None => match atlas_choices::reach::largest(&[key], measured) {
+            Some((_, Some(said))) => said,
+            _ if atlas_choices::reach::is_read_only(record) => {
+                "no extent; read in the code, and no run saw it".into()
+            }
+            _ => "no extent".into(),
+        },
     });
     if let Some(runs) = size["console"].as_str() {
         parts.push(runs.to_string());

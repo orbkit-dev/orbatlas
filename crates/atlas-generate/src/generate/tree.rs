@@ -63,10 +63,11 @@ pub fn generate<'n>(
 }
 
 /// `library`'s image measurement, its files in `<measured_dir>/<library>/` assembled
-/// (decision-26): nothing laid over it but what an empty globals file says ([`empty_scan`]).
+/// (decision-26): nothing laid over it but what the code was read doing through each argument
+/// ([`atlas_choices::reach`]) and what an empty globals file says ([`empty_scan`]).
 pub fn image_for(measured_dir: &std::path::Path, library: &str) -> Result<Value, Refused> {
     let measured_file = library_file(library);
-    let mut doc = atlas_format::layout::read(measured_dir, library).map_err(Refused)?;
+    let mut doc = atlas_choices::reach::read(measured_dir, library).map_err(Refused)?;
     empty_scan(measured_dir, library, &mut doc);
     // A record that does not read as its model generates nothing, rather than reading as an empty
     // record that establishes nothing (ATL-7.5).

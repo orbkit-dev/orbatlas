@@ -235,6 +235,10 @@ pub struct LayoutAccess {
     pub access: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<u64>,
+    /// Where only the code was read making it: where, and through which calls (atl-107.87).
+    /// `None` for one a run saw.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<String>,
 }
 
 /// Where a field's value goes (ATL-55.9): its bytes, the instruction, and what it reaches.

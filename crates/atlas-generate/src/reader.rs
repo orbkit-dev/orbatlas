@@ -982,6 +982,7 @@ fn structures_evidence(
     };
     let older = crate::roots::older_measured(roots, library)?;
     let read = crate::generate::named(names, library, &measured, &older, None).map_err(|r| r.0)?;
+    let sizes = atlas_choices::names::constant_set_sizes(&read.names_doc);
     let mut out: Vec<StructureEvidence> = read
         .names_doc
         .get("structures")
@@ -989,9 +990,10 @@ fn structures_evidence(
         .into_iter()
         .flatten()
         .map(|entry| {
-            let evidence = crate::generate::structure_evidence(entry, &measured, &read.shown)
-                .map_err(|r| r.0)?;
-            let asserts = crate::generate::structure_asserts(entry, &measured, &read.shown)
+            let evidence =
+                crate::generate::structure_evidence(entry, &measured, &read.shown, &sizes)
+                    .map_err(|r| r.0)?;
+            let asserts = crate::generate::structure_asserts(entry, &measured, &read.shown, &sizes)
                 .map_err(|r| r.0)?;
             Ok(StructureEvidence {
                 name: entry["structure"].as_str().unwrap_or("").to_string(),

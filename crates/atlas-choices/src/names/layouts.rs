@@ -108,12 +108,11 @@ pub fn bound_size(records: &[(&str, &Structure)]) -> Result<Option<(u64, String)
 }
 
 /// The size of the structure `entry` declares over `measured`, by [`bound_size`]'s rule, when every
-/// key it binds is measured and the extents agree.
-pub fn structure_size(entry: &Value, measured: &Value) -> Option<u64> {
-    let records: Vec<(&str, Structure)> = bound_keys(entry)
-        .into_iter()
-        .map(|k| Some((k, measured["structures"].get(k)?.structure().into_owned())))
-        .collect::<Option<_>>()?;
+/// key it binds is measured and the extents agree. Where the reading of the code reaches past the
+/// runs, the one its fields were laid out by ([`crate::reach::settle`]), their types sized by
+/// `sizes`.
+pub fn structure_size(entry: &Value, measured: &Value, sizes: &impl TypeSizes) -> Option<u64> {
+    let records = crate::reach::bound(entry, measured, sizes)?;
     let records: Vec<(&str, &Structure)> = records.iter().map(|(k, r)| (*k, r)).collect();
     bound_size(&records).ok()?.map(|(size, _)| size)
 }

@@ -628,7 +628,8 @@ fn layout_elements(facts: &Facts, key: &str) -> Vec<Element> {
     let out_buffer = matches!(layout, Layout::Candidate { .. } | Layout::Sized);
     let mut out = vec![Element::measured(
         "size",
-        atlas_choices::names::sizing_extent(record).is_some(),
+        atlas_choices::names::sizing_extent(record).is_some()
+            || atlas_choices::reach::largest(&[key], facts.measured).is_some(),
         vec![if out_buffer {
             Method::ConsoleTwoFills
         } else {
@@ -643,7 +644,16 @@ fn layout_elements(facts: &Facts, key: &str) -> Vec<Element> {
         ));
     }
     let entry = structure_entry(facts.names, key);
-    let mut starts: Vec<u64> = names::access_starts(&record.structure().accesses)
+    // The accesses of the runs and of the code read, as check holds the fields to them.
+    let sizes = names::constant_set_sizes(facts.names);
+    let end = entry.map_or(Some(u64::MAX), |e| {
+        atlas_choices::reach::fields_end(e, &sizes)
+    });
+    let mut own = [(key, record.structure().into_owned())];
+    atlas_choices::reach::settle(&mut own, end);
+    let fields = entry.and_then(|e| e["fields"].as_array());
+    let spans = names::field_spans(fields.map_or(&[][..], Vec::as_slice), &sizes);
+    let mut starts: Vec<u64> = names::access_starts(&own[0].1.accesses, &spans)
         .into_iter()
         .map(|(o, _)| o)
         .collect();
@@ -1772,7 +1782,7 @@ pub fn load_with<'n>(
     others: &OnDisk,
 ) -> Result<Library, String> {
     let names_dir = names_dir.into();
-    let measured = atlas_format::layout::read(measured_dir, name)?;
+    let measured = atlas_choices::reach::read(measured_dir, name)?;
     let corpora = crate::inputs::read_corpora(measured_dir, name)?;
     let hardware = hardware(measured_dir, name)?;
     let names_doc = names_of(names_dir, name)?;

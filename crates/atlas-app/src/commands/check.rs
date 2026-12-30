@@ -38,7 +38,7 @@ pub const USAGE: i32 = 2;
 /// A measurement's directory assembled (decision-26), or a console's file read.
 fn read_json(path: &str) -> Result<Value, String> {
     if Path::new(path).is_dir() {
-        return atlas_format::layout::read_any(Path::new(path));
+        return atlas_choices::reach::read_dir(Path::new(path));
     }
     std::fs::read_to_string(path)
         .map_err(|e| e.to_string())

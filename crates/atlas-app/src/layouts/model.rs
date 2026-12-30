@@ -5,6 +5,9 @@
 
 use super::*;
 
+use atlas_choices::reach;
+use atlas_format::measured::{Structure, StructureRecord};
+
 /// How an access reached its bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -22,14 +25,26 @@ pub struct Access {
     pub offset: u64,
     pub width: u64,
     pub kind: Kind,
-    /// A store of zero wider than 8 bytes: a clear, never a boundary (ps4-abi decision-21).
+    /// A clear among the structure's fields, never a boundary ([`names::is_clear`]).
     pub clear: bool,
+    /// A piece of a copy read in the code, no boundary by itself ([`reach::is_piece`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub piece: bool,
     pub at: String,
+    /// Where only the code was read making it: at which instruction and through which calls
+    /// ([`reach::said`]). `None` for one a run saw.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
 }
 
 impl Access {
     pub fn end(&self) -> u64 {
         self.offset + self.width
+    }
+
+    /// Whether a field may begin where it does: `check`'s [`names::begins_field`].
+    pub fn is_boundary(&self) -> bool {
+        !self.clear && !self.piece
     }
 
     /// The grid's symbol: `▒` a clear, `W` a value written, `0` zero written, `R` read.
@@ -64,12 +79,12 @@ impl Access {
         } else {
             ""
         };
+        let at = self.said.as_ref().unwrap_or(&self.at);
         format!(
-            "{}-byte {} at +{}, {}{of}{clear}",
+            "{}-byte {} at +{}, {at}{of}{clear}",
             self.width,
             self.word(),
             self.offset,
-            self.at
         )
     }
 
@@ -102,8 +117,15 @@ pub struct Model {
     pub extent: Option<u64>,
     /// How many bytes the grid holds: the extent, or the furthest access without one.
     pub bytes: u64,
+    /// What the extent rests on where only the code was read giving it ([`reach::size_said`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extent_said: Option<String>,
     /// By offset, then width.
     pub accesses: Vec<Access>,
+    /// What the code was read accessing in an array inside the structure: shown, and evidence of no
+    /// field ([`reach::unplaced`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unplaced: Vec<Access>,
     /// `[start, end)` a console saw written (ps4-abi decision-9).
     pub written: Vec<(u64, u64)>,
     pub fields: Vec<Value>,
@@ -126,28 +148,55 @@ pub fn model(session: &Session, key: &str) -> Model {
                 .map(str::to_string),
         );
     }
+    let sizes = names::constant_set_sizes(session.names());
+    let fields: Vec<Value> = entry
+        .as_ref()
+        .and_then(|e| e["fields"].as_array().cloned())
+        .unwrap_or_default();
+    let spans = names::field_spans(&fields, &sizes);
+    // The layouts as check holds the fields to them, and as a structure not divided yet begins.
+    let mut records: Vec<(&str, Structure)> = keys
+        .iter()
+        .map(|k| {
+            let record = &measured["structures"][k];
+            (k.as_str(), record.structure().into_owned())
+        })
+        .collect();
+    let end = match &entry {
+        Some(e) if !fields.is_empty() => reach::fields_end(e, &sizes),
+        _ => Some(u64::MAX),
+    };
+    reach::settle(&mut records, end);
     let mut accesses = Vec::new();
+    let mut unplaced = Vec::new();
     let mut written = Vec::new();
+    let shown = |k: usize, a: &atlas_format::measured::Access| {
+        let kind = match (a.access.as_str(), a.zero) {
+            ("read", _) => Kind::Read,
+            (_, Some(Some(true))) => Kind::Zero,
+            _ => Kind::Write,
+        };
+        Some(Access {
+            key: k,
+            offset: u64::try_from(a.offset).ok()?,
+            width: a.width,
+            kind,
+            clear: names::is_clear(a, &spans),
+            piece: a.rest.contains_key(reach::PIECE),
+            at: a.at.clone().unwrap_or_default(),
+            said: reach::said(a),
+        })
+    };
+    let settled = {
+        let records: Vec<(&str, &Structure)> = records.iter().map(|(k, r)| (*k, r)).collect();
+        names::bound_size(&records).ok().flatten()
+    };
     for (k, key) in keys.iter().enumerate() {
         let record = &measured["structures"][key];
-        for a in record["accesses"].as_array().into_iter().flatten() {
-            let (Some(offset), Some(width)) = (a["offset"].as_u64(), a["width"].as_u64()) else {
-                continue;
-            };
-            let kind = match (a["access"].as_str(), a["zero"] == true) {
-                (Some("read"), _) => Kind::Read,
-                (_, true) => Kind::Zero,
-                _ => Kind::Write,
-            };
-            accesses.push(Access {
-                key: k,
-                offset,
-                width,
-                kind,
-                clear: names::is_wide_clear(a),
-                at: a["at"].as_str().unwrap_or("").to_string(),
-            });
-        }
+        accesses.extend(records[k].1.accesses.iter().filter_map(|a| shown(k, a)));
+        let within = settled.as_ref().map(|(size, _)| *size);
+        let inside = reach::unplaced(&records[k].1, within);
+        unplaced.extend(inside.iter().filter_map(|a| shown(k, a)));
         for range in record["console_written"].as_array().into_iter().flatten() {
             if let (Some(s), Some(e)) = (range[0].as_u64(), range[1].as_u64()) {
                 written.push((s, e));
@@ -155,22 +204,25 @@ pub fn model(session: &Session, key: &str) -> Model {
         }
     }
     accesses.sort_by_key(|a| (a.offset, a.width, a.key));
-    let extent = match &entry {
-        Some(e) => names::structure_size(e, measured),
-        None => None,
-    }
-    .or_else(|| names::sizing_extent(&measured["structures"][key]));
+    unplaced.sort_by_key(|a| (a.offset, a.width, a.key));
+    let extent = settled
+        .as_ref()
+        .map(|(size, _)| *size)
+        .or_else(|| names::sizing_extent(&records[0].1));
+    let extent_said = settled.as_ref().and_then(|(_, by)| {
+        let of = records.iter().find(|(k, _)| k == by);
+        reach::size_said(of?.1.write_extent.as_ref()?)
+    });
     let furthest = accesses.iter().map(Access::end).max().unwrap_or(0);
     Model {
         keys,
         bytes: extent.unwrap_or(furthest),
         extent,
+        extent_said,
         accesses,
+        unplaced,
         written,
-        fields: entry
-            .as_ref()
-            .and_then(|e| e["fields"].as_array().cloned())
-            .unwrap_or_default(),
+        fields,
         bound: entry
             .as_ref()
             .and_then(|e| e["structure"].as_str().map(str::to_string)),

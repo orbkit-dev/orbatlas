@@ -100,8 +100,8 @@ Besides ps4-abi's codes, as they apply to the new form:
 | `bad-entry` | a global with `fields` of its own; a scalar with a `count`; an inline entry that could not be read |
 | `bad-size` | a scalar's `size`, or an instance's `count`, not above 0; a structure's `size` given and not above 0; an instance of a structure with no `size` |
 | `overlap` | two globals' ranges overlap (an instance's range is its structure's size times its count) |
-| `field-not-at-an-access-start` | a structure's field where no measured access to any instance of it began (decision-21); said at `structures[i].fields[j]`. Filler, a field typed `uint8_t [N]`, may begin anywhere, as in names/ (ATL-59.21) |
-| `access-across-fields` | a measured access to an instance crosses a boundary of its structure's field |
+| `field-not-at-an-access-start` | a structure's field where no measured access to any instance of it began, a clear being none (decision-21; [below](#a-clear)); said at `structures[i].fields[j]`. Filler, a field typed `uint8_t [N]`, may begin anywhere, as in names/ (ATL-59.21) |
+| `access-across-fields` | a measured access to an instance, no clear, crosses a boundary of its structure's field |
 | `access-across-the-range` | a measured access runs across an edge of an instance (of an element of an array) |
 | `access-inside-a-scalar` | an access starts inside a scalar; for a typed array, an access does not fit its element type (the message names its offset and width and recommends a structure) |
 | `no-access-in-range` | no measured access touches an instance's range |
@@ -117,6 +117,15 @@ An element whose address is kept in memory or handed to another function is not 
 neither is a function with a switch or one that takes too long to read.
 
 A structure no global is an instance of (a local's type) is held to no access.
+
+### A clear
+
+One rule says what is a clear, for names/ and annotations/ alike (`atlas_choices::names::is_clear`,
+[names-schema.md](names-schema.md#a-clear)): a store of zero wider than 8 bytes, or a store of one
+repeated byte wider than **each** field it overlaps (owner, 2026-12-29). It begins no field and
+crosses none. measured/ records no value a store to a global writes, so there it is known only of
+the accesses read from the image. Every other access that crosses a field's boundary is refused,
+a copy of the whole structure among them, whatever narrower accesses prove of the fields inside.
 
 A typed array global accepts full-width accesses aligned to its scalar element size. Nested
 arrays use their innermost elements. A structure element needs an explicit size and a known

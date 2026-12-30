@@ -6,7 +6,7 @@
 //! address points into the listing, and a listing line selects the findings seen at its address.
 
 use atlas_decomp::listing::{Line, SpanKind};
-use atlas_format::measured::FunctionRecord as _;
+use atlas_format::measured::{FunctionRecord as _, StructureRecord as _};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -754,7 +754,15 @@ fn in_code(session: &Session, nid: &str) -> Vec<Finding> {
         else {
             continue;
         };
-        for a in layout["accesses"].as_array().into_iter().flatten() {
+        // What only the code was read making beside the runs', and through which calls
+        // (atl-107.87).
+        let read = atlas_choices::reach::accesses(&layout.structure(), None)
+            .into_iter()
+            .filter_map(|a| Some((atlas_choices::reach::said(&a)?, serde_json::json!(a))));
+        let own = layout["accesses"].as_array().into_iter().flatten();
+        let all = own.map(|a| (None, a.clone()));
+        for (said, a) in all.chain(read.map(|(said, a)| (Some(said), a))) {
+            let a = &a;
             if let Some(at) = hex(&a["at"]) {
                 let how = if a["access"] == "write" {
                     "written through"
@@ -766,11 +774,15 @@ fn in_code(session: &Session, nid: &str) -> Vec<Finding> {
                     float: false,
                     how: use_kind(how),
                 };
-                let shown = format!("{register} {how}");
+                let shown = match said {
+                    Some(_) => format!("{register} {how}, read in the code"),
+                    None => format!("{register} {how}"),
+                };
                 let what = format!(
-                    "{shown} at +{:#x}, {} byte(s)",
+                    "{shown} at +{:#x}, {} byte(s){}",
                     a["offset"].as_u64().unwrap_or(0),
-                    a["width"].as_u64().unwrap_or(0)
+                    a["width"].as_u64().unwrap_or(0),
+                    said.map_or_else(String::new, |s| format!(": {s}"))
                 );
                 add(at, 0, shown, basis(what, a, Some(layout)), Some(fact));
             }

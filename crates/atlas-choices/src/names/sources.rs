@@ -198,27 +198,78 @@ pub const FIELD_NOT_AT_AN_ACCESS_START: &str = "field-not-at-an-access-start";
 pub fn not_at_an_access_start(offset: u64) -> String {
     format!(
         "no access began at byte {offset}. A named field begins where an access began, and a store \
-         of zero wider than 8 bytes is a clear, not a boundary (decision-21)"
+         of zero wider than 8 bytes, or of one repeated byte wider than each field it overlaps, is \
+         a clear, not a boundary (decision-21)"
     )
 }
 
+/// The spans `[start, end)` of `fields`, a names/ entry's; one whose type `sizes` does not know is
+/// left out, and refused where the entry is checked.
+pub fn field_spans(fields: &[Value], sizes: &impl TypeSizes) -> Vec<(u64, u64)> {
+    fields
+        .iter()
+        .filter_map(|f| {
+            let offset = f["offset"].as_u64()?;
+            let size = type_size(f["type"].as_str()?, sizes)?;
+            Some((offset, offset.checked_add(size)?))
+        })
+        .collect()
+}
+
+/// Whether `access` is a clear among `fields`, the spans of the structure's fields
+/// ([`field_spans`], filler among them): the evidence of an extent, which begins no field and
+/// crosses none (ps4-abi decision-21). A store of zero wider than 8 bytes is one, whatever it lies
+/// over; so is a store of one repeated byte that is wider than each field it overlaps
+/// (atl-107.84; owner, 2026-12-29), for names/ and annotations/ alike. It clears whole fields: one
+/// that begins or ends inside a field is none.
+pub fn is_clear(access: &Access, fields: &[(u64, u64)]) -> bool {
+    if access.is_wide_clear() {
+        return true;
+    }
+    let repeated =
+        access.zero == Some(Some(true)) || access.rest.get("fill").is_some_and(Value::is_u64);
+    let Ok(start) = u64::try_from(access.offset) else {
+        return false;
+    };
+    let (width, end) = (access.width, start.saturating_add(access.width));
+    let mut over = fields
+        .iter()
+        .filter(|(s, e)| *s < end && start < *e)
+        .peekable();
+    access.access == "write"
+        && repeated
+        && over.peek().is_some()
+        && over.all(|(s, e)| width > e - s && start <= *s && *e <= end)
+}
+
 /// The offset and width of `access` where it crosses a boundary of the field `[start, end)`: it
-/// overlaps the field and does not lie inside it. A wide clear crosses none (ps4-abi decision-21).
-pub fn crosses_field(start: u64, end: u64, access: &Access) -> Option<(u64, u64)> {
+/// overlaps the field and does not lie inside it. A clear among `fields` crosses none
+/// ([`is_clear`]).
+pub fn crosses_field(
+    (start, end): (u64, u64),
+    access: &Access,
+    fields: &[(u64, u64)],
+) -> Option<(u64, u64)> {
     let (o, w) = (u64::try_from(access.offset).ok()?, access.width);
     let overlaps = o < end && start < o.saturating_add(w);
     let inside = start <= o && o.saturating_add(w) <= end;
-    (overlaps && !inside && !access.is_wide_clear()).then_some((o, w))
+    (overlaps && !inside && !is_clear(access, fields)).then_some((o, w))
+}
+
+/// Whether a field may begin where `access` does (ps4-abi decision-21): not at a clear among
+/// `fields` ([`is_clear`]), nor at a piece of a copy read in the code ([`crate::reach::is_piece`]).
+pub fn begins_field(access: &Access, fields: &[(u64, u64)]) -> bool {
+    !is_clear(access, fields) && !access.rest.contains_key(crate::reach::PIECE)
 }
 
 /// Every offset of `accesses`, a measured layout's, where an access began, with the first access
-/// that began there: the offsets a field may begin at (ps4-abi decision-21). A wide clear begins none.
-pub fn access_starts(accesses: &[Access]) -> Vec<(u64, &Access)> {
+/// that began there: the offsets a field may begin at ([`begins_field`]).
+pub fn access_starts<'a>(accesses: &'a [Access], fields: &[(u64, u64)]) -> Vec<(u64, &'a Access)> {
     let mut out: Vec<(u64, &Access)> = Vec::new();
     for access in accesses {
         if let Some(offset) = u64::try_from(access.offset)
             .ok()
-            .filter(|_| !access.is_wide_clear())
+            .filter(|_| begins_field(access, fields))
         {
             if !out.iter().any(|(o, _)| *o == offset) {
                 out.push((offset, access));

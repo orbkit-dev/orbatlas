@@ -911,12 +911,6 @@ pub fn is_filler(spelling: &str) -> bool {
     array(&text).is_some_and(|(base, _)| FILLER_BASES.contains(&base.trim()))
 }
 
-/// A measured access that is a clear: a store of zero wider than 8 bytes. It is the evidence of an
-/// extent, and a named field may not begin at it on its account alone (ps4-abi decision-21).
-pub fn is_wide_clear(access: &Value) -> bool {
-    model::read::<Access>(access).is_some_and(|a| a.is_wide_clear())
-}
-
 /// A `freebsd` source that cites a pinned header: its `at` is `<path>.h:<line>`, as ps4-abi ABI-61's layout
 /// proposal writes it. `syscalls.master` and a manual page (`.2`, `.3`, ...) are not headers. A
 /// field whose name such a source backs may begin at the header's member boundary where no access

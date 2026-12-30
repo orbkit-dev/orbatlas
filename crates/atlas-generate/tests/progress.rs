@@ -587,6 +587,7 @@ fn the_evidence_says_an_entry_is_marked_ready_and_only_then() {
                 &w.names["structures"][0],
                 &measured,
                 "names/libSceIme.yaml",
+                &atlas_shared::types::Sizes::default(),
             )
             .expect("SceImeParam's evidence"),
         );

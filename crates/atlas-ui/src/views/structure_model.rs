@@ -167,6 +167,9 @@ pub fn does(span: Span, accesses: &[LayoutAccess], uses: &[FieldUse], filler: bo
         parts.push("its address taken".into());
     }
     let mut out = parts.join(", ");
+    if inside.iter().all(|a| a.read.is_some()) {
+        out.push_str(" in the code; no run saw it");
+    }
     let mut to: Vec<String> = Vec::new();
     for u in uses
         .iter()
@@ -402,7 +405,8 @@ pub fn step_rows(rows: &[(String, String, RowState, Option<SourceKind>)]) -> Vec
         .collect()
 }
 
-/// An access in a sentence (board `Structures`): `A 4-byte read at +4.`
+/// An access in a sentence (board `Structures`): `A 4-byte read at +4.`; where only the code was
+/// read making it, with where and through which calls.
 pub fn access_sentence(a: &LayoutAccess) -> String {
     let what = match a.access.as_str() {
         "read" => "read",
@@ -415,7 +419,9 @@ pub fn access_sentence(a: &LayoutAccess) -> String {
     } else {
         "A"
     };
-    format!("{article} {}-byte {what} at +{}.", a.width, a.offset)
+    let read = a.read.as_ref().map(|r| format!(", {r}"));
+    let read = read.unwrap_or_default();
+    format!("{article} {}-byte {what} at +{}{read}.", a.width, a.offset)
 }
 
 /// Where an access is seen: the image, and the instruction.
@@ -446,9 +452,13 @@ pub fn evidence(l: &Layout, s: &StepItem) -> Vec<EvidenceItem> {
                 .map(|a| EvidenceItem {
                     kind: measured,
                     text: format!(
-                        "{} is the furthest byte any code touches. A larger real size cannot \
+                        "{} is the furthest byte any code touches{}. A larger real size cannot \
                          be ruled out.",
-                        a.offset + a.width
+                        a.offset + a.width,
+                        a.read
+                            .as_ref()
+                            .map(|r| format!(", {r}"))
+                            .unwrap_or_default()
                     ),
                     place: "an extent, not a sizeof".into(),
                     ..EvidenceItem::default()
@@ -676,6 +686,7 @@ mod tests {
             width,
             access: access.into(),
             at: Some(0x64a),
+            read: None,
         }
     }
 
@@ -685,6 +696,29 @@ mod tests {
     fn a_field_runs_to_the_next() {
         assert_eq!(spans(&[0, 4, 8], 24), vec![(0, 4), (4, 8), (8, 24)]);
         assert_eq!(spans(&[8, 0, 8], 16), vec![(0, 8), (8, 16)]);
+    }
+
+    /// An access only the code was read making says so, and through which call, in its sentence and
+    /// in its field's row. The control: a run's access, alone and beside it, says nothing of it.
+    #[test]
+    fn an_access_read_in_the_code_says_so() {
+        let said = "read in the code at 0x11 (fn_10), through the call at 0x2; no run saw it";
+        let read = LayoutAccess {
+            read: Some(said.into()),
+            ..access(4, 4, "write")
+        };
+        let row = |a: &[LayoutAccess]| does((4, 8), a, &[], false);
+        assert_eq!(
+            access_sentence(&read),
+            format!("A 4-byte write at +4, {said}.")
+        );
+        assert_eq!(
+            access_sentence(&access(4, 4, "write")),
+            "A 4-byte write at +4."
+        );
+        let alone = row(std::slice::from_ref(&read));
+        assert_eq!(alone, "written as 4 bytes in the code; no run saw it");
+        assert_eq!(row(&[access(4, 4, "write"), read]), "written as 4 bytes");
     }
 
     /// What the code does at a field (board `Structures`): one access as its width, several by

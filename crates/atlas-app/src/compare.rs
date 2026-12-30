@@ -501,7 +501,7 @@ pub fn code_comparison(
 
 // ---- ATL-66.8 (decision-20): a library on the session's platform beside another platform's.
 
-/// The layouts `doc` measures reached through function `nid`'s arguments, by where
+/// The layouts runs of `doc` measured reached through function `nid`'s arguments, by where
 /// (`arg0`): its structures keyed `<library>:<nid>:<where>`.
 pub(crate) fn layouts_of<'d>(doc: &'d Value, nid: &str) -> BTreeMap<String, &'d Value> {
     let library = doc["library"].as_str().unwrap_or("");
@@ -510,6 +510,7 @@ pub(crate) fn layouts_of<'d>(doc: &'d Value, nid: &str) -> BTreeMap<String, &'d 
         .as_object()
         .into_iter()
         .flatten()
+        .filter(|(_, v)| !atlas_choices::reach::is_read_only(v))
         .filter_map(|(k, v)| Some((k.strip_prefix(&prefix)?.to_string(), v)))
         .collect()
 }
@@ -519,7 +520,8 @@ pub(crate) fn layouts_of<'d>(doc: &'d Value, nid: &str) -> BTreeMap<String, &'d 
 fn layouts_by_function(doc: &Value) -> BTreeMap<&str, BTreeMap<String, &Value>> {
     let library = doc["library"].as_str().unwrap_or("");
     let mut out: BTreeMap<&str, BTreeMap<String, &Value>> = BTreeMap::new();
-    for (k, v) in doc["structures"].as_object().into_iter().flatten() {
+    let structures = doc["structures"].as_object().into_iter().flatten();
+    for (k, v) in structures.filter(|(_, v)| !atlas_choices::reach::is_read_only(v)) {
         let Some(rest) = k.strip_prefix(library).and_then(|r| r.strip_prefix(':')) else {
             continue;
         };

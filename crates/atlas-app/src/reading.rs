@@ -1009,7 +1009,7 @@ pub(crate) fn source_measurement(
         let base = atlas_format::layout::root(&root.join("measured"), platform);
         for dir in [base.clone(), base.join("firmware").join(firmware)] {
             for library in atlas_format::layout::libraries(&dir) {
-                if let Ok(measured) = atlas_format::layout::read(&dir, &library) {
+                if let Ok(measured) = atlas_choices::reach::read(&dir, &library) {
                     if measured["image"]["firmware"].as_str() == Some(firmware) {
                         if let Ok(view) = crate::code::measured_image(&measured, image) {
                             let selected = std::sync::Arc::new(view.into_owned());

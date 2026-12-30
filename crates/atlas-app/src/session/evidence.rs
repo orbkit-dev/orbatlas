@@ -4,9 +4,9 @@
 //! The session: evidence.
 
 use crate::*;
-use atlas_choices::described;
+use atlas_choices::{described, reach};
 use atlas_external::known::List;
-use atlas_format::measured::FunctionRecord as _;
+use atlas_format::measured::{FunctionRecord as _, StructureRecord as _};
 
 impl Session {
     /// What was measured about a function, one line per fact, each with how it was learned. ⚠ A
@@ -604,10 +604,18 @@ impl Session {
                 out.push(format!("  assumes: {}", fmt_value(&size["assumes"])));
                 out.push(format!("  method: {}", fmt_value(&size["method"])));
             }
-            _ => out.push(
-                "write extent: none — no write seen; only `opaque: true` may be declared over it"
+            _ => out.push(match reach::largest(&[key], &self.lib.measured) {
+                Some((_, Some(said))) => format!("size {said}"),
+                _ if reach::is_read_only(record) => {
+                    "size: none, for no run measured one and the code read gives none (its writes \
+                     do not reach as far as its reads, or the pointer was not followed completely, \
+                     and no copy shows one); only `opaque: true` may be declared over it"
+                        .into()
+                }
+                _ => "write extent: none — no write seen; only `opaque: true` may be declared \
+                      over it"
                     .into(),
-            ),
+            }),
         }
         // ps4-abi ABI-151: how far any access reached, a lower bound of the size and never the size.
         if let Value::Object(reach) = &record["access_extent"] {
@@ -629,6 +637,7 @@ impl Session {
                 fmt_value(&a["at"])
             ));
         }
+        out.extend(self.read_evidence(key));
         for h in record["holes"].as_array().into_iter().flatten() {
             out.push(format!(
                 "hole +{} {} byte(s) — nothing reached it",
@@ -666,32 +675,72 @@ impl Session {
         out
     }
 
+    /// What the code was read doing through a layout's pointer and no run saw, a line each: the
+    /// accesses, those in an array inside, and what of the pointer was not followed (atl-107.87).
+    fn read_evidence(&self, key: &str) -> Vec<String> {
+        let measured = &self.lib.measured;
+        let record = measured["structures"][key].structure();
+        let size = reach::largest(&[key], measured).map(|(bytes, _)| bytes);
+        let line = |a: &atlas_format::measured::Access| {
+            let said = reach::said(a)?;
+            let zero = if a.zero == Some(Some(true)) {
+                " of zero"
+            } else {
+                ""
+            };
+            Some(format!(
+                "access {:+} width {} {}{zero}, {said}",
+                a.offset, a.width, a.access
+            ))
+        };
+        let mut out: Vec<String> = reach::accesses(&record, size)
+            .iter()
+            .filter_map(line)
+            .collect();
+        out.extend(
+            reach::unplaced(&record, size)
+                .iter()
+                .filter_map(line)
+                .map(|l| format!("{l}: in an array inside, and evidence of no field")),
+        );
+        let own = [(key, record.clone().into_owned())];
+        out.extend(reach::copies(&record));
+        out.extend(reach::copies_refused(&own).map(|why| format!("no size by a copy: {why}")));
+        let lost = reach::lost(&record);
+        if !lost.is_empty() {
+            out.push(format!(
+                "not followed in the code: {}, so it may do more through this pointer",
+                lost.join(", ")
+            ));
+        }
+        out
+    }
+
     /// The accesses that reached any byte of `[offset, offset + size)`, for the line beside a field.
     pub fn field_evidence(&self, key: &str, offset: u64, size: Option<u64>) -> String {
         let record = &self.lib.measured["structures"][key];
         let end = offset + size.unwrap_or(1).max(1);
-        let hits: Vec<String> = record["accesses"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let largest = reach::largest(&[key], &self.lib.measured);
+        let whole = largest.as_ref().map(|(bytes, _)| *bytes);
+        let hits: Vec<String> = reach::accesses(&record.structure(), whole)
+            .iter()
             .filter(|a| {
-                let (Some(o), Some(w)) = (a["offset"].as_u64(), a["width"].as_u64()) else {
-                    return false;
-                };
-                o < end && offset < o + w
+                u64::try_from(a.offset).is_ok_and(|o| o < end && offset < o.saturating_add(a.width))
             })
             .map(|a| {
-                format!(
-                    "{} +{}/{}",
-                    fmt_value(&a["access"]),
-                    fmt_value(&a["offset"]),
-                    fmt_value(&a["width"])
-                )
+                let read = if reach::said(a).is_some() {
+                    " (read in the code)"
+                } else {
+                    ""
+                };
+                format!("{} +{}/{}{read}", a.access, a.offset, a.width)
             })
             .collect();
         let mut extent = record["write_extent"]["bytes"]
             .as_u64()
-            .map_or_else(|| "no extent".to_string(), |b| format!("extent {b}"));
+            .map(|b| format!("extent {b}"))
+            .or_else(|| largest?.1)
+            .unwrap_or_else(|| "no extent".to_string());
         if let Some(reach) = names::access_extent(record)
             .filter(|r| Some(*r) > record["write_extent"]["bytes"].as_u64())
         {

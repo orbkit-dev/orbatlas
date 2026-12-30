@@ -791,6 +791,12 @@ argument, those the file does not list with it: it fails at the first whose offs
 reading does not have, and at one that an argument followed completely, or not used at all for the
 reading, does not have.
 
+**What may rest on it.** `atlas_choices::reach` lays the file over the library's structures as they
+are read, under `reach` of the layout of the argument's key; no other file of measured/ changes. A
+file of another image than the library's measurement is refused. Where a field may begin by it, which
+size it gives and what is a clear is said once, in
+[names-schema.md](names-schema.md#where-a-field-begins-and-what-the-code-was-read-doing-atl-10787).
+
 `measure --all` makes these files with the rest. `measure --all --kind reach` makes them alone, in
 seconds, since nothing but the `core` files is needed beside the image; with `--check` it compares
 them. Into the project's own measured/ it writes each file whose bytes differ and, where that leaves

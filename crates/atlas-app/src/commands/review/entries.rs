@@ -610,7 +610,7 @@ impl Addresses {
         let roots = [root.clone(), root.join("firmware").join(firmware)];
         let Some(doc) = roots
             .into_iter()
-            .filter_map(|root| atlas_format::layout::read(&root, library).ok())
+            .filter_map(|root| atlas_choices::reach::read(&root, library).ok())
             .find(|doc| doc["image"]["firmware"].as_str() == Some(firmware))
         else {
             return Addresses {

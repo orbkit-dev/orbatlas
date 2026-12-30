@@ -2869,6 +2869,7 @@ fn structure_cells(
             width: a.width.unwrap_or(1),
             access: a.access.clone(),
             at: Some(a.at),
+            read: None,
         })
         .collect();
     let spans: Vec<model::Span> = s
@@ -2911,6 +2912,7 @@ fn structure_rows(
                     width: a.width.unwrap_or(0),
                     access: a.access.clone(),
                     at: Some(a.at),
+                    read: None,
                 })
                 .collect();
             let (decl, dim) = match &r.name {
@@ -2983,6 +2985,7 @@ fn range_cells(d: &RangeDetail, size: u64) -> Vec<crate::blocks::ByteCell> {
             width: a.width.unwrap_or(1),
             access: a.access.clone(),
             at: Some(a.at),
+            read: None,
         })
         .collect();
     let mut starts: Vec<u64> = accesses.iter().map(|a| a.offset).collect();
@@ -3023,6 +3026,7 @@ fn range_rows(d: &RangeDetail) -> Vec<crate::blocks::FieldRow> {
             width: a.width.unwrap_or(0),
             access: a.access.clone(),
             at: Some(a.at),
+            read: None,
         })
         .collect();
     spans

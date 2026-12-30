@@ -12,8 +12,8 @@ use atlas_format::measured::{Structure, StructureRecord};
 /// Every way the measured layout `record` (one of a measurement's structures) disagrees with
 /// `layout`; empty when it agrees. It agrees when its extent is within the structure and ends
 /// where a member ends or between members, and every access lies within one member: none runs past
-/// the structure, lands between members, or straddles a member's boundary. A wide clear
-/// ([`crate::names::is_wide_clear`]) is held only to the structure's end (ps4-abi decision-21's amendment).
+/// the structure, lands between members, or straddles a member's boundary. A clear
+/// ([`crate::names::is_clear`]) is held only to the structure's end (ps4-abi decision-21's amendment).
 pub fn disagreements(layout: &Layout, record: &impl StructureRecord) -> Vec<String> {
     let record = record.structure();
     let record = record.as_ref();
@@ -54,6 +54,11 @@ pub fn disagreements(layout: &Layout, record: &impl StructureRecord) -> Vec<Stri
 pub fn access_disagreements(layout: &Layout, record: &impl StructureRecord) -> Vec<String> {
     let tag = &layout.tag;
     let mut out = Vec::new();
+    let members: Vec<(u64, u64)> = layout
+        .members
+        .iter()
+        .map(|m| (m.offset, m.offset + m.size))
+        .collect();
     for a in &record.structure().accesses {
         let (Ok(o), w) = (u64::try_from(a.offset), a.width) else {
             continue;
@@ -66,9 +71,8 @@ pub fn access_disagreements(layout: &Layout, record: &impl StructureRecord) -> V
             ));
             continue;
         }
-        // A store of zero wider than 8 bytes is a clear: it may cross members and padding alike
-        // (ps4-abi decision-21's amendment).
-        if a.is_wide_clear() {
+        // A clear may cross members and padding alike (ps4-abi decision-21's amendment).
+        if crate::names::is_clear(a, &members) {
             continue;
         }
         match layout

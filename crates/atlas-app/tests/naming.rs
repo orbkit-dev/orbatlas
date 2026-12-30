@@ -379,9 +379,13 @@ fn unsure_and_opaque_set_here_survive_into_the_header() {
         .flatten()
         .find(|e| e["structure"] == "SceImeTextFilterScratch")
         .expect("the structure");
-    let evidence =
-        atlas_generate::generate::structure_evidence(entry, &measured, "names/libSceIme.yaml")
-            .expect("its evidence");
+    let evidence = atlas_generate::generate::structure_evidence(
+        entry,
+        &measured,
+        "names/libSceIme.yaml",
+        &Default::default(),
+    )
+    .expect("its evidence");
     assert_eq!(
         "SceImeTextFilterScratch: no measured extent, so this is an opaque declaration on purpose.",
         evidence[0]

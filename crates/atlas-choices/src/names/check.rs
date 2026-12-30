@@ -211,6 +211,16 @@ impl Measurements {
                 );
             }
         }
+        for (key, why) in measured
+            .map(crate::reach::contradictions)
+            .unwrap_or_default()
+        {
+            f.add(
+                format!("measured.{key}"),
+                crate::reach::CONTRADICTION,
+                format!("{why}. Neither is taken over the other: measure again, or fix the tool"),
+            );
+        }
         Measurements {
             unreadable: Vec::new(),
             faults: f.0,

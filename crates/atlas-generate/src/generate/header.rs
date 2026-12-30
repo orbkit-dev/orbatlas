@@ -169,7 +169,12 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
     out.extend(types_section(names_doc, names_path, &|t| {
         headers.declares_type(t)
     }));
-    out.extend(structures_section(&structures, measured, names_path)?);
+    out.extend(structures_section(
+        &structures,
+        measured,
+        names_path,
+        &names::constant_set_sizes(names_doc),
+    )?);
     out.extend(tags_section(names_doc, &structures));
 
     let mut functions: Vec<&Value> = names_doc
@@ -260,6 +265,7 @@ pub(super) fn structures_section(
     structures: &[&Value],
     measured: &Value,
     names_path: &str,
+    sizes: &atlas_shared::types::Sizes,
 ) -> Result<Vec<String>, Refused> {
     let mut out = Vec::new();
     if !structures.is_empty() {
@@ -275,7 +281,7 @@ pub(super) fn structures_section(
         out.push(String::new());
         let mut asserts = Vec::new();
         for entry in structures {
-            let (lines, entry_asserts) = structure_text(entry, measured, names_path)?;
+            let (lines, entry_asserts) = structure_text(entry, measured, names_path, sizes)?;
             out.extend(lines);
             out.push(String::new());
             asserts.extend(entry_asserts);

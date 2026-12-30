@@ -370,7 +370,12 @@ fn evidence_blocks(
         .into_iter()
         .flatten()
     {
-        if let Ok(ev) = atlas_generate::generate::structure_evidence(e, measured, &names_path) {
+        if let Ok(ev) = atlas_generate::generate::structure_evidence(
+            e,
+            measured,
+            &names_path,
+            &atlas_choices::names::constant_set_sizes(names),
+        ) {
             let name = e["structure"].as_str().unwrap_or("");
             out.push((
                 atlas_generate::ascii::plain(&ev.join("\n * ")),

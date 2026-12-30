@@ -480,6 +480,11 @@ fn versions_of(
                 .map_or_else(|| vec![(EVERY_SDK, None)], |n| arms_in(doc, n));
             let mut facts = BTreeMap::new();
             for (k, r) in keys.iter().zip(&records) {
+                // What only the code was read doing is no fact of a run, and an older firmware's
+                // image is not read: nothing to compare (atl-107.87).
+                if crate::reach::is_read_only(r) {
+                    continue;
+                }
                 for (what, v) in structure_facts(r) {
                     facts.insert(format!("{k} {what}"), v);
                 }

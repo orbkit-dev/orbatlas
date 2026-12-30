@@ -17,10 +17,7 @@ pub(super) fn check_structures(
     }
     // decision-24: a field may spell a constant set, sized by its base; a structure by value in a
     // field is not sized here.
-    let sets = Sizes {
-        structures: BTreeMap::new(),
-        integers: structure_sizes(names, measured).integers,
-    };
+    let sets = constant_set_sizes(names);
     let mut seen = BTreeSet::new();
     // A layout is one structure: the entry that bound each key first.
     let mut bound: BTreeMap<&str, &str> = BTreeMap::new();
@@ -137,7 +134,14 @@ pub(super) fn check_structures(
             records.push((key, record));
         }
         if records.len() == keys_of(entry.get("measured")).len() {
+            // The reading of the code counts as a run does, and may give the size (atl-107.87).
+            let end = crate::reach::fields_end(&items(names, "structures")[i], &sets);
+            let copies = crate::reach::copies_refused(&records);
+            crate::reach::settle(&mut records, end);
             let records: Vec<(&str, &Structure)> = records.iter().map(|(k, r)| (*k, r)).collect();
+            if let (Ok(None), Some(why)) = (bound_size(&records), copies) {
+                f.add(&at, "copies-give-no-size", why);
+            }
             check_fields(f, &at, entry, &records, headers, &sets);
         }
     }
@@ -166,7 +170,8 @@ pub(super) fn check_fields(
     let Some(measured_size) = measured_size(f, at, records) else {
         return;
     };
-    let reached = reached(f, at, records, measured_size);
+    let spans = field_spans(fields, sets);
+    let reached = reached(f, at, records, measured_size, spans);
     let none = sets;
     let mut end = 0u64;
     for (i, field) in fields.iter().enumerate() {
@@ -311,6 +316,8 @@ struct Reached<'r> {
     starts: BTreeSet<u64>,
     /// Every access, with the key of its layout.
     accesses: Vec<(&'r str, &'r Access)>,
+    /// The structure's fields ([`field_spans`]), which say what is a clear.
+    fields: Vec<(u64, u64)>,
 }
 
 /// What `records` reach of a structure of `size` bytes, each access past it a fault.
@@ -319,12 +326,13 @@ fn reached<'r>(
     at: &str,
     records: &[(&'r str, &'r Structure)],
     size: u64,
+    fields: Vec<(u64, u64)>,
 ) -> Reached<'r> {
     let measured_size = size;
     let mut touched = vec![false; usize::try_from(measured_size).unwrap_or(0)];
-    // Where a named field may begin (ps4-abi decision-21): the first byte of an access, except a store of
-    // zero wider than 8 bytes, which is a clear and the evidence of an extent only. Every bound
-    // layout's accesses count, and every one is held to the fields (ps4-abi decision-22).
+    // Where a named field may begin (ps4-abi decision-21): the first byte of an access, except a
+    // clear, which is the evidence of an extent only, and a piece of a copy. Every bound layout's
+    // accesses count, and every one is held to the fields (ps4-abi decision-22).
     let mut starts = BTreeSet::new();
     let accesses: Vec<(&str, &Access)> = records
         .iter()
@@ -334,7 +342,7 @@ fn reached<'r>(
         let (Ok(offset), width) = (u64::try_from(access.offset), access.width) else {
             continue;
         };
-        if !access.is_wide_clear() {
+        if begins_field(access, &fields) {
             starts.insert(offset);
         }
         if offset.checked_add(width).is_none_or(|e| e > measured_size) {
@@ -370,6 +378,7 @@ fn reached<'r>(
         touched,
         starts,
         accesses,
+        fields,
     }
 }
 
@@ -404,7 +413,7 @@ fn check_named_field(
     } = *field;
     let (starts, accesses, touched) = (&reached.starts, &reached.accesses, &reached.touched);
     // ps4-abi decision-21's amendment: a field named from a pinned FreeBSD header begins at the
-    // header's member boundary. A wide clear may cross it; every other access lies inside
+    // header's member boundary. A clear may cross it; every other access lies inside
     // it. The header is looked up in the pinned tree wherever a field cites one, an access
     // having begun there or not: the citation is a claim of its own (ps4-abi ABI-111).
     let cited = sources.iter().any(is_freebsd_header_source);
@@ -442,7 +451,7 @@ fn check_named_field(
     }
     if from_header {
         for (key, access) in accesses {
-            if let Some((o, w)) = crosses_field(offset, end, access) {
+            if let Some((o, w)) = crosses_field((offset, end), access, &reached.fields) {
                 let of = if layouts > 1 {
                     format!(" of {key}")
                 } else {
@@ -454,8 +463,9 @@ fn check_named_field(
                     format!(
                         "the {w}-byte {} at +{o}{of} crosses a boundary of this field, \
                          which begins at {offset} and ends at {end}. A field named from a \
-                         FreeBSD header may begin where no access began, but only a store \
-                         of zero wider than 8 bytes may cross it (decision-21)",
+                         FreeBSD header may begin where no access began, but only a clear (a \
+                         store of zero wider than 8 bytes, or of one repeated byte wider than \
+                         each field it overlaps) may cross it (decision-21)",
                         access.access
                     ),
                 );

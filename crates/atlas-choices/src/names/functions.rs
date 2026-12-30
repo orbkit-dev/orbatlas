@@ -23,10 +23,11 @@ pub fn restrict_hint(spelling: &str) -> String {
 /// Type name → measured size, for the structures this file binds, so a parameter typed with a
 /// structure by value can be sized.
 pub fn structures_by_size(names: &Map<String, Value>, measured: &Value) -> BTreeMap<String, u64> {
+    let sets = constant_set_sizes(names);
     items(names, "structures")
         .iter()
         .filter_map(|s| {
-            let size = structure_size(s, measured)?;
+            let size = structure_size(s, measured, &sets)?;
             Some((s.get("structure")?.as_str()?.to_string(), size))
         })
         .collect()
@@ -37,13 +38,21 @@ pub fn structures_by_size(names: &Map<String, Value>, measured: &Value) -> BTree
 /// (decision-24, [`crate::constant_sets::base_of`]), so a parameter, a field or a return spelling
 /// either can be sized.
 pub fn structure_sizes(names: &Map<String, Value>, measured: &Value) -> Sizes {
-    let structures = structures_by_size(names, measured);
+    Sizes {
+        structures: structures_by_size(names, measured),
+        ..constant_set_sizes(names)
+    }
+}
+
+/// The constant sets alone of [`structure_sizes`]: what sizes a structure's field, which holds no
+/// structure by value.
+pub fn constant_set_sizes(names: &Map<String, Value>) -> Sizes {
     let integers = crate::constant_sets::bases(names)
         .into_iter()
         .filter_map(|(set, base)| Some((set, crate::constant_sets::base_bits(&base)? / 8)))
         .collect();
     Sizes {
-        structures,
+        structures: BTreeMap::new(),
         integers,
     }
 }

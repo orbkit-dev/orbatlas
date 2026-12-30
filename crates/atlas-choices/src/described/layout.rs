@@ -37,7 +37,7 @@ pub fn structure_line(
     if entry["opaque"] == true {
         return Err("opaque: its layout is not declared".into());
     }
-    let size = names::structure_size(entry, measured);
+    let size = names::structure_size(entry, measured, sizes);
     let fields: Vec<&Value> = entry["fields"].as_array().into_iter().flatten().collect();
     layout_of(name, &fields, size, structs, aligns, sizes)
 }

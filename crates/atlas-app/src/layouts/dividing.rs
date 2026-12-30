@@ -5,12 +5,13 @@
 
 use super::*;
 
-/// Where a split is offered: where an access that is not a clear begins or ends, and where a run a
-/// console saw written begins or ends. A named field begins at an access start (`check`); the part
-/// a split leaves behind is filler, which may begin anywhere, and it ends where an access did.
+/// Where a split is offered: where an access that is neither a clear nor a piece of a copy begins or
+/// ends, and where a run a console saw written begins or ends. A named field begins at an access
+/// start (`check`); the part a split leaves behind is filler, which may begin anywhere, and it ends
+/// where an access did.
 pub fn split_points(m: &Model) -> BTreeSet<u64> {
     let mut out = BTreeSet::new();
-    for a in m.accesses.iter().filter(|a| !a.clear) {
+    for a in m.accesses.iter().filter(|a| a.is_boundary()) {
         out.insert(a.offset);
         out.insert(a.end());
     }
@@ -52,6 +53,16 @@ pub fn split_check(m: &Model, at: u64) -> Result<usize, String> {
              the evidence of an extent, not a boundary (decision-21)",
             c.width, c.offset, c.at
         ),
+        None if m
+            .accesses
+            .iter()
+            .any(|a| a.piece && (a.offset == at || a.end() == at)) =>
+        {
+            format!(
+                "no split at +{at:#x}: only a piece of a copy begins or ends there, and where the \
+                 compiler cuts a copy says nothing of the fields"
+            )
+        }
         None => format!(
             "no split at +{at:#x}: no access begins or ends there, and a named field begins where \
              an access began (decision-21)"

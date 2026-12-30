@@ -1242,6 +1242,7 @@ pub fn header_fact(f: &atlas_api::HeaderFact) -> String {
             offset,
             width,
             access,
+            read,
         } => {
             let how = match access.as_str() {
                 "read" => "read",
@@ -1249,7 +1250,10 @@ pub fn header_fact(f: &atlas_api::HeaderFact) -> String {
                 "execute" => "execute",
                 _ => access,
             };
-            format!("A {width}-byte {how} at {offset:+#x}.")
+            match read {
+                Some(read) => format!("A {width}-byte {how} at {offset:+#x}, {read}."),
+                None => format!("A {width}-byte {how} at {offset:+#x}."),
+            }
         }
     }
 }

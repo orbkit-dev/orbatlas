@@ -18,8 +18,10 @@ impl Session {
             self.rename_public_structure(i, name)?;
             return Ok(());
         }
-        let mut entry = match names::sizing_extent(&self.lib.measured["structures"][key]) {
-            Some(extent) => json!({"structure": name, "measured": key, "fields": [filler(extent)]}),
+        let mut entry = match atlas_choices::reach::largest(&[key], &self.lib.measured) {
+            Some((extent, _)) => {
+                json!({"structure": name, "measured": key, "fields": [filler(extent)]})
+            }
             None => json!({"structure": name, "measured": key, "opaque": true}),
         };
         atlas_choices::structure_id::assign(self.list("structures"), &mut entry);
@@ -44,12 +46,13 @@ impl Session {
     /// Opaque drops the fields, which is what opaque means; un-opaque starts again from filler.
     pub fn toggle_opaque(&mut self, key: &str) -> Result<(), Refusal> {
         // The size of every layout it binds, as check takes it (ps4-abi decision-22).
-        let extent = self
-            .structure_entry(key)
-            .and_then(|i| names::structure_size(&self.list("structures")[i], &self.lib.measured));
+        let extent = self.structure_entry(key).and_then(|i| {
+            let keys = names::bound_keys(&self.list("structures")[i]);
+            atlas_choices::reach::largest(&keys, &self.lib.measured)
+        });
         let entry = self.structure_mut(key)?;
         if entry.get("opaque") == Some(&Value::Bool(true)) {
-            let Some(extent) = extent else {
+            let Some((extent, _)) = extent else {
                 return refuse(
                     "this layout has no measured extent, so opaque is the only honest declaration",
                 );

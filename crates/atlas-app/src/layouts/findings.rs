@@ -106,7 +106,9 @@ pub fn findings(session: &Session, marks: &Marks, m: &Model, proposal: &Proposal
             out.push(item(format!("  {line}"), Tone::Dim));
         }
     }
-    part(&mut out, Part::Extent, extent_items(record));
+    let mut extent = extent_items(record);
+    extent.extend(read_items(m));
+    part(&mut out, Part::Extent, extent);
     part(&mut out, Part::Accesses, access_items(session, m));
     part(&mut out, Part::Same, same_items(session, m, key));
     part(&mut out, Part::CarriedOn, carried_items(session, record));
@@ -243,12 +245,43 @@ pub(crate) fn access_items(session: &Session, m: &Model) -> Vec<Item> {
             access: Some(i),
             offset: Some(a.offset),
             ..item(
-                format!(" +{:<4} {:>3} B {what} {}{tag}  ⏎", a.offset, a.width, a.at),
+                format!(
+                    " +{:<4} {:>3} B {what} {}{tag}  ⏎",
+                    a.offset,
+                    a.width,
+                    a.said.as_ref().unwrap_or(&a.at)
+                ),
                 Tone::Measured,
             )
         });
     }
+    if !m.unplaced.is_empty() {
+        out.push(item(
+            "  in an array inside, whose index the code does not name: evidence of no field",
+            Tone::Dim,
+        ));
+    }
+    for a in &m.unplaced {
+        out.push(Item {
+            go: Some(a.go(session, m)),
+            offset: Some(a.offset),
+            ..item(
+                format!(" +{:<4} {:>3} B {}, {}  ⏎", a.offset, a.width, a.word(), {
+                    a.said.as_ref().unwrap_or(&a.at)
+                }),
+                Tone::Dim,
+            )
+        });
+    }
     out
+}
+
+/// What the size is where only the code was read reaching that far, and what of the pointer was
+/// not followed where the reading gives none.
+fn read_items(m: &Model) -> Vec<Item> {
+    let said = m.extent_said.iter();
+    said.map(|said| item(format!("read     {said}"), Tone::Measured))
+        .collect()
 }
 
 /// The same layout elsewhere: the layouts bound with it, and those one object is passed to.
@@ -543,7 +576,7 @@ pub(crate) fn freebsd_items(m: &Model, proposal: &Proposal) -> Vec<Item> {
                 let exact = m
                     .accesses
                     .iter()
-                    .any(|a| !a.clear && a.offset == o && a.end() == e);
+                    .any(|a| a.is_boundary() && a.offset == o && a.end() == e);
                 let inside = m.accesses.iter().any(|a| a.offset <= o && e <= a.end());
                 let mark = if exact {
                     "● an access is this member"

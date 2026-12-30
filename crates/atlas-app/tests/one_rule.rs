@@ -23,7 +23,7 @@ fn root() -> PathBuf {
 /// `library`'s measurement, its corpora and its console run, as the CLI reads them.
 fn inputs(library: &str) -> (Value, Vec<Value>, Option<Value>) {
     let measured_dir = root().join("measured/ps4");
-    let measured: Value = crate::support::ime::read_doc(&measured_dir.join(library));
+    let measured = atlas_choices::reach::read(&measured_dir, library).expect("the measurement");
     let corpora = atlas_generate::inputs::read_corpora(&measured_dir, library).expect("corpora");
     let hardware = progress::hardware(&measured_dir, library).expect("hardware");
     (measured, corpora, hardware)

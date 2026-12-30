@@ -6,6 +6,8 @@
 //! header line declares less than its entry (the argument list left out), whether its entry is
 //! marked ready, and a structure's fields, those of them filler, and its size.
 
+use atlas_format::measured::StructureRecord as _;
+
 use atlas_api::{DeclarationKind, FunctionId, HeaderDeclaration};
 
 use crate::code::record_image;
@@ -393,18 +395,27 @@ fn structure_facts(measured: &serde_json::Value, keys: &[&str]) -> Vec<atlas_api
     keys.iter()
         .copied()
         .flat_map(|key| {
-            measured["structures"][key]["accesses"]
-                .as_array()
+            let record = &measured["structures"][key];
+            let image = record_image(measured, record);
+            let own = record["accesses"].as_array().cloned().unwrap_or_default();
+            // What only the code was read making, after the runs' (atl-107.87).
+            let size = atlas_choices::reach::largest(&[key], measured).map(|(bytes, _)| bytes);
+            let read = atlas_choices::reach::accesses(&record.structure(), size)
                 .into_iter()
-                .flatten()
-                .map(move |a| (a, record_image(measured, &measured["structures"][key])))
+                .filter_map(|a| Some((atlas_choices::reach::said(&a)?, a)));
+            own.into_iter()
+                .map(|a| (a, None))
+                .chain(read.map(|(said, a)| (serde_json::json!(a), Some(said))))
+                .map(move |(a, read)| (a, read, image))
+                .collect::<Vec<_>>()
         })
-        .filter_map(|(a, image)| {
+        .filter_map(|(a, read, image)| {
             Some(atlas_api::HeaderEvidence {
                 fact: atlas_api::HeaderFact::Access {
                     offset: a["offset"].as_i64()?,
                     width: a["width"].as_u64()?,
                     access: a["access"].as_str()?.to_string(),
+                    read: read.clone(),
                 },
                 origin: atlas_api::Origin::Measured,
                 source: None,
@@ -417,7 +428,7 @@ fn structure_facts(measured: &serde_json::Value, keys: &[&str]) -> Vec<atlas_api
                     })
                     .into_iter()
                     .collect(),
-                precise: a.to_string(),
+                precise: read.unwrap_or_else(|| a.to_string()),
             })
         })
         .collect()

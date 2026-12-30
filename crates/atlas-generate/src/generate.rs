@@ -29,7 +29,7 @@ pub use crate::names_dir::NamesDir;
 use atlas_choices::measured::{measured_return, text};
 use atlas_format::measured::{
     self as model, Access, Basis, Floor, Function, FunctionRecord, Image, OtherImage, Pin,
-    Structure, StructureRecord, Tool,
+    Structure, Tool,
 };
 
 /// The file [`TYPES_H`] is written as.

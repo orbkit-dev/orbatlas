@@ -372,6 +372,68 @@ structure of the image laid where the pointer points to it, under its name and w
 proposes its fields' names and types with theirs, and writes the function's `returns` as a pointer
 to it, the measurement its source.
 
+## Where a field begins, and what the code was read doing (atl-107.87)
+
+A structure's fields are held to the layouts it binds: a named field begins where an access began,
+every byte of it was touched, and the fields end at the size. Two kinds of measurement say so
+alike: what a run saw, and what the code was read doing through the same argument
+(`reach.json`, [measure.md](measure.md#what-the-code-reaches-through-each-argument)). One rule
+(`atlas_choices::reach`) lays the reading beside the run for the editor, a submission, `check`, a
+review, the header and the site:
+
+- **An exact access** of the reading begins a field and touches its bytes as a run's does. Where
+  both have the instruction, the run's record stands.
+- **A piece of a copy** ([`copies`](measure.md#what-the-code-reaches-through-each-argument), by
+  `moves`) touches its bytes and begins no field, but for the one the copy starts with. A compiler
+  copies an object with loads as wide as its registers, and lets the last one overlap the one before:
+  where such a load begins says nothing of the fields. Another access that begins there does. It
+  holds for the reading alone: an access a run saw begins a field as before.
+- **An element of an array** (an access with `steps`) counts only where every step is at least the
+  structure's size and the access begins in the first element or the one before it. It is then at
+  one offset of the structure, whatever the index is. A smaller step is an array inside the
+  structure: it is shown, and begins nothing.
+- **The size** by a run stays the size of an entry laid out by it. The reading gives one, alone or a
+  larger one beside the run's, in two ways, and says which. Each is a lower bound:
+  - *by its writes*, only where the pointer was followed completely (nothing `lost`, and nothing
+    `handed` to an import), no access has an index, and the writes reach at least as far as every
+    read: "at least N bytes, by the writes read in the code";
+  - *by a copy* (owner, 2026-12-29), whether or not the pointer was followed completely: "the
+    library copies 0x60 bytes". The copy ([`copies`](measure.md#what-the-code-reaches-through-each-argument),
+    `access` `read`) begins at the pointer, and is a string instruction or moves of at least two
+    pieces. One piece may be an array the structure begins with, and so may what a call of `memcpy`
+    copies: neither gives a size. Every such copy of the layouts bound is as long, and no access of
+    a run or of the reading goes past it: else none is taken, and `copies-give-no-size` names the
+    two that disagree. An array of 32 bytes or more in front of fields the code never touches, or
+    touches only in code that was not followed, would look the same, which is why the size is a lower
+    bound. Where the pointer was not followed completely, the size says so, in the header too, and
+    names what was not followed.
+
+  How far the code reads gives no size. The entry's fields say by their end which size it was laid
+  out by. Beside a console's exact size the reading gives none.
+- **A layout no run measured** has the key a run's would have, `<library>:<nid>:arg<N>`, so a run
+  that comes later lands on it. A structure the code reads, and
+  neither writes as far nor copies whole, has no size, and stays `opaque`.
+- **`reading-contradicts-measured`**: a run saw an instruction at an offset where the reading does
+  not have it. The refusal names both, and neither is taken.
+
+Everything that shows such an access says that it was read in the code, at which instruction and
+through which calls, and that no run saw it. A platform's comparison and a variant's `when` compare
+runs alone.
+
+### A clear
+
+A clear is the evidence of an extent: it begins no field, and it may cross the fields of a pinned
+FreeBSD header. A store is a clear where it
+
+- stores zero and is wider than 8 bytes, whatever it lies over (ps4-abi decision-21), or
+- stores one repeated byte (zero, or -1, or any other) and is wider than **each** field it overlaps,
+  filler among them (owner, 2026-12-29), and covers each of them whole.
+
+So an 8-byte store of zero over two 4-byte fields begins neither, and over one 8-byte field it
+begins it. A store as wide as a field it overlaps, one that begins or ends inside a field, and one of
+unequal bytes, are held as every other access. The rule is `atlas_choices::names::is_clear`, the same
+for names/ and annotations/.
+
 ## Padding's name (decision-18)
 
 `pad_` followed by a field's offset in hex (`pad_34` at byte 52) is a mechanical name, like

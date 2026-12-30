@@ -15,6 +15,8 @@
 //! - [`measured`]: measured/ as the checker reads it, through atlas-format's typed models
 //!   (decision-8; the comparison is atlas_format::facts);
 //!   [`headers`], [`libc`]: the pinned FreeBSD trees as it looks things up in them.
+//! - [`reach`]: what the code was read doing through an argument, beside what a run saw
+//!   (atl-107.87).
 //! - [`cil`], [`error_codes`]: Sony's error codes by their names, read from the CIL assemblies of
 //!   a firmware's directory of the person's store at run time (ATL-90): the C shows them, names/
 //!   sources a code's name by them and check holds that name to them (decision-25).
@@ -40,6 +42,7 @@ pub mod libc;
 pub mod measured;
 pub mod name_strings;
 pub mod names;
+pub mod reach;
 pub mod scopes;
 pub mod see_also;
 pub mod sets;

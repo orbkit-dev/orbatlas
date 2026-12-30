@@ -1979,6 +1979,29 @@ fn public_parameters_and_structures_use_their_own_model_sources_with_repaired_co
         submit(&mut app, &function, repaired).unwrap();
         run(&mut app, Edit::Undo);
     }
+    // A layout is of its accesses, wherever the calls lead to them: a function that this one does
+    // not call is evidence of its fields, and of nothing else that is said of this one.
+    let elsewhere = source(&app, &internal());
+    let mut edits = reasons(&app, &function, true);
+    edits.push(Edit::Structure {
+        layout: tiny::tiny_layout(),
+        name: "SceSyntheticObject".into(),
+        source: elsewhere.clone(),
+    });
+    let edits = of_the_resulting_c(&app, &function, edits);
+    submit(&mut app, &function, edits).unwrap();
+    run(&mut app, Edit::Undo);
+    let mut edits = reasons(&app, &function, true);
+    edits.push(Edit::Param {
+        function: function.clone(),
+        index: 0,
+        part: Part::Name,
+        text: "input_value".into(),
+        source: elsewhere,
+        also: vec![],
+    });
+    let refused = format!("{:?}", submit(&mut app, &function, edits));
+    assert!(refused.contains("and its direct callees"), "{refused}");
 }
 
 fn project_files(
