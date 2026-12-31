@@ -626,10 +626,12 @@ fn layout_elements(facts: &Facts, key: &str) -> Vec<Element> {
         )];
     }
     let out_buffer = matches!(layout, Layout::Candidate { .. } | Layout::Sized);
+    let entry = structure_entry(facts.names, key);
+    let whole = entry.unwrap_or(&Value::Null);
     let mut out = vec![Element::measured(
         "size",
         atlas_choices::names::sizing_extent(record).is_some()
-            || atlas_choices::reach::largest(&[key], facts.measured).is_some(),
+            || atlas_choices::reach::largest_of(whole, &[key], facts.measured).is_some(),
         vec![if out_buffer {
             Method::ConsoleTwoFills
         } else {
@@ -643,14 +645,13 @@ fn layout_elements(facts: &Facts, key: &str) -> Vec<Element> {
             vec![Method::ConsoleTwoFills],
         ));
     }
-    let entry = structure_entry(facts.names, key);
     // The accesses of the runs and of the code read, as check holds the fields to them.
     let sizes = names::constant_set_sizes(facts.names);
     let end = entry.map_or(Some(u64::MAX), |e| {
         atlas_choices::reach::fields_end(e, &sizes)
     });
     let mut own = [(key, record.structure().into_owned())];
-    atlas_choices::reach::settle(&mut own, end);
+    atlas_choices::reach::settle(whole, &mut own, end);
     let fields = entry.and_then(|e| e["fields"].as_array());
     let spans = names::field_spans(fields.map_or(&[][..], Vec::as_slice), &sizes);
     let begins = atlas_choices::begins::begins(&[(key, &own[0].1)], &spans);

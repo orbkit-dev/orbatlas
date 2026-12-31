@@ -99,9 +99,13 @@ impl Session {
                 StructureRow {
                     key: key.clone(),
                     name: entry.and_then(|e| e["structure"].as_str().map(str::to_string)),
-                    extent: atlas_choices::reach::largest(&[key], &self.lib.measured)
-                        .map(|(bytes, _)| bytes)
-                        .or_else(|| names::sizing_extent(record)),
+                    extent: atlas_choices::reach::largest_of(
+                        entry.unwrap_or(&Value::Null),
+                        &[key],
+                        &self.lib.measured,
+                    )
+                    .map(|(bytes, _)| bytes)
+                    .or_else(|| names::sizing_extent(record)),
                     opaque: entry.is_some_and(|e| e["opaque"] == true),
                 }
             })

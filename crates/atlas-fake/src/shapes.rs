@@ -75,6 +75,11 @@ impl Fake {
                     l.opaque = *opaque;
                 }
             }
+            Edit::StructureSize { layout, .. } => {
+                for l in r.layout.iter_mut().filter(|l| l.key == *layout) {
+                    l.opaque = false;
+                }
+            }
             Edit::BindStructure { layout, rank } => {
                 let bound = r
                     .layout

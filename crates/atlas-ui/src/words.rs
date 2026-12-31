@@ -683,6 +683,9 @@ pub fn applied(edit: &Edit, message: &str) -> String {
                 "Laid out again from filler".into()
             }
         }
+        Edit::StructureSize { size, .. } => format!(
+            "The structure is {size} bytes, the length the library hands on with its pointer"
+        ),
         Edit::RemoveField { index, .. } => format!("Field {index} removed"),
         Edit::TakeFreebsd { .. } => "FreeBSD's layout taken".into(),
         Edit::MergeRanges { name, .. } => format!("The ranges merged into {name}"),

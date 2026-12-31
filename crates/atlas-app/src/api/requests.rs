@@ -170,6 +170,12 @@ pub(crate) enum Req {
         key: String,
         opaque: bool,
     },
+    StructureSize {
+        lib: String,
+        key: String,
+        size: u64,
+        source: Source,
+    },
     StructureReady {
         lib: String,
         key: String,
@@ -376,6 +382,7 @@ impl Req {
             | Req::BindStructure { lib, .. }
             | Req::AddField { lib, .. }
             | Req::Opaque { lib, .. }
+            | Req::StructureSize { lib, .. }
             | Req::StructureReady { lib, .. }
             | Req::StructureUnsure { lib, .. }
             | Req::RemoveField { lib, .. }
@@ -438,6 +445,7 @@ impl App {
             | Edit::BindStructure { layout, .. }
             | Edit::AddField { layout, .. }
             | Edit::Opaque { layout, .. }
+            | Edit::StructureSize { layout, .. }
             | Edit::StructureReady { layout, .. }
             | Edit::StructureUnsure { layout, .. }
             | Edit::RemoveField { layout, .. }
@@ -519,6 +527,7 @@ impl App {
             | Edit::BindStructure { .. }
             | Edit::AddField { .. }
             | Edit::Opaque { .. }
+            | Edit::StructureSize { .. }
             | Edit::StructureReady { .. }
             | Edit::StructureUnsure { .. }
             | Edit::RemoveField { .. }
@@ -1015,6 +1024,19 @@ impl App {
                     lib: layout_subject(layout)?.0.to_string(),
                     key: layout.clone(),
                     opaque: *opaque,
+                }]
+            }
+            Edit::StructureSize {
+                layout,
+                size,
+                source,
+            } => {
+                self.layout_findings_image(layout, image)?;
+                vec![Req::StructureSize {
+                    lib: layout_subject(layout)?.0.to_string(),
+                    key: layout.clone(),
+                    size: *size,
+                    source: source.clone(),
                 }]
             }
             Edit::StructureReady { layout, ready } => {

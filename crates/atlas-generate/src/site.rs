@@ -775,7 +775,9 @@ fn type_page(site: &Site, ty: &TypePage) -> Result<Page, String> {
         body.push_str(&format!("<p class=\"note\">No layout: {}</p>\n", esc(why)));
     }
     if !ty.asserts.is_empty() {
-        body.push_str("<h2 id=\"asserts\">Asserts</h2>\n<p class=\"dim\">What the header asserts of it, each a measurement the compiler holds the declaration to.</p>\n<pre class=\"asserts\">");
+        // A size somebody read in the code is no measurement (atl-107.95).
+        let but = if ty.size_read { " but the size" } else { "" };
+        body.push_str(&format!("<h2 id=\"asserts\">Asserts</h2>\n<p class=\"dim\">What the header asserts of it, each{but} a measurement the compiler holds the declaration to.</p>\n<pre class=\"asserts\">"));
         body.push_str(&esc(&ty.asserts.join("\n")));
         body.push_str("</pre>\n");
     }

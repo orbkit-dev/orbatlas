@@ -7,6 +7,8 @@ mod constant_sets;
 mod global_arrays;
 #[path = "submit/global_size.rs"]
 mod global_size;
+#[path = "submit/handed_lengths.rs"]
+mod handed_lengths;
 #[path = "submit/local_copies.rs"]
 mod local_copies;
 #[path = "submit/local_typedefs.rs"]

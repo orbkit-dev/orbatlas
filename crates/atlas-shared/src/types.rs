@@ -206,6 +206,17 @@ pub fn type_size(spelling: &str, sizes: &(impl TypeSizes + ?Sized)) -> Option<u6
     sizes.integer(&text).or_else(|| sizes.structure(&text))
 }
 
+/// What a field of this spelling aligns a structure to: a scalar to its size, an array as its
+/// element. `None` for a structure, whose fields decide, and where [`type_size`] says nothing.
+pub fn type_align(spelling: &str, sizes: &(impl TypeSizes + ?Sized)) -> Option<u64> {
+    let text = collapse(&without_qualifiers(spelling));
+    match array(&text) {
+        Some((base, _)) if !is_pointer(spelling) => type_align(base, sizes),
+        _ if sizes.structure(&text).is_some() => None,
+        _ => type_size(spelling, sizes),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,6 +258,21 @@ mod tests {
         assert_eq!(Some(12), type_size("SceStatus[3]", &sizes));
         assert_eq!(None, size("SceStatus"));
         assert_eq!(None, sizes.structure("SceStatus"));
+    }
+
+    /// An array aligns as its element, and never as the whole; a structure says nothing here.
+    #[test]
+    fn a_spelling_aligns_as_its_scalar() {
+        let mut sizes = Sizes::default();
+        sizes.integers.insert("SceStatus".into(), 4);
+        sizes.structures.insert("struct timespec".into(), 16);
+        let align = |s: &str| type_align(s, &sizes);
+        assert_eq!(Some(8), align("const uint64_t"));
+        assert_eq!(Some(8), align("struct timespec *"));
+        assert_eq!(Some(2), align("char16_t[8]"));
+        assert_eq!(Some(1), align("uint8_t[2][8]"));
+        assert_eq!(Some(4), align("SceStatus[3]"));
+        assert_eq!(None, align("struct timespec"));
     }
 
     /// `restrict` is left out where it is a whole word, the pointer kept: what a take writes.

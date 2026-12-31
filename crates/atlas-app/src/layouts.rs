@@ -63,6 +63,8 @@ mod tests {
             fields: vec![filler(0, 8, String::new()), filler(8, 8, String::new())],
             bound: Some("Tiny".into()),
             opaque: false,
+            cited: false,
+            lengths: Vec::new(),
         }
     }
 

@@ -121,6 +121,14 @@ pub struct Model {
     /// What the extent rests on where only the code was read giving it ([`reach::size_said`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extent_said: Option<String>,
+    /// Whether the extent is a length the library hands on with the pointer, as a reading cited
+    /// for the size says ([`reach::cited_size`]), and no measurement.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cited: bool,
+    /// The constant numbers the code hands on together with the pointer, which a reading may cite
+    /// for the size ([`reach::citable_lengths`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lengths: Vec<String>,
     /// By offset, then width.
     pub accesses: Vec<Access>,
     /// What the code was read accessing in an array inside the structure: shown, and evidence of no
@@ -171,7 +179,7 @@ pub fn model(session: &Session, key: &str) -> Model {
         Some(e) if !fields.is_empty() => reach::fields_end(e, &sizes),
         _ => Some(u64::MAX),
     };
-    reach::settle(&mut records, end);
+    reach::settle(entry.as_ref().unwrap_or(&Value::Null), &mut records, end);
     let mut accesses = Vec::new();
     let mut unplaced = Vec::new();
     let mut written = Vec::new();
@@ -213,16 +221,24 @@ pub fn model(session: &Session, key: &str) -> Model {
         .as_ref()
         .map(|(size, _)| *size)
         .or_else(|| names::sizing_extent(&records[0].1));
-    let extent_said = settled.as_ref().and_then(|(_, by)| {
+    let sized = settled.as_ref().and_then(|(_, by)| {
         let of = records.iter().find(|(k, _)| k == by);
-        reach::size_said(of?.1.write_extent.as_ref()?)
+        of?.1.write_extent.as_ref()
     });
+    let extent_said = sized.and_then(reach::size_said);
+    let cited = sized.is_some_and(reach::is_cited);
+    let lengths = records
+        .iter()
+        .flat_map(|(_, r)| reach::citable_lengths(r))
+        .collect();
     let furthest = accesses.iter().map(Access::end).max().unwrap_or(0);
     Model {
         keys,
         bytes: extent.unwrap_or(furthest),
         extent,
         extent_said,
+        cited,
+        lengths,
         accesses,
         unplaced,
         written,

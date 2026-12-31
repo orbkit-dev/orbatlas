@@ -1240,6 +1240,17 @@ pub enum Edit {
     /// The structure bound to the layout declared opaque, its fields dropped, or laid out again
     /// from filler (ATL-6).
     Opaque { layout: String, opaque: bool },
+    /// The size of the structure bound to the layout, where no measurement gives it: the constant
+    /// length the library hands on together with the pointer (atl-107.95). `source` is a reading
+    /// ([`Source::Reading`], [`Source::ModelReading`]) of the instruction that sets the length.
+    /// Held to the code: the constant must be `size`, go with that very pointer into one call, and
+    /// nothing known of the structure may say another size. A structure without fields is laid out
+    /// from filler to `size`; one whose fields end before it gets filler for the rest.
+    StructureSize {
+        layout: String,
+        size: u64,
+        source: Source,
+    },
     /// The structure bound to the layout judged ready, or no longer ([`Layout::ready`]): a
     /// person's judgement, it takes no source (ATL-8).
     StructureReady { layout: String, ready: bool },
@@ -1291,7 +1302,7 @@ pub enum Edit {
 
 impl Edit {
     /// Every kind of edit, as [`Edit::family`] names it.
-    pub const FAMILIES: [&'static str; 63] = [
+    pub const FAMILIES: [&'static str; 64] = [
         "reading_open",
         "batch",
         "function_name",
@@ -1343,6 +1354,7 @@ impl Edit {
         "bind_structure",
         "add_field",
         "opaque",
+        "structure_size",
         "structure_ready",
         "structure_unsure",
         "remove_field",
@@ -1420,6 +1432,7 @@ impl Edit {
             Edit::BindStructure { .. } => "bind_structure",
             Edit::AddField { .. } => "add_field",
             Edit::Opaque { .. } => "opaque",
+            Edit::StructureSize { .. } => "structure_size",
             Edit::StructureReady { .. } => "structure_ready",
             Edit::StructureUnsure { .. } => "structure_unsure",
             Edit::RemoveField { .. } => "remove_field",

@@ -213,6 +213,7 @@ fn things(edit: &Edit) -> Vec<Thing<'_>> {
         | Edit::BindStructure { layout, .. }
         | Edit::AddField { layout }
         | Edit::Opaque { layout, .. }
+        | Edit::StructureSize { layout, .. }
         | Edit::StructureReady { layout, .. }
         | Edit::StructureUnsure { layout, .. }
         | Edit::RemoveField { layout, .. }

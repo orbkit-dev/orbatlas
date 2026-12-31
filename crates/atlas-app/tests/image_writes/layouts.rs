@@ -527,6 +527,7 @@ fn every_edit_variant_keeps_the_alternate_submission_context_with_dropped_image_
         ("bind_structure", json!({"rank":999})),
         ("add_field", json!({})),
         ("opaque", json!({"opaque":true})),
+        ("structure_size", json!({"size":16})),
         ("structure_ready", json!({"ready":true})),
         ("structure_unsure", json!({"unsure":true})),
         ("remove_field", json!({"index":0})),
@@ -722,6 +723,8 @@ fn expected_refusal(family: &str) -> Option<&'static str> {
         "ready" | "structure_ready" | "take_there" => "a model never sets ready",
         "take_suggestion" => "no suggestion 999",
         "accept_flow" => "no flow proposes a name",
+        // The size reaches the rule of the cited length: no code was read of this layout.
+        "structure_size" => "the size cites",
         "bind_structure" => "no named structure 999",
         "add_field" => "no source backs the type",
         "take_freebsd" => "no FreeBSD prototype",

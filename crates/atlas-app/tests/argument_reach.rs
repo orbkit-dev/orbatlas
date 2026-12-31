@@ -12,7 +12,9 @@ use std::path::Path;
 
 use atlas_app::workbench::Workbench;
 use atlas_app::{layouts, NamesPath, Part, Session, Sourced};
-use atlas_format::reach::{self, Access, Argument, By, Copied, Counts, Direction, Function, Reach};
+use atlas_format::reach::{
+    self, Access, Argument, By, Copied, Counts, Direction, Function, Length, Reach,
+};
 use atlas_shared::nid;
 use serde_json::json;
 
@@ -339,6 +341,104 @@ fn a_copy_of_the_whole_structure_is_its_size_in_every_view() {
         assert_eq!(refused, why.is_some(), "{evidence}");
         assert!(evidence.contains(why.unwrap_or("")), "{evidence}");
     }
+}
+
+/// The size of a structure the code hands on with a constant number, by a reading that cites where
+/// the number is set, in every view: whose word it is that the number is the length. The control
+/// is the same without the source: every view shows the number, and none proposes it as the size.
+#[test]
+fn a_cited_length_is_the_size_in_every_view() {
+    let key = closed();
+    let mut r = reading();
+    let argument = &mut r.functions[1].arguments[0];
+    argument.lost = ["stored".to_string()].into();
+    argument.accesses = vec![write(0, 4, 0x920)];
+    argument.lengths = vec![Length {
+        offset: 0,
+        bytes: 0x10,
+        parameter: 5,
+        set: vec![0x924, 0x928],
+        data: Some(0x3000),
+        at: 0x930,
+        function: 0x900,
+        through: vec![0x5b0],
+    }];
+    // One of a place inside it is shown, and gives the whole no size.
+    let mut inside = argument.lengths[0].clone();
+    (inside.offset, inside.bytes) = (4, 0xa);
+    argument.lengths.push(inside);
+    let number = "the number 0x10 (set at 0x924 and 0x928, from the constant data at 0x3000)";
+    let dir = scratch();
+    let mut wb = Workbench::new(named(session(&dir, Some(&r)), &key, "SceImeClosed"));
+    let views = |wb: &Workbench| {
+        let findings = wb.layout_findings(&key).into_iter().map(|i| i.text);
+        let findings = findings.collect::<Vec<_>>().join("\n");
+        [findings, wb.session.structure_evidence(&key).join("\n")]
+    };
+    assert_eq!(true, wb.session.names()["structures"][0]["opaque"]);
+    assert_eq!(None, wb.layout_model(&key).expect("a layout").extent);
+    for view in views(&wb) {
+        assert!(view.contains(number), "{view}");
+        assert!(view.contains("gives no size unless"), "{view}");
+    }
+    let step = |wb: &Workbench| {
+        let steps = wb.layout_steps(&key).expect("steps").steps;
+        let size = steps.into_iter().find(|s| s.label == "size");
+        let size = size.expect("a size step");
+        (size.form, size.text, size.why)
+    };
+    let (form, _, why) = step(&wb);
+    assert!(form && why.contains(number), "{why}");
+    assert!(why.contains("waiting on a measurement"), "{why}");
+    assert!(!why.contains("0xa"), "{why}");
+    let evidence = wb.session.structure_evidence(&key).join("\n");
+    assert!(evidence.contains("the pointer +0x4 together with the number 0xa"));
+
+    let cited = json!({"for": ["size"], "kind": "reading", "image": "libSceIme.sprx",
+                       "at": "0x928"});
+    wb.session.size_structure(&key, 16, cited).expect("sized");
+    let m = wb.layout_model(&key).expect("a layout");
+    assert_eq!((Some(16), true), (m.extent, m.cited));
+    let faults: Vec<_> = codes(&wb.session);
+    assert_eq!(Vec::<&str>::new(), faults);
+    let said = "the library hands on 0x10 bytes with the pointer: 0x10 (set at 0x924 and 0x928, \
+                from the constant data at 0x3000), in a pair whose address is in an argument \
+                register at the call at 0x930 (fn_900), through the call at 0x5b0. That the number \
+                is the length is a person's reading, at 0x928 (fn_900); no run measured it";
+    for view in views(&wb) {
+        assert!(view.contains(said), "{view}");
+    }
+    let context = layouts::definition_context(&wb.session, &key).join(" · ");
+    assert!(context.contains(said), "{context}");
+    let block = joined(&wb.structure_block(&key));
+    assert!(block.contains("sizeof(SceImeClosed) == 16"), "{block}");
+    assert!(
+        block.contains(&format!("SceImeClosed is 16 bytes: {said}.")),
+        "{block}"
+    );
+    let (form, text, _) = step(&wb);
+    assert!(!form && text.contains("as cited"), "{text}");
+    // Fields that end before the length get filler for the rest.
+    wb.split(&key, 4).expect("splits");
+    let mut fields = wb.layout_model(&key).expect("a layout").fields;
+    fields.truncate(1);
+    wb.session.replace_fields(&key, fields).expect("replaced");
+    assert!(codes(&wb.session).contains(&"size-not-the-length"));
+    let again = json!({"for": ["size"], "kind": "reading", "image": "libSceIme.sprx",
+                       "at": "0x924"});
+    wb.session.size_structure(&key, 16, again).expect("sized");
+    let entry = &wb.session.names()["structures"][0];
+    assert_eq!("uint8_t[12]", entry["fields"][1]["type"]);
+    let sizes = entry["sources"].as_array().expect("sources").iter();
+    let sizes = sizes.filter(|s| s["for"] == json!(["size"]));
+    assert_eq!(1, sizes.count(), "{entry}");
+    assert_eq!(Vec::<&str>::new(), codes(&wb.session));
+    // Opaque again, nothing gives it a size.
+    wb.session.toggle_opaque(&key).expect("opaque");
+    assert!(!wb.session.names()["structures"][0]
+        .to_string()
+        .contains("size"));
+    assert_eq!(Vec::<&str>::new(), codes(&wb.session));
 }
 
 /// A reading of another image is no reading of this one: the library does not open, and the refusal

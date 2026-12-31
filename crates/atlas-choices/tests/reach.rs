@@ -13,7 +13,7 @@ use atlas_choices::names::{constant_set_sizes, SCHEMA};
 use atlas_choices::reach::{self, accesses, largest, lay, said, unplaced};
 use atlas_format::measured::{Structure, StructureRecord};
 use atlas_format::reach::{
-    Access, Argument, By, Copied, Counts, Direction, Function, Handed, Reach,
+    Access, Argument, By, Copied, Counts, Direction, Function, Handed, Length, Reach,
 };
 use serde_json::{json, Map, Value};
 use support::check;
@@ -217,15 +217,15 @@ fn a_field_begins_where_the_code_was_read_writing_one() {
 /// access below the pointer give no size, and only the last says why no structure begins there.
 #[test]
 fn a_layout_no_run_measured_takes_its_size_only_from_a_whole_reading() {
-    let fields = divided(&[(0, "a", "uint32_t"), (4, "b", "uint16_t")]);
-    let wrote = || vec![write(0, 4, 0x110), write(4, 2, 0x114)];
+    let fields = divided(&[(0, "a", "uint32_t"), (4, "b", "uint32_t")]);
+    let wrote = || vec![write(0, 4, 0x110), write(4, 4, 0x114)];
     let whole = with(image(), &[], wrote());
-    assert_eq!(Some((6, true)), sized(&whole));
+    assert_eq!(Some((8, true)), sized(&whole));
     assert_eq!(Vec::<&str>::new(), codes(&fields, &whole));
     assert!(reach::is_read_only(&whole["structures"][key()]));
     let (_, said) = largest(&[&key()], &whole).expect("a size");
     let said = said.expect("by the reading alone");
-    assert!(said.starts_with("at least 6 bytes, by the writes read in the code"));
+    assert!(said.starts_with("at least 8 bytes, by the writes read in the code"));
 
     let and = |more: Access| [wrote(), vec![more]].concat();
     for (why, doc) in [
@@ -234,9 +234,9 @@ fn a_layout_no_run_measured_takes_its_size_only_from_a_whole_reading() {
         ("indirect-jump", with(image(), &["indirect-jump"], wrote())),
         ("indirect-call", with(image(), &["indirect-call"], wrote())),
         ("handed", with_handed(image(), wrote())),
-        ("read past", with(image(), &[], and(read(6, 4, 0x118)))),
+        ("read past", with(image(), &[], and(read(8, 4, 0x118)))),
         ("an index", with(image(), &[], and(step(2, 1, &[8], 0x118)))),
-        ("only read", with(image(), &[], vec![read(0, 6, 0x110)])),
+        ("only read", with(image(), &[], vec![read(0, 8, 0x110)])),
     ] {
         assert_eq!(None, sized(&doc), "{why}");
         assert_eq!(vec!["no-measured-size"], codes(&fields, &doc), "{why}");
@@ -254,7 +254,7 @@ fn a_layout_no_run_measured_takes_its_size_only_from_a_whole_reading() {
     let run = || ran(image(), Some(4), json!([saw(0, 4, "write", false, 0x110)]));
     let further = |accesses| sized(&with(run(), &[], accesses));
     assert_eq!(Some((4, false)), further(and(write(-8, 8, 0x118))));
-    assert_eq!(Some((6, true)), further(wrote()));
+    assert_eq!(Some((8, true)), further(wrote()));
     assert_eq!(vec!["below-pointer-record"], codes(&fields, &below));
 }
 
@@ -480,7 +480,7 @@ fn a_piece_of_a_copy_begins_no_field() {
     );
     assert_eq!(
         vec![NOT_AT_A_START],
-        codes(&named(44, "uint64_t", 8), &copied)
+        codes(&named(44, "uint32_t", 4), &copied)
     );
     assert_eq!(Vec::<&str>::new(), codes(&named(8, "uint32_t", 4), &copied));
     assert_eq!(
@@ -825,4 +825,445 @@ fn the_end_of_the_fields_counts_a_constant_set() {
         Some(8),
         reach::fields_end(&entry, &constant_set_sizes(&names))
     );
+}
+
+/// `bytes` handed on with the pointer in a pair, the number set at `set`.
+fn length(bytes: u64, set: &[u64]) -> Length {
+    Length {
+        offset: 0,
+        bytes,
+        parameter: 5,
+        set: set.to_vec(),
+        data: None,
+        at: 0x190,
+        function: 0x100,
+        through: vec![0x44],
+    }
+}
+
+/// `doc` with the reading of `accesses` laid over it, the pointer stored, and `lengths` handed on.
+fn with_lengths(mut doc: Value, accesses: Vec<Access>, lengths: Vec<Length>) -> Value {
+    let mut read = reading(&["stored"], accesses);
+    read.functions[0].arguments[0].lengths = lengths;
+    lay(&mut doc, &json!(read)).expect("a reading of the image");
+    doc
+}
+
+/// [`divided`], its size by a `source` that cites `at` of `image`.
+fn cited(fields: &[(u64, &str, &str)], source: Value) -> Map<String, Value> {
+    let mut names = divided(fields);
+    let sources = names["structures"][0]["sources"].as_array_mut();
+    sources.expect("sources").push(source);
+    names
+}
+
+fn reads(at: &str) -> Value {
+    json!({"for": ["size"], "kind": "reading", "image": "libInvented.sprx", "at": at})
+}
+
+const SIXTEEN: [(u64, &str, &str); 2] =
+    [(0, "result", "int32_t"), (4, "unmeasured4", "uint8_t[12]")];
+const NO_SIZE: &str = "length-gives-no-size";
+
+/// The faults of a structure of [`SIXTEEN`] whose size cites 0x120, and what is said of the size.
+fn refused(doc: &Value, source: Value) -> (Vec<&'static str>, String) {
+    let faults = check(&cited(&SIXTEEN, source), doc);
+    let said = faults.iter().find(|f| f.code == NO_SIZE);
+    let said = said.map(|f| f.message.clone()).unwrap_or_default();
+    (faults.into_iter().map(|f| f.code).collect(), said)
+}
+
+/// The case the rule was made for: the code writes 4 bytes and hands the pointer on with 0x10. A
+/// reading that cites where the number is set gives the size, and says what is read and what is
+/// somebody's word. The control is the same without the source: the number proposes no size.
+#[test]
+fn a_cited_length_is_the_structure_s_size() {
+    let doc = with_lengths(
+        image(),
+        vec![write(0, 4, 0x110)],
+        vec![length(0x10, &[0x11c, 0x120])],
+    );
+    assert_eq!(None, sized(&doc));
+    assert_eq!(vec!["no-measured-size"], codes(&divided(&SIXTEEN), &doc));
+    let shown = reach::lengths(&record(&doc));
+    assert_eq!(shown.len(), 1);
+    assert!(shown[0].contains("the number 0x10 (set at 0x11c and 0x120)"));
+    assert!(shown[0].contains("gives no size unless a reading cited"));
+
+    for at in ["0x120", "0x11c"] {
+        assert_eq!(Vec::<&str>::new(), codes(&cited(&SIXTEEN, reads(at)), &doc));
+    }
+    let model = json!({"for": ["size"], "kind": "model-reading", "model": "example/model",
+                       "image": "libInvented.sprx", "at": "0x120", "insn": "mov [rbp-8], 0x10"});
+    assert_eq!(
+        Vec::<&str>::new(),
+        codes(&cited(&SIXTEEN, model.clone()), &doc)
+    );
+    let said = |source: Value| {
+        let names = cited(&SIXTEEN, source);
+        let entry = &names["structures"][0];
+        let (bytes, said) = reach::largest_of(entry, &[&key()], &doc).expect("a size");
+        assert_eq!(0x10, bytes);
+        said.expect("said")
+    };
+    let person = said(reads("0x120"));
+    for part in [
+        "the library hands on 0x10 bytes with the pointer",
+        "the call at 0x190 (fn_100), through the call at 0x44",
+        "That the number is the length is a person's reading, at 0x120 (fn_100)",
+        "no run measured it",
+    ] {
+        assert!(person.contains(part), "{person}");
+    }
+    assert!(said(model).contains("is the reading of example/model, at 0x120"));
+    // The fields end there and nowhere else.
+    for end in ["uint8_t[4]", "uint8_t[20]"] {
+        let fields = [(0, "result", "int32_t"), (4, "unmeasured4", end)];
+        let codes = codes(&cited(&fields, reads("0x120")), &doc);
+        assert!(codes.contains(&"size-not-the-length"), "{codes:?}");
+    }
+}
+
+/// The number is the one the cited instruction sets, and goes with the structure's own pointer.
+#[test]
+fn a_length_is_cited_where_it_is_set_and_of_the_pointer_itself() {
+    let of = |length: Length| with_lengths(image(), vec![write(0, 4, 0x110)], vec![length]);
+    let holds = refused(&of(length(0x10, &[0x120])), reads("0x120"));
+    assert_eq!((vec![], String::new()), holds);
+    // Cited where another number is set, or none.
+    let (codes, why) = refused(&of(length(0x10, &[0x120])), reads("0x124"));
+    assert_eq!(vec![NO_SIZE, "no-measured-size"], codes);
+    assert!(why.contains("no constant number set at 0x124"), "{why}");
+    assert!(
+        why.contains("What goes with it: 0x10 (set at 0x120)"),
+        "{why}"
+    );
+    // Another number than the fields end at.
+    let (codes, _) = refused(&of(length(0x18, &[0x120])), reads("0x120"));
+    assert!(codes.contains(&"size-not-the-length"), "{codes:?}");
+    // With a pointer into the structure.
+    let inside = Length {
+        offset: 4,
+        ..length(0x10, &[0x120])
+    };
+    let (codes, why) = refused(&of(inside), reads("0x120"));
+    assert_eq!(vec![NO_SIZE, "no-measured-size"], codes);
+    assert!(why.contains("the pointer +0x4"), "{why}");
+    // Nothing handed on, of this argument.
+    let none = with_lengths(image(), vec![write(0, 4, 0x110)], Vec::new());
+    let (codes, why) = refused(&none, reads("0x120"));
+    assert_eq!(vec![NO_SIZE, "no-measured-size"], codes);
+    assert!(why.contains("None goes with it"), "{why}");
+    // Two numbers go with it, set at one instruction on two ways or at two: whichever is cited, or
+    // both. The control is the same number twice.
+    let two = |bytes: u64, at: u64| {
+        let two = vec![length(0x10, &[0x120]), length(bytes, &[at])];
+        with_lengths(image(), vec![write(0, 4, 0x110)], two)
+    };
+    for (at, cites) in [(0x120, "0x120"), (0x124, "0x120"), (0x124, "0x124")] {
+        let (codes, why) = refused(&two(0x18, at), reads(cites));
+        assert_eq!(vec![NO_SIZE, "no-measured-size"], codes);
+        for part in [
+            "two numbers",
+            "0x10 (set at 0x120)",
+            &format!("0x18 (set at {at:#x})"),
+        ] {
+            assert!(why.contains(part), "{why}");
+        }
+    }
+    let mut both = cited(&SIXTEEN, reads("0x120"));
+    let sources = both["structures"][0]["sources"].as_array_mut();
+    sources.expect("sources").push(reads("0x124"));
+    assert!(self::codes(&both, &two(0x18, 0x124)).contains(&NO_SIZE));
+    assert_eq!(Vec::<&str>::new(), self::codes(&both, &two(0x10, 0x124)));
+    // In another image, or with nothing read.
+    let mut other = reads("0x120");
+    other["image"] = json!("libOther.sprx");
+    let (codes, why) = refused(&of(length(0x10, &[0x120])), other);
+    assert!(
+        codes.contains(&NO_SIZE) && why.contains("libOther.sprx"),
+        "{why}"
+    );
+    // By a program that calls the library: its code is not what was read.
+    let mut corpus = reads("0x120");
+    corpus["corpus"] = json!("example");
+    assert!(refused(&of(length(0x10, &[0x120])), corpus)
+        .0
+        .contains(&NO_SIZE));
+    let run = ran(image(), Some(4), json!([saw(0, 4, "write", false, 0x110)]));
+    assert!(refused(&run, reads("0x120")).1.contains("--kind reach"));
+}
+
+/// What is known of the structure holds against the length: whatever reaches past it, and another
+/// size shown. What ends inside it says nothing against it.
+#[test]
+fn a_length_something_reaches_past_gives_no_size() {
+    let of = |doc: Value, more: Access| {
+        let accesses = vec![write(0, 4, 0x110), more];
+        with_lengths(doc, accesses, vec![length(0x10, &[0x120])])
+    };
+    let inside = of(image(), read(12, 4, 0x130));
+    assert_eq!(Vec::<&str>::new(), refused(&inside, reads("0x120")).0);
+    for past in [read(16, 1, 0x130), write(12, 8, 0x130)] {
+        let (codes, why) = refused(&of(image(), past), reads("0x120"));
+        assert!(codes.contains(&NO_SIZE), "{codes:?}");
+        assert!(why.contains("0x130"), "{why}");
+    }
+    // One below the pointer: no structure begins there, whatever the number is.
+    let below = of(image(), write(-4, 4, 0x130));
+    let entry = &cited(&SIXTEEN, reads("0x120"))["structures"][0];
+    let why = reach::cited_size(entry, &[(&key(), record(&below))]);
+    assert!(why.expect("cited").expect_err("refused").contains("at -4"));
+    // An array inside ends there as well as it can be known.
+    let array = of(image(), step(8, 4, &[4], 0x130));
+    assert_eq!(Vec::<&str>::new(), refused(&array, reads("0x120")).0);
+    let array = of(image(), step(16, 4, &[4], 0x130));
+    assert!(refused(&array, reads("0x120")).0.contains(&NO_SIZE));
+
+    // A run's own: shorter is one path's reach, longer is not.
+    let run = |bytes: u64| {
+        let doc = ran(
+            image(),
+            Some(bytes),
+            json!([saw(0, bytes, "write", true, 0x150)]),
+        );
+        of(doc, read(12, 4, 0x130))
+    };
+    assert_eq!(Vec::<&str>::new(), refused(&run(4), reads("0x120")).0);
+    let (codes, why) = refused(&run(24), reads("0x120"));
+    assert!(codes.contains(&NO_SIZE), "{codes:?}");
+    assert!(why.contains("0x18 bytes"), "{why}");
+    // A console's is exact, shorter as well.
+    let console = |bytes: u64| {
+        let mut doc = run(bytes);
+        doc["structures"][key()]["write_extent"]["console"] = json!("a run");
+        refused(&doc, reads("0x120"))
+    };
+    assert!(!console(16).0.contains(&NO_SIZE));
+    let (codes, why) = console(8);
+    assert!(codes.contains(&NO_SIZE), "{codes:?}");
+    assert!(why.contains("a console's size"), "{why}");
+
+    // A copy of the whole.
+    let copied = |bytes: u64| {
+        let mut read = reading(
+            &["stored"],
+            vec![read(0, 8, 0x140), read(bytes as i64 - 8, 8, 0x144)],
+        );
+        let argument = &mut read.functions[0].arguments[0];
+        argument.lengths = vec![length(0x10, &[0x120])];
+        argument.copies = vec![Copied {
+            offset: 0,
+            bytes,
+            access: Direction::Read,
+            by: By::Moves,
+            at: vec![0x140, 0x144],
+            function: 0x100,
+            through: Vec::new(),
+        }];
+        let mut doc = image();
+        lay(&mut doc, &json!(read)).expect("a reading of the image");
+        refused(&doc, reads("0x120"))
+    };
+    assert!(!copied(16).0.contains(&NO_SIZE));
+    assert!(copied(12).0.contains(&NO_SIZE));
+    assert!(copied(24).0.contains(&NO_SIZE));
+}
+
+/// Each thing known holds alone: a run's access, how far a run reached, and a copy of a part.
+#[test]
+fn each_thing_that_reaches_past_a_length_is_enough() {
+    let laid = |doc: Value, copies: Vec<Copied>| {
+        let mut read = reading(&["stored"], vec![write(0, 4, 0x110)]);
+        let argument = &mut read.functions[0].arguments[0];
+        argument.lengths = vec![length(0x10, &[0x120])];
+        argument.copies = copies;
+        let mut doc = doc;
+        lay(&mut doc, &json!(read)).expect("a reading of the image");
+        refused(&doc, reads("0x120"))
+    };
+    let run = |offset: i64, extent: Option<u64>| {
+        let mut doc = ran(image(), None, json!([saw(offset, 4, "read", false, 0x150)]));
+        let record = &mut doc["structures"][key()];
+        match extent {
+            Some(bytes) => record["access_extent"]["bytes"] = json!(bytes),
+            None => {
+                record.as_object_mut().expect("one").remove("access_extent");
+            }
+        }
+        laid(doc, Vec::new())
+    };
+    assert!(!run(12, None).0.contains(&NO_SIZE));
+    assert!(run(16, None).1.contains("the access at 0x150"));
+    assert!(!run(12, Some(16)).0.contains(&NO_SIZE));
+    assert!(run(12, Some(17)).1.contains("access extent"));
+    let copied = |bytes: u64| {
+        let part = Copied {
+            offset: 8,
+            bytes,
+            access: Direction::Read,
+            by: By::Moves,
+            at: vec![0x140, 0x144],
+            function: 0x100,
+            through: Vec::new(),
+        };
+        laid(image(), vec![part])
+    };
+    assert!(!copied(8).0.contains(&NO_SIZE));
+    assert!(copied(12).1.contains("a copy of 0xc bytes from +0x8"));
+}
+
+/// A number handed on with an address inside the structure holds as a copy from there does: a header of
+/// 16 bytes and a body of 32 behind it are no structure of 16. The control ends where the length does.
+#[test]
+fn a_length_from_further_on_that_ends_past_gives_no_size() {
+    let of = |offset: i64, bytes: u64| {
+        let further = Length {
+            offset,
+            ..length(bytes, &[0x124])
+        };
+        let both = vec![length(0x10, &[0x120]), further];
+        let doc = with_lengths(image(), vec![write(0, 4, 0x110)], both);
+        refused(&doc, reads("0x120"))
+    };
+    for (offset, bytes) in [(4, 12), (4, 4), (15, 1)] {
+        assert_eq!((vec![], String::new()), of(offset, bytes));
+    }
+    // The body, the second element of an array, one byte too many, and one that begins below.
+    for (offset, bytes) in [(16, 32), (16, 16), (4, 13), (-4, 4)] {
+        let (codes, why) = of(offset, bytes);
+        assert_eq!(vec![NO_SIZE, "no-measured-size"], codes);
+        for part in [
+            &format!("the pointer {offset:+#x}"),
+            &format!("goes past them: {bytes:#x} (set at 0x124)"),
+        ] {
+            assert!(why.contains(part), "{why}");
+        }
+    }
+}
+
+/// A run that gives the same size stands: it says more than a number does. The control is a run that
+/// saw less.
+#[test]
+fn a_run_s_size_stands_beside_the_same_length() {
+    let names = cited(&SIXTEEN, reads("0x120"));
+    let entry = &names["structures"][0];
+    let by_citation = |written: u64| {
+        let doc = ran(
+            image(),
+            Some(written),
+            json!([saw(0, written, "write", true, 0x150)]),
+        );
+        let doc = with_lengths(doc, vec![write(0, 4, 0x110)], vec![length(0x10, &[0x120])]);
+        assert_eq!(Vec::<&str>::new(), codes(&names, &doc));
+        let (bytes, said) = reach::largest_of(entry, &[&key()], &doc).expect("a size");
+        assert_eq!(16, bytes);
+        let cited = reach::is_sized_by_citation(entry, &doc, &constant_set_sizes(&names));
+        assert_eq!(said.is_some(), cited);
+        cited
+    };
+    assert_eq!((false, true), (by_citation(16), by_citation(4)));
+}
+
+/// A size the fields' alignment does not allow is refused here, and not first by the compiler that
+/// reads the header.
+#[test]
+fn a_size_holds_the_alignment_of_the_fields() {
+    let of = |bytes: u64, field: &str, rest: &str| {
+        let doc = with_lengths(
+            image(),
+            vec![write(0, 8, 0x110)],
+            vec![length(bytes, &[0x120])],
+        );
+        let fields = [(0, "value", field), (8, "unmeasured8", rest)];
+        codes(&cited(&fields, reads("0x120")), &doc)
+    };
+    assert_eq!(vec!["size-not-aligned"], of(22, "uint64_t", "uint8_t[14]"));
+    assert_eq!(Vec::<&str>::new(), of(24, "uint64_t", "uint8_t[16]"));
+    // An array is aligned as its element.
+    assert_eq!(Vec::<&str>::new(), of(22, "uint8_t[8]", "uint8_t[14]"));
+}
+
+/// Where a run measured such a size, the refusal names the field to give as bytes, and with it so given
+/// nothing is refused. Of a length only cited it does not: that one may be the wrong number.
+#[test]
+fn an_unaligned_size_a_run_measured_is_laid_out_with_bytes() {
+    let fields = |first| [(0, "value", first), (8, "count", "uint32_t")];
+    let saw_both = json!([
+        saw(0, 8, "write", false, 0x110),
+        saw(8, 4, "write", false, 0x114)
+    ]);
+    let run = ran(image(), Some(12), saw_both);
+    let faults = check(&divided(&fields("uint64_t")), &run);
+    let [fault] = &faults[..] else {
+        panic!("{faults:?}")
+    };
+    assert_eq!("size-not-aligned", fault.code);
+    let said = &fault.message;
+    assert!(said.contains("(value) as uint8_t[8]"), "{said}");
+    assert!(!said.contains("(count)"), "{said}");
+    assert_eq!(
+        Vec::<&str>::new(),
+        codes(&divided(&fields("uint8_t[8]")), &run)
+    );
+
+    let read = vec![write(0, 8, 0x110), write(8, 4, 0x114)];
+    let doc = with_lengths(image(), read, vec![length(12, &[0x120])]);
+    let faults = check(&cited(&fields("uint64_t"), reads("0x120")), &doc);
+    let [fault] = &faults[..] else {
+        panic!("{faults:?}")
+    };
+    assert_eq!("size-not-aligned", fault.code);
+    assert!(!fault.message.contains("uint8_t"), "{}", fault.message);
+}
+
+/// A structure laid out by a run's size keeps it: a longer length it cites is refused as not the
+/// fields' end, and takes nothing from the size they are held to.
+#[test]
+fn a_longer_length_does_not_move_the_size_the_fields_end_at() {
+    let doc = ran(image(), Some(4), json!([saw(0, 4, "write", false, 0x110)]));
+    let doc = with_lengths(doc, vec![write(0, 4, 0x110)], vec![length(0x10, &[0x120])]);
+    let four = [(0, "result", "int32_t")];
+    assert_eq!(Vec::<&str>::new(), codes(&divided(&four), &doc));
+    assert_eq!(
+        vec!["size-not-the-length"],
+        codes(&cited(&four, reads("0x120")), &doc)
+    );
+    // The control: the fields go on to the length.
+    assert_eq!(
+        Vec::<&str>::new(),
+        codes(&cited(&SIXTEEN, reads("0x120")), &doc)
+    );
+}
+
+/// Only somebody's reading of the instruction says the number is a length, and only of a structure
+/// that has fields.
+#[test]
+fn only_a_reading_gives_a_size_and_only_to_a_structure_with_fields() {
+    let doc = with_lengths(
+        image(),
+        vec![write(0, 4, 0x110)],
+        vec![length(0x10, &[0x120])],
+    );
+    for source in [
+        json!({"for": ["size"], "kind": "measurement", "fact": "0x10 bytes"}),
+        json!({"for": ["size"], "kind": "decision", "ref": "decision-1"}),
+    ] {
+        let codes = codes(&cited(&SIXTEEN, source), &doc);
+        assert!(codes.contains(&"bad-source"), "{codes:?}");
+    }
+    let mut opaque = cited(&SIXTEEN, reads("0x120"));
+    let entry = opaque["structures"][0].as_object_mut().expect("an entry");
+    entry.remove("fields");
+    entry.insert("opaque".into(), json!(true));
+    let found = codes(&opaque, &doc);
+    assert!(found.contains(&"opaque-with-a-size"), "{found:?}");
+    let entry = opaque["structures"][0].as_object_mut().expect("an entry");
+    entry["sources"].as_array_mut().expect("sources").pop();
+    assert_eq!(Vec::<&str>::new(), codes(&opaque, &doc));
+    // Of a field, a size is no part.
+    let mut field = divided(&SIXTEEN);
+    field["structures"][0]["fields"][0]["sources"][0]["for"] = json!(["name", "type", "size"]);
+    let found = codes(&field, &doc);
+    assert!(found.contains(&"bad-source"), "{found:?}");
 }

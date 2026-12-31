@@ -491,6 +491,14 @@ The type of a structure's field may cite a console's run instead: `kind: "model-
 show a field of that width at the field's offset
 ([names-schema.md](names-schema.md#a-models-choice-by-a-consoles-run-atl-10794)). The field's name
 keeps a `model-reading` source.
+The size of a structure that no measurement gives may be the length the library hands on with its
+pointer: `{"edit": "structure_size", "layout", "size", "source"}`, after the `structure` edit that
+names it and before the edits that divide it. `types` lists the constant numbers handed on. The source
+is a reading of the instruction that sets the number, in whichever function that is, and says that the
+model reads the number as the length. It is refused at `source` where that instruction sets no number
+that goes with the pointer or something known of the structure says another size, and at `size` where
+the number is another
+([names-schema.md](names-schema.md#where-a-field-begins-and-what-the-code-was-read-doing-atl-10787)).
 Quoted and listed instructions share one renderer that collapses whitespace runs and trims
 the ends; operand spelling and instruction-start addresses must still match. A model cannot set or change ready,
 including through nested or copied entries.

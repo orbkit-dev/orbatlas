@@ -21,7 +21,7 @@ pub fn definition_context(session: &Session, key: &str) -> Vec<String> {
     parts.push(match size["bytes"].as_u64() {
         Some(b) => format!("{b} B · {}", method_word(size)),
         // By the code read alone (atl-107.87).
-        None => match atlas_choices::reach::largest(&[key], measured) {
+        None => match session.sized(key) {
             Some((_, Some(said))) => said,
             _ if atlas_choices::reach::is_read_only(record) => {
                 "no extent; read in the code, and no run saw it".into()

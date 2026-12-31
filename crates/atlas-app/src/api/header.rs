@@ -388,10 +388,15 @@ fn structure_evidence(wb: &Workbench, key: Option<&str>) -> Vec<atlas_api::Heade
         .map(|e| e.measured_keys())
         .filter(|keys| !keys.is_empty())
         .unwrap_or_else(|| vec![key]);
-    structure_facts(measured, &keys)
+    // The size one of them has, by a length its entry cites as well (atl-107.95).
+    structure_facts(measured, &keys, |key| wb.session.sized(key).map(|(b, _)| b))
 }
 
-fn structure_facts(measured: &serde_json::Value, keys: &[&str]) -> Vec<atlas_api::HeaderEvidence> {
+fn structure_facts(
+    measured: &serde_json::Value,
+    keys: &[&str],
+    sized: impl Fn(&str) -> Option<u64>,
+) -> Vec<atlas_api::HeaderEvidence> {
     let known = keys.iter().flat_map(|key| {
         let record = measured["structures"][*key].structure().into_owned();
         atlas_format::hardware::console_known(&record)
@@ -413,7 +418,7 @@ fn structure_facts(measured: &serde_json::Value, keys: &[&str]) -> Vec<atlas_api
             let image = record_image(measured, record);
             let own = record["accesses"].as_array().cloned().unwrap_or_default();
             // What only the code was read making, after the runs' (atl-107.87).
-            let size = atlas_choices::reach::largest(&[key], measured).map(|(bytes, _)| bytes);
+            let size = sized(key);
             let read = atlas_choices::reach::accesses(&record.structure(), size)
                 .into_iter()
                 .filter_map(|a| Some((atlas_choices::reach::said(&a)?, a)));
@@ -463,7 +468,7 @@ mod evidence_tests {
         "structures": {"s": {"only_in": "alternate.sprx", "accesses": [{"offset": 0, "width": 4, "access": "read", "at": "0x30"}]}}});
         for expected in ["alternate.sprx", "base.sprx"] {
             let functions = function_facts(&measured, None, "n", &[]);
-            let structures = structure_facts(&measured, &["s"]);
+            let structures = structure_facts(&measured, &["s"], |_| None);
             for facts in [functions, structures] {
                 assert!(!facts.is_empty());
                 assert!(facts.iter().all(|e| matches!(&e.at[..], [atlas_api::Where::Code {module, ..}] if module == expected)));

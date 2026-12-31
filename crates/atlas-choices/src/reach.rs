@@ -24,6 +24,11 @@
 //!   first byte on, in two pieces or more, where every such copy is as long and no access goes past
 //!   it, whether or not the pointer was followed further. How far the code reads says no size. A
 //!   run's extent stays valid beside a larger reading; a console's exact size is the only one.
+//! - **A cited length** (atl-107.95). The code may hand the pointer on together with a constant
+//!   number ([`Length`]). That it does is read; that the number is a length is not. So it gives a
+//!   size only where a source of the entry, a person's or a model's reading, cites the instruction
+//!   that sets the number as the structure's `size`, and nothing known of the argument says
+//!   another ([`cited_size`]). Without the source the pair is shown, and proposes nothing.
 //! - **They disagree** where the reading has a run's instruction, and at no offset the run saw
 //!   ([`contradictions`]). Neither is taken.
 
@@ -31,7 +36,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use atlas_format::measured::{read as model, Access, Basis, Extent, Structure, StructureRecord};
-use atlas_format::reach::{self, Argument, By, Copied, Direction, Reach};
+use atlas_format::reach::{self, Argument, By, Copied, Direction, Length, Reach};
 use atlas_shared::types::{type_size, TypeSizes};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -52,6 +57,9 @@ pub const CONTRADICTION: &str = "reading-contradicts-measured";
 #[derive(Debug, Clone, Deserialize)]
 struct Laid {
     argument: Argument,
+    /// The image read, by its file name.
+    #[serde(default)]
+    image: String,
     method: String,
     assumes: String,
     task: String,
@@ -103,6 +111,7 @@ pub fn lay(doc: &mut Value, reading: &Value) -> Result<(), String> {
         for argument in &function.arguments {
             let laid = json!({
                 "argument": argument,
+                "image": reading.image,
                 "method": reading.method,
                 "assumes": reading.assumes,
                 "task": reading.task,
@@ -303,6 +312,7 @@ fn not_followed(argument: &Argument) -> Vec<String> {
 /// What a size of the reading rests on, under [`READ`] of its [`Extent`].
 const WRITES: &str = "writes";
 const COPY: &str = "copy";
+const LENGTH: &str = "length";
 
 fn read_extent(l: Laid, bytes: u64, by: Value) -> Extent {
     Extent {
@@ -459,6 +469,255 @@ pub fn copies_refused(records: &[(&str, Structure)]) -> Option<String> {
     copied_size(records)?.err()
 }
 
+/// The part of a structure's entry a source of a cited length backs.
+pub const SIZE: &str = "size";
+
+/// The sources of `entry`, a structure of names/, that give its size: each a reading of the
+/// instruction that sets the length the library hands on with the pointer.
+pub fn size_sources(entry: &Value) -> Vec<&Value> {
+    let sources = entry["sources"].as_array().into_iter().flatten();
+    let gives = |s: &&Value| {
+        let parts = s["for"].as_array().into_iter().flatten();
+        parts.into_iter().any(|p| p == SIZE)
+    };
+    sources.filter(gives).collect()
+}
+
+/// A length as a sentence has it: the number, its instruction, and the call.
+fn length_said(l: &Length) -> String {
+    let set: Vec<String> = l.set.iter().map(|a| format!("{a:#x}")).collect();
+    let data = l.data.map_or_else(String::new, |d| {
+        format!(", from the constant data at {d:#x}")
+    });
+    let through: Vec<String> = l.through.iter().map(|a| format!("{a:#x}")).collect();
+    let calls = match through.as_slice() {
+        [] => String::new(),
+        all => format!(", through the call at {}", all.join(" and ")),
+    };
+    format!(
+        "{:#x} (set at {}{data}), in a pair whose address is in an argument register at the call at {:#x} \
+         (fn_{:x}){calls}",
+        l.bytes,
+        set.join(" and "),
+        l.at,
+        l.function
+    )
+}
+
+/// Every constant number the code was read handing on together with the pointer of a layout, for its
+/// reader. None of them is a size by itself.
+pub fn lengths(record: &Structure) -> Vec<String> {
+    said_of_lengths(record, |_| true)
+}
+
+/// Those of [`lengths`] that a reading may cite for the structure's size: of the pointer itself.
+pub fn citable_lengths(record: &Structure) -> Vec<String> {
+    said_of_lengths(record, |l| l.offset == 0)
+}
+
+fn said_of_lengths(record: &Structure, of: impl Fn(&Length) -> bool) -> Vec<String> {
+    let argument = laid(record).map(|l| l.argument);
+    let lengths = argument.iter().flat_map(|a| &a.lengths);
+    lengths
+        .filter(|l| of(l))
+        .map(|l| {
+            let of = match l.offset {
+                0 => "the pointer".to_string(),
+                offset => format!("the pointer {offset:+#x}"),
+            };
+            format!(
+                "the library hands on {of} together with the number {}; what the number means the \
+                 code does not say, and it gives no size unless a reading cited for the size says \
+                 it is the length",
+                length_said(l)
+            )
+        })
+        .collect()
+}
+
+/// The size `source`, one of [`size_sources`], gives the structure bound to `records`, and whose
+/// layout it was read of. Refused, with why, where the code hands on no constant set at the cited
+/// instruction with that pointer, or where what is known of the structure says another size.
+fn cited_length(records: &[(&str, Structure)], source: &Value) -> Result<(usize, Extent), String> {
+    let cited = source["at"].as_str().unwrap_or("?");
+    let at = crate::names::parse_address(cited);
+    let image = source["image"].as_str().unwrap_or("?");
+    let read: Vec<(usize, Laid)> = records
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (_, r))| Some((i, laid(r)?)))
+        .collect();
+    if source.get("corpus").is_some() || !read.iter().any(|(_, l)| l.image == image) {
+        return Err(format!(
+            "the size cites {image}, and the code read of this structure is {}",
+            match read.first() {
+                Some((_, l)) => format!("{}'s", l.image),
+                None => "none (`atlas-cli measure --kind reach` reads it)".to_string(),
+            }
+        ));
+    }
+    let all = || {
+        let lengths = read
+            .iter()
+            .map(|(i, l)| (*i, l, l.argument.lengths.as_slice()));
+        lengths.flat_map(|(i, l, of)| of.iter().map(move |length| (i, l, length)))
+    };
+    let here = || all().filter(|(_, _, l)| at.is_some_and(|at| l.set.contains(&at)));
+    let Some((i, l, length)) = here().find(|(_, _, l)| l.offset == 0) else {
+        if let Some((_, _, other)) = here().next() {
+            return Err(format!(
+                "the number set at {cited} goes with the pointer {:+#x}, not with the start of \
+                 the structure",
+                other.offset
+            ));
+        }
+        let others: BTreeSet<String> = all()
+            .filter(|(_, _, l)| l.offset == 0)
+            .map(|(_, _, l)| length_said(l))
+            .collect();
+        return Err(format!(
+            "the code was read handing on no constant number set at {cited} together with this \
+             pointer: the two must be the halves of one pair whose address a call is given. {}",
+            if others.is_empty() {
+                "None goes with it".to_string()
+            } else {
+                let others: Vec<String> = others.into_iter().collect();
+                format!("What goes with it: {}", others.join("; "))
+            }
+        ));
+    };
+    let bytes = length.bytes;
+    // Wherever it is set: a structure has one length.
+    if let Some((_, _, other)) = all().find(|(_, _, l)| l.offset == 0 && l.bytes != bytes) {
+        return Err(format!(
+            "two numbers are handed on with this pointer, and at most one is its length: {}; and {}",
+            length_said(length),
+            length_said(other)
+        ));
+    }
+    if let Some(why) = says_another(records, bytes) {
+        return Err(format!(
+            "the library hands on {bytes:#x} bytes with the pointer, set at {cited}, and {why}"
+        ));
+    }
+    let who = match source["model"].as_str() {
+        Some(model) => format!("the reading of {model}"),
+        None => "a person's reading".to_string(),
+    };
+    let by = json!({
+        "by": LENGTH,
+        "at": place_said(cited, &format!("{:#x}", length.function), &[]),
+        "said": length_said(length),
+        "who": who,
+    });
+    let mut extent = read_extent(l.clone(), bytes, by);
+    // The rule of the size, not the reading of the code it rests on.
+    extent.basis.task = Some("atl-107.95".into());
+    Ok((i, extent))
+}
+
+/// What is known of the structure bound to `records` that no structure of `bytes` bytes has: an
+/// access or a copy past them, a number handed on with an address in it that goes past them, a
+/// longer extent, or another size a console or a copy shows.
+fn says_another(records: &[(&str, Structure)], bytes: u64) -> Option<String> {
+    for (key, record) in records {
+        let extents = [
+            ("write extent", &record.write_extent),
+            ("access extent", &record.access_extent),
+        ];
+        for (what, extent) in extents {
+            let Some(extent) = extent.as_ref() else {
+                continue;
+            };
+            let exact = extent.console.is_some() && extent.bytes != bytes;
+            if exact || extent.bytes > bytes {
+                let what = if extent.console.is_some() {
+                    "a console's size"
+                } else {
+                    what
+                };
+                return Some(format!("{what} of {key} is {:#x} bytes", extent.bytes));
+            }
+        }
+    }
+    let past = |offset: i64, width: u64| {
+        offset < 0 || offset.saturating_add_unsigned(width) > bytes.try_into().unwrap_or(i64::MAX)
+    };
+    let runs = records.iter().flat_map(|(_, r)| {
+        let at = |a: &Access| a.at.clone().unwrap_or_else(|| "?".into());
+        r.accesses.iter().map(move |a| (a.offset, a.width, at(a)))
+    });
+    let read: Vec<Argument> = records
+        .iter()
+        .filter_map(|(_, r)| Some(laid(r)?.argument))
+        .collect();
+    let accesses = read.iter().flat_map(|a| &a.accesses).map(|a| {
+        let offset = place(a, Some(bytes)).unwrap_or(a.offset);
+        (offset, a.width, format!("{:#x}", a.at))
+    });
+    if let Some((offset, width, at)) = runs.chain(accesses).find(|(o, w, _)| past(*o, *w)) {
+        return Some(format!(
+            "the access at {at} is of {width} bytes at {offset:+}, outside them"
+        ));
+    }
+    let mut copies = read.iter().flat_map(|a| &a.copies);
+    if let Some(c) = copies.find(|c| past(c.offset, c.bytes)) {
+        return Some(format!(
+            "a copy of {:#x} bytes from {:+#x} on goes past them, {}",
+            c.bytes,
+            c.offset,
+            copied_at(c)
+        ));
+    }
+    // A header and a body handed on one after the other, or the elements of an array.
+    let mut lengths = read.iter().flat_map(|a| &a.lengths);
+    if let Some(l) = lengths.find(|l| past(l.offset, l.bytes)) {
+        return Some(format!(
+            "with the pointer {:+#x} it hands on a number that goes past them: {}",
+            l.offset,
+            length_said(l)
+        ));
+    }
+    match copied_size(records) {
+        Some(Ok((_, copy))) if copy.bytes != bytes => Some(format!(
+            "it copies {:#x} bytes as the whole structure",
+            copy.bytes
+        )),
+        Some(Err(why)) => Some(why),
+        _ => None,
+    }
+}
+
+/// The size the sources of `entry` give by a length the library hands on with the pointer
+/// ([`size_sources`]); `None` where it has none. Refused where one of them gives none. Two that are
+/// not refused give one size: the code hands on no other number.
+pub fn cited_size(
+    entry: &Value,
+    records: &[(&str, Structure)],
+) -> Option<Result<(usize, Extent), String>> {
+    let mut out: Option<(usize, Extent)> = None;
+    for source in size_sources(entry) {
+        match cited_length(records, source) {
+            Ok(of) => out = out.or(Some(of)),
+            Err(why) => return Some(Err(why)),
+        }
+    }
+    out.map(Ok)
+}
+
+/// Whether `extent` is a length a source of the entry cites ([`cited_size`]).
+pub fn is_cited(extent: &Extent) -> bool {
+    extent.rest.get("read").is_some_and(|r| r["by"] == LENGTH)
+}
+
+/// Whether the size `entry` is laid out by is a length it cites, and no run or reading gives as
+/// much ([`settle`]).
+pub fn is_sized_by_citation(entry: &Value, measured: &Value, sizes: &impl TypeSizes) -> bool {
+    let bound = bound(entry, measured, sizes).unwrap_or_default();
+    let mut extents = bound.iter().filter_map(|(_, r)| r.write_extent.as_ref());
+    extents.any(is_cited)
+}
+
 /// Whether `extent` is a reading's ([`settle`]), not a run's.
 pub fn is_read(extent: &Extent) -> bool {
     extent.rest.contains_key(READ)
@@ -502,9 +761,10 @@ fn by_reading(records: &[(&str, Structure)]) -> Option<(usize, Extent)> {
 /// The layouts an entry binds as names/ is held to them: every access of each
 /// ([`accesses`]), and, where the reading gives the size, it as the write extent of the layout read
 /// that far. Both the runs' size and a larger reading are valid, and `end`, how far the entry's
-/// fields go, says which one it was laid out by; without fields the runs' where there is one.
-pub fn settle(records: &mut [(&str, Structure)], end: Option<u64>) {
-    let Ok(size) = settle_size(records, end) else {
+/// fields go, says which one it was laid out by; without fields the runs' where there is one. A
+/// length `entry` cites is the size of one laid out by it ([`cited_size`]), and of nothing else.
+pub fn settle(entry: &Value, records: &mut [(&str, Structure)], end: Option<u64>) {
+    let Ok(size) = settle_size(entry, records, end) else {
         // The runs disagree with each other: that is said, and nothing is laid over it.
         return;
     };
@@ -515,6 +775,7 @@ pub fn settle(records: &mut [(&str, Structure)], end: Option<u64>) {
 
 /// The part of [`settle`] that gives the size; `Err` where the bound layouts disagree on it.
 fn settle_size(
+    entry: &Value,
     records: &mut [(&str, Structure)],
     end: Option<u64>,
 ) -> Result<Option<u64>, Vec<String>> {
@@ -525,6 +786,13 @@ fn settle_size(
     let mut size = runs;
     if let Some((i, extent)) = by_reading(records) {
         if runs.is_none_or(|run| extent.bytes > run && end.is_some_and(|end| end > run)) {
+            size = Some(extent.bytes);
+            records[i].1.write_extent = Some(extent);
+        }
+    }
+    if let Some(Ok((i, extent))) = cited_size(entry, records) {
+        // A run or a reading that gives as much stands: it says more than a number does.
+        if size.is_none_or(|s| extent.bytes > s && end.is_some_and(|end| end > s)) {
             size = Some(extent.bytes);
             records[i].1.write_extent = Some(extent);
         }
@@ -555,14 +823,19 @@ pub fn bound<'e>(
             Some((k, record.structure().into_owned()))
         })
         .collect::<Option<_>>()?;
-    settle(&mut records, fields_end(entry, sizes));
+    settle(entry, &mut records, fields_end(entry, sizes));
     Some(records)
 }
 
 /// The largest size a structure bound to `keys` alone may be laid out with, and what it rests on
 /// where only the reading gives it ([`size_said`]): what a structure begins as before it has a
-/// field.
+/// field. A length only an entry's source gives is no such size ([`largest_of`]).
 pub fn largest(keys: &[&str], measured: &Value) -> Option<(u64, Option<String>)> {
+    largest_of(&Value::Null, keys, measured)
+}
+
+/// [`largest`] of what `entry` binds to `keys`, by a length it cites as well ([`cited_size`]).
+pub fn largest_of(entry: &Value, keys: &[&str], measured: &Value) -> Option<(u64, Option<String>)> {
     let mut records: Vec<(&str, Structure)> = keys
         .iter()
         .map(|k| {
@@ -570,7 +843,7 @@ pub fn largest(keys: &[&str], measured: &Value) -> Option<(u64, Option<String>)>
             Some((*k, record.structure().into_owned()))
         })
         .collect::<Option<_>>()?;
-    let bytes = settle_size(&mut records, Some(u64::MAX)).ok()??;
+    let bytes = settle_size(entry, &mut records, Some(u64::MAX)).ok()??;
     let mut extents = records.iter().filter_map(|(_, r)| r.write_extent.as_ref());
     let read = extents.find(|e| e.bytes == bytes && is_read(e));
     Some((bytes, read.and_then(size_said)))
@@ -669,6 +942,18 @@ pub fn said(access: &Access) -> Option<String> {
 pub fn size_said(extent: &Extent) -> Option<String> {
     let by = extent.rest.get(READ)?;
     let bytes = extent.bytes;
+    if by["by"] == LENGTH {
+        let word = |key: &str| by[key].as_str().unwrap_or("?");
+        return Some(format!(
+            "{bytes} bytes: the library hands on {bytes:#x} bytes with the pointer: {}. That the \
+             number is the length is {}, at {}; no run measured it",
+            word("said"),
+            word("who"),
+            word("at")
+                .strip_prefix("read in the code at ")
+                .unwrap_or("?"),
+        ));
+    }
     Some(match by["at"].as_str() {
         Some(at) if by["by"] == COPY => {
             let lost: Vec<&str> = by["lost"]

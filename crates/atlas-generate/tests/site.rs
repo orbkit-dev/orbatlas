@@ -2430,6 +2430,75 @@ fn a_type_nothing_describes_gets_no_layout() {
     assert!(render(&timeval.url).contains("id=\"fields\""));
 }
 
+/// A structure whose size somebody read as the length handed on with its pointer is not called
+/// measured whole (atl-107.95). The control is the same structure without that source.
+#[test]
+fn a_size_read_in_the_code_is_called_no_measurement() {
+    use atlas_choices::described::Library;
+    use atlas_generate::type_pages::{pages, Measured};
+    // The code is read handing the pointer on with 4, and a run may write as much.
+    let nid = atlas_shared::nid("scePlanted");
+    let measured = |run: Value| {
+        let mut doc = json!({"library": "libPlanted", "structures": run,
+                             "image": {"name": "p.sprx", "sha256": "0".repeat(64)}});
+        let reading = json!({
+            "image": "p.sprx", "sha256": "0".repeat(64), "method": "read", "assumes": "nothing",
+            "task": "atl-107.95", "counts": {"exports": 1, "read": 1, "no_extent": 0},
+            "functions": [{"address": "0x10", "nids": [nid], "arguments": [{
+                "arg": 0, "lost": ["stored"],
+                "accesses": [{"offset": 0, "width": 4, "access": "read", "at": "0x14",
+                              "function": "0x10"}],
+                "lengths": [{"offset": 0, "bytes": 4, "parameter": 1, "set": ["0x20"],
+                             "at": "0x24", "function": "0x10"}]}]}]});
+        atlas_choices::reach::lay(&mut doc, &reading).expect("a reading of the image");
+        doc
+    };
+    let key = format!("libPlanted:{nid}:arg0");
+    let planted = |sources: Value, measured: Value| {
+        let names = json!({"library": "libPlanted", "structures": [{
+            "structure": "ScePlanted", "measured": key, "sources": sources,
+            "fields": [{"offset": 0, "name": "state", "type": "uint32_t"}]}]});
+        let names = names.as_object().expect("an object");
+        let library = Library {
+            measured: &measured,
+            names,
+        };
+        let asserts = Measured {
+            asserts: vec!["_Static_assert(1, \"planted\");".into()],
+            evidence: Vec::new(),
+        };
+        let asserts = BTreeMap::from([("ScePlanted".to_string(), asserts)]);
+        let mut site = synthetic().0.clone();
+        site.types = pages(&[library], &[], &asserts, support::pinned());
+        let url = type_of(&site, "ScePlanted").url.clone();
+        let page = site::page(&site, &mandoc(), &url).expect("its page");
+        String::from_utf8(page.expect("rendered")).expect("UTF-8")
+    };
+    let named = json!({"for": ["structure"], "kind": "reading", "image": "p.sprx", "at": "0x10"});
+    let size = json!({"for": ["size"], "kind": "reading", "image": "p.sprx", "at": "0x20"});
+    let nothing = || measured(json!({}));
+    let html = planted(json!([named, size]), nothing());
+    for said in [
+        "Its size is no measurement",
+        "each but the size a measurement",
+    ] {
+        assert!(html.contains(said), "{said}: {html}");
+    }
+    assert!(!html.contains("Every size and offset below"), "{html}");
+    // Without the source; and with it, where a run gives the same size: the header says so too.
+    let run = json!({"from": {"function_nid": nid, "arg": 0}, "holes": [],
+                     "accesses": [{"offset": 0, "width": 4, "access": "write", "at": "0x18"}],
+                     "write_extent": {"bytes": 4, "method": "a run", "task": "ABI-1"}});
+    let run = measured(json!({&key: run}));
+    for html in [
+        planted(json!([named]), nothing()),
+        planted(json!([named, size]), run),
+    ] {
+        assert!(html.contains("Every size and offset below is a measurement"));
+        assert!(html.contains("each a measurement"), "{html}");
+    }
+}
+
 /// ATL-88: where a tree of include/ holds its kernel summary, the site has the page of kernel
 /// interfaces, the index links it, and a function the summary lists links its rows there, each
 /// row on the page linking the function back. The controls: a function the summary lists nothing

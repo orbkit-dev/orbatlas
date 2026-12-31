@@ -276,7 +276,7 @@ impl StructuresView {
         let mut panel_at = None;
         // ATL-55.14: the step card's source panel, open.
         let card_source = step.is_some_and(|s| {
-            matches!(s.kind, StepKind::Structure | StepKind::Field)
+            (matches!(s.kind, StepKind::Structure | StepKind::Field) || takes_size(s))
                 && self.source.as_ref().is_some_and(SourceChoice::is_open)
         });
         if card_source {
@@ -670,7 +670,7 @@ impl StructuresView {
             None => None,
         };
         // The answer typed.
-        if matches!(s.kind, StepKind::Structure | StepKind::Field) {
+        if matches!(s.kind, StepKind::Structure | StepKind::Field) || takes_size(s) {
             card.input_title = "or type your own".into();
             let refusal = match edits {
                 Some(Err(why)) => Some(why.clone()),
@@ -695,7 +695,7 @@ impl StructuresView {
             (_, _, Some(p)) => format!("Accept {}", p.value),
             _ => "Accept".into(),
         };
-        if matches!(s.kind, StepKind::Size | StepKind::Same) && p.is_none() {
+        if matches!(s.kind, StepKind::Size | StepKind::Same) && p.is_none() && !takes_size(s) {
             card.primary = None;
             card.tone = crate::blocks::step_card::Tone::Blocked;
             card.footnote =
@@ -1372,6 +1372,14 @@ fn own_edits(
     };
     let typed = typed.trim();
     match s.kind {
+        StepKind::Size => Some(match typed_bytes(typed) {
+            Some(size) => Ok(vec![Edit::StructureSize {
+                layout: l.key.clone(),
+                size,
+                source: src,
+            }]),
+            None => Err("a number of bytes: 16 or 0x10".into()),
+        }),
         StepKind::Structure => Some(Ok(vec![Edit::Structure {
             layout: l.key.clone(),
             name: typed.to_string(),
@@ -1403,6 +1411,21 @@ fn own_edits(
         }
         _ => None,
     }
+}
+
+/// Whether the step takes the size typed: the code hands on a number with the pointer, and
+/// whoever reads it as the length says so (atl-107.95).
+fn takes_size(s: &StepItem) -> bool {
+    s.kind == StepKind::Size && s.form && model::open(s)
+}
+
+/// A number of bytes as typed: `16` or `0x10`.
+fn typed_bytes(typed: &str) -> Option<u64> {
+    let bytes = match typed.strip_prefix("0x") {
+        Some(hex) => u64::from_str_radix(hex, 16),
+        None => typed.parse(),
+    };
+    bytes.ok().filter(|b| *b > 0)
 }
 
 /// The code of the function the structure is the argument of, at `at`: Functions shows it.

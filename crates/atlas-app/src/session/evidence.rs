@@ -608,7 +608,7 @@ impl Session {
                 out.push(format!("  assumes: {}", fmt_value(&size["assumes"])));
                 out.push(format!("  method: {}", fmt_value(&size["method"])));
             }
-            _ => out.push(match reach::largest(&[key], &self.lib.measured) {
+            _ => out.push(match self.sized(key) {
                 Some((_, Some(said))) => format!("size {said}"),
                 _ if reach::is_read_only(record) => {
                     "size: none, for no run measured one and the code read gives none (its writes \
@@ -684,12 +684,20 @@ impl Session {
         out
     }
 
+    /// The size of the layout at `key` and what is said of one no run gives, by a length the
+    /// structure bound to it cites as well ([`reach::largest_of`]).
+    pub(crate) fn sized(&self, key: &str) -> Option<(u64, Option<String>)> {
+        let entry = self.structure_entry(key);
+        let entry = entry.map_or(&Value::Null, |i| &self.list("structures")[i]);
+        reach::largest_of(entry, &[key], &self.lib.measured)
+    }
+
     /// What the code was read doing through a layout's pointer and no run saw, a line each: the
     /// accesses, those in an array inside, and what of the pointer was not followed (atl-107.87).
     fn read_evidence(&self, key: &str) -> Vec<String> {
         let measured = &self.lib.measured;
         let record = measured["structures"][key].structure();
-        let size = reach::largest(&[key], measured).map(|(bytes, _)| bytes);
+        let size = self.sized(key).map(|(bytes, _)| bytes);
         let line = |a: &atlas_format::measured::Access| {
             let said = reach::said(a)?;
             let zero = if a.zero == Some(Some(true)) {
@@ -714,6 +722,7 @@ impl Session {
         );
         let own = [(key, record.clone().into_owned())];
         out.extend(reach::copies(&record));
+        out.extend(reach::lengths(&record));
         out.extend(reach::copies_refused(&own).map(|why| format!("no size by a copy: {why}")));
         let lost = reach::lost(&record);
         if !lost.is_empty() {
@@ -729,7 +738,7 @@ impl Session {
     pub fn field_evidence(&self, key: &str, offset: u64, size: Option<u64>) -> String {
         let record = &self.lib.measured["structures"][key];
         let end = offset + size.unwrap_or(1).max(1);
-        let largest = reach::largest(&[key], &self.lib.measured);
+        let largest = self.sized(key);
         let whole = largest.as_ref().map(|(bytes, _)| *bytes);
         let hits: Vec<String> = reach::accesses(&record.structure(), whole)
             .iter()

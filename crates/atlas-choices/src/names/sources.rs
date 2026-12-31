@@ -566,6 +566,22 @@ pub(super) fn check_entry_sources(
                 );
                 continue;
             }
+            // atl-107.95: a structure's size by a length the library hands on is somebody's reading
+            // of the instruction that sets it.
+            if part == crate::reach::SIZE && (what != "structure" || !READING_KINDS.contains(&kind))
+            {
+                f.add(
+                    &here,
+                    "bad-source",
+                    format!(
+                        "a {kind} source backs no size of a {what}: the size of a structure is \
+                         measured, or it is a length the library hands on with the pointer, and \
+                         then its source is one of {}, at the instruction that sets the length",
+                        READING_KINDS.join(", ")
+                    ),
+                );
+                continue;
+            }
             // ps4-abi decision-24: a doc says what a function does, which no measurement shows; it cites a
             // run, a reading, a FreeBSD page or a Sony string.
             // ps4-abi decision-33: so does what a manual page says of the return value and the errors.

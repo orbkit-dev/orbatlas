@@ -370,6 +370,7 @@ pub(super) fn first_pass(edit: &Edit) -> bool {
         | Edit::BindStructure { .. }
         | Edit::AddField { .. }
         | Edit::Opaque { .. }
+        | Edit::StructureSize { .. }
         | Edit::StructureReady { .. }
         | Edit::StructureUnsure { .. }
         | Edit::RemoveField { .. }

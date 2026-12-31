@@ -410,6 +410,34 @@ review, the header and the site:
 
   How far the code reads gives no size. The entry's fields say by their end which size it was laid
   out by. Beside a console's exact size the reading gives none.
+- **The size by a length the library hands on** (atl-107.95). The code may pass the pointer on with a
+  constant number, as the two halves of a pair on its stack
+  ([`lengths`](measure.md#what-the-code-reaches-through-each-argument)). That it does is measured;
+  that the number is the length is somebody's reading, so nothing proposes it as a size. A source of
+  the structure's entry gives it, `for: ["size"]`, of kind `reading` or `model-reading`, at the
+  instruction that sets the number:
+
+  ```yaml
+  sources:
+  - for: ["size"]
+    kind: "reading"
+    image: "libSceExample.sprx"
+    at: "0x4b73"
+  ```
+
+  `check` and the edit gate hold it to the code. `length-gives-no-size`: the instruction sets no
+  constant that is handed on with the pointer to the structure's start, or two different numbers are
+  handed on with it, or something known of the structure says another size: an access or a copy that
+  goes past the length, a number handed on with an address inside the structure that, counted from
+  there, goes past it (16 bytes at the start and 32 from byte 16 on are a header and its body, or two
+  elements), a run's extent longer than it, a console's exact size or a copy of the whole that differs.
+  What ends inside the length says nothing against it. `size-not-the-length`: the fields end elsewhere.
+  `size-not-aligned`, of any size: a field's alignment makes the C structure longer than its fields.
+  Where the size is measured, the field can be given as bytes (`uint8_t[8]`), which no compiler pads.
+  `opaque-with-a-size`: an opaque structure has no size. Any other kind of source for `size` is a
+  `bad-source`. The header, the review and the Structures view word it "the library hands on 0x10
+  bytes with the pointer", and say that the number being the length is the cited reading. It gives a
+  size and no field: where one begins stays with the rules above.
 - **A layout no run measured** has the key a run's would have, `<library>:<nid>:arg<N>`, so a run
   that comes later lands on it. A structure the code reads, and
   neither writes as far nor copies whole, has no size, and stays `opaque`.
@@ -698,8 +726,9 @@ model's, and the header says that the width is not measured.
 
 Why the model's name is in it: a value shows a field and never its signedness or its meaning, so
 the type is still somebody's choice, and a review lists it as the model's. A person's `console-run`
-is unchanged. The size of a structure has no source in names/: it is the measured extent, which
-`check` holds the fields to. A take to the other platform leaves the source behind, as it does one
+is unchanged. The size of a structure has no source of this kind: it is the measured
+extent, which `check` holds the fields to, or a length the library hands on
+([above](#where-a-field-begins-and-what-the-code-was-read-doing-atl-10787)). A take to the other platform leaves the source behind, as it does one
 of an image.
 
 ## Reading addresses held to the image (atl-107.7)

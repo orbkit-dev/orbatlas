@@ -347,6 +347,7 @@ fn submission_matches(edit: &Edit, submitted: &FunctionId) -> bool {
         | Edit::BindStructure { layout, .. }
         | Edit::AddField { layout, .. }
         | Edit::Opaque { layout, .. }
+        | Edit::StructureSize { layout, .. }
         | Edit::StructureUnsure { layout, .. }
         | Edit::RemoveField { layout, .. }
         | Edit::TakeFreebsd { layout, .. }

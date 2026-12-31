@@ -121,6 +121,7 @@ impl Edit {
             | Self::BindStructure { .. }
             | Self::AddField { .. }
             | Self::Opaque { .. }
+            | Self::StructureSize { .. }
             | Self::StructureReady { .. }
             | Self::StructureUnsure { .. }
             | Self::RemoveField { .. }

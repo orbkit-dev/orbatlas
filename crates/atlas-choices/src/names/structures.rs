@@ -67,6 +67,13 @@ pub(super) fn check_structures(
                     "an opaque structure has no fields: that is what makes it opaque",
                 );
             }
+            if !crate::reach::size_sources(&items(names, "structures")[i]).is_empty() {
+                f.add(
+                    format!("{at}.sources"),
+                    "opaque-with-a-size",
+                    "an opaque structure has no size, so no source gives it one",
+                );
+            }
             continue;
         }
         if entry.get("unmeasured") == Some(&Value::Bool(true)) {
@@ -137,15 +144,41 @@ pub(super) fn check_structures(
         }
         if records.len() == keys_of(entry.get("measured")).len() {
             // The reading of the code counts as a run does, and may give the size (atl-107.87).
-            let end = crate::reach::fields_end(&items(names, "structures")[i], &sets);
+            let whole = &items(names, "structures")[i];
+            let end = crate::reach::fields_end(whole, &sets);
             let copies = crate::reach::copies_refused(&records);
-            crate::reach::settle(&mut records, end);
+            held_to_a_length(f, &at, whole, &records, end);
+            crate::reach::settle(whole, &mut records, end);
             let records: Vec<(&str, &Structure)> = records.iter().map(|(k, r)| (*k, r)).collect();
             if let (Ok(None), Some(why)) = (bound_size(&records), copies) {
                 f.add(&at, "copies-give-no-size", why);
             }
             check_fields(f, &at, entry, &records, headers, &sets);
         }
+    }
+}
+
+/// The sources that give the structure's size (atl-107.95): the code hands on the length they cite
+/// with the pointer, nothing says another size, and the fields end there.
+fn held_to_a_length(
+    f: &mut Faults,
+    at: &str,
+    entry: &Value,
+    records: &[(&str, Structure)],
+    end: Option<u64>,
+) {
+    match crate::reach::cited_size(entry, records) {
+        Some(Err(why)) => f.add(format!("{at}.sources"), "length-gives-no-size", why),
+        Some(Ok((_, extent))) if end.is_some_and(|end| end != extent.bytes) => f.add(
+            format!("{at}.sources"),
+            "size-not-the-length",
+            format!(
+                "the source of the size cites a length of {} bytes, and the fields end at {}",
+                extent.bytes,
+                end.unwrap_or(0)
+            ),
+        ),
+        _ => {}
     }
 }
 
@@ -176,6 +209,8 @@ pub(super) fn check_fields(
     let reached = reached(f, at, records, measured_size, spans);
     let none = sets;
     let mut end = 0u64;
+    // The alignment of each field that has one, with its name and its size.
+    let mut aligned: Vec<(u64, String, u64)> = Vec::new();
     for (i, field) in fields.iter().enumerate() {
         let here = format!("{at}.fields[{i}]");
         let Some(field) = field.as_object() else {
@@ -219,6 +254,8 @@ pub(super) fn check_fields(
             continue;
         };
         let named = format!("{here} ({})", name.and_then(Value::as_str).unwrap_or("?"));
+        let align = atlas_shared::types::type_align(spelling, none).unwrap_or(1);
+        aligned.push((align, named.clone(), size));
         match offset.cmp(&end) {
             std::cmp::Ordering::Less => f.add(
                 &named,
@@ -282,6 +319,30 @@ pub(super) fn check_fields(
                  {measured_size}"
             ),
         );
+        return;
+    }
+    let align = aligned.iter().map(|(align, ..)| *align).max().unwrap_or(1);
+    if !end.is_multiple_of(align) {
+        // A compiler pads the end, and the header's assert of the size would not hold.
+        let mut why = format!(
+            "a field here is aligned to {align} bytes, so a C structure of these fields is {} \
+             bytes long, not {end}",
+            end.next_multiple_of(align)
+        );
+        // A size somebody's reading gives may be the wrong one; a measured one is not.
+        let mut extents = records.iter().filter_map(|(_, r)| r.write_extent.as_ref());
+        if !extents.any(crate::reach::is_cited) {
+            let as_bytes: Vec<String> = aligned
+                .iter()
+                .filter(|(align, ..)| !end.is_multiple_of(*align))
+                .map(|(_, named, size)| format!("{named} as uint8_t[{size}]"))
+                .collect();
+            why += &format!(
+                ". {end} bytes are what was measured, so give {}: bytes are not aligned",
+                as_bytes.join(" and ")
+            );
+        }
+        f.add(format!("{at}.fields"), "size-not-aligned", why);
     }
 }
 

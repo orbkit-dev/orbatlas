@@ -294,7 +294,9 @@ pub(crate) fn access_items(session: &Session, m: &Model) -> Vec<Item> {
 /// not followed where the reading gives none.
 fn read_items(m: &Model) -> Vec<Item> {
     let said = m.extent_said.iter();
-    said.map(|said| item(format!("read     {said}"), Tone::Measured))
+    let said = said.map(|said| item(format!("read     {said}"), Tone::Measured));
+    let handed = m.lengths.iter();
+    said.chain(handed.map(|l| item(format!("handed   {l}"), Tone::Dim)))
         .collect()
 }
 

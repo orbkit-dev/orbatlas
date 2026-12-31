@@ -499,6 +499,12 @@ impl App {
                 }
                 Ok("opaque toggled: a judgement in names/, saved with a save".into())
             }),
+            Req::StructureSize {
+                lib,
+                key,
+                size,
+                source,
+            } => self.structure_size(lib, key, image, *size, source),
             Req::StructureReady { lib, key, ready } => self.on_structure(lib, key, image, |s| {
                 if s.structure_mut(key)?
                     .get("ready")
@@ -578,6 +584,33 @@ impl App {
                     .map_err(refused),
                 _ => Ok(first.message),
             }
+        })
+    }
+
+    /// The size of the structure bound to `key` by the length the library hands on with its
+    /// pointer, as `source` reads it.
+    fn structure_size(
+        &self,
+        lib: &str,
+        key: &str,
+        image: Option<&str>,
+        size: u64,
+        source: &Source,
+    ) -> Result<String, Refusal> {
+        self.on_layout_image(lib, key, image, |wb| {
+            let mut cited = Value::Object(pick_map(source));
+            let about = crate::reading::entry_subject("structures", &Value::Null).1;
+            if let Some(refusal) = wb.source_refusal(&cited, None, about) {
+                return Err(field_refused(refusal));
+            }
+            cited["for"] = serde_json::json!([atlas_choices::reach::SIZE]);
+            wb.session
+                .size_structure(key, size, cited)
+                .map_err(field_refused)?;
+            Ok(format!(
+                "the size is {size} bytes, the length the library hands on with the pointer: a \
+                 choice in names/, saved with a save"
+            ))
         })
     }
 

@@ -103,7 +103,8 @@ fn name_step(session: &Session, m: &crate::layouts::Model, items: &[crate::layou
     name
 }
 
-/// The size: a measurement settles it, nothing typed does.
+/// The size: a measurement settles it. Where none gives one, a reading that cites the length the
+/// library hands on with the pointer does (atl-107.95), and nothing else typed.
 fn size_step(
     m: &crate::layouts::Model,
     elements: &[&Element],
@@ -121,19 +122,24 @@ fn size_step(
         .map(|e| open_of(e))
         .collect();
     let text = match m.extent {
+        Some(b) if m.cited => format!("{b} B (the length handed on with the pointer, as cited)"),
         Some(b) => format!("{b} B (measured)"),
         None => "no extent measured".into(),
     };
-    let (state, _, why, _, _) = from_elements(
-        &open,
-        false,
-        false,
-        text.clone(),
-        "Nothing a person types settles it: the structure is declared to what is measured",
-    );
+    let form = m.extent.is_none() && !m.lengths.is_empty();
+    let can = if form {
+        "Whoever reads a number handed on with the pointer as its length may cite where it is set"
+    } else {
+        "Nothing a person types settles it: the structure is declared to what is measured"
+    };
+    let (state, _, why, _, _) = from_elements(&open, false, false, text.clone(), can);
     let mut size = step(Kind::Size, "size", text, state);
     size.why = why;
-    size.form = false;
+    size.form = form;
+    if form {
+        // A number says nothing of itself: the step stands as it did without one.
+        size.why = format!("{}; {}", size.why, m.lengths.join("; "));
+    }
     size.elements = sizes.iter().map(|e| e.what.clone()).collect();
     size.open = open;
     size.evidence = items_on(items, &[P::Extent, P::Callers], None);

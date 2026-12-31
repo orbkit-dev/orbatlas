@@ -62,7 +62,75 @@ impl Session {
         } else {
             entry.remove("fields");
             entry.insert("opaque".into(), json!(true));
+            // What gave its size gives it no more: an opaque structure has none.
+            unsource(entry, &[json!(atlas_choices::reach::SIZE)]);
         }
+        Ok(())
+    }
+
+    /// The structure bound to `key` is `size` bytes, by the length the library hands on with its
+    /// pointer, which `source` cites (atl-107.95): laid out from filler to there where it has no
+    /// fields, and after its last field where they end before. Refused, naming the edit's field,
+    /// where the code does not say so ([`atlas_choices::reach::cited_size`]).
+    pub fn size_structure(
+        &mut self,
+        key: &str,
+        size: u64,
+        source: Value,
+    ) -> Result<(), crate::source_form::FieldRefusal> {
+        use crate::source_form::FieldRefusal;
+        use atlas_format::measured::StructureRecord as _;
+        let Some(i) = self.structure_entry(key) else {
+            return Err(FieldRefusal::on("layout", "name the structure first"));
+        };
+        let mut entry = self.list("structures")[i].clone();
+        let Some(map) = entry.as_object_mut() else {
+            return Err(FieldRefusal::on("layout", "that entry is not an object"));
+        };
+        put_source(map, source);
+        let measured = &self.lib.measured["structures"];
+        let records: Vec<(&str, atlas_format::measured::Structure)> = names::bound_keys(&entry)
+            .into_iter()
+            .map(|k| (k, measured[k].structure().into_owned()))
+            .collect();
+        match atlas_choices::reach::cited_size(&entry, &records) {
+            Some(Ok((_, extent))) if extent.bytes != size => {
+                return Err(FieldRefusal::on(
+                    "size",
+                    format!(
+                        "the library hands on {:#x} ({}) with the pointer at the cited \
+                         instruction, not {size}",
+                        extent.bytes, extent.bytes
+                    ),
+                ))
+            }
+            Some(Ok(_)) => {}
+            Some(Err(why)) => return Err(FieldRefusal::on("source", why)),
+            None => return Err(FieldRefusal::on("source", "a size needs a source")),
+        }
+        let sizes = names::constant_set_sizes(&self.lib.names);
+        let end = match entry["fields"].as_array().map(Vec::is_empty) {
+            None | Some(true) => Some(0),
+            Some(false) => atlas_choices::reach::fields_end(&entry, &sizes),
+        };
+        let Some(end) = end.filter(|end| *end <= size) else {
+            return Err(FieldRefusal::on(
+                "size",
+                format!("the structure's fields do not end within {size} bytes: change them first"),
+            ));
+        };
+        let map = entry.as_object_mut().expect("held above");
+        map.remove("opaque");
+        let fields = map.entry("fields").or_insert_with(|| json!([]));
+        if let Some(fields) = fields.as_array_mut().filter(|_| end < size) {
+            let fact = format!("the number the library hands on with the pointer, {size} bytes");
+            fields.push(crate::layouts::filler(end, size - end, fact));
+        }
+        match self.list_mut("structures").map(|list| list.get_mut(i)) {
+            Ok(Some(slot)) => *slot = entry,
+            _ => return Err(FieldRefusal::on("layout", "no such structure")),
+        }
+        self.lib.touch();
         Ok(())
     }
 

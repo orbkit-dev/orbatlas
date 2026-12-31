@@ -94,6 +94,8 @@ pub struct TypePage {
     pub described: bool,
     /// Whether its layout is measured on the console (a names/ structure) rather than FreeBSD's.
     pub measured: bool,
+    /// Whether its size is a length somebody read in the code (atl-107.95), and no measurement.
+    pub size_read: bool,
     /// Where its description comes from, in one sentence.
     pub source: String,
     /// The same in a word, as the index lists it.
@@ -290,7 +292,9 @@ pub fn pages(
     // Every spelling to describe, with the page that uses it; each names/ structure's library.
     let mut queue: Vec<(String, Option<Use>)> = Vec::new();
     let mut defined: BTreeMap<String, String> = BTreeMap::new();
+    let mut size_read: BTreeSet<String> = BTreeSet::new();
     for l in libraries {
+        let sets = atlas_choices::names::constant_set_sizes(l.names);
         let library = l
             .names
             .get("library")
@@ -307,6 +311,9 @@ pub fn pages(
                 continue;
             };
             defined.insert(name.to_string(), library.to_string());
+            if atlas_choices::reach::is_sized_by_citation(e, l.measured, &sets) {
+                size_read.insert(name.to_string());
+            }
             queue.push((name.to_string(), None));
             for f in e["fields"].as_array().into_iter().flatten() {
                 if let (Some(ty), Some(field)) = (f["type"].as_str(), f["name"].as_str()) {
@@ -436,7 +443,19 @@ pub fn pages(
                 .as_ref()
                 .and_then(|(_, w)| w.clone())
                 .or_else(|| s.why.clone());
-            page(name, s.tagged, why, &s.used_by, c, (measured, names), &link)
+            let mut p = page(name, s.tagged, why, &s.used_by, c, (measured, names), &link);
+            if p.measured && size_read.contains(name) {
+                p.size_read = true;
+                p.source = p.source.replace(
+                    "Every size and offset below is a measurement of the image, asserted by the \
+                     header;",
+                    "Its size is no measurement: it is the length the library hands on with the \
+                     pointer, by the reading its evidence names. Every offset below is a measurement \
+                     of the image. The header asserts them all;",
+                );
+                p.source_word = "measured, its size read in the code".into();
+            }
+            p
         })
         .collect()
 }
@@ -470,6 +489,7 @@ fn page(
         kind: "not described".into(),
         described: false,
         measured: false,
+        size_read: false,
         source: format!(
             "Nothing describes {}: no structure of names/, no constant set, and no type the pinned \
              FreeBSD {TREE} headers define and its clang lays out. No layout and no size is given.",
