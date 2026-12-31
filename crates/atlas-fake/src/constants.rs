@@ -427,6 +427,11 @@ impl Fake {
                             via: "typed".into(),
                             argument: Some((f.clone(), *index)),
                         },
+                        atlas_api::OwnFor::Field { layout, index, .. } => atlas_api::UsedBy {
+                            label: format!("{layout} · field {index}"),
+                            via: "typed".into(),
+                            argument: None,
+                        },
                     }
                 });
                 if let Some(s) = self.set_mut(library, set) {

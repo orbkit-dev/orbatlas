@@ -225,6 +225,18 @@ Constant sets and values, type bindings, and bindings to libc parameters or retu
 observed at call sites. Their reading may name any measured image on the covered platform and
 firmware; verification opens that image, including a different library's measurement in the project,
 and holds the address and quotation to its binary. These facts have no described-function scope.
+A value of a set that is the type of a structure's field has one (atl-107.96): read in an image that
+is none of the library's, it is held by `reading::field` to a function of the library that takes the
+structure and that the image imports, and by `reading::follow` to a compare of that field, followed
+from the call. `follow` has no walk of its own: `atlas_measure::reach`'s `Reader::known` says what
+each register and slot holds, where an instruction writes, what a call leaves and where the code goes
+on, and `follow` adds only which bytes the import gave, which registers were loaded from them, and
+which may hold an address of the structure that a call handed back. A function that has the structure
+of its argument filled is read from what calls it in the image. The imports are held to the
+measured ceilings of the platform and firmware, as the reach files are. The
+image is a measured one or a system library of the store by its file name. Where
+only fields use the set, or nothing measures the image, a source that breaks this is a fault; a set
+that a parameter, a return or a binding has too keeps the rule above for its measured images.
 For image-bound entries the validator binds the reading to its owner before reading the binary. `code::canonical_image` compares the historical SDK stem and `.sprx` filename as one
 identity, preserving alternate suffixes; `code::measured_image` projects the resolved owner's image
 for instruction verification, including images under `other_images`. Verification sessions retain the

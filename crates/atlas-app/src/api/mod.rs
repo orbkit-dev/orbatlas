@@ -1802,6 +1802,17 @@ impl App {
         Ok(faults)
     }
 
+    /// What of `library`'s names a person read and this tool did not verify, the library made
+    /// current to read it.
+    pub(crate) fn library_not_verified(&self, library: &str) -> Vec<String> {
+        let mut held = self.held.borrow_mut();
+        let said = held.workbench(library).map(|wb| {
+            let path = PathBuf::from(wb.session.names_file());
+            wb.session.not_verified(&path)
+        });
+        said.unwrap_or_default()
+    }
+
     /// The contradictions of a saved annotations file, its arrays held to the indexed accesses of
     /// the review side's image (atl-107.48). Where that image is not read, what only they could
     /// support is left out, as a source of the image is.

@@ -50,7 +50,12 @@ impl Workbench {
         let message = results
             .iter()
             .map(|(path, r)| match r {
-                Ok(()) => format!("saved {}", path.display()),
+                Ok(()) => {
+                    // A person's reading that is not followed is kept, and said.
+                    let mut said = vec![format!("saved {}", path.display())];
+                    said.extend(self.session.not_verified(path));
+                    said.join(" · ")
+                }
                 Err(e) => e.clone(),
             })
             .collect::<Vec<_>>()

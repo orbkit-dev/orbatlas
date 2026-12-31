@@ -315,11 +315,12 @@ fn things(edit: &Edit) -> Vec<Thing<'_>> {
         | Edit::ConstantMake { set, .. } => vec![Thing::Constants(set)],
         // It spells what it is for as the set.
         Edit::ConstantOwn { set, of, .. } => std::iter::once(Thing::Constants(set))
-            .chain(of.iter().map(|of| {
-                Thing::Entry(Some(match of {
-                    atlas_api::OwnFor::Returns { .. } => Part::Returns,
-                    atlas_api::OwnFor::Param { index, .. } => Part::ParamType(*index),
-                }))
+            .chain(of.iter().map(|of| match of {
+                atlas_api::OwnFor::Returns { .. } => Thing::Entry(Some(Part::Returns)),
+                atlas_api::OwnFor::Param { index, .. } => {
+                    Thing::Entry(Some(Part::ParamType(*index)))
+                }
+                atlas_api::OwnFor::Field { layout, .. } => Thing::Layout(layout),
             }))
             .collect(),
         // The history's own commands write no choice, and no submission takes them.

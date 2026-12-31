@@ -333,6 +333,8 @@ impl FunctionViews {
             Edit::ConstantOwn {
                 set, of: Some(of), ..
             } => match of {
+                // `apply_shape` types it.
+                atlas_api::OwnFor::Field { .. } => {}
                 atlas_api::OwnFor::Returns { function } => {
                     self.set_field(function, &FieldOf::Returns, vec![set.clone()])
                 }

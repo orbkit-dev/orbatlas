@@ -69,6 +69,11 @@ pub struct Code {
     /// ([`atlas_measure::module_cache::unmeasured`]) and ps4libdoc's names for its exports, or why
     /// there is none (ps4-abi ABI-136.22).
     unmeasured: RefCell<BTreeMap<UnmeasuredKey, Result<Unmeasured, String>>>,
+    /// Per platform, firmware and file name, a system library that a source of a constant names
+    /// and nothing measures (atl-107.96), found in the store.
+    system_files: RefCell<BTreeMap<(String, String), Arc<serde_json::Value>>>,
+    /// By platform's root and firmware, how many registers the functions measured there take.
+    ceilings: RefCell<BTreeMap<(PathBuf, String), Arc<atlas_measure::reach::Ceilings>>>,
     /// Per image, the facts decomp would be told, made for a call's card when the image is not
     /// open in decomp (ps4-abi ABI-136.23), with what they rest on.
     facts: RefCell<BTreeMap<String, (ReadKey, Arc<Facts>)>>,
@@ -228,6 +233,8 @@ impl Code {
             asked: Cell::new(0),
             print_options: true,
             unmeasured: RefCell::new(BTreeMap::new()),
+            system_files: RefCell::default(),
+            ceilings: RefCell::default(),
             facts: RefCell::new(BTreeMap::new()),
             kept: RefCell::new(crate::commands::kept_c::Kept::none()),
             shared: None,
@@ -669,6 +676,65 @@ impl Code {
         self.with_image_of(session, measured, Vec::new(), |image, naming| {
             listing::list(image, nid, measured, naming)
         })
+    }
+
+    /// The store the images are looked up in.
+    pub(crate) fn store(&self) -> &Path {
+        &self.cache
+    }
+
+    /// The system library `name` of `owner`'s platform and firmware, found once. One that is not
+    /// there is looked for again.
+    pub(crate) fn system_file(
+        &self,
+        owner: &serde_json::Value,
+        name: &str,
+        find: impl FnOnce() -> Result<serde_json::Value, String>,
+    ) -> Result<Arc<serde_json::Value>, String> {
+        let image = &owner["image"];
+        let version = format!("{:?}", (&image["platform"], &image["firmware"]));
+        let key = (version, name.to_string());
+        if let Some(found) = self.system_files.borrow().get(&key) {
+            return Ok(Arc::clone(found));
+        }
+        let found = Arc::new(find()?);
+        self.system_files
+            .borrow_mut()
+            .insert(key, Arc::clone(&found));
+        Ok(found)
+    }
+
+    /// The ceilings that the measurements of `owner`'s platform and firmware in the project at
+    /// `root` prove, read once, as the reach files are held to them: none where a `core` file there
+    /// is not one this orbatlas makes, and then an import may take every register.
+    pub(crate) fn ceilings(
+        &self,
+        owner: &serde_json::Value,
+        root: Option<&Path>,
+    ) -> Arc<atlas_measure::reach::Ceilings> {
+        use atlas_measure::reach::Ceilings;
+        let platform = owner["image"]["platform"]
+            .as_str()
+            .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
+        let firmware = owner["image"]["firmware"].as_str().unwrap_or("");
+        let Some(root) = root else {
+            return Arc::default();
+        };
+        let base = atlas_format::layout::root(&root.join("measured"), platform);
+        let mut held = self.ceilings.borrow_mut();
+        let made = held.entry((base.clone(), firmware.to_string()));
+        let made = made.or_insert_with(|| {
+            // The reference firmware's, else those of an older one beside them.
+            let older = base.join("firmware").join(firmware);
+            let read = |dir: &Path| Ceilings::read(dir, firmware).unwrap_or_default();
+            let reference = read(&base);
+            Arc::new(if reference == Ceilings::default() {
+                read(&older)
+            } else {
+                reference
+            })
+        });
+        Arc::clone(made)
     }
 
     pub(crate) fn source_measurement(

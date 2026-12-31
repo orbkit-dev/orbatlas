@@ -83,6 +83,48 @@ impl Workbench {
         }
     }
 
+    /// [`Self::source_refusal`] of the source of the value `value` of a set that is the type of
+    /// `uses`: one read in an image that is none of the library's is held to those fields
+    /// (atl-107.96). A person's holds too where what the instruction compares was not followed;
+    /// check says that it was not.
+    pub(crate) fn value_refusal(
+        &self,
+        source: &Value,
+        shown: Option<&Shown>,
+        about: ReadingAbout,
+        value: i64,
+        uses: &[crate::reading::field::FieldUse],
+    ) -> Option<crate::source_form::FieldRefusal> {
+        use crate::reading::field::{is_foreign, value_read, Held};
+        use crate::source_form::FieldRefusal;
+        let whole = self.session.original_measurement.as_ref();
+        let measured = whole.or_else(|| self.session.shown_measured().ok());
+        let (Some(code), Some(measured), false) = (&self.code, measured, uses.is_empty()) else {
+            return self.source_refusal(source, shown, about);
+        };
+        if !is_foreign(source, measured) {
+            return self.source_refusal(source, shown, about);
+        }
+        let root = self.session.annotations_root.as_deref();
+        let root = root.and_then(std::path::Path::parent);
+        match value_read(code, source, value, uses, measured, root) {
+            Held::Holds | Held::NotFollowed(_) => None,
+            Held::Refused { field, why, .. } => Some(FieldRefusal::on(field, why)),
+            Held::Unread(why) => Some(FieldRefusal::on("image", why)),
+        }
+    }
+
+    /// The fields of the library's structures, at the version shown, whose type is `set`.
+    pub(crate) fn field_uses(&self, set: &str) -> Vec<crate::reading::field::FieldUse> {
+        let names = self.session.names();
+        let Ok(measured) = self.session.shown_measured() else {
+            return Vec::new();
+        };
+        crate::reading::field::field_uses(names, measured, set, |entry| {
+            crate::versions::entry_at_firmware(names, "structures", entry, measured)
+        })
+    }
+
     /// [`Session::source_of`], a source in a caller corpus held to the store (ATL-84,
     /// [`Self::source_refusal`]): every source a pick of the workbench writes is made here.
     pub(crate) fn held_source_of(

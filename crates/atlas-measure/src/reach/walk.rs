@@ -13,6 +13,10 @@
 //! may be made from, whatever made it ([`Value::from`]), in the registers and in the frame slots
 //! the function alone writes, and nowhere else: where one goes to any other place, or an
 //! instruction with no rule here takes it, that is said ([`Summary::lost`], [`Summary::given`]).
+//!
+//! A question about more than arguments is asked on top of the same reading ([`Reader::known`]):
+//! what holds before each instruction, where it writes, what it lets go of and where it goes on
+//! are read here alone.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
@@ -57,10 +61,10 @@ const INPUTS: [usize; 9] = [7, 6, 2, 1, 8, 9, RAX, 10, 11];
 /// The registers a callee keeps, but the stack's own.
 const KEPT: [usize; 6] = [RBX, RBP, 12, 13, 14, 15];
 
-type Inputs = [Value; INPUTS.len()];
+pub type Inputs = [Value; INPUTS.len()];
 
 /// The registers a call leaves nothing known of.
-const VOLATILE: [usize; 9] = [0, 1, 2, 6, 7, 8, 9, 10, 11];
+pub const VOLATILE: [usize; 9] = [0, 1, 2, 6, 7, 8, 9, 10, 11];
 
 /// The calls on the way to an instruction.
 pub type Chain = Vec<u64>;
@@ -338,7 +342,7 @@ fn is_leftover(value: Value) -> bool {
 
 /// What is known before an instruction.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct State {
+pub struct State {
     registers: [Value; 16],
     slots: BTreeMap<SlotKey, Slot>,
     /// Each vector's low bytes that all are one value: the byte, and how many.
@@ -620,7 +624,7 @@ impl State {
 
     /// What the slots written since the last call are made from, at or above the stack pointer: an
     /// argument past the sixth is one of them, at a call or a jump out of the function.
-    fn words(&self, call: bool) -> From {
+    pub fn words(&self, call: bool) -> From {
         let from = slot_key(self.registers[RSP]).map(|(aligned, at)| {
             let first = (aligned, at + if call { 0 } else { ABOVE });
             self.bounds(first).0
@@ -649,7 +653,9 @@ impl State {
         all.filter(|v| is_leftover(*v)).fold(0, |m, v| m | v.from())
     }
 
-    fn inputs(&self) -> Inputs {
+    /// What is in each register a function called here may find something in: at `n` what is
+    /// [`Base::Argument`]`(n)` there.
+    pub fn inputs(&self) -> Inputs {
         INPUTS.map(|r| self.registers[r])
     }
 
@@ -681,8 +687,88 @@ impl State {
         Some(sum.plus(Value::number(displacement as i64)))
     }
 
+    /// What the general register `n` holds.
+    pub fn register(&self, n: usize) -> Value {
+        self.registers[n]
+    }
+
+    /// Whether the stack pointer is one the function aligned, by one bound: what
+    /// [`Base::Aligned`] counts from.
+    pub fn is_aligned(&self) -> bool {
+        self.aligned.is_some()
+    }
+
+    /// Whether the return address was written, so that a return goes to another place.
+    pub fn returns_elsewhere(&self) -> bool {
+        self.returns_elsewhere
+    }
+
+    /// What an earlier call may have left of what it was given in the general register `n`, no
+    /// instruction having written it since.
+    pub fn left_by_calls(&self, n: usize) -> From {
+        self.left_by_calls[n]
+    }
+
+    /// Whether `width` bytes from `to` on (`None`: any number) may cover the byte `at`, an offset
+    /// from the frame's or an argument's base. An address made of that base in a way not followed
+    /// may; one made of anything else is taken for another object's.
+    pub fn may_cover(&self, to: Value, width: Option<u64>, at: (Base, i64)) -> bool {
+        let of = Value::exact(at.0, 0).from();
+        let (base, offset) = match to {
+            Value::Known {
+                base,
+                offset,
+                steps,
+                ..
+            } if steps.is_exact() => (base, offset),
+            _ => return to.from() & of != 0,
+        };
+        let end = |from: i64| width.map_or(i64::MAX, |w| from.saturating_add_unsigned(w));
+        if base == at.0 {
+            return offset <= at.1 && at.1 < end(offset);
+        }
+        match (slot_key(to), slot_key(Value::exact(at.0, at.1))) {
+            (Some(to), Some(at)) => {
+                let ((least, most), (from, until)) = (self.bounds(to), self.bounds(at));
+                least <= until && from < end(most)
+            }
+            _ => false,
+        }
+    }
+
+    /// Each address `i` writes at, with the bytes (`None`: any number) and whether it surely does;
+    /// none in a thread's segment.
+    pub fn writes(
+        &self,
+        i: &Instruction,
+        facts: &InstructionInfo,
+    ) -> Vec<(Value, Option<u64>, bool)> {
+        let memory = facts.used_memory().iter();
+        let written = memory.filter(|m| writes(m.access()) && i.mnemonic() != Mnemonic::Lea);
+        written
+            .filter_map(|m| {
+                let width = match repeat(i, self, element(i, m)) {
+                    Repeat::Once(n) | Repeat::Times(n) => Some(n),
+                    Repeat::Unknown => None,
+                };
+                Some((self.place(i, m)?, width, surely(m.access())))
+            })
+            .collect()
+    }
+
+    /// What the registers `i` reads may still hold of what an earlier call was given: a callee
+    /// need not keep them, and may leave it there.
+    pub fn left_over(&self, facts: &InstructionInfo) -> From {
+        let read = facts.used_registers().iter().filter(|r| reads(r.access()));
+        read.fold(0, |all, r| {
+            let n = r.register().full_register().number();
+            let left = r.register().is_gpr() && r.register().size() > self.written_low[n];
+            all | if left { self.left_by_calls[n] } else { 0 }
+        })
+    }
+
     /// The address of the instruction's memory operand.
-    fn operand_address(&self, i: &Instruction) -> Option<Value> {
+    pub fn operand_address(&self, i: &Instruction) -> Option<Value> {
         if i.is_ip_rel_memory_operand() {
             return Some(Value::exact(Base::Image, i.ip_rel_memory_address() as i64));
         }
@@ -862,7 +948,8 @@ impl Taken {
 }
 
 /// Where a call or a jump out of the function goes.
-enum Target {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
     Function(u64),
     Import(String, Option<String>),
     /// Through a register or a word no relocation fills.
@@ -871,15 +958,36 @@ enum Target {
     Outside,
 }
 
-fn is_call(i: &Instruction) -> bool {
+pub fn is_call(i: &Instruction) -> bool {
     i.is_call_near() || i.is_call_near_indirect() || i.is_call_far() || i.is_call_far_indirect()
 }
 
-fn is_system_call(i: &Instruction) -> bool {
+pub fn is_system_call(i: &Instruction) -> bool {
     matches!(
         i.mnemonic(),
         Mnemonic::Syscall | Mnemonic::Sysenter | Mnemonic::Int
     )
+}
+
+/// A function's instructions, and what is known before each that a way leads to, whatever it is
+/// called with.
+#[derive(Debug)]
+pub struct Known {
+    pub body: Rc<BTreeMap<u64, Instruction>>,
+    pub states: BTreeMap<u64, State>,
+    taken: Taken,
+}
+
+impl Known {
+    /// The values the instruction `i` puts where the reading does not follow them: in memory that is
+    /// no slot of the function's own, in a register that is no general one, or where no rule says.
+    /// Not those a call is given.
+    pub fn lets_go(&self, i: &Instruction, state: &State, facts: &InstructionInfo) -> Vec<Value> {
+        if leak(i, state, facts, &self.taken).is_empty() {
+            return Vec::new();
+        }
+        sources(i, state, facts, values_read(i, facts))
+    }
 }
 
 /// The functions of an image read, each once for the constants it is given.
@@ -913,6 +1021,17 @@ impl<'a> Reader<'a> {
     pub fn read(&mut self, start: u64) -> Rc<Summary> {
         self.find_rings(start);
         self.summary(start, [None; ARGUMENTS as usize])
+    }
+
+    /// What is known before each instruction of the function at `start`, whatever it is called with.
+    pub fn known(&mut self, start: u64) -> Known {
+        self.find_rings(start);
+        let (states, taken) = self.states(start, &[None; ARGUMENTS as usize]);
+        Known {
+            body: self.body(start),
+            states,
+            taken,
+        }
     }
 
     /// The instructions of the function at `start`, by address, as far as they decode.
@@ -1080,18 +1199,8 @@ impl<'a> Reader<'a> {
         }
         // Memory: a frame write takes what it covers, and a plain store of a register or a number
         // to a slot the function alone writes puts it there.
-        for m in facts.used_memory() {
-            if !writes(m.access()) || i.mnemonic() == Mnemonic::Lea {
-                continue;
-            }
-            let Some(to) = old.place(i, m) else {
-                continue;
-            };
-            let width = match repeat(i, &old, element(i, m)) {
-                Repeat::Once(n) | Repeat::Times(n) => Some(n),
-                Repeat::Unknown => None,
-            };
-            state.overwrite(to, width, surely(m.access()));
+        for (to, width, surely) in old.writes(i, facts) {
+            state.overwrite(to, width, surely);
             if let Some((key, slot)) = stored(i, &old, to, taken) {
                 state.put(key, slot);
             }
@@ -1235,7 +1344,8 @@ impl<'a> Reader<'a> {
 
     /// What each register may still hold after the call, or the jump out of the function, at `i`: of a
     /// function read, what it leaves there; of code not read, what stood there. Nothing in those it
-    /// returns in ([`Reader::returned`]), nor in those it keeps.
+    /// returns in ([`Reader::returned`]), nor in those it keeps. An address of the stack is said only of a
+    /// function read: what any other leaves no compiler knows.
     fn left(&mut self, start: u64, i: &Instruction, state: &State) -> [From; 16] {
         let held = |r: usize| state.registers[r].from() | state.left_by_calls[r];
         let mut left = [0; 16];
@@ -1246,21 +1356,20 @@ impl<'a> Reader<'a> {
             _ => None,
         };
         for r in VOLATILE {
-            left[r] = !FRAME
-                & match &callee {
-                    _ if r == RAX || r == RDX => 0,
-                    Some(callee) => (0..INPUTS.len())
-                        .filter(|n| callee.leaves[r] & (1 << n) != 0)
-                        .fold(0, |all, n| all | held(INPUTS[n])),
-                    None => held(r),
-                };
+            left[r] = match &callee {
+                _ if r == RAX || r == RDX => 0,
+                Some(callee) => (0..INPUTS.len())
+                    .filter(|n| callee.leaves[r] & (1 << n) != 0)
+                    .fold(0, |all, n| all | held(INPUTS[n])),
+                None => held(r) & !FRAME,
+            };
         }
         left
     }
 
     /// How many registers the import `nid` of `library` may take: as many as its ceiling allows, and
     /// every one where it has none that counts.
-    fn taken(&mut self, nid: &str, library: Option<&str>) -> usize {
+    pub fn taken(&mut self, nid: &str, library: Option<&str>) -> usize {
         let Some((library, most)) = library.zip(self.code.ceilings.of(library, nid)) else {
             return PASSED;
         };
@@ -1270,7 +1379,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Where a call goes, or a jump out of the function; `None` for any other instruction.
-    fn target(&self, i: &Instruction) -> Option<Target> {
+    pub fn target(&self, i: &Instruction) -> Option<Target> {
         let named = |import: Option<&(String, Option<String>)>| {
             import.map(|(nid, library)| Target::Import(nid.clone(), library.clone()))
         };
@@ -1309,12 +1418,7 @@ impl<'a> Reader<'a> {
             }
             leaks(i, state, facts, &taken, &mut out);
             // A register used as a call left it.
-            for r in facts.used_registers().iter().filter(|r| reads(r.access())) {
-                let n = r.register().full_register().number();
-                if r.register().is_gpr() && r.register().size() > state.written_low[n] {
-                    out.lose(state.left_by_calls[n], "unknown-pointer");
-                }
-            }
+            out.lose(state.left_over(facts), "unknown-pointer");
             out.lose(state.dropped, "stack");
             if is_system_call(i) {
                 let passed = given(&state.inputs()[..PASSED]) | state.registers[10].from();
@@ -1507,14 +1611,14 @@ fn surely(access: OpAccess) -> bool {
     matches!(access, OpAccess::Write | OpAccess::ReadWrite)
 }
 
-fn writes(access: OpAccess) -> bool {
+pub fn writes(access: OpAccess) -> bool {
     matches!(
         access,
         OpAccess::Write | OpAccess::CondWrite | OpAccess::ReadWrite | OpAccess::ReadCondWrite
     )
 }
 
-fn reads(access: OpAccess) -> bool {
+pub fn reads(access: OpAccess) -> bool {
     matches!(
         access,
         OpAccess::Read | OpAccess::CondRead | OpAccess::ReadWrite | OpAccess::ReadCondWrite
@@ -1522,7 +1626,7 @@ fn reads(access: OpAccess) -> bool {
 }
 
 /// The instructions that may follow `i`, the one a compare of two numbers decides alone.
-fn successors(i: &Instruction, state: &State) -> Vec<u64> {
+pub fn successors(i: &Instruction, state: &State) -> Vec<u64> {
     let (to, next) = (i.near_branch_target(), i.next_ip());
     match i.flow_control() {
         FlowControl::Next | FlowControl::Call | FlowControl::IndirectCall => vec![next],
@@ -1938,16 +2042,21 @@ fn numbers(registers: u16) -> impl Iterator<Item = usize> {
 /// What a result `i` makes in a way not followed may be made from: the registers it reads and what
 /// it loads.
 fn made_from(i: &Instruction, state: &State, facts: &InstructionInfo, read: u16) -> From {
-    let registers = numbers(read).fold(0, |m, n| m | state.registers[n].from());
+    given(&sources(i, state, facts, read))
+}
+
+/// The values of the registers `read`, and what `i` loads.
+fn sources(i: &Instruction, state: &State, facts: &InstructionInfo, read: u16) -> Vec<Value> {
+    let registers = numbers(read).map(|n| state.registers[n]);
     let memory = facts.used_memory().iter().filter(|m| reads(m.access()));
-    memory.fold(registers, |all, m| {
+    let loaded = memory.filter_map(|m| {
         let width = match repeat(i, state, element(i, m)) {
             Repeat::Once(n) | Repeat::Times(n) => Some(n),
             Repeat::Unknown => None,
         };
-        let loaded = state.place(i, m).map(|a| state.load(a, width));
-        all | loaded.map_or(0, Value::from)
-    })
+        Some(state.load(state.place(i, m)?, width))
+    });
+    registers.chain(loaded).collect()
 }
 
 /// How many of the low bytes of a general register a write of `r`, it or a part of it, covers.
@@ -1979,15 +2088,20 @@ fn compares(i: &Instruction) -> bool {
     )
 }
 
-/// What `i` takes out of the registers and slots the reading follows: to memory that is no slot of
-/// the function's own, to a vector or another register, or to where no rule here says.
-fn leaks(
-    i: &Instruction,
-    state: &State,
-    facts: &InstructionInfo,
-    taken: &Taken,
-    out: &mut Summary,
-) {
+/// How `i` takes what it reads out of the registers and slots the reading follows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Leak {
+    /// To memory that is no slot of the function's own, or to a register that is no general one.
+    Stored,
+    /// A register no convention passes anything in, pushed to align the stack.
+    Kept,
+    /// To where no rule here says.
+    Instruction,
+}
+
+/// What `i`, neither a call nor a jump by a register, does with an argument it reads that is not
+/// followed.
+fn leak(i: &Instruction, state: &State, facts: &InstructionInfo, taken: &Taken) -> Vec<Leak> {
     use Mnemonic as M;
     let harmless = matches!(
         i.mnemonic(),
@@ -1999,6 +2113,45 @@ fn leaks(
             | M::Prefetcht2
             | M::Prefetchw
     );
+    let mut out = Vec::new();
+    let mut writes_memory = false;
+    for m in facts.used_memory().iter().filter(|m| writes(m.access())) {
+        writes_memory = true;
+        let to = state.place(i, m);
+        if to.is_some_and(|to| stored(i, state, to, taken).is_some()) {
+            continue;
+        }
+        let source = i.op_count().saturating_sub(1);
+        let kept =
+            matches!(i.mnemonic(), M::Push | M::Mov) && is_leftover(state.operand(i, source));
+        if kept && to.is_some_and(|to| to.from() & FRAME != 0) {
+            out.push(Leak::Kept);
+        } else {
+            out.push(Leak::Stored);
+        }
+    }
+    let written = || facts.used_registers().iter().filter(|r| writes(r.access()));
+    if written().any(|r| !r.register().is_gpr()) {
+        out.push(Leak::Stored);
+    } else if !writes_memory
+        && written().next().is_none()
+        && !compares(i)
+        && i.flow_control() == FlowControl::Next
+        && !harmless
+    {
+        out.push(Leak::Instruction);
+    }
+    out
+}
+
+/// What `i` takes of the arguments to where the reading does not follow it.
+fn leaks(
+    i: &Instruction,
+    state: &State,
+    facts: &InstructionInfo,
+    taken: &Taken,
+    out: &mut Summary,
+) {
     if is_call(i) || i.flow_control() == FlowControl::IndirectBranch {
         // Through the pointer itself.
         let why = if is_call(i) {
@@ -2015,33 +2168,12 @@ fn leaks(
     if from == 0 {
         return;
     }
-    let mut writes_memory = false;
-    for m in facts.used_memory().iter().filter(|m| writes(m.access())) {
-        writes_memory = true;
-        let to = state.place(i, m);
-        if to.is_some_and(|to| stored(i, state, to, taken).is_some()) {
-            continue;
+    for leak in leak(i, state, facts, taken) {
+        match leak {
+            Leak::Stored => out.lose(from, "stored"),
+            Leak::Kept => out.left |= from,
+            Leak::Instruction => out.lose(from, "instruction"),
         }
-        let source = i.op_count().saturating_sub(1);
-        let kept =
-            matches!(i.mnemonic(), M::Push | M::Mov) && is_leftover(state.operand(i, source));
-        if kept && to.is_some_and(|to| to.from() & FRAME != 0) {
-            // A register no convention passes anything in, pushed to align the stack.
-            out.left |= from;
-        } else {
-            out.lose(from, "stored");
-        }
-    }
-    let written = || facts.used_registers().iter().filter(|r| writes(r.access()));
-    if written().any(|r| !r.register().is_gpr()) {
-        out.lose(from, "stored");
-    } else if !writes_memory
-        && written().next().is_none()
-        && !compares(i)
-        && i.flow_control() == FlowControl::Next
-        && !harmless
-    {
-        out.lose(from, "instruction");
     }
 }
 

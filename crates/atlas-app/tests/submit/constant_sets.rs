@@ -1519,3 +1519,5 @@ fn a_family_with_two_names_for_a_number_is_bound() {
     let now = "int map_flags(void);\nint map_flags(void) { return MAP_PRIVATE | MAP_COPY; }";
     assert_eq!(compiles(&app, now), [true, true]);
 }
+#[path = "field_sets.rs"]
+mod field_sets;

@@ -103,6 +103,8 @@ fn subject_of(at: &str) -> (String, Option<String>) {
 /// others (atl-107.65).
 pub(crate) struct Checked {
     faults: Vec<Fault>,
+    /// The readings of a person's that the tool did not verify.
+    not_verified: BTreeSet<String>,
     outputs: Result<Outputs, String>,
 }
 
@@ -118,9 +120,14 @@ impl Checked {
         next: &mut dyn FnMut() -> Result<(), String>,
     ) -> Result<Checked, String> {
         let faults = faults(platform, side, root, libraries, files);
+        let not_verified = libraries
+            .iter()
+            .flat_map(|library| side.library_not_verified(library))
+            .collect();
         next()?;
         Ok(Checked {
             faults,
+            not_verified,
             outputs: outputs(side),
         })
     }
@@ -129,6 +136,7 @@ impl Checked {
     pub fn none(why: &str) -> Checked {
         Checked {
             faults: Vec::new(),
+            not_verified: BTreeSet::new(),
             outputs: Err(why.to_string()),
         }
     }
@@ -274,10 +282,16 @@ pub(crate) fn contradictions(
             _ => fixed.push(f.shown.clone()),
         }
     }
+    let not_verified: Vec<String> = head
+        .not_verified
+        .difference(&base.not_verified)
+        .cloned()
+        .collect();
     let facts = Found::Conflicts {
         new: conflicts,
         gone: fixed.len(),
         unreadable: unreadable.len(),
+        not_verified: not_verified.clone(),
     };
     let mut lines: Vec<String> = unreadable
         .iter()
@@ -285,6 +299,7 @@ pub(crate) fn contradictions(
         .collect();
     lines.extend(new.iter().map(|n| format!("new: {n}")));
     lines.extend(fixed.iter().map(|n| format!("gone: {n}")));
+    lines.extend(not_verified);
     let checked = if libraries.is_empty() {
         "no library".to_string()
     } else {
@@ -841,18 +856,22 @@ pub(crate) fn merged(first: ReviewCheck, other: ReviewCheck, platform: &str) -> 
                 mut new,
                 gone,
                 unreadable,
+                mut not_verified,
             }),
             Some(Found::Conflicts {
                 new: n2,
                 gone: g2,
                 unreadable: u2,
+                not_verified: v2,
             }),
         ) => {
             new.extend(n2);
+            not_verified.extend(v2);
             Some(Found::Conflicts {
                 new,
                 gone: gone + g2,
                 unreadable: unreadable + u2,
+                not_verified,
             })
         }
         (
@@ -894,6 +913,28 @@ pub(crate) fn merged(first: ReviewCheck, other: ReviewCheck, platform: &str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a person read and the tool did not verify is said of the side that brings it, and is no
+    /// contradiction.
+    #[test]
+    fn a_reading_not_verified_is_said_and_is_no_conflict() {
+        let side = |said: &[&str]| Checked {
+            not_verified: said.iter().map(|s| s.to_string()).collect(),
+            ..Checked::none("no output is asked for")
+        };
+        let of = |base: &[&str], head: &[&str]| {
+            let c = contradictions(&side(base), &side(head), &BTreeSet::new(), &[]);
+            assert_eq!(c.outcome, Outcome::Pass);
+            let Some(Found::Conflicts { not_verified, .. }) = c.found else {
+                panic!("{:?}", c.found)
+            };
+            (not_verified, c.lines)
+        };
+        let (new, lines) = of(&["A"], &["A", "B"]);
+        assert_eq!(new, ["B"]);
+        assert!(lines.contains(&"B".to_string()) && !lines.contains(&"A".to_string()));
+        assert_eq!(of(&["A"], &["A"]).0, Vec::<String>::new());
+    }
 
     #[test]
     fn a_fault_s_library_is_the_whole_name_of_its_file() {

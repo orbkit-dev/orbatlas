@@ -362,18 +362,31 @@ pub struct RowsAsk {
 }
 
 /// ATL-85: the step of a function a type of one's own is made from: what it returns, or an
-/// argument (from 0).
+/// argument (from 0); or a field of the structure that `layout`, one of the function's, is of
+/// (atl-107.96), by the index a [`crate::Edit::Field`] gives.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "of", rename_all = "snake_case")]
 pub enum OwnFor {
-    Returns { function: FunctionId },
-    Param { function: FunctionId, index: usize },
+    Returns {
+        function: FunctionId,
+    },
+    Param {
+        function: FunctionId,
+        index: usize,
+    },
+    Field {
+        function: FunctionId,
+        layout: String,
+        index: usize,
+    },
 }
 
 impl OwnFor {
     pub fn function(&self) -> &FunctionId {
         match self {
-            OwnFor::Returns { function } | OwnFor::Param { function, .. } => function,
+            OwnFor::Returns { function }
+            | OwnFor::Param { function, .. }
+            | OwnFor::Field { function, .. } => function,
         }
     }
 
@@ -383,6 +396,7 @@ impl OwnFor {
         match self {
             OwnFor::Returns { .. } => "returns".into(),
             OwnFor::Param { index, .. } => format!("{index}.type"),
+            OwnFor::Field { index, .. } => format!("fields.{index}.type"),
         }
     }
 }

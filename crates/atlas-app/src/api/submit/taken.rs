@@ -319,8 +319,11 @@ impl App {
         let files = self.on(&function.library, |wb| {
             wb.session.annotation_files().map_err(unread)
         })?;
-        let one = |uses: &mut Uses, doc: &Map<String, Value>, path: &std::path::Path| {
-            annotated(doc, path, set, own, uses);
+        let one = |uses: &mut Uses,
+                   names: &Map<String, Value>,
+                   doc: &Map<String, Value>,
+                   path: &std::path::Path| {
+            annotated(doc, path, (names, set), own, uses);
             if structures(true, doc).any(|name| name == set) {
                 uses.others
                     .insert(format!("the structure {set} of {}", path.display()));
@@ -328,7 +331,7 @@ impl App {
         };
         let mut out = uses(&before.names, set, own);
         for (path, doc) in &files {
-            one(&mut out, doc, path);
+            one(&mut out, &before.names, doc, path);
         }
         for (platform, names, files) in self.library_elsewhere(before)? {
             // Another platform's own set of the name is what its types mean.
@@ -337,7 +340,7 @@ impl App {
             }
             let mut theirs = uses(&names, set, own);
             for (path, doc) in &files {
-                one(&mut theirs, doc, path);
+                one(&mut theirs, &names, doc, path);
             }
             let on = |user: String| match user.contains(" of ") {
                 true => user,

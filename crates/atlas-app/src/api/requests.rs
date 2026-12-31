@@ -1748,6 +1748,39 @@ impl App {
         if let Some(r) = refusals.into_iter().next() {
             return Err(at_row(r.row, r.field.key(), r.why));
         }
+        // A value may be read where another image uses the field that the set is made for.
+        let given = match of {
+            Some(atlas_api::OwnFor::Field {
+                function,
+                layout,
+                index,
+            }) => {
+                let of = layout_subject(layout)?;
+                if of != (function.library.as_str(), function.function.as_str()) {
+                    return Err(refused(format!(
+                        "the layout {layout} is of another function than {}",
+                        function.function
+                    )));
+                }
+                let l = self.layout_findings_image(layout, image)?.0;
+                let field = l.fields.iter().find(|f| f.index == *index);
+                let field = field.filter(|_| l.name.is_some()).ok_or_else(|| {
+                    refused(format!("the structure of {layout} has no field {index}"))
+                })?;
+                let width =
+                    atlas_choices::constant_sets::Integer::of(base).map_or(0, |i| i.bits / 8);
+                self.on_image(library, image, |wb| {
+                    let names = wb.session.names();
+                    let entry = wb.session.structure_entry(layout);
+                    let entry = entry.map(|i| &wb.session.list("structures")[i]);
+                    let field_use = crate::reading::field::field_use;
+                    let measured = wb.session.measured();
+                    Ok(entry
+                        .and_then(|entry| field_use(names, measured, entry, field.offset, width)))
+                })?
+            }
+            _ => None,
+        };
         // The rows that say something, each with its value read by the rule the refusals use.
         let mut values = Vec::new();
         for (i, r) in rows.iter().enumerate() {
@@ -1765,7 +1798,7 @@ impl App {
             };
             // The source read as the value's is, refused at its row.
             self.on_image(library, image, |wb| {
-                constant_edit(wb, set, &ask).map(|_| ())
+                constant_edit(wb, set, &ask, given.as_ref()).map(|_| ())
             })
             .map_err(|e| match e {
                 Refusal::Refused { why, .. } => at_row(i, "source", why),
@@ -1798,6 +1831,10 @@ impl App {
                 Some("note"),
             ));
         }
+        // The field first: what a value is read at may rest on it.
+        if let (Some(atlas_api::OwnFor::Field { layout, index, .. }), Some(s)) = (of, &source) {
+            out.push(self.field_request(layout, *index, Part::Type, set, s, image)?);
+        }
         for v in values {
             out.push(self.constant(library, set, v, Some("rows")));
         }
@@ -1814,6 +1851,7 @@ impl App {
         }
         if let (Some(of), Some(s)) = (of, source) {
             let edit = match of {
+                atlas_api::OwnFor::Field { .. } => return Ok(out),
                 atlas_api::OwnFor::Returns { function } => Edit::Returns {
                     function: function.clone(),
                     ty: set.to_string(),
@@ -1976,13 +2014,15 @@ pub(crate) fn held_value(
 }
 
 /// The edit of set `name` `ask` is, its source read by the session from its pick as a
-/// function's is.
+/// function's is. `given` is the field that the same edit makes the set the type of.
 pub(crate) fn constant_edit(
     workbench: &crate::workbench::Workbench,
     name: &str,
     ask: &ConstantAsk,
+    given: Option<&crate::reading::field::FieldUse>,
 ) -> Result<crate::constants::Edit, Refusal> {
     use crate::constants::Edit as E;
+    let set = name;
     let name = name.to_string();
     let (function, about) = match ask {
         ConstantAsk::Bind { target, .. } => crate::reading::binding_subject(target),
@@ -2023,7 +2063,18 @@ pub(crate) fn constant_edit(
             name,
             value: *value,
             value_name: value_name.clone(),
-            source: source("value", s)?,
+            source: {
+                let (s, _) = workbench
+                    .session
+                    .source_of("value", &[], &pick_map(s), &|_| None)
+                    .map_err(|r| refused(r.message))?;
+                let mut uses = workbench.field_uses(set);
+                uses.extend(given.cloned());
+                match workbench.value_refusal(&s, None, about, *value, &uses) {
+                    Some(r) => return Err(refused(r.message)),
+                    None => s,
+                }
+            },
             note: note.clone(),
         },
         ConstantAsk::Note(note) => E::Note {

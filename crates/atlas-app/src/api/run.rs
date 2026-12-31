@@ -535,7 +535,7 @@ impl App {
                 self.on_layout_image(lib, key, image, |wb| wb.take_freebsd(key).map_err(refused))
             }
             Req::Constant { lib, set, ask, .. } => self.on_image(lib, image, |wb| {
-                let edit = constant_edit(wb, set, ask)?;
+                let edit = constant_edit(wb, set, ask, None)?;
                 held_value(&wb.session, &edit)?;
                 wb.session
                     .edit_constants(&edit)

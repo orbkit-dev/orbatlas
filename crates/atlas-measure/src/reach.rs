@@ -19,7 +19,7 @@ use atlas_image::image::{Image, Imported};
 
 pub use ceiling::Ceilings;
 pub use value::{Base, Steps, Value};
-pub use walk::{Reader, Summary};
+pub use walk::{Known, Reader, State, Summary, Target};
 
 /// An image's code as the reading takes it: its functions' extents and bytes, and what its import
 /// tables name.

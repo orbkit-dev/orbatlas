@@ -410,6 +410,7 @@ impl FamilyPanel {
             OwnFor::Param { index, .. } => {
                 format!("{function}, {}", crate::words::argument(*index))
             }
+            OwnFor::Field { .. } => format!("a field of a structure of {function}"),
         };
         let mut panel = FamilyPanel {
             of: Some(own.of.clone()),

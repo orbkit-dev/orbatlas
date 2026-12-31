@@ -15,6 +15,9 @@ use serde_json::Value;
 use crate::corpus_source::Verdict;
 
 pub(crate) mod caller;
+pub(crate) mod field;
+mod follow;
+mod ways;
 pub(crate) use caller::signature_caller;
 
 /// The image binding used by the evidence gate. A FreeBSD `at` is a file/line,
@@ -1149,6 +1152,16 @@ pub(crate) fn source_faults_in<'a>(
             if !scopes[i].contains(c.entry.0, c.entry.1) {
                 continue;
             }
+            if let Some(held) =
+                value_elsewhere(&c, doc, complete, &mut scopes[i], code.as_ref(), root)
+            {
+                if let field::Held::NotFollowed(why) = &held {
+                    pending.push(fault_of(&c, field::NOT_FOLLOWED, &not_verified(why)));
+                } else {
+                    said(held.into(), &c, &mut faults, &mut pending);
+                }
+                continue;
+            }
             let ownership = entry_images(&c, doc, complete, store);
             let observed = matches!(ownership, EntryImages::Observed);
             let mut caller_start = None;
@@ -1210,9 +1223,7 @@ pub(crate) fn source_faults_in<'a>(
                 let measured = measured.selected.as_ref();
                 let key = (i, crate::code::canonical_image(image).to_string());
                 let read = read_in.entry(key).or_insert_with(|| {
-                let store = store.ok_or(
-                    "no store is read (--store, ORBATLAS_STORE or the configuration's store)",
-                )?;
+                let store = store.ok_or(NO_STORE)?;
                 let library = measured["library"].as_str().unwrap_or("unknown");
                 let mut names =
                     serde_json::json!({"schema": atlas_choices::names::SCHEMA, "library": library});
@@ -1311,30 +1322,132 @@ pub(crate) fn source_faults_in<'a>(
                     complete["image"]["firmware"]
                 ))
             };
-            match verdict {
-                Verdict::Holds => {}
-                Verdict::Refused { code, why, .. } => faults.push(SourceFault {
-                    cited: c.clone(),
-                    fault: Fault {
-                        arguments: None,
-                        at: c.place.clone(),
-                        code,
-                        message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
-                    },
-                }),
-                Verdict::Unverified(why) => pending.push(SourceFault {
-                    cited: c.clone(),
-                    fault: Fault {
-                        arguments: None,
-                        at: c.place.clone(),
-                        code: "reading-not-verified",
-                        message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
-                    },
-                }),
-            }
+            said(verdict, &c, &mut faults, &mut pending);
         }
     }
     (faults, pending)
+}
+
+/// Why no reading is held to an image where no store is read.
+const NO_STORE: &str = "no store is read (--store, ORBATLAS_STORE or the configuration's store)";
+
+/// A value read in another image, held to the use of the field that its set is the type of
+/// (atl-107.96); `None` for any other source. One of a set that a function uses too stays what it was
+/// where the image is measured: a call site's fact.
+fn value_elsewhere(
+    c: &Cited<'_>,
+    doc: &serde_json::Map<String, Value>,
+    complete: &Value,
+    scope: &mut crate::versions::EntryScopes<'_>,
+    code: Option<&crate::code::Code>,
+    root: Option<&std::path::Path>,
+) -> Option<field::Held> {
+    if c.kind != EntryKind::ConstantValue || !field::is_foreign(c.source, complete) {
+        return None;
+    }
+    let (set, value) = set_value(c)?;
+    let uses = field::field_uses(doc, complete, set, |s| scope.contains("structures", s));
+    let image = source_image(c.source).unwrap_or("");
+    let ours = !uses.is_empty()
+        && (field::only_fields(doc, set)
+            || code.is_some_and(|code| code.source_measurement(complete, image, root).is_err()));
+    ours.then(|| match code {
+        Some(code) => field::value_read(code, c.source, value, &uses, complete, root),
+        None => field::Held::Unread(NO_STORE.into()),
+    })
+}
+
+/// The values of `doc` that a person read at a field in another image and that this tool did not
+/// verify, each with why: they are kept, and whoever takes them is told (atl-107.96).
+pub(crate) fn values_not_verified(
+    doc: &serde_json::Map<String, Value>,
+    measurements: &[&Value],
+    store: Option<&std::path::Path>,
+    root: Option<&std::path::Path>,
+) -> Vec<String> {
+    let of = |complete: &Value| {
+        let cited = cited(doc).into_iter().filter(|c| {
+            c.kind == EntryKind::ConstantValue
+                && c.source["kind"] == "reading"
+                && field::is_foreign(c.source, complete)
+        });
+        cited.collect::<Vec<_>>()
+    };
+    let mut out = Vec::new();
+    for complete in measurements {
+        let cited = of(complete);
+        if cited.is_empty() {
+            continue;
+        }
+        let code = store.map(|store| crate::code::Code::open(store, complete));
+        let mut scope = crate::versions::EntryScopes::new(doc, complete);
+        for c in cited {
+            if !scope.contains(c.entry.0, c.entry.1) {
+                continue;
+            }
+            let held = value_elsewhere(&c, doc, complete, &mut scope, code.as_ref(), root);
+            if let Some(field::Held::NotFollowed(why) | field::Held::Unread(why)) = held {
+                let values = c.entry.1["values"].as_array().into_iter().flatten();
+                let number = set_value(&c).map(|(_, value)| value);
+                let named = values
+                    .filter(|v| v["value"].as_i64() == number)
+                    .find_map(|v| v["name"].as_str());
+                let name = named.unwrap_or(&c.place);
+                let line = format!(
+                    "{name}, read at {} of {}",
+                    c.source["at"].as_str().unwrap_or("?"),
+                    c.source["image"].as_str().unwrap_or("?")
+                );
+                out.push(format!("{line}, is {}", not_verified(&why)));
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn not_verified(why: &str) -> String {
+    format!("not verified by this tool: {why}")
+}
+
+fn fault_of<'a>(c: &Cited<'a>, code: &'static str, why: &str) -> SourceFault<'a> {
+    SourceFault {
+        cited: c.clone(),
+        fault: atlas_choices::names::Fault {
+            arguments: None,
+            at: c.place.clone(),
+            code,
+            message: format!("{} {}: {why}", c.source["image"], c.source["at"]),
+        },
+    }
+}
+
+/// Put what `verdict` says of the reading `c` with the refused or with those not verified.
+fn said<'a>(
+    verdict: Verdict,
+    c: &Cited<'a>,
+    faults: &mut Vec<SourceFault<'a>>,
+    pending: &mut Vec<SourceFault<'a>>,
+) {
+    let (code, why, to) = match verdict {
+        Verdict::Holds => return,
+        Verdict::Refused { code, why, .. } => (code, why, faults),
+        Verdict::Unverified(why) => ("reading-not-verified", why, pending),
+    };
+    to.push(fault_of(c, code, &why));
+}
+
+/// The set and the value that a value's source backs.
+fn set_value<'a>(c: &Cited<'a>) -> Option<(&'a str, i64)> {
+    let entry = c.entry.1;
+    let sources = |v: &Value| {
+        let mut all = v["sources"].as_array().into_iter().flatten();
+        all.any(|s| std::ptr::eq(s, c.source))
+    };
+    let values = entry["values"].as_array()?;
+    let value = values.iter().find(|v| sources(v))?;
+    Some((entry["set"].as_str()?, value["value"].as_i64()?))
 }
 
 /// ATL-84: every source of `doc` read in a caller corpus held to the store at `store`

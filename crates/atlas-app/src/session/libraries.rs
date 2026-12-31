@@ -612,6 +612,28 @@ impl Session {
         self.faults_with_annotations(lib, &files)
     }
 
+    /// What of the names file at `path`, of a library opened, a person read and this tool did not
+    /// verify ([`crate::reading::values_not_verified`]).
+    pub(crate) fn not_verified(&self, path: &Path) -> Vec<String> {
+        let others = self.others.borrow();
+        let found = std::iter::once(&self.lib)
+            .chain(others.values().flatten())
+            .chain(self.across.values())
+            .find(|lib| lib.path.as_path() == path);
+        let Some(lib) = found else {
+            return Vec::new();
+        };
+        let measurements: Vec<_> = std::iter::once(&lib.image)
+            .chain(lib.older.iter().map(|(_, m)| m))
+            .collect();
+        crate::reading::values_not_verified(
+            &lib.names,
+            &measurements,
+            self.images.as_ref().map(|(store, _)| store.as_path()),
+            self.annotations_root.as_deref().and_then(Path::parent),
+        )
+    }
+
     fn faults_with_annotations(
         &self,
         lib: &Library,

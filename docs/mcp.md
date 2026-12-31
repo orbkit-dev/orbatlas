@@ -544,7 +544,9 @@ the binding:
  "source": {"kind": "model-reading", "...": "..."}}
 ```
 
-`of` for a parameter is `{"of": "param", "function": {...}, "index": 0}`; `bind` is
+`of` for a parameter is `{"of": "param", "function": {...}, "index": 0}`, and for a field of a
+structure of the function `{"of": "field", "function": {...}, "layout": "libSceTiny:<NID>:arg0",
+"index": 1}` ([below](#constants-of-a-field)); `bind` is
 `{"target": "returns", "function": {...}}` or `{"target": "param", "function": {...}, "param": 0}`.
 The set, its type and the function's other choices go in one batch.
 
@@ -564,8 +566,8 @@ The set, its type and the function's other choices go in one batch.
   with the negative number. Its name is not a word of C or C++, a type, a function, an
   object, a structure or a set of the library, nor the name of another number there: the header
   defines each name once.
-- Another function uses the set by its name: a `param` or `returns` edit with `SceTinyMode` as the
-  type. The set is not made again.
+- Another function uses the set by its name: a `param`, `returns` or `field` edit with `SceTinyMode`
+  as the type. The set is not made again.
 - `constant_value` (`library`, `set`, `value`, `name`, `source`) adds a value to a set that the
   submitted function uses. It changes a value, and `constant_remove_value` removes one, only where no
   other function, structure or global uses the set. The refusal names the others. A value that the
@@ -675,6 +677,56 @@ Frames are newline-delimited JSON-RPC 2.0, capped at 1 MiB per input message. Re
 immediately. Notifications have no reply, EOF ends the session, protocol errors are JSON-RPC
 errors, and API refusals are tool results with `isError: true`. Calls run sequentially; cancellation
 notifications do not interrupt an in-flight decompilation.
+
+### Constants of a field
+
+The values of a field are often tested by another library than the one that fills the structure. A
+value of a set that is the type of a field may cite that library: `image` is its file name, and `at`
+and `insn` are the instruction there that tests or compares the field with the value:
+
+```json
+{"edit": "constant_own", "library": "libSceTiny", "set": "SceTinyButtons", "kind": "flags",
+ "base": "uint32_t",
+ "of": {"of": "field", "function": {"library": "libSceTiny", "function": "..."},
+        "layout": "libSceTiny:<NID>:arg0", "index": 0},
+ "rows": [
+   {"value": "8", "name": "SCE_TINY_BUTTON_OPTIONS",
+    "source": {"kind": "model-reading", "model": "...", "image": "libSceTinyUser.sprx",
+               "at": "0x4f19", "insn": "test cl, 8"}}],
+ "source": {"kind": "model-reading", "...": "the type of the field, read in the function itself"}}
+```
+
+- The image is one of the same platform and firmware, and it imports a function of the library that
+  takes a pointer to the structure: one that the structure is laid over an argument of, or that has
+  the pointer as the type of a parameter. The image does not have to be measured.
+- The tool follows the structure in that image from the call of the import, through registers, the
+  frame and direct calls, to the instruction. It takes `test` and `bt` with an immediate, `and` with
+  one where only the zero of the result is asked for, the sign tests, and `cmp` with an immediate
+  where `e` or `ne` decides, of the field's own bytes. The
+  number is counted in the field: `test byte ptr [r14+6], 0x40` of a 32-bit field at +4 is 0x400000.
+- Refused are a number that is not the one there, a test of another field, and an instruction that
+  compares nothing with a number, as an `and` that only masks.
+- What is not followed is refused for a model: a buffer that is not known to be the structure; a value
+  that is shifted first or kept in memory; a field that the code may have written since the call. It
+  may have where the structure, or anything below it in the same frame, is given to another import or
+  to an indirect call; where its address was stored and a call follows; and where the code writes
+  through what such a call handed back, or gives that on. In a function that is given the structure a
+  write counts on whichever way it is. In the function that has the structure in its frame it counts
+  too, but for a store of zero over the whole field. A function that has the structure of its argument
+  filled is read as a caller in the image calls it that has the structure in its frame. Without one the
+  structure may be the image's own data, what another argument points to, or at any address out of
+  memory. An import with no measured ceiling of its arguments may take every register. A function with
+  a jump through a register or memory shows nothing, as one with a jump table for a switch, unless the
+  code shows that the jump leaves: the function closed a frame of its own before it, the target is a
+  pointer loaded whole and at no index, and the function has no instruction that no way is seen to lead
+  to. Cite another test of the same value where there is one.
+- A person's reading of it is taken, and the save, the review and check say that the tool did not
+  verify it.
+- Everything else of the submission stays with the function's own code: the name and the type of the
+  field, and each value of a set that a parameter or a return has.
+- The structure's functions use the set. Its values are changed or removed only where no other
+  function is given the structure and nothing else uses the set.
+- The instruction proves the number and not the name. The name is a reading of its own.
 
 ### Variable reasons and changed C
 

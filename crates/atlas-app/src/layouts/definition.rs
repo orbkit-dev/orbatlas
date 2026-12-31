@@ -268,7 +268,9 @@ pub struct FieldRow {
     pub faults: Vec<String>,
     /// What was measured under it.
     pub evidence: String,
-    /// Its sources, as serve labels each ([`crate::cite::cite`], ps4-abi ABI-136.9).
+    /// Its sources, as serve labels each ([`crate::cite::cite`], ps4-abi ABI-136.9); after them, for
+    /// a field whose type is a set, those of the set's values that were read in another library's
+    /// image, each behind the value's name (atl-107.96).
     pub cited: Vec<crate::cite::Cited>,
 }
 
@@ -296,7 +298,20 @@ pub fn field_rows(session: &Session, faults: &[Fault], m: &Model) -> Vec<FieldRo
                     .filter(|x| x.at.starts_with(&here))
                     .map(|x| x.code.to_string())
                     .collect(),
-                cited: crate::cite::cited(f, session.freebsd_trees()),
+                cited: {
+                    let trees = session.freebsd_trees();
+                    let whole = session.original_measurement.as_ref();
+                    let complete = whole.unwrap_or_else(|| session.measured());
+                    let read = crate::reading::field::elsewhere(session.names(), &ty, complete);
+                    let read = read.into_iter().map(|(name, source)| {
+                        let mut cited = crate::cite::cite(source, trees);
+                        cited.label = format!("{name}: {}", cited.label);
+                        cited
+                    });
+                    let mut cited = crate::cite::cited(f, trees);
+                    cited.extend(read);
+                    cited
+                },
                 evidence: session.field_evidence(
                     &m.keys[0],
                     offset,

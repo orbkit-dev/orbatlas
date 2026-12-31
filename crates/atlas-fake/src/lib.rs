@@ -1184,6 +1184,21 @@ impl Fake {
             }
             e => {
                 self.apply_shape(e);
+                if let Edit::ConstantOwn {
+                    set,
+                    of: Some(atlas_api::OwnFor::Field { layout, index, .. }),
+                    source: Some(source),
+                    ..
+                } = e
+                {
+                    self.apply_shape(&Edit::Field {
+                        layout: layout.clone(),
+                        index: *index,
+                        part: atlas_api::Part::Type,
+                        text: set.clone(),
+                        source: source.clone(),
+                    });
+                }
                 self.apply_constant(e);
             }
         }

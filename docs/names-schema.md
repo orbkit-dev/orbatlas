@@ -326,6 +326,50 @@ headers declare as a type (`clockid_t`) is that header's: no typedef of ours.
   used at), a return (the width it is established at), by a binding of the parameter, of the
   return or of a type, or by spelling the set's name. A field is held by its structure's rules, its
   type sized by the base; a libc function's parameter is measured by no record of the file.
+- **A field's set may be read in another image** (atl-107.96): the source of a value of such a set
+  may have as its `image` a library that imports a function taking the structure, with `at` and
+  `insn` the instruction there that compares the field with the value. The entry has no key for it:
+  the field and the functions follow from the file, and check holds them each time. A `reading`
+  that the tool could not follow is evidence as any other: the header and the manual say nothing of
+  it, and the save, the review and check (`pending: reading-not-followed`) say that the tool did not
+  verify it. One whose image is not in the store is `reading-not-verified`, as everywhere.
+  Such a source proves the value under assumptions that nothing checks:
+  - Code that is not read keeps no address of the structure for later.
+  - A write through a pointer that nothing ties to the structure does not reach it. For a function
+    that has the structure of an argument filled, a caller in the image ties it: one that has the
+    structure in its own frame, and shows where the address goes. Read without such a caller, the
+    structure may be anywhere but in the function's own frame. A write then ends the field if it goes
+    through another argument, to the image's or a thread's own data, or to an address out of memory,
+    and so does a call that is not read.
+  - The direction flag is clear at the start of every function and after every call, as the ABI says.
+  - A function writes to the frame of its caller only through a pointer, and does not read a register
+    that it must keep for its caller.
+  - Where a function has the structure in its own frame, one way from the import to the instruction
+    is enough. On another way the function may set the whole field to zero itself, which leaves
+    nothing that a test can find; the comparison of the field with zero is refused then. Any other
+    write counts on every way: of another value or a part of the field, one in a function that it
+    calls, and one in code that is not read.
+  - The import writes the field on every call. A mark that the function sets before the call and tests
+    after it is taken for a value of the import's.
+
+  **A jump that is not followed ends the proof** in its function, for the instructions behind it are
+  not seen to be led to: the cases of a switch through a jump table. It does not where three
+  things together show that the jump leaves. The function opened a frame on every way to it and closed
+  it again. The target is a pointer loaded whole from a place that no index chose: a fixed address, or
+  a constant distance into what an argument or another such pointer points to. And the ways that are
+  seen lead to every instruction of the function. A jump to an import by its name leaves too. The tool
+  does not read a jump table here, so a test in a function with one is `field-not-followed`, and so is
+  a test in a function that never opens a frame and ends in a call through a pointer. One jump that
+  stays would not be noticed: a computed `goto` to a label that an object keeps, in a function that has
+  closed its frame before it, where other ways lead to each of the labels too.
+
+| code | when |
+|---|---|
+| `field-functions-not-imported` | the image imports no function that takes the structure of a field with the set |
+| `field-value-mismatch` | the instruction compares the field with another number |
+| `field-not-compared` | the instruction compares something else, or nothing with a number |
+| `field-not-followed` | a model's reading, where the tool cannot follow the structure to the instruction |
+
 - **Sized by its base**: wherever names/ spells a type (a parameter's, a field's, what a function
   returns) the set's name is an integer of its base's size, passed in an integer register.
 - **A binding to a type reaches what a function returns**: a return of a type a set is bound to,

@@ -732,8 +732,9 @@ pub fn check_note(id: &str, outcome: Outcome, found: Option<&Found>, said: &str)
             new,
             gone,
             unreadable,
+            not_verified,
         }) => {
-            if new.is_empty() && *unreadable == 0 {
+            let said = if new.is_empty() && *unreadable == 0 {
                 match gone {
                     0 => "nothing conflicts with a measurement".into(),
                     n => format!("nothing new conflicts, and {n} conflicts go"),
@@ -744,6 +745,11 @@ pub fn check_note(id: &str, outcome: Outcome, found: Option<&Found>, said: &str)
                 format!("1 new: {}", conflict_words(&new[0].code))
             } else {
                 format!("{} new conflicts", new.len())
+            };
+            match not_verified.len() {
+                0 => said,
+                1 => format!("{said}; 1 reading of a person's is not verified"),
+                n => format!("{said}; {n} readings of a person's are not verified"),
             }
         }
         Some(Found::Generated {

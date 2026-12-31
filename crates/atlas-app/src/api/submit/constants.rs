@@ -1,17 +1,20 @@
 //! The constants a submission records with its function (atl-107.88). A set is of a library, not
 //! of a function, so the gate holds it to the function by its uses: a new set comes with a
-//! parameter or the return of the submitted function, a value is added to a set that the function
-//! uses, and one is changed or removed only where no other function uses the set. A new set is a
-//! type too, so its name is one that nothing used before.
+//! parameter or the return of the submitted function, or with a field of a structure that it is
+//! given (atl-107.96), a value is added to a set that the function uses, and one is changed or
+//! removed only where no other function uses the set. A function uses the set of a field where a
+//! structure with that field is laid over one of its arguments. A new set is a type too, so its
+//! name is one that nothing used before.
 use super::types::{names_any, typed};
 use super::*;
 use atlas_choices::constant_sets::{self as sets, Target};
 
 /// What a set in a submission has to come with.
 const COMES_WITH: &str = "a submission makes a set only for a parameter or the return of its own \
-     function: name that function in `bind`, or in the `of` of `constant_own`, which also makes the \
-     set its type ({\"of\":\"returns\",\"function\":…} or \
-     {\"of\":\"param\",\"function\":…,\"index\":…})";
+     function, or for a field of a structure that the function is given: name that function in \
+     `bind`, or in the `of` of `constant_own`, which also makes the set the type \
+     ({\"of\":\"returns\",\"function\":…}, {\"of\":\"param\",\"function\":…,\"index\":…} or \
+     {\"of\":\"field\",\"function\":…,\"layout\":…,\"index\":…})";
 
 /// The function a set is bound to, where the binding is to a parameter or the return of one.
 fn bound_function(target: &BindTarget) -> Option<&FunctionId> {
@@ -39,8 +42,9 @@ pub(in crate::api) fn in_its_image(edit: &Edit, submitted: &FunctionId) -> Optio
         base(function);
     }
     if let Edit::ConstantOwn { of: Some(of), .. } = &mut edit {
-        let (atlas_api::OwnFor::Returns { function } | atlas_api::OwnFor::Param { function, .. }) =
-            of;
+        let (atlas_api::OwnFor::Returns { function }
+        | atlas_api::OwnFor::Param { function, .. }
+        | atlas_api::OwnFor::Field { function, .. }) = of;
         base(function);
     }
     Some(edit)
@@ -89,7 +93,8 @@ pub(super) fn refusals(edit: &Edit, submitted: &FunctionId) -> Vec<Refusal> {
                 "a submission takes no `{}`: it makes a set whole with `constant_own` or \
                  `constant_make`, changes values with `constant_value` and \
                  `constant_remove_value`, and uses a set that is there by giving its name as the \
-                 type of a `param` or `returns` edit. Any other change of a set is the owner's",
+                 type of a `param`, `returns` or `field` edit. Any other change of a set is the \
+                 owner's",
                 edit.family()
             ))]
         }
@@ -125,7 +130,7 @@ pub(super) fn refusals(edit: &Edit, submitted: &FunctionId) -> Vec<Refusal> {
             why: format!(
                 "the value {} ({}) has no source: give each row its own `source`, a model-reading \
                  of an instruction of {} or of a function that it calls directly, or of data that \
-                 one of them refers to",
+                 one of them refers to; for a field, of a test of it in another image that uses it",
                 row.value.trim(),
                 row.name.trim(),
                 submitted.function
@@ -149,35 +154,76 @@ pub(super) struct Own<'a> {
     pub(super) at: Option<(&'a std::path::Path, u64)>,
 }
 
+fn list(v: &Value) -> impl Iterator<Item = &Value> {
+    v.as_array().into_iter().flatten()
+}
+
+/// The structures of `names` that have `set` as the type or the binding of a field, or that have such
+/// a structure in one.
+fn holders(names: &Map<String, Value>, set: &str) -> BTreeSet<String> {
+    let bindings = sets::with_own_types(names);
+    let one = BTreeSet::from([set.to_string()]);
+    let mut out = BTreeSet::new();
+    loop {
+        let before = out.len();
+        for entry in names.get("structures").into_iter().flat_map(list) {
+            let name = entry["structure"].as_str().unwrap_or_default();
+            let held = list(&entry["fields"]).any(|f| {
+                let offset = f["offset"].as_u64().unwrap_or(u64::MAX);
+                let ty = f["type"].as_str();
+                ty.is_some_and(|ty| names_any(ty, &one) || names_any(ty, &out))
+                    || sets::bound_to_field(&bindings, name, offset, ty)
+                        .is_some_and(|b| b.set == set)
+            });
+            if held {
+                out.insert(name.to_string());
+            }
+        }
+        if out.len() == before {
+            return out;
+        }
+    }
+}
+
 /// Whether the type or the binding of a parameter, of a field or of what a function returns is
-/// `set`. A pointer to it is a use too: the values are of what is pointed to.
+/// `set`. A pointer to it is a use too: the values are of what is pointed to. A structure that has
+/// the set in a field is used by each function that it is laid over an argument or the result of,
+/// and by each that names it in a type.
 pub(super) fn uses(names: &Map<String, Value>, set: &str, own: &Own) -> Uses {
     let mut out = Uses::default();
     let mut function = |name: &str| {
-        if atlas_shared::nid(name) == own.nid {
+        if name == own.nid || atlas_shared::nid(name) == own.nid {
             out.own = true;
         } else {
             out.others.insert(name.to_string());
         }
     };
-    let one = BTreeSet::from([set.to_string()]);
+    let holders = holders(names, set);
+    let one: BTreeSet<_> = holders.iter().cloned().chain([set.to_string()]).collect();
     let bindings = sets::with_own_types(names);
     let bound = |b: Option<&sets::Binding>| b.is_some_and(|b| b.set == set);
-    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let named = |nid: &str| {
+        let functions = names.get("functions").into_iter().flat_map(list);
+        let mut functions = functions.filter_map(|f| f["function"].as_str());
+        functions
+            .find(|f| atlas_shared::nid(f) == nid)
+            .unwrap_or(nid)
+            .to_string()
+    };
     let mut elsewhere = BTreeSet::new();
     for (section, entry, types) in typed(names) {
         let spelled = types.iter().any(|ty| names_any(ty, &one));
         match section {
             "functions" => {
                 let name = entry["function"].as_str().unwrap_or_default();
-                let params = list(&entry["params"]);
+                let mut params = list(&entry["params"]).enumerate();
                 if spelled
                     || bound(sets::bound_to_returns(
                         &bindings,
                         name,
                         entry["returns"].as_str(),
                     ))
-                    || params.iter().enumerate().any(|(i, p)| {
+                    || params.any(|(i, p)| {
                         bound(sets::bound_to_param(&bindings, name, i, p["type"].as_str()))
                     })
                 {
@@ -186,14 +232,16 @@ pub(super) fn uses(names: &Map<String, Value>, set: &str, own: &Own) -> Uses {
             }
             "structures" => {
                 let name = entry["structure"].as_str().unwrap_or_default();
-                if spelled
-                    || list(&entry["fields"]).iter().any(|f| {
-                        let offset = f["offset"].as_u64().unwrap_or(u64::MAX);
-                        let ty = f["type"].as_str();
-                        bound(sets::bound_to_field(&bindings, name, offset, ty))
-                    })
-                {
-                    elsewhere.insert(format!("the structure {name}"));
+                if holders.contains(name) {
+                    let keys = atlas_choices::names::bound_keys(entry);
+                    let laid: BTreeSet<_> =
+                        keys.iter().filter_map(|k| k.split(':').nth(1)).collect();
+                    for nid in &laid {
+                        function(&named(nid));
+                    }
+                    if laid.is_empty() {
+                        elsewhere.insert(format!("the structure {name}"));
+                    }
                 }
             }
             // A binding's type is what the set is bound to: the places of that type are above.
@@ -220,15 +268,17 @@ pub(super) fn uses(names: &Map<String, Value>, set: &str, own: &Own) -> Uses {
     out
 }
 
-/// What of an image's annotations `doc`, the file at `path`, names `set` in a type.
+/// What of an image's annotations `doc`, the file at `path`, names `set` in a type, or a structure
+/// of `names` that has it in a field.
 pub(super) fn annotated(
     doc: &Map<String, Value>,
     path: &std::path::Path,
-    set: &str,
+    (names, set): (&Map<String, Value>, &str),
     own: &Own,
     out: &mut Uses,
 ) {
-    let one = BTreeSet::from([set.to_string()]);
+    let mut one = holders(names, set);
+    one.insert(set.to_string());
     let shown = own.at.filter(|(shown, _)| *shown == path);
     let elsewhere = match (own.at, shown) {
         (Some(_), None) => format!(" of {}", path.display()),
@@ -293,9 +343,9 @@ fn faults(
         return vec![(
             None,
             format!(
-                "no parameter and no return of {submitted} uses the set {set}{theirs}: give the \
-                 set's name as the type of one in this submission, or submit the values with a \
-                 function that uses the set"
+                "no parameter and no return of {submitted}, and no field of a structure that it \
+                 is given, uses the set {set}{theirs}: give the set's name as the type of one in \
+                 this submission, or submit the values with a function that uses the set"
             ),
         )];
     }
@@ -348,8 +398,9 @@ fn faults(
 
 impl App {
     /// Hold every set of the library that the submission changed to its function, and each value
-    /// it brings to a reading of that function or of one it calls directly. A set's entry names no
-    /// function, so what holds a saved file cannot say this.
+    /// it brings to a reading of that function or of one it calls directly, or, for the set of a
+    /// field, of a use of that field in another image. A set's entry names no function, so what
+    /// holds a saved file cannot say this.
     pub(super) fn submit_constants(
         &self,
         function: &FunctionId,
@@ -387,7 +438,7 @@ impl App {
         for set in changed {
             let mut uses = uses(&after.names, set, &own);
             for (path, doc) in &files {
-                annotated(doc, path, set, &own, &mut uses);
+                annotated(doc, path, (&after.names, set), &own, &mut uses);
             }
             let sides = [old.get(set), new.get(set)];
             let mut found: Vec<_> = faults(&function.function, set, sides, &uses)
@@ -398,19 +449,23 @@ impl App {
             let brought = values(sides[1]);
             let brought = brought.iter().filter(|(v, e)| had.get(*v) != Some(*e));
             self.on_edit_shown(function, |wb, shown| {
+                let fields = wb.field_uses(set);
                 for (value, entry) in brought {
                     let name = entry["name"].as_str().unwrap_or("?");
                     for source in entry["sources"].as_array().into_iter().flatten() {
                         // A value may be read in the data its code takes it from. check takes
                         // any data of the image: this knows the function that has to refer to it.
                         let about = crate::reading::ReadingAbout::DataReferredTo;
-                        if let Some(r) = wb.source_refusal(source, Some(shown), about) {
+                        let refusal = wb.value_refusal(source, Some(shown), about, *value, &fields);
+                        if let Some(r) = refusal {
                             found.push((
                                 Some(name.to_string()),
                                 format!(
                                     "the source of the value {} ({name}) does not hold: {}. Cite \
                                      an instruction of {} or of a function that it calls \
-                                     directly, or data that one of them refers to, by its bytes",
+                                     directly, or data that one of them refers to, by its bytes; \
+                                     for the type of a field, a test of that field in an image \
+                                     that gives the structure to a function of the library",
                                     sets::value_words(*value),
                                     r.message,
                                     function.function
@@ -457,7 +512,13 @@ mod tests {
         let mut out = uses(names.as_object().unwrap(), "SceMode", &own);
         for (path, doc) in files {
             let doc = doc.as_object().unwrap();
-            annotated(doc, Path::new(path), "SceMode", &own, &mut out);
+            annotated(
+                doc,
+                Path::new(path),
+                (names.as_object().unwrap(), "SceMode"),
+                &own,
+                &mut out,
+            );
         }
         out
     }
@@ -503,6 +564,43 @@ mod tests {
         let plain = found(names("SceModes"), &[], None);
         assert!(!plain.own);
         assert_eq!(others(&plain), ["open", "sceTinyBound", "sceTinyTyped"]);
+    }
+
+    /// A structure with the set in a field, or with such a structure in one, is used by each
+    /// function that is given it. The control: the same functions beside a field of another type.
+    #[test]
+    fn a_set_of_a_field_is_used_by_the_functions_of_its_structure() {
+        let nid = atlas_shared::nid;
+        let names = |ty: &str| {
+            json!({
+                "constants": [{"set": "SceMode"}],
+                "functions": [
+                    {"function": "sceTinyOwn"},
+                    {"function": "sceTinyLaid"},
+                    {"function": "sceTinyTakes", "params": [{"type": "const SceOuter *"}]}],
+                "structures": [
+                    {"structure": "SceOuter", "measured": "libSceTiny:unnamed+NID:arg1",
+                        "fields": [{"offset": 0, "type": "SceInner"}]},
+                    {"structure": "SceInner", "fields": [{"offset": 0, "type": ty}],
+                        "measured": [format!("libSceTiny:{}:arg0", nid("sceTinyOwn")),
+                            format!("libSceTiny:{}:ret", nid("sceTinyLaid"))]}],
+            })
+        };
+        let named = found(names("SceMode"), &[], None);
+        assert!(named.own);
+        assert_eq!(
+            others(&named),
+            ["sceTinyLaid", "sceTinyTakes", "unnamed+NID"]
+        );
+        let plain = found(names("int32_t"), &[], None);
+        assert!(!plain.own);
+        assert_eq!(others(&plain), Vec::<&str>::new());
+        // An image's annotations that spell the structure use the set too.
+        let doc = json!({"globals": [{"at": "0x40", "name": "g", "type": "SceOuter"}]});
+        let used = found(names("SceMode"), &[("a.yaml", doc.clone())], None);
+        assert!(others(&used).iter().any(|o| o.contains("global 0x40")));
+        let used = found(names("int32_t"), &[("a.yaml", doc)], None);
+        assert_eq!(others(&used), Vec::<&str>::new());
     }
 
     /// The annotations of the image shown name the submitted function by its address, and another
