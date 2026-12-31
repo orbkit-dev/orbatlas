@@ -19,6 +19,7 @@
 //!   [`Argument::handed`] each import it is handed to. Without either every use of it was followed
 //!   ([`Argument::is_whole`]).
 //! - [`Argument::copies`] lists what is copied of it, or to it, as one object ([`Copied`]).
+//! - [`Argument::lengths`] lists the constant numbers handed on together with it ([`Length`]).
 //! - An argument no access was found through is not listed. Nothing is said of it: it may be unused,
 //!   handed on or lost, or its function not read.
 //!
@@ -80,7 +81,7 @@ pub const LOST: &[&str] = &[
 
 /// An address as the files write it: `0x` and lower-case hex.
 mod hex {
-    use serde::{de::Error, Deserialize, Deserializer, Serializer};
+    use serde::{de::Error, Deserialize, Deserializer, Serialize, Serializer};
 
     pub fn text(address: u64) -> String {
         format!("{address:#x}")
@@ -99,6 +100,20 @@ mod hex {
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
         number(&String::deserialize(d)?).map_err(D::Error::custom)
+    }
+
+    pub mod maybe {
+        use super::*;
+
+        pub fn serialize<S: Serializer>(v: &Option<u64>, s: S) -> Result<S::Ok, S::Error> {
+            v.map(text).serialize(s)
+        }
+
+        pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+            let text = Option::<String>::deserialize(d)?;
+            let number = |s: String| number(&s).map_err(D::Error::custom);
+            text.map(number).transpose()
+        }
     }
 
     pub mod list {
@@ -209,6 +224,36 @@ pub struct Copied {
     pub through: Vec<u64>,
 }
 
+/// A constant number the code hands on together with the pointer: the two are the halves
+/// `{pointer, number}` of a pair on the stack whose address a call is given (atl-107.95). ⚠ What
+/// the number means the code does not say: it may be the length of what the pointer points at, or
+/// a count, a command or a flag. It gives no size until somebody's reading, cited, says it is one.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Length {
+    /// Where the pointer handed on points, from the one the caller passes.
+    pub offset: i64,
+    /// The number.
+    pub bytes: u64,
+    /// The register of the call that has the pair's address, counted from 0.
+    pub parameter: u8,
+    /// The instructions that set the number, by address: the one that has it or reads it, and the
+    /// one that stores it in the pair where that is another.
+    #[serde(with = "hex::list")]
+    pub set: Vec<u64>,
+    /// Where in the image's constant data it is read, where it is no immediate.
+    #[serde(with = "hex::maybe", default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<u64>,
+    /// The call.
+    #[serde(with = "hex")]
+    pub at: u64,
+    /// The start of the function that holds the call.
+    #[serde(with = "hex")]
+    pub function: u64,
+    #[serde(with = "hex::list", default, skip_serializing_if = "Vec::is_empty")]
+    pub through: Vec<u64>,
+}
+
 /// One argument of an export an access was found through.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -223,6 +268,8 @@ pub struct Argument {
     pub handed: Vec<Handed>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub copies: Vec<Copied>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lengths: Vec<Length>,
 }
 
 impl Argument {

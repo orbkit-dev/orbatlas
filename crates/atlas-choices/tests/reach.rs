@@ -116,6 +116,7 @@ fn reading(lost: &[&str], accesses: Vec<Access>) -> Reach {
                 accesses,
                 handed: Vec::new(),
                 copies: Vec::new(),
+                lengths: Vec::new(),
             }],
         }],
     }

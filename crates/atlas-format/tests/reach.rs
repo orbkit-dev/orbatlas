@@ -8,7 +8,7 @@
 
 use atlas_format::layout::{self, Family};
 use atlas_format::reach::{
-    self, Access, Argument, By, Copied, Counts, Direction, Function, Handed, Reach,
+    self, Access, Argument, By, Copied, Counts, Direction, Function, Handed, Length, Reach,
 };
 use atlas_format::validate::{check_file, check_reach_file, Fault};
 use serde_json::{json, Value};
@@ -69,6 +69,7 @@ fn record() -> Reach {
                     ],
                     handed: vec![],
                     copies: vec![],
+                    lengths: vec![],
                 },
                 Argument {
                     arg: 2,
@@ -113,6 +114,28 @@ fn record() -> Reach {
                             at: vec![0x1030],
                             function: 0x1000,
                             through: vec![],
+                        },
+                    ],
+                    lengths: vec![
+                        Length {
+                            offset: 0,
+                            bytes: 24,
+                            parameter: 5,
+                            set: vec![0x1040, 0x1048],
+                            data: Some(0x9000),
+                            at: 0x1050,
+                            function: 0x1000,
+                            through: vec![],
+                        },
+                        Length {
+                            offset: 0,
+                            bytes: 24,
+                            parameter: 5,
+                            set: vec![0x2010],
+                            data: None,
+                            at: 0x2014,
+                            function: 0x2000,
+                            through: vec![0x1060],
                         },
                     ],
                 },
@@ -174,7 +197,7 @@ fn a_planted_broken_copy_is_refused() {
         check_reach_file(&doc)
     };
     assert_eq!(plant(&|_| {}), Vec::<Fault>::new());
-    let cases: [(&str, &str, Value); 49] = [
+    let cases: [(&str, &str, Value); 54] = [
         ("/schema", "bad-schema-version", json!("orbatlas-reach/2")),
         ("/library", "empty-string", json!("")),
         ("/reach/sha256", "bad-format", json!("12")),
@@ -366,6 +389,31 @@ fn a_planted_broken_copy_is_refused() {
             "empty-array",
             json!([]),
         ),
+        (
+            "/reach/functions/0/arguments/1/lengths",
+            "empty-array",
+            json!([]),
+        ),
+        (
+            "/reach/functions/0/arguments/1/lengths/0/parameter",
+            "bad-value",
+            json!(6),
+        ),
+        (
+            "/reach/functions/0/arguments/1/lengths/0/set",
+            "empty-array",
+            json!([]),
+        ),
+        (
+            "/reach/functions/0/arguments/1/lengths/0/set",
+            "bad-order",
+            json!(["0x1048", "0x1040"]),
+        ),
+        (
+            "/reach/functions/0/arguments/1/lengths/0/data",
+            "bad-format",
+            json!("9000"),
+        ),
     ];
     for (at, code, value) in cases {
         let faults = plant(&|d| *d.pointer_mut(at).expect("there") = value.clone());
@@ -411,6 +459,18 @@ fn a_planted_broken_copy_is_refused() {
         let faults = plant(&|d| *d.pointer_mut(at).expect("there") = lost.clone());
         assert_eq!(faults, Vec::<Fault>::new(), "{word}");
     }
+    // The numbers in another order, one twice, and one that is none.
+    let lengths = "/reach/functions/0/arguments/1/lengths";
+    let order = |edit: &dyn Fn(&mut Vec<Value>)| {
+        let faults = plant(&|d| {
+            let list = d.pointer_mut(lengths).and_then(Value::as_array_mut);
+            edit(list.expect("a list"));
+        });
+        faults.into_iter().map(|f| f.code).collect::<Vec<_>>()
+    };
+    assert_eq!(order(&|l| l.swap(0, 1)), ["bad-order"]);
+    assert_eq!(order(&|l| l.insert(0, l[0].clone())), ["bad-order"]);
+    assert!(!order(&|l| l[0]["bytes"] = json!(0)).is_empty());
     // The same function twice.
     let faults = plant(&|d| {
         let functions = d["reach"]["functions"].as_array_mut().unwrap();

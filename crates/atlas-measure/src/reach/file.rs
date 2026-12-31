@@ -9,7 +9,7 @@ use std::path::Path;
 
 use atlas_format::layout::Family;
 use atlas_format::reach::{
-    self as model, Access, Argument, Copied, Counts, Function, Handed, Reach,
+    self as model, Access, Argument, Copied, Counts, Function, Handed, Length, Reach,
 };
 use atlas_image::callsites;
 use atlas_image::image::Image;
@@ -41,7 +41,11 @@ pub fn method() -> String {
          copy (copies) is the bytes that one straight run of code, with no jump and no call, loads \
          and stores unchanged, each piece as far from one other place as the next, without a gap \
          and with a piece wider than 8 bytes; or that one string instruction, or one call of \
-         memcpy or memmove, moves by a constant count. An argument \
+         memcpy or memmove, moves by a constant count. A number (lengths) is a constant of the \
+         code or of the image's constant data, all 8 bytes of it, that stands behind the pointer \
+         in a pair in the function's frame whose address is in an argument register of a call, on \
+         every way to the call that hands the pair on, and with nothing between that may write it. \
+         An argument \
          no access was found through is not listed, and nothing is said of it."
     )
 }
@@ -200,8 +204,24 @@ pub fn arguments(summary: &Summary) -> Vec<Argument> {
             })
             .collect();
         copies.sort();
+        let mut lengths: Vec<Length> = summary
+            .lengths
+            .iter()
+            .filter(|(l, _)| l.argument == arg && l.is_set())
+            .map(|(l, through)| Length {
+                offset: l.offset,
+                bytes: l.bytes,
+                parameter: l.parameter,
+                set: l.set.iter().copied().collect(),
+                data: l.data,
+                at: l.at,
+                function: l.function,
+                through: through.clone(),
+            })
+            .collect();
+        lengths.sort();
         let lost = &summary.lost[usize::from(arg)];
-        if accesses.is_empty() && handed.is_empty() && lost.is_empty() {
+        if accesses.is_empty() && handed.is_empty() && lost.is_empty() && lengths.is_empty() {
             continue;
         }
         out.push(Argument {
@@ -210,6 +230,7 @@ pub fn arguments(summary: &Summary) -> Vec<Argument> {
             accesses,
             handed,
             copies,
+            lengths,
         });
     }
     out

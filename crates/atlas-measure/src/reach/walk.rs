@@ -27,6 +27,10 @@ use super::copy::{joined, moves, Move, Piece, FIELD};
 use super::value::{Base, From, Steps, Value, FRAME};
 use super::Code;
 
+mod lengths;
+
+pub use lengths::Length;
+
 /// The most constant arguments one function is read for; past them it is read once more for any.
 pub const MAX_VARIANTS: usize = 64;
 
@@ -106,6 +110,8 @@ pub struct Summary {
     pub accesses: BTreeMap<Place, (Chain, Option<u8>)>,
     pub given: BTreeMap<Given, Chain>,
     pub copies: BTreeMap<Copied, Chain>,
+    /// The constant numbers handed on together with an argument ([`lengths`]).
+    pub lengths: BTreeMap<Length, Chain>,
     /// For each input, the arguments first, what of it was not followed (atlas-format's
     /// `reach::LOST`).
     pub lost: [BTreeSet<&'static str>; INPUTS.len()],
@@ -1347,6 +1353,7 @@ impl<'a> Reader<'a> {
                 .or_insert_with(|| Rc::new(moves(&body))),
         );
         copies(&moves, &body, &states, start, &mut out);
+        self.lengths(start, &body, &states, &taken, &mut out);
         if taken.0[2] != i64::MAX {
             out.stack.insert((taken.0[2], i64::MAX));
         }

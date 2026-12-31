@@ -556,7 +556,7 @@
       "tiny"
     ],
     "notes": [
-      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 2fa6c7b0330c9da385da87d767b786ba2e2c5bd46810af089d75d8b2e3f7fe4a: use that orbatlas, or regenerate measured/ and record this one"
+      "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 8ee628c35de7d5fdd641106e5149d755dcf68ab728a02700bc8a75b578c6892d: use that orbatlas, or regenerate measured/ and record this one"
     ],
     "actions": [
       {
@@ -857,7 +857,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 2fa6c7b0330c9da385da87d767b786ba2e2c5bd46810af089d75d8b2e3f7fe4a: use that orbatlas, or regenerate measured/ and record this one",
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 8ee628c35de7d5fdd641106e5149d755dcf68ab728a02700bc8a75b578c6892d: use that orbatlas, or regenerate measured/ and record this one",
               "ps4/firmware/9.00: 1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
               "ps4/firmware/9.00: 5 of its 5 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
@@ -1092,7 +1092,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 2fa6c7b0330c9da385da87d767b786ba2e2c5bd46810af089d75d8b2e3f7fe4a: use that orbatlas, or regenerate measured/ and record this one",
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 8ee628c35de7d5fdd641106e5149d755dcf68ab728a02700bc8a75b578c6892d: use that orbatlas, or regenerate measured/ and record this one",
               "ps4/firmware/9.00: 1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
               "ps4/firmware/9.00: 5 of its 5 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
@@ -1317,7 +1317,7 @@
               "tiny"
             ],
             "notes": [
-              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 2fa6c7b0330c9da385da87d767b786ba2e2c5bd46810af089d75d8b2e3f7fe4a: use that orbatlas, or regenerate measured/ and record this one",
+              "the data was made with measuring digest 0000000000000000000000000000000000000000000000000000000000000000, and this orbatlas's is 8ee628c35de7d5fdd641106e5149d755dcf68ab728a02700bc8a75b578c6892d: use that orbatlas, or regenerate measured/ and record this one",
               "ps4/firmware/9.00: 1 image(s) do not read and are copied unread: system_ex/common_ex/lib/Sce.Vsh.dll.sprx (no PT_DYNAMIC; not a Sony image)",
               "ps4/firmware/9.00: 5 of its 5 image(s) hold 0x01000051 at +0x10 and 0x00000000 at +0x14 in their param, which no row of the firmware table states for ps4: the firmware given stands"
             ],
@@ -1497,11 +1497,11 @@
             "total": 19,
             "state": {
               "state": "succeeded",
-              "message": "measured/ regenerated: 19 file(s), made with measuring digest 2fa6c7b0330c9da385da87d767b786ba2e2c5bd46810af089d75d8b2e3f7fe4a"
+              "message": "measured/ regenerated: 19 file(s), made with measuring digest 8ee628c35de7d5fdd641106e5149d755dcf68ab728a02700bc8a75b578c6892d"
             }
           },
           "finished": {
-            "Ok": "measured/ regenerated: 19 file(s), made with measuring digest 2fa6c7b0330c9da385da87d767b786ba2e2c5bd46810af089d75d8b2e3f7fe4a"
+            "Ok": "measured/ regenerated: 19 file(s), made with measuring digest 8ee628c35de7d5fdd641106e5149d755dcf68ab728a02700bc8a75b578c6892d"
           },
           "project": {
             "root": "tiny-stale",

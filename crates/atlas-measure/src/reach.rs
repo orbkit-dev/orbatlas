@@ -34,6 +34,8 @@ pub struct Code {
     got: BTreeMap<u64, Imported>,
     /// How many registers the imports take.
     ceilings: Ceilings,
+    /// The image's bytes that nothing writes, by the start of each run of them.
+    constants: BTreeMap<u64, Vec<u8>>,
 }
 
 impl Code {
@@ -47,6 +49,7 @@ impl Code {
         let mut code = Code {
             plt: image.plt().clone(),
             got: image.got().clone(),
+            constants: constants(image),
             ..Code::default()
         };
         let mut functions = functions.to_vec();
@@ -77,7 +80,21 @@ impl Code {
             plt,
             got,
             ceilings: Ceilings::default(),
+            constants: BTreeMap::new(),
         }
+    }
+
+    /// The same code, with `bytes` that nothing writes at `at`.
+    pub fn with_constant(mut self, at: u64, bytes: Vec<u8>) -> Code {
+        self.constants.insert(at, bytes);
+        self
+    }
+
+    /// The `length` bytes at `at`, where nothing writes them.
+    fn constant(&self, at: u64, length: usize) -> Option<&[u8]> {
+        let (from, bytes) = self.constants.range(..=at).next_back()?;
+        let start = usize::try_from(at - from).ok()?;
+        bytes.get(start..start.checked_add(length)?)
     }
 
     /// The bytes held from `at` on.
@@ -100,4 +117,26 @@ impl Code {
     pub fn is_function(&self, start: u64) -> bool {
         self.ends.contains_key(&start)
     }
+}
+
+/// The file bytes of the segments that are not writable, but for the words a relocation fills.
+fn constants(image: &Image) -> BTreeMap<u64, Vec<u8>> {
+    let filled = image.module().relocations.iter().map(|r| r.offset);
+    let mut words: Vec<u64> = filled.collect();
+    words.sort_unstable();
+    let mut out = BTreeMap::new();
+    for segment in image.module().segments.iter().filter(|s| !s.writable) {
+        let end = segment.vaddr + segment.data.len() as u64;
+        let mut from = segment.vaddr;
+        let words = words.iter().copied();
+        let inside = words.filter(|w| w.saturating_add(8) > segment.vaddr && *w < end);
+        let at = |a: u64| usize::try_from(a - segment.vaddr).unwrap_or(usize::MAX);
+        for word in inside.chain([end]) {
+            if from < word {
+                out.insert(from, segment.data[at(from)..at(word.min(end))].to_vec());
+            }
+            from = from.max(word.saturating_add(8).min(end));
+        }
+    }
+    out
 }

@@ -157,7 +157,7 @@ impl Checker {
             at,
             value,
             &["arg", "accesses"],
-            &["lost", "handed", "copies"],
+            &["lost", "handed", "copies", "lengths"],
         ) else {
             return;
         };
@@ -190,16 +190,24 @@ impl Checker {
                 self.reach_copied(&format!("{at}[{i}]"), x, a);
             }
         }
+        if let Some(lengths) = a.get("lengths") {
+            let at = join(at, "lengths");
+            let list = self.array(&at, Some(lengths), true);
+            for (i, x) in list.into_iter().flatten().enumerate() {
+                self.reach_length(&format!("{at}[{i}]"), x, export);
+            }
+        }
         // Each list in the model's order, each entry once.
         if let Ok(typed) = serde_json::from_value::<reach::Argument>(value.clone()) {
             let rises = typed.accesses.windows(2).all(|w| w[0] < w[1])
                 && typed.handed.windows(2).all(|w| w[0] < w[1])
-                && typed.copies.windows(2).all(|w| w[0] < w[1]);
+                && typed.copies.windows(2).all(|w| w[0] < w[1])
+                && typed.lengths.windows(2).all(|w| w[0] < w[1]);
             if !rises {
                 self.fault(
                     at,
                     "bad-order",
-                    "accesses, handed and copies ascend by offset, each once",
+                    "accesses, handed, copies and lengths ascend by offset, each once",
                 );
             }
         }
@@ -320,6 +328,31 @@ impl Checker {
                  without a gap",
             );
         }
+    }
+
+    /// A constant number handed on with the pointer, the second half of a pair.
+    fn reach_length(&mut self, at: &str, value: &Value, export: Option<u64>) {
+        let Some(x) = self.obj(
+            at,
+            value,
+            &["offset", "bytes", "parameter", "set", "at", "function"],
+            &["data", "through"],
+        ) else {
+            return;
+        };
+        self.integer(&join(at, "bytes"), x.get("bytes"), 1);
+        self.register(&join(at, "parameter"), x.get("parameter"));
+        let set = join(at, "set");
+        if let Some(list) = self.array(&set, x.get("set"), true) {
+            for (i, a) in list.iter().enumerate() {
+                self.string(&format!("{set}[{i}]"), a, Shape::Address);
+            }
+            self.in_order(&set, list, address);
+        }
+        if x.contains_key("data") {
+            self.string_if(at, x, "data", Shape::Address);
+        }
+        self.reach_place(at, x, export);
     }
 
     /// An argument register's number.

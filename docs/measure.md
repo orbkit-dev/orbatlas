@@ -694,6 +694,30 @@ holds:
   A copy is at least as long as the code shows. It may be of the first part of a larger object, such
   as an array it starts with, which is why a copy of one piece in particular is weak evidence of a
   size.
+- **`lengths`** (atl-107.95): each constant number the code hands on together with the pointer, or
+  with an address counted from it (`offset`): the function stores `{pointer, number}` in its own frame
+  and gives the pair's address to a call in register `parameter`, or 0 in its place on another way.
+  Listed are the number (`bytes`), the call (`at`), its `function` and the calls `through`, and the
+  instructions that `set` the number, with the address of the image's constant `data` it is read from
+  where it is no immediate.
+
+  ⚠ What the number means the code does not say, nor that it belongs to the pointer at all. It is
+  nearly always the length of a buffer that goes to another process. It may be a count, a command, or
+  another local that only lies behind the pointer on the stack: `void *p = a; uint64_t flag = 7;
+  out(&p); use(&flag);` can leave the same code as a pair. So it is no evidence of a size until
+  somebody's reading, cited, says that it is the length
+  ([names-schema.md](names-schema.md#where-a-field-begins-and-what-the-code-was-read-doing-atl-10787)).
+  A number in an argument register beside the pointer is not listed at all: it is mostly an operation
+  code, a flag, or the size of something else beside a pointer that is only left over in its register.
+  Only a pair with the pointer first is found, at the very address the call is given: one that a larger
+  object or an array of pairs begins with is found, one further inside it is not. All 8 bytes of the
+  number are constant on every way to the call, and it is from 1 to 16 MiB; a store that may cover the
+  pair, or a call that was given an address at or below it, ends it. A function with `std` in it has
+  none listed.
+
+  ⚠ A limit: which argument registers a call takes is known only of an import with a ceiling
+  ([below](#how-many-registers-an-import-takes)). At any other call all six count, so a pair whose
+  address is only left over in one of them is listed as if that call were given it.
 - **`lost`**: what was done with the pointer and not followed, in one word each:
 
 | word | the pointer |

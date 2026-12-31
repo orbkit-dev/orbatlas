@@ -53,6 +53,7 @@ fn reading() -> Reach {
             accesses,
             handed: Vec::new(),
             copies: Vec::new(),
+            lengths: Vec::new(),
         }],
     };
     let inside = Access {
