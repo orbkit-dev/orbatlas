@@ -13,7 +13,7 @@ pub(crate) mod image_availability;
 use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
 
-use atlas_api::{Atlas, FunctionId, ListQuery, Revision};
+use atlas_api::{Atlas, Edit, FunctionId, ListQuery, Revision, Source};
 use serde_json::{json, Value};
 
 /// The sole model-facing naming text, also carried by describe prefixes.
@@ -337,9 +337,13 @@ impl<'a> Server<'a> {
                         e => Err(e),
                     })
                     .and_then(|steps| {
-                        self.atlas
-                            .reading(at, &f)
-                            .map(|reading| function_steps_text(steps.as_ref(), &reading))
+                        let reading = self.atlas.reading(at, &f)?;
+                        let mut value = function_steps_value(steps.as_ref(), &reading);
+                        let named = self.error_names(at, &f, steps.as_ref())?;
+                        if !named.is_empty() {
+                            value["error_names"] = named.into();
+                        }
+                        Ok(pretty(value))
                     })
                     .map_err(|e| e.to_string())
             }
@@ -479,6 +483,43 @@ impl<'a> Server<'a> {
         }
     }
 
+    /// The function's error codes that Sony's table in the store names, each with that one name and
+    /// the source an `error_name` edit cites: the errors step's own proposals (decision-25
+    /// amended 2026-12-31). Never a listing of the table.
+    fn error_names(
+        &self,
+        at: Revision,
+        function: &FunctionId,
+        steps: Option<&atlas_api::Steps>,
+    ) -> Result<Vec<Value>, atlas_api::Refusal> {
+        let step = steps.and_then(|s| s.steps.iter().position(|s| s.kind == "errors"));
+        let Some(step) = step else {
+            return Ok(Vec::new());
+        };
+        let function = function.clone();
+        let filled = self
+            .atlas
+            .fill_in(at, &atlas_api::StepAt { function, step })?;
+        let row = |p: &atlas_api::ErrorNameProposal| {
+            let Edit::ErrorName { source, .. } = &p.edit else {
+                return None;
+            };
+            let returned: Vec<_> = p
+                .returned
+                .iter()
+                .filter_map(|w| match w {
+                    atlas_api::Where::Code { address, .. } => Some(format!("{address:#x}")),
+                    _ => None,
+                })
+                .collect();
+            matches!(source, Source::SonyName { .. }).then(|| {
+                json!({"code":p.code,"name":p.name,"source":source,"in_errors":p.listed,
+                    "named_now":p.held,"returned_at":returned})
+            })
+        };
+        Ok(filled.error_names.iter().filter_map(row).collect())
+    }
+
     pub(crate) fn tools(&self) -> Vec<Value> {
         let mut list = tools();
         list.push(submit::definition());
@@ -491,10 +532,6 @@ pub(crate) fn instructions(rules: &str) -> String {
 }
 
 /// The same rows as the GUI with no viewer-specific jump or skipped steps.
-fn function_steps_text(steps: Option<&atlas_api::Steps>, reading: &atlas_api::Reading) -> String {
-    pretty(function_steps_value(steps, reading))
-}
-
 fn function_steps_value(steps: Option<&atlas_api::Steps>, reading: &atlas_api::Reading) -> Value {
     use atlas_api::{words, StepState};
     let names = steps.map(|steps| {
@@ -635,7 +672,7 @@ fn tools() -> Vec<Value> {
     let mut list: Vec<Value> = [
         ("list_functions", "Atlas function list with image identities, filtered by library and optional query. view=internal lists internal functions. Returns API JSON.", vec!["library"], vec!["query", "view"]),
         ("function_c", "Decompiled C with built-in integer types in C spelling, cached for this session. function is a NID or fn_<address> from the API.", vec!["library", "function"], vec!["image"]),
-        ("function_steps", "The GUI's names/ step rows and reading items, projected from Atlas steps and reading at one revision. function is a NID or fn_<address>; internal functions have reading items only. A reading item's stale field is a saved reason that no longer applies (orphan, moved or unverified).", vec!["library", "function"], vec!["image"]),
+        ("function_steps", "The GUI's names/ step rows and reading items, projected from Atlas steps and reading at one revision. function is a NID or fn_<address>; internal functions have reading items only. A reading item's stale field is a saved reason that no longer applies (orphan, moved or unverified). error_names, where the store's table names a code of the function: each code with its one name and the source to cite in an error_name edit, with model added; in_errors says whether the errors list holds the code (a name is taken only for one it holds, or with the code's own source as returned), named_now the name it has.", vec!["library", "function"], vec!["image"]),
         ("function_asm", "Assembly tokens with their instruction addresses. function is a NID or fn_<address>. The code of a library that nothing measures begins with a `;` line that says so.", vec!["library", "function"], vec!["image"]),
         ("assembly_range", "Bounded assembly from a decoded instruction start, including shared stubs outside functions. address/end are decimal or 0x hex strings; optional count defaults to 64 and is capped at 200 (end is exclusive and uses that cap). Stops before a following function and at the executable segment end. Every instruction states its function or outside any function.", vec!["library", "address"], vec!["image", "end"]),
         ("code_pairs", "An exported function's code on this session's platform (here) beside its code on the other platform of the project (there; other is ps4 or ps5). One JSON object a line: the first says both platforms, firmwares and images and how the code stands: paired (the same instructions, with a level: identical, same_references, or same_instructions where a callee differs), different (no pairs), not_exported, not_measured or not_read. Then each reference not shown to be the same, with both sides; a global or an internal callee is always listed, since nothing shows it is the same one. Then each same_text: a text on both sides taken as the same string up to its first NUL; look at it, since a table can begin like a text and its rest is not compared. Then the pairs, fewer than instructions where the listing ends first. The level is about this function's own instructions and the names they reach: what a callee, an import or the kernel does is not compared, nor what a global holds, so check it before a claim is carried over. A model-reading source cites the at, insn and image of the side of its own platform only, never the other side's. Writes nothing.", vec!["library", "function", "other"], vec![]),

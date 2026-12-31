@@ -934,12 +934,16 @@ impl Source {
                 firmware,
                 value,
                 of,
+                model,
             } => {
                 set("image", image);
                 set("platform", platform);
                 set("firmware", firmware);
                 set("value", value);
                 set("enum", of);
+                if let Some(model) = model {
+                    set("model", model);
+                }
             }
         }
         let kind = match self {
@@ -1015,6 +1019,7 @@ impl Source {
                 firmware: get("firmware")?,
                 value: get("value")?,
                 of: get("enum")?,
+                model: pick.get("model").cloned(),
             },
             other => {
                 return Err(PickRefused {
@@ -1087,6 +1092,15 @@ mod tests {
                 firmware: "11.00".into(),
                 value: "0x80FF0001".into(),
                 of: "Sce.Tiny.Common.ErrorCode".into(),
+                model: None,
+            },
+            Source::SonyName {
+                image: "system/common/lib/Sce.Tiny.dll.sprx".into(),
+                platform: "ps4".into(),
+                firmware: "11.00".into(),
+                value: "0x80FF0001".into(),
+                of: "Sce.Tiny.Common.ErrorCode".into(),
+                model: Some("synthetic/model".into()),
             },
             Source::Reading {
                 corpus: Some("cusa-99999".into()),

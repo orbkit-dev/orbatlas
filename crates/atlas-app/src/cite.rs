@@ -51,7 +51,11 @@ pub fn cite(source: &Value, trees: &[Tree]) -> Cited {
             field("run")
         ),
         "argument-flow" => flow(field("chain"), trees),
-        other => other.to_string(),
+        // decision-25 amended 2026-12-31: a name of Sony's image a model took says which.
+        other => match source["model"].as_str() {
+            Some(model) => format!("{other}, taken by model {model}"),
+            None => other.to_string(),
+        },
     };
     Cited {
         parts: source["for"]

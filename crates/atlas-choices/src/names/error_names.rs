@@ -112,12 +112,15 @@ pub struct SonyName {
     pub value: u32,
     /// The enum, `Sce.Vsh.Common.ErrorCode`.
     pub of: String,
+    /// The id of the model that took the name (decision-25 amended 2026-12-31); `None` where a
+    /// person did.
+    pub model: Option<String>,
 }
 
 impl SonyName {
     /// The source names/ writes, backing an error's `name`.
     pub fn source(&self) -> Value {
-        serde_json::json!({
+        let mut source = serde_json::json!({
             "for": ["name"],
             "kind": SONY_NAME,
             "image": self.image,
@@ -125,7 +128,11 @@ impl SonyName {
             "firmware": self.firmware,
             "value": error_code(self.value),
             "enum": self.of,
-        })
+        });
+        if let Some(model) = &self.model {
+            source["model"] = model.as_str().into();
+        }
+        source
     }
 
     /// The source as names/ records it, where it is a well-formed `sony-name`.
@@ -140,6 +147,7 @@ impl SonyName {
             firmware: text("firmware")?,
             value: s["value"].as_str().and_then(error_value)?,
             of: text("enum")?,
+            model: text("model"),
         })
     }
 }
@@ -186,6 +194,25 @@ pub fn named_errors(names: &Map<String, Value>) -> Vec<NamedError> {
         }
     }
     out
+}
+
+/// The error names of one function's entry that a person took, by the code's value: every name but
+/// one whose sources all say the model that gave it. A name no source backs counts as a person's.
+pub fn persons_error_names(entry: &Value) -> BTreeMap<u32, String> {
+    items_of(entry, "errors")
+        .iter()
+        .filter_map(|e| {
+            let value = e["code"].as_str().and_then(error_value)?;
+            let name = e["name"].as_str()?;
+            let mut backing = items_of(e, "sources")
+                .iter()
+                .filter(|s| items_of(s, "for").iter().any(|p| p == "name"))
+                .peekable();
+            let by_a_model = backing.peek().is_some()
+                && backing.all(|s| s["model"].as_str().is_some_and(|m| !m.trim().is_empty()));
+            (!by_a_model).then(|| (value, name.to_string()))
+        })
+        .collect()
 }
 
 fn items_of<'v>(v: &'v Value, key: &str) -> &'v [Value] {

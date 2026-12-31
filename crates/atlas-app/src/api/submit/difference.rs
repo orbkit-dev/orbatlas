@@ -102,6 +102,9 @@ impl App {
                     {
                         why.push("a model never sets ready or changes ready".to_string());
                     }
+                    if !annotations && change.section == "functions" {
+                        why.extend(persons_names_changed(change.before, change.after));
+                    }
                     for why in why {
                         issues.push(SubmitIssue {
                             item: SubmitItem::Choice { key: key.clone() },
@@ -297,6 +300,26 @@ fn local_effect(c: &atlas_decomp::c::Pseudo, entry: &Value) -> Option<String> {
             String::as_str
         )
     ))
+}
+
+/// decision-25 amended 2026-12-31: every name a person gave an error code of the function that the
+/// submission takes away or replaces, its source with it.
+fn persons_names_changed(before: Option<&Value>, after: Option<&Value>) -> Vec<String> {
+    let persons = |e: Option<&Value>| {
+        e.map(atlas_choices::names::persons_error_names)
+            .unwrap_or_default()
+    };
+    let after = persons(after);
+    persons(before)
+        .into_iter()
+        .filter(|(value, name)| after.get(value) != Some(name))
+        .map(|(value, name)| {
+            format!(
+                "a person named {} {name}: a model neither replaces nor removes a person's name",
+                atlas_choices::names::error_code(value)
+            )
+        })
+        .collect()
 }
 
 /// Scope is judged on every entry on both sides, including removed entries.

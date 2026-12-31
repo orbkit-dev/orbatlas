@@ -218,6 +218,41 @@ fn a_listed_code_is_proposed_by_sonys_name_and_taken_as_one_edit() {
         !said.contains(atlas_app::error_names::NOT_VERIFIED),
         "{said}"
     );
+    // decision-25 amended 2026-12-31: check says which model took a name; this one a person took.
+    assert!(!said.contains("taken by model"), "{said}");
+    let taken = dir.join("taken.yaml");
+    let by_a_model = "\"kind\": \"sony-name\", \"model\": \"synthetic/model\"";
+    std::fs::write(&taken, text.replace("\"kind\": \"sony-name\"", by_a_model)).expect("written");
+    let (code, said) = check(&dir, &taken, true);
+    assert_eq!(0, code, "{said}");
+    assert!(
+        said.contains("1 of its error codes' names of Sony's image taken by model synthetic/model"),
+        "{said}"
+    );
+    // The firmware is a name and no path, whoever took the name, and with no store read too. The
+    // control is the same file with the plain name (above).
+    let detour = dir.join("detour.yaml");
+    for path in [
+        "../../ps5/firmware/13.60",
+        "../firmware/11.00",
+        "11.00/",
+        "./11.00",
+    ] {
+        for by in ["\"kind\": \"sony-name\"", by_a_model] {
+            let text = text.replace("\"kind\": \"sony-name\"", by);
+            let (plain, other) = (
+                "\"firmware\": \"11.00\"",
+                format!("\"firmware\": \"{path}\""),
+            );
+            assert_eq!(1, text.matches(plain).count(), "{text}");
+            std::fs::write(&detour, text.replace(plain, &other)).expect("written");
+            for store in [true, false] {
+                let (code, said) = check(&dir, &detour, store);
+                assert_eq!(1, code, "{path}: {said}");
+                assert!(said.contains("is no firmware's name"), "{path}: {said}");
+            }
+        }
+    }
     // Without a store it is pending, and passes.
     let (code, said) = check(&dir, &saved, false);
     assert_eq!(0, code, "{said}");

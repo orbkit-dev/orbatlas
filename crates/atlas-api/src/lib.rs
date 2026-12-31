@@ -511,7 +511,8 @@ pub enum Source {
     Measurement { fact: String },
     /// decision-25: an error code's name in Sony's image: the assembly of the store it is read
     /// from (its path below the firmware's directory), the platform and firmware, the value
-    /// (`0x80B80002`) and the enum (`Sce.Vsh.Common.ErrorCode`).
+    /// (`0x80B80002`) and the enum (`Sce.Vsh.Common.ErrorCode`). `model` is the id of the model
+    /// that took the name, `None` where a person did.
     SonyName {
         image: String,
         platform: String,
@@ -519,6 +520,8 @@ pub enum Source {
         value: String,
         #[serde(rename = "enum")]
         of: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
     },
 }
 
@@ -565,7 +568,14 @@ impl Source {
                 firmware,
                 value,
                 of,
-            } => format!("sony-name {image} {platform} {firmware} {value} {of}"),
+                model,
+            } => {
+                let by = model.as_ref().map(|m| format!(" taken by {m}"));
+                format!(
+                    "sony-name {image} {platform} {firmware} {value} {of}{}",
+                    by.unwrap_or_default()
+                )
+            }
         }
     }
 }

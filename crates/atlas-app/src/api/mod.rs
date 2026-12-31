@@ -285,6 +285,7 @@ fn pick_map(source: &Source) -> Map<String, Value> {
             firmware,
             value,
             of,
+            model,
         } => {
             put("kind", atlas_choices::names::SONY_NAME.into());
             put("image", image.clone().into());
@@ -292,6 +293,9 @@ fn pick_map(source: &Source) -> Map<String, Value> {
             put("firmware", firmware.clone().into());
             put("value", value.clone().into());
             put("enum", of.clone().into());
+            if let Some(model) = model {
+                put("model", model.clone().into());
+            }
         }
     }
     m

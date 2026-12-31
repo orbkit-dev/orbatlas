@@ -25,6 +25,11 @@ impl Fixture {
     }
 
     fn with_array_globals(arrays: bool) -> Self {
+        Self::with(arrays, false)
+    }
+
+    /// `shells`: the store holds each platform's shell assembly, whose table names error codes.
+    fn with(arrays: bool, shells: bool) -> Self {
         let previous = std::env::current_dir().unwrap();
         let temp = TempDir::new().unwrap();
         let out = temp.path().join("build");
@@ -37,7 +42,11 @@ impl Fixture {
         let flags: Vec<_> = flags.iter().map(String::as_str).collect();
         let modules = tiny::Modules {
             copy: None,
-            shells: Vec::new(),
+            shells: if shells {
+                support::shells(&out)
+            } else {
+                Vec::new()
+            },
             ps5: None,
             tiny: support::sce_module::build_exporting(&out, &flags, &also).unwrap(),
             caller: support::sce_module::build_caller(&out).unwrap(),
@@ -1161,4 +1170,62 @@ fn a_submission_is_held_to_the_texts_it_changes_and_a_save_to_the_whole_file() {
     assert!(std::fs::read_to_string(fixture.names())
         .unwrap()
         .contains("Describes a synthetic MCP submission."));
+}
+
+/// decision-25 amended 2026-12-31: function_steps shows the table's one name of each code of the
+/// function, with the source that an error_name edit cites once the model's id is added: the edit
+/// made of it alone is taken by the gate. The controls: the other name of the table is never shown,
+/// a function of no such code shows none, and neither does a store with no table.
+#[test]
+fn function_steps_shows_the_tables_name_of_the_functions_codes_alone() {
+    let named = |name: &str| FunctionId::base(tiny::TINY, atlas_shared::nid(name));
+    let steps = |app: &App, function: &FunctionId| {
+        let asked = json!({"name": "function_steps",
+            "arguments": {"library": function.library, "function": function.function}});
+        let answer = mcp::Server::new(app).call(&asked).unwrap();
+        let text = answer["content"][0]["text"].as_str().unwrap();
+        let (_, body) = text.split_once('\n').unwrap();
+        serde_json::from_str::<serde_json::Value>(body).unwrap_or_else(|e| panic!("{e}: {text}"))
+    };
+    let fixture = Fixture::with(false, true);
+    let app = fixture.open();
+    let function = named(tiny::TINY_ERRORS);
+    let shown = steps(&app, &function);
+    assert!(
+        !shown.to_string().contains(tiny::TINY_ERROR_UNUSED.0),
+        "{shown}"
+    );
+    let rows = shown["error_names"].as_array().unwrap();
+    assert_eq!(1, rows.len(), "{shown}");
+    let row = &rows[0];
+    assert_eq!(row["name"], tiny::TINY_ERROR_ONE.0);
+    assert_eq!(row["in_errors"], true);
+    assert!(row["named_now"].is_null(), "{row}");
+
+    let mut source = row["source"].clone();
+    source["model"] = json!(MODEL);
+    let edit = json!({"edit": "error_name", "function": function, "code": row["code"],
+        "name": row["name"], "source": source});
+    let request = SubmitFunction {
+        against: app.revision(),
+        function: function.clone(),
+        model: MODEL.into(),
+        batch: Edit::Batch {
+            edits: vec![serde_json::from_value(edit).unwrap()],
+        },
+    };
+    let refusal = app.preview_submit_function(request).unwrap().refusal;
+    let said = json!(refusal).to_string();
+    assert!(
+        !said.contains("error_name") && !said.contains("SonyName"),
+        "{said}"
+    );
+
+    let other = steps(&app, &named(tiny::TINY_PAGE));
+    assert!(other.get("error_names").is_none(), "{other}");
+    drop(app);
+    drop(fixture);
+    let fixture = Fixture::new();
+    let bare = steps(&fixture.open(), &function);
+    assert!(bare.get("error_names").is_none(), "{bare}");
 }

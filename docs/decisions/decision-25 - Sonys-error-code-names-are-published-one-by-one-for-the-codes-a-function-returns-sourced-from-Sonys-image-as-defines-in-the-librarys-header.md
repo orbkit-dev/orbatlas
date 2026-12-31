@@ -69,3 +69,34 @@ does not hold. The owner chose the hybrid on 2026-10-23.
 The source validator accepts a reading for an error's name; the app holds it to Sony's table
 where available, and check reports an unavailable table as unverified. The generator writes the
 reading beside the define. No measured format or orbdata schema changes.
+
+## Amendment (atl-107.111, 2026-12-31)
+
+### Context
+
+About 1400 functions of the two platforms list error codes by value alone, so no header defines
+them. Point 7 lets only a person take a name of Sony's image. The name is not a judgement: Sony's
+table gives it, and the store shows whether it is right. The owner decided on 2026-12-31 that a model
+may take these names.
+
+### Decision
+
+- **The code stands first.** A model takes a name for a code that is already in that function's
+  errors, with its value. A submission that adds the code and the name together brings the code's own
+  source, as before. The name alone ties no code to a function.
+- **The name is the table's.** Name, enum and assembly are exactly those of the table of the entry's
+  own platform, at the firmware the source names, read from the store at submission. Without a store
+  or without that table the submission is refused, not recorded as unverified.
+- **The entry says who took it.** The `sony-name` source carries the model's id as `model`; a source
+  without it was taken by a person. Review, evidence, the header and `check` show it; the header, which
+  writes a name once, says "taken by several" where the functions' takers differ. A model neither
+  replaces nor removes a name that a person gave.
+- **The owner accepts by merging** the pull request that carries the names.
+- The other points stand: per code, never the table; the form of the define; no display codes; each
+  platform by its own table.
+
+### Consequences
+
+The schema gains one optional key; files written before read unchanged. The tool `function_steps` of
+the mcp server shows, for one function, the table's name of each of its codes. It lists nothing else
+of the table.

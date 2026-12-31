@@ -756,12 +756,19 @@ pub fn source_said(s: &atlas_api::Source) -> String {
             platform,
             firmware,
             of,
+            model,
             ..
         } => format!(
-            "Sony's image, {of} in {image} ({} {firmware})",
-            platform_words(platform)
+            "Sony's image, {of} in {image} ({} {firmware}){}",
+            platform_words(platform),
+            taken_by(model.as_deref())
         ),
     }
+}
+
+/// decision-25 amended 2026-12-31: `, taken by model <id>` of a name of Sony's image a model took.
+fn taken_by(model: Option<&str>) -> String {
+    model.map_or_else(String::new, |m| format!(", taken by model {m}"))
 }
 
 /// ATL-85: a note of the person's on a family or a value, said as theirs and never as a source.

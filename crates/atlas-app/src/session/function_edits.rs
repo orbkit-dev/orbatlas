@@ -368,7 +368,8 @@ impl Session {
     /// it, in place of a name it held. A code its
     /// errors list does not hold is added with `returned`, the source that ties it to the
     /// function; without one it is refused, as a code neither the measurement nor the person
-    /// gives. Held to check's rules as every edit is.
+    /// gives. Held to check's rules as every edit is. A `sony-name` source that names a model is
+    /// held to the store's table here, name, enum and assembly, and refused where none is read.
     pub fn set_error_name(
         &mut self,
         nid: &str,
@@ -398,6 +399,20 @@ impl Session {
                 }
             }
         }
+        // decision-25 amended 2026-12-31: what a model takes is read from the store now, and never
+        // left to a later check.
+        if let Some(sony) = names::SonyName::of_source(&source).filter(|s| s.model.is_some()) {
+            use crate::error_names::{held, Unheld};
+            let platform = &self.selection().platform;
+            if let Err(why) = held(name, value, &sony, self.error_tables(), platform) {
+                return refuse(match why {
+                    Unheld::Refused(_, why) => why,
+                    Unheld::NotVerified(why) => format!(
+                        "a model takes a name of Sony's image only where the store shows it: {why}"
+                    ),
+                });
+            }
+        }
         self.checked(|s| {
             let entry = s.function_mut(nid)?;
             let mut list: Vec<Value> = entry
@@ -416,8 +431,8 @@ impl Session {
                 }
                 (None, None) => {
                     return refuse(format!(
-                        "{code} is not among its errors, and no way out of it is measured \
-                         returning it: list it first (decision-25)"
+                        "{code} is not among its errors: list it first, or give `returned` with \
+                         it, a reading of where the function returns it (decision-25)"
                     ))
                 }
             };

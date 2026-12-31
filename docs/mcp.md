@@ -355,6 +355,13 @@ matches a GUI with no viewer-specific jump or skipped steps. Internal `fn_<addre
 have `names: null`, since the GUI shows their reading items without public names/ steps.
 Unknown functions and unavailable readings refuse rather than appearing complete.
 
+Where Sony's table in the store names an error code of the function, the answer also has
+`error_names`: for each code that the measurement shows the function returning or that its `errors`
+list holds, the `code`, its one `name`, the `source` an `error_name` edit cites, `in_errors`
+(whether the list holds the code), `named_now` (the name the entry has, or null) and `returned_at`
+(the instructions that set it). It is never a listing of the table. A dry run's `function_steps`
+does not repeat it.
+
 Every reading tool accepts `start_line` and `end_line`: 1-based, inclusive, at most 200 lines. Defaults are
 1 and `start_line + 199`. The text begins `Lines <start>-<end> of <total>`. MCP `_meta` also carries
 `total_lines`, `start_line`, `end_line` and `next_line` (null at the end). Request the next range to
@@ -499,6 +506,22 @@ model reads the number as the length. It is refused at `source` where that instr
 that goes with the pointer or something known of the structure says another size, and at `size` where
 the number is another
 ([names-schema.md](names-schema.md#where-a-field-begins-and-what-the-code-was-read-doing-atl-10787)).
+
+The name of an error code is Sony's own, so its source is not a reading: take `name` and `source` from
+`error_names` of `function_steps`, and add your id to the source as `model`:
+
+```json
+{"edit":"error_name","function":{"library":"libSceTiny","function":"AAAAAAAAAAA"},"code":"0x80FF0001",
+ "name":"SCE_TINY_ERROR_ONE","source":{"kind":"sony-name","image":"system/common/lib/Sce.Tiny.dll.sprx",
+ "platform":"ps4","firmware":"11.00","value":"0x80FF0001","enum":"Sce.Tiny.Common.ErrorCode",
+ "model":"synthetic/model"}}
+```
+
+The name, enum, assembly and platform are held to the store's table at once, and the edit is refused
+where no store or no table is read. The function's `errors` must hold the code; for a code they do not
+hold, give `returned` too, a `model-reading` of where the function returns it. A name that a person
+gave is neither replaced nor removed ([names-schema.md](names-schema.md)).
+
 Quoted and listed instructions share one renderer that collapses whitespace runs and trims
 the ends; operand spelling and instruction-start addresses must still match. A model cannot set or change ready,
 including through nested or copied entries.

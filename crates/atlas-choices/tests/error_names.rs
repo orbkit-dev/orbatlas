@@ -172,6 +172,50 @@ fn a_named_error_is_backed_by_sonys_image_and_tied_by_its_own_source() {
     );
 }
 
+/// decision-25 amended 2026-12-31: the source of a name that a model took says which, in the words of
+/// the evidence and of what is published, and only that kind takes the key. The controls: the same
+/// source without the key passes and says no model; an empty id, and the key on a reading, are
+/// refused.
+#[test]
+fn a_name_a_model_took_says_which() {
+    let with = |change: &dyn Fn(&mut Value, &mut Value)| {
+        let (mut tie, mut name) = (tie(), sony("0x80FF0001"));
+        change(&mut tie, &mut name);
+        json!([{"code": "0x80FF0001", "name": "SCE_TINY_ERROR_ONE", "sources": [tie, name]}])
+    };
+    let doc = |errors: &Value| with_errors(names(), "sceImeClose", errors.clone());
+    let person = with(&|_, _| {});
+    let model = with(&|_, name| name["model"] = json!("synthetic/model"));
+    passes(&doc(&person));
+    passes(&doc(&model));
+    let said = |errors: &Value| {
+        let source = &errors[0]["sources"][1];
+        [
+            names::describe_source(source),
+            names::describe_published_source(source),
+        ]
+    };
+    assert!(said(&model)
+        .iter()
+        .all(|s| s.ends_with(" taken by synthetic/model")));
+    assert!(said(&person).iter().all(|s| !s.contains("taken by")));
+    let taken = |errors: &Value| {
+        let source = &errors[0]["sources"][1];
+        let read = names::SonyName::of_source(source).expect("a name of Sony's image");
+        assert_eq!(source, &read.source(), "nothing is lost");
+        names::persons_error_names(&json!({"errors": errors}))
+    };
+    assert!(taken(&model).is_empty());
+    let name = "SCE_TINY_ERROR_ONE".to_string();
+    assert_eq!(taken(&person), [(0x80FF_0001, name)].into());
+    for id in [json!(""), json!(7)] {
+        let empty = with(&|_, name| name["model"] = id.clone());
+        refused(&doc(&empty), "bad-source", "errors[0].sources[1]");
+    }
+    let reading = with(&|tie, _| tie["model"] = json!("synthetic/model"));
+    refused(&doc(&reading), "bad-source", "errors[0].sources[0]");
+}
+
 /// A name in Sony's image backs an error's name alone: the control, the same source backing a
 /// function's return type, is refused.
 #[test]

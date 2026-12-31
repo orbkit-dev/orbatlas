@@ -137,3 +137,82 @@ fn the_header_defines_exactly_the_codes_held_with_a_name() {
         Ok(Ok(_))
     ));
 }
+
+/// decision-25 amended 2026-12-31: a name a model took is defined as a person's is, once, whoever
+/// took it on each function, and its line says the model, or that several took it where they differ.
+/// The header compiles as C and as C++; the control, the same name defined as another value after
+/// it, compiles as neither.
+#[test]
+fn a_name_a_model_took_is_defined_once_and_compiles_as_c_and_cxx() {
+    let by = |model: Option<&str>| {
+        let mut source = sony("0x80FF0001");
+        if let Some(model) = model {
+            source["model"] = json!(model);
+        }
+        source
+    };
+    let error = |source: Value| {
+        json!([{"code": "0x80FF0001", "name": "SCE_TINY_ERROR_ONE",
+            "sources": [tie(), source]}])
+    };
+    let of = |close: Option<&str>, open: Option<&str>| {
+        let names = with_errors(doc(), "sceImeClose", error(by(close)));
+        header(&with_errors(names, "sceImeOpen", error(by(open))))
+    };
+    let (one, other) = (Some("synthetic/model"), Some("other/model"));
+    let text = of(one, one);
+    let define = "#define SCE_TINY_ERROR_ONE 0x80ff0001 /* sceImeClose, sceImeOpen; ";
+    assert_eq!(1, text.matches("#define SCE_TINY_ERROR_ONE").count());
+    assert!(text.contains(define), "{text}");
+    assert!(
+        text.contains("Sce.Tiny.Common.ErrorCode taken by synthetic/model */"),
+        "{text}"
+    );
+    // Whoever comes first, the line is one: no taker of one function stands for the others.
+    let several = of(one, None);
+    assert!(
+        several.contains("Sce.Tiny.Common.ErrorCode taken by several */"),
+        "{several}"
+    );
+    assert!(!several.contains("synthetic/model"), "{several}");
+    for (close, open) in [(None, one), (one, other), (other, one)] {
+        assert_eq!(several, of(close, open));
+    }
+    assert!(!of(None, None).contains("taken by"));
+    let value = "typedef char named_so[SCE_TINY_ERROR_ONE == 0x80ff0001u ? 1 : -1];\n";
+    let again = "#define SCE_TINY_ERROR_ONE 0x80ff0002\n";
+    for cxx in [false, true] {
+        compiled(&format!("{several}{value}"), cxx).unwrap_or_else(|e| panic!("cxx {cxx}: {e}"));
+        compiled(&format!("{text}{value}"), cxx).unwrap_or_else(|e| panic!("cxx {cxx}: {e}"));
+        assert!(compiled(&format!("{text}{again}"), cxx).is_err(), "{cxx}");
+    }
+}
+
+/// `text`, libSceIme's header, compiled alone for the console as C or as C++, every warning an
+/// error.
+fn compiled(text: &str, cxx: bool) -> Result<(), String> {
+    let pinned = support::pinned();
+    let tree = pinned.trees.first().expect("FreeBSD's tree");
+    let dir = atlas_testkit::temp::TempDir::new().expect("scratch");
+    let files = BTreeMap::from([
+        (
+            "types.h".to_string(),
+            atlas_generate::generate::TYPES_H.to_string(),
+        ),
+        ("libSceIme.h".to_string(), text.to_string()),
+    ]);
+    let text = atlas_generate::compile::inlined(&files, "libSceIme.h").expect("a header");
+    let file = dir.join(if cxx { "only.cc" } else { "only.c" });
+    std::fs::write(&file, text).expect("written");
+    let includes = atlas_external::freebsd_layout::Includes::of(tree, &pinned.bin)?;
+    let out = atlas_testkit::process::command(pinned.bin.join("clang"))
+        .arg(format!("--target={}", atlas_generate::compile::TARGET))
+        .arg(if cxx { "-std=c++17" } else { "-std=c11" })
+        .args(["-ffreestanding", "-fsyntax-only", "-Werror"])
+        .args(includes.args())
+        .arg(&file)
+        .output()
+        .map_err(|e| e.to_string())?;
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    out.status.success().then_some(()).ok_or(said)
+}

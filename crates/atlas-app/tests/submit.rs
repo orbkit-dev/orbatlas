@@ -3,6 +3,8 @@
 mod batch_order;
 #[path = "submit/constant_sets.rs"]
 mod constant_sets;
+#[path = "submit/error_names.rs"]
+mod error_names;
 #[path = "submit/global_arrays.rs"]
 mod global_arrays;
 #[path = "submit/global_size.rs"]
@@ -95,6 +97,19 @@ fn project_built(
     exports: &[&'static str],
     made: impl Fn(Vec<u8>) -> Vec<u8>,
 ) -> atlas_testkit::temp::TempDir {
+    project_shelled(ps5, more, exports, made, false)
+}
+/// The project whose store holds each platform's shell assembly where `shells`.
+fn project_with_shells(shells: bool) -> atlas_testkit::temp::TempDir {
+    project_shelled(false, &[], &[], |raw| raw, shells)
+}
+fn project_shelled(
+    ps5: bool,
+    more: &[&str],
+    exports: &[&'static str],
+    made: impl Fn(Vec<u8>) -> Vec<u8>,
+    shells: bool,
+) -> atlas_testkit::temp::TempDir {
     let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
     let out = dir.join("build");
     let (mut flags, mut also) = tiny::flags();
@@ -104,7 +119,11 @@ fn project_built(
     let apart = out.join("unmeasured");
     let modules = tiny::Modules {
         copy: None,
-        shells: Vec::new(),
+        shells: if shells {
+            support::shells(&out)
+        } else {
+            Vec::new()
+        },
         ps5: ps5.then(|| {
             support::sce_module::build_ps5_exporting(&out.join("ps5"), &flags, &also).unwrap()
         }),

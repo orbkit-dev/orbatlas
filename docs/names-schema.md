@@ -610,8 +610,8 @@ code by Sony's own name for it, read from the enum `ErrorCode` of the shell's as
 person's store (PS4 `system/common/lib/Sce.Vsh.dll.sprx`, PS5 `system_ex/common_ex/lib`; the
 table and its precedence are `atlas_choices::error_codes`, ATL-90). The list stays the person's:
 the errors step and the return type step propose the name of each code the measurement shows the
-function returning (ATL-86's `returned_values`) or the list holds, and the person takes each one;
-nothing is written for them.
+function returning (ATL-86's `returned_values`) or the list holds, and the person takes each one, or a
+model does in a submission (below); nothing is written without that.
 
 ```yaml
   errors:
@@ -631,9 +631,10 @@ A new source kind, `sony-name`: a name in Sony's image. Anyone with their own du
 |---|---|---|
 | `image` | required | the assembly, by its path below the firmware's directory of the store |
 | `platform` | required | `ps4` or `ps5`, the file's own |
-| `firmware` | required | the firmware the assembly is of |
+| `firmware` | required | the firmware the assembly is of: its name in the store, `11.00`, and no path |
 | `value` | required | the code, `0x80B80002`: the error's own |
 | `enum` | required | the enum the name is a member of, `Sce.Vsh.Common.ErrorCode` |
+| `model` | where a model took the name | the model's id; a source without it was taken by a person |
 
 It backs an error's `name` alone. Under decision-25's ATL-58 amendment, a code absent from
 Sony's table may instead have a name backed by a `reading` or `model-reading` source, with
@@ -644,8 +645,26 @@ message. The header carries the reading provenance. With no table available, che
 the absence as unverified. An error's `code` is
 backed by a source of the kinds a list's is (a reading, a console run, a FreeBSD line, a Sony
 string); the list needs the entry's own `errors` source only where an error has no such source of
-its own. Typed, it is `sony-name <image> <platform> <firmware> <value> <enum>`; the source form
+its own. In words it is `sony-name <image> <platform> <firmware> <value> <enum>`, then
+`taken by <model>` where a model took it; the source form
 does not offer it: the errors step's proposal writes it.
+
+**A model may take a name of Sony's image** (decision-25 as amended on 2026-12-31, atl-107.111), in a
+submission, with its id as the source's `model`:
+
+- the code stands in that function's `errors` already, or the submission adds it with a source of its
+  own (`for: ["code"]`). The name alone ties no code to a function;
+- the platform is the entry's own, and the name, `enum` and `image` are those of the store's table at
+  the source's `firmware`, read when the submission is made. Where no store is read, or the store has
+  no table of that firmware, the submission is refused; it is not left `error-name-not-verified`;
+- a name a person gave (a source without `model`) is neither replaced nor removed.
+
+`model` changes nothing in what the source says of the image, so the same dump still shows it. The
+header, the review and the evidence say `taken by <model>`, and `check` prints how many names of a
+file each model took. The header writes a name once, so where not all who took it on the library's
+functions are the same it says `taken by several`. Merging the pull request is the owner's acceptance. A file written before the
+key existed reads unchanged. A source of another kind that has no `model` of its own may not carry
+one (`bad-source`).
 
 The library's header then defines each name once, `#define NAME 0x80b80002`, after the prototypes
 and outside `extern "C"`, its functions and its source on its line; the manual page's ERRORS lists
@@ -659,7 +678,7 @@ What `check` refuses, the file alone:
 | code | when |
 |---|---|
 | `bad-doc` | a `name` that is no C identifier, a named error whose code is no value, an error with neither `name` nor `text` |
-| `bad-source` | a `sony-name` source backing anything but an error's name, an error's name backed by a kind other than sony-name, reading or model-reading, its `value` not the error's code, its `platform` none of ps4, ps5 |
+| `bad-source` | a `sony-name` source backing anything but an error's name, an error's name backed by a kind other than sony-name, reading or model-reading, its `value` not the error's code, its `platform` none of ps4, ps5, its `firmware` a path and no name (`11.00/`, `../../ps5/firmware/13.60`), a `model` that is no text |
 | `missing-source` | a name with no complete `sony-name`, `reading` or `model-reading` source, a list no source backs and an error with no tie of its own |
 | `error-name-conflict` | a name another function of the library gives another value, a value it names otherwise, or a name the header writes already (a set, a set's value, a function, a structure) |
 | `freebsd-name` | a name a pinned FreeBSD header `#define`s |

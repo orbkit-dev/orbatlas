@@ -12,7 +12,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use atlas_choices::error_codes::ErrorCodes;
@@ -29,6 +29,8 @@ pub const NOT_IN_IMAGE: &str = "error-code-not-in-image";
 /// `check`'s refusal of a name read from another platform's image than the file's (decision-25
 /// #6: each platform's header names a code by its own image).
 pub const OTHER_PLATFORM: &str = "error-name-other-platform";
+/// `check`'s refusal of a source whose firmware is no name of one, as of any source not well formed.
+pub const NO_FIRMWARE: &str = "bad-source";
 /// What `check` says, pending, of a name where it reads no store, or the store holds no
 /// assembly of that firmware: not verified, neither passed nor refused.
 pub const NOT_VERIFIED: &str = "error-name-not-verified";
@@ -146,6 +148,7 @@ pub fn proposals(
                 firmware: at.firmware.clone(),
                 value,
                 of: named.of.clone(),
+                model: None,
             };
             (named.name.clone(), named.from.clone(), source_of(&sony))
         } else if let Some((name, source)) = chosen.get(&value) {
@@ -211,7 +214,97 @@ pub fn source_of(s: &SonyName) -> atlas_api::Source {
         firmware: s.firmware.clone(),
         value: names::error_code(s.value),
         of: s.of.clone(),
+        model: s.model.clone(),
     }
+}
+
+/// Why a name is not shown to be the one Sony's image gives a value.
+pub enum Unheld {
+    /// The table of the store gives it otherwise: the check's code and the words.
+    Refused(&'static str, String),
+    /// No table was read, and why.
+    NotVerified(String),
+}
+
+/// Whether `text` can be the name of a firmware's directory in the store: one component of a path,
+/// spelled as it is. Any other text would read a directory beside it, another platform's too.
+fn is_firmware(text: &str) -> bool {
+    matches!(Path::new(text).components().next(), Some(Component::Normal(c)) if c == text)
+}
+
+/// decision-25: `name` of `value` on `platform`, held to the store's table at the platform and
+/// firmware its source `s` names: the name, the enum and the assembly.
+pub fn held(
+    name: &str,
+    value: u32,
+    s: &SonyName,
+    tables: &Tables,
+    platform: &str,
+) -> Result<(), Unheld> {
+    let code = names::error_code(value);
+    if !is_firmware(&s.firmware) {
+        return Err(Unheld::Refused(
+            NO_FIRMWARE,
+            format!(
+                "{:?} is no firmware's name: the source names one, as 11.00, and no path",
+                s.firmware
+            ),
+        ));
+    }
+    if s.platform != platform {
+        return Err(Unheld::Refused(
+            OTHER_PLATFORM,
+            format!(
+                "{name} is named from {}'s image, and this file is {platform}'s: each \
+                 platform's header names a code by its own image (decision-25)",
+                s.platform
+            ),
+        ));
+    }
+    let table = tables.get(&s.platform, &s.firmware);
+    let Some(table) = table.filter(|t| !t.is_empty()) else {
+        return Err(Unheld::NotVerified(if tables.store.is_none() {
+            "no store is read (--store, ORBATLAS_STORE or the configuration's store), and a name \
+             in Sony's image is held to the store's assemblies"
+                .to_string()
+        } else {
+            format!(
+                "the store holds no assembly naming error codes of {} {}",
+                s.platform, s.firmware
+            )
+        }));
+    };
+    let Some(named) = table.get(value) else {
+        return Err(Unheld::Refused(
+            NOT_IN_IMAGE,
+            format!(
+                "no enum of Sony's image of {} {} names {code}",
+                s.platform, s.firmware
+            ),
+        ));
+    };
+    if named.name != name || named.of != s.of || named.image != s.image {
+        return Err(Unheld::Refused(
+            NOT_SONYS,
+            format!(
+                "Sony's image of {} {} names {code} {} ({}), and the entry {name} ({} in {})",
+                s.platform, s.firmware, named.name, named.from, s.of, s.image
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// The names of `doc` that a model took from Sony's image, by the model: how many each took
+/// (decision-25 amended 2026-12-31). `check` says them.
+pub fn taken_by_models(doc: &Map<String, Value>) -> BTreeMap<String, usize> {
+    let mut out = BTreeMap::new();
+    for e in names::named_errors(doc) {
+        for model in e.sources.into_iter().filter_map(|(_, s)| s.model) {
+            *out.entry(model).or_default() += 1;
+        }
+    }
+    out
 }
 
 /// decision-25: every error name of `doc` (a names file of `platform`) held to the store's
@@ -261,66 +354,26 @@ pub fn faults(
             }
         }
         for (at, s) in &e.sources {
-            let code = names::error_code(e.value);
-            if s.platform != platform {
-                faults.push(Fault {
-                    arguments: None,
-                    at: at.clone(),
-                    code: OTHER_PLATFORM,
-                    message: format!(
-                        "{} is named from {}'s image, and this file is {platform}'s: each \
-                         platform's header names a code by its own image (decision-25)",
-                        e.name, s.platform
+            let (code, message, known) = match held(&e.name, e.value, s, tables, platform) {
+                Ok(()) => continue,
+                Err(Unheld::Refused(code, message)) => (code, message, true),
+                Err(Unheld::NotVerified(why)) => (
+                    NOT_VERIFIED,
+                    format!(
+                        "{} {}: not verified: {why}",
+                        names::error_code(e.value),
+                        e.name
                     ),
-                });
-                continue;
-            }
-            let table = tables.get(&s.platform, &s.firmware);
-            let Some(table) = table.filter(|t| !t.is_empty()) else {
-                unverified.push(Fault {
-                    arguments: None,
-                    at: at.clone(),
-                    code: NOT_VERIFIED,
-                    message: format!(
-                        "{code} {}: not verified: {}",
-                        e.name,
-                        if tables.store.is_none() {
-                            "no store is read (--store, ORBATLAS_STORE or the configuration's \
-                             store), and a name in Sony's image is held to the store's assemblies"
-                                .to_string()
-                        } else {
-                            format!(
-                                "the store holds no assembly naming error codes of {} {}",
-                                s.platform, s.firmware
-                            )
-                        }
-                    ),
-                });
-                continue;
+                    false,
+                ),
             };
-            let Some(named) = table.get(e.value) else {
-                faults.push(Fault {
-                    arguments: None,
-                    at: at.clone(),
-                    code: NOT_IN_IMAGE,
-                    message: format!(
-                        "no enum of Sony's image of {} {} names {code}",
-                        s.platform, s.firmware
-                    ),
-                });
-                continue;
-            };
-            if named.name != e.name || named.of != s.of || named.image != s.image {
-                faults.push(Fault {
-                    arguments: None,
-                    at: at.clone(),
-                    code: NOT_SONYS,
-                    message: format!(
-                        "Sony's image of {} {} names {code} {} ({}), and the entry {} ({} in {})",
-                        s.platform, s.firmware, named.name, named.from, e.name, s.of, s.image
-                    ),
-                });
-            }
+            let list = if known { &mut faults } else { &mut unverified };
+            list.push(Fault {
+                arguments: None,
+                at: at.clone(),
+                code,
+                message,
+            });
         }
     }
     (faults, unverified)

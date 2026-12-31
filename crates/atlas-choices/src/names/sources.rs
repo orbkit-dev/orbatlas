@@ -118,8 +118,13 @@ fn source_description(s: &Value, published: bool) -> String {
     let corpus = s["corpus"]
         .as_str()
         .map_or_else(String::new, |c| format!(" in corpus {c}"));
+    // decision-25 amended 2026-12-31: which model took a name of Sony's image.
+    let taken = s["model"]
+        .as_str()
+        .filter(|_| kind == SONY_NAME)
+        .map_or_else(String::new, |m| format!(" taken by {m}"));
     format!(
-        "{}{of}: {kind} {}{corpus}",
+        "{}{of}: {kind} {}{corpus}{taken}",
         parts.join(" and "),
         detail.join(" ")
     )
@@ -395,6 +400,22 @@ pub(crate) fn check_source_fields(
                 at,
                 "bad-source",
                 format!("{address:?} is not an address: 0x followed by hex digits"),
+            );
+        }
+    }
+    // decision-25 amended 2026-12-31: a name of Sony's image that a model took says which.
+    if let Some(model) = source.get("model") {
+        if kind == SONY_NAME && model.as_str().is_none_or(|m| m.trim().is_empty()) {
+            f.add(
+                at,
+                "bad-source",
+                format!("{model} is no model's id: a {SONY_NAME} source names the model that took the name, or has no model where a person did"),
+            );
+        } else if !required.contains(&"model") && kind != SONY_NAME {
+            f.add(
+                at,
+                "bad-source",
+                format!("a {kind} source names no model: a model's own is a model-reading"),
             );
         }
     }

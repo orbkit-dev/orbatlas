@@ -113,6 +113,13 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
         );
         unverified_said(&inputs.names_path, &unverified, io);
         faults.extend(held);
+        // decision-25 amended 2026-12-31: which names of Sony's image a model took, not a person.
+        for (model, count) in crate::error_names::taken_by_models(&inputs.names) {
+            io.out(&format!(
+                "{}: {count} of its error codes' names of Sony's image taken by model {model}",
+                inputs.names_path
+            ));
+        }
         // decision-25: an error code's name in Sony's image held to the store's table.
         let tables = crate::error_names::Tables::of(store_of(c));
         let (held, unverified) = crate::error_names::faults(

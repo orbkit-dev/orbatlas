@@ -216,11 +216,7 @@ fn dry_runs_work_without_rw_and_project_pending_c_and_reading_with_recording_con
         assert_eq!(answer["c"], preview.c);
         assert_eq!(
             answer["function_steps"],
-            serde_json::from_str::<Value>(&super::function_steps_text(
-                preview.steps.as_ref(),
-                &preview.reading
-            ))
-            .unwrap()
+            super::function_steps_value(preview.steps.as_ref(), &preview.reading)
         );
         assert_eq!(answer.get("applied"), None);
         assert_eq!(answer.get("save"), None);

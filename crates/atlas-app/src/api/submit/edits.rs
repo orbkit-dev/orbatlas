@@ -508,6 +508,8 @@ fn not_allowed(
         .into_iter()
         // `check` holds a run to a field's type, and to what is known of it there.
         .filter(|source| {
+            // decision-25 amended 2026-12-31: the edit holds the name to the store's table.
+            let error = matches!(leaf.edit, Edit::ErrorName { source: s, .. } if s == source);
             // Only a field of names/ is held to the run, so only its type may cite one.
             let typed = matches!(
                 leaf.edit,
@@ -519,13 +521,15 @@ fn not_allowed(
             !match source {
                 Source::ModelReading { model: id, .. } => id == model,
                 Source::ModelRun { model: id, .. } => typed && id == model,
+                Source::SonyName { model: id, .. } => error && id.as_deref() == Some(model),
                 _ => false,
             }
         })
         .map(|source| {
             issue(
                 "a model's choice needs ModelReading with the submitted model's id (or ModelRun, \
-                 for the type of a structure's field in names/)",
+                 for the type of a structure's field in names/; or SonyName with `model`, for the name of \
+                 an error code)",
                 Some(source),
             )
         })
