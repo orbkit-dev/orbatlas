@@ -5,6 +5,7 @@
 //! ([`crate::names::HeaderMembers`]): atlas-external's laid-out headers and constant families, and
 //! the trees' pages for a binding to a libc function.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
@@ -66,6 +67,10 @@ impl HeaderMembers for PinnedHeaders {
         prefix: &str,
     ) -> Result<atlas_external::constants::Family, String> {
         self.headers.family(tree, header, prefix)
+    }
+
+    fn second_names(&self, tree: &str, header: &str, prefix: &str) -> BTreeMap<String, String> {
+        self.headers.second_names(tree, header, prefix)
     }
 
     fn declares_type(&self, name: &str) -> bool {

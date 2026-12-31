@@ -70,7 +70,7 @@ pub enum Shape {
     Typedef {
         to: String,
     },
-    /// An enum of `size` bytes and its values.
+    /// An enum of `size` bytes and its values, a value's second names after its first.
     Enum {
         size: u64,
         values: Vec<(String, i64)>,
@@ -312,7 +312,7 @@ impl Told {
                     name: name.clone(),
                     shape: Shape::Enum {
                         size,
-                        values: out.enums.values.get(name).cloned().unwrap_or_default(),
+                        values: out.enums.listed.get(name).cloned().unwrap_or_default(),
                     },
                     from: words.clone(),
                     source: Source::Set { set },

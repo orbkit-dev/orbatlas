@@ -11,12 +11,13 @@
 //! orbatlas decision-19 has it: a person's names as `#define`, FreeBSD's family by including its
 //! header (atlas-generate's `constants`).
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use atlas_format::measured::FunctionRecord;
 use serde_json::{Map, Value};
 
-use atlas_external::constants::Families;
+use atlas_external::constants::{one_constant, Families};
 
 /// The kinds of set: one value at a time, or values OR'd together.
 pub const KINDS: &[&str] = &["enum", "flags"];
@@ -109,7 +110,8 @@ pub struct Set {
 }
 
 impl Set {
-    /// The name of `value`, where the set names it. A flags set names a value only where it is one
+    /// The name of `value`, where the set names it: the first of its header, where that gives the
+    /// number a second name. A flags set names a value only where it is one
     /// of its members; an OR of several is decomp's to spell.
     pub fn name_of(&self, value: i64) -> Option<&str> {
         self.members
@@ -1171,6 +1173,8 @@ pub fn check(
         }
         check_base(names, measured, o, &at, declares_type, &mut add);
         let mut members: Vec<(i64, String, String)> = Vec::new();
+        // The family's header, how many of `members` are its, and their second names.
+        let mut taken = ("", 0, BTreeMap::new());
         match o.get("from") {
             None => {}
             Some(Value::Object(from)) => {
@@ -1196,11 +1200,15 @@ pub fn check(
                             "prefix-matches-nothing",
                             format!("{header} defines no integer constant named {prefix}*"),
                         ),
-                        Ok((_, _, family)) => members.extend(
-                            family
-                                .into_iter()
-                                .map(|(n, v, _)| (v, n, format!("{at}.from"))),
-                        ),
+                        Ok((_, _, family)) => {
+                            let second = families.second_names(tree, header, prefix);
+                            taken = (header, family.len(), second);
+                            members.extend(
+                                family
+                                    .into_iter()
+                                    .map(|(n, v, _)| (v, n, format!("{at}.from"))),
+                            );
+                        }
                         Err(e) => add(format!("{at}.from"), "family-unread", e),
                     }
                 }
@@ -1270,13 +1278,28 @@ pub fn check(
         }
         let mut by_value: BTreeMap<i64, &str> = BTreeMap::new();
         let mut by_name: BTreeMap<&str, i64> = BTreeMap::new();
-        for (value, n, vat) in &members {
-            if let Some(other) = by_value.insert(*value, n) {
-                add(
-                    vat.clone(),
-                    "value-twice",
-                    format!("{value} is named {other} and {n}"),
-                );
+        let (header, family, second) = taken;
+        for (j, (value, n, vat)) in members.iter().enumerate() {
+            let other = match by_value.entry(*value) {
+                Entry::Vacant(first) => {
+                    first.insert(n);
+                    None
+                }
+                Entry::Occupied(first) => Some(*first.get()),
+            };
+            // A second name that the family's header gives a value of it is the same constant.
+            let own = j >= family;
+            if let Some(other) = other.filter(|o| own || !one_constant(&second, o, n)) {
+                let mut why = format!("{value} is named {other} and {n}");
+                if !own {
+                    why.push_str(&format!(
+                        ", and {header} does not say that they are one constant: the prefix may \
+                         hold two families. If a longer prefix has every value of the one you need \
+                         and none of the other, take it. If not, make a set of your own values, \
+                         with names that are not FreeBSD's"
+                    ));
+                }
+                add(vat.clone(), "value-twice", why);
             }
             if by_name.insert(n, *value).is_some() {
                 add(vat.clone(), "name-twice", format!("{n} names two values"));

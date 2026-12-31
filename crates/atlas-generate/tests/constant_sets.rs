@@ -334,3 +334,64 @@ fn a_source_ends_no_comment_of_the_header() {
     assert_eq!(1, planted.matches("*/").count(), "{planted}");
     assert!(line("before after").contains("before after"));
 }
+
+/// atl-107.98: where the family gives a number two names, the type's page and the words of what a
+/// function returns list both, the header's first one first. The control: the decompiler, which
+/// takes one name for a number, is told the first alone.
+#[test]
+fn the_pages_list_a_second_name_after_the_first() {
+    use atlas_choices::described::{Library, Told};
+    let mut doc = names::read(
+        &std::fs::read_to_string(atlas_testkit::synthetic("libSceIme.names.yaml"))
+            .expect("the test names document"),
+    )
+    .expect("reads");
+    doc.insert(
+        "constants".into(),
+        json!([{"set": "SceTinyMap", "kind": "flags", "base": "int32_t",
+                "from": {"tree": "11", "header": "sys/sys/mman.h", "prefix": "MAP_"}}]),
+    );
+    doc["functions"][0]["returns"] = json!("SceTinyMap");
+    let measured = ime::measured();
+    let text = atlas_generate::generate::header_text(
+        "libSceIme",
+        &measured,
+        &doc,
+        "names/libSceIme.yaml",
+        "measured/libSceIme.json",
+        &Default::default(),
+        support::pinned().headers(),
+    )
+    .expect("generates");
+    let said = text.replace("\n *", "");
+    let said = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        said.contains("MAP_SHARED, MAP_PRIVATE, MAP_COPY, "),
+        "{text}"
+    );
+
+    let libraries = [Library {
+        measured: &measured,
+        names: &doc,
+    }];
+    let pages = atlas_generate::type_pages::pages(
+        &libraries,
+        &[(
+            "SceTinyMap".into(),
+            atlas_generate::type_pages::Use {
+                what: "a test".into(),
+                url: String::new(),
+            },
+        )],
+        &BTreeMap::new(),
+        support::pinned(),
+    );
+    let page = pages.iter().find(|p| p.name == "SceTinyMap").expect("page");
+    let of_two = |values: &[(String, i64)]| -> Vec<String> {
+        let two = values.iter().filter(|(_, v)| *v == 2);
+        two.map(|(n, _)| n.clone()).collect()
+    };
+    assert_eq!(of_two(&page.values), ["MAP_PRIVATE", "MAP_COPY"]);
+    let told = Told::of(&libraries, &support::pinned().families());
+    assert_eq!(of_two(&told.enums.values["SceTinyMap"]), ["MAP_PRIVATE"]);
+}

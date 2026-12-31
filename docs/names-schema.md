@@ -301,6 +301,17 @@ installs at the top of `sys/sys/`, `sys/amd64/include/`, `sys/x86/include/` and 
 |---|---|
 | `freebsd-name` | a value's `name` that a pinned FreeBSD header `#define`s |
 
+A family may give one number two names (`MAP_PRIVATE` and `MAP_COPY`) where its header says that they
+are one constant: the body of one `#define` is the other name, or its comment calls it a synonym,
+an alias or a name for the other (`O_SYNC`, "POSIX synonym for O_FSYNC"). Both are then names of the
+set. The C shows the one that the header defines first, and the pages list the others after it. Two
+names of one number that the header does not join are refused (`value-twice`), because the prefix may
+hold two families: `PTHREAD_CANCEL_ENABLE` and `PTHREAD_CANCEL_DEFERRED` are both 0. A longer prefix
+helps only where it has every value of the family that is needed and none of the other, which no
+prefix has here: `PTHREAD_CANCEL_D` is accepted, and holds one value of each. The other way is a set
+of one's own values, with names that are not FreeBSD's (`SCE_PTHREAD_CANCEL_ENABLE`). A person's
+value never repeats a number of the set.
+
 ## A constant set is a type (ATL-80, decision-24)
 
 A set's name is a type. The header writes `typedef <base> <set>;` before the structures and the

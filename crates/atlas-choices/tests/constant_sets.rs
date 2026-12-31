@@ -817,3 +817,81 @@ fn a_define_wider_than_the_base_names_no_value_of_it() {
         assert_eq!(read(0xffff_fff0), [(unnamed, 1)]);
     }
 }
+
+/// atl-107.98: a family that names one number twice is taken whole where its header says that the two
+/// are one constant, and the first name is the one shown. The controls: PTHREAD_CANCEL_, two
+/// families under one prefix, is refused with how to go on; a person's name for a number of the
+/// family, and two of a person's for one number, are refused as ever.
+#[test]
+fn a_family_may_give_a_number_a_second_name() {
+    let m = measured();
+    let family = |header: &str, prefix: &str| {
+        json!({"set": "TinyFlags", "kind": "flags", "base": "int32_t",
+               "from": {"tree": "11", "header": header, "prefix": prefix}})
+    };
+    let twice = |set: &Value| -> Vec<String> {
+        let doc = names_with(set.clone(), to_arg0("TinyFlags"));
+        names::check_all(&doc, Some(&m), None, &[], support::headers())
+            .into_iter()
+            .filter(|f| f.at.starts_with("constants"))
+            .map(|f| format!("{}: {}: {}", f.at, f.code, f.message))
+            .collect()
+    };
+    let map = family("sys/sys/mman.h", "MAP_");
+    assert_eq!(twice(&map), [""; 0]);
+    assert_eq!(twice(&family("sys/sys/fcntl.h", "O_")), [""; 0]);
+    let doc = names_with(map.clone(), to_arg0("TinyFlags"));
+    let families = names::FamiliesOf(support::headers());
+    let set = constant_sets::sets(&doc, &families).remove(0).0;
+    let all: Vec<&str> = set
+        .members
+        .iter()
+        .filter(|m| m.value == 2)
+        .map(|m| m.name.as_str())
+        .collect();
+    assert_eq!(all, ["MAP_PRIVATE", "MAP_COPY"]);
+    assert_eq!(set.name_of(2), Some("MAP_PRIVATE"));
+
+    let two = twice(&family("include/pthread.h", "PTHREAD_CANCEL_"));
+    assert_eq!(
+        two,
+        [
+            "constants[0].from: value-twice: 0 is named PTHREAD_CANCEL_ENABLE and \
+          PTHREAD_CANCEL_DEFERRED, and include/pthread.h does not say that they are one constant: \
+          the prefix may hold two families. If a longer prefix has every value of the one you need \
+          and none of the other, take it. If not, make a set of your own values, with names that \
+          are not FreeBSD's"
+        ]
+    );
+    let value =
+        |v: i64, name: &str| json!({"value": v, "name": name, "sources": [source("value")]});
+    let mut with = map;
+    with["values"] = json!([value(2, "SCE_TINY_MAP")]);
+    let own = json!({"set": "TinyFlags", "kind": "flags", "base": "int32_t",
+                     "values": [value(2, "SCE_TINY_ONE"), value(2, "SCE_TINY_TWO")]});
+    for (set, why) in [
+        (
+            with,
+            "constants[0].values[0]: value-twice: 2 is named MAP_PRIVATE and SCE_TINY_MAP",
+        ),
+        (
+            own,
+            "constants[0].values[1]: value-twice: 2 is named SCE_TINY_ONE and SCE_TINY_TWO",
+        ),
+    ] {
+        assert_eq!(twice(&set), [why]);
+    }
+    // The way on for PTHREAD_CANCEL_, whose two families no longer prefix tells apart: names of
+    // one's own are taken, and FreeBSD's are not.
+    let by_hand = |prefix: &str| {
+        let named = [(0, "ENABLE"), (1, "DISABLE")];
+        let values = named.map(|(v, name)| value(v, &format!("{prefix}PTHREAD_CANCEL_{name}")));
+        twice(&json!({"set": "TinyFlags", "kind": "enum", "base": "int32_t", "values": values}))
+    };
+    assert_eq!(by_hand("SCE_"), [""; 0]);
+    let refused = by_hand("");
+    assert!(
+        refused.len() == 2 && refused.iter().all(|f| f.contains(": freebsd-name: ")),
+        "{refused:?}"
+    );
+}

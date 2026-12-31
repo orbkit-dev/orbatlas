@@ -152,7 +152,8 @@ fn return_paragraphs(
             .iter()
             .map(|v| (v.value, v.name.as_str()))
             .collect();
-        values.sort_unstable();
+        // Two names of one value stay as the header has them, the first first.
+        values.sort_by_key(|(value, _)| *value);
         let mut names: Vec<&str> = values.iter().map(|(_, n)| *n).collect();
         if let Some(last) = names.pop() {
             let list = match names.len() {

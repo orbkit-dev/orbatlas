@@ -330,6 +330,21 @@ mod tests {
         assert_eq!(None, by_names(&e, 0x201));
     }
 
+    /// atl-107.98: of two names of one number the C shows the first, alone and among others. The
+    /// control: with the two the other way round, the other.
+    #[test]
+    fn a_number_of_two_names_reads_by_the_first() {
+        for (first, second) in [("O_FSYNC", "O_SYNC"), ("O_SYNC", "O_FSYNC")] {
+            let mut flags = oflags("flags");
+            flags
+                .members
+                .extend([member(0x80, first), member(0x80, second)]);
+            assert_eq!(Some(first.into()), by_names(&flags, 0x80));
+            let both = format!("O_WRONLY | {first} | O_CREAT");
+            assert_eq!(Some(both), by_names(&flags, 0x281));
+        }
+    }
+
     /// A constant is the number that the set's base reads (atl-107.88), as its gaps are: an
     /// `int32_t`'s -1 and a `uint32_t`'s 0xffffffff are one register. The rest of a flags value is
     /// in the base's width. The control: with no base either reading is named.

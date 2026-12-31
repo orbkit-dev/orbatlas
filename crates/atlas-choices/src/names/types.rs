@@ -953,6 +953,11 @@ pub trait HeaderMembers {
         Err("no pinned FreeBSD headers were given".into())
     }
 
+    /// The second names of that family ([`atlas_external::constants::Families::second_names`]).
+    fn second_names(&self, _tree: &str, _header: &str, _prefix: &str) -> BTreeMap<String, String> {
+        BTreeMap::new()
+    }
+
     /// Whether a pinned tree's headers declare the type `name`, as a binding of a constant set to
     /// it asks (ps4-abi decision-41). False where no pinned headers are given.
     fn declares_type(&self, _name: &str) -> bool {
@@ -1000,6 +1005,10 @@ impl atlas_external::constants::Families for FamiliesOf<'_> {
         prefix: &str,
     ) -> Result<atlas_external::constants::Family, String> {
         self.0.family(tree, header, prefix)
+    }
+
+    fn second_names(&self, tree: &str, header: &str, prefix: &str) -> BTreeMap<String, String> {
+        self.0.second_names(tree, header, prefix)
     }
 }
 

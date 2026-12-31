@@ -1448,3 +1448,74 @@ fn a_value_callers_pass_is_asked_for_as_the_base_of_the_set_takes_it() {
     let said = "callers pass 0xffffffffffffffff, and names/ records no value above";
     assert!(open(&app, &second).contains(said));
 }
+
+/// atl-107.98: a family that names one number twice is taken: the C is written with the first name,
+/// the set lists both, and a program may use either, in C and in C++. The control: two families
+/// under one prefix are refused, with how to go on.
+#[test]
+fn a_family_with_two_names_for_a_number_is_bound() {
+    let Two {
+        dir,
+        mut app,
+        second,
+        ..
+    } = two_passed(&[("0x2", 32), ("0x1002", 32)]);
+    let source = source(&app, &second);
+    let make = |header: &str, prefix: &str| {
+        let edit = Edit::ConstantMake {
+            library: tiny::TINY.into(),
+            set: "SceTinyMap".into(),
+            kind: SetKind::Flags,
+            base: Some("int32_t".into()),
+            from: Some(Family {
+                tree: "11".into(),
+                header: header.into(),
+                prefix: prefix.into(),
+            }),
+            values: vec![],
+            bind: Some(BindTarget::Param {
+                function: second.clone(),
+                param: 0,
+            }),
+            source: Some(source.clone()),
+        };
+        vec![param(&second, 0, "int32_t", &source), edit]
+    };
+    why(
+        &refused(
+            &mut app,
+            &second,
+            make("include/pthread.h", "PTHREAD_CANCEL_"),
+        ),
+        &[
+            "0 is named PTHREAD_CANCEL_ENABLE and PTHREAD_CANCEL_DEFERRED",
+            "make a set of your own values, with names that are not FreeBSD's",
+        ],
+    );
+    accepted(&mut app, &second, make("sys/sys/fcntl.h", "O_"));
+    run(&mut app, Edit::Undo);
+    accepted(&mut app, &second, make("sys/sys/mman.h", "MAP_"));
+    let set = app
+        .constant_set(app.revision(), tiny::TINY, "SceTinyMap")
+        .unwrap();
+    let two: Vec<&str> = set
+        .values
+        .iter()
+        .filter(|v| v.value == 2)
+        .map(|v| v.name.as_str())
+        .collect();
+    assert_eq!(two, ["MAP_PRIVATE", "MAP_COPY"]);
+    assert!(
+        set.preview
+            .iter()
+            .any(|l| l.contains("sceTinyStateSet(MAP_PRIVATE")),
+        "{:?}",
+        set.preview
+    );
+    assert!(set.gaps.is_empty(), "{:?}", set.gaps);
+    run(&mut app, Edit::Save { confirmed: vec![] });
+    let (code, said) = check(&dir);
+    assert_eq!(code, 0, "{said}");
+    let now = "int map_flags(void);\nint map_flags(void) { return MAP_PRIVATE | MAP_COPY; }";
+    assert_eq!(compiles(&app, now), [true, true]);
+}

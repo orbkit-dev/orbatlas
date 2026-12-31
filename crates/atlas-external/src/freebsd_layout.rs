@@ -1005,6 +1005,11 @@ impl PinnedHeaders {
         crate::constants::Families::family(&self.families, tree, header, prefix)
     }
 
+    /// The second names of that family ([`crate::constants::Families::second_names`]).
+    pub fn second_names(&self, tree: &str, header: &str, prefix: &str) -> BTreeMap<String, String> {
+        crate::constants::Families::second_names(&self.families, tree, header, prefix)
+    }
+
     /// The member a `freebsd` header source cites: `at` is `<path>.h:<line>` in the tree pinned at
     /// the full `commit`, and the line must declare a member of the structure it is inside.
     pub fn member(&self, commit: &str, at: &str) -> Result<Member, String> {

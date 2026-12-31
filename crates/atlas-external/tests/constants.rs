@@ -89,3 +89,34 @@ fn a_family_s_header_is_one_of_the_tree() {
     assert_eq!(None, include_name("sys/sys/../sys/time.h"));
     assert_eq!(None, include_name("include/../../outside.h"));
 }
+
+/// atl-107.98: FreeBSD 11 says which names of its families are second names: by the body
+/// (`MAP_COPY MAP_PRIVATE`) or the comment (`O_SYNC`, a "POSIX synonym for O_FSYNC"). The control:
+/// PTHREAD_CANCEL_ holds two families, whose two zeros it does not say are one constant. AF_LOCAL
+/// and AF_UNIX stand for each other and are one; AF_INET6_SDP and AF_MAX are both 42 and are not.
+#[test]
+fn freebsd_says_which_names_are_second_names() {
+    let pinned = constants::Pinned::new(vec![support::tree("5ed7eb0d97ba")], support::bin());
+    let second = |header: &str, prefix: &str| -> Vec<(String, String)> {
+        let found = pinned.second_names("11", header, prefix);
+        found.into_iter().collect()
+    };
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(
+        second("sys/sys/mman.h", "MAP_"),
+        [
+            pair("MAP_ANONYMOUS", "MAP_ANON"),
+            pair("MAP_COPY", "MAP_PRIVATE")
+        ]
+    );
+    let open = second("sys/sys/fcntl.h", "O_");
+    assert!(open.contains(&pair("O_SYNC", "O_FSYNC")), "{open:?}");
+    assert_eq!(second("include/pthread.h", "PTHREAD_CANCEL_"), []);
+    let of_af = pinned.second_names("11", "sys/sys/socket.h", "AF_");
+    assert_eq!(
+        (&*of_af["AF_LOCAL"], &*of_af["AF_UNIX"]),
+        ("AF_UNIX", "AF_LOCAL")
+    );
+    assert!(constants::one_constant(&of_af, "AF_LOCAL", "AF_UNIX"));
+    assert!(!constants::one_constant(&of_af, "AF_INET6_SDP", "AF_MAX"));
+}

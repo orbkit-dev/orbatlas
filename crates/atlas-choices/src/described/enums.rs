@@ -25,6 +25,9 @@ pub struct Enums {
     pub commands: BTreeMap<String, (String, String)>,
     /// Enum name → its values as decomp is told them (ATL-23).
     pub values: BTreeMap<String, Vec<(String, i64)>>,
+    /// Enum name → every name of those values, a value's second names after its first: what the
+    /// pages list.
+    pub listed: BTreeMap<String, Vec<(String, i64)>>,
     /// Enum name → its size in bytes (ATL-90).
     pub sizes: BTreeMap<String, u64>,
     /// The enums of a set of flags, whose values decomp may print as an OR of names; any other
@@ -102,6 +105,13 @@ impl Enums {
                         .map(|m| (m.name.clone(), m.value))
                         .collect();
                     out.values.insert(name.clone(), values);
+                    let named = told.iter().flat_map(|(_, v)| {
+                        set.members
+                            .iter()
+                            .filter(|m| integer.held(m.value) == Some(*v))
+                            .map(|m| (m.name.clone(), m.value))
+                    });
+                    out.listed.insert(name.clone(), named.collect());
                     out.sizes.insert(name.clone(), size);
                     if set.kind == "flags" {
                         out.flags.insert(name.clone());
@@ -218,15 +228,15 @@ mod tests {
 
     /// ATL-27: decomp refuses an enum two of whose names share a value, as FreeBSD's O_FSYNC and
     /// O_SYNC do, so each value is told once, by its first name. The control: values of their own
-    /// are each told.
+    /// are each told. The pages list every name (atl-107.98), a second one after its first.
     #[test]
     fn a_value_two_names_share_is_told_once() {
         let doc = serde_json::json!({
             "constants": [{"set": "oflags", "kind": "flags", "values": [
                 {"value": 0, "name": "O_RDONLY"},
                 {"value": 128, "name": "O_FSYNC"},
-                {"value": 128, "name": "O_SYNC"},
                 {"value": 512, "name": "O_CREAT"},
+                {"value": 128, "name": "O_SYNC"},
             ]}],
             "bindings": [{"set": "oflags", "function": "open", "param": "flags"}],
         });
@@ -257,6 +267,8 @@ mod tests {
             ],
             e.values["oflags"]
         );
+        let listed: Vec<&str> = e.listed["oflags"].iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(["O_RDONLY", "O_FSYNC", "O_SYNC", "O_CREAT"], listed[..]);
     }
 
     /// ATL-90: a set is told as an enum of its base's size and sign (decision-24): a `uint16_t`
