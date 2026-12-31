@@ -57,6 +57,24 @@ pub const NO_KERNEL_ERRORS: &str =
      not established, so Sony's kernel errors are not written as FreeBSD's error numbers \
      (decision-20).";
 
+/// The include guard of `name`'s header in the tree whose macros begin with `prefix`
+/// ([`Target::guard`]).
+pub(crate) fn guard_of(prefix: &str, name: &str, kind: Option<&str>) -> String {
+    let mut out = format!("{prefix}_");
+    for c in name.chars() {
+        match c {
+            'a'..='z' | 'A'..='Z' | '0'..='9' | '_' => out.push(c.to_ascii_uppercase()),
+            '.' => out.push_str("_dot_"),
+            other => out.push_str(&format!("_u{:x}_", u32::from(other))),
+        }
+    }
+    for part in kind.into_iter().chain(["H"]) {
+        out.push('_');
+        out.push_str(part);
+    }
+    out
+}
+
 impl Target {
     /// The tree of `platform` (`ps4`, `ps5`).
     pub fn of_platform(platform: &str) -> Option<Target> {
@@ -71,19 +89,12 @@ impl Target {
     /// name with a dot never gets the guard of another name, `libSceMsgDialog_native` or
     /// `libSceMsgDialog_dot_native` among them.
     pub fn guard(&self, name: &str, kind: Option<&str>) -> String {
-        let mut out = format!("{}_", self.prefix);
-        for c in name.chars() {
-            match c {
-                'a'..='z' | 'A'..='Z' | '0'..='9' | '_' => out.push(c.to_ascii_uppercase()),
-                '.' => out.push_str("_dot_"),
-                other => out.push_str(&format!("_u{:x}_", u32::from(other))),
-            }
-        }
-        for part in kind.into_iter().chain(["H"]) {
-            out.push('_');
-            out.push_str(part);
-        }
-        out
+        guard_of(self.prefix, name, kind)
+    }
+
+    /// The macro that orbsdk's compiler for this console defines as 1: `__ORBIS__`, `__PROSPERO__`.
+    pub fn defined(&self) -> String {
+        format!("__{}__", self.prefix)
     }
 
     /// The tree a measurement is of: the platform its image names, PS4 where it names none.

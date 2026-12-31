@@ -25,16 +25,21 @@ fn roots(paths: &Paths) -> Result<(Vec<Root>, std::path::PathBuf), String> {
 
 /// `include/`: each platform's tree that `paths` (PS4's trees, [`Paths::targets`]) holds anything
 /// of, as [`headers`] writes it, by its path under include/ (`orbis/libkernel.h`,
-/// `prospero/libkernel.h`), PS4's first. Refused where one tree is, naming its platform.
+/// `prospero/libkernel.h`), PS4's first, and the headers that choose between them, `orbabi/`
+/// ([`crate::common`]). Refused where one tree is, naming its platform.
 pub fn trees(
     paths: &Paths,
     pinned: &crate::Pinned,
     rows: &[atlas_format::firmware::Row],
 ) -> Result<BTreeMap<String, String>, String> {
     let mut out = BTreeMap::from([("UNLICENSE".into(), crate::UNLICENSE.into())]);
+    let mut read = Vec::new();
     for target in paths.targets() {
-        let written = headers(&paths.on(target), pinned, rows)
-            .map_err(|e| format!("{} ({}): {e}", target.os, target.tree))?;
+        let on = paths.on(target);
+        let of = |e: String| format!("{} ({}): {e}", target.os, target.tree);
+        let written = headers(&on, pinned, rows).map_err(of)?;
+        let newest = roots(&on)?.1;
+        read.push(crate::common::Tree::read(target, &newest, &written).map_err(of)?);
         out.extend(
             written
                 .into_iter()
@@ -45,6 +50,8 @@ pub fn trees(
     let notices = crate::generate::header_notices(&docs, &out)?;
     out.retain(|name, _| !name.ends_with("/LICENSE-FreeBSD"));
     out.insert("LICENSE-FreeBSD".into(), notices.render());
+    let stamp = crate::generate::Stamp::of(NamesDir::from(&paths.names));
+    out.extend(crate::common::files(&read, &stamp)?);
     Ok(out)
 }
 

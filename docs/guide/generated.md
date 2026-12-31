@@ -21,9 +21,10 @@ measured/ps4/ and names/, and `include/prospero/` from measured/ps5/ and names/p
 project holds anything of PS5. Each tree has its own `types.h`, `kernel_error.h` and
 `availability.json`; nothing of PS5's includes `orbis/`, and nothing of PS4's is used for PS5
 without a measurement or a choice. `--out` names `include/`, the parent of both trees; an `--out`
-that names a tree itself is refused. `manuals` writes `man/orbis/man3/` and
-`man/prospero/man3/`, each tree with its `LICENSE-FreeBSD`. `--check` holds both trees, and
-reports a tree of a platform the project no longer holds.
+that names a tree itself is refused. A program includes [the common headers](#the-common-headers)
+beside the trees, which choose between them. `manuals` writes `man/orbis/man3/` and
+`man/prospero/man3/`, each tree with its `LICENSE-FreeBSD`. `--check` holds both trees and the
+common headers, and reports a tree of a platform the project no longer holds.
 
 A measurement of one platform in the other's root (a PS4 image in measured/ps5/) is refused, so
 its facts never reach the other tree. PS5 has no syscall table and no kernel error map yet:
@@ -35,6 +36,41 @@ authors; `availability.json` holds it under `ps5rs`, and the site's footer credi
 manual page dates nothing by them either: only an entry taken from PS4 (`from: "ps4"`) says, in
 its HISTORY, that it is PS4's and what PS4's dumps list, and its EVIDENCE says where it was
 taken from. On the site, a PS5 function's availability calls the row "ps4libdoc's PS4 dumps".
+
+## The common headers
+
+A program for both consoles includes `<orbabi/<library>.h>`. `generate` writes one into
+`include/orbabi/` for each library that has a header on either platform. It declares nothing: it
+includes the console's own header, `<orbis/…>` where `__ORBIS__` is defined (PS4) and
+`<prospero/…>` where `__PROSPERO__` is (PS5). orbsdk's compiler for each console defines its macro.
+The build stops with an `#error` that says why where neither macro is defined, where both are, and
+where the library has no header for that console. No declaration is merged, because some functions
+and structures differ between the consoles.
+
+- **One name for a library with two.** PS5's native build of a library may have a name of its own:
+  `<orbabi/libSceSaveData.h>` stands for PS5's `libSceSaveData_native`, and
+  `<orbabi/libSceMsgDialog.h>` for `libSceMsgDialog.native`. Two measured facts make such a pair:
+  the library's image is the file `<X>.native.sprx` ([measure.md](../measure.md#a-librarys-native-file)),
+  and it shares an export with the other console's library `<X>`. A library without both keeps its
+  own name. Nobody writes the pairs down. Two libraries of one console with one common name are
+  refused.
+- **The real names** are in `include/orbabi/libraries.json` (`orbatlas-common-headers/1`), for a
+  script that links. `headers` has a key per common header (`orbabi/libSceSaveData.h`), and under
+  it `ps4` and `ps5`, each only where that console has the header: its own `header`, the
+  `libraries` it has a section for, the `module` and the `image` file.
+- **What has a common header.** A library's own header, a system image's (`libkernel_sys.h`), and
+  `libkernel.unprefixed.h`: a program includes that one explicitly for its declarations, so
+  without a common one it would need the `#ifdef` again. On a console where no such function is
+  declared it is an `#error`, as any other. Three kinds of file have none: `<lib>.names.h` is for
+  tools, each console's headers include their own `types.h`, and only PS4's `kernel_error.h` names
+  any error.
+- **A header left behind.** `generate` deletes nothing. A file in one of the trees that it does not
+  write stays where it is, and `--check` reports it until somebody removes it. So a common header
+  stays, and still compiles, when its library gets a partner of another name: the pair's header is
+  written under the common name, beside the old one.
+
+`generate --library` writes no common header, because each needs both trees. The manual pages, the
+site and its archive still name and hold the consoles' own headers.
 
 ## The kernel summary
 

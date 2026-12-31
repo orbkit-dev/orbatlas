@@ -12,6 +12,10 @@ use serde_json::{json, Value};
 
 use crate::conventions::REFERENCE;
 
+/// How the file name of a PS5 library's native build ends. PS5's libSceSysmodule loads that file for
+/// a PS5 program, and the plain `<name>.sprx` for a PS4 program. PS4 has no such file.
+pub const NATIVE: &str = ".native.sprx";
+
 /// One firmware, as a person stated it from the first stamp its console printed or the first dump of
 /// it. ⚠ A stated row, not a derivation: no rule from the stamp's string, or from a word a dump
 /// carries, to the firmware's name is claimed, so a stamp or a dump that is no row's names no

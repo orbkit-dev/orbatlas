@@ -137,6 +137,7 @@ use names_h::*;
 pub use objects::*;
 pub use parts::*;
 use provenance::*;
+pub(crate) use stamp::comment_lines;
 pub use stamp::*;
 pub use structures::*;
 pub use system::*;

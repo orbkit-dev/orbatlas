@@ -46,7 +46,8 @@ impl Generate {
 
 /// `generate`: include/<tree>/ of every platform the data holds (decision-20: include/orbis for
 /// PS4, include/prospero for PS5), each with its headers, types.h, kernel_error.h and the
-/// availability of every measured export. `--out` names include/, which holds the trees; one naming
+/// availability of every measured export, and include/orbabi, the common headers that choose
+/// between the trees ([`atlas_generate::common`]). `--out` names include/, which holds the trees; one naming
 /// a tree is a usage error, so no tree is written inside another.
 pub fn generate(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
     let paths = g.paths();
@@ -102,13 +103,14 @@ pub fn generate(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
     // Every library, unless some were named: only then is a file no library gives stale, in each
     // platform's tree, the trees of a platform the data holds nothing of among them.
     if g.check && g.libraries.is_empty() {
-        for target in TARGETS {
-            let prefix = format!("{}/", target.tree);
-            let tree: BTreeMap<String, &String> = written
+        let trees = TARGETS.iter().map(|t| t.tree);
+        for tree in trees.chain([atlas_generate::common::TREE]) {
+            let prefix = format!("{tree}/");
+            let files: BTreeMap<String, &String> = written
                 .iter()
                 .filter_map(|(n, t)| Some((n.strip_prefix(&prefix)?.to_string(), t)))
                 .collect();
-            for extra in extra_files(&out.join(target.tree), &tree) {
+            for extra in extra_files(&out.join(tree), &files) {
                 io.err(&format!(
                     "{}: generate writes no such file",
                     extra.display()
@@ -121,8 +123,8 @@ pub fn generate(g: &Generate, settings: &Settings, io: &mut Io<'_>) -> i32 {
 }
 
 /// The headers of `wanted` alone on every platform that measures or names each, by path under
-/// include/, as ps4-abi's `generate --library` wrote them: no availability, which a run over some
-/// libraries would leave the others out of. A library no platform has is refused, naming it.
+/// include/, as ps4-abi's `generate --library` wrote them: no availability and no common headers,
+/// which a run over some libraries would leave the others out of. A library no platform has is refused, naming it.
 fn some_headers(
     paths: &Paths,
     pinned: &atlas_generate::Pinned,

@@ -159,9 +159,7 @@ pub fn open(store: &Path, home: Option<&Path>, measured: &Value) -> Result<Image
 /// the order the inputs rank them.
 pub const LIBRARY_DIRS: &[&str] = &["system/common/lib", "system/priv/lib"];
 
-/// How the file name of a PS5 library's native build ends. PS5's libSceSysmodule loads that file for
-/// a PS5 program, and the plain `<name>.sprx` for a PS4 program. PS4 has no such file.
-pub const NATIVE: &str = ".native.sprx";
+pub use atlas_format::firmware::NATIVE;
 
 /// Which of `files`, the images of one directory by file name, is the image of `library`
 /// (atl-107.91): `<library>.native.sprx`, else `<library>.sprx`, else the only `.native.sprx`,

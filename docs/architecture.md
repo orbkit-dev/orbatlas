@@ -612,6 +612,12 @@ hashing queries have no function-image measurement.
   platform and `site::render_all` renders them as one: a page of both (a function's, a library's,
   a type's, the index, the changelog) has its crumbs and title once and a section per platform, a
   function's side by side. One platform's site renders as before.
+- **The common headers** (atl-107.112, [the user's guide](guide/generated.md#the-common-headers)):
+  `outputs::trees` ends with atlas-generate's `common`, `include/orbabi/`: a header per library that
+  includes the console's own and declares nothing, and `libraries.json` with the real names. It
+  reads which headers were written and each library's `core.json`, never a names file. A PS5
+  library is paired with a PS4 one of another name by its measured file (`<X>.native.sprx`) and a
+  shared NID, so no list of pairs is kept.
 - **PS4 beside PS5** (ATL-66.8, decision-20): `Atlas::platform_comparison` answers a library on
   the session's platform beside another the project holds, every function of either with each
   measured fact on both (`FactOnBoth`: the record's facts and the layouts reached through its

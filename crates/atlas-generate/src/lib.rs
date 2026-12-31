@@ -32,6 +32,7 @@ pub mod archive;
 pub mod ascii;
 pub mod availability;
 pub mod candidates;
+pub mod common;
 pub mod compile;
 pub mod flows;
 pub mod generate;

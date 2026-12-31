@@ -13,7 +13,9 @@ cargo run --release --manifest-path <orbatlas>/Cargo.toml -p atlas-cli -- <comma
 ```
 
 - `check <names/lib.yaml>`: hold a names file (or an annotations file) to the measurement.
-- `generate [--library <name>]... [--check]`: the headers; `manuals` the manual pages, `site` the
+- `generate [--library <name>]... [--check]`: the headers, each console's and the
+  [common ones](guide/generated.md#the-common-headers) that a program includes
+  (`<orbabi/<library>.h>`); `manuals` the manual pages, `site` the
   site, `libc-report` the libc report. `--check` compares with what is there instead of writing.
   The site offers the whole `include/` as `orbis-headers.tar.gz`: `--include`'s `orbis/` (the
   headers and availability.json) and libc-report.md as `libc-report` writes it. The same files

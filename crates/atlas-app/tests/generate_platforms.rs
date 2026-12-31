@@ -336,10 +336,46 @@ fn check_holds_both_trees() {
         "{err}"
     );
 
-    // With no PS5 data, prospero/ is stale whole.
+    // atl-107.112: the common headers are held the same way, a changed one, a missing one and one
+    // that generate does not write.
     let (code, err) = run(|io| generate(&copy.command("include"), &settings(), io));
     assert_eq!(0, code, "{err}");
     std::fs::remove_file(copy.0.join("include/prospero/stray.h")).expect("removed");
+    let (code, err) = run(|io| generate(&check, &settings(), io));
+    assert_eq!(0, code, "control: {err}");
+    let common = copy.0.join(format!("include/orbabi/{}.h", tiny::TINY));
+    let text = std::fs::read_to_string(&common).expect("the common header");
+    let stray = copy.0.join("include/orbabi/stray.h");
+    let not_now = format!("orbabi/{}.h: not what generate would write now", tiny::TINY);
+    for (change, said) in [
+        (
+            &(|| std::fs::write(&common, text.replace("prospero/", "orbis/"))) as &dyn Fn() -> _,
+            not_now.as_str(),
+        ),
+        (&|| std::fs::remove_file(&common), not_now.as_str()),
+        (
+            &|| std::fs::write(&stray, &text),
+            "orbabi/stray.h: generate writes no such file",
+        ),
+    ] {
+        change().expect("changed");
+        let (code, err) = run(|io| generate(&check, &settings(), io));
+        assert_eq!((1, 1), (code, err.lines().count()), "{err}");
+        assert!(err.contains(said), "{err}");
+        std::fs::write(&common, &text).expect("put back");
+    }
+    // A run over some libraries writes the platforms' headers alone: a common one needs both trees.
+    let some = Generate {
+        libraries: vec![tiny::TINY.into()],
+        ..copy.command("some")
+    };
+    let (code, err) = run(|io| generate(&some, &settings(), io));
+    assert_eq!(0, code, "{err}");
+    assert!(copy.0.join("some/orbis").exists() && !copy.0.join("some/orbabi").exists());
+
+    // With no PS5 data, prospero/ is stale whole.
+    let (code, err) = run(|io| generate(&copy.command("include"), &settings(), io));
+    assert_eq!(0, code, "{err}");
     copy.without_ps5();
     let (code, err) = run(|io| generate(&check, &settings(), io));
     assert_eq!(1, code);
