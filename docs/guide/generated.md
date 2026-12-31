@@ -117,14 +117,15 @@ Each generated header opens with one provenance block. The block says:
 Each declaration then carries one link to its evidence:
 
 ```c
-/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */
+/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */
 int32_t sceTinyTakesPath(const char *path);
 ```
 
-A structure links its type page, `orbkit.dev/types/<name>.html#evidence`. Where a prototype claims
-more than the measurement proves, a one-line note says so (for example, an arity that no caller
-bounds). A function nothing measured stays `name()`, with no comment. Every measured count, width,
-offset and size is a `_Static_assert`: a wrong number stops the build at the line that names it.
+A structure links its type page, `abi.orbkit.dev/types/<name>.html#evidence`. The site is published
+at `abi.orbkit.dev`. Where a prototype claims more than the measurement proves, a one-line note says
+so (for example, an arity that no caller bounds). A function nothing measured stays `name()`, with no
+comment. Every measured count, width, offset and size is a `_Static_assert`: a wrong number stops the
+build at the line that names it.
 
 ### Kernel errors
 

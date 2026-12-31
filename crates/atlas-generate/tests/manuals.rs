@@ -330,7 +330,7 @@ fn each_section_is_from_its_source() {
         listed.starts_with(
             "How each fact above was learned: the image, the firmware, the method and the task. \
              The same list is on the function's page of the site, \
-             orbkit.dev/libkernel/sceKernelUsleep.html#evidence, which orbis/libkernel.h links."
+             abi.orbkit.dev/libkernel/sceKernelUsleep.html#evidence, which orbis/libkernel.h links."
         ),
         "{listed}"
     );

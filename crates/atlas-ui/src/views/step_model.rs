@@ -652,7 +652,7 @@ mod tests {
     #[test]
     fn the_result_folds_the_cxx_branch_and_marks_what_changes() {
         let lines: Vec<String> = [
-            "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence */",
+            "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence */",
             "#ifdef __cplusplus",
             "int32_t sceTinyTakesMode(...);",
             "#else",

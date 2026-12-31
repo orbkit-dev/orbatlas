@@ -1693,7 +1693,7 @@ fn test_a_function_meeting_decision_14_is_declared_from_its_measurement() {
     );
     assert!(evidence_with(declarable()).contains("DECLARED FROM MEASUREMENT ALONE (decision-14)"));
     assert!(text.contains(&format!(
-        "/* evidence: orbkit.dev/libSceIme/{MEASURED_ONLY}.html#evidence */"
+        "/* evidence: abi.orbkit.dev/libSceIme/{MEASURED_ONLY}.html#evidence */"
     )));
     assert!(text.contains("1 function(s) with a known name and no names entry"));
     // And it compiles, in C and C++.
@@ -2161,7 +2161,7 @@ fn an_export_without_the_sce_prefix_is_declared_in_its_own_header_after_a_consol
         "{own}"
     );
     assert!(
-        own.contains("/* evidence: orbkit.dev/libSceIme/InitializeImeModule.html#evidence */"),
+        own.contains("/* evidence: abi.orbkit.dev/libSceIme/InitializeImeModule.html#evidence */"),
         "{own}"
     );
     assert!(
@@ -2513,7 +2513,7 @@ fn a_persons_doc_is_the_block_directly_above_the_declaration() {
     assert_eq!(Some(&" */"), lines.last(), "{lines:#?}");
     assert_eq!(
         lines[..open],
-        ["/* evidence: orbkit.dev/libSceIme/sceImeGetPanelSize.html#evidence */"],
+        ["/* evidence: abi.orbkit.dev/libSceIme/sceImeGetPanelSize.html#evidence */"],
         "{lines:#?}"
     );
     let block = lines[open..].join("\n");

@@ -22422,7 +22422,7 @@
         "section": "3"
       },
       "from": "atlas-cli manuals from names/ as it is now, mandoc 1.14.6 -T markdown",
-      "markdown": "SCETINYTAKESMODE(3) - Library Functions Manual\n\n# NAME\n\n**sceTinyTakesMode** - not described\n\n# LIBRARY\n\nLibrary\n**libSceTiny**,\nmodule\n*/system/common/lib/libSceTiny.sprx*,\nNID\n**Zvyo9tPRsR8**.\n\n# SYNOPSIS\n\n**#include &lt;orbis/libSceTiny.h>**\n\n*int32\\_t*  \n**sceTinyTakesMode**();\n\n# DESCRIPTION\n\nNot described.\n\nThe arguments are not known.\n\n# RETURN VALUES\n\nThe return value is 32 bits wide.\n\n# ERRORS\n\nThe errors are not known.\n\n# SEE ALSO\n\nNo page is referenced.\n\n# HISTORY\n\nps4libdoc's firmware dumps do not list the export.\nThis page describes firmware 11.00, the image measured.\n\n# EVIDENCE\n\nHow each fact above was learned: the image, the firmware, the method and the\ntask.\nThe same list is on the function's page of the site,\norbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence, which orbis/libSceTiny.h\nlinks.\n\n*\tsceTinyTakesMode &#8212; NID Zvyo9tPRsR8.\n\n*\tarity floor 1 &#8212; the callee itself at 0x610.\n\n*\tfloor method: sigprobe run of the callee: the highest integer argument register\n\tseen in use, plus one (see reproduce\\[])\n\n*\tfloor assumes: the run followed one path through the function, so a register it\n\tnever reached is silence and not absence.\n\tNothing about a kernel or a caller is assumed\n\n*\tof that floor the other uses in registers give 0, and reads as an operand, a\n\tmove alone not counted, the rest: argument 0 read at 0x614, 64 bits (ABI-130).\n\n*\tvariadic: no.\n\n*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`\n\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within\n\tthe first 6 instruction(s) / 11 byte(s) of the function.\n\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and\n\tnanosleep variadic and is not this rule\n\n*\treturn width held to: no caller read rax, and every ret the run reached follows\n\ta 32-bit write by the function's own code (ABI-18).\n\n*\tnot established &#8212; ceiling: no call site in the caller corpus (test system):\n\tnothing bounds the arity from above\n\n*\timage libSceTiny.sprx, firmware 11.00, sha256 65d5d8ae7b70.... ABI-1, ABI-130,\n\tABI-6.\n\n*\tWarning: Every parameter name and type below, and the return type, are choices\n\tfrom names/libSceTiny.yaml.\n\tNothing here measures a name or a return type.\n\n*\tsource of the returns: measurement the synthetic module's own source\n\n*\tparam 0 (mode): source of the name and type: reading libSceTiny.sprx 0x540\n\n*\tWarning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes\n\tsceTinyTakesMode(int32\\_t mode), and the declaration below has UNSPECIFIED\n\targuments until the measurement fixes that list.\n\tMissing: no integer ceiling; no float ceiling; no stack ceiling.\n\tOnce measured, it is declared exactly with no edit to names/libSceTiny.yaml.\n\nPS4 - September 28, 2026\n"
+      "markdown": "SCETINYTAKESMODE(3) - Library Functions Manual\n\n# NAME\n\n**sceTinyTakesMode** - not described\n\n# LIBRARY\n\nLibrary\n**libSceTiny**,\nmodule\n*/system/common/lib/libSceTiny.sprx*,\nNID\n**Zvyo9tPRsR8**.\n\n# SYNOPSIS\n\n**#include &lt;orbis/libSceTiny.h>**\n\n*int32\\_t*  \n**sceTinyTakesMode**();\n\n# DESCRIPTION\n\nNot described.\n\nThe arguments are not known.\n\n# RETURN VALUES\n\nThe return value is 32 bits wide.\n\n# ERRORS\n\nThe errors are not known.\n\n# SEE ALSO\n\nNo page is referenced.\n\n# HISTORY\n\nps4libdoc's firmware dumps do not list the export.\nThis page describes firmware 11.00, the image measured.\n\n# EVIDENCE\n\nHow each fact above was learned: the image, the firmware, the method and the\ntask.\nThe same list is on the function's page of the site,\nabi.orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence, which\norbis/libSceTiny.h links.\n\n*\tsceTinyTakesMode &#8212; NID Zvyo9tPRsR8.\n\n*\tarity floor 1 &#8212; the callee itself at 0x610.\n\n*\tfloor method: sigprobe run of the callee: the highest integer argument register\n\tseen in use, plus one (see reproduce\\[])\n\n*\tfloor assumes: the run followed one path through the function, so a register it\n\tnever reached is silence and not absence.\n\tNothing about a kernel or a caller is assumed\n\n*\tof that floor the other uses in registers give 0, and reads as an operand, a\n\tmove alone not counted, the rest: argument 0 read at 0x614, 64 bits (ABI-130).\n\n*\tvariadic: no.\n\n*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`\n\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within\n\tthe first 6 instruction(s) / 11 byte(s) of the function.\n\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and\n\tnanosleep variadic and is not this rule\n\n*\treturn width held to: no caller read rax, and every ret the run reached follows\n\ta 32-bit write by the function's own code (ABI-18).\n\n*\tnot established &#8212; ceiling: no call site in the caller corpus (test system):\n\tnothing bounds the arity from above\n\n*\timage libSceTiny.sprx, firmware 11.00, sha256 65d5d8ae7b70.... ABI-1, ABI-130,\n\tABI-6.\n\n*\tWarning: Every parameter name and type below, and the return type, are choices\n\tfrom names/libSceTiny.yaml.\n\tNothing here measures a name or a return type.\n\n*\tsource of the returns: measurement the synthetic module's own source\n\n*\tparam 0 (mode): source of the name and type: reading libSceTiny.sprx 0x540\n\n*\tWarning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes\n\tsceTinyTakesMode(int32\\_t mode), and the declaration below has UNSPECIFIED\n\targuments until the measurement fixes that list.\n\tMissing: no integer ceiling; no float ceiling; no stack ceiling.\n\tOnce measured, it is declared exactly with no edit to names/libSceTiny.yaml.\n\nPS4 - September 28, 2026\n"
     },
     {
       "page": {
@@ -22430,7 +22430,7 @@
         "section": "3"
       },
       "from": "atlas-cli manuals from names/ as it is now, mandoc 1.14.6 -T markdown",
-      "markdown": "SCETINYTAKESBUFFER(3) - Library Functions Manual\n\n# NAME\n\n**sceTinyTakesBuffer** - not described\n\n# LIBRARY\n\nLibrary\n**libSceTiny**,\nmodule\n*/system/common/lib/libSceTiny.sprx*,\nNID\n**y8KQ-PJxzxI**.\n\n# SYNOPSIS\n\n**#include &lt;orbis/libSceTiny.h>**\n\n*int32\\_t*  \n**sceTinyTakesBuffer**();\n\n# DESCRIPTION\n\nNot described.\n\nThe arguments are not known.\n\n# RETURN VALUES\n\nThe return value is 32 bits wide.\n\n# ERRORS\n\n\\[`0x80FF0001`]\n\n> The buffer is busy.\n\n# SEE ALSO\n\nNo page is referenced.\n\n# HISTORY\n\nps4libdoc's firmware dumps do not list the export.\nThis page describes firmware 11.00, the image measured.\n\n# EVIDENCE\n\nHow each fact above was learned: the image, the firmware, the method and the\ntask.\nThe same list is on the function's page of the site,\norbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence, which orbis/libSceTiny.h\nlinks.\n\n*\tsceTinyTakesBuffer &#8212; NID y8KQ-PJxzxI.\n\n*\tarity floor 1 &#8212; the callee itself at 0x620.\n\n*\tfloor method: sigprobe run of the callee: the highest integer argument register\n\tseen in use, plus one (see reproduce\\[])\n\n*\tfloor assumes: the run followed one path through the function, so a register it\n\tnever reached is silence and not absence.\n\tNothing about a kernel or a caller is assumed\n\n*\tvariadic: no.\n\n*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`\n\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within\n\tthe first 10 instruction(s) / 21 byte(s) of the function.\n\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and\n\tnanosleep variadic and is not this rule\n\n*\treturn width held to: no caller read rax, and every ret the run reached follows\n\ta 32-bit write by the function's own code (ABI-18).\n\n*\tnot established &#8212; ceiling: no call site in the caller corpus (test system):\n\tnothing bounds the arity from above\n\n*\timage libSceTiny.sprx, firmware 11.00, sha256 65d5d8ae7b70.... ABI-1, ABI-6.\n\n*\tWarning: Every parameter name and type below, and the return type, are choices\n\tfrom names/libSceTiny.yaml.\n\tNothing here measures a name or a return type.\n\n*\tsource of the returns: measurement the synthetic module's own source\n\n*\tsource of the errors: reading libSceTiny.sprx 0x540\n\n*\tparam 0 (buffer): source of the name and type: reading libSceTiny.sprx 0x540\n\n*\tWarning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes\n\tsceTinyTakesBuffer(const char \\*buffer), and the declaration below has\n\tUNSPECIFIED arguments until the measurement fixes that list.\n\tMissing: no integer ceiling; no float ceiling; no stack ceiling.\n\tOnce measured, it is declared exactly with no edit to names/libSceTiny.yaml.\n\nPS4 - September 28, 2026\n"
+      "markdown": "SCETINYTAKESBUFFER(3) - Library Functions Manual\n\n# NAME\n\n**sceTinyTakesBuffer** - not described\n\n# LIBRARY\n\nLibrary\n**libSceTiny**,\nmodule\n*/system/common/lib/libSceTiny.sprx*,\nNID\n**y8KQ-PJxzxI**.\n\n# SYNOPSIS\n\n**#include &lt;orbis/libSceTiny.h>**\n\n*int32\\_t*  \n**sceTinyTakesBuffer**();\n\n# DESCRIPTION\n\nNot described.\n\nThe arguments are not known.\n\n# RETURN VALUES\n\nThe return value is 32 bits wide.\n\n# ERRORS\n\n\\[`0x80FF0001`]\n\n> The buffer is busy.\n\n# SEE ALSO\n\nNo page is referenced.\n\n# HISTORY\n\nps4libdoc's firmware dumps do not list the export.\nThis page describes firmware 11.00, the image measured.\n\n# EVIDENCE\n\nHow each fact above was learned: the image, the firmware, the method and the\ntask.\nThe same list is on the function's page of the site,\nabi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence, which\norbis/libSceTiny.h links.\n\n*\tsceTinyTakesBuffer &#8212; NID y8KQ-PJxzxI.\n\n*\tarity floor 1 &#8212; the callee itself at 0x620.\n\n*\tfloor method: sigprobe run of the callee: the highest integer argument register\n\tseen in use, plus one (see reproduce\\[])\n\n*\tfloor assumes: the run followed one path through the function, so a register it\n\tnever reached is silence and not absence.\n\tNothing about a kernel or a caller is assumed\n\n*\tvariadic: no.\n\n*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`\n\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within\n\tthe first 10 instruction(s) / 21 byte(s) of the function.\n\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and\n\tnanosleep variadic and is not this rule\n\n*\treturn width held to: no caller read rax, and every ret the run reached follows\n\ta 32-bit write by the function's own code (ABI-18).\n\n*\tnot established &#8212; ceiling: no call site in the caller corpus (test system):\n\tnothing bounds the arity from above\n\n*\timage libSceTiny.sprx, firmware 11.00, sha256 65d5d8ae7b70.... ABI-1, ABI-6.\n\n*\tWarning: Every parameter name and type below, and the return type, are choices\n\tfrom names/libSceTiny.yaml.\n\tNothing here measures a name or a return type.\n\n*\tsource of the returns: measurement the synthetic module's own source\n\n*\tsource of the errors: reading libSceTiny.sprx 0x540\n\n*\tparam 0 (buffer): source of the name and type: reading libSceTiny.sprx 0x540\n\n*\tWarning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes\n\tsceTinyTakesBuffer(const char \\*buffer), and the declaration below has\n\tUNSPECIFIED arguments until the measurement fixes that list.\n\tMissing: no integer ceiling; no float ceiling; no stack ceiling.\n\tOnce measured, it is declared exactly with no edit to names/libSceTiny.yaml.\n\nPS4 - September 28, 2026\n"
     },
     {
       "page": {
@@ -22438,7 +22438,7 @@
         "section": "3"
       },
       "from": "atlas-cli manuals from names/ as it is now, mandoc 1.14.6 -T markdown",
-      "markdown": "SCETINYTAKESPATH(3) - Library Functions Manual\n\n# NAME\n\n**sceTinyTakesPath** - not described\n\n# LIBRARY\n\nLibrary\n**libSceTiny**,\nmodule\n*/system/common/lib/libSceTiny.sprx*,\nNID\n**MJ0kZzetO8g**.\n\n# SYNOPSIS\n\n**#include &lt;orbis/libSceTiny.h>**\n\n*int32\\_t*  \n**sceTinyTakesPath**(*const char \\*path*);\n\n# DESCRIPTION\n\nNot described.\n\n# RETURN VALUES\n\nThe return value is 32 bits wide.\n\n# ERRORS\n\nThe errors are not known.\n\n# SEE ALSO\n\nNo page is referenced.\n\n# HISTORY\n\nps4libdoc's firmware dumps do not list the export.\nThis page describes firmware 11.00, the image measured.\n\n# EVIDENCE\n\nHow each fact above was learned: the image, the firmware, the method and the\ntask.\nThe same list is on the function's page of the site,\norbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence, which orbis/libSceTiny.h\nlinks.\n\n*\tsceTinyTakesPath &#8212; NID MJ0kZzetO8g.\n\n*\tarity floor 1 &#8212; the callee itself at 0x540.\n\n*\tfloor method: sigprobe run of the callee: the highest integer argument register\n\tseen in use, plus one (see reproduce\\[])\n\n*\tfloor assumes: the run followed one path through the function, so a register it\n\tnever reached is silence and not absence.\n\tNothing about a kernel or a caller is assumed\n\n*\tarity ceiling 1 &#8212; tiny.c, by construction, from 1 call site(s): tiny.c.\n\n*\tceiling method: written by the test\n\n*\tceiling assumes: tiny.c declares it\n\n*\tfloat ceiling 0 &#8212; tiny.c, by construction.\n\n*\tfloat ceiling method: written by the test\n\n*\tstack ceiling 0 &#8212; tiny.c, by construction.\n\n*\tstack ceiling method: written by the test\n\n*\tvariadic: no.\n\n*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`\n\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within\n\tthe first 6 instruction(s) / 12 byte(s) of the function.\n\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and\n\tnanosleep variadic and is not this rule\n\n*\treturn width held to: most callers read rax at 32 bits (2 call site(s) of test\n\tsystem, ABI-28), and every ret the run reached follows a 32-bit write by the\n\tfunction's own code (ABI-18).\n\n*\timage libSceTiny.sprx, firmware 11.00, sha256 65d5d8ae7b70.... ABI-1, ABI-6,\n\tABI-97.\n\n*\tWarning: Every parameter name and type below, and the return type, are choices\n\tfrom names/libSceTiny.yaml.\n\tNothing here measures a name or a return type.\n\n*\tsource of the returns: measurement the synthetic module's own source\n\n*\tparam 0 (path): source of the name and type: reading libSceTiny.sprx 0x540\n\nPS4 - September 28, 2026\n"
+      "markdown": "SCETINYTAKESPATH(3) - Library Functions Manual\n\n# NAME\n\n**sceTinyTakesPath** - not described\n\n# LIBRARY\n\nLibrary\n**libSceTiny**,\nmodule\n*/system/common/lib/libSceTiny.sprx*,\nNID\n**MJ0kZzetO8g**.\n\n# SYNOPSIS\n\n**#include &lt;orbis/libSceTiny.h>**\n\n*int32\\_t*  \n**sceTinyTakesPath**(*const char \\*path*);\n\n# DESCRIPTION\n\nNot described.\n\n# RETURN VALUES\n\nThe return value is 32 bits wide.\n\n# ERRORS\n\nThe errors are not known.\n\n# SEE ALSO\n\nNo page is referenced.\n\n# HISTORY\n\nps4libdoc's firmware dumps do not list the export.\nThis page describes firmware 11.00, the image measured.\n\n# EVIDENCE\n\nHow each fact above was learned: the image, the firmware, the method and the\ntask.\nThe same list is on the function's page of the site,\nabi.orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence, which\norbis/libSceTiny.h links.\n\n*\tsceTinyTakesPath &#8212; NID MJ0kZzetO8g.\n\n*\tarity floor 1 &#8212; the callee itself at 0x540.\n\n*\tfloor method: sigprobe run of the callee: the highest integer argument register\n\tseen in use, plus one (see reproduce\\[])\n\n*\tfloor assumes: the run followed one path through the function, so a register it\n\tnever reached is silence and not absence.\n\tNothing about a kernel or a caller is assumed\n\n*\tarity ceiling 1 &#8212; tiny.c, by construction, from 1 call site(s): tiny.c.\n\n*\tceiling method: written by the test\n\n*\tceiling assumes: tiny.c declares it\n\n*\tfloat ceiling 0 &#8212; tiny.c, by construction.\n\n*\tfloat ceiling method: written by the test\n\n*\tstack ceiling 0 &#8212; tiny.c, by construction.\n\n*\tstack ceiling method: written by the test\n\n*\tvariadic: no.\n\n*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`\n\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within\n\tthe first 6 instruction(s) / 12 byte(s) of the function.\n\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and\n\tnanosleep variadic and is not this rule\n\n*\treturn width held to: most callers read rax at 32 bits (2 call site(s) of test\n\tsystem, ABI-28), and every ret the run reached follows a 32-bit write by the\n\tfunction's own code (ABI-18).\n\n*\timage libSceTiny.sprx, firmware 11.00, sha256 65d5d8ae7b70.... ABI-1, ABI-6,\n\tABI-97.\n\n*\tWarning: Every parameter name and type below, and the return type, are choices\n\tfrom names/libSceTiny.yaml.\n\tNothing here measures a name or a return type.\n\n*\tsource of the returns: measurement the synthetic module's own source\n\n*\tparam 0 (path): source of the name and type: reading libSceTiny.sprx 0x540\n\nPS4 - September 28, 2026\n"
     },
     {
       "page": {
@@ -22462,7 +22462,7 @@
         "section": "3"
       },
       "from": "atlas-cli manuals from names/ as it is now, mandoc 1.14.6 -T markdown",
-      "markdown": "SCETINYERRNOWRAPPER(3) - Library Functions Manual\n\n# NAME\n\n**sceTinyErrnoWrapper** - not described\n\n# LIBRARY\n\nLibrary\n**libSceTiny**,\nmodule\n*/system/common/lib/libSceTiny.sprx*,\nNID\n**Fy0Ob1yWhY8**.\n\n# SYNOPSIS\n\n**#include &lt;orbis/libSceTiny.h>**\n\n*int32\\_t*  \n**sceTinyErrnoWrapper**();\n\n# DESCRIPTION\n\nNot described.\n\nThe arguments are not known.\n\n# RETURN VALUES\n\nOn failure it returns 0x80020000 | errno.\nThe return value is 32 bits wide.\n\n# ERRORS\n\nThe errors are not known.\n\n# SEE ALSO\n\nNo page is referenced.\n\n# HISTORY\n\nps4libdoc's firmware dumps do not list the export.\nThis page describes firmware 11.00, the image measured.\n\n# EVIDENCE\n\nHow each fact above was learned: the image, the firmware, the method and the\ntask.\nThe same list is on the function's page of the site,\norbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence, which\norbis/libSceTiny.h links.\n\n*\tsceTinyErrnoWrapper &#8212; NID Fy0Ob1yWhY8.\n\n*\tvariadic: no.\n\n*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`\n\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within\n\tthe first 14 instruction(s) / 35 byte(s) of the function.\n\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and\n\tnanosleep variadic and is not this rule\n\n*\treturn width held to: the errno-wrapper template returns eax: on success the\n\tcallee's result, else 0x80020000 | errno read through \\_\\_error, NID 9BcDykPmo1I\n\t(ABI-43, ABI-92; every argument goes to the function at null).\n\n*\tnot established &#8212; arity: the run returned without a use of any integer\n\targument register, so nothing was established in either direction: arity\n\tunknown, which is a result, and not arity zero\n\n*\tnot established &#8212; ceiling: no call site in the caller corpus (test system):\n\tnothing bounds the arity from above\n\n*\timage libSceTiny.sprx, firmware 11.00, sha256 65d5d8ae7b70.... ABI-6.\n\n*\tWarning: Every parameter name and type below, and the return type, are choices\n\tfrom names/libSceTiny.yaml.\n\tNothing here measures a name or a return type.\n\n*\tsource of the returns: measurement the synthetic module's own source\n\n*\tparam 0 (x): source of the name and type: reading libSceTiny.sprx 0x540\n\n*\tWarning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes\n\tsceTinyErrnoWrapper(int32\\_t x), and the declaration below has UNSPECIFIED\n\targuments until the measurement fixes that list.\n\tMissing: no integer ceiling; no float ceiling; no stack ceiling.\n\tOnce measured, it is declared exactly with no edit to names/libSceTiny.yaml.\n\n*\t0x80020000 | errno on failure, SCE's conversion of a FreeBSD error number: its\n\terrno-wrapper template, ABI-43.\n\nPS4 - September 28, 2026\n"
+      "markdown": "SCETINYERRNOWRAPPER(3) - Library Functions Manual\n\n# NAME\n\n**sceTinyErrnoWrapper** - not described\n\n# LIBRARY\n\nLibrary\n**libSceTiny**,\nmodule\n*/system/common/lib/libSceTiny.sprx*,\nNID\n**Fy0Ob1yWhY8**.\n\n# SYNOPSIS\n\n**#include &lt;orbis/libSceTiny.h>**\n\n*int32\\_t*  \n**sceTinyErrnoWrapper**();\n\n# DESCRIPTION\n\nNot described.\n\nThe arguments are not known.\n\n# RETURN VALUES\n\nOn failure it returns 0x80020000 | errno.\nThe return value is 32 bits wide.\n\n# ERRORS\n\nThe errors are not known.\n\n# SEE ALSO\n\nNo page is referenced.\n\n# HISTORY\n\nps4libdoc's firmware dumps do not list the export.\nThis page describes firmware 11.00, the image measured.\n\n# EVIDENCE\n\nHow each fact above was learned: the image, the firmware, the method and the\ntask.\nThe same list is on the function's page of the site,\nabi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence, which\norbis/libSceTiny.h links.\n\n*\tsceTinyErrnoWrapper &#8212; NID Fy0Ob1yWhY8.\n\n*\tvariadic: no.\n\n*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`\n\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within\n\tthe first 14 instruction(s) / 35 byte(s) of the function.\n\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and\n\tnanosleep variadic and is not this rule\n\n*\treturn width held to: the errno-wrapper template returns eax: on success the\n\tcallee's result, else 0x80020000 | errno read through \\_\\_error, NID 9BcDykPmo1I\n\t(ABI-43, ABI-92; every argument goes to the function at null).\n\n*\tnot established &#8212; arity: the run returned without a use of any integer\n\targument register, so nothing was established in either direction: arity\n\tunknown, which is a result, and not arity zero\n\n*\tnot established &#8212; ceiling: no call site in the caller corpus (test system):\n\tnothing bounds the arity from above\n\n*\timage libSceTiny.sprx, firmware 11.00, sha256 65d5d8ae7b70.... ABI-6.\n\n*\tWarning: Every parameter name and type below, and the return type, are choices\n\tfrom names/libSceTiny.yaml.\n\tNothing here measures a name or a return type.\n\n*\tsource of the returns: measurement the synthetic module's own source\n\n*\tparam 0 (x): source of the name and type: reading libSceTiny.sprx 0x540\n\n*\tWarning: PENDING, waiting for exact arity: names/libSceTiny.yaml proposes\n\tsceTinyErrnoWrapper(int32\\_t x), and the declaration below has UNSPECIFIED\n\targuments until the measurement fixes that list.\n\tMissing: no integer ceiling; no float ceiling; no stack ceiling.\n\tOnce measured, it is declared exactly with no edit to names/libSceTiny.yaml.\n\n*\t0x80020000 | errno on failure, SCE's conversion of a FreeBSD error number: its\n\terrno-wrapper template, ABI-43.\n\nPS4 - September 28, 2026\n"
     },
     {
       "page": {
@@ -23719,7 +23719,7 @@
       "key": "libSceTiny:pl1SObUN+Jg:arg0",
       "name": "TinyObject",
       "block": [
-        "/* evidence: orbkit.dev/types/TinyObject.html#evidence */",
+        "/* evidence: abi.orbkit.dev/types/TinyObject.html#evidence */",
         "struct TinyObject {",
         "\tuint8_t unmeasured0[4];  /* +0x00 */",
         "\tint32_t mode;  /* +0x04 */",
@@ -34449,7 +34449,7 @@
             ],
             "none": null,
             "header": [
-              "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence */",
+              "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence */",
               "#ifdef __cplusplus",
               "int32_t sceTinyTakesMode(...);",
               "#else",
@@ -34537,7 +34537,7 @@
             ],
             "none": null,
             "header": [
-              "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence */",
+              "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence */",
               "#ifdef __cplusplus",
               "int32_t sceTinyTakesBuffer(...);",
               "#else",
@@ -34675,7 +34675,7 @@
             ],
             "none": null,
             "header": [
-              "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */",
+              "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */",
               "int32_t sceTinyTakesPath(const char *path);"
             ],
             "in_header": {
@@ -34760,7 +34760,7 @@
             ],
             "none": null,
             "header": [
-              "/* evidence: orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence */",
+              "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence */",
               "#ifdef __cplusplus",
               "int32_t sceTinyErrnoWrapper(...);",
               "#else",
@@ -133596,7 +133596,7 @@
             "files": [
               {
                 "name": "libSceTiny.h",
-                "text": "/* include/orbis/libSceTiny.h -- generated by orbatlas from orbdata at no commit (not the top of a git\n * repository), measured by orbatlas 0000000000000000000000000000000000000000 at measuring digest\n * 304a75ecc7b70c2d11da18988303f79a38572444756880f1cd8f5d5ecd7afc87 with x86jit\n * b752e922da8438336931fe128015aac76601179d.\n *\n * Counts, widths, offsets and sizes are measured from Sony's binaries (libSceTiny.sprx firmware 11.00,\n * sha256 65d5d8ae7b70d5457a0f504845b46bd4f33d8f5494b7ad803ac3cebe2274a862). Names and types are a\n * person's choices, sourced in names/libSceTiny.yaml. The evidence for each declaration is on the site,\n * orbkit.dev/libSceTiny/index.html, and in its manual page's EVIDENCE. Do not edit: regenerate with\n * atlas-cli generate --library libSceTiny.\n */\n#ifndef ORBIS_LIBSCETINY_H\n#define ORBIS_LIBSCETINY_H\n\n#include <orbis/types.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/* --- types ------------------------------------------------------------------- */\n\n/* clockid (names/libSceTiny.yaml constants[0]): a constant set (enum) is a type, its base as names/\n * records it; its names are the #defines after the prototypes (decision-24).\n */\ntypedef int32_t clockid;\n\n/* --- structures -------------------------------------------------------------- */\n\n/* Forward declarations first, so a field or a parameter may name any of these whatever the order below. */\nstruct TinyObject;\n\n/* evidence: orbkit.dev/types/TinyObject.html#evidence */\nstruct TinyObject {\n\tuint8_t unmeasured0[4];  /* +0x00 */\n\tint32_t mode;  /* +0x04 */\n\tuint8_t unmeasured8[16];  /* +0x08 */\n};\ntypedef struct TinyObject TinyObject;\n\n/* The measurements, as assertions. WARNING: These are the whole reason a generated header is worth more\n * than a hand-written one: a wrong number stops the build at the line that names it. */\n_Static_assert(sizeof(TinyObject) == 24,\n               \"TinyObject is 24 bytes. write extent of the accesses above: the highest offset written plus the width of \"\n               \"that write. An extent, not a sizeof. ABI-1.\");\n_Static_assert(offsetof(TinyObject, unmeasured0) == 0,\n               \"TinyObject.unmeasured0 is at offset 0: no access established a type there, so it is filler, and its \"\n               \"place follows the fields declared before it. The 24-byte extent it lies inside was measured: write \"\n               \"extent of the accesses above: the highest offset written plus the width of that write. An extent, not a \"\n               \"sizeof. ABI-1.\");\n_Static_assert(offsetof(TinyObject, mode) == 4,\n               \"TinyObject.mode is at offset 4, where an access of 4 byte(s) began. sigprobe: one access through this \"\n               \"pointer argument, aimed at a trapped region (reproduce). ABI-1.\");\n_Static_assert(offsetof(TinyObject, unmeasured8) == 8,\n               \"TinyObject.unmeasured8 is at offset 8: no access established a type there, so it is filler, and its \"\n               \"place follows the fields declared before it. The 24-byte extent it lies inside was measured: write \"\n               \"extent of the accesses above: the highest offset written plus the width of that write. An extent, not a \"\n               \"sizeof. ABI-1.\");\n\n/* --- functions --------------------------------------------------------------- */\n\n/* WARNING: -Wstrict-prototypes is switched off for this section, and the reason is the point of the\n * repository rather than a convenience: a declaration with unspecified arguments is exactly what that\n * warning finds, it is how a function nobody measured is declared here, and the fix the compiler\n * suggests -- (void) -- is a claim that there are no arguments, which nothing measured either.\n */\n#if defined(__clang__)\n#pragma clang diagnostic push\n#pragma clang diagnostic ignored \"-Wstrict-prototypes\"\n#elif defined(__GNUC__)\n#pragma GCC diagnostic push\n#pragma GCC diagnostic ignored \"-Wstrict-prototypes\"\n#endif\n\n/* evidence: orbkit.dev/libSceTiny/sceTinyDeviceSize.html#evidence */\n#ifdef __cplusplus\nuint64_t sceTinyDeviceSize(...);\n#else\nuint64_t sceTinyDeviceSize();\n#endif\n\n/* evidence: orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence */\n#ifdef __cplusplus\nint32_t sceTinyErrnoWrapper(...);\n#else\nint32_t sceTinyErrnoWrapper();\n#endif\n\n/* evidence: orbkit.dev/libSceTiny/sceTinyStateGet.html#evidence */\n#ifdef __cplusplus\nint32_t sceTinyStateGet(...);\n#else\nint32_t sceTinyStateGet();\n#endif\n\n/* evidence: orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence */\n#ifdef __cplusplus\nint32_t sceTinyTakesBuffer(...);\n#else\nint32_t sceTinyTakesBuffer();\n#endif\n\n/* evidence: orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence */\n#ifdef __cplusplus\nint32_t sceTinyTakesMode(...);\n#else\nint32_t sceTinyTakesMode();\n#endif\n\n/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */\nint32_t sceTinyTakesPath(const char *path);\n\n#if defined(__clang__)\n#pragma clang diagnostic pop\n#elif defined(__GNUC__)\n#pragma GCC diagnostic pop\n#endif\n\n/* --- functions declared from measurement alone (decision-14) ------------------ */\n\n/* 0 function(s) with a known name and no names entry are declared below from their measurement alone.\n * The rest are not declared, for the first condition of decision-14 each fails: 3 no arity ceiling. 8\n * more have no sce prefix: libc declares them, and they are only linked and checked here (decision-17).\n */\n\n#ifdef __cplusplus\n}\n#endif\n\n/* --- constants --------------------------------------------------------------- */\n\n/* clockid (names/libSceTiny.yaml constants[0]): its names CLOCK_* are FreeBSD's, 14 #define(s) of\n * sys/sys/time.h of FreeBSD 11 @ 5ed7eb0d97ba (pins.toml), reached by including <sys/time.h> and not\n * repeated here (decision-19).\n */\n#include <sys/time.h>\n/* clockid (names/libSceTiny.yaml constants[0]): a person's names for its values, each with its source.\n */\n#define SCE_CLOCK_EXAMPLE 16 /* values[0] -- value: reading libSceTiny.sprx 0x610 */\n\n#endif /* ORBIS_LIBSCETINY_H */\n"
+                "text": "/* include/orbis/libSceTiny.h -- generated by orbatlas from orbdata at no commit (not the top of a git\n * repository), measured by orbatlas 0000000000000000000000000000000000000000 at measuring digest\n * 304a75ecc7b70c2d11da18988303f79a38572444756880f1cd8f5d5ecd7afc87 with x86jit\n * b752e922da8438336931fe128015aac76601179d.\n *\n * Counts, widths, offsets and sizes are measured from Sony's binaries (libSceTiny.sprx firmware 11.00,\n * sha256 65d5d8ae7b70d5457a0f504845b46bd4f33d8f5494b7ad803ac3cebe2274a862). Names and types are a\n * person's choices, sourced in names/libSceTiny.yaml. The evidence for each declaration is on the site,\n * abi.orbkit.dev/libSceTiny/index.html, and in its manual page's EVIDENCE. Do not edit: regenerate with\n * atlas-cli generate --library libSceTiny.\n */\n#ifndef ORBIS_LIBSCETINY_H\n#define ORBIS_LIBSCETINY_H\n\n#include <orbis/types.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/* --- types ------------------------------------------------------------------- */\n\n/* clockid (names/libSceTiny.yaml constants[0]): a constant set (enum) is a type, its base as names/\n * records it; its names are the #defines after the prototypes (decision-24).\n */\ntypedef int32_t clockid;\n\n/* --- structures -------------------------------------------------------------- */\n\n/* Forward declarations first, so a field or a parameter may name any of these whatever the order below. */\nstruct TinyObject;\n\n/* evidence: abi.orbkit.dev/types/TinyObject.html#evidence */\nstruct TinyObject {\n\tuint8_t unmeasured0[4];  /* +0x00 */\n\tint32_t mode;  /* +0x04 */\n\tuint8_t unmeasured8[16];  /* +0x08 */\n};\ntypedef struct TinyObject TinyObject;\n\n/* The measurements, as assertions. WARNING: These are the whole reason a generated header is worth more\n * than a hand-written one: a wrong number stops the build at the line that names it. */\n_Static_assert(sizeof(TinyObject) == 24,\n               \"TinyObject is 24 bytes. write extent of the accesses above: the highest offset written plus the width of \"\n               \"that write. An extent, not a sizeof. ABI-1.\");\n_Static_assert(offsetof(TinyObject, unmeasured0) == 0,\n               \"TinyObject.unmeasured0 is at offset 0: no access established a type there, so it is filler, and its \"\n               \"place follows the fields declared before it. The 24-byte extent it lies inside was measured: write \"\n               \"extent of the accesses above: the highest offset written plus the width of that write. An extent, not a \"\n               \"sizeof. ABI-1.\");\n_Static_assert(offsetof(TinyObject, mode) == 4,\n               \"TinyObject.mode is at offset 4, where an access of 4 byte(s) began. sigprobe: one access through this \"\n               \"pointer argument, aimed at a trapped region (reproduce). ABI-1.\");\n_Static_assert(offsetof(TinyObject, unmeasured8) == 8,\n               \"TinyObject.unmeasured8 is at offset 8: no access established a type there, so it is filler, and its \"\n               \"place follows the fields declared before it. The 24-byte extent it lies inside was measured: write \"\n               \"extent of the accesses above: the highest offset written plus the width of that write. An extent, not a \"\n               \"sizeof. ABI-1.\");\n\n/* --- functions --------------------------------------------------------------- */\n\n/* WARNING: -Wstrict-prototypes is switched off for this section, and the reason is the point of the\n * repository rather than a convenience: a declaration with unspecified arguments is exactly what that\n * warning finds, it is how a function nobody measured is declared here, and the fix the compiler\n * suggests -- (void) -- is a claim that there are no arguments, which nothing measured either.\n */\n#if defined(__clang__)\n#pragma clang diagnostic push\n#pragma clang diagnostic ignored \"-Wstrict-prototypes\"\n#elif defined(__GNUC__)\n#pragma GCC diagnostic push\n#pragma GCC diagnostic ignored \"-Wstrict-prototypes\"\n#endif\n\n/* evidence: abi.orbkit.dev/libSceTiny/sceTinyDeviceSize.html#evidence */\n#ifdef __cplusplus\nuint64_t sceTinyDeviceSize(...);\n#else\nuint64_t sceTinyDeviceSize();\n#endif\n\n/* evidence: abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence */\n#ifdef __cplusplus\nint32_t sceTinyErrnoWrapper(...);\n#else\nint32_t sceTinyErrnoWrapper();\n#endif\n\n/* evidence: abi.orbkit.dev/libSceTiny/sceTinyStateGet.html#evidence */\n#ifdef __cplusplus\nint32_t sceTinyStateGet(...);\n#else\nint32_t sceTinyStateGet();\n#endif\n\n/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence */\n#ifdef __cplusplus\nint32_t sceTinyTakesBuffer(...);\n#else\nint32_t sceTinyTakesBuffer();\n#endif\n\n/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence */\n#ifdef __cplusplus\nint32_t sceTinyTakesMode(...);\n#else\nint32_t sceTinyTakesMode();\n#endif\n\n/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */\nint32_t sceTinyTakesPath(const char *path);\n\n#if defined(__clang__)\n#pragma clang diagnostic pop\n#elif defined(__GNUC__)\n#pragma GCC diagnostic pop\n#endif\n\n/* --- functions declared from measurement alone (decision-14) ------------------ */\n\n/* 0 function(s) with a known name and no names entry are declared below from their measurement alone.\n * The rest are not declared, for the first condition of decision-14 each fails: 3 no arity ceiling. 8\n * more have no sce prefix: libc declares them, and they are only linked and checked here (decision-17).\n */\n\n#ifdef __cplusplus\n}\n#endif\n\n/* --- constants --------------------------------------------------------------- */\n\n/* clockid (names/libSceTiny.yaml constants[0]): its names CLOCK_* are FreeBSD's, 14 #define(s) of\n * sys/sys/time.h of FreeBSD 11 @ 5ed7eb0d97ba (pins.toml), reached by including <sys/time.h> and not\n * repeated here (decision-19).\n */\n#include <sys/time.h>\n/* clockid (names/libSceTiny.yaml constants[0]): a person's names for its values, each with its source.\n */\n#define SCE_CLOCK_EXAMPLE 16 /* values[0] -- value: reading libSceTiny.sprx 0x610 */\n\n#endif /* ORBIS_LIBSCETINY_H */\n"
               },
               {
                 "name": "LICENSE-FreeBSD",
@@ -134515,7 +134515,7 @@
           },
           "file": "libSceTiny.h",
           "header": [
-            "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence */",
+            "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence */",
             "#ifdef __cplusplus",
             "int32_t sceTinyTakesMode(...);",
             "#else",
@@ -134560,8 +134560,8 @@
             "How each fact above was learned: the image, the firmware, the method and the",
             "task.",
             "The same list is on the function's page of the site,",
-            "orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence, which orbis/libSceTiny.h",
-            "links.",
+            "abi.orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence, which",
+            "orbis/libSceTiny.h links.",
             ".Bl -bullet",
             ".It",
             "sceTinyTakesMode \\(em NID Zvyo9tPRsR8.",
@@ -134662,8 +134662,8 @@
             "How each fact above was learned: the image, the firmware, the method and the",
             "task.",
             "The same list is on the function's page of the site,",
-            "orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence, which orbis/libSceTiny.h",
-            "links.",
+            "abi.orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence, which",
+            "orbis/libSceTiny.h links.",
             "",
             "*\tsceTinyTakesMode &#8212; NID Zvyo9tPRsR8.",
             "",
@@ -134781,7 +134781,7 @@
           },
           "file": "libSceTiny.h",
           "header": [
-            "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence */",
+            "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence */",
             "#ifdef __cplusplus",
             "int32_t sceTinyTakesBuffer(...);",
             "#else",
@@ -134829,8 +134829,8 @@
             "How each fact above was learned: the image, the firmware, the method and the",
             "task.",
             "The same list is on the function's page of the site,",
-            "orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence, which orbis/libSceTiny.h",
-            "links.",
+            "abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence, which",
+            "orbis/libSceTiny.h links.",
             ".Bl -bullet",
             ".It",
             "sceTinyTakesBuffer \\(em NID y8KQ-PJxzxI.",
@@ -134931,8 +134931,8 @@
             "How each fact above was learned: the image, the firmware, the method and the",
             "task.",
             "The same list is on the function's page of the site,",
-            "orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence, which orbis/libSceTiny.h",
-            "links.",
+            "abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence, which",
+            "orbis/libSceTiny.h links.",
             "",
             "*\tsceTinyTakesBuffer &#8212; NID y8KQ-PJxzxI.",
             "",
@@ -135094,7 +135094,7 @@
           },
           "file": "libSceTiny.h",
           "header": [
-            "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */",
+            "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */",
             "int32_t sceTinyTakesPath(const char *path);"
           ],
           "none": null,
@@ -135133,8 +135133,8 @@
             "How each fact above was learned: the image, the firmware, the method and the",
             "task.",
             "The same list is on the function's page of the site,",
-            "orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence, which orbis/libSceTiny.h",
-            "links.",
+            "abi.orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence, which",
+            "orbis/libSceTiny.h links.",
             ".Bl -bullet",
             ".It",
             "sceTinyTakesPath \\(em NID MJ0kZzetO8g.",
@@ -135236,8 +135236,8 @@
             "How each fact above was learned: the image, the firmware, the method and the",
             "task.",
             "The same list is on the function's page of the site,",
-            "orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence, which orbis/libSceTiny.h",
-            "links.",
+            "abi.orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence, which",
+            "orbis/libSceTiny.h links.",
             "",
             "*\tsceTinyTakesPath &#8212; NID MJ0kZzetO8g.",
             "",
@@ -135315,7 +135315,7 @@
           },
           "file": "libSceTiny.h",
           "header": [
-            "/* evidence: orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence */",
+            "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence */",
             "#ifdef __cplusplus",
             "int32_t sceTinyErrnoWrapper(...);",
             "#else",
@@ -135361,7 +135361,7 @@
             "How each fact above was learned: the image, the firmware, the method and the",
             "task.",
             "The same list is on the function's page of the site,",
-            "orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence, which",
+            "abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence, which",
             "orbis/libSceTiny.h links.",
             ".Bl -bullet",
             ".It",
@@ -135459,7 +135459,7 @@
             "How each fact above was learned: the image, the firmware, the method and the",
             "task.",
             "The same list is on the function's page of the site,",
-            "orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence, which",
+            "abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence, which",
             "orbis/libSceTiny.h links.",
             "",
             "*\tsceTinyErrnoWrapper &#8212; NID Fy0Ob1yWhY8.",
@@ -136046,11 +136046,11 @@
             },
             {
               "kind": "same",
-              "text": "orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence, which orbis/libSceTiny.h"
+              "text": "abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence, which"
             },
             {
               "kind": "same",
-              "text": "links."
+              "text": "orbis/libSceTiny.h links."
             },
             {
               "kind": "same",
@@ -136256,7 +136256,7 @@
             },
             "file": "libSceTiny.h",
             "header": [
-              "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence */",
+              "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence */",
               "#ifdef __cplusplus",
               "int32_t sceTinyTakesBuffer(...);",
               "#else",
@@ -136301,8 +136301,8 @@
               "How each fact above was learned: the image, the firmware, the method and the",
               "task.",
               "The same list is on the function's page of the site,",
-              "orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence, which orbis/libSceTiny.h",
-              "links.",
+              "abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence, which",
+              "orbis/libSceTiny.h links.",
               ".Bl -bullet",
               ".It",
               "sceTinyTakesBuffer \\(em NID y8KQ-PJxzxI.",
@@ -136397,8 +136397,8 @@
               "How each fact above was learned: the image, the firmware, the method and the",
               "task.",
               "The same list is on the function's page of the site,",
-              "orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence, which orbis/libSceTiny.h",
-              "links.",
+              "abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence, which",
+              "orbis/libSceTiny.h links.",
               "",
               "*\tsceTinyTakesBuffer &#8212; NID y8KQ-PJxzxI.",
               "",
@@ -136520,7 +136520,7 @@
           "header": [
             {
               "kind": "added",
-              "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence */"
+              "text": "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence */"
             },
             {
               "kind": "added",
@@ -136746,11 +136746,11 @@
             },
             {
               "kind": "added",
-              "text": "orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence, which orbis/libSceTiny.h"
+              "text": "abi.orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence, which"
             },
             {
               "kind": "added",
-              "text": "links."
+              "text": "orbis/libSceTiny.h links."
             },
             {
               "kind": "added",
@@ -136904,7 +136904,7 @@
             },
             "file": "libSceTiny.h",
             "header": [
-              "/* evidence: orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence */",
+              "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence */",
               "#ifdef __cplusplus",
               "int32_t sceTinyStateSet(...);",
               "#else",
@@ -136949,8 +136949,8 @@
               "How each fact above was learned: the image, the firmware, the method and the",
               "task.",
               "The same list is on the function's page of the site,",
-              "orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence, which orbis/libSceTiny.h",
-              "links.",
+              "abi.orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence, which",
+              "orbis/libSceTiny.h links.",
               ".Bl -bullet",
               ".It",
               "sceTinyStateSet \\(em NID daSK3+x2RDQ.",
@@ -137040,8 +137040,8 @@
               "How each fact above was learned: the image, the firmware, the method and the",
               "task.",
               "The same list is on the function's page of the site,",
-              "orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence, which orbis/libSceTiny.h",
-              "links.",
+              "abi.orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence, which",
+              "orbis/libSceTiny.h links.",
               "",
               "*\tsceTinyStateSet &#8212; NID daSK3+x2RDQ.",
               "",
@@ -137381,7 +137381,7 @@
             },
             {
               "kind": "same",
-              "text": "orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence, which"
+              "text": "abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence, which"
             },
             {
               "kind": "same",
@@ -137575,7 +137575,7 @@
             },
             "file": "libSceTiny.h",
             "header": [
-              "/* evidence: orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence */",
+              "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence */",
               "#ifdef __cplusplus",
               "int32_t sceTinyErrnoWrapper(...);",
               "#else",
@@ -137621,7 +137621,7 @@
               "How each fact above was learned: the image, the firmware, the method and the",
               "task.",
               "The same list is on the function's page of the site,",
-              "orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence, which",
+              "abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence, which",
               "orbis/libSceTiny.h links.",
               ".Bl -bullet",
               ".It",
@@ -137719,7 +137719,7 @@
               "How each fact above was learned: the image, the firmware, the method and the",
               "task.",
               "The same list is on the function's page of the site,",
-              "orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence, which",
+              "abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence, which",
               "orbis/libSceTiny.h links.",
               "",
               "*\tsceTinyErrnoWrapper &#8212; NID Fy0Ob1yWhY8.",
@@ -137960,7 +137960,7 @@
           "lines": [
             {
               "kind": "same",
-              "text": "/* evidence: orbkit.dev/types/TinyObject.html#evidence */"
+              "text": "/* evidence: abi.orbkit.dev/types/TinyObject.html#evidence */"
             },
             {
               "kind": "same",
@@ -164040,7 +164040,7 @@
               "section": "3"
             },
             "from": "atlas-cli manuals from names/ as it is now, mandoc 1.14.6 -T markdown",
-            "markdown": "SCETINYTAKESBUFFER(3) - Library Functions Manual\n\n# NAME\n\n**sceTinyTakesBuffer** - not described\n\n# LIBRARY\n\nLibrary\n**libSceTiny**,\nmodule\n*/system/common/lib/libSceTiny.sprx*,\nNID\n**y8KQ-PJxzxI**.\n\n# SYNOPSIS\n\n**#include &lt;prospero/libSceTiny.h>**\n\n*int32\\_t*  \n**sceTinyTakesBuffer**();\n\n# DESCRIPTION\n\nNot described.\n\nThe arguments are not known.\n\n# RETURN VALUES\n\nThe return value is 32 bits wide.\n\n# ERRORS\n\nThe errors are not known.\n\n# SEE ALSO\n\nNo page is referenced.\n\n# HISTORY\n\nThis page describes firmware 7.00, the image measured.\n\n# EVIDENCE\n\nHow each fact above was learned: the image, the firmware, the method and the\ntask.\nThe same list is on the function's page of the site,\norbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5, which\nprospero/libSceTiny.h links.\n\n*\tsceTinyTakesBuffer &#8212; NID y8KQ-PJxzxI.\n\n*\tarity floor 1 &#8212; the callee itself at 0x620.\n\n*\tfloor method: sigprobe run of the callee: the highest integer argument register\n\tseen in use, plus one (see reproduce\\[])\n\n*\tfloor assumes: the run followed one path through the function, so a register it\n\tnever reached is silence and not absence.\n\tNothing about a kernel or a caller is assumed\n\n*\tvariadic: no.\n\n*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`\n\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within\n\tthe first 10 instruction(s) / 21 byte(s) of the function.\n\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and\n\tnanosleep variadic and is not this rule\n\n*\treturn width held to: no caller read rax, and every ret the run reached follows\n\ta 32-bit write by the function's own code (ABI-18).\n\n*\tnot established &#8212; ceiling: no caller was examined: this file measures the\n\tcallee side only, so nothing in it bounds the arity from above.\n\tABI-7 takes ceilings from callers\n\n*\timage libSceTiny.sprx, firmware 7.00, sha256 e7d5e3237f2d.... ABI-1, ABI-6.\n\n*\tWarning: Every parameter name and type below, and the return type, are choices\n\tfrom names/ps5/libSceTiny.yaml.\n\tNothing here measures a name or a return type.\n\n*\tsource of the returns: reading libSceTiny.sprx 0x540\n\n*\tparam 0 (data): source of the name and type: reading libSceTiny.sprx 0x540\n\n*\tWarning: PENDING, waiting for exact arity: names/ps5/libSceTiny.yaml proposes\n\tsceTinyTakesBuffer(const char \\*data), and the declaration below has UNSPECIFIED\n\targuments until the measurement fixes that list.\n\tMissing: no integer ceiling; no float ceiling; no stack ceiling.\n\tOnce measured, it is declared exactly with no edit to names/ps5/libSceTiny.yaml.\n\nPS5 - September 28, 2026\n"
+            "markdown": "SCETINYTAKESBUFFER(3) - Library Functions Manual\n\n# NAME\n\n**sceTinyTakesBuffer** - not described\n\n# LIBRARY\n\nLibrary\n**libSceTiny**,\nmodule\n*/system/common/lib/libSceTiny.sprx*,\nNID\n**y8KQ-PJxzxI**.\n\n# SYNOPSIS\n\n**#include &lt;prospero/libSceTiny.h>**\n\n*int32\\_t*  \n**sceTinyTakesBuffer**();\n\n# DESCRIPTION\n\nNot described.\n\nThe arguments are not known.\n\n# RETURN VALUES\n\nThe return value is 32 bits wide.\n\n# ERRORS\n\nThe errors are not known.\n\n# SEE ALSO\n\nNo page is referenced.\n\n# HISTORY\n\nThis page describes firmware 7.00, the image measured.\n\n# EVIDENCE\n\nHow each fact above was learned: the image, the firmware, the method and the\ntask.\nThe same list is on the function's page of the site,\nabi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5, which\nprospero/libSceTiny.h links.\n\n*\tsceTinyTakesBuffer &#8212; NID y8KQ-PJxzxI.\n\n*\tarity floor 1 &#8212; the callee itself at 0x620.\n\n*\tfloor method: sigprobe run of the callee: the highest integer argument register\n\tseen in use, plus one (see reproduce\\[])\n\n*\tfloor assumes: the run followed one path through the function, so a register it\n\tnever reached is silence and not absence.\n\tNothing about a kernel or a caller is assumed\n\n*\tvariadic: no.\n\n*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`\n\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within\n\tthe first 10 instruction(s) / 21 byte(s) of the function.\n\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and\n\tnanosleep variadic and is not this rule\n\n*\treturn width held to: no caller read rax, and every ret the run reached follows\n\ta 32-bit write by the function's own code (ABI-18).\n\n*\tnot established &#8212; ceiling: no caller was examined: this file measures the\n\tcallee side only, so nothing in it bounds the arity from above.\n\tABI-7 takes ceilings from callers\n\n*\timage libSceTiny.sprx, firmware 7.00, sha256 e7d5e3237f2d.... ABI-1, ABI-6.\n\n*\tWarning: Every parameter name and type below, and the return type, are choices\n\tfrom names/ps5/libSceTiny.yaml.\n\tNothing here measures a name or a return type.\n\n*\tsource of the returns: reading libSceTiny.sprx 0x540\n\n*\tparam 0 (data): source of the name and type: reading libSceTiny.sprx 0x540\n\n*\tWarning: PENDING, waiting for exact arity: names/ps5/libSceTiny.yaml proposes\n\tsceTinyTakesBuffer(const char \\*data), and the declaration below has UNSPECIFIED\n\targuments until the measurement fixes that list.\n\tMissing: no integer ceiling; no float ceiling; no stack ceiling.\n\tOnce measured, it is declared exactly with no edit to names/ps5/libSceTiny.yaml.\n\nPS5 - September 28, 2026\n"
           },
           {
             "page": {
@@ -164048,7 +164048,7 @@
               "section": "3"
             },
             "from": "atlas-cli manuals from names/ as it is now, mandoc 1.14.6 -T markdown",
-            "markdown": "SCETINYSTATESET(3) - Library Functions Manual\n\n# NAME\n\n**sceTinyStateSet** - not described\n\n# LIBRARY\n\nLibrary\n**libSceTiny**,\nmodule\n*/system/common/lib/libSceTiny.sprx*,\nNID\n**daSK3+x2RDQ**.\n\n# SYNOPSIS\n\n**#include &lt;prospero/libSceTiny.h>**\n\n*int32\\_t*  \n**sceTinyStateSet**();\n\n# DESCRIPTION\n\nNot described.\n\nThe arguments are not known.\n\n# RETURN VALUES\n\nThe return value is 32 bits wide.\n\n# ERRORS\n\nThe errors are not known.\n\n# SEE ALSO\n\nNo page is referenced.\n\n# HISTORY\n\nThis page describes firmware 7.00, the image measured.\n\n# EVIDENCE\n\nHow each fact above was learned: the image, the firmware, the method and the\ntask.\nThe same list is on the function's page of the site,\norbkit.dev/libSceTiny/sceTinyStateSet.html#evidence-ps5, which\nprospero/libSceTiny.h links.\n\n*\tsceTinyStateSet &#8212; NID daSK3+x2RDQ.\n\n*\tvariadic: no.\n\n*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`\n\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within\n\tthe first 8 instruction(s) / 24 byte(s) of the function.\n\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and\n\tnanosleep variadic and is not this rule\n\n*\treturn width held to: no caller read rax, and every ret the run reached follows\n\ta 32-bit write by the function's own code (ABI-18).\n\n*\tnot established &#8212; arity: the run returned without a use of any integer\n\targument register, so nothing was established in either direction: arity\n\tunknown, which is a result, and not arity zero\n\n*\tnot established &#8212; ceiling: no caller was examined: this file measures the\n\tcallee side only, so nothing in it bounds the arity from above.\n\tABI-7 takes ceilings from callers\n\n*\timage libSceTiny.sprx, firmware 7.00, sha256 e7d5e3237f2d.... ABI-6.\n\n*\tWarning: Every parameter name and type below, and the return type, are choices\n\tfrom names/ps5/libSceTiny.yaml.\n\tNothing here measures a name or a return type.\n\n*\tsource of the returns: reading libSceTiny.sprx 0x540\n\n*\tparam 0 (v): source of the name and type: reading libSceTiny.sprx 0x540\n\n*\tWarning: PENDING, waiting for exact arity: names/ps5/libSceTiny.yaml proposes\n\tsceTinyStateSet(int32\\_t v), and the declaration below has UNSPECIFIED arguments\n\tuntil the measurement fixes that list.\n\tMissing: no integer ceiling; no float ceiling; no stack ceiling.\n\tOnce measured, it is declared exactly with no edit to names/ps5/libSceTiny.yaml.\n\nPS5 - September 28, 2026\n"
+            "markdown": "SCETINYSTATESET(3) - Library Functions Manual\n\n# NAME\n\n**sceTinyStateSet** - not described\n\n# LIBRARY\n\nLibrary\n**libSceTiny**,\nmodule\n*/system/common/lib/libSceTiny.sprx*,\nNID\n**daSK3+x2RDQ**.\n\n# SYNOPSIS\n\n**#include &lt;prospero/libSceTiny.h>**\n\n*int32\\_t*  \n**sceTinyStateSet**();\n\n# DESCRIPTION\n\nNot described.\n\nThe arguments are not known.\n\n# RETURN VALUES\n\nThe return value is 32 bits wide.\n\n# ERRORS\n\nThe errors are not known.\n\n# SEE ALSO\n\nNo page is referenced.\n\n# HISTORY\n\nThis page describes firmware 7.00, the image measured.\n\n# EVIDENCE\n\nHow each fact above was learned: the image, the firmware, the method and the\ntask.\nThe same list is on the function's page of the site,\nabi.orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence-ps5, which\nprospero/libSceTiny.h links.\n\n*\tsceTinyStateSet &#8212; NID daSK3+x2RDQ.\n\n*\tvariadic: no.\n\n*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`\n\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within\n\tthe first 8 instruction(s) / 24 byte(s) of the function.\n\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and\n\tnanosleep variadic and is not this rule\n\n*\treturn width held to: no caller read rax, and every ret the run reached follows\n\ta 32-bit write by the function's own code (ABI-18).\n\n*\tnot established &#8212; arity: the run returned without a use of any integer\n\targument register, so nothing was established in either direction: arity\n\tunknown, which is a result, and not arity zero\n\n*\tnot established &#8212; ceiling: no caller was examined: this file measures the\n\tcallee side only, so nothing in it bounds the arity from above.\n\tABI-7 takes ceilings from callers\n\n*\timage libSceTiny.sprx, firmware 7.00, sha256 e7d5e3237f2d.... ABI-6.\n\n*\tWarning: Every parameter name and type below, and the return type, are choices\n\tfrom names/ps5/libSceTiny.yaml.\n\tNothing here measures a name or a return type.\n\n*\tsource of the returns: reading libSceTiny.sprx 0x540\n\n*\tparam 0 (v): source of the name and type: reading libSceTiny.sprx 0x540\n\n*\tWarning: PENDING, waiting for exact arity: names/ps5/libSceTiny.yaml proposes\n\tsceTinyStateSet(int32\\_t v), and the declaration below has UNSPECIFIED arguments\n\tuntil the measurement fixes that list.\n\tMissing: no integer ceiling; no float ceiling; no stack ceiling.\n\tOnce measured, it is declared exactly with no edit to names/ps5/libSceTiny.yaml.\n\nPS5 - September 28, 2026\n"
           },
           {
             "page": {
@@ -164056,7 +164056,7 @@
               "section": "3"
             },
             "from": "atlas-cli manuals from names/ as it is now, mandoc 1.14.6 -T markdown",
-            "markdown": "SCETINYERRNOWRAPPER(3) - Library Functions Manual\n\n# NAME\n\n**sceTinyErrnoWrapper** - not described\n\n# LIBRARY\n\nLibrary\n**libSceTiny**,\nmodule\n*/system/common/lib/libSceTiny.sprx*,\nNID\n**Fy0Ob1yWhY8**.\n\n# SYNOPSIS\n\n**#include &lt;prospero/libSceTiny.h>**\n\n*int32\\_t*  \n**sceTinyErrnoWrapper**();\n\n# DESCRIPTION\n\nNot described.\n\nThe arguments are not known.\n\n# RETURN VALUES\n\nThe return value is 32 bits wide.\n\n# ERRORS\n\nThe errors are not known.\n\n# SEE ALSO\n\nNo page is referenced.\n\n# HISTORY\n\nThe entry is taken from PS4's. On PS4, ps4libdoc's firmware dumps do not list\nthe export.\nThis page describes firmware 7.00, the image measured.\n\n# EVIDENCE\n\nHow each fact above was learned: the image, the firmware, the method and the\ntask.\nThe same list is on the function's page of the site,\norbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5, which\nprospero/libSceTiny.h links.\n\n*\tsceTinyErrnoWrapper &#8212; NID Fy0Ob1yWhY8.\n\n*\tThe entry is taken from PS4's (from: \"ps4\"), its sources as they are there.\n\n*\tvariadic: no.\n\n*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`\n\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within\n\tthe first 14 instruction(s) / 35 byte(s) of the function.\n\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and\n\tnanosleep variadic and is not this rule\n\n*\treturn width held to: no caller read rax, and every ret the run reached follows\n\ta 32-bit write by the function's own code (ABI-18).\n\n*\tnot established &#8212; arity: the run returned without a use of any integer\n\targument register, so nothing was established in either direction: arity\n\tunknown, which is a result, and not arity zero\n\n*\tnot established &#8212; ceiling: no caller was examined: this file measures the\n\tcallee side only, so nothing in it bounds the arity from above.\n\tABI-7 takes ceilings from callers\n\n*\timage libSceTiny.sprx, firmware 7.00, sha256 e7d5e3237f2d.... ABI-6.\n\n*\tWarning: Every parameter name and type below, and the return type, are choices\n\tfrom names/ps5/libSceTiny.yaml.\n\tNothing here measures a name or a return type.\n\n*\tsource of the returns: measurement the synthetic module's own source\n\n*\tparam 0 (y): source of the name and type: reading libSceTiny.sprx 0x540\n\n*\tWarning: PENDING, waiting for exact arity: names/ps5/libSceTiny.yaml proposes\n\tsceTinyErrnoWrapper(int32\\_t y), and the declaration below has UNSPECIFIED\n\targuments until the measurement fixes that list.\n\tMissing: no integer ceiling; no float ceiling; no stack ceiling.\n\tOnce measured, it is declared exactly with no edit to names/ps5/libSceTiny.yaml.\n\nPS5 - September 28, 2026\n"
+            "markdown": "SCETINYERRNOWRAPPER(3) - Library Functions Manual\n\n# NAME\n\n**sceTinyErrnoWrapper** - not described\n\n# LIBRARY\n\nLibrary\n**libSceTiny**,\nmodule\n*/system/common/lib/libSceTiny.sprx*,\nNID\n**Fy0Ob1yWhY8**.\n\n# SYNOPSIS\n\n**#include &lt;prospero/libSceTiny.h>**\n\n*int32\\_t*  \n**sceTinyErrnoWrapper**();\n\n# DESCRIPTION\n\nNot described.\n\nThe arguments are not known.\n\n# RETURN VALUES\n\nThe return value is 32 bits wide.\n\n# ERRORS\n\nThe errors are not known.\n\n# SEE ALSO\n\nNo page is referenced.\n\n# HISTORY\n\nThe entry is taken from PS4's. On PS4, ps4libdoc's firmware dumps do not list\nthe export.\nThis page describes firmware 7.00, the image measured.\n\n# EVIDENCE\n\nHow each fact above was learned: the image, the firmware, the method and the\ntask.\nThe same list is on the function's page of the site,\nabi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5, which\nprospero/libSceTiny.h links.\n\n*\tsceTinyErrnoWrapper &#8212; NID Fy0Ob1yWhY8.\n\n*\tThe entry is taken from PS4's (from: \"ps4\"), its sources as they are there.\n\n*\tvariadic: no.\n\n*\tvariadic method: prologue read with atlas-probe's disassembler: \\`test al,al\\`\n\tpresent AND all eight of xmm0..xmm7 spilled distinctly by movaps/vmovaps within\n\tthe first 14 instruction(s) / 35 byte(s) of the function.\n\tWarning: The naive form &#8212; an %al test plus any movaps &#8212; calls creat and\n\tnanosleep variadic and is not this rule\n\n*\treturn width held to: no caller read rax, and every ret the run reached follows\n\ta 32-bit write by the function's own code (ABI-18).\n\n*\tnot established &#8212; arity: the run returned without a use of any integer\n\targument register, so nothing was established in either direction: arity\n\tunknown, which is a result, and not arity zero\n\n*\tnot established &#8212; ceiling: no caller was examined: this file measures the\n\tcallee side only, so nothing in it bounds the arity from above.\n\tABI-7 takes ceilings from callers\n\n*\timage libSceTiny.sprx, firmware 7.00, sha256 e7d5e3237f2d.... ABI-6.\n\n*\tWarning: Every parameter name and type below, and the return type, are choices\n\tfrom names/ps5/libSceTiny.yaml.\n\tNothing here measures a name or a return type.\n\n*\tsource of the returns: measurement the synthetic module's own source\n\n*\tparam 0 (y): source of the name and type: reading libSceTiny.sprx 0x540\n\n*\tWarning: PENDING, waiting for exact arity: names/ps5/libSceTiny.yaml proposes\n\tsceTinyErrnoWrapper(int32\\_t y), and the declaration below has UNSPECIFIED\n\targuments until the measurement fixes that list.\n\tMissing: no integer ceiling; no float ceiling; no stack ceiling.\n\tOnce measured, it is declared exactly with no edit to names/ps5/libSceTiny.yaml.\n\nPS5 - September 28, 2026\n"
           },
           {
             "page": {
@@ -173567,7 +173567,7 @@
                   ],
                   "none": null,
                   "header": [
-                    "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5 */",
+                    "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5 */",
                     "#ifdef __cplusplus",
                     "int32_t sceTinyTakesBuffer(...);",
                     "#else",
@@ -173650,7 +173650,7 @@
                   ],
                   "none": null,
                   "header": [
-                    "/* evidence: orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence-ps5 */",
+                    "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence-ps5 */",
                     "#ifdef __cplusplus",
                     "int32_t sceTinyStateSet(...);",
                     "#else",
@@ -173790,7 +173790,7 @@
                   ],
                   "none": null,
                   "header": [
-                    "/* evidence: orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5 */",
+                    "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5 */",
                     "#ifdef __cplusplus",
                     "int32_t sceTinyErrnoWrapper(...);",
                     "#else",
@@ -260441,7 +260441,7 @@
                   "files": [
                     {
                       "name": "libSceTiny.h",
-                      "text": "/* include/prospero/libSceTiny.h -- generated by orbatlas from orbdata at no commit (not the top of a\n * git repository), measured by orbatlas 0000000000000000000000000000000000000000 at measuring digest\n * 304a75ecc7b70c2d11da18988303f79a38572444756880f1cd8f5d5ecd7afc87 with x86jit\n * b752e922da8438336931fe128015aac76601179d.\n *\n * Counts, widths, offsets and sizes are measured from Sony's binaries (libSceTiny.sprx firmware 7.00,\n * sha256 e7d5e3237f2d8dfab77c70b677cf64a0f27aedcb3b2b18290f962be1a7b1dcba). Names and types are a\n * person's choices, sourced in names/ps5/libSceTiny.yaml. The evidence for each declaration is on the\n * site, orbkit.dev/libSceTiny/index.html, and in its manual page's EVIDENCE. Do not edit: regenerate\n * with atlas-cli generate --library libSceTiny.\n */\n#ifndef PROSPERO_LIBSCETINY_H\n#define PROSPERO_LIBSCETINY_H\n\n#include <prospero/types.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/* --- functions --------------------------------------------------------------- */\n\n/* WARNING: -Wstrict-prototypes is switched off for this section, and the reason is the point of the\n * repository rather than a convenience: a declaration with unspecified arguments is exactly what that\n * warning finds, it is how a function nobody measured is declared here, and the fix the compiler\n * suggests -- (void) -- is a claim that there are no arguments, which nothing measured either.\n */\n#if defined(__clang__)\n#pragma clang diagnostic push\n#pragma clang diagnostic ignored \"-Wstrict-prototypes\"\n#elif defined(__GNUC__)\n#pragma GCC diagnostic push\n#pragma GCC diagnostic ignored \"-Wstrict-prototypes\"\n#endif\n\n/* evidence: orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5 */\n#ifdef __cplusplus\nint32_t sceTinyErrnoWrapper(...);\n#else\nint32_t sceTinyErrnoWrapper();\n#endif\n\n/* evidence: orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence-ps5 */\n#ifdef __cplusplus\nint32_t sceTinyStateSet(...);\n#else\nint32_t sceTinyStateSet();\n#endif\n\n/* evidence: orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5 */\n#ifdef __cplusplus\nint32_t sceTinyTakesBuffer(...);\n#else\nint32_t sceTinyTakesBuffer();\n#endif\n\n#if defined(__clang__)\n#pragma clang diagnostic pop\n#elif defined(__GNUC__)\n#pragma GCC diagnostic pop\n#endif\n\n/* --- functions declared from measurement alone (decision-14) ------------------ */\n\n/* 0 function(s) with a known name and no names entry are declared below from their measurement alone.\n * The rest are not declared, for the first condition of decision-14 each fails: 1 no arity ceiling. 1\n * more have no sce prefix: libc declares them, and they are only linked and checked here (decision-17).\n */\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* PROSPERO_LIBSCETINY_H */\n"
+                      "text": "/* include/prospero/libSceTiny.h -- generated by orbatlas from orbdata at no commit (not the top of a\n * git repository), measured by orbatlas 0000000000000000000000000000000000000000 at measuring digest\n * 304a75ecc7b70c2d11da18988303f79a38572444756880f1cd8f5d5ecd7afc87 with x86jit\n * b752e922da8438336931fe128015aac76601179d.\n *\n * Counts, widths, offsets and sizes are measured from Sony's binaries (libSceTiny.sprx firmware 7.00,\n * sha256 e7d5e3237f2d8dfab77c70b677cf64a0f27aedcb3b2b18290f962be1a7b1dcba). Names and types are a\n * person's choices, sourced in names/ps5/libSceTiny.yaml. The evidence for each declaration is on the\n * site, abi.orbkit.dev/libSceTiny/index.html, and in its manual page's EVIDENCE. Do not edit:\n * regenerate with atlas-cli generate --library libSceTiny.\n */\n#ifndef PROSPERO_LIBSCETINY_H\n#define PROSPERO_LIBSCETINY_H\n\n#include <prospero/types.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/* --- functions --------------------------------------------------------------- */\n\n/* WARNING: -Wstrict-prototypes is switched off for this section, and the reason is the point of the\n * repository rather than a convenience: a declaration with unspecified arguments is exactly what that\n * warning finds, it is how a function nobody measured is declared here, and the fix the compiler\n * suggests -- (void) -- is a claim that there are no arguments, which nothing measured either.\n */\n#if defined(__clang__)\n#pragma clang diagnostic push\n#pragma clang diagnostic ignored \"-Wstrict-prototypes\"\n#elif defined(__GNUC__)\n#pragma GCC diagnostic push\n#pragma GCC diagnostic ignored \"-Wstrict-prototypes\"\n#endif\n\n/* evidence: abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5 */\n#ifdef __cplusplus\nint32_t sceTinyErrnoWrapper(...);\n#else\nint32_t sceTinyErrnoWrapper();\n#endif\n\n/* evidence: abi.orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence-ps5 */\n#ifdef __cplusplus\nint32_t sceTinyStateSet(...);\n#else\nint32_t sceTinyStateSet();\n#endif\n\n/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5 */\n#ifdef __cplusplus\nint32_t sceTinyTakesBuffer(...);\n#else\nint32_t sceTinyTakesBuffer();\n#endif\n\n#if defined(__clang__)\n#pragma clang diagnostic pop\n#elif defined(__GNUC__)\n#pragma GCC diagnostic pop\n#endif\n\n/* --- functions declared from measurement alone (decision-14) ------------------ */\n\n/* 0 function(s) with a known name and no names entry are declared below from their measurement alone.\n * The rest are not declared, for the first condition of decision-14 each fails: 1 no arity ceiling. 1\n * more have no sce prefix: libc declares them, and they are only linked and checked here (decision-17).\n */\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* PROSPERO_LIBSCETINY_H */\n"
                     },
                     {
                       "name": "LICENSE-FreeBSD",
@@ -260925,7 +260925,7 @@
                 },
                 "file": "libSceTiny.h",
                 "header": [
-                  "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5 */",
+                  "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5 */",
                   "#ifdef __cplusplus",
                   "int32_t sceTinyTakesBuffer(...);",
                   "#else",
@@ -260969,7 +260969,7 @@
                   "How each fact above was learned: the image, the firmware, the method and the",
                   "task.",
                   "The same list is on the function's page of the site,",
-                  "orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5, which",
+                  "abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5, which",
                   "prospero/libSceTiny.h links.",
                   ".Bl -bullet",
                   ".It",
@@ -261067,7 +261067,7 @@
                   "How each fact above was learned: the image, the firmware, the method and the",
                   "task.",
                   "The same list is on the function's page of the site,",
-                  "orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5, which",
+                  "abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5, which",
                   "prospero/libSceTiny.h links.",
                   "",
                   "*\tsceTinyTakesBuffer &#8212; NID y8KQ-PJxzxI.",
@@ -261183,7 +261183,7 @@
                 },
                 "file": "libSceTiny.h",
                 "header": [
-                  "/* evidence: orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence-ps5 */",
+                  "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence-ps5 */",
                   "#ifdef __cplusplus",
                   "int32_t sceTinyStateSet(...);",
                   "#else",
@@ -261227,7 +261227,7 @@
                   "How each fact above was learned: the image, the firmware, the method and the",
                   "task.",
                   "The same list is on the function's page of the site,",
-                  "orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence-ps5, which",
+                  "abi.orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence-ps5, which",
                   "prospero/libSceTiny.h links.",
                   ".Bl -bullet",
                   ".It",
@@ -261320,7 +261320,7 @@
                   "How each fact above was learned: the image, the firmware, the method and the",
                   "task.",
                   "The same list is on the function's page of the site,",
-                  "orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence-ps5, which",
+                  "abi.orbkit.dev/libSceTiny/sceTinyStateSet.html#evidence-ps5, which",
                   "prospero/libSceTiny.h links.",
                   "",
                   "*\tsceTinyStateSet &#8212; NID daSK3+x2RDQ.",
@@ -261477,7 +261477,7 @@
                 },
                 "file": "libSceTiny.h",
                 "header": [
-                  "/* evidence: orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5 */",
+                  "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5 */",
                   "#ifdef __cplusplus",
                   "int32_t sceTinyErrnoWrapper(...);",
                   "#else",
@@ -261523,7 +261523,7 @@
                   "How each fact above was learned: the image, the firmware, the method and the",
                   "task.",
                   "The same list is on the function's page of the site,",
-                  "orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5, which",
+                  "abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5, which",
                   "prospero/libSceTiny.h links.",
                   ".Bl -bullet",
                   ".It",
@@ -261620,7 +261620,7 @@
                   "How each fact above was learned: the image, the firmware, the method and the",
                   "task.",
                   "The same list is on the function's page of the site,",
-                  "orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5, which",
+                  "abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5, which",
                   "prospero/libSceTiny.h links.",
                   "",
                   "*\tsceTinyErrnoWrapper &#8212; NID Fy0Ob1yWhY8.",
@@ -262089,7 +262089,7 @@
                   },
                   {
                     "kind": "same",
-                    "text": "orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5, which"
+                    "text": "abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5, which"
                   },
                   {
                     "kind": "same",
@@ -262299,7 +262299,7 @@
                   },
                   "file": "libSceTiny.h",
                   "header": [
-                    "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5 */",
+                    "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5 */",
                     "#ifdef __cplusplus",
                     "int32_t sceTinyTakesBuffer(...);",
                     "#else",
@@ -262348,7 +262348,7 @@
                     "How each fact above was learned: the image, the firmware, the method and the",
                     "task.",
                     "The same list is on the function's page of the site,",
-                    "orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5, which",
+                    "abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5, which",
                     "prospero/libSceTiny.h links.",
                     ".Bl -bullet",
                     ".It",
@@ -262450,7 +262450,7 @@
                     "How each fact above was learned: the image, the firmware, the method and the",
                     "task.",
                     "The same list is on the function's page of the site,",
-                    "orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5, which",
+                    "abi.orbkit.dev/libSceTiny/sceTinyTakesBuffer.html#evidence-ps5, which",
                     "prospero/libSceTiny.h links.",
                     "",
                     "*\tsceTinyTakesBuffer &#8212; NID y8KQ-PJxzxI.",
@@ -262594,7 +262594,7 @@
                 "header": [
                   {
                     "kind": "added",
-                    "text": "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence-ps5 */"
+                    "text": "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence-ps5 */"
                   },
                   {
                     "kind": "added",
@@ -262824,7 +262824,7 @@
                   },
                   {
                     "kind": "added",
-                    "text": "orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence-ps5, which"
+                    "text": "abi.orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence-ps5, which"
                   },
                   {
                     "kind": "added",
@@ -263014,7 +263014,7 @@
                   },
                   "file": "libSceTiny.h",
                   "header": [
-                    "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence-ps5 */",
+                    "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence-ps5 */",
                     "#ifdef __cplusplus",
                     "int32_t sceTinyTakesPath(...);",
                     "#else",
@@ -263060,7 +263060,7 @@
                     "How each fact above was learned: the image, the firmware, the method and the",
                     "task.",
                     "The same list is on the function's page of the site,",
-                    "orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence-ps5, which",
+                    "abi.orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence-ps5, which",
                     "prospero/libSceTiny.h links.",
                     ".Bl -bullet",
                     ".It",
@@ -263160,7 +263160,7 @@
                     "How each fact above was learned: the image, the firmware, the method and the",
                     "task.",
                     "The same list is on the function's page of the site,",
-                    "orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence-ps5, which",
+                    "abi.orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence-ps5, which",
                     "prospero/libSceTiny.h links.",
                     "",
                     "*\tsceTinyTakesPath &#8212; NID MJ0kZzetO8g.",
@@ -263491,7 +263491,7 @@
                   },
                   {
                     "kind": "same",
-                    "text": "orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5, which"
+                    "text": "abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5, which"
                   },
                   {
                     "kind": "same",
@@ -263673,7 +263673,7 @@
                   },
                   "file": "libSceTiny.h",
                   "header": [
-                    "/* evidence: orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5 */",
+                    "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5 */",
                     "#ifdef __cplusplus",
                     "int32_t sceTinyErrnoWrapper(...);",
                     "#else",
@@ -263719,7 +263719,7 @@
                     "How each fact above was learned: the image, the firmware, the method and the",
                     "task.",
                     "The same list is on the function's page of the site,",
-                    "orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5, which",
+                    "abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5, which",
                     "prospero/libSceTiny.h links.",
                     ".Bl -bullet",
                     ".It",
@@ -263814,7 +263814,7 @@
                     "How each fact above was learned: the image, the firmware, the method and the",
                     "task.",
                     "The same list is on the function's page of the site,",
-                    "orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5, which",
+                    "abi.orbkit.dev/libSceTiny/sceTinyErrnoWrapper.html#evidence-ps5, which",
                     "prospero/libSceTiny.h links.",
                     "",
                     "*\tsceTinyErrnoWrapper &#8212; NID Fy0Ob1yWhY8.",

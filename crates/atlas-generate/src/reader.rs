@@ -54,13 +54,15 @@ pub fn function_url(library: &str, function: &str) -> String {
     format!("{library}/{function}.html")
 }
 
-/// Where the site is published: what a header's evidence link names (ATL-34).
-pub const SITE: &str = "orbkit.dev";
+/// Where the reference is published, the one place its address is written: what each evidence link of
+/// a header and of a manual page names (ATL-34, atl-107.113). orbkit.dev is the project's website and
+/// has none of these pages.
+pub const SITE: &str = "abi.orbkit.dev";
 
 /// The id of a page's evidence: a function page's list, or a type page's (ATL-35).
 pub const EVIDENCE: &str = "evidence";
 
-/// A function's evidence on `target` on the site, `orbkit.dev/<library>/<function>.html#evidence`
+/// A function's evidence on `target` on the site, `abi.orbkit.dev/<library>/<function>.html#evidence`
 /// (PS4's; `#evidence-ps5` PS5's, decision-20: one page, a section per platform), as its header's
 /// declaration links it (ATL-34).
 pub fn evidence_url(target: crate::platform::Target, library: &str, function: &str) -> String {

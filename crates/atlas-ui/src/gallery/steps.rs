@@ -450,7 +450,7 @@ pub fn result(ui: &mut Ui) -> Option<String> {
     let lines = [
         (
             Mark::Plain,
-            "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */",
+            "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesPath.html#evidence */",
         ),
         (Mark::Plain, "/**"),
         (
@@ -473,7 +473,7 @@ pub fn result(ui: &mut Ui) -> Option<String> {
     let folded = [
         (
             Mark::Plain,
-            "/* evidence: orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence */",
+            "/* evidence: abi.orbkit.dev/libSceTiny/sceTinyTakesMode.html#evidence */",
         ),
         (
             Mark::Folded,

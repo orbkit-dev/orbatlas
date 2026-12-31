@@ -29,7 +29,7 @@ session's names as they are now, unsaved edits included, by atlas-generate's own
   constant sets and C's fixed-width typedefs as `Told` tells them, a FreeBSD type carried from the
   pinned FreeBSD 11 headers by `Carrier`, laid out by the pinned clang, and `card` over both). A
   names/ structure's page says it is measured, with its header's asserts and its evidence, which
-  the header's `/* evidence: orbkit.dev/types/<name>.html#evidence */` links; a FreeBSD type's says
+  the header's `/* evidence: abi.orbkit.dev/types/<name>.html#evidence */` links; a FreeBSD type's says
   `FreeBSD 11 <file>:<line>, laid out by the pinned clang; not measured on the console`; a type
   nothing describes says so and has no layout. The preview serves them as every other page.
 - The library's own header is compiled alone for the console by the pinned clang

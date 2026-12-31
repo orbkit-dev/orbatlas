@@ -2074,7 +2074,7 @@ fn every_fact_the_old_comment_carried_is_in_the_evidence() {
     assert_eq!(vec![taken], lost(&old, &less));
 }
 
-/// Every `/* evidence: orbkit.dev/<path>#<id> */` of a text, as (path, id).
+/// Every `/* evidence: abi.orbkit.dev/<path>#<id> */` of a text, as (path, id).
 fn evidence_links(text: &str) -> Vec<(String, String)> {
     text.lines()
         .filter_map(|l| {
@@ -2128,6 +2128,89 @@ fn every_evidence_link_of_every_header_resolves_on_the_site() {
         vec!["libkernel/sceKernelNoSuch.html#evidence"],
         dead(files, &planted)
     );
+}
+
+/// What does not hold of the addresses of this project's domain that `text` names: each is a page of
+/// the reference, under [`reader::SITE`], and a file (with that id) that the site's `files` hold.
+/// The addresses that hold are counted in `held`.
+fn wrong_addresses(files: &BTreeMap<String, Vec<u8>>, text: &str, held: &mut usize) -> Vec<String> {
+    let host = |c: char| c.is_ascii_alphanumeric() || c == '.' || c == '-';
+    let mut out = Vec::new();
+    for (at, domain) in text.match_indices("orbkit.dev") {
+        let start = text[..at].rfind(|c| !host(c)).map_or(0, |i| {
+            i + text[i..].chars().next().map_or(1, char::len_utf8)
+        });
+        let rest = &text[at + domain.len()..];
+        let end = rest
+            .find(|c: char| !(host(c) || "/_#".contains(c)))
+            .unwrap_or(rest.len());
+        let address = text[start..at + domain.len() + end].trim_end_matches('.');
+        let page = address
+            .strip_prefix(reader::SITE)
+            .and_then(|p| p.strip_prefix('/'));
+        let holds = page.is_some_and(|page| match page.split_once('#') {
+            Some((path, id)) => dead(files, &[(path.into(), id.into())]).is_empty(),
+            None => files.contains_key(page),
+        });
+        match holds {
+            true => *held += 1,
+            false => out.push(address.to_string()),
+        }
+    }
+    out
+}
+
+/// atl-107.113: in everything generated from the reference, include/, man/ and the site, an address
+/// of this project's domain is a page of the reference at its own address, and the site has it.
+/// The controls: a page under the website's address and one that the site does not have are found.
+#[test]
+fn every_address_that_the_output_names_is_a_page_of_the_site() {
+    // The one site of both platforms, as `atlas-cli site` writes it.
+    let both = Paths {
+        measured: root().join("measured"),
+        ..repository()
+    };
+    let files = &atlas_generate::outputs::site(&both, support::pinned(), &[])
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut wrong = Vec::new();
+    let mut check = |under: &str, outputs: &BTreeMap<String, Vec<u8>>| {
+        let mut held = 0;
+        for (path, bytes) in outputs {
+            let text = String::from_utf8_lossy(bytes);
+            let found = wrong_addresses(files, &text, &mut held);
+            wrong.extend(found.into_iter().map(|a| format!("{under}{path}: {a}")));
+        }
+        assert!(held > 0, "{under}: no address");
+    };
+    for dir in ["include", "man"] {
+        check(&format!("{dir}/"), &support::files_under(&root().join(dir)));
+    }
+    check("site/", files);
+    assert_eq!(wrong, Vec::<String>::new());
+
+    let page = files
+        .keys()
+        .find(|p| {
+            p.starts_with("types/") && dead(files, &[(p.to_string(), "evidence".into())]).is_empty()
+        })
+        .expect("a type's page with its evidence");
+    let mut held = 0;
+    let mut found = |text: String| wrong_addresses(files, &text, &mut held);
+    let right = format!("on {}/{page}#evidence.", reader::SITE);
+    assert_eq!(found(right.clone()), Vec::<String>::new());
+    assert_eq!(
+        found(right.replace(reader::SITE, "orbkit.dev")),
+        [format!("orbkit.dev/{page}#evidence")]
+    );
+    assert_eq!(
+        found(right.replace("#evidence", "#no-such-id")),
+        [format!("{}/{page}#no-such-id", reader::SITE)]
+    );
+    assert_eq!(
+        found(format!("/* {}/types/NoSuch.html */", reader::SITE)),
+        [format!("{}/types/NoSuch.html", reader::SITE)]
+    );
+    assert_eq!(held, 1);
 }
 
 /// Every evidence link of every header of `files`, each header's declarations each under one.

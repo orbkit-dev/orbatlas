@@ -113,7 +113,7 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
     let block = wb.header_block(PANEL_SIZE);
     // ATL-34: the header carries a link to the evidence, not the evidence.
     assert_eq!(
-        Some("/* evidence: orbkit.dev/libSceIme/sceImeGetPanelSize.html#evidence */"),
+        Some("/* evidence: abi.orbkit.dev/libSceIme/sceImeGetPanelSize.html#evidence */"),
         block.first().map(String::as_str),
         "{block:?}"
     );
@@ -193,7 +193,7 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
     assert!(block[0].contains("were not loaded"), "{block:?}");
     let from = block
         .iter()
-        .position(|l| l.starts_with("/* evidence: orbkit.dev/libkernel/sceKernelMunmap.html"))
+        .position(|l| l.starts_with("/* evidence: abi.orbkit.dev/libkernel/sceKernelMunmap.html"))
         .expect("the evidence link");
     assert!(!block.iter().any(|l| l == "/**"));
     assert!(!kernel_header.contains(&format!("\n{}\n", block[from..].join("\n"))));
@@ -219,14 +219,14 @@ fn the_block_is_exactly_the_one_the_generated_header_carries() {
         .lines()
         .find_map(|l| {
             let name = l
-                .strip_prefix("/* evidence: orbkit.dev/libSceKeyboard/")?
+                .strip_prefix("/* evidence: abi.orbkit.dev/libSceKeyboard/")?
                 .strip_suffix(".html#evidence */")?;
             Some(nid(name))
         })
         .expect("the header declares one function from measurement alone");
     let block = other.header_block(&alone);
     assert!(
-        block[0].starts_with("/* evidence: orbkit.dev/libSceKeyboard/"),
+        block[0].starts_with("/* evidence: abi.orbkit.dev/libSceKeyboard/"),
         "{block:?}"
     );
     let manual = other.session.manual_page(&alone).expect("a page");

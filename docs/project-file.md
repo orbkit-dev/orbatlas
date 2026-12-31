@@ -95,8 +95,8 @@ orbatlas `orbatlas.commit` records at the measuring digest its library's files r
 (decision-26: each file records its kind's, docs/measure.md). Never the running
 build's commit: that would change every header with every commit of orbatlas. The orbatlas that
 generated a tree is orbabi.toml's. Each declaration then carries only
-`/* evidence: orbkit.dev/<library>/<function>.html#evidence */` (a structure
-`orbkit.dev/types/<name>.html#evidence`, its type's page) and, where the prototype claims more than the
+`/* evidence: abi.orbkit.dev/<library>/<function>.html#evidence */` (a structure
+`abi.orbkit.dev/types/<name>.html#evidence`, its type's page) and, where the prototype claims more than the
 measurement proves, a one-line note; the evidence itself is the manual page's EVIDENCE and the site's.
 
 ## The store
