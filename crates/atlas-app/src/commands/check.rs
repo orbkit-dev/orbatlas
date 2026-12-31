@@ -92,7 +92,13 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
                 inputs.names_path, d.at, d.code, d.message
             ));
         }
-        let mut faults = faults(&inputs, report.faults.clone(), settings)?;
+        let (mut faults, unread) = faults(&inputs, report.faults.clone(), settings)?;
+        if let Some(why) = unread {
+            io.out(&format!(
+                "{}: pending: its texts are not held to FreeBSD's pages: {why}",
+                inputs.names_path
+            ));
+        }
         let platform = platform_of(inputs.measured.as_ref());
         let measurements: Vec<_> = inputs
             .measured
@@ -227,37 +233,113 @@ fn report(inputs: &Inputs, settings: &Settings) -> names::Report {
     )
 }
 
-/// The report's faults, and what the file's see_also and carried pages contradict.
+/// The report's faults, and what the file's see_also, carried pages and texts contradict; and why
+/// the pinned trees are not read, where only the texts would need them.
 fn faults(
     inputs: &Inputs,
     mut faults: Vec<Fault>,
     settings: &Settings,
-) -> Result<Vec<Fault>, Stop> {
+) -> Result<(Vec<Fault>, Option<String>), Stop> {
     let (names, names_path) = (&inputs.names, &inputs.names_path);
-    // ps4-abi decision-33: a see_also names a function the headers declare or a page in a pinned FreeBSD
-    // tree; both are read only when the file has one.
-    if atlas_choices::see_also::has_see_also(names) {
-        let found = see_also_faults(names, names_path, inputs.measured_path.as_deref(), settings)
-            .map_err(|e| {
-            (
-                format!("{names_path}: its see_also cannot be checked: {e}"),
-                1,
-            )
-        })?;
-        faults.extend(found);
+    // The pinned trees are read only when the file names a page or a function, or has a text long
+    // enough to copy one.
+    let named =
+        atlas_choices::see_also::has_see_also(names) || atlas_choices::carry::has_carry(names);
+    if !named && !atlas_choices::published::may_copy(names) {
+        return Ok((faults, None));
+    }
+    let see_also = |e| {
+        let why = format!("{names_path}: its see_also cannot be checked: {e}");
+        (why, 1)
+    };
+    let page = |e| {
+        let why = format!("{names_path}: its FreeBSD page cannot be checked: {e}");
+        (why, 1)
+    };
+    let has_see_also = atlas_choices::see_also::has_see_also(names);
+    let docs = match freebsd_docs(settings) {
+        Ok(docs) => docs,
+        Err(e) if has_see_also => return Err(see_also(e)),
+        Err(e) if named => return Err(page(e)),
+        Err(e) => return Ok((faults, Some(e))),
+    };
+    // ps4-abi decision-33: a see_also names a function the headers declare or a page in a pinned
+    // FreeBSD tree.
+    if has_see_also {
+        let measured = inputs.measured_path.as_deref();
+        faults.extend(see_also_faults(names, names_path, measured, &docs).map_err(see_also)?);
     }
     // ps4-abi decision-40: a FreeBSD page a person matched, and the sections carried, held to the pinned
-    // trees and to the measurement; read only when the file names one.
+    // trees and to the measurement.
     if atlas_choices::carry::has_carry(names) {
-        let found = carry_faults(names, inputs.measured.as_ref(), settings).map_err(|e| {
-            (
-                format!("{names_path}: its FreeBSD page cannot be checked: {e}"),
-                1,
-            )
-        })?;
-        faults.extend(found);
+        faults.extend(carry_faults(names, inputs.measured.as_ref(), &docs).map_err(page)?);
     }
-    Ok(faults)
+    faults.extend(copied_faults(inputs, &docs).map_err(page)?);
+    Ok((faults, None))
+}
+
+/// atl-107.97: each text of the file that copies a FreeBSD page the library's functions refer to,
+/// by the measurement or by a person.
+fn copied_faults(
+    inputs: &Inputs,
+    docs: &atlas_external::freebsd_doc::Docs,
+) -> Result<Vec<Fault>, String> {
+    let names = &inputs.names;
+    let nothing = Value::Null;
+    let measured = inputs.measured.as_ref().unwrap_or(&nothing);
+    let known: std::collections::BTreeMap<String, String> = match &inputs.measured {
+        Some(m) => known_names(names, m)?
+            .into_iter()
+            .map(|(nid, k)| (nid, k.name))
+            .collect(),
+        None => Default::default(),
+    };
+    // Read only where a text and a page of section 3 share words.
+    let declared = std::cell::OnceCell::new();
+    let unread = std::cell::RefCell::new(None);
+    let faults = atlas_choices::published::copied(
+        names,
+        &atlas_choices::published::Beside {
+            measured,
+            known: &|n| known.get(n).cloned(),
+            alone: &atlas_generate::generate::measured_alone(measured, names, &known),
+            declared: &|name| {
+                declared
+                    .get_or_init(|| {
+                        declared_functions(&inputs.names_path, inputs.measured_path.as_deref())
+                            .unwrap_or_else(|why| {
+                                *unread.borrow_mut() = Some(why);
+                                Default::default()
+                            })
+                    })
+                    .contains(name)
+            },
+            kernel_errors: atlas_generate::platform::Target::of(measured).kernel_errors,
+            docs,
+        },
+    )?;
+    match unread.into_inner() {
+        Some(why) => Err(why),
+        None => Ok(faults),
+    }
+}
+
+/// Every function the platform's headers declare, by name, read beside the names file.
+fn declared_functions(
+    names_path: &str,
+    measured_path: Option<&str>,
+) -> Result<std::collections::BTreeSet<String>, String> {
+    let names_dir = Path::new(names_path)
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+    let measured_dir = measured_path.map_or_else(|| "measured".into(), |m| beside(m).0);
+    atlas_generate::manuals::declared_beside(
+        &names_dir,
+        &measured_dir,
+        Path::new("external/ps4libdoc"),
+        None,
+    )
 }
 
 /// The verdict written: every contradiction, what waits, and the exit code.
@@ -443,28 +525,33 @@ fn see_also_faults(
     names: &Map<String, Value>,
     names_path: &str,
     measured_path: Option<&str>,
-    settings: &Settings,
+    docs: &atlas_external::freebsd_doc::Docs,
 ) -> Result<Vec<Fault>, String> {
-    let names_dir = Path::new(names_path)
-        .parent()
-        .filter(|d| !d.as_os_str().is_empty())
-        .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-    let measured_dir = measured_path.map_or_else(|| "measured".into(), |m| beside(m).0);
-    let docs = atlas_external::freebsd_doc::Docs::load(
-        &settings.trees,
-        Path::new(atlas_external::freebsd_doc::DIR),
-    )?;
-    let declared = atlas_generate::manuals::declared_beside(
-        &names_dir,
-        &measured_dir,
-        Path::new("external/ps4libdoc"),
-        None,
-    )?;
+    let declared = declared_functions(names_path, measured_path)?;
     Ok(atlas_choices::see_also::see_also_faults(
         names,
         &|n| declared.contains(n),
-        &docs,
+        docs,
     ))
+}
+
+/// The pinned FreeBSD trees, a page read as its tree has it.
+fn freebsd_docs(settings: &Settings) -> Result<atlas_external::freebsd_doc::Docs, String> {
+    let mut docs = atlas_external::freebsd_doc::Docs::load(
+        &settings.trees,
+        Path::new(atlas_external::freebsd_doc::DIR),
+    )?;
+    docs.live = true;
+    Ok(docs)
+}
+
+/// The names ps4libdoc gives the exports of the library `names` is of, measured as `measured`.
+fn known_names(
+    names: &Map<String, Value>,
+    measured: &Value,
+) -> Result<std::collections::BTreeMap<String, atlas_external::known::Known>, String> {
+    let library = names["library"].as_str().unwrap_or_default();
+    atlas_external::known::known_names_of(library, measured, Path::new("external/ps4libdoc"))
 }
 
 /// ps4-abi decision-40's refusals of `names`, measured as `measured`: the pinned trees read as they are,
@@ -472,22 +559,15 @@ fn see_also_faults(
 fn carry_faults(
     names: &Map<String, Value>,
     measured: Option<&Value>,
-    settings: &Settings,
+    docs: &atlas_external::freebsd_doc::Docs,
 ) -> Result<Vec<Fault>, String> {
     let measured = measured.ok_or("a carry is checked against a <measured.json>")?;
-    let mut docs = atlas_external::freebsd_doc::Docs::load(
-        &settings.trees,
-        Path::new(atlas_external::freebsd_doc::DIR),
-    )?;
-    docs.live = true;
-    let library = names["library"].as_str().unwrap_or_default();
-    let known =
-        atlas_external::known::known_names_of(library, measured, Path::new("external/ps4libdoc"))?;
+    let known = known_names(names, measured)?;
     Ok(atlas_choices::carry::faults(
         names,
         measured,
         &|n| known.get(n).map(|k| k.name.clone()),
-        &docs,
+        docs,
     ))
 }
 

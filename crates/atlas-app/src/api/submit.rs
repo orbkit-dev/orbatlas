@@ -218,7 +218,9 @@ impl App {
             // eligible for adoption can reach Save, and needs its complete file preflight.
             if issues.is_empty() {
                 app.on(library, |wb| {
-                    let mut preflight = wb.session.preflight_save(&[]);
+                    let mut preflight = wb
+                        .session
+                        .preflight(&[], crate::session::TextsHeld::Changed);
                     for (path, refusal) in preflight.refused {
                         let file = path.display().to_string();
                         let faults = preflight.faults.remove(&path).unwrap_or_default();

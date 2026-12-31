@@ -378,14 +378,6 @@ pub struct CarriedFrom {
 }
 
 impl CarriedFrom {
-    /// Every page the carried sections name with `.Xr`, as (section, name).
-    pub fn xrefs(&self) -> BTreeSet<(String, String)> {
-        self.sections
-            .iter()
-            .flat_map(|(s, _)| atlas_external::freebsd_carry::xr_targets(&self.lines(s)))
-            .collect()
-    }
-
     /// Whether section `name` is carried.
     pub fn carries(&self, name: &str) -> bool {
         self.sections.iter().any(|(s, _)| s == name)
@@ -437,21 +429,14 @@ impl CarriedFrom {
     /// entry by entry as one list of them. An errno-wrapper's errors each as the value it returns
     /// (decision-17).
     pub fn lines(&self, name: &str) -> Vec<String> {
-        let mut out = Vec::new();
-        if self.by_entry(name) {
-            out.push(".Bl -tag -width Er".to_string());
-            for i in self.entries() {
-                out.extend(i.lines);
-            }
-            out.push(".El".to_string());
-        } else {
-            for (i, p) in self.chosen(name).into_iter().enumerate() {
-                if i > 0 {
-                    out.push(".Pp".to_string());
-                }
-                out.extend(p.lines.iter().cloned());
-            }
-        }
+        let ids = self.sections.iter().find(|(s, _)| s == name);
+        let ids: Vec<&str> = ids
+            .into_iter()
+            .flat_map(|(_, ids)| ids)
+            .map(String::as_str)
+            .collect();
+        let errors: Vec<&str> = self.errors.iter().map(String::as_str).collect();
+        let out = self.text.lines(name, &ids, &errors);
         match (&self.kernel, name) {
             (Some(e), "ERRORS") => atlas_external::freebsd_carry::for_kernel(&out, e),
             _ => out,
@@ -516,27 +501,28 @@ pub const LICENCE_FILE: &str = "LICENSE-FreeBSD";
 /// Every page `nid`'s page names in SEE ALSO, as (section, name), in mandoc's order: the FreeBSD
 /// match, then the person's `see_also`, without the page itself.
 pub fn see_also(lib: &Library, nid: &str) -> Vec<(String, String)> {
-    let entry = lib.entry(nid);
-    let own = entry
-        .and_then(|e| e["function"].as_str())
-        .or_else(|| lib.names.get(nid).map(String::as_str))
-        .unwrap_or("");
-    let mut out: BTreeSet<(String, String)> = BTreeSet::new();
-    if let Some(m) = freebsd_page(lib, nid, entry) {
-        out.insert((m.section, m.name));
-    }
-    for s in entry
-        .and_then(|e| e["see_also"].as_array())
+    with_function(lib, nid, |f| f.see_also(lib.docs))
         .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-    {
-        if let Some((name, section)) = atlas_external::page_ref(s) {
-            out.insert((section.to_string(), name.to_string()));
-        }
-    }
-    out.retain(|(section, name)| !(name == own && section == SECTION));
-    out.into_iter().collect()
+        .collect()
+}
+
+/// `read` over the function `nid` of `lib`, as its FreeBSD pages follow from it.
+fn with_function<R>(
+    lib: &Library,
+    nid: &str,
+    read: impl FnOnce(&atlas_choices::published::pages::Function) -> R,
+) -> R {
+    let entry = lib.entry(nid);
+    read(&atlas_choices::published::pages::Function {
+        nid,
+        name: entry
+            .and_then(|e| e["function"].as_str())
+            .or_else(|| lib.names.get(nid).map(String::as_str))
+            .unwrap_or(""),
+        record: lib.measured["functions"].get(nid),
+        entry,
+        known: &|n| lib.names.get(n).cloned(),
+    })
 }
 
 /// The header that declares function `name`, NID `nid`, of `library`, measured in `measured`, as
@@ -630,11 +616,7 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
 
     // NAME: the declaration's name, and a person's doc as the one line.
     let doc = entry.and_then(|e| e["doc"].as_str());
-    let nd = doc.map_or("not described", |d| {
-        atlas_external::freebsd_doc::description_parts(d)
-            .0
-            .trim_end_matches('.')
-    });
+    let nd = doc.map_or("not described", atlas_choices::published::one_line);
     out.push(".Sh NAME".into());
     out.push(format!(".Nm {name}"));
     out.push(format!(".Nd {}", arg(nd)));
@@ -800,6 +782,49 @@ pub fn page(lib: &Library, nid: &str) -> Result<String, String> {
     }
     out.push(".El".into());
     Ok(out.join("\n") + "\n")
+}
+
+/// One way a page says how a fact was learned: in which section, what it is, and the words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Learned {
+    pub section: String,
+    pub what: &'static str,
+    pub words: String,
+}
+
+/// Each way a section of `page` says how a fact was learned, which only EVIDENCE does (ps4-abi
+/// ABI-141): the rule `check` holds a text of names/ to before it is on a page
+/// ([`atlas_choices::published::learned`]), over the page, where words of two texts can meet too.
+/// An error where LIBRARY names no NID, since the rule could not tell it elsewhere.
+pub fn how_learned(page: &str) -> Result<Vec<Learned>, String> {
+    use atlas_choices::published::learned;
+    let sections = || {
+        page.split("\n.Sh ")
+            .skip(1)
+            .map(|part| part.split_once('\n').unwrap_or((part, "")))
+    };
+    let library = sections()
+        .find(|(name, _)| *name == "LIBRARY")
+        .map_or("", |(_, body)| body);
+    let nid = library
+        .lines()
+        .last()
+        .and_then(|l| l.strip_prefix(".Sy \""))
+        .and_then(|l| l.split('"').next())
+        .filter(|nid| !nid.is_empty())
+        .ok_or_else(|| format!("no NID in LIBRARY:\n{page}"))?;
+    let of = learned::Page { nid, library };
+    Ok(sections()
+        .flat_map(|(section, body)| {
+            learned::how_learned(section, body, "", &of)
+                .into_iter()
+                .map(|(what, words)| Learned {
+                    section: section.to_string(),
+                    what,
+                    words,
+                })
+        })
+        .collect())
 }
 
 /// The error `code` (a name, EINVAL, or a value, 0x80020016) of an errno-wrapper as its name and the
@@ -1368,8 +1393,9 @@ pub struct Manual {
     pub name: String,
     /// The header that declares it ([`header_of`]).
     pub header: String,
-    /// Every page its SEE ALSO names, as (section, name) ([`see_also`]).
-    pub see_also: Vec<(String, String)>,
+    /// Every page it refers to, as (section, name): those of SEE ALSO, and those the sections it
+    /// carries name ([`atlas_choices::published::pages`], ps4-abi decision-40).
+    pub pages: atlas_choices::published::pages::Pages,
     pub text: String,
     /// The evidence behind its facts ([`evidence`]), which the page's EVIDENCE lists.
     pub evidence: Vec<String>,
@@ -1524,7 +1550,7 @@ pub fn function_manual(
         library: r.m.library.clone(),
         target: lib.target(),
         header: header_of(&r.m.measured, &r.m.library, &nid, &name),
-        see_also: see_also(&lib, &nid),
+        pages: with_function(&lib, &nid, |f| f.pages(docs)).map_err(Refused)?,
         text: page(&lib, &nid).map_err(Refused)?,
         evidence: evidence(&lib, &nid).map_err(Refused)?,
         carried: carried(&lib, &nid).map_err(Refused)?,

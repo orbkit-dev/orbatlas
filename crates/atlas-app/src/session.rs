@@ -18,5 +18,5 @@ mod structure_references;
 mod suggestions;
 mod versions;
 
-pub(crate) use libraries::BesideLibrary;
+pub(crate) use libraries::{BesideLibrary, TextsHeld};
 pub use suggestions::{NameList, ProposedName};

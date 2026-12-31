@@ -807,6 +807,8 @@ pub fn report_versions_over(
             report.faults.push(fault);
         }
     }
+    // A text is published as it stands, whichever version reads it: held once, in the whole file.
+    report.faults.extend(crate::published::faults(names));
     let Some(declared) = declared else {
         return report;
     };

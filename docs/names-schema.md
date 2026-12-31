@@ -483,6 +483,60 @@ reads it: no header, manual page or site carries it. Writing it changes no other
 `when` and `from` stay, and a take neither writes it nor drops `from` for it (above).
 `atlas-cli notes` lists every function with one.
 
+## A text no generated file may publish (atl-107.97)
+
+`check`, an edit, a submission (its dry run too) and a save refuse a text that the generator would
+refuse later, or that a page may not say: `not-publishable`. The message names the text and its
+entry, quotes the words, says what they are and what to write instead. The rules are
+`atlas_choices::published`, one implementation for the texts here and for the files atlas-generate
+writes (the site's filter, and the test over every manual page). `generate`, `manuals` and `site`
+hold names/ to check first, so they refuse the text by the same message.
+
+| refused | in | write instead |
+|---|---|---|
+| a listing's line (`149e0 push rbp`) | every published text | what the code does, in words |
+| a decompiler's name (`uVar3`, `param_2`, `local_18`, `FUN_00101a20`) | every published text, every name and type | the parameter's name, `the first argument` |
+| eight or more two-digit numbers in a row (`0x39, 0x80, 0x82, ...`) | every published text | `0x39, and 0x80 to 0x87`, or a constant set |
+| four or more bytes in a row written with `\x` (`\x7f\x45\x4c\x46`) | every published text | a number, or what the bytes are |
+| a path of a host (`/Users/...`, `/home/...`, `/tmp/...`) | every published text | the file's name |
+| a raw log's line (`09:41:07.512 <118>...`) | every published text | what the line tells |
+| eight words in a row of a FreeBSD page the library refers to | every published text | words of one's own, or `carry` |
+| a task or a decision (`ABI-43`, `decision-24`) | a page's sections | nothing |
+| `method`, but not after a word that says which method it is (`compression method`, `sort method`, `virtual method`, `input method`), and not in an HTTP library | a page's sections | `way`, `mode`, or the word that says which |
+| `at 0x98`, `address 0x98` | a page's sections | `offset 0x98`, `the value 0x98` |
+| the function's NID | a page's sections | the function's name |
+| a console run's name | a page's sections | nothing |
+| `firmware 11.00` | a page's sections | `SDK 11.00`, or a `when` on the entry |
+| `,` `:` `;` `?` `!` `]` `\|` or an ellipsis character at the end of the first sentence | a function's `doc` | a full stop |
+
+The texts of a page's sections are a function's `doc` and `returns_doc`, a parameter's `doc` and an
+error's `text` (where `at 0x80B80002` is a value, not an address). The other published texts are
+the `note` of a parameter and of a field and every source as the header and the evidence write it
+(a constant's text in the header is its sources): they say how a fact was learned on purpose, so
+only the first seven rows hold them. The names are those of a parameter, a field, a structure, a
+set, a constant and an object, and the types those of a parameter, a field, an object and a return:
+only the row of the decompiler's names holds them, with `fn_101a20`, a function's address for its
+name, which the evidence may say. The words that say which method it is are a list,
+`atlas_choices::published::learned::NAMED_METHODS`. The first sentence of a `doc` is the one line of
+the manual page, and mandoc's lint refuses punctuation at its end. Nothing publishes the `note` of a function, a structure, a set
+or a constant, a model's `insn`, or anything of annotations/, and none of them is held.
+
+The FreeBSD pages are those that the library's own manual pages refer to, in every pinned tree: the
+page that the measurement or a person matches a function to, each page of a `see_also`, and each
+page that a carried section names. `atlas_choices::published::pages` says which they are, for the
+texts here and for the site. A function of ours in section 3 is no FreeBSD page, and a section
+carried may be published. A file needs no key for it: the pinned trees are read where some text has
+eight words. Where they are not fetched, `check` says that the texts are not held to them
+(`pending`), and a file with a `see_also`, a `freebsd_page` or a `carry` is refused as before.
+
+`check`, `generate`, `manuals`, `site` and a person's save hold the whole file. An edit is refused
+for a text that it makes wrong, and a submission for the texts that it changes: where two functions
+of one file have such a text, each is repaired by its own submission.
+
+Three things only the generator sees, and still refuses itself: words that come together from two
+texts, the words of a FreeBSD page that only another library's functions refer to, and a path of its
+own host outside the roots above.
+
 ## A source read in a caller corpus (ATL-84)
 
 A `reading` or a `call-site` source may name a **caller corpus** of the store, `corpus`, when the

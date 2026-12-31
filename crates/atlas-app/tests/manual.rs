@@ -277,6 +277,99 @@ fn each_manual_field_is_committed_and_saved() {
     assert_eq!(json!(["sceKernelUsleep(3)"]), entry["see_also"]);
 }
 
+/// atl-107.97: a file with a doc that copies a FreeBSD page is refused at its save, with the words,
+/// and stays as it is, whether the file names the page or the measurement alone matches a function
+/// to it, in every pinned tree. The controls: the same doc where nothing refers to the page, and
+/// other words where the file does, are saved.
+#[test]
+fn a_text_copied_from_the_page_the_file_names_refuses_the_save_with_controls() {
+    let trees = docs();
+    // Two lines of prose of the page in tree `at`, no eight words of which any other tree's page
+    // has in a row.
+    let runs = atlas_choices::published::shapes::runs;
+    let copy_of = |name: &str, at: usize| {
+        let pages: Vec<String> = trees
+            .trees
+            .iter()
+            .map(|t| {
+                let paths = atlas_external::freebsd_doc::page_paths(t, name, "2");
+                std::fs::read_to_string(paths.first().expect("the page")).expect("reads")
+            })
+            .collect();
+        let others: Vec<_> = (0..pages.len())
+            .filter(|i| *i != at)
+            .map(|i| runs(&pages[i]))
+            .collect();
+        let prose: Vec<&str> = pages[at]
+            .lines()
+            .skip_while(|l| *l != ".Sh DESCRIPTION")
+            .collect();
+        let two = prose
+            .windows(2)
+            .filter(|two| two.iter().all(|l| !l.starts_with('.')))
+            .map(|two| two.join(" "))
+            .find(|two| {
+                let said = runs(two);
+                !said.is_empty() && others.iter().all(|o| o.is_disjoint(&said))
+            });
+        two.map(|two| format!("It says {} here.", two.replace(['.', ':', ','], "")))
+    };
+    let mut cases = vec![
+        (
+            "Takes the entry away.".to_string(),
+            json!(["rename(2)"]),
+            false,
+        ),
+        ("Takes the entry away.".to_string(), json!(null), false),
+    ];
+    let mut later = 0;
+    for at in 0..trees.trees.len() {
+        // sceKernelUnlink is matched to unlink(2) by its export name; nothing here to munmap(2).
+        let copies = copy_of("unlink", at).map(|copy| (copy, json!(null), true));
+        cases.extend(copies.into_iter().inspect(|_| later += at));
+        if let Some(copy) = copy_of("munmap", at) {
+            later += at;
+            cases.push((copy.clone(), json!(["munmap(2)"]), true));
+            cases.push((copy, json!(null), false));
+        }
+    }
+    assert!(later > 0, "a page that differs in the later tree");
+    for (doc, see_also, refused) in &cases {
+        let refused = *refused;
+        let s = Scratch::new("copied");
+        let mut names = names::read(KERNEL).expect("reads");
+        let entry = &mut names["functions"][0];
+        entry["doc"] = json!(doc);
+        if !see_also.is_null() {
+            entry["see_also"] = see_also.clone();
+        }
+        entry["sources"][0] = json!({"for": ["returns", "doc"], "kind": "reading",
+            "image": "libkernel.sprx", "at": "0x100"});
+        std::fs::write(s.names(), names::write(&names, "")).expect("write");
+        let before = std::fs::read(s.names()).expect("read");
+        let mut wb = wb(&s);
+        // The session's own list reads no FreeBSD page; what a save is refused by does.
+        wb.session
+            .set_note(&unlink(), "Another edit.")
+            .expect("an edit elsewhere is taken");
+        let saved = wb.save(&[]);
+        let said: Vec<&str> = saved
+            .results
+            .iter()
+            .filter_map(|(_, r)| r.as_ref().err().map(String::as_str))
+            .collect();
+        let copied = |why: &&str| {
+            why.contains("functions.sceKernelUnlink.doc: ")
+                && why.contains("the doc of sceKernelUnlink says `")
+                && why.contains("FreeBSD's own words")
+        };
+        assert_eq!(usize::from(refused), said.len(), "{doc}: {said:?}");
+        assert!(said.iter().all(copied), "{said:?}");
+        let after = std::fs::read(s.names()).expect("read");
+        assert_eq!(refused, before == after, "{doc}");
+    }
+}
+
 /// The controls: nothing is filled that was not committed (an empty see_also is refused), a
 /// see_also naming nothing declared or pinned is refused, and a refusal changes neither the session
 /// nor the file.

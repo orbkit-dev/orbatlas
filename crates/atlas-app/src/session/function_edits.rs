@@ -234,10 +234,10 @@ impl Session {
         &mut self,
         edit: impl FnOnce(&mut Session) -> Result<R, Refusal>,
     ) -> Result<R, Refusal> {
-        let mut had = names::document_faults(&self.lib.names, &self.lib.measured);
         let (before, revision, dirty) = (self.lib.names.clone(), self.lib.revision, self.lib.dirty);
         let out = edit(self)?;
-        let now = names::document_faults(&self.lib.names, &self.lib.measured);
+        let (mut had, now) =
+            names::document_faults_changed(&before, &self.lib.names, &self.lib.measured);
         let new = now.into_iter().find(|f| {
             match had
                 .iter()

@@ -386,7 +386,7 @@ impl Session {
         let mut hits: Vec<(u8, PageHit)> = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
         for tree in &docs.trees {
-            for (name, section) in &tree.files {
+            for (name, section) in tree.files.keys() {
                 let description = tree
                     .descriptions
                     .get(name)

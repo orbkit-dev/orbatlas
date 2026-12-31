@@ -749,8 +749,8 @@ keeps its missing choices and the explicit reason, if any, from annotations/ `re
 Which variable of the C a saved `variable:` reason is of is said in one place,
 `api/reading_follow.rs` (atl-107.77): by groups of one type and first use, never by the name. Every
 reader asks it, and the review pairs its two files by the same groups.
-Decompiler spellings use the same recognizer as the site's leak check, rather than a second
-regular expression. Missing C is a refusal, never an empty complete reading.
+Decompiler spellings use the same recognizer as the site's leak check
+(`atlas_choices::published::shapes`), rather than a second regular expression. Missing C is a refusal, never an empty complete reading.
 
 Parameter names are settled by backed names/ choices or an annotations/ prototype. For a
 libc-declared export, a parameter bearing its libc declaration's name is also settled: reading

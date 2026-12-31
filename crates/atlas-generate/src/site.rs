@@ -13,6 +13,12 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
+use atlas_choices::published::shapes::{self, runs};
+pub use atlas_choices::published::shapes::{
+    ghidra, prose, DISASSEMBLY, FREEBSD_TEXT, GHIDRA_C, HOST_PATH, INSTRUCTION_BYTES, RAW_KLOG,
+    SHINGLE,
+};
+
 use crate::reader::{self, FunctionPage, LibraryPage, Site};
 use crate::type_pages::{self, TypePage};
 
@@ -1555,20 +1561,9 @@ pub struct Forbidden {
     pub console: Vec<String>,
 }
 
-/// How many words of a FreeBSD page in a row make a copy of its text.
-pub const SHINGLE: usize = 8;
-
-/// The words of `text` as [`leaks`] compares them: lowercase, letters and digits only.
-fn words(text: &str) -> Vec<String> {
-    text.split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .map(str::to_lowercase)
-        .collect()
-}
-
 /// This host's paths: the caller's (its home and the project's store, wherever it is configured),
 /// the directory it runs in and its scratch directory. A generic root such as Linux's `/tmp`
-/// cannot identify this host; [`host_path`] applies the console exemption to such roots.
+/// cannot identify this host; [`shapes::found`] applies the console exemption to such roots.
 pub fn host_paths(stores: &[&std::path::Path]) -> Vec<String> {
     let mut out = Vec::new();
     for store in stores {
@@ -1587,16 +1582,9 @@ pub fn host_paths(stores: &[&std::path::Path]) -> Vec<String> {
 impl Forbidden {
     /// `host`'s paths, and FreeBSD's `texts`, each a page rendered to plain text.
     pub fn new(host: Vec<String>, texts: &[String]) -> Forbidden {
-        let mut freebsd = HashSet::new();
-        for text in texts {
-            let w = words(text);
-            for run in w.windows(SHINGLE) {
-                freebsd.insert(run.to_vec());
-            }
-        }
         Forbidden {
             host,
-            freebsd,
+            freebsd: texts.iter().flat_map(|t| runs(t)).collect(),
             console: Vec::new(),
         }
     }
@@ -1613,13 +1601,7 @@ impl Forbidden {
         let pages: std::collections::BTreeSet<&std::path::PathBuf> =
             sites.iter().flat_map(|s| &s.freebsd_pages).collect();
         for path in pages {
-            let text =
-                std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-            texts.push(
-                atlas_external::mdoc::render(&prose(&text))
-                    .text(80)
-                    .join("\n"),
-            );
+            texts.push(shapes::page_text(path)?);
         }
         let mut forbidden = Forbidden::new(host_paths(stores), &texts);
         for site in sites {
@@ -1638,30 +1620,11 @@ impl Forbidden {
     /// page still may not.
     pub fn allow(&mut self, carried: &[String]) {
         for text in carried {
-            let w = words(&atlas_external::mdoc::render(text).text(80).join("\n"));
-            for run in w.windows(SHINGLE) {
-                self.freebsd.remove(run);
+            for run in runs(&atlas_external::mdoc::render(text).text(80).join("\n")) {
+                self.freebsd.remove(&run);
             }
         }
     }
-}
-
-/// The sections of an mdoc page that hold its prose: all but NAME, LIBRARY, SYNOPSIS and SEE ALSO,
-/// which hold names and prototypes a Sony page shares by being about the same call, not by copying.
-pub fn prose(page: &str) -> String {
-    let mut keep = true;
-    let mut out = String::new();
-    for line in page.lines() {
-        if let Some(section) = line.strip_prefix(".Sh ") {
-            let section = section.trim().trim_matches('"');
-            keep = !matches!(section, "NAME" | "LIBRARY" | "SYNOPSIS" | "SEE ALSO");
-        }
-        if keep || line.starts_with(".Dd") || line.starts_with(".Dt") || line.starts_with(".Os") {
-            out.push_str(line);
-            out.push('\n');
-        }
-    }
-    out
 }
 
 /// One thing a file would publish that it may not.
@@ -1672,12 +1635,6 @@ pub struct Leak {
     pub excerpt: String,
 }
 
-pub const DISASSEMBLY: &str = "disassembly";
-pub const GHIDRA_C: &str = "Ghidra's C";
-pub const INSTRUCTION_BYTES: &str = "instruction bytes";
-pub const HOST_PATH: &str = "a host path";
-pub const RAW_KLOG: &str = "a raw console capture";
-pub const FREEBSD_TEXT: &str = "FreeBSD's page text";
 /// An archive [`crate::archive::read`] refuses: nothing it holds could be checked.
 pub const UNREAD_ARCHIVE: &str = "an archive that does not unpack";
 
@@ -1730,443 +1687,9 @@ pub fn visible(html: &str) -> String {
     text
 }
 
-const MNEMONICS: &[&str] = &[
-    "mov", "movzx", "movsx", "movsxd", "movabs", "lea", "push", "pop", "call", "jmp", "ret",
-    "test", "cmp", "add", "sub", "xor", "and", "or", "not", "neg", "shl", "shr", "sar", "imul",
-    "mul", "idiv", "div", "inc", "dec", "nop", "je", "jne", "jz", "jnz", "ja", "jae", "jb", "jbe",
-    "jg", "jge", "jl", "jle", "js", "jns", "cmove", "cmovne", "cmovz", "cmovnz", "sete", "setne",
-    "syscall", "leave", "cdqe", "cqo", "movaps", "movups", "vmovaps", "vmovups", "movdqa",
-    "movdqu", "pxor", "xorps", "ud2", "int3", "endbr64", "hlt",
-];
-const BARE: &[&str] = &[
-    "ret", "leave", "nop", "syscall", "ud2", "int3", "endbr64", "hlt", "cdqe", "cqo",
-];
-const REGISTERS: &[&str] = &[
-    "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "eax", "ebx", "ecx", "edx", "esi",
-    "edi", "ebp", "esp", "ax", "bx", "cx", "dx", "si", "di", "al", "bl", "cl", "dl", "sil", "dil",
-    "rip",
-];
-
-fn is_hex(s: &str) -> bool {
-    !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit())
-}
-
-/// A listing address (`0x149e0` or bare `149e0` with a digit), optionally quoted or colon-delimited.
-fn is_address(token: &str) -> bool {
-    // A semicolon separates prose clauses, not an address from its instruction. In particular,
-    // an SDK gate's "in <function>; <branch> <bound>" is no listing address column.
-    let t = token.trim_matches([
-        ':', '(', ')', '[', ']', '{', '}', '"', '\'', '`', '“', '”', '‘', '’',
-    ]);
-    match t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
-        Some(h) => h.len() >= 3 && is_hex(h),
-        None => t.len() >= 4 && is_hex(t) && t.chars().any(|c| c.is_ascii_digit()),
-    }
-}
-
-fn is_register(token: &str) -> bool {
-    let t = token.to_ascii_lowercase();
-    REGISTERS.contains(&t.as_str())
-        || (t.starts_with('r')
-            && t[1..]
-                .trim_end_matches(['d', 'w', 'b'])
-                .parse::<u8>()
-                .is_ok_and(|n| (8..=15).contains(&n)))
-        || t.strip_prefix("xmm")
-            .or_else(|| t.strip_prefix("ymm"))
-            .or_else(|| t.strip_prefix("zmm"))
-            .is_some_and(|n| n.parse::<u8>().is_ok())
-}
-
-fn operand_number(word: &str) -> bool {
-    let word = word.trim_start_matches(['+', '-']);
-    word.strip_prefix("0x")
-        .or_else(|| word.strip_prefix("0X"))
-        .is_some_and(is_hex)
-        || (!word.is_empty() && word.chars().all(|c| c.is_ascii_digit()))
-}
-
-fn operand_space(chars: &mut std::iter::Peekable<impl Iterator<Item = char>>) {
-    while chars.peek().is_some_and(|c| c.is_whitespace()) {
-        chars.next();
-    }
-}
-
-fn operand_word(chars: &mut std::iter::Peekable<impl Iterator<Item = char>>) -> String {
-    let mut word = String::new();
-    while chars
-        .peek()
-        .is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_')
-    {
-        word.push(chars.next().unwrap());
-    }
-    word
-}
-
-/// Punctuation can close a quoted listing or end a prose sentence, but cannot turn `100%`
-/// into an operand. Commas are handled separately by the operand-list grammar.
-fn operand_end(c: char) -> bool {
-    c.is_whitespace()
-        || [
-            ',', ';', '.', ':', ')', ']', '}', '!', '?', '"', '\'', '`', '“', '”', '‘', '’', '…',
-            '。',
-        ]
-        .contains(&c)
-}
-
-fn is_segment(word: &str) -> bool {
-    matches!(
-        word.to_ascii_lowercase().as_str(),
-        "cs" | "ds" | "es" | "fs" | "gs" | "ss"
-    )
-}
-
-fn is_memory_size(word: &str) -> bool {
-    matches!(
-        word.to_ascii_lowercase().as_str(),
-        "qword" | "dword" | "word" | "byte" | "xmmword" | "ymmword" | "zmmword"
-    )
-}
-
-/// Intel memory: an optional size/PTR and segment, then brackets or a segmented displacement.
-/// Segment overrides may also occur inside brackets. Keep the existing size-only and `[` prefixes.
-fn intel_memory(
-    chars: &mut std::iter::Peekable<impl Iterator<Item = char>>,
-    first: &str,
-) -> Option<()> {
-    let sized = is_memory_size(first);
-    let mut word = first.to_owned();
-    if sized {
-        operand_space(chars);
-        word = operand_word(chars);
-        if word.eq_ignore_ascii_case("ptr") {
-            operand_space(chars);
-            word = operand_word(chars);
-        }
-    }
-    operand_space(chars);
-    let segmented = is_segment(&word) && chars.peek() == Some(&':');
-    if segmented {
-        chars.next();
-        operand_space(chars);
-        if matches!(chars.peek(), Some('+' | '-')) {
-            chars.next();
-        }
-        word = operand_word(chars);
-        // A segment qualifies an absolute displacement or memory symbol without brackets too.
-        if !word.is_empty() {
-            return Some(());
-        }
-    }
-    word.is_empty().then_some(())?;
-    if chars.peek() != Some(&'[') {
-        return (sized && !segmented).then_some(());
-    }
-    chars.next();
-    operand_space(chars);
-    // A bare opening bracket was already recognized as a truncated memory operand.
-    if chars.peek().is_none_or(|c| operand_end(*c)) {
-        return Some(());
-    }
-    let mut first_term = true;
-    loop {
-        operand_space(chars);
-        if matches!(chars.peek(), Some('+' | '-')) {
-            chars.next();
-            operand_space(chars);
-        }
-        let mut term = operand_word(chars);
-        operand_space(chars);
-        if first_term && is_segment(&term) && chars.peek() == Some(&':') {
-            chars.next();
-            operand_space(chars);
-            if matches!(chars.peek(), Some('+' | '-')) {
-                chars.next();
-                operand_space(chars);
-            }
-            term = operand_word(chars);
-            operand_space(chars);
-        }
-        first_term = false;
-        // Inside brackets an identifier is a memory symbol, rather than a bare prose word.
-        (!term.is_empty()).then_some(())?;
-        if chars.peek() == Some(&'*') {
-            chars.next();
-            operand_space(chars);
-            let factor = operand_word(chars);
-            let scale = |word: &str| {
-                word.strip_prefix("0x")
-                    .or_else(|| word.strip_prefix("0X"))
-                    .map_or_else(|| word.parse::<u8>(), |hex| u8::from_str_radix(hex, 16))
-                    .is_ok_and(|n| matches!(n, 1 | 2 | 4 | 8))
-            };
-            ((is_register(&term) && scale(&factor)) || (scale(&term) && is_register(&factor)))
-                .then_some(())?;
-            operand_space(chars);
-        }
-        match chars.peek() {
-            Some(']') => {
-                chars.next();
-                return Some(());
-            }
-            Some('+' | '-') => {}
-            _ => return None,
-        }
-    }
-}
-
-struct ListingOperand {
-    data: bool,
-    explicit_att: bool,
-    explicit_hex: bool,
-}
-
-/// Parse one operand and retain the evidence contributed by that operand alone.
-/// Plain numbers alone cannot distinguish Intel immediates from AT&T absolute addresses.
-fn listing_operand(
-    chars: &mut std::iter::Peekable<impl Iterator<Item = char>>,
-    att: bool,
-) -> Option<ListingOperand> {
-    operand_space(chars);
-    let mut explicit_att = false;
-    if att && chars.peek() == Some(&'*') {
-        chars.next();
-        explicit_att = true;
-    }
-    let sigil = match chars.peek() {
-        Some('%' | '$') if att => chars.next(),
-        _ => None,
-    };
-    explicit_att |= sigil.is_some();
-    let sign = matches!(chars.peek(), Some('+' | '-'));
-    if sign {
-        chars.next();
-    }
-    let word = operand_word(chars);
-    let register = !sign && is_register(&word);
-    let number = operand_number(&word);
-    let data = if sigil == Some('%') {
-        register.then_some(true)?
-    } else if sigil == Some('$') {
-        number.then_some(false)?
-    } else if !att && !sign && (word.is_empty() || is_memory_size(&word) || is_segment(&word)) {
-        intel_memory(chars, &word)?;
-        true
-    } else if att && chars.peek() == Some(&'(') {
-        explicit_att = true;
-        chars.next();
-        // disp(base,index,scale): the commas here belong to memory, not the operand list.
-        for field in 0..3 {
-            operand_space(chars);
-            if field < 2 && chars.peek() == Some(&'%') {
-                chars.next();
-                is_register(&operand_word(chars)).then_some(())?;
-            } else if field == 2 {
-                matches!(operand_word(chars).as_str(), "1" | "2" | "4" | "8").then_some(())?;
-            } else if field == 1 || chars.peek() != Some(&',') {
-                return None;
-            }
-            operand_space(chars);
-            match chars.next() {
-                Some(')') => break,
-                Some(',') if field < 2 => {}
-                _ => return None,
-            }
-        }
-        true
-    } else if !att && register {
-        true
-    } else {
-        number.then_some(att)?
-    };
-    chars
-        .peek()
-        .is_none_or(|c| operand_end(*c))
-        .then_some(ListingOperand {
-            data,
-            explicit_att,
-            explicit_hex: number && (word.starts_with("0x") || word.starts_with("0X")),
-        })
-}
-
-/// Operands form a comma-separated list in one syntax. Prose or sentence punctuation ends
-/// the candidate; only already parsed operands may establish that it was a listing.
-fn is_operand_list(tokens: &[&str], mnemonic: &str, has_bytes: bool) -> bool {
-    [false, true].into_iter().any(|att| {
-        let mut chars = tokens
-            .iter()
-            .flat_map(|t| t.chars().chain(std::iter::once(' ')))
-            .peekable();
-        let mut has_data = false;
-        let mut explicit_att = false;
-        let mut explicit_hex = false;
-        let mut count = 0;
-        while let Some(operand) = listing_operand(&mut chars, att) {
-            has_data |= operand.data;
-            explicit_att |= operand.explicit_att;
-            explicit_hex |= operand.explicit_hex;
-            count += 1;
-            operand_space(&mut chars);
-            if chars.next() != Some(',') {
-                break;
-            }
-        }
-        // A decimal target alone also occurs in English ("At depth 1024 push 1 item").
-        // Direct targets need explicit hex or stronger listing syntax/bytes.
-        (has_data && (!att || explicit_att))
-            || (count > 0
-                && (explicit_hex || explicit_att || has_bytes)
-                && (matches!(mnemonic, "call" | "push") || mnemonic.starts_with('j')))
-    })
-}
-
-/// A listing's instruction line: an address, perhaps its bytes, a mnemonic and an operand.
-fn disassembly(tokens: &[&str]) -> Option<String> {
-    for i in 0..tokens.len() {
-        if !is_address(tokens[i]) {
-            continue;
-        }
-        let mut j = i + 1;
-        while j < tokens.len() && tokens[j].len() == 2 && is_hex(tokens[j]) {
-            j += 1;
-        }
-        let Some(m) = tokens.get(j).map(|m| {
-            m.trim_matches(|c: char| !c.is_alphanumeric())
-                .to_ascii_lowercase()
-        }) else {
-            continue;
-        };
-        if !MNEMONICS.contains(&m.as_str()) {
-            continue;
-        }
-        if BARE.contains(&m.as_str()) || is_operand_list(&tokens[j + 1..], &m, j > i + 1) {
-            return Some(tokens[i..(j + 2).min(tokens.len())].join(" "));
-        }
-    }
-    None
-}
-
-/// Ghidra's names for what it could not name: `FUN_00101a20`, `uVar1`, `param_2`, `local_18`,
-/// `undefined8`, `CONCAT44`, `unaff_RBX`, `in_RAX`.
-pub fn ghidra(text: &str) -> Option<String> {
-    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    for word in text.split(|c: char| !ident(c)).filter(|w| !w.is_empty()) {
-        let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
-        let hex = |s: &str| s.len() >= 2 && is_hex(s);
-        let hit = ["FUN_", "DAT_", "LAB_", "PTR_", "SUB_"]
-            .iter()
-            .any(|p| word.strip_prefix(p).is_some_and(hex))
-            || word.strip_prefix("param_").is_some_and(digits)
-            || word
-                .strip_prefix("local_")
-                .is_some_and(|s| !s.is_empty() && is_hex(s))
-            || word.find("Stack_").is_some_and(|at| {
-                !word[..at].is_empty()
-                    && word[..at].chars().all(|c| c.is_ascii_lowercase())
-                    && !word[at + 6..].is_empty()
-                    && is_hex(&word[at + 6..])
-            })
-            || word
-                .strip_prefix("undefined")
-                .is_some_and(|n| matches!(n, "1" | "2" | "4" | "8"))
-            || ["CONCAT", "ZEXT", "SEXT"].iter().any(|p| {
-                word.strip_prefix(p)
-                    .is_some_and(|n| n.len() == 2 && digits(n))
-            })
-            || word.starts_with("unaff_")
-            || word.starts_with("extraout_")
-            || word.strip_prefix("in_").is_some_and(|r| {
-                r.len() >= 2
-                    && r.chars()
-                        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-            })
-            || word.find("Var").is_some_and(|at| {
-                let (head, n) = (&word[..at], &word[at + 3..]);
-                let head_ok = head.char_indices().last().is_some_and(|(k, last)| {
-                    let lower = &head[..k];
-                    lower.chars().all(|c| c.is_ascii_lowercase())
-                        && (last.is_ascii_lowercase()
-                            || (last.is_ascii_uppercase() && !lower.is_empty()))
-                });
-                head_ok && digits(n)
-            });
-        if hit {
-            return Some(word.to_string());
-        }
-    }
-    None
-}
-
-/// Bytes as a dump prints them: eight or more two-digit hex tokens in a row, or `\x48\x89…`.
-fn instruction_bytes(tokens: &[&str], text: &str) -> Option<String> {
-    let mut run = 0;
-    for (i, t) in tokens.iter().enumerate() {
-        let t = t.trim_end_matches(',');
-        let t = t.strip_prefix("0x").unwrap_or(t);
-        if t.len() == 2 && is_hex(t) {
-            run += 1;
-            if run >= 8 {
-                return Some(tokens[i + 1 - run..=i].join(" "));
-            }
-        } else {
-            run = 0;
-        }
-    }
-    let b = text.as_bytes();
-    for at in 0..b.len() {
-        if (0..4).all(|k| {
-            let s = at + 4 * k;
-            s + 3 < b.len()
-                && b[s] == b'\\'
-                && b[s + 1] == b'x'
-                && b[s + 2].is_ascii_hexdigit()
-                && b[s + 3].is_ascii_hexdigit()
-        }) {
-            return Some(text[at..at + 16].to_string());
-        }
-    }
-    None
-}
-
-/// The paths any host may hold: a path under one of these is a host's.
-const GENERIC_HOST: &[&str] = &[
-    "/Users/",
-    "/home/",
-    "/private/var/",
-    "/var/folders/",
-    "/tmp/",
-    "~/",
-    "C:\\Users",
-];
-
-/// The first path of `text` under one of `needles`, to the next whitespace.
-fn path_under(text: &str, needles: &[&str]) -> Option<String> {
-    for needle in needles {
-        if let Some(at) = text.find(needle) {
-            let end = text[at..]
-                .find(char::is_whitespace)
-                .map_or(text.len(), |e| at + e);
-            return Some(text[at..end].to_string());
-        }
-    }
-    None
-}
-
-/// A path on some host, or on this one (`host`). The strings of `console`, read from console
-/// images, are held only to paths that identify this host: a generic root shared with the console
-/// cannot identify a host leak (decision-29 point 1). Every other text is held to all paths.
-fn host_path(text: &str, host: &[String], console: &[String]) -> Option<String> {
-    let (generic, own): (Vec<&str>, Vec<&str>) = host.iter().map(String::as_str).partition(|p| {
-        // These roots belong to consoles too. Specific scratch directories below them, including
-        // macOS's /var/folders/..., still identify the host and stay in `own`.
-        matches!(p.trim_end_matches('/'), "/tmp" | "/var" | "/var/tmp")
-    });
-    if let Some(hit) = path_under(text, &own) {
-        return Some(hit);
-    }
-    path_under(text, GENERIC_HOST).or_else(|| path_under(text, &generic))?;
-    // Only where a generic needle hits: the text with every console string, as it is written
-    // plainly, escaped for HTML and quoted for JSON, taken out.
+/// `text` with every string of `console`, as it is written plainly, escaped for HTML and quoted for
+/// JSON, taken out.
+fn without_console(text: &str, console: &[String]) -> String {
     let mut masked = text.to_string();
     let mut forms: Vec<String> = console
         .iter()
@@ -2182,53 +1705,7 @@ fn host_path(text: &str, host: &[String], console: &[String]) -> Option<String> 
             masked = masked.replace(&f, " ");
         }
     }
-    path_under(&masked, GENERIC_HOST).or_else(|| path_under(&masked, &generic))
-}
-
-/// A line of a raw capture: `HH:MM:SS.mmm <priority>`, as the console's log prints each.
-fn raw_klog(text: &str) -> Option<String> {
-    let b = text.as_bytes();
-    let d = |i: usize| b.get(i).is_some_and(u8::is_ascii_digit);
-    let is = |i: usize, c: u8| b.get(i) == Some(&c);
-    for at in 0..b.len() {
-        if !(d(at) && d(at + 1) && is(at + 2, b':') && d(at + 3) && d(at + 4) && is(at + 5, b':'))
-            || !(d(at + 6)
-                && d(at + 7)
-                && is(at + 8, b'.')
-                && d(at + 9)
-                && d(at + 10)
-                && d(at + 11))
-        {
-            continue;
-        }
-        let mut i = at + 12;
-        while b.get(i).is_some_and(|c| *c == b' ' || *c == b'\t') {
-            i += 1;
-        }
-        if !is(i, b'<') || !d(i + 1) {
-            continue;
-        }
-        let mut j = i + 1;
-        while d(j) {
-            j += 1;
-        }
-        if is(j, b'>') {
-            let end = text[at..].find('\n').map_or(text.len(), |e| at + e);
-            return Some(text[at..end].to_string());
-        }
-    }
-    None
-}
-
-/// A run of [`SHINGLE`] words of a FreeBSD page `forbidden` holds.
-fn freebsd_text(text: &str, forbidden: &Forbidden) -> Option<String> {
-    if forbidden.freebsd.is_empty() {
-        return None;
-    }
-    let w = words(text);
-    w.windows(SHINGLE)
-        .find(|run| forbidden.freebsd.contains(*run))
-        .map(|run| run.join(" "))
+    masked
 }
 
 /// Everything in `files` ps4-abi decision-34 keeps off the site, at most one of each kind per file: Sony's
@@ -2267,29 +1744,15 @@ fn leaks_of(shown: &str, path: &str, bytes: &[u8], forbidden: &Forbidden, out: &
     if path.ends_with(".html") {
         texts.push(visible(&raw));
     }
+    let known = shapes::Known {
+        host: &forbidden.host,
+        masked: &|text| without_console(text, &forbidden.console),
+        freebsd: (!path.starts_with("include/")).then_some(&forbidden.freebsd),
+    };
     let mut found: BTreeMap<&'static str, String> = BTreeMap::new();
     for text in &texts {
-        let tokens: Vec<&str> = text.split_whitespace().collect();
-        let checks: [(&'static str, Option<String>); 6] = [
-            (DISASSEMBLY, disassembly(&tokens)),
-            (GHIDRA_C, ghidra(text)),
-            (INSTRUCTION_BYTES, instruction_bytes(&tokens, text)),
-            (
-                HOST_PATH,
-                host_path(text, &forbidden.host, &forbidden.console),
-            ),
-            (RAW_KLOG, raw_klog(text)),
-            (
-                FREEBSD_TEXT,
-                (!path.starts_with("include/"))
-                    .then(|| freebsd_text(text, forbidden))
-                    .flatten(),
-            ),
-        ];
-        for (kind, hit) in checks {
-            if let Some(excerpt) = hit {
-                found.entry(kind).or_insert(excerpt);
-            }
+        for (kind, excerpt) in shapes::found(text, &known) {
+            found.entry(kind).or_insert(excerpt);
         }
     }
     for (kind, excerpt) in found {

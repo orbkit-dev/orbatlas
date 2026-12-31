@@ -235,6 +235,74 @@ fn check_lists_what_waits_and_refuses_a_planted_contradiction() {
     }
 }
 
+/// Two lines in a row of the DESCRIPTION of FreeBSD's munmap(2), read from a pinned tree.
+fn munmap_words() -> String {
+    let settings = atlas_app::settings::Settings::located().expect("the pinned tools");
+    let page = settings
+        .trees
+        .iter()
+        .find_map(|t| std::fs::read_to_string(t.dir.join("lib/libc/sys/munmap.2")).ok())
+        .expect("munmap(2) in a pinned tree");
+    let prose: Vec<&str> = page
+        .lines()
+        .skip_while(|l| *l != ".Sh DESCRIPTION")
+        .collect();
+    let words = prose
+        .windows(2)
+        .find(|two| two.iter().all(|l| !l.starts_with('.')))
+        .expect("two lines of prose")
+        .join(" ");
+    assert!(words.split_whitespace().count() >= 8, "{words}");
+    words
+}
+
+/// atl-107.97: check refuses a doc that copies the FreeBSD page the file names, with the words.
+/// The controls: the same doc in a file that names no page, and other words in one that does.
+#[test]
+fn check_refuses_a_text_copied_from_the_page_the_file_names() {
+    let p = support::project();
+    let s = support::Scratch::new("copied-text");
+    let (pair, measured) = synthetic_pair(&s.0);
+    let text = std::fs::read_to_string(&pair).expect("the names file");
+    // Under another suffix: a see_also is looked up in every library whose names file is beside
+    // this one, and the pair's measurement is one file, not a library's directory.
+    std::fs::remove_file(&pair).expect("removed");
+    let names = s.join("libSceIme.names");
+    let open = "- function: \"sceImeOpen\"\n";
+    assert!(text.contains(open));
+    let copy = munmap_words();
+    let copy = copy.trim_end_matches(',');
+    let see = "  see_also: [\"munmap(2)\"]\n";
+    for (doc, see_also, refused) in [
+        (copy, see, true),
+        (copy, "", false),
+        ("Opens the keyboard.", see, false),
+    ] {
+        let (before, entry) = text.split_once(open).unwrap();
+        let entry = entry.replacen("[\"returns\"]", "[\"returns\", \"doc\"]", 1);
+        let doc = serde_json::json!(doc);
+        std::fs::write(
+            &names,
+            format!("{before}{open}  doc: {doc}\n{see_also}{entry}"),
+        )
+        .expect("write");
+        // In the project, whose external/ holds what the pages are found by.
+        let done = cli(
+            p,
+            &["check", names.to_str().unwrap(), measured.to_str().unwrap()],
+        );
+        let code = if refused { 1 } else { 0 };
+        assert_eq!(
+            Some(code),
+            done.status.code(),
+            "{doc} {see_also}: {}",
+            err(&done)
+        );
+        let said = "functions.sceImeOpen.doc: not-publishable: the doc of sceImeOpen says `";
+        assert_eq!(refused, err(&done).contains(said), "{}", err(&done));
+    }
+}
+
 /// ATL-54 AC7: an entry marked ready that the header declares with unspecified arguments is a
 /// fault, exit 1. On HEAD, no names file has one (a rule of the data). The control, over the
 /// synthetic pair: sceImeClose, declared unspecified, marked ready, is refused.

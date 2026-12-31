@@ -488,6 +488,30 @@ impl Carried {
     pub fn paragraph(&self, section: &str, id: &str) -> Option<&Paragraph> {
         self.sections.get(section)?.iter().find(|p| p.id == id)
     }
+
+    /// What a page carries of `section`: the paragraphs `ids` in the page's order, a `.Pp` between
+    /// each two, or, where entries of ERRORS are chosen (`errors`, decision-17), one list of them.
+    pub fn lines(&self, section: &str, ids: &[&str], errors: &[&str]) -> Vec<String> {
+        let paragraphs = self.sections.get(section).map_or(&[][..], Vec::as_slice);
+        let mut out = Vec::new();
+        if section == "ERRORS" && !errors.is_empty() {
+            out.push(".Bl -tag -width Er".to_string());
+            for item in error_items(paragraphs) {
+                if errors.contains(&item.key.as_str()) {
+                    out.extend(item.lines);
+                }
+            }
+            out.push(".El".to_string());
+            return out;
+        }
+        for p in paragraphs.iter().filter(|p| ids.contains(&p.id.as_str())) {
+            if !out.is_empty() {
+                out.push(".Pp".to_string());
+            }
+            out.extend(p.lines.iter().cloned());
+        }
+        out
+    }
 }
 
 /// A `.Sh` line's section name, its quotes taken off.

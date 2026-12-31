@@ -685,16 +685,7 @@ fn function_page(
         manual: m.text.clone(),
         evidence: m.evidence.clone(),
         // ps4-abi decision-40: what a carried section names links like what SEE ALSO does.
-        xrefs: xrefs(
-            &m.see_also
-                .iter()
-                .cloned()
-                .chain(m.carried.iter().flat_map(|c| c.xrefs()))
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .collect::<Vec<_>>(),
-            declared,
-        ),
+        xrefs: xrefs(&m.pages.iter().cloned().collect::<Vec<_>>(), declared),
         progress: entry.map(entry_view),
         availability: availability_of(availability, &m.library, &m.nid),
         types: Vec::new(),
@@ -1134,17 +1125,11 @@ pub fn assemble(
     let changes: Vec<LibraryChanges> = parts.iter().filter_map(|p| p.changes.clone()).collect();
 
     // The FreeBSD pages the manual pages name: none of their text may be copied.
-    let referenced: BTreeSet<(&str, &str)> = functions
-        .iter()
-        .flat_map(|f| f.xrefs.iter().filter(|x| !x.ours))
-        .map(|x| (x.name.as_str(), x.section.as_str()))
-        .collect();
-    let mut freebsd_pages = BTreeSet::new();
-    for (name, section) in referenced {
-        for tree in &docs.trees {
-            freebsd_pages.extend(atlas_external::freebsd_doc::page_paths(tree, name, section));
-        }
-    }
+    let referred: atlas_choices::published::pages::Pages =
+        manuals.iter().flat_map(|m| &m.pages).cloned().collect();
+    let freebsd_pages = atlas_choices::published::pages::files(docs, &referred, &|name| {
+        declared.contains_key(name)
+    });
 
     let ps5rs = availability["libraries"]
         .as_object()

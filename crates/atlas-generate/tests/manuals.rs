@@ -1037,97 +1037,9 @@ fn the_mdoc_spellings_render_as_their_characters() {
 
 // --- facts, not how they were learned (ps4-abi ABI-141) -----------------------------------------------------
 
-/// Whether `word` holds a run of `n` ASCII digits starting at byte `at`.
-fn digits(word: &[u8], at: usize, n: usize) -> bool {
-    word.len() >= at + n && word[at..at + n].iter().all(u8::is_ascii_digit)
-}
-
-/// Whether `w`, in section `name`, is a value an errno-wrapper returns, `0x80020016`: ERRORS writes
-/// each of its errors so (decision-17), a value, not an address.
-fn sce_error(name: &str, w: &str) -> bool {
-    name == "ERRORS"
-        && w.len() == 10
-        && (w.starts_with("0x8") || w.starts_with("0X8"))
-        && w[3..].bytes().all(|b| b.is_ascii_hexdigit())
-}
-
-/// Each way a page's section says how a fact was learned, as (section, what, word): a task, a
-/// decision, a method, an address, the NID outside LIBRARY, a run, a firmware outside HISTORY.
-/// `0x80020000`, SCE's error base, and an SCE error code (`0x8` and seven hex digits, a kernel
-/// error or another facility's, such as `0x80B80002`) in ERRORS are values the function returns,
-/// not addresses. A hexadecimal number is an address where the words before it place something
-/// there (`at 0x690`, `address 0x690`); elsewhere it is a value a description may give, such as a
-/// size (`0x28 bytes`). A version is a firmware after that word; elsewhere it is behaviour a
-/// description may state, such as what a function does for a program of SDK 3.00. On a page of
-/// an HTTP library a method is the request's, such as GET, and an input method is how a person
-/// types a text. A date alone is
-/// behaviour, such as the first day a clock counts from; a run's name goes on after its date.
-fn how_learned(page: &str) -> Vec<(String, &'static str, String)> {
-    let library = section(page, "LIBRARY");
-    let http = library.contains("libSceHttp");
-    let nid = library
-        .lines()
-        .last()
-        .and_then(|l| l.strip_prefix(".Sy \""))
-        .and_then(|l| l.split('"').next())
-        .unwrap_or_default()
-        .to_string();
-    assert!(!nid.is_empty(), "no NID in LIBRARY:\n{page}");
-    let mut out = Vec::new();
-    for part in page.split("\n.Sh ").skip(1) {
-        let (name, body) = part.split_once('\n').unwrap_or((part, ""));
-        // EVIDENCE is how each fact was learned, on purpose (ATL-34).
-        if name == "EVIDENCE" {
-            continue;
-        }
-        let mut before = "";
-        for word in body
-            .split(|c: char| c.is_whitespace() || "\"(),;:".contains(c))
-            .filter(|w| !w.is_empty())
-        {
-            let w = word.trim_end_matches('.');
-            let b = w.as_bytes();
-            let lower = w.to_ascii_lowercase();
-            let what = if w.starts_with("ABI-") && digits(b, 4, 1) {
-                Some("a task")
-            } else if w.starts_with("decision-") && digits(b, 9, 1) {
-                Some("a decision")
-            } else if lower.starts_with("method") && !http && !before.eq_ignore_ascii_case("input")
-            {
-                Some("a method")
-            } else if lower.starts_with("0x")
-                && ["at", "address"]
-                    .iter()
-                    .any(|p| before.eq_ignore_ascii_case(p))
-                && w != "0x80020000"
-                && !sce_error(name, w)
-            {
-                Some("an address")
-            } else if name != "LIBRARY" && w == nid {
-                Some("the NID")
-            } else if digits(b, 0, 4)
-                && b.get(4) == Some(&b'-')
-                && digits(b, 5, 2)
-                && w.matches('-').count() > 2
-            {
-                Some("a run")
-            } else if name != "HISTORY"
-                && before.eq_ignore_ascii_case("firmware")
-                && b.iter().position(|&c| c == b'.').is_some_and(|dot| {
-                    (1..=2).contains(&dot) && digits(b, 0, dot) && digits(b, dot + 1, 2)
-                })
-            {
-                Some("a firmware")
-            } else {
-                None
-            };
-            if let Some(what) = what {
-                out.push((name.to_string(), what, word.to_string()));
-            }
-            before = word;
-        }
-    }
-    out
+/// What [`manuals::how_learned`] finds in `page`, which names its NID.
+fn how_learned(page: &str) -> Vec<manuals::Learned> {
+    manuals::how_learned(page).expect("LIBRARY names the NID")
 }
 
 /// No section of any page generated from orbdata's HEAD says how a fact was learned. The control:
@@ -1147,7 +1059,7 @@ fn no_page_says_how_a_fact_was_learned_and_a_planted_task_is_caught() {
         &nid("sceKernelUnlink"),
     )
     .expect("a page");
-    assert_eq!(Vec::<(String, &str, String)>::new(), how_learned(page));
+    assert_eq!(Vec::<manuals::Learned>::new(), how_learned(page));
     let rv = "On failure it returns 0x80020000 | errno.\n";
     assert!(page.contains(rv), "{page}");
     // A size or a limit is no address, in either spelling of the number, and an SDK no firmware.
@@ -1158,19 +1070,19 @@ fn no_page_says_how_a_fact_was_learned_and_a_planted_task_is_caught() {
         ),
     );
     assert_ne!(*page, sized);
-    assert_eq!(Vec::<(String, &str, String)>::new(), how_learned(&sized));
+    assert_eq!(Vec::<manuals::Learned>::new(), how_learned(&sized));
     // In an HTTP library a method is the request's: the same words are caught in another library.
     let request = page.replace(rv, &format!("{rv}The method of the request is HEAD.\n"));
     assert_eq!(1, how_learned(&request).len(), "control");
     let http = request.replace("libkernel", "libSceHttp");
-    assert_eq!(Vec::<(String, &str, String)>::new(), how_learned(&http));
+    assert_eq!(Vec::<manuals::Learned>::new(), how_learned(&http));
     // An input method is no way to learn a fact; the plant "its method" below is the control.
     let typed = page.replace(
         rv,
         &format!("{rv}The input method starts with the dialog.\n"),
     );
     assert_ne!(*page, typed);
-    assert_eq!(Vec::<(String, &str, String)>::new(), how_learned(&typed));
+    assert_eq!(Vec::<manuals::Learned>::new(), how_learned(&typed));
     for (plant, what) in [
         ("(ABI-43)", "a task"),
         ("(decision-24)", "a decision"),
@@ -1190,7 +1102,9 @@ fn no_page_says_how_a_fact_was_learned_and_a_planted_task_is_caught() {
         assert_ne!(*page, planted);
         let found = how_learned(&planted);
         assert!(
-            found.iter().any(|f| f.0 == "RETURN VALUES" && f.1 == what),
+            found
+                .iter()
+                .any(|f| f.section == "RETURN VALUES" && f.what == what),
             "{plant}: {found:?}"
         );
     }

@@ -40,6 +40,12 @@ The submission gate refuses a nonconforming `Source::ModelReading` identifier wi
 structured choice issue naming the item, its rule, the source and a conforming
 suggestion where mechanical conversion is possible. A refusal applies no changes.
 
+A text that no generated file may publish is refused at the edit that writes it, by a dry run too:
+`not-publishable`, with the text, its words, the reason and what to write instead (the rules:
+[names-schema.md](names-schema.md), "A text no generated file may publish"). Repair the text and send
+the batch again. The gate holds a submission to the texts that it changes: a text of another function
+that is in the names file already does not refuse it. `check` and the generator hold the whole file.
+
 Read-only is the default: `submit_function` is listed for preview with `dry_run: true`.
 An applying call requires `--rw`; add it to save accepted submissions to the project's current working tree. Both modes disable persistent
 cross-reference and decompiled-C caches; C stays in memory for the session. The store is read only.

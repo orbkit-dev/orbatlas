@@ -228,17 +228,23 @@ pub struct Tree {
     pub dir: std::path::PathBuf,
     pub pages: BTreeMap<String, Vec<Prototype>>,
     pub descriptions: BTreeMap<String, Description>,
-    /// Every manual page file in the tree, as (name, section): `lib/libc/gen/usleep.3` is
-    /// (`usleep`, `3`). What a `see_also` in names/ may name (ps4-abi decision-33).
-    pub files: BTreeSet<(String, String)>,
+    /// Every manual page file in the tree, as (name, section) with its paths in order:
+    /// `lib/libc/gen/usleep.3` is (`usleep`, `3`). What a `see_also` in names/ may name (ps4-abi
+    /// decision-33).
+    pub files: PageFiles,
 }
+
+/// The manual page files of a tree by (name, section), each with its paths.
+pub type PageFiles = BTreeMap<(String, String), Vec<std::path::PathBuf>>;
 
 /// Every manual page file under `root`'s `lib`, `share/man`, `bin`, `sbin`, `usr.bin` and `usr.sbin`,
 /// as (name, section): a file whose extension is a section, a digit and an optional lowercase suffix.
-pub fn page_files(root: &Path) -> BTreeSet<(String, String)> {
-    let mut out = BTreeSet::new();
-    walk_pages(root, &mut |_, stem, ext| {
-        out.insert((stem.to_string(), ext.to_string()));
+pub fn page_files(root: &Path) -> PageFiles {
+    let mut out = PageFiles::new();
+    walk_pages(root, &mut |path, stem, ext| {
+        out.entry((stem.to_string(), ext.to_string()))
+            .or_default()
+            .push(path.to_path_buf());
     });
     out
 }
@@ -275,17 +281,13 @@ fn walk_pages(root: &Path, f: &mut dyn FnMut(&Path, &str, &str)) {
 /// prototypes). Sorted, each once.
 pub fn page_paths(tree: &Tree, name: &str, section: &str) -> Vec<std::path::PathBuf> {
     let root = tree.dir.as_path();
-    let mut out = BTreeSet::new();
-    if tree
+    let mut out: BTreeSet<_> = tree
         .files
-        .contains(&(name.to_string(), section.to_string()))
-    {
-        walk_pages(root, &mut |path, stem, ext| {
-            if stem == name && ext == section {
-                out.insert(path.to_path_buf());
-            }
-        });
-    }
+        .get(&(name.to_string(), section.to_string()))
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect();
     for p in tree.pages.get(name).into_iter().flatten() {
         if Path::new(&p.page)
             .extension()
@@ -323,7 +325,14 @@ pub struct Docs {
     /// errno-wrapper's ERRORS are written as (orbatlas decision-17). `None` where no pinned tree
     /// holds it.
     pub errnos: Option<std::sync::Arc<crate::errno::Errnos>>,
+    /// What a reader took of a page's text, by the page's path, so that each page is read once
+    /// for as long as the trees are held (atl-107.97). The clones of these docs share it.
+    pub digests: Digests,
 }
+
+/// The digests of the pages read so far ([`Docs::digests`]).
+pub type Digests =
+    std::sync::Arc<std::sync::Mutex<BTreeMap<std::path::PathBuf, std::sync::Arc<Vec<u64>>>>>;
 
 /// FreeBSD's description of one function, with where it came from and how it was matched.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -418,7 +427,8 @@ impl Docs {
     /// of that section whose SYNOPSIS declares `name` (`fstat(2)` is `stat.2`'s).
     pub fn has_page(&self, name: &str, section: &str) -> bool {
         self.trees.iter().any(|t| {
-            t.files.contains(&(name.to_string(), section.to_string()))
+            t.files
+                .contains_key(&(name.to_string(), section.to_string()))
                 || t.pages.get(name).into_iter().flatten().any(|p| {
                     Path::new(&p.page)
                         .extension()

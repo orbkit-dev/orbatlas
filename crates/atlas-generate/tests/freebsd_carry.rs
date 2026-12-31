@@ -553,7 +553,7 @@ fn a_carried_paragraph_is_freebsds_marked_named_for_sony_and_under_its_notice() 
         nid: nid(),
         name: "sceKernelUnlink".into(),
         header: String::new(),
-        see_also: Vec::new(),
+        pages: Default::default(),
         text: text.clone(),
         evidence: Vec::new(),
         carried: manuals::carried(&lib, &nid()).expect("carried"),

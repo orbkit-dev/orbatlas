@@ -11,10 +11,33 @@ pub use atlas_format::conventions::address as parse_address;
 
 /// What [`report_plain`] finds in `names` by the rules that read no more of `measured` than where its
 /// exports are: every label left in names/, every object, every type that spells `wchar_t` (ATL-43),
-/// and every source, doc and manual field (ps4-abi decision-18,
-/// -24, -33). The same functions check runs, cheap enough to run at every edit, which is what
-/// abi-session holds an edit to at the moment it is made (ps4-abi decision-35).
-pub fn document_faults(names: &Map<String, Value>, _measured: &Value) -> Vec<Fault> {
+/// every source, doc and manual field (ps4-abi decision-18, -24, -33), and every text no generated
+/// file may publish ([`crate::published`]). The same functions check runs, cheap enough to run at
+/// every edit, which is what abi-session holds an edit to at the moment it is made (ps4-abi
+/// decision-35).
+pub fn document_faults(names: &Map<String, Value>, measured: &Value) -> Vec<Fault> {
+    let mut faults = document_faults_but_texts(names, measured);
+    faults.extend(crate::published::faults(names));
+    faults
+}
+
+/// [`document_faults`] of `before` and of `after`, as an edit compares them: the texts only of the
+/// entries it changed (atl-107.97), since a text alike in both has the same faults in both.
+pub fn document_faults_changed(
+    before: &Map<String, Value>,
+    after: &Map<String, Value>,
+    measured: &Value,
+) -> (Vec<Fault>, Vec<Fault>) {
+    let (had, now) = crate::published::faults_changed(before, after);
+    let with = |names, texts| {
+        let mut faults = document_faults_but_texts(names, measured);
+        faults.extend(texts);
+        faults
+    };
+    (with(before, had), with(after, now))
+}
+
+fn document_faults_but_texts(names: &Map<String, Value>, _measured: &Value) -> Vec<Fault> {
     let mut f = Faults::default();
     f.0.extend(crate::structure_id::check(names));
     check_labels(&mut f, names);

@@ -5,6 +5,15 @@
 
 use crate::*;
 
+/// Which texts of a names file a save holds to what may be published (atl-107.97).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TextsHeld {
+    /// Every one: a person's save, as `check`.
+    All,
+    /// Those that the file on disk has not: a submission's.
+    Changed,
+}
+
 /// The shared file preflight, retaining every fault for submission repair diagnostics.
 pub(crate) struct SavePreflight {
     pub refused: std::collections::BTreeMap<PathBuf, SaveRefusal>,
@@ -298,7 +307,11 @@ impl Session {
             .map(|l| l.name().to_string())
             .collect();
         self.forget_beside(&written);
-        let mut refused = self.preflight_save(confirmed).refused;
+        let held = match require_all {
+            true => TextsHeld::Changed,
+            false => TextsHeld::All,
+        };
+        let mut refused = self.preflight(confirmed, held).refused;
         if require_all && !refused.is_empty() {
             // Every pending file remains unwritten, including candidates that passed.
             let paths: Vec<_> = std::iter::once(&self.lib)
@@ -375,12 +388,17 @@ impl Session {
     /// Save's complete preflight, without writing. Trials use this same borrowed path,
     /// so disk confirmations and view state are not retained by a preview.
     pub(crate) fn preflight_save(&self, confirmed: &[PathBuf]) -> SavePreflight {
+        self.preflight(confirmed, TextsHeld::All)
+    }
+
+    /// [`Self::preflight_save`], the texts of the names files held as `held` says.
+    pub(crate) fn preflight(&self, confirmed: &[PathBuf], held: TextsHeld) -> SavePreflight {
         // A refusal removes that file's pending contents from the proposed disk state.
         // Recheck every remaining candidate in that state until refusals stop cascading.
         let mut refused = std::collections::BTreeMap::new();
         let mut diagnostics = std::collections::BTreeMap::new();
         loop {
-            let mut faults = self.save_faults(&refused);
+            let mut faults = self.save_faults(&refused, held);
             let before = refused.len();
             for lib in std::iter::once(&self.lib)
                 .chain(self.others.borrow().values().flatten())
@@ -428,6 +446,7 @@ impl Session {
     fn save_faults(
         &self,
         refused: &std::collections::BTreeMap<PathBuf, SaveRefusal>,
+        held: TextsHeld,
     ) -> std::collections::BTreeMap<PathBuf, Result<Vec<Fault>, String>> {
         let mut documents = self.annotation_documents.borrow().clone();
         let mut document_error = None;
@@ -488,7 +507,11 @@ impl Session {
                     context
                         .as_ref()
                         .map_err(Clone::clone)
-                        .and_then(|names| self.faults_with_names(lib, names, &files)),
+                        .and_then(|names| self.faults_with_names(lib, names, &files))
+                        .and_then(|faults| match held {
+                            TextsHeld::All => Ok(faults),
+                            TextsHeld::Changed => self.of_changed_texts(lib, faults),
+                        }),
                 );
             }
             for (path, file) in annotations {
@@ -653,6 +676,63 @@ impl Session {
                 docs,
             ));
         }
+        faults.extend(self.copied_faults(lib, names)?);
+        Ok(faults)
+    }
+
+    /// atl-107.97: each text of `names` that copies a FreeBSD page the library's functions refer
+    /// to, by the measurement or by a person. Without the pinned trees nothing is generated
+    /// either, and only a file that names a page itself is refused for it.
+    fn copied_faults(
+        &self,
+        lib: &Library,
+        names: &Map<String, Value>,
+    ) -> Result<Vec<Fault>, String> {
+        let Ok(docs) = &self.docs else {
+            return Ok(Vec::new());
+        };
+        if !atlas_choices::published::may_copy(names) {
+            return Ok(Vec::new());
+        }
+        let known = lib.known.iter();
+        let known = known.map(|(n, k)| (n.clone(), k.name.clone())).collect();
+        atlas_choices::published::copied(
+            names,
+            &atlas_choices::published::Beside {
+                measured: &lib.measured,
+                known: &|n| lib.known.get(n).map(|k| k.name.clone()),
+                alone: &atlas_generate::generate::measured_alone(&lib.measured, names, &known),
+                declared: &self.declares_with_names(lib, names),
+                kernel_errors: atlas_generate::platform::Target::of(&lib.measured).kernel_errors,
+                docs,
+            },
+        )
+    }
+
+    /// `faults` without those of the texts that `lib`'s file already has on disk: what a
+    /// submission is held to, which repairs one text and leaves the next to another (atl-107.97).
+    /// `check`, a person's save and the generator hold the whole file.
+    fn of_changed_texts(
+        &self,
+        lib: &Library,
+        mut faults: Vec<Fault>,
+    ) -> Result<Vec<Fault>, String> {
+        use atlas_choices::published::{self, NOT_PUBLISHABLE};
+        if !faults.iter().any(|f| f.code == NOT_PUBLISHABLE) {
+            return Ok(faults);
+        }
+        let Some(text) = &lib.on_disk else {
+            return Ok(faults);
+        };
+        let names = names::read(text).map_err(|why| why.to_string())?;
+        let mut old = published::faults(&names);
+        old.extend(self.copied_faults(lib, &names)?);
+        faults.retain(|f| {
+            let known = old
+                .iter()
+                .position(|o| o.code == f.code && o.message == f.message);
+            known.map(|i| old.remove(i)).is_none()
+        });
         Ok(faults)
     }
 

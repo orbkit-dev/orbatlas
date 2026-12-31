@@ -340,6 +340,63 @@ fn scratch(
     (Scratch(dir), paths)
 }
 
+/// The site of [`scratch`]'s data, as it would be were nothing to hold a text of names/ where it
+/// is written (atl-107.97): the generator refuses `texts` before it writes a page, so the data
+/// holds a word in the place of each, and the site's pages have the text put back.
+fn planted(
+    edit: &dyn Fn(&mut serde_json::Map<String, Value>),
+    plant: &str,
+    texts: &[&str],
+) -> (Scratch, Site) {
+    let word = |i: usize| format!("planted{i}text");
+    let hidden = |doc: &mut serde_json::Map<String, Value>| {
+        edit(doc);
+        let refused = |doc: &serde_json::Map<String, Value>| {
+            atlas_choices::names::document_faults(doc, &Value::Null)
+                .iter()
+                .any(|f| f.code == atlas_choices::published::NOT_PUBLISHABLE)
+        };
+        assert_eq!(!texts.is_empty(), refused(doc), "{texts:?}");
+        fn hide(value: &mut Value, put: &dyn Fn(&str) -> String) {
+            match value {
+                Value::String(s) => *s = put(s),
+                Value::Array(a) => a.iter_mut().for_each(|v| hide(v, put)),
+                Value::Object(o) => o.values_mut().for_each(|v| hide(v, put)),
+                _ => {}
+            }
+        }
+        let put = |s: &str| {
+            let each = texts.iter().enumerate();
+            each.fold(s.to_string(), |s, (i, t)| s.replace(t, &word(i)))
+        };
+        doc.values_mut().for_each(|v| hide(v, &put));
+        assert!(!refused(doc), "a text is left: {texts:?}");
+    };
+    let (dir, paths) = scratch("planted", &hidden, plant);
+    let mut site = reader::site(&paths, support::pinned()).expect("the planted inputs are a site");
+    let back = |s: &mut String| {
+        for (i, t) in texts.iter().enumerate() {
+            *s = s.replace(&word(i), t);
+        }
+    };
+    for f in &mut site.functions {
+        back(&mut f.manual);
+        f.evidence.iter_mut().for_each(back);
+    }
+    for t in &mut site.types {
+        t.evidence.iter_mut().for_each(back);
+    }
+    for file in site.downloads.values_mut() {
+        if let Ok(mut text) = String::from_utf8(file.clone()) {
+            back(&mut text);
+            *file = text.into_bytes();
+        }
+    }
+    let left = format!("{:?}{:?}{:?}", site.functions, site.types, site.libraries);
+    assert!(!left.contains("planted0text"), "a word is left");
+    (dir, site)
+}
+
 /// The site of [`scratch`]'s data as it is, and its files, once.
 fn synthetic() -> &'static (Site, BTreeMap<String, Vec<u8>>) {
     static SITE: OnceLock<(Site, BTreeMap<String, Vec<u8>>)> = OnceLock::new();
@@ -515,15 +572,14 @@ fn authored_notes_are_separate_publication_inputs() {
         "0x149e0 mov qword ptr fs:[0], rax",
         "0x149e0 mov qword ptr gs:[0], rax",
     ] {
-        let (_scratch, paths) = scratch(
-            "notes",
+        let (_scratch, site) = planted(
             &|doc| {
                 entry(doc, "sceImeParamInit")["params"][0]["note"] = json!(note);
                 doc["structures"][0]["fields"][0]["note"] = json!(note);
             },
             "",
+            &[note],
         );
-        let site = reader::site(&paths, support::pinned()).unwrap();
         let forbidden = site::Forbidden::load(&site, &[]).unwrap();
         let refused = site::build(&site, &mandoc(), Some(&forbidden)).expect_err("notes refused");
         // Control for each planted shape: removing the filter publishes it through both routes.
@@ -677,9 +733,7 @@ fn nothing_decision_34_keeps_out_reaches_the_site() {
             .expect("sources")
             .push(reading(&["doc", "errors"]));
     };
-    let (_scratch, paths) = scratch("leak", &edit, HEADER_HOST);
-    let site =
-        reader::site(&paths, support::pinned()).expect("the planted inputs are still a site");
+    let (_scratch, site) = planted(&edit, HEADER_HOST, &[LISTING, BYTES, GHIDRA, KLOG, HOST]);
     let forbidden = site::Forbidden::load(&site, &[]).expect("forbidden");
     assert!(
         !forbidden.freebsd.is_empty(),
@@ -749,6 +803,185 @@ fn nothing_decision_34_keeps_out_reaches_the_site() {
             "control: {planted:?} is not published unfiltered"
         );
     }
+}
+
+/// What a text says that no file may publish, and what no manual page's section says.
+const SHAPES: &str = "It does 149e0 push rbp first, FUN_00101a20, then bytes 0x39, 0x80, 0x82, \
+                      0x83, 0x84, 0x85, 0x86, 0x87, 0x88 of /Users/planted/dump/tiny.sprx, and \
+                      prints 09:41:07.512 <118>tiny begins.";
+const LEARNED: &str = "Its method, ABI-43 of decision-24, reads address 0x98 in run \
+                       2026-01-02-tiny-1b on firmware 11.00.";
+const NEAR: &str = "It does push one of 1490 items first, a variable of offset 0x98, then bytes \
+                    0x39, and 0x80 to 0x88 of /system/common/lib/tiny.sprx, for SDK 11.00.";
+
+/// `shapes` in every kind of text that is published and `learned` in every one of a manual page's
+/// section: libSceIme's test names with them, and what check says of each text, by where it is.
+fn with_texts(doc: &mut serde_json::Map<String, Value>, shapes: &str, learned: &str) {
+    let reading = |parts: &[&str]| json!({"for": parts, "kind": "reading", "image": "libSceIme.sprx", "at": "0x1000"});
+    let both = format!("{shapes} {learned}");
+    let open = entry(doc, "sceImeOpen");
+    open["doc"] = json!(both);
+    open["errors"] = json!([{"code": "EINVAL", "text": both}]);
+    open["sources"]
+        .as_array_mut()
+        .expect("sources")
+        .push(reading(&["doc", "errors"]));
+    let size = entry(doc, "sceImeGetPanelSize");
+    size["returns_doc"] = json!(both);
+    size["sources"]
+        .as_array_mut()
+        .expect("sources")
+        .push(reading(&["returns_doc"]));
+    let width = &mut size["params"][1];
+    width["doc"] = json!(both);
+    width["sources"]
+        .as_array_mut()
+        .expect("sources")
+        .push(reading(&["doc"]));
+    doc["structures"][0]["fields"][0]["note"] = json!(shapes);
+    doc.insert(
+        "constants".into(),
+        json!([{"set": "SceImeTiny", "kind": "enum", "base": "int32_t", "values": [
+            {"value": 1, "name": "SCE_IME_TINY", "sources": [
+                {"for": ["name"], "kind": "sony-string", "image": "libSceIme.sprx",
+                 "at": "0x1000", "text": shapes}]}]}]),
+    );
+}
+
+/// atl-107.97: what check refuses of a text is what the generator publishes where nothing holds it:
+/// each text planted is refused by check with every kind it shows, is in a file of the site built
+/// without the filter, and is refused by the filter and by the rule of the pages. Texts near them
+/// are let through by all three.
+#[test]
+fn a_text_check_refuses_is_published_without_the_rule_and_a_near_text_passes_all() {
+    use atlas_choices::published::{learned, NOT_PUBLISHABLE};
+    let shapes = [
+        site::DISASSEMBLY,
+        site::GHIDRA_C,
+        site::INSTRUCTION_BYTES,
+        site::HOST_PATH,
+        site::RAW_KLOG,
+    ];
+    let learned = [
+        learned::TASK,
+        learned::DECISION,
+        learned::METHOD,
+        learned::ADDRESS,
+        learned::RUN,
+        learned::FIRMWARE,
+    ];
+    let refused = std::cell::RefCell::new(BTreeMap::<String, usize>::new());
+    let header = std::cell::RefCell::new(String::new());
+    let site_of = |shapes: &str, learned: &str| {
+        refused.borrow_mut().clear();
+        let edit = |doc: &mut serde_json::Map<String, Value>| {
+            with_texts(doc, shapes, learned);
+            for f in atlas_choices::names::document_faults(doc, &Value::Null) {
+                assert_eq!(f.code, NOT_PUBLISHABLE, "{f:?}");
+                *refused.borrow_mut().entry(f.at).or_default() += 1;
+            }
+            // What the header writes of the constant, held by nothing.
+            let families = atlas_choices::names::FamiliesOf(support::pinned().headers());
+            *header.borrow_mut() =
+                atlas_generate::generate::set_block(doc, "names", &families, "SceImeTiny")
+                    .join("\n");
+        };
+        let texts = [shapes, learned];
+        let texts = if shapes == NEAR { &[][..] } else { &texts };
+        let (_scratch, site) = planted(&edit, "", texts);
+        site
+    };
+    let of_pages = |files: &BTreeMap<String, Vec<u8>>| -> Vec<atlas_generate::manuals::Learned> {
+        ["sceImeOpen", "sceImeGetPanelSize"]
+            .iter()
+            .flat_map(|f| {
+                let page = text(files, &format!("man/orbis/man3/{f}.3"));
+                atlas_generate::manuals::how_learned(&page).expect("a page")
+            })
+            .collect()
+    };
+
+    let site = site_of(SHAPES, LEARNED);
+    let all = shapes.len() + learned.len();
+    let expected: BTreeMap<String, usize> = [
+        ("functions.sceImeOpen.doc", all),
+        ("functions.sceImeOpen.errors[0].text", all),
+        ("functions.sceImeGetPanelSize.returns_doc", all),
+        ("functions.sceImeGetPanelSize.params[1].doc", all),
+        ("structures.SceImeParam.fields[0].note", shapes.len()),
+        ("constants[0].values[0].sources[0]", shapes.len()),
+    ]
+    .map(|(at, n)| (at.to_string(), n))
+    .into();
+    assert_eq!(expected, *refused.borrow());
+    let files = site::build(&site, &mandoc(), None).expect("unfiltered");
+    let flat = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let published = |path: &str, what: &str| {
+        let shown = flat(&site::visible(&text(&files, path)));
+        shown.matches(&flat(what)).count()
+    };
+    for page in [
+        "libSceIme/sceImeOpen.html",
+        "libSceIme/sceImeGetPanelSize.html",
+    ] {
+        assert!(
+            published(page, &format!("{SHAPES} {LEARNED}")) >= 2,
+            "{page}"
+        );
+    }
+    let line = flat(&header.borrow());
+    assert!(
+        line.contains(&format!(
+            "sony-string libSceIme.sprx 0x1000 {}",
+            flat(SHAPES)
+        )),
+        "{line}"
+    );
+    let fields: Vec<_> = files
+        .keys()
+        .filter(|p| p.ends_with("SceImeParam.html") && published(p, SHAPES) > 0)
+        .collect();
+    assert_eq!(fields.len(), 1, "the field's note is on its type's page");
+    let forbidden = site::Forbidden::load(&site, &[]).expect("forbidden");
+    let filtered = site::build(&site, &mandoc(), Some(&forbidden)).expect_err("refused");
+    for kind in shapes {
+        for path in [
+            "libSceIme/sceImeOpen.html",
+            "libSceIme/sceImeGetPanelSize.html",
+            fields[0],
+        ] {
+            assert!(
+                filtered.contains(&format!("  {path}: {kind}: ")),
+                "{kind} in {path}"
+            );
+        }
+    }
+    let constant: BTreeMap<String, Vec<u8>> =
+        [("include/orbis/a.h".to_string(), line.into_bytes())].into();
+    let leaked: Vec<_> = site::leaks(&constant, &forbidden)
+        .iter()
+        .map(|l| l.kind)
+        .collect();
+    assert_eq!(shapes.len(), leaked.len(), "{leaked:?}");
+    let said = of_pages(&files);
+    for (section, texts) in [("DESCRIPTION", 2), ("RETURN VALUES", 1), ("ERRORS", 1)] {
+        for what in learned {
+            let found = said
+                .iter()
+                .filter(|l| l.section == section && l.what == what);
+            assert_eq!(texts, found.count(), "{what} in {section}: {said:?}");
+        }
+    }
+
+    let site = site_of(NEAR, NEAR);
+    assert_eq!(BTreeMap::new(), *refused.borrow());
+    let files = site::build(&site, &mandoc(), Some(&forbidden)).expect("published");
+    let open = flat(&site::visible(&text(&files, "libSceIme/sceImeOpen.html")));
+    assert!(open.contains(&flat(NEAR)), "{open}");
+    assert_eq!(
+        Vec::<atlas_generate::manuals::Learned>::new(),
+        of_pages(&files)
+    );
 }
 
 /// Each detector against legitimate text the site does carry: a method that describes instructions
@@ -895,8 +1128,8 @@ fn return_value_alternatives_publish_with_listing_controls() {
     ] {
         let prose = format!("Returns 0x80020001 or 0x80020002{punctuation}{continuation}");
         for doc in [&prose, "0x149e0: or eax, 0x80020002;"] {
-            let (_scratch, paths) = scratch(
-                "return-alternatives",
+            let texts: &[&str] = if doc == prose { &[] } else { &[doc] };
+            let (_scratch, site) = planted(
                 &|names| {
                     let function = entry(names, "sceImeOpen");
                     function["returns_doc"] = json!(doc);
@@ -906,8 +1139,8 @@ fn return_value_alternatives_publish_with_listing_controls() {
                     }));
                 },
                 "",
+                texts,
             );
-            let site = reader::site(&paths, support::pinned()).unwrap();
             let forbidden = site::Forbidden::load(&site, &[]).unwrap();
             let result = site::build(&site, &mandoc(), Some(&forbidden));
             let path = "libSceIme/sceImeOpen.html";
@@ -1010,8 +1243,8 @@ fn numeric_instruction_words_publish_with_listing_controls() {
         ),
     ] {
         for doc in [prose, listing] {
-            let (_scratch, paths) = scratch(
-                "numeric-instruction-words",
+            let texts: &[&str] = if doc == prose { &[] } else { &[doc] };
+            let (_scratch, site) = planted(
                 &|names| {
                     let function = entry(names, "sceImeOpen");
                     function["doc"] = json!(doc);
@@ -1021,8 +1254,8 @@ fn numeric_instruction_words_publish_with_listing_controls() {
                     }));
                 },
                 "",
+                texts,
             );
-            let site = reader::site(&paths, support::pinned()).unwrap();
             let forbidden = site::Forbidden::load(&site, &[]).unwrap();
             let result = site::build(&site, &mandoc(), Some(&forbidden));
             let path = "libSceIme/sceImeOpen.html";

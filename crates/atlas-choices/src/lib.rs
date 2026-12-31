@@ -15,6 +15,8 @@
 //! - [`measured`]: measured/ as the checker reads it, through atlas-format's typed models
 //!   (decision-8; the comparison is atlas_format::facts);
 //!   [`headers`], [`libc`]: the pinned FreeBSD trees as it looks things up in them.
+//! - [`published`]: what no generated file may publish, one rule for the files atlas-generate writes
+//!   and for each text of names/ (atl-107.97).
 //! - [`reach`]: what the code was read doing through an argument, beside what a run saw
 //!   (atl-107.87).
 //! - [`cil`], [`error_codes`]: Sony's error codes by their names, read from the CIL assemblies of
@@ -43,6 +45,7 @@ pub mod libc;
 pub mod measured;
 pub mod name_strings;
 pub mod names;
+pub mod published;
 pub mod reach;
 pub mod scopes;
 pub mod see_also;

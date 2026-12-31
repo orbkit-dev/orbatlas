@@ -973,3 +973,192 @@ fn dry_run_wire_keeps_files_revision_and_git_with_refusal_error_and_real_save_co
         "control: applying over the same wire saves changes"
     );
 }
+
+/// A text that says how its fact was learned, or holds Sony's code: refused in every text that is
+/// published, with the words to change.
+const LEARNED: &str = "It reads address 0x98 first.";
+const BYTES: &str = "One of 0x39, 0x80, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88.";
+
+/// atl-107.97: a submission's own text that no generated file may publish is refused by the dry run
+/// and by the submission, at the edit that writes it, with its words and what to write instead.
+/// The control: the same submission with a near text is accepted and saved.
+#[test]
+fn a_text_no_file_may_publish_is_refused_at_its_edit_with_a_near_text_control() {
+    let fixture = Fixture::new();
+    let mut app = fixture.open();
+    let request = submission(&app);
+    let before = files(&fixture.repo());
+    let with = |text: &str, edit: fn(FunctionId, String, Source) -> Edit| {
+        let mut request = request.clone();
+        let source = source(&app, &request.function);
+        let Edit::Batch { edits } = &mut request.batch else {
+            unreachable!()
+        };
+        if matches!(
+            edit(request.function.clone(), String::new(), source.clone()),
+            Edit::Doc { .. }
+        ) {
+            edits.retain(|e| !matches!(e, Edit::Doc { .. }));
+        }
+        edits.push(edit(request.function.clone(), text.into(), source));
+        request
+    };
+    let doc = |function, text, source| Edit::Doc {
+        function,
+        param: None,
+        text,
+        source,
+        also: vec![],
+    };
+    let returns = |function, text, source| Edit::ReturnsDoc {
+        function,
+        text,
+        source,
+        also: vec![],
+    };
+    let mut refused = Vec::new();
+    for (text, words, instead) in [
+        (LEARNED, "`address 0x98`", "`offset 0x98`"),
+        (BYTES, "`0x39, 0x80, 0x82", "`0x39, and 0x80 to 0x87`"),
+    ] {
+        refused.push((with(text, doc), words, instead));
+        refused.push((with(text, returns), words, instead));
+    }
+    let near = with("It reads offset 0x98, one of 0x39, and 0x80 to 0x88.", doc);
+    for (request, words, instead) in refused {
+        let at = app.revision();
+        let preview = app.preview_submit_function(request.clone()).unwrap();
+        let refusal = preview.refusal.expect("the text is refused");
+        let SubmitRefusal::Items { items } = &refusal else {
+            panic!("{refusal:?}")
+        };
+        let edit = items
+            .iter()
+            .find(|i| i.why.contains("not-publishable"))
+            .unwrap_or_else(|| panic!("{items:?}"));
+        assert!(matches!(&edit.item, SubmitItem::Edit { .. }), "{edit:?}");
+        assert!(
+            edit.why.contains(words) && edit.why.contains(instead),
+            "{edit:?}"
+        );
+        assert_eq!(app.submit_function(request).unwrap_err(), refusal);
+        assert_eq!(app.revision(), at);
+        assert_eq!(files(&fixture.repo()), before);
+    }
+    assert_eq!(submitted(&mut app, &near)["isError"], false);
+    assert!(std::fs::read_to_string(fixture.names())
+        .unwrap()
+        .contains("It reads offset 0x98"));
+}
+
+/// atl-107.97: with such a text in the file already, in every place that is published, a
+/// submission of another text is held to what it changes and is saved, so that each function's text
+/// can be repaired by itself. The controls: a person's save holds the whole file and names every
+/// text, a submission that adds one is refused for its own alone, and near texts pass both.
+#[test]
+fn a_submission_is_held_to_the_texts_it_changes_and_a_save_to_the_whole_file() {
+    let fixture = Fixture::new();
+    let clean = std::fs::read_to_string(fixture.names()).unwrap();
+    // One text in every place, each with a source where its place asks for one.
+    let write = |prose: &str, evidence: &str, note: &str| {
+        let mut doc = atlas_choices::names::read(&clean).unwrap();
+        let entry = &mut doc["functions"][0];
+        let backed = json!({"for": ["returns_doc", "errors"], "kind": "reading",
+            "image": "libSceTiny.sprx", "at": "0x0"});
+        entry["returns_doc"] = json!(prose);
+        entry["errors"] = json!([{"code": "0x80B80002", "text": prose}]);
+        entry["note"] = json!(note);
+        entry["sources"].as_array_mut().unwrap().push(backed);
+        let field = &mut doc["structures"][0]["fields"][0];
+        field["note"] = json!(evidence);
+        let value = &mut doc["constants"][0]["values"][0];
+        assert!(value["sources"].is_array(), "{value}");
+        value["note"] = json!(note);
+        value["sources"].as_array_mut().unwrap().push(json!({
+            "for": ["name"], "kind": "sony-string", "image": "libSceTiny.sprx", "at": "0x10",
+            "text": evidence}));
+        std::fs::write(fixture.names(), atlas_choices::names::write(&doc, "")).unwrap();
+    };
+    let places = [
+        ".returns_doc",
+        ".errors[0].text",
+        ".fields[0].note",
+        "constants[0].values[0].sources[",
+    ];
+    let near = "It reads offset 0x98 of 0x39, and 0x80 to 0x88.";
+    write(&format!("{LEARNED} {BYTES}"), BYTES, LEARNED);
+    let mut app = fixture.open();
+    // A person's edit elsewhere is taken, and the save of the file is refused.
+    let planted = std::fs::read_to_string(fixture.names()).unwrap();
+    let named = atlas_choices::names::read(&clean).unwrap()["functions"][0]["function"].clone();
+    let against = app.revision();
+    app.command(Command {
+        against,
+        edit: Edit::Note {
+            function: FunctionId::base(tiny::TINY, atlas_shared::nid(named.as_str().unwrap())),
+            text: "Another edit.".into(),
+        },
+    })
+    .unwrap();
+    let against = app.revision();
+    app.command(Command {
+        against,
+        edit: Edit::Save { confirmed: vec![] },
+    })
+    .ok();
+    assert_eq!(planted, std::fs::read_to_string(fixture.names()).unwrap());
+    let report = app.history(app.revision()).unwrap().last_save.unwrap();
+    let why = json!(report.refused).to_string();
+    assert!(why.contains("not-publishable"), "{why}");
+    let doc = atlas_choices::names::read(&planted).unwrap();
+    let old = atlas_choices::published::faults(&doc);
+    for place in places {
+        assert!(old.iter().any(|f| f.at.contains(place)), "{place}: {old:?}");
+    }
+    drop(app);
+
+    // A submission that copies the page the file names is refused for that text alone.
+    let mut doc = atlas_choices::names::read(&planted).unwrap();
+    doc["functions"][0]["see_also"] = json!(["clock_gettime(2)"]);
+    std::fs::write(fixture.names(), atlas_choices::names::write(&doc, "")).unwrap();
+    let mut app = fixture.open();
+    let request = submission(&app);
+    let mut copying = request.clone();
+    let Edit::Batch { edits } = &mut copying.batch else {
+        unreachable!()
+    };
+    for edit in edits.iter_mut() {
+        if let Edit::Doc { text, .. } = edit {
+            *text =
+                "Function of the synthetic test module stores clock_id in the first word.".into();
+        }
+    }
+    let preview = app.preview_submit_function(copying.clone()).unwrap();
+    let refusal = preview.refusal.expect("its own text is refused");
+    let SubmitRefusal::Items { items } = &refusal else {
+        panic!("{refusal:?}")
+    };
+    let [own] = items.as_slice() else {
+        panic!("{items:?}")
+    };
+    assert!(own.why.contains("FreeBSD's own words"), "{own:?}");
+    assert_eq!(app.submit_function(copying).unwrap_err(), refusal);
+    assert!(app
+        .preview_submit_function(request.clone())
+        .unwrap()
+        .refusal
+        .is_none());
+    assert_eq!(submitted(&mut app, &request)["isError"], false);
+    let saved = std::fs::read_to_string(fixture.names()).unwrap();
+    assert!(saved.contains("Describes a synthetic MCP submission."));
+    assert!(saved.contains("address 0x98"), "the old text is left");
+    drop(app);
+
+    write(near, near, LEARNED);
+    let mut app = fixture.open();
+    let request = submission(&app);
+    assert_eq!(submitted(&mut app, &request)["isError"], false);
+    assert!(std::fs::read_to_string(fixture.names())
+        .unwrap()
+        .contains("Describes a synthetic MCP submission."));
+}
