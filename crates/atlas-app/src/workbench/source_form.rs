@@ -251,22 +251,10 @@ impl Workbench {
                 s,
                 subject.map(|(shown, _)| shown),
                 if let Some((_, what)) = subject {
-                    let signature = std::iter::once((what, part))
-                        .chain(
-                            also.iter()
-                                .filter_map(|p| crate::source_form::parse_part(p)),
-                        )
-                        .all(|(what, part)| {
-                            matches!(
-                                crate::reading::signature_about(what, &[part]),
-                                ReadingAbout::Signature
-                            )
-                        });
-                    if signature {
-                        ReadingAbout::Signature
-                    } else {
-                        ReadingAbout::Code
-                    }
+                    let also = also
+                        .iter()
+                        .filter_map(|p| crate::source_form::parse_part(p));
+                    crate::reading::signature_about(std::iter::once((what, part)).chain(also))
                 } else if part == "binding" {
                     ReadingAbout::Code
                 } else {
@@ -784,10 +772,9 @@ impl Workbench {
         let (source, _) = self.held_source_of(
             Some(&shown),
             crate::reading::signature_about(
-                what,
-                &std::iter::once(part)
+                std::iter::once(part)
                     .chain(mine.iter().map(|p| p.rsplit('.').next().unwrap_or(p)))
-                    .collect::<Vec<_>>(),
+                    .map(|part| (what, part)),
             ),
             part,
             &mine,
@@ -801,7 +788,7 @@ impl Workbench {
             })?;
             let (s, _) = self.held_source_of(
                 Some(&shown),
-                crate::reading::signature_about(w, &[p]),
+                crate::reading::signature_about([(w, p)]),
                 p,
                 &[],
                 pick,

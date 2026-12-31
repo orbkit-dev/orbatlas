@@ -1466,6 +1466,148 @@ pub fn build_field_user(out: &Path, import: &str, imports_from: &str) -> Result<
     )
 }
 
+/// The module and library of [`build_passes`].
+pub const PASSES: &str = "libScePasses";
+/// The module of [`build_passes_user`].
+pub const PASSES_USER: &str = "libScePassesUser";
+
+/// passes.c built into `<out>/passes.oelf`: module [`PASSES`], whose functions give their
+/// parameters to a system call, each in its own way (atl-107.92).
+pub fn build_passes(out: &Path) -> Result<PathBuf, String> {
+    build_spec(
+        out,
+        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+        &Spec {
+            source: "passes.c",
+            stem: "passes",
+            module: PASSES,
+            exports: &[
+                "scePassesThree",
+                "scePassesTwo",
+                "scePassesChanges",
+                "scePassesSometimes",
+                "scePassesBothWays",
+                "scePassesLate",
+                "scePassesElsewhere",
+                "scePassesImports",
+                "scePassesItself",
+                "scePassesNotTheFourth",
+                "scePassesFourthLost",
+                "scePassesReadsAfter",
+                "scePassesReuses",
+                "scePassesResult",
+                "scePassesReadsLeft",
+                "scePassesPartAfter",
+                "scePassesJumps",
+                "scePassesPart",
+                "scePassesJumpsToReader",
+                "scePassesCallsReader",
+                "scePassesCallsFar",
+                "scePassesJumpsToNothing",
+                "scePassesCallsNothing",
+                "scePassesCallsImport",
+                "scePassesCallsLater",
+                "scePassesCallsTwice",
+                "scePassesToErrno",
+                "scePassesToOther",
+                "scePassesJumpsToErrno",
+                "scePassesCallsErrno",
+                "scePassesJumpsToHalfStub",
+                "scePassesCallsHalfStub",
+                "scePassesThenHalfStub",
+                "scePassesThenStub",
+                "scePassesErrnoReads",
+                "scePassesErrnoHook",
+                "scePassesErrnoTable",
+                "scePassesReadsCopy",
+                "scePassesReadsCopyFirst",
+                "scePassesGivesCopy",
+                "scePassesCopyInside",
+                "scePassesReusesCopy",
+                "scePassesInterrupts",
+                "scePassesFourthUsed",
+                "scePassesFourthOnly",
+                "scePassesHook",
+                "scePassesConditional",
+                "scePassesCallsRegister",
+                "scePassesCallsSystem",
+                "scePassesDeep",
+                "scePassesMiddle",
+                "scePassesAgain",
+                "scePassesPushes",
+                "scePassesHalf",
+                "scePassesStores",
+                "scePassesThroughFirst",
+                "scePassesLogs",
+                "scePassesCounts",
+                "scePassesSwitch",
+                "scePassesSwitchFirst",
+                "scePassesScratch",
+                "scePassesScratchHook",
+                "scePassesClosed",
+                "scePassesClosedSome",
+                "scePassesOpen",
+                "scePassesBare",
+                "scePassesNamed",
+                "scePassesRaw",
+                "scePassesRawRunsPushed",
+                "scePassesInsideFallsOff",
+                "scePassesRawReads",
+                "scePassesRawDeep",
+                "scePassesRawCalls",
+                "scePassesRawCallsReader",
+                "scePassesRawConditional",
+                "scePassesRawStub",
+                "scePassesRawCallsStub",
+                "scePassesRawElsewhere",
+                "scePassesRawRuns",
+                "scePassesRawRunsToNothing",
+                "scePassesRawBad",
+                "scePassesRawBadAfter",
+                "scePassesRawData",
+                "scePassesRawImport",
+                "scePassesRawUnknown",
+                "scePassesInside",
+                "scePassesInsideReads",
+                "scePassesRawSome",
+                "scePassesRawMany",
+                "scePassesReturnsElsewhere",
+                "scePassesReturnsHome",
+                "scePassesReturnWritten",
+                "scePassesReturnsFar",
+                "scePassesJumpsPushed",
+                "scePassesStubPushed",
+            ],
+            imports_from: None,
+        },
+    )
+}
+
+/// passes.c built as module [`PASSES_USER`], which calls the functions of [`PASSES`] (or of the
+/// library `imports_from`), laid out for PS4 or, with `ps5`, for PS5 (atl-107.92).
+pub fn build_passes_user(out: &Path, imports_from: &str, ps5: bool) -> Result<PathBuf, String> {
+    build_laid_out(
+        out,
+        &[
+            "-DPASSES_USER",
+            "-fasynchronous-unwind-tables",
+            "-Wl,--eh-frame-hdr",
+        ],
+        &Spec {
+            source: "passes.c",
+            stem: "passes_user",
+            module: PASSES_USER,
+            exports: &[
+                "scePassesUserCalls",
+                "scePassesUserJumps",
+                "scePassesUserOthers",
+            ],
+            imports_from: Some(imports_from),
+        },
+        ps5,
+    )
+}
+
 /// libc_caller.c built into `<out>/libc_caller.oelf`: module libSceLibcCaller, importing memcpy by
 /// NID from the library `imports_from` (ps4-abi ABI-162).
 pub fn build_libc_caller(out: &Path, imports_from: &str) -> Result<PathBuf, String> {

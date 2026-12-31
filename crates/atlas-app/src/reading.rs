@@ -17,8 +17,9 @@ use crate::corpus_source::Verdict;
 pub(crate) mod caller;
 pub(crate) mod field;
 mod follow;
+mod passed;
 mod ways;
-pub(crate) use caller::signature_caller;
+pub(crate) use caller::{signature_caller, Caller, Described};
 
 /// The image binding used by the evidence gate. A FreeBSD `at` is a file/line,
 /// not an image address; the source schema is the single list of image-bearing kinds.
@@ -44,17 +45,24 @@ pub(crate) fn persisted_source(
         if source_image(source).map(crate::code::canonical_image)
             != Some(crate::code::canonical_image(image))
         {
-            return Verdict::Refused {
-                code: "reading-image-mismatch",
-                field: "image",
-                why: format!(
-                    "the image {:?} is not the entry's image {image:?}",
-                    source["image"].as_str().unwrap_or("?")
-                ),
-            };
+            return mismatch(source, image, None);
         }
     }
     verify()
+}
+
+/// The refusal of a source read in an image that is not the entry's, with `why` no caller there is
+/// evidence either.
+pub(crate) fn mismatch(source: &Value, image: &str, why: Option<&str>) -> Verdict {
+    let why = why.map(|why| format!("; {why}")).unwrap_or_default();
+    refused(
+        "reading-image-mismatch",
+        "image",
+        format!(
+            "the image {:?} is not the entry's image {image:?}{why}",
+            source["image"].as_str().unwrap_or("?")
+        ),
+    )
 }
 
 /// No function for a set or global; an error when a described function cannot be located.
@@ -91,26 +99,48 @@ pub(crate) enum ReadingAbout {
     Code,
     /// A public return, arity, variadic or parameter choice, selected by its entry rather than its
     /// source.
-    Signature,
+    Signature(Parts),
     Data,
     /// Data that the described function or a direct callee of it refers to, quoted as what lies
     /// there: what a submission may cite for a constant's value. `check` holds it as [`Self::Data`].
     DataReferredTo,
 }
 
+/// The parts of a signature that one source backs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Parts {
+    /// The parameters whose name or type it backs, a bit each by their place in the list.
+    parameters: u64,
+    /// It backs a return, an arity or the variadic mark too.
+    others: bool,
+}
+
+impl Parts {
+    /// The parameters, where the source backs nothing else.
+    fn parameters(self) -> Option<impl Iterator<Item = usize>> {
+        (!self.others).then(|| (0..64).filter(move |n| self.parameters >> n & 1 == 1))
+    }
+}
+
 /// The editor and persisted-entry classifier share the same signature vocabulary.
-pub(crate) fn signature_about(what: crate::Sourced, parts: &[&str]) -> ReadingAbout {
-    let allowed = !parts.is_empty()
-        && parts.iter().all(|part| match what {
-            crate::Sourced::Function => matches!(*part, "returns" | "variadic"),
-            crate::Sourced::Arity => *part == "arity",
-            crate::Sourced::Param(_) => matches!(*part, "name" | "type"),
-            _ => false,
-        });
-    if allowed {
-        ReadingAbout::Signature
-    } else {
+pub(crate) fn signature_about<'a>(
+    parts: impl IntoIterator<Item = (crate::Sourced, &'a str)>,
+) -> ReadingAbout {
+    let mut about = Parts::default();
+    for (what, part) in parts {
+        match (what, part) {
+            (crate::Sourced::Function, "returns" | "variadic")
+            | (crate::Sourced::Arity, "arity") => about.others = true,
+            (crate::Sourced::Param(index @ 0..64), "name" | "type") => {
+                about.parameters |= 1 << index
+            }
+            _ => return ReadingAbout::Code,
+        }
+    }
+    if about == Parts::default() {
         ReadingAbout::Code
+    } else {
+        ReadingAbout::Signature(about)
     }
 }
 
@@ -530,7 +560,9 @@ impl Evidence {
             Err(_) => {
                 return refused(
                     match about {
-                        ReadingAbout::Code | ReadingAbout::Signature => "address-not-instruction",
+                        ReadingAbout::Code | ReadingAbout::Signature(_) => {
+                            "address-not-instruction"
+                        }
                         ReadingAbout::Data | ReadingAbout::DataReferredTo => "address-not-mapped",
                     },
                     "at",
@@ -704,6 +736,14 @@ pub(crate) fn binding_subject(
     }
 }
 
+/// The index that `place` ends with, `functions.f.params[2]`.
+fn place_in_list(place: &str) -> usize {
+    let index = place.strip_suffix(']').and_then(|p| p.rsplit_once('['));
+    index
+        .and_then(|(_, n)| n.parse().ok())
+        .unwrap_or(usize::MAX)
+}
+
 pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
     fn walk<'a>(
         value: &'a Value,
@@ -729,17 +769,17 @@ pub(crate) fn cited(doc: &serde_json::Map<String, Value>) -> Vec<Cited<'_>> {
                                     | EntryKind::Parameter
                                     | EntryKind::Arity => {
                                         let what = match kind {
-                                            EntryKind::Parameter => crate::Sourced::Param(0),
+                                            EntryKind::Parameter => {
+                                                crate::Sourced::Param(place_in_list(place))
+                                            }
                                             EntryKind::Arity => crate::Sourced::Arity,
                                             _ => crate::Sourced::Function,
                                         };
-                                        let parts: Vec<_> = source["for"]
-                                            .as_array()
-                                            .into_iter()
-                                            .flatten()
-                                            .filter_map(Value::as_str)
-                                            .collect();
-                                        signature_about(what, &parts)
+                                        let parts = source["for"].as_array();
+                                        let parts = parts.into_iter().flatten();
+                                        signature_about(
+                                            parts.filter_map(Value::as_str).map(|p| (what, p)),
+                                        )
                                     }
                                     _ => about,
                                 },
@@ -1164,7 +1204,7 @@ pub(crate) fn source_faults_in<'a>(
             }
             let ownership = entry_images(&c, doc, complete, store);
             let observed = matches!(ownership, EntryImages::Observed);
-            let mut caller_start = None;
+            let mut caller = Caller::Own(None);
             let (image, binding) = match ownership {
                 EntryImages::Observed => (source_image(c.source).unwrap_or(""), Verdict::Holds),
                 EntryImages::Bound(owners) => {
@@ -1177,44 +1217,50 @@ pub(crate) fn source_faults_in<'a>(
                         })
                         .or_else(|| owners.first().copied())
                         .unwrap_or("");
-                    let caller = matches!(c.about, ReadingAbout::Signature)
-                        .then(|| {
-                            let code = code.as_ref()?;
-                            let owner = code.source_measurement(complete, image, root).ok()?;
-                            let owner = owner.selected.as_ref();
-                            let nid = atlas_shared::nid(c.function.as_deref()?);
-                            signature_caller(
-                                code,
-                                c.source,
-                                owner,
-                                &subject(c.function.as_deref(), owner),
-                                &nid,
-                                root,
-                            )
-                        })
-                        .flatten();
-                    let binding = if let Some((_, start)) = caller {
-                        caller_start = Some(start);
-                        Verdict::Holds
-                    } else if owners.is_empty() {
-                        Verdict::Unverified("no measured image identifies the entry owner".into())
+                    if let ReadingAbout::Signature(parts) = c.about {
+                        caller = match &code {
+                            Some(code) => code
+                                .source_measurement(complete, image, root)
+                                .ok()
+                                .zip(c.function.as_deref())
+                                .map_or(Caller::Own(None), |(owner, function)| {
+                                    let owner = owner.selected.as_ref();
+                                    let described = Described {
+                                        owner,
+                                        subject: subject(Some(function), owner),
+                                        nid: &atlas_shared::nid(function),
+                                        params: c.entry.1["params"].as_array().map(Vec::as_slice),
+                                        names: doc,
+                                    };
+                                    signature_caller(code, c.source, &described, parts, root)
+                                }),
+                            // Whether it may cite a caller is read in the images.
+                            None => caller::foreign_image(c.source, Some(image))
+                                .map_or(Caller::Own(None), |_| Caller::Unread(NO_STORE.into())),
+                        };
+                    }
+                    if owners.is_empty() {
+                        let why = "no measured image identifies the entry owner";
+                        (image, Verdict::Unverified(why.into()))
                     } else {
-                        persisted_source(c.source, Some(image), || Verdict::Holds)
-                    };
-                    (
-                        if caller_start.is_some() {
-                            source_image(c.source).unwrap_or("")
-                        } else {
-                            image
-                        },
-                        binding,
-                    )
+                        match &caller {
+                            Caller::Of(..) => {
+                                (source_image(c.source).unwrap_or(""), Verdict::Holds)
+                            }
+                            Caller::Unread(why) => (image, Verdict::Unverified(why.clone())),
+                            Caller::Own(Some(why)) => (image, mismatch(c.source, image, Some(why))),
+                            Caller::Own(None) => (
+                                image,
+                                persisted_source(c.source, Some(image), || Verdict::Holds),
+                            ),
+                        }
+                    }
                 }
             };
-            let measured = if let Some(code) = &code {
-                code.source_measurement(complete, image, root)
-            } else {
-                source_measurement(complete, image, root).map(std::sync::Arc::new)
+            let measured = match (&caller, &code) {
+                (Caller::Of(measured, _), _) => Ok(Arc::clone(measured)),
+                (_, Some(code)) => code.source_measurement(complete, image, root),
+                (_, None) => source_measurement(complete, image, root).map(Arc::new),
             };
             let verdict = if !matches!(binding, Verdict::Holds) {
                 binding
@@ -1295,23 +1341,19 @@ pub(crate) fn source_faults_in<'a>(
                     .unwrap_or_default()
                 });
                 let code = code.as_ref().expect("a store has its code");
-                Ok::<_, String>(code.quoted(&session, labels))
+                let quoted = code.quoted(&session, labels);
+                let called = atlas_choices::entries::Names::functions_of(doc).into_iter();
+                Ok::<_, String>(match &caller {
+                    Caller::Of(..) => quoted.naming_also(called.map(|e| e.function)),
+                    _ => quoted,
+                })
             });
                 match read {
                     Ok(quoted) => {
-                        let described =
-                            caller_start
-                                .map(|start| Ok(Some(start)))
-                                .unwrap_or_else(|| {
-                                    subject(
-                                        if observed {
-                                            None
-                                        } else {
-                                            c.function.as_deref()
-                                        },
-                                        measured,
-                                    )
-                                });
+                        let described = match &caller {
+                            Caller::Of(_, start) => Ok(Some(*start)),
+                            _ => subject(c.function.as_deref().filter(|_| !observed), measured),
+                        };
                         quoted.verdict(c.source, described, c.about)
                     }
                     Err(why) => Verdict::Unverified(why.clone()),

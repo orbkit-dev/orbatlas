@@ -263,7 +263,7 @@ fn a_value_read_elsewhere_than_at_the_field_is_refused() {
         *image = "libSceTinyNowhere.sprx".into();
     }
     let edits = vec![t.own("uint32_t", vec![row(8, "SCE_TINY_MODE_ONE", &nowhere)])];
-    t.refused(edits, &["libSceTinyNowhere.sprx"]);
+    t.refused(edits, &["no system library of that name"]);
     // The same reading and value hold.
     let edits = one(&t, 8, TEST_8);
     t.accepted(edits);
@@ -558,9 +558,15 @@ fn check_holds_a_saved_value_to_the_other_image() {
     assert!(said.contains("field-functions-not-imported"), "{said}");
     std::fs::remove_file(t.dir.join(LIBRARIES).join(USER)).unwrap();
     let (code, said) = check(&t.dir);
-    assert_eq!(
-        code, 0,
-        "an image that is not there is not verified: {said}"
+    assert_ne!(code, 0, "{said}");
+    assert!(said.contains("reading-image-mismatch"), "{said}");
+    // A store with none of the firmware's libraries does not say that the name is wrong.
+    std::fs::remove_dir_all(t.dir.join("store/ps4/firmware/11.00")).unwrap();
+    let (_, said) = check(&t.dir);
+    assert!(!said.contains("reading-image-mismatch"), "{said}");
+    assert!(
+        said.lines()
+            .any(|l| l.contains("reading-not-verified") && l.contains(USER)),
+        "{said}"
     );
-    assert!(said.contains(USER), "{said}");
 }

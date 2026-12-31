@@ -1304,7 +1304,14 @@ identity/digest image cache retains the thunk proof, source measurement resoluti
 caller index. Evidence and the function graph share one call-site scan per opened image; each
 persisted-source check and Save preflight shares that cache across all its sources. The cited function must call that export; a name or an
 image-wide import grants nothing. Instruction alignment and model quotation still use the
-ordinary evidence verifier in the caller image. Other entries retain the same image-mismatch
+ordinary evidence verifier in the caller image. A second kind of function passes the same rule for
+the name and the type of a parameter (atl-107.92): `reading::passed` follows every way through its
+code and holds where the parameter's register reaches a system call, or a stub that makes one,
+before anything reads or changes it, and where nothing reads it after that: not through r10, not in
+the rest of the stub, not in a function that finds it there. A target without an entry in the image's
+list of functions is read from its address on, by the same rules. Its caller may be an image that nothing
+measures, found as `reading::field` finds one, and the cited instruction is then the call itself. Without a store
+neither side is known, and the source is not verified. Other entries retain the same image-mismatch
 refusal. Published source formatting retains the caller image for headers, manuals and site.
 
 Open form steps and unsourced choices block; steps waiting for a measurement or console run do

@@ -34,7 +34,6 @@ fn counts() -> (usize, usize) {
 #[test]
 fn caller_sources_share_one_scan_per_image_in_gate_check_and_save_with_uncached_control() {
     use crate::corpus_source::Verdict;
-    use crate::reading::ReadingAbout;
     let fixture = Fixture::new();
     let nid = atlas_shared::nid("sceTinyThunk");
     let caller_nid = atlas_shared::nid("sceTinyThunkCaller");
@@ -53,17 +52,12 @@ fn caller_sources_share_one_scan_per_image_in_gate_check_and_save_with_uncached_
     .with_annotations(&fixture.root.join("annotations"))
     .unwrap();
     let described = crate::reading::subject(Some("sceTinyThunk"), &fixture.owner);
+    let returns = crate::reading::signature_about([(crate::Sourced::Function, "returns")]);
     reset_counts();
     let code = Code::open(&fixture.root.join("store"), &fixture.owner);
     for _ in 0..32 {
         assert!(matches!(
-            code.reading_verdict(
-                &session,
-                &source,
-                described.clone(),
-                ReadingAbout::Signature,
-                Some(&nid)
-            ),
+            code.reading_verdict(&session, &source, described.clone(), returns, Some(&nid)),
             Verdict::Holds
         ));
     }
@@ -87,13 +81,7 @@ fn caller_sources_share_one_scan_per_image_in_gate_check_and_save_with_uncached_
         // Taking away cache reuse must violate the same operation-count limit.
         code.images.borrow_mut().clear();
         assert!(matches!(
-            code.reading_verdict(
-                &session,
-                &source,
-                described.clone(),
-                ReadingAbout::Signature,
-                Some(&nid)
-            ),
+            code.reading_verdict(&session, &source, described.clone(), returns, Some(&nid)),
             Verdict::Holds
         ));
     }

@@ -332,7 +332,9 @@ headers declare as a type (`clockid_t`) is that header's: no typedef of ours.
   the field and the functions follow from the file, and check holds them each time. A `reading`
   that the tool could not follow is evidence as any other: the header and the manual say nothing of
   it, and the save, the review and check (`pending: reading-not-followed`) say that the tool did not
-  verify it. One whose image is not in the store is `reading-not-verified`, as everywhere.
+  verify it. An image that is not among the firmware's system libraries in the store is refused as
+  `reading-image-mismatch`, a misspelt name as one that only the other platform has. Where the store
+  has none of the firmware's libraries, the source is `reading-not-verified`, as everywhere.
   Such a source proves the value under assumptions that nothing checks:
   - Code that is not read keeps no address of the structure for later.
   - A write through a pointer that nothing ties to the structure does not reach it. For a function
@@ -829,6 +831,28 @@ a described function, the instruction must belong to it or one of its direct
 callees, including tail calls. Transitive callees do not qualify. A source at
 data bytes still requires the model source's nonempty fields; it has no
 instruction to compare against the listing.
+
+A reading is of the entry's own image. For two kinds of function a source of the
+signature may name another one as its `image`, a caller's on the same platform and
+firmware, because the function's own code shows nothing of the choice:
+
+- a function that is one indirect `jmp` (ATL-107.47): its `returns`, its `arity` and the
+  `name` and `type` of its parameters, at an instruction of a function that calls it in
+  a measured image;
+- a function that passes the parameter on unchanged to a system call on every way
+  through it (atl-107.92): the `name` and the `type` of that parameter, at a call of the
+  function in any system library.
+
+The entry has no key for either: the gate and `check` read both in the images each time.
+Any other source of another image is refused as `reading-image-mismatch`, with the reason
+where the parameter, the call or the image's name is the reason. A name that is none of the
+firmware's system libraries in the store is refused too. Without a store nothing says whether a
+caller may be cited, so each signature source of another image, of any function, is not
+verified (`reading-not-verified`).
+
+What the function passes on is read, and not how many arguments the system call takes. A
+register that the function never touches is passed on too, so an arity that is too high lets
+a parameter that is none cite a call. The arity has its own source, which has to show it.
 
 ## Persistent structure identity (ATL-107.15)
 

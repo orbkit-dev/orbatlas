@@ -14,6 +14,8 @@ const CALLER_IMAGE: &str = "libSceTinyCaller.sprx";
 #[path = "thunk_callers/fixture.rs"]
 mod fixture;
 use fixture::Fixture;
+#[path = "thunk_callers/passed.rs"]
+mod passed;
 
 fn function(name: &str) -> FunctionId {
     FunctionId::base(tiny::TINY, atlas_shared::nid(name))
@@ -138,8 +140,15 @@ fn accepted_edits(app: &App, f: &FunctionId, caller: &Source) -> Vec<Edit> {
             also: vec![],
         },
     ];
+    let open = reasons(app, f, &edits, &own);
+    edits.extend(open);
+    edits
+}
+
+/// A reason for each item and step that `edits` leave open.
+fn reasons(app: &App, f: &FunctionId, edits: &[Edit], own: &Source) -> Vec<Edit> {
     let preview = app
-        .preview_submit_function(submission(app, f, edits.clone()))
+        .preview_submit_function(submission(app, f, edits.to_vec()))
         .unwrap();
     let keys = preview
         .reading
@@ -160,13 +169,13 @@ fn accepted_edits(app: &App, f: &FunctionId, caller: &Source) -> Vec<Edit> {
                 })
                 .map(words::step_key),
         );
-    edits.extend(keys.map(|item| Edit::ReadingOpen {
+    keys.map(|item| Edit::ReadingOpen {
         function: f.clone(),
         item,
         reason: Some("Synthetic evidence still needed".into()),
         source: own.clone(),
-    }));
-    edits
+    })
+    .collect()
 }
 
 fn image_mismatch(result: SubmitResult) {

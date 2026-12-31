@@ -169,8 +169,42 @@ as a whole function consisting of one indirect `jmp` may cite a caller in anothe
 image of the same platform and firmware. Set the source's `image` to that caller image.
 The cited instruction must belong to a function whose measured import binding calls this
 export's NID. An image-wide import or a matching function name does not suffice. The gate
-measures the thunk from its own binary; the submission cannot declare it. Other steps and
-functions keep the ordinary image refusal. Saved and published sources retain the caller image.
+measures the thunk from its own binary; the submission cannot declare it.
+
+A parameter that a function passes on unchanged to a system call has the same way out, for its name
+and its type only (atl-107.92): the function's code shows nothing of it, so the source may cite a
+call of the function in another image. Set `image` to the file name of a system library of the same
+platform and firmware, measured or not, `at` to the call and `insn` to what the listing prints there:
+
+```json
+{"edit":"param","function":{"library":"libSceTiny","function":"<NID>"},"index":1,"part":"type",
+ "text":"uint64_t","source":{"kind":"model-reading","model":"<model>",
+ "image":"libSceTinyUser.sprx","at":"0x4a0","insn":"call sceTinyCreate"}}
+```
+
+The gate reads both sides in the images. In the function, the parameter's register must reach a
+`syscall`, or a call of or a jump to a system call stub, on every way, before anything reads or
+changes it. A move to another register reads it, but for `mov r10, rcx`, which a system call's fourth
+argument needs; r10 then holds the parameter too. After the system call neither register may be read,
+in the function, in the rest of a stub, or in a function that is called or jumped to while they still
+hold the parameter. A jump through a register, as a stub's to what sets errno, is followed where the
+code shows its address. Any other jump through a register or memory is refused while the parameter's own
+register holds it, and wherever the jump may stay in its function, as one through a jump table: its
+cases find the fourth parameter in r10. A jump leaves where it goes to an import by name, or where
+three things together show it: the function closed a frame of its own before it, the target is a pointer
+loaded whole and at no index, and the function has no instruction that no way is seen to lead to. Jump
+tables are not read here. A place that a jump or a call goes to and that has no entry in the image's list
+of functions, as assembly without unwind information, is read from its address on: by the same rules, to a `ret`, or into the next function of the list. One outside the code
+of the image, one inside a listed function where none of its instructions begins, and a byte that does
+not decode are refused. So is a `ret` or a jump out of a function that finds something else than the
+return address on the stack while a register holds the parameter. In the caller, the instruction at `at` must be a call
+of, or a jump to, this export by its NID and library: not the instruction that sets the argument, and
+not a call of another function. A refusal says which of the two does not hold.
+The function's own instructions remain the source of its other parameters, its arity, its return and
+every text, that of the parameter's `doc` too.
+
+Other steps and functions keep the ordinary image refusal. Saved and published sources retain the
+caller image.
 `arity` counts every integer argument, up to 22: the seventh and those after it are on the stack,
 and `step:param:6` is the seventh. An arity the measured stack bounds contradict is refused, and
 the arity's row in `function_steps` carries a `basis` for a count above six: how many are on the

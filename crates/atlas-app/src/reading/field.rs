@@ -235,18 +235,27 @@ pub(crate) fn field_uses(
     out
 }
 
+/// Why there is no image of a name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum NoImage {
+    /// The store has the firmware's system libraries, and none of this name.
+    NotThere(String),
+    /// It cannot be said: the store has none of the firmware's libraries, or a file is not read.
+    Unread(String),
+}
+
 /// The image that `name` is of `owner`'s platform and firmware, in the shape a measured one has:
 /// a measured library's, else the file of that name among the firmware's system libraries.
-fn image_named(
+pub(super) fn image_named(
     code: &crate::code::Code,
     owner: &Value,
     name: &str,
     root: Option<&Path>,
-) -> Result<std::sync::Arc<Value>, String> {
+) -> Result<Arc<SourceMeasurement>, NoImage> {
     if let Ok(measured) = code.source_measurement(owner, name, root) {
-        return Ok(std::sync::Arc::clone(&measured.selected));
+        return Ok(measured);
     }
-    code.system_file(owner, name, || {
+    let file = code.system_file(owner, name, || {
         let platform = owner["image"]["platform"]
             .as_str()
             .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
@@ -259,21 +268,27 @@ fn image_named(
             let path =
                 path.filter(|path| path.is_file() && path.file_name() == Some(name.as_ref()));
             if let Some(path) = path {
-                let raw = std::fs::read(&path).map_err(|e| format!("{name}: {e}"))?;
+                let raw =
+                    std::fs::read(&path).map_err(|e| NoImage::Unread(format!("{name}: {e}")))?;
                 found.push((format!("/{directory}/{name}"), atlas_shared::sha256(&raw)));
             }
         }
         let Some((path, sha256)) = found.first() else {
-            return Err(format!(
+            let why = format!(
                 "no measurement identifies the image {name:?}, and the store has no system \
                  library of that name for {platform} {firmware}"
-            ));
+            );
+            let there = LIBRARIES.iter().any(|dir| base.join(dir).is_dir());
+            return Err(match there {
+                true => NoImage::NotThere(why),
+                false => NoImage::Unread(why),
+            });
         };
         if found.iter().any(|(_, other)| other != sha256) {
-            return Err(format!(
+            return Err(NoImage::Unread(format!(
                 "the store has different images named {name} for {platform} {firmware}, and the \
                  source does not say which"
-            ));
+            )));
         }
         Ok(json!({
             "library": name.split('.').next().unwrap_or(name),
@@ -282,7 +297,11 @@ fn image_named(
             "functions": {},
             "unmeasured": true,
         }))
-    })
+    })?;
+    Ok(Arc::new(SourceMeasurement {
+        complete: Arc::clone(&file),
+        selected: file,
+    }))
 }
 
 /// Whether `source`, read in an image that is none of the library's, shows the value `value` of a
@@ -304,8 +323,9 @@ pub(crate) fn value_read(
         );
     };
     let measured = match image_named(code, owner, name, root) {
-        Ok(measured) => measured,
-        Err(why) => return Held::Unread(why),
+        Ok(measured) => Arc::clone(&measured.selected),
+        Err(NoImage::NotThere(why)) => return refused("reading-image-mismatch", "image", why),
+        Err(NoImage::Unread(why)) => return Held::Unread(why),
     };
     let ceilings = code.ceilings(owner, root);
     let read = code.reading_image(&measured, |image, evidence| {

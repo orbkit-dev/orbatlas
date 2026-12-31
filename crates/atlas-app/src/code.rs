@@ -685,12 +685,12 @@ impl Code {
 
     /// The system library `name` of `owner`'s platform and firmware, found once. One that is not
     /// there is looked for again.
-    pub(crate) fn system_file(
+    pub(crate) fn system_file<E>(
         &self,
         owner: &serde_json::Value,
         name: &str,
-        find: impl FnOnce() -> Result<serde_json::Value, String>,
-    ) -> Result<Arc<serde_json::Value>, String> {
+        find: impl FnOnce() -> Result<serde_json::Value, E>,
+    ) -> Result<Arc<serde_json::Value>, E> {
         let image = &owner["image"];
         let version = format!("{:?}", (&image["platform"], &image["firmware"]));
         let key = (version, name.to_string());
@@ -807,30 +807,36 @@ impl Code {
         about: crate::reading::ReadingAbout,
         export: Option<&str>,
     ) -> crate::corpus_source::Verdict {
-        let caller = if matches!(about, crate::reading::ReadingAbout::Signature) {
-            export.and_then(|nid| {
-                let measured = session.shown_measured().ok()?;
-                crate::reading::signature_caller(
-                    self,
-                    source,
-                    measured,
-                    &described,
-                    nid,
-                    session.annotations_root.as_deref().and_then(Path::parent),
-                )
-            })
-        } else {
-            None
+        use crate::reading::{Caller, ReadingAbout};
+        let (ReadingAbout::Signature(parts), Some(nid), Ok(measured)) =
+            (about, export, session.shown_measured())
+        else {
+            return self.quoted(session, None).verdict(source, described, about);
         };
-        if let Some((caller, start)) = caller {
-            return self
-                .with_opened_of(session, &caller, Vec::new(), |o, naming| {
+        let entry = session.function_entry(nid);
+        let entry = entry.map(|i| &session.names()["functions"][i]["params"]);
+        let of = crate::reading::Described {
+            owner: measured,
+            subject: described.clone(),
+            nid,
+            params: entry.and_then(|p| p.as_array()).map(Vec::as_slice),
+            names: session.names(),
+        };
+        let root = session.annotations_root.as_deref().and_then(Path::parent);
+        match crate::reading::signature_caller(self, source, &of, parts, root) {
+            Caller::Of(caller, start) => self
+                .with_opened_of(session, &caller.selected, Vec::new(), |o, naming| {
                     Ok(o.evidence
                         .verify(&o.image, naming, source, Ok(Some(start)), about))
                 })
-                .unwrap_or_else(crate::corpus_source::Verdict::Unverified);
+                .unwrap_or_else(crate::corpus_source::Verdict::Unverified),
+            Caller::Own(Some(why)) => {
+                let own = measured["image"]["name"].as_str().unwrap_or("?");
+                crate::reading::mismatch(source, own, Some(&why))
+            }
+            Caller::Unread(why) => crate::corpus_source::Verdict::Unverified(why),
+            Caller::Own(None) => self.quoted(session, None).verdict(source, described, about),
         }
-        self.quoted(session, None).verdict(source, described, about)
     }
 
     /// What the readings in the image `session` shows are held to: its code, listed with the names
@@ -1293,6 +1299,16 @@ pub(crate) struct Quoted<'a> {
 }
 
 impl Quoted<'_> {
+    /// With the names of `functions` too, each by its NID: a caller of another library quotes the
+    /// function that it calls by the name names/ gives it.
+    pub(crate) fn naming_also(mut self, functions: impl Iterator<Item = String>) -> Self {
+        if let Ok((_, naming)) = &mut self.read {
+            let names = functions.map(|name| (atlas_shared::nid(&name), name));
+            naming.image.names.extend(names);
+        }
+        self
+    }
+
     pub(crate) fn verdict(
         &self,
         source: &serde_json::Value,
