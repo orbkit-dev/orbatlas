@@ -1380,6 +1380,10 @@ fn reach_into(
     .then_some(Ran::Cancelled)
 }
 
+/// The stack of a thread that measures, a main thread's: the reading calls itself as deep as the code
+/// goes, and a full stack ends the command without naming the library.
+const STACK: usize = 8 << 20;
+
 /// `make` of each of `all`, at most four at once, and `done` with each in the order of `all`, in this
 /// thread, as soon as it and those before it are made. Whether `done` ended it: it answers false, and
 /// none that was not begun is made.
@@ -1395,7 +1399,7 @@ fn side_by_side<T: Sync, R: Send>(
         for _ in 0..workers {
             let send = send.clone();
             let (next, ended, make) = (&next, &ended, &make);
-            scope.spawn(move || {
+            let work = move || {
                 while !ended.load(Ordering::Relaxed) {
                     let n = next.fetch_add(1, Ordering::Relaxed);
                     let Some(one) = all.get(n) else { break };
@@ -1403,7 +1407,11 @@ fn side_by_side<T: Sync, R: Send>(
                         break;
                     }
                 }
-            });
+            };
+            std::thread::Builder::new()
+                .stack_size(STACK)
+                .spawn_scoped(scope, work)
+                .expect("a thread starts");
         }
         drop(send);
         let mut waiting = BTreeMap::new();
