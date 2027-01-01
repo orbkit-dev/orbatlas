@@ -13,7 +13,7 @@ use atlas_choices::names::{constant_set_sizes, SCHEMA};
 use atlas_choices::reach::{self, accesses, largest, lay, said, unplaced};
 use atlas_format::measured::{Structure, StructureRecord};
 use atlas_format::reach::{
-    Access, Argument, By, Copied, Counts, Direction, Function, Handed, Length, Reach,
+    Access, Argument, By, Copied, Counts, Direction, Function, Handed, Length, OwnCopy, Reach,
 };
 use serde_json::{json, Map, Value};
 use support::check;
@@ -544,6 +544,124 @@ fn starts_of_fields(doc: &Value) -> BTreeSet<u64> {
     let accesses = accesses(&record(doc), None);
     let starts = atlas_choices::names::access_starts(&accesses, &[]);
     starts.into_iter().map(|(offset, _)| offset).collect()
+}
+
+/// A read of `width` bytes of the library's own copy, which two instructions made.
+fn own(offset: i64, width: u64, at: u64) -> OwnCopy {
+    OwnCopy {
+        offset,
+        width,
+        at,
+        function: 0x200,
+        copied: vec![0x110, 0x118],
+        through: vec![0x20],
+    }
+}
+
+/// [`with_copies`], and reads of the library's own copy.
+fn with_own(doc: Value, accesses: Vec<Access>, copies: Vec<Copied>, own: Vec<OwnCopy>) -> Value {
+    let mut read = reading(&["stored"], accesses);
+    read.functions[0].arguments[0].copies = copies;
+    read.functions[0].arguments[0].own_copy = own;
+    let mut doc = doc;
+    lay(&mut doc, &json!(read)).expect("a reading of the image");
+    doc
+}
+
+/// The library copies the structure and reads a field of its copy: the field begins there, and what
+/// is said of it names the instruction that copied and the one that read. The control is the copy
+/// alone, whose pieces begin no field.
+#[test]
+fn a_read_of_the_library_s_own_copy_begins_a_field() {
+    let whole = || vec![copy(0, 24, &[0x110, 0x114])];
+    let fields = divided(&[
+        (0, "unmeasured0", "uint8_t[4]"),
+        (4, "mode", "uint32_t"),
+        (8, "unmeasured8", "uint8_t[16]"),
+    ]);
+    let doc = with_own(image(), copied(), whole(), vec![own(4, 4, 0x210)]);
+    assert_eq!(BTreeSet::from([0, 4]), starts_of_fields(&doc));
+    assert_eq!(Vec::<&str>::new(), codes(&fields, &doc));
+    let control = with_own(image(), copied(), whole(), Vec::new());
+    assert_eq!(BTreeSet::from([0]), starts_of_fields(&control));
+    assert_eq!(vec![NOT_AT_A_START], codes(&fields, &control));
+    let all = accesses(&record(&doc), None);
+    let of = all.iter().find(|a| a.offset == 4).expect("the read");
+    assert_eq!(
+        said(of).expect("read in the code"),
+        "read in the code at 0x210 (fn_200), through the call at 0x20, of the library's own copy of \
+         the structure, copied at 0x110 and 0x118; no run saw it, and it may be on a way that no \
+         run takes"
+    );
+    let mut many = own(4, 4, 0x210);
+    many.copied = (0x110..0x118).collect();
+    let doc = with_own(image(), copied(), whole(), vec![many]);
+    let all = accesses(&record(&doc), None);
+    let of = all.iter().find(|a| a.offset == 4).and_then(said);
+    let of = of.expect("read in the code");
+    assert!(
+        of.contains("copied at 0x110, 0x111, 0x112, 0x113, 0x114, 0x115 and 2 other instructions"),
+        "{of}"
+    );
+}
+
+/// It gives no size, and what goes past a size is evidence against it, as an access is.
+#[test]
+fn a_read_of_the_library_s_own_copy_gives_no_size() {
+    let alone = with_own(image(), Vec::new(), Vec::new(), vec![own(4, 4, 0x210)]);
+    assert_eq!(BTreeSet::from([4]), starts_of_fields(&alone));
+    assert_eq!(None, sized(&alone));
+    assert!(reach::is_read_only(&alone["structures"][key()]));
+
+    let whole = || vec![copy(0, 24, &[0x110, 0x114])];
+    let of = |offset| with_own(image(), copied(), whole(), vec![own(offset, 4, 0x210)]);
+    assert_eq!(Some((24, true)), sized(&of(20)));
+    assert_eq!(None, sized(&of(24)));
+    let why = reach::copies_refused(&[(&key(), record(&of(24)))]).expect("refused");
+    assert!(
+        why.contains("the access at 0x210 is of 4 bytes at +24"),
+        "{why}"
+    );
+
+    // A cited length.
+    let cites = |offset: i64| {
+        let mut read = reading(&["stored"], vec![write(0, 4, 0x130)]);
+        read.functions[0].arguments[0].lengths = vec![length(0x10, &[0x120])];
+        read.functions[0].arguments[0].own_copy = vec![own(offset, 4, 0x210)];
+        let mut doc = image();
+        lay(&mut doc, &json!(read)).expect("a reading of the image");
+        refused(&doc, reads("0x120")).0
+    };
+    assert_eq!(cites(12), Vec::<&str>::new());
+    assert!(cites(16).contains(&NO_SIZE));
+
+    // The writes of a pointer followed completely.
+    let writes = |offset: i64| {
+        let mut read = reading(&[], vec![write(0, 8, 0x130)]);
+        read.functions[0].arguments[0].own_copy = vec![own(offset, 4, 0x210)];
+        let mut doc = image();
+        lay(&mut doc, &json!(read)).expect("a reading of the image");
+        sized(&doc)
+    };
+    assert_eq!((writes(4), writes(8)), (Some((8, true)), None));
+}
+
+/// A run that saw the instruction through the same argument stands, and one that saw it at another
+/// place contradicts the reading.
+#[test]
+fn a_run_s_record_of_the_same_read_stands() {
+    let run = |offset: i64| {
+        ran(
+            image(),
+            Some(24),
+            json!([saw(offset, 4, "read", false, 0x210)]),
+        )
+    };
+    let laid = |offset| with_own(run(offset), Vec::new(), Vec::new(), vec![own(4, 4, 0x210)]);
+    let all = accesses(&record(&laid(4)), None);
+    assert_eq!((1, None), (all.len(), said(&all[0])));
+    assert!(reach::contradictions(&laid(4)).is_empty());
+    assert_eq!(1, reach::contradictions(&laid(8)).len());
 }
 
 /// As [`with`] the pointer stored elsewhere, and `copies` of what it points at.

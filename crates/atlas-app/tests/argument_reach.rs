@@ -13,7 +13,7 @@ use std::path::Path;
 use atlas_app::workbench::Workbench;
 use atlas_app::{layouts, NamesPath, Part, Session, Sourced};
 use atlas_format::reach::{
-    self, Access, Argument, By, Copied, Counts, Direction, Function, Length, Reach,
+    self, Access, Argument, By, Copied, Counts, Direction, Function, Length, OwnCopy, Reach,
 };
 use atlas_shared::nid;
 use serde_json::json;
@@ -141,6 +141,50 @@ fn codes(s: &Session) -> Vec<&'static str> {
 fn joined(block: &[String]) -> String {
     let text = block.join("\n").replace("\"\n", "\n").replace(" \"", " ");
     text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A read of the library's own copy divides the layout where the bytes came from, and the header, the
+/// findings and the evidence name the instruction that copied them and the one that read. The control:
+/// without it the same split is refused.
+#[test]
+fn a_layout_is_divided_where_the_library_reads_its_own_copy() {
+    let with = |own_copy: Vec<OwnCopy>| {
+        let mut read = reading();
+        read.functions[0].arguments[0].own_copy = own_copy;
+        let dir = scratch();
+        let wb = Workbench::new(named(session(&dir, Some(&read)), PARAM, "SceImeParam"));
+        (dir, wb)
+    };
+    let own = OwnCopy {
+        offset: 8,
+        width: 4,
+        at: 0x940,
+        function: 0x930,
+        copied: vec![0x598, 0x59c],
+        through: vec![0x5b0],
+    };
+    let (_dir, mut wb) = with(vec![own]);
+    wb.split(PARAM, 8).expect("splits");
+    wb.take_type(PARAM, 1, 1)
+        .expect("typed from the read of the copy");
+    let said =
+        "read in the code at 0x940 (fn_930), through the call at 0x5b0, of the library's own \
+                copy of the structure, copied at 0x598 and 0x59c; no run saw it, and it may be on a way \
+                that no run takes";
+    let block = joined(&wb.structure_block(PARAM));
+    assert!(
+        block.contains("begins, read in the code at 0x940"),
+        "{block}"
+    );
+    assert!(block.contains(said), "{block}");
+    let findings = wb.layout_findings(PARAM).into_iter().map(|i| i.text);
+    let findings = findings.collect::<Vec<_>>().join("\n");
+    assert!(findings.contains(said), "{findings}");
+    let evidence = wb.session.structure_evidence(PARAM).join("\n");
+    assert!(evidence.contains(said), "{evidence}");
+
+    let (_dir, mut wb) = with(Vec::new());
+    wb.split(PARAM, 8).expect_err("only a clear");
 }
 
 /// The bytes a callee writes divide the layout a run only cleared, and each view says where they

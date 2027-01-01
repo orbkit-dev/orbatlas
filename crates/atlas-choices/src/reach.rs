@@ -29,6 +29,10 @@
 //!   size only where a source of the entry, a person's or a model's reading, cites the instruction
 //!   that sets the number as the structure's `size`, and nothing known of the argument says
 //!   another ([`cited_size`]). Without the source the pair is shown, and proposes nothing.
+//! - **The library's own copy** (atl-107.99). A read of the library's copy of the structure
+//!   ([`OwnCopy`]) begins a field at the place its bytes were copied from, as a read through the
+//!   pointer does. It gives no size; one past a size says that size is none, as an access does. It
+//!   may stand on a way that no run takes, and its text says so.
 //! - **They disagree** where the reading has a run's instruction, and at no offset the run saw
 //!   ([`contradictions`]). Neither is taken.
 
@@ -36,7 +40,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use atlas_format::measured::{read as model, Access, Basis, Extent, Structure, StructureRecord};
-use atlas_format::reach::{self, Argument, By, Copied, Direction, Length, Reach};
+use atlas_format::reach::{self, Argument, By, Copied, Direction, Length, OwnCopy, Reach};
 use atlas_shared::types::{type_size, TypeSizes};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -49,6 +53,9 @@ pub const READ: &str = "read";
 
 /// What the [`Access::rest`] of a piece of a copy has ([`is_piece`]).
 pub const PIECE: &str = "piece";
+
+/// What the [`Access::rest`] of a read of the library's own copy has: the instructions that made it.
+pub const OWN: &str = "own_copy";
 
 /// The code of a run and a reading that have one instruction at different offsets.
 pub const CONTRADICTION: &str = "reading-contradicts-measured";
@@ -206,6 +213,37 @@ fn as_access(l: &Laid, a: &reach::Access, offset: i64) -> Access {
     }
 }
 
+/// `own`, a read of the library's own copy, as a run's accesses are, at the place in the structure.
+/// ⚠ `rest` says that it is of a copy ([`said`]).
+fn as_own_access(l: &Laid, own: &OwnCopy) -> Access {
+    let mut read = as_access(l, &access_of(own), own.offset);
+    let copied: Vec<String> = own.copied.iter().map(|c| format!("{c:#x}")).collect();
+    read.rest.insert(OWN.into(), json!(copied));
+    // A piece of a copy made through the pointer is another read.
+    read.rest.remove(PIECE);
+    read
+}
+
+/// The read `own` is, but for whose bytes it reads.
+fn access_of(own: &OwnCopy) -> reach::Access {
+    reach::Access {
+        offset: own.offset,
+        width: own.width,
+        access: Direction::Read,
+        at: own.at,
+        function: own.function,
+        fill: None,
+        steps: Vec::new(),
+        through: own.through.clone(),
+    }
+}
+
+/// Every access of the structure's bytes: through the pointer, and to the library's own copy.
+fn every_access(argument: &Argument) -> impl Iterator<Item = reach::Access> + '_ {
+    let own = argument.own_copy.iter().map(access_of);
+    argument.accesses.iter().cloned().chain(own)
+}
+
 /// Whether `run`, a run's access, is of the instruction and the kind of `a`.
 fn same_instruction(run: &Access, a: &reach::Access) -> bool {
     run.access == word(a.access)
@@ -251,11 +289,13 @@ pub fn accesses(record: &Structure, size: Option<u64>) -> Vec<Access> {
         }
     }
     let runs = out.len();
-    for a in &l.argument.accesses {
-        let Some(offset) = place(a, size) else {
-            continue;
-        };
-        let read = as_access(&l, a, offset);
+    let through = l.argument.accesses.iter().filter_map(|a| {
+        let offset = place(a, size)?;
+        Some((a.clone(), as_access(&l, a, offset)))
+    });
+    let own = l.argument.own_copy.iter();
+    let own = own.map(|o| (access_of(o), as_own_access(&l, o)));
+    for (a, read) in through.chain(own) {
         let known = |x: &Access| {
             (x.offset, x.width, &x.access, &x.at)
                 == (read.offset, read.width, &read.access, &read.at)
@@ -264,7 +304,7 @@ pub fn accesses(record: &Structure, size: Option<u64>) -> Vec<Access> {
         if inside
             && !out[..runs]
                 .iter()
-                .any(|run| same_instruction(run, a) && run.offset == offset)
+                .any(|run| same_instruction(run, &a) && run.offset == read.offset)
             && !out[runs..].iter().any(known)
         {
             out.push(read);
@@ -412,10 +452,10 @@ fn copied_size(records: &[(&str, Structure)]) -> Option<Result<(usize, Extent), 
         })
         .next();
     let past = run.or_else(|| {
-        let accesses = read.iter().flat_map(|(_, l)| &l.argument.accesses);
+        let accesses = read.iter().flat_map(|(_, l)| every_access(&l.argument));
         accesses
             // An element of an array of the structure is where it is in the structure.
-            .map(|a| (place(a, Some(copy.bytes)).unwrap_or(a.offset), a))
+            .map(|a| (place(&a, Some(copy.bytes)).unwrap_or(a.offset), a))
             .find(|(offset, a)| outside(*offset, a.width))
             .map(|(offset, a)| (offset, a.width, format!("{:#x}", a.at)))
     });
@@ -651,8 +691,8 @@ fn says_another(records: &[(&str, Structure)], bytes: u64) -> Option<String> {
         .iter()
         .filter_map(|(_, r)| Some(laid(r)?.argument))
         .collect();
-    let accesses = read.iter().flat_map(|a| &a.accesses).map(|a| {
-        let offset = place(a, Some(bytes)).unwrap_or(a.offset);
+    let accesses = read.iter().flat_map(every_access).map(|a| {
+        let offset = place(&a, Some(bytes)).unwrap_or(a.offset);
         (offset, a.width, format!("{:#x}", a.at))
     });
     if let Some((offset, width, at)) = runs.chain(accesses).find(|(o, w, _)| past(*o, *w)) {
@@ -747,7 +787,8 @@ fn by_reading(records: &[(&str, Structure)]) -> Option<(usize, Extent)> {
         let runs = r.accesses.iter().filter_map(Access::end);
         let extents = [&r.write_extent, &r.access_extent];
         let extents = extents.into_iter().flatten().map(|e| e.bytes);
-        let read = laid(r).into_iter().flat_map(|l| l.argument.accesses);
+        let read = laid(r).into_iter();
+        let read = read.flat_map(|l| every_access(&l.argument).collect::<Vec<_>>());
         let reading = read.filter_map(|a| {
             // An index that is no element's of the structure starts where it says.
             let at = place(&a, Some(extent.bytes)).unwrap_or(a.offset);
@@ -863,10 +904,7 @@ pub fn contradictions(measured: &Value) -> Vec<(String, String)> {
             continue;
         };
         for run in &record.accesses {
-            let read: Vec<&reach::Access> = l
-                .argument
-                .accesses
-                .iter()
+            let read: Vec<reach::Access> = every_access(&l.argument)
                 .filter(|a| same_instruction(run, a))
                 .collect();
             if read.is_empty() || read.iter().any(|a| may_be_at(a, run.offset)) {
@@ -888,6 +926,9 @@ pub fn contradictions(measured: &Value) -> Vec<(String, String)> {
     }
     out
 }
+
+/// The most instructions of a copy a sentence names; the reach file has them all.
+const SHOWN: usize = 6;
 
 /// The place `at` in the code of `function`, reached `through` calls, for a reader.
 fn place_said(at: &str, function: &str, through: &[String]) -> String {
@@ -932,8 +973,31 @@ pub fn said(access: &Access) -> Option<String> {
         true => ", a piece of a copy, which begins no field",
         false => "",
     };
+    let own = access.rest.get(OWN).map_or_else(String::new, |copied| {
+        let copied: Vec<&str> = copied
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let copied = match copied.as_slice() {
+            [] => "?".to_string(),
+            [one] => one.to_string(),
+            [all @ .., last] if all.len() < SHOWN => format!("{} and {last}", all.join(", ")),
+            all => format!(
+                "{} and {} other instructions",
+                all[..SHOWN].join(", "),
+                all.len() - SHOWN
+            ),
+        };
+        format!(", of the library's own copy of the structure, copied at {copied}")
+    });
+    let way = match own.is_empty() {
+        true => "",
+        false => ", and it may be on a way that no run takes",
+    };
     Some(format!(
-        "{}{steps}{piece}; no run saw it",
+        "{}{steps}{piece}{own}; no run saw it{way}",
         place_said(access.at.as_deref().unwrap_or("?"), function, &calls)
     ))
 }

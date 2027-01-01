@@ -450,6 +450,13 @@ review, the header and the site:
   copies an object with loads as wide as its registers, and lets the last one overlap the one before:
   where such a load begins says nothing of the fields. Another access that begins there does. It
   holds for the reading alone: an access a run saw begins a field as before.
+- **A read of the library's own copy** ([`own_copy`](measure.md#the-librarys-own-copy),
+  atl-107.99) begins a field and touches its bytes at the place they were copied from, as a read through
+  the argument does. Every text names the instruction that reads the copy and those that made it:
+  "read in the code at 0x210 (fn_200), of the library's own copy of the structure, copied at 0x110 and
+  0x118". The text says too that the read may be on a way that no run takes, for the reading follows
+  ways that [exclude each other](measure.md#the-librarys-own-copy). It gives no size; one that goes past a size the reading would give refuses that size, as an
+  access does.
 - **An element of an array** (an access with `steps`) counts only where every step is at least the
   structure's size and the access begins in the first element or the one before it. It is then at
   one offset of the structure, whatever the index is. A smaller step is an array inside the
