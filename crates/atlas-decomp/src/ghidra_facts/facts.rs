@@ -70,7 +70,9 @@ pub fn facts_annotated(
     // ps4-abi decision-41: every constant set names/ binds, an enum decomp knows before anything
     // names it; then the structures, in names/ order, each after those it holds. One path with
     // the site's type pages (ATL-35).
-    let told = Told::of(libraries, libc.families);
+    let image_names = told_names(annotations);
+    let own = image_names.values().map(String::as_str).collect();
+    let told = Told::of_image(libraries, libc.families, &own);
     out.commands.extend(told.commands.iter().cloned());
     out.described = told.described.clone();
     out.enums = told
@@ -88,9 +90,9 @@ pub fn facts_annotated(
     }
     out.structures = told.structures.clone();
     out.sized = told.sized.clone();
+    out.opaque = told.opaque.clone();
     // Image types are laid before function commands by the decompiler session, including
     // types introduced later in the same edit batch. Recognize only layouts we can send.
-    let image_names = told_names(annotations);
     let mut structs = told.structs.clone();
     for structure in &annotations.structures {
         if image_structure_command(structure, &image_names, &out).is_ok() {

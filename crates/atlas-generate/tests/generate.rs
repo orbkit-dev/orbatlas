@@ -2921,6 +2921,53 @@ fn catalog_prototype_headers_compile_in_c_and_cxx_with_removed_declaration_contr
     }
 }
 
+/// atl-107.89: an opaque structure two functions point to is declared once, as an incomplete type,
+/// and the header compiles as C and as C++. The controls: its declaration taken away, its size asked
+/// for, and arithmetic on a pointer to it do not compile.
+#[test]
+fn an_opaque_structure_is_declared_once_in_c_and_cxx_with_layout_controls() {
+    let mut doc = names_doc();
+    let entry = json!({"structure": "SceImeDevice",
+        "id": format!("str_{}", "5a".repeat(32)), "opaque": true,
+        "sources": [{"for": ["structure"], "kind": "reading", "image": "libSceIme.sprx",
+            "at": "0x0", "note": "a source written for a test"}]});
+    match doc["structures"].as_array_mut() {
+        Some(list) => list.push(entry),
+        None => doc["structures"] = json!([entry]),
+    }
+    function_of(&mut doc, "sceImeGetPanelSize")["params"][0]["type"] = json!("SceImeDevice *");
+    function_of(&mut doc, "sceImeGetPanelSize")["params"][1]["type"] = json!("SceImeDevice **");
+    let (result, scratch) = generated(Some(&doc), None);
+    result.unwrap_or_else(|e| panic!("{e}"));
+    let include = scratch.0.join("include");
+    let path = include.join("orbis/libSceIme.h");
+    let header = std::fs::read_to_string(&path).unwrap();
+    let declaration = "typedef struct SceImeDevice SceImeDevice;";
+    assert_eq!(1, header.matches(declaration).count(), "{header}");
+    assert!(!header.contains("struct SceImeDevice {"), "{header}");
+    let compiles = |text: &str, cxx| {
+        std::fs::write(&path, text).unwrap();
+        let done = compile_header(&include, "libSceIme.h", cxx);
+        let error = String::from_utf8_lossy(&done.stderr).into_owned();
+        done.status.success().then_some(()).ok_or(error)
+    };
+    for cxx in [false, true] {
+        compiles(&header, cxx).unwrap_or_else(|e| panic!("C++={cxx}: {e}"));
+        for bad in [
+            header
+                .replace(declaration, "")
+                .replace("struct SceImeDevice;", ""),
+            format!("{header}enum {{ SIZE = sizeof(SceImeDevice) }};\n"),
+            format!(
+                "{header}static inline SceImeDevice *next(SceImeDevice *d) {{ return d + 1; }}\n"
+            ),
+        ] {
+            let error = compiles(&bad, cxx).expect_err("a control compiles");
+            assert!(error.contains("SceImeDevice"), "{error}");
+        }
+    }
+}
+
 #[test]
 fn every_scalar_prototype_header_compiles_with_unknown_type_control() {
     for (spelling, _) in atlas_choices::described::SCALARS {

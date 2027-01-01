@@ -4,7 +4,9 @@
 //! Declarations: a names/ declaration as a decomp prototype line.
 
 use super::*;
-use atlas_choices::described::{has_signature, spaced, types_named, FunctionPointer};
+use atlas_choices::described::{
+    array_of_incomplete, has_signature, spaced, types_named, FunctionPointer,
+};
 
 /// A chosen declaration after the prototype generator's complete type mapping.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,7 +70,8 @@ pub(super) fn prototype_line_as(
         // so an unknown element's fallback cannot be mistaken for an applied type.
         let array = spelling
             .split_once('[')
-            .filter(|_| parameter && !has_signature(spelling));
+            .filter(|_| parameter && !has_signature(spelling))
+            .filter(|_| !array_of_incomplete(spelling, structs));
         if let Some((base, _)) = array {
             decomp_type_as(&format!("{base} *"), structs, keep)
         } else {

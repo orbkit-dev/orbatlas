@@ -316,7 +316,12 @@ pub(super) fn scalar_commands(
 
 pub(super) fn sized(facts: &Facts) -> Sized {
     (
-        facts.sized.keys().cloned().collect(),
+        facts
+            .sized
+            .keys()
+            .cloned()
+            .chain(facts.opaque.iter().map(|n| incomplete(n)))
+            .collect(),
         facts
             .sized
             .iter()

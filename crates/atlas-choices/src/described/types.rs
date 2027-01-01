@@ -208,6 +208,9 @@ pub fn decomp_type_as(
     }
     // An array parameter is the pointer it decays to.
     if let Some(open) = original.find('[') {
+        if array_of_incomplete(original, structs) {
+            return Ok(substitute("void *".into()));
+        }
         let base = decomp_type_as(&format!("{} *", &original[..open]), structs, keep)?;
         return Ok(Mapped {
             substituted: Some(format!("{original} → {}", base.text)),
@@ -228,6 +231,19 @@ pub fn decomp_type_as(
         .map(|(c, d)| if keep && KEPT.contains(c) { c } else { d }.to_string())
         .or_else(|| structs.contains(tag).then(|| tag.to_string()));
     let pointer = |b: &str| format!("{b} {}", "*".repeat(stars));
+    if known.is_none() && structs.contains(&incomplete(tag)) {
+        return match stars {
+            0 => Err(format!(
+                "`{original}` is an incomplete type, declared opaque: only a pointer to it can be \
+                 passed, returned or stored"
+            )),
+            _ => Ok(Mapped {
+                text: pointer(tag),
+                substituted: None,
+                unknown: None,
+            }),
+        };
+    }
     match (known, stars) {
         (Some(b), 0) => Ok(Mapped {
             text: b,
@@ -286,10 +302,29 @@ pub fn declare(ty: &str, name: Option<&str>) -> String {
     }
 }
 
+/// How a set of the types decomp is told holds an incomplete one, a structure declared opaque: as
+/// `X *`, for only a pointer to it is a type a declaration can use. [`decomp_type`] reads it so.
+pub fn incomplete(name: &str) -> String {
+    format!("{name} *")
+}
+
+/// Whether `spelling` is an array of an [`incomplete`] type, which C has not, so that it decays to
+/// no pointer to one.
+pub fn array_of_incomplete(spelling: &str, structs: &BTreeSet<String>) -> bool {
+    spelling.split_once('[').is_some_and(|(element, _)| {
+        let element = words(element);
+        let element = element.strip_prefix("struct ").unwrap_or(&element);
+        names::is_c_identifier(element)
+            && !structs.contains(element)
+            && structs.contains(&incomplete(element))
+    })
+}
+
 pub fn usable_name(name: &str, structs: &BTreeSet<String>) -> bool {
     names::is_c_identifier(name)
         && !CORE.contains(&name)
         && !structs.contains(name)
+        && !structs.contains(&incomplete(name))
         && !SCALARS.iter().any(|(c, _)| *c == name)
         && !matches!(
             name,

@@ -414,6 +414,164 @@ fn a_prototype_and_a_structure_from_names_change_the_output_and_a_wrong_one_chan
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// atl-107.89: a structure declared opaque is an incomplete type, `void` by its own name. The C
+/// declares a pointer to it, and a pointer to that, by the name; every access through it is cast
+/// as through a `void *`, so nothing reads as if a layout were known. Given fields later, the same
+/// function's entry shows them. The controls: nothing declares the name, and it is given by value
+/// or as an array, neither of which C has of an incomplete type.
+#[test]
+fn an_opaque_structure_is_an_incomplete_type_until_it_has_fields() {
+    let g = ghidra();
+    let dir = scratch("opaque");
+    let other = json!({
+        "function": "fnNoGapArg", "returns": "int32_t",
+        "params": [{"type": "uint64_t *", "name": "o", "sources": src(&["type", "name"])}],
+        "sources": src(&["returns"]),
+    });
+    let opaque = json!({"structure": "SceTinyDevice", "opaque": true});
+    let of = |ty: &str, more: Option<Value>| {
+        let mut doc = names_for_tiny(ty, vec![other.clone()]);
+        let list = doc["structures"].as_array_mut().expect("structures");
+        list.extend(more);
+        let measured = &tiny().measured;
+        let names = &doc;
+        let (xml, f) = tiny_facts(&[Library { measured, names }]);
+        let c = run(&g, &dir, &xml, &f.commands, &["fnTwoArgs", "fnNoGapArg"]);
+        (f, c)
+    };
+    let two = "fnTwoArgs";
+    let chosen = |f: &Facts| f.functions[&address_of(f, two)].clone();
+    let (void, plain) = of("void *", None);
+    let line = "parse line typedef void SceTinyDevice;".to_string();
+    assert!(!void.commands.contains(&line));
+    for ty in [
+        "SceTinyDevice *",
+        "struct SceTinyDevice *",
+        "SceTinyDevice **",
+    ] {
+        let (f, c) = of(ty, Some(opaque.clone()));
+        assert_eq!(1, f.commands.iter().filter(|c| **c == line).count());
+        let shown = ty.strip_prefix("struct ").unwrap_or(ty).to_string();
+        let types = chosen(&f).chosen.expect("chosen").types;
+        assert_eq!(
+            (&shown, &None),
+            (&types.params[1].text, &types.params[1].unknown)
+        );
+        assert!(!f.unsent.contains_key(&address_of(&f, two)));
+        assert!(
+            c[two].contains(&format!("{two}(char *p,{shown}o)")),
+            "{}",
+            c[two]
+        );
+        assert!(!c[two].contains("->"), "{}", c[two]);
+        if !ty.ends_with("**") {
+            assert_eq!(plain[two], c[two].replace(&shown, "void *"));
+        }
+        // A function that does not name it is told and shown the same.
+        assert_eq!(plain["fnNoGapArg"], c["fnNoGapArg"]);
+        let rest = |f: &Facts| {
+            let of_two = |c: &String| *c != line && !c.contains(two);
+            f.commands
+                .iter()
+                .filter(|c| of_two(c))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(rest(&void), rest(&f));
+    }
+    // Nothing declares it: `void *`, and the facts say so.
+    let (f, c) = of("SceTinyDevice *", None);
+    assert!(chosen(&f).chosen.expect("chosen").types.params[1]
+        .unknown
+        .is_some());
+    assert!(c[two].contains("(char *p,void *o)"), "{}", c[two]);
+    assert!(
+        c[two].contains("not applied: the type of o in the prototype"),
+        "{}",
+        c[two]
+    );
+    // By value, and an array of it.
+    let (f, _) = of("SceTinyDevice", Some(opaque.clone()));
+    match chosen(&f).prototype {
+        Prototype::Guess { why } => assert!(why.contains("is an incomplete type"), "{why}"),
+        other => panic!("{other:?}"),
+    }
+    let (f, _) = of("SceTinyDevice [2]", Some(opaque));
+    assert!(chosen(&f).chosen.expect("chosen").types.params[1]
+        .unknown
+        .is_some());
+    // Its fields, given later.
+    let field = |offset, name: &str, ty: &str| json!({"offset": offset, "name": name, "type": ty, "sources": src(&["name", "type"])});
+    let laid = json!({"structure": "SceTinyDevice", "sources": src(&["structure"]),
+        "fields": [field(0, "first", "uint64_t"), field(8, "second", "uint32_t"),
+            field(16, "third", "uint64_t")]});
+    let (_, c) = of("SceTinyDevice *", Some(laid));
+    assert!(c[two].contains("o->second = 0x99aabbcc;"), "{}", c[two]);
+}
+
+/// atl-107.89: a person's local, global and structure of annotations/ point to an opaque structure
+/// by its name too. The controls: each by value is not applied, and the notes say why.
+#[test]
+fn annotations_point_to_an_opaque_structure_with_by_value_controls() {
+    use atlas_choices::annotations::{
+        Annotations, Global, GlobalField, ImageStructure, Local, Storage,
+    };
+    let mut doc = names_for_tiny("SceTinyDevice *", vec![]);
+    let opaque = json!({"structure": "SceTinyDevice", "opaque": true});
+    let list = doc["structures"].as_array_mut().expect("structures");
+    list.push(opaque);
+    let (_, f) = tiny_facts(&[Library {
+        measured: &tiny().measured,
+        names: &doc,
+    }]);
+    let given = |ty: &str| {
+        let ty = Some(ty.to_string());
+        let a = Annotations {
+            locals: vec![Local {
+                function: address_of(&f, "fnTwoArgs"),
+                storage: Storage::Stack { offset: -0x40 },
+                name: "device".into(),
+                ty: ty.clone(),
+                range: None,
+            }],
+            globals: vec![Global::scalar("g_device", 0x8000, 8, ty.clone())],
+            structures: vec![ImageStructure {
+                id: "written for the test".into(),
+                union: false,
+                name: "tiny_holder".into(),
+                size: 8,
+                sized: true,
+                fields: vec![GlobalField {
+                    offset: 0,
+                    size: 8,
+                    name: "held".into(),
+                    ty,
+                }],
+            }],
+            ..Annotations::default()
+        };
+        atlas_decomp::c::given(Some(Ok(a)), None, &f)
+    };
+    let pointer = given("SceTinyDevice *");
+    let renames: Vec<_> = pointer.decomp.renames.values().flatten().collect();
+    assert_eq!(Some("SceTinyDevice *"), renames[0].ty.as_deref());
+    let laid: Vec<_> = pointer
+        .decomp
+        .laid
+        .iter()
+        .flat_map(|l| &l.commands)
+        .collect();
+    for typed in ["SceTinyDevice *held;", "SceTinyDevice *g_device"] {
+        assert!(laid.iter().any(|c| c.contains(typed)), "{typed}: {laid:?}");
+    }
+    let refused = |notes: &[String]| notes.iter().filter(|n| n.contains("incomplete")).count();
+    assert_eq!(0, refused(&pointer.notes), "{:?}", pointer.notes);
+    let value = given("SceTinyDevice");
+    let renames: Vec<_> = value.decomp.renames.values().flatten().collect();
+    assert_eq!(None, renames[0].ty);
+    assert_eq!(3, refused(&value.notes), "{:?}", value.notes);
+}
+
 /// Where `raw` exports `name`, in address order.
 fn exported(raw: &[u8], name: &str) -> Vec<u64> {
     let image = Image::read(raw.to_vec()).expect("an image");

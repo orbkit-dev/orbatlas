@@ -458,6 +458,8 @@ pub struct Facts {
     pub structures: BTreeMap<String, Result<String, String>>,
     /// Each structure sent: its alignment and its size in decomp.
     pub sized: BTreeMap<String, (u64, u64)>,
+    /// Each structure sent as an incomplete type, for names/ declares it opaque.
+    pub opaque: BTreeSet<String>,
     /// The volatile flag the fixup reads the carry flag from, and the base of the syscall table.
     pub syscall_failed: u64,
     pub syscall_base: u64,

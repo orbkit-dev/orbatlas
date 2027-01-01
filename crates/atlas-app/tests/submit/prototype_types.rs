@@ -1452,3 +1452,155 @@ fn a_function_pointer_parameter_of_an_export_reaches_the_c_save_and_reopening_wi
         shown(&tiny::open(&dir, &support::settings()).unwrap());
     }
 }
+
+/// atl-107.89: one batch names the structure an argument points to, opaque, and types the
+/// parameter as a pointer to it: a dry run and a submission take it, the C declares the pointer by
+/// its name, and Save writes it. Another function of the library, which has no layout of it, takes
+/// the name too, and a pointer to such a pointer. Its fields, given later, reach the C of the first
+/// function with no other edit of it. The controls: the type by value and a name nothing declares
+/// are refused, and while the structure is opaque no access through the pointer is shown as a
+/// field's.
+#[test]
+fn an_opaque_structure_types_parameters_across_the_library_with_layout_controls() {
+    const DEVICE: &str = "SceSyntheticDevice";
+    let dir = project_with_types(false, false, false, true);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let first = f("sceTinyPassesField");
+    let other = f("sceTinyPrototypeOffset");
+    let layout = format!("{}:{}:arg0", tiny::TINY, first.function);
+    let param = |app: &App, function: &FunctionId, part, text: &str| Edit::Param {
+        function: function.clone(),
+        index: 0,
+        part,
+        text: text.into(),
+        source: source(app, function),
+        also: vec![],
+    };
+    // names/ takes the function with one parameter, a pointer to nothing known.
+    let entered = |app: &mut App, function: &FunctionId, name: &str, returns: &str| {
+        let evidence = source(app, function);
+        for edit in [
+            Edit::FunctionName {
+                function: function.clone(),
+                name: name.into(),
+            },
+            Edit::Arity {
+                function: function.clone(),
+                arity: 1,
+                source: evidence.clone(),
+                also: vec![],
+            },
+            Edit::Returns {
+                function: function.clone(),
+                ty: returns.into(),
+                source: evidence.clone(),
+                also: vec![],
+            },
+            param(app, function, Part::Name, "device"),
+            param(app, function, Part::Type, "void *"),
+        ] {
+            run(app, edit);
+        }
+    };
+    entered(&mut app, &first, "sceTinyPassesField", "int32_t");
+    // The function's batch: what is open, `more` and the parameter's type.
+    let batch = |app: &App, function: &FunctionId, ty: &str, more: Vec<Edit>| {
+        let mut edits = reasons(app, function, true);
+        edits.extend(more);
+        edits.push(param(app, function, Part::Type, ty));
+        edits
+    };
+    let opaque = |on| Edit::Opaque {
+        layout: layout.clone(),
+        opaque: on,
+    };
+    let structure = vec![
+        Edit::Structure {
+            layout: layout.clone(),
+            name: DEVICE.into(),
+            source: source(&app, &first),
+        },
+        opaque(true),
+    ];
+    let refused = |app: &mut App, function: &FunctionId, ty: &str, more: Vec<Edit>| {
+        let edits = batch(app, function, ty, more);
+        let found = issues(submit(app, function, edits));
+        let item = |i: &SubmitIssue| matches!(&i.item, SubmitItem::Choice { key } if key.ends_with(":params[0]:type"));
+        assert!(
+            found
+                .iter()
+                .any(|i| item(i) && i.why.contains(ty) && i.why.contains("no effect on the C")),
+            "{ty}: {found:?}"
+        );
+    };
+    let pointer = format!("{DEVICE} *");
+    // Without the structure the name is unknown; with it, by value and another name are refused.
+    refused(&mut app, &first, &pointer, vec![]);
+    refused(&mut app, &first, DEVICE, structure.clone());
+    let unknown = "SceSyntheticDevise *";
+    refused(&mut app, &first, unknown, structure.clone());
+
+    let declared = format!("int32_t sceTinyPassesField({DEVICE} *device)");
+    let edits = batch(&app, &first, &pointer, structure);
+    let edits = of_the_resulting_c(&app, &first, edits);
+    let preview = app
+        .preview_submit_function(SubmitFunction {
+            against: app.revision(),
+            function: first.clone(),
+            model: "synthetic/model".into(),
+            batch: Edit::Batch {
+                edits: edits.clone(),
+            },
+        })
+        .unwrap();
+    assert!(preview.refusal.is_none(), "{:?}", preview.refusal);
+    assert!(preview.c.contains(&declared), "{}", preview.c);
+    submit(&mut app, &first, edits).unwrap();
+    assert!(app.layout(app.revision(), &layout).unwrap().opaque);
+    let saved = app.save_submission(app.revision()).unwrap();
+    assert!(saved.save.refused.is_empty(), "{saved:?}");
+    app = tiny::open(&dir, &support::settings()).unwrap();
+    let c = text(&app, &first);
+    assert!(c.contains(&declared), "{c}");
+    assert!(!c.contains("->") && !c.contains("not applied"), "{c}");
+
+    entered(&mut app, &other, "sceTinyPrototypeOffset", "int64_t");
+    for stars in ["*", "**"] {
+        let edits = batch(&app, &other, &format!("{DEVICE} {stars}"), vec![]);
+        let edits = of_the_resulting_c(&app, &other, edits);
+        submit(&mut app, &other, edits).unwrap();
+        let c = text(&app, &other);
+        let declared = format!("sceTinyPrototypeOffset({DEVICE} {stars}device)");
+        assert!(c.contains(&declared), "{c}");
+        assert!(!c.contains("->") && !c.contains("not applied"), "{c}");
+    }
+    refused(&mut app, &other, DEVICE, vec![]);
+
+    // The image's own layout of the name, in annotations/, is what its C shows, and taken back,
+    // the type is incomplete again.
+    let own = Edit::ImageStructure {
+        function: first.clone(),
+        name: DEVICE.into(),
+        size: 8,
+        source: source(&app, &first),
+    };
+    run(&mut app, own);
+    let c = text(&app, &first);
+    assert!(c.contains(&declared) && c.contains("device->"), "{c}");
+    run(&mut app, Edit::Undo);
+    let c = text(&app, &first);
+    assert!(c.contains(&declared) && !c.contains("device->"), "{c}");
+
+    // Laid out, by an edit of the structure alone.
+    run(&mut app, opaque(false));
+    let named = Edit::Field {
+        layout: layout.clone(),
+        index: 0,
+        part: Part::Name,
+        text: "state".into(),
+        source: source(&app, &first),
+    };
+    run(&mut app, named);
+    let c = text(&app, &first);
+    assert!(c.contains(&declared) && c.contains("device->"), "{c}");
+}

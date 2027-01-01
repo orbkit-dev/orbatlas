@@ -533,6 +533,7 @@ pub fn given(
         .iter()
         .filter(|(_, s)| s.is_ok())
         .map(|(n, _)| n.clone())
+        .chain(facts.opaque.iter().map(|n| ghidra_facts::incomplete(n)))
         .collect();
     let mut notes = vec![format!(
         "{}: {} local(s), {} unexported function(s), {} structure(s) and {} global(s) named by a \

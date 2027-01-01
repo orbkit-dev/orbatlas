@@ -276,7 +276,11 @@ pub struct Told {
     pub structures: BTreeMap<String, Result<String, String>>,
     /// Each structure sent: its alignment and its size.
     pub sized: BTreeMap<String, (u64, u64)>,
-    /// The structures and enums sent: their names, alignments and sizes.
+    /// The structures declared opaque, each sent as an incomplete type: a typedef of `void`, C's own
+    /// incomplete type, so that the C prints a pointer to it by its name and lays nothing out.
+    pub opaque: BTreeSet<String>,
+    /// The structures and enums sent: their names (an incomplete one's as [`incomplete`] writes it),
+    /// alignments and sizes.
     pub structs: BTreeSet<String>,
     pub aligns: BTreeMap<String, u64>,
     pub sizes: BTreeMap<String, u64>,
@@ -285,12 +289,19 @@ pub struct Told {
 impl Told {
     /// What `libraries`' names/ give, each constant set's family read from `families`.
     pub fn of(libraries: &[Library], families: &dyn Families) -> Told {
+        Told::of_image(libraries, families, &BTreeSet::new())
+    }
+
+    /// As [`Told::of`], for an image whose annotations/ lay out the structures `own` names: one of
+    /// them that names/ declares opaque has its fields there, and is not told as incomplete.
+    pub fn of_image(libraries: &[Library], families: &dyn Families, own: &BTreeSet<&str>) -> Told {
         let mut out = Told {
             commands: kept_typedefs(),
             described: BTreeMap::new(),
             enums: Enums::of(libraries, families),
             structures: BTreeMap::new(),
             sized: BTreeMap::new(),
+            opaque: BTreeSet::new(),
             structs: BTreeSet::new(),
             aligns: BTreeMap::new(),
             sizes: BTreeMap::new(),
@@ -353,8 +364,48 @@ impl Told {
                 out.sizes.insert(name, size);
             }
         }
+        out.opaque_lines(libraries, own);
         out.structure_lines(libraries);
         out
+    }
+
+    /// Every structure of `libraries`' names/ declared opaque, before the structures whose fields
+    /// point to it. One that an entry or the image (`own`) gives fields too is laid out by that, and
+    /// is not incomplete.
+    fn opaque_lines(&mut self, libraries: &[Library], own: &BTreeSet<&str>) {
+        let entries = |opaque: bool| {
+            libraries.iter().flat_map(move |l| {
+                let list = l.names.get("structures").and_then(Value::as_array);
+                list.into_iter()
+                    .flatten()
+                    .filter(move |e| (e["opaque"] == true) == opaque)
+                    .filter_map(move |e| Some((e["structure"].as_str()?, l.measured)))
+            })
+        };
+        let laid: BTreeSet<&str> = entries(false).map(|(name, _)| name).collect();
+        for (name, measured) in entries(true) {
+            if laid.contains(name) || own.contains(name) || !usable_name(name, &self.structs) {
+                continue;
+            }
+            let library = measured["library"].as_str().unwrap_or("?");
+            self.commands
+                .push(format!("parse line typedef void {name};"));
+            self.described.insert(
+                name.to_string(),
+                Described {
+                    name: name.to_string(),
+                    shape: Shape::Opaque {
+                        why: OPAQUE.to_string(),
+                    },
+                    from: format!("names/{library}.yaml"),
+                    source: Source::Names {
+                        library: library.to_string(),
+                    },
+                },
+            );
+            self.structs.insert(incomplete(name));
+            self.opaque.insert(name.to_string());
+        }
     }
 
     /// Every structure of `libraries`' names/, each after those it holds.
@@ -552,6 +603,7 @@ pub fn card(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use atlas_external::constants::Family;
 
     /// decomp's own types are its own, sized where their name says; any other name is none of
     /// them (the control), so nothing describes it.
@@ -576,5 +628,64 @@ mod tests {
             core_words("int8")
         );
         assert_eq!(None, core_words("timespec"));
+    }
+
+    struct NoFamily;
+
+    impl Families for NoFamily {
+        fn family(&self, tree: &str, _: &str, _: &str) -> Result<Family, String> {
+            Err(format!("no tree {tree}"))
+        }
+    }
+
+    /// atl-107.89: a structure declared opaque, in one library's names/ or in two, is told once, as
+    /// an incomplete type before the structure that points to it, whose field keeps its type. The
+    /// controls: one that holds it by value is not laid out, and an entry with fields in another
+    /// library lays the type out, so nothing tells it incomplete.
+    #[test]
+    fn an_opaque_structure_is_told_once_unless_an_entry_lays_it_out() {
+        let holder = |ty: &str| {
+            serde_json::json!({"structure": "SceTinyHolder",
+                "fields": [{"offset": 0, "name": "device", "type": ty}]})
+        };
+        let opaque = serde_json::json!({"structure": "SceTinyDevice", "opaque": true});
+        let laid = serde_json::json!({"structure": "SceTinyDevice",
+            "fields": [{"offset": 0, "name": "state", "type": "uint32_t"}]});
+        let told = |ty: &str, second: &Value| {
+            let measured = [
+                serde_json::json!({"library": "libSceTiny"}),
+                serde_json::json!({"library": "libSceTinyOther"}),
+            ];
+            let names = [
+                serde_json::json!({"structures": [holder(ty), opaque]}),
+                serde_json::json!({"structures": [second]}),
+            ]
+            .map(|v| v.as_object().unwrap().clone());
+            let library = |i: usize| Library {
+                measured: &measured[i],
+                names: &names[i],
+            };
+            Told::of(&[library(0), library(1)], &NoFamily)
+        };
+        let line = "parse line typedef void SceTinyDevice;";
+        let at = |t: &Told, c: &str| t.commands.iter().position(|x| x.contains(c));
+
+        let t = told("SceTinyDevice *", &opaque);
+        assert_eq!(1, t.commands.iter().filter(|c| *c == line).count());
+        assert!(
+            at(&t, line) < at(&t, "SceTinyDevice *device;"),
+            "{:?}",
+            t.commands
+        );
+        assert!(t.opaque.contains("SceTinyDevice"));
+        assert!(!t.structs.contains("SceTinyDevice") && !t.sizes.contains_key("SceTinyDevice"));
+        assert_eq!(Err(OPAQUE.to_string()), t.structures["SceTinyDevice"]);
+
+        let t = told("SceTinyDevice", &opaque);
+        assert!(t.structures["SceTinyHolder"].is_err(), "{:?}", t.commands);
+
+        let t = told("SceTinyDevice *", &laid);
+        assert_eq!(None, at(&t, line));
+        assert!(t.opaque.is_empty() && t.structs.contains("SceTinyDevice"));
     }
 }

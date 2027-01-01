@@ -66,6 +66,11 @@ not a separate list of POSIX typedefs. A bare header structure name such as `tim
 a typedef of its tag. A spelling that cannot be declared is refused before Save or generation.
 Explicit opaque structure pointers receive file-scope tag declarations.
 
+The decompiled C knows a structure declared `opaque` as an incomplete type: `X *` and `X **` are
+shown by that name in every function of the library that spells them, and what is read through them stays a cast,
+as through a `void *`. A submission refuses `X` by value, which C cannot pass. Fields given to the
+structure later show in all those functions without another edit of them.
+
 ## No restrict
 
 C99's `restrict` qualifies a pointer, not what it points at, so the argument is passed the same

@@ -5,6 +5,9 @@
 
 use super::*;
 
+/// Why an opaque structure is not laid out.
+pub const OPAQUE: &str = "opaque: its layout is not declared";
+
 pub fn align_of(text: &str, aligns: &BTreeMap<String, u64>) -> Option<(u64, u64)> {
     if text.ends_with('*') {
         return Some((8, 8));
@@ -35,7 +38,7 @@ pub fn structure_line(
         return Err(format!("{name:?} is not a C identifier"));
     }
     if entry["opaque"] == true {
-        return Err("opaque: its layout is not declared".into());
+        return Err(OPAQUE.into());
     }
     let size = names::structure_size(entry, measured, sizes);
     let fields: Vec<&Value> = entry["fields"].as_array().into_iter().flatten().collect();

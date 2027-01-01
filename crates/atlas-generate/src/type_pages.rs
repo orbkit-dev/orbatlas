@@ -521,7 +521,14 @@ fn page(
         used_by: used_by.iter().cloned().collect(),
     };
     let tree_name = |label: &str| label.split(" @ ").next().unwrap_or(label).to_string();
-    let Some(d) = c.described else {
+    // An opaque structure of names/ is one that is not laid out.
+    let laid = |d: &Described| {
+        !matches!(
+            (&d.shape, &d.source),
+            (Shape::Opaque { .. }, Source::Names { .. })
+        )
+    };
+    let Some(d) = c.described.filter(laid) else {
         if let Some((library, _)) = names {
             // A names/ structure not laid out (an opaque one, or one decomp cannot be told): its
             // header's asserts and evidence stand, and no layout is shown.

@@ -2930,3 +2930,29 @@ fn downloads_are_short_folded_and_grouped() {
         }
     }
 }
+
+/// atl-107.89: the page of a structure declared opaque says that it is not laid out, though the
+/// decompiler is told its name. The control: the same structure with a field is laid out.
+#[test]
+fn an_opaque_structure_has_a_page_without_a_layout_with_a_field_control() {
+    use atlas_choices::described::Library;
+    use atlas_generate::type_pages::pages;
+    let page = |rest: Value| {
+        let mut entry = json!({"structure": "ScePlanted"});
+        let rest = rest.as_object().expect("an object").clone();
+        entry.as_object_mut().expect("an object").extend(rest);
+        let names = json!({"library": "libPlanted", "structures": [entry]});
+        let library = Library {
+            measured: &json!({"library": "libPlanted"}),
+            names: names.as_object().expect("an object"),
+        };
+        let all = pages(&[library], &[], &BTreeMap::new(), support::pinned());
+        let of = |p: &&atlas_generate::type_pages::TypePage| p.name == "ScePlanted";
+        all.iter().find(of).expect("its page").clone()
+    };
+    let opaque = page(json!({"opaque": true}));
+    assert!(!opaque.described && !opaque.measured, "{opaque:?}");
+    assert_eq!("names/, not laid out", opaque.source_word);
+    let laid = page(json!({"fields": [{"offset": 0, "name": "state", "type": "uint32_t"}]}));
+    assert!(laid.described && laid.fields.len() == 1, "{laid:?}");
+}
