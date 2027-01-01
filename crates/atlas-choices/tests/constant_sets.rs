@@ -119,17 +119,28 @@ fn check_refuses_what_a_constant_set_may_not_say() {
             .iter()
             .any(|f| f.ends_with("missing-source"))
     );
-    // A run shows a model a structure's field, never a value of a set or where it is used.
-    let run = |part: &str| {
-        json!([{"for": [part], "kind": "model-run", "model": "synthetic/model",
-                                     "run": "no-such-run", "tag": "no-such-tag"}])
+    // A run shows a model the number of a value, which `run_numbers` holds to the run, and never
+    // its name or where the set is used.
+    let run = |parts: &[&str]| {
+        json!([{"for": parts, "kind": "model-run", "model": "synthetic/model",
+                                     "run": "synth-a", "tag": "red"}])
     };
-    let mut by_run = with_value(99, "SCE_CLOCK", true);
-    by_run["values"][0]["sources"] = run("value");
+    let by_run = |parts: &[&str]| {
+        let mut set = with_value(99, "SCE_CLOCK", true);
+        set["values"][0]["sources"] = run(parts);
+        refused(set, to_arg0("clockid"))
+    };
+    // Nothing is wrong with the source but the run, which this library does not have.
+    let held = by_run(&["value"]);
+    assert!(
+        held.len() == 1 && held[0].ends_with("run-shows-no-number"),
+        "{held:?}"
+    );
     let mut bound = to_arg0("clockid");
-    bound["sources"] = run("binding");
+    bound["sources"] = run(&["binding"]);
     for found in [
-        refused(by_run, to_arg0("clockid")),
+        by_run(&["name"]),
+        by_run(&["value", "name"]),
         refused(clock_set(), bound),
     ] {
         assert!(found.iter().any(|f| f.ends_with("bad-source")), "{found:?}");

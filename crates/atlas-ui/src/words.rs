@@ -723,6 +723,18 @@ pub fn target_said(t: &BindTarget, backend: &str) -> String {
     }
 }
 
+/// [`source_said`] of a source that backs `parts`: a run gives a constant its number, and what the
+/// number means is the word of the person at the console (atl-107.119).
+pub fn source_backs(s: &atlas_api::Source, parts: &[String]) -> String {
+    let said = source_said(s);
+    match s {
+        atlas_api::Source::ModelRun { .. } if parts.iter().any(|p| p == "value") => {
+            format!("{said}: the number is from the run, its meaning from a person at the console")
+        }
+        _ => said,
+    }
+}
+
 /// A source as a card's or a panel's source line says it, in plain words (ATL-55.9): FreeBSD's
 /// header at its line, the image at the address read, what was measured.
 pub fn source_said(s: &atlas_api::Source) -> String {
@@ -1107,6 +1119,22 @@ pub fn review_progress(functions: &[atlas_api::ReviewFunction]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// atl-107.119: a review says whose the number of a constant is and whose its meaning. The
+    /// control is the type of a field, which the run gives alone.
+    #[test]
+    fn a_number_from_a_run_is_said_apart_from_its_meaning() {
+        let run = atlas_api::Source::ModelRun {
+            model: "synthetic/model".into(),
+            run: "synth-a".into(),
+            tag: "red".into(),
+        };
+        let typed = source_backs(&run, &["type".into()]);
+        assert_eq!(typed, source_said(&run));
+        let number = source_backs(&run, &["value".into()]);
+        assert!(number.starts_with(&typed), "{number}");
+        assert!(number.contains("its meaning from a person"), "{number}");
+    }
 
     /// decision-18: what a function returns is said as the board says it, in a list's row and in
     /// the backend's words; the controls: an argument's key as before, and a word that only

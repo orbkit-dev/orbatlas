@@ -94,12 +94,13 @@ pub fn constants_section(
     names_doc: &Map<String, Value>,
     names_path: &str,
     families: &dyn Families,
+    hardware: Option<&Value>,
 ) -> Vec<String> {
     let mut all = sets::sets(names_doc, families);
     all.sort_by(|a, b| a.0.name.cmp(&b.0.name));
     let mut out = Vec::new();
     for (set, _) in &all {
-        let lines = set_lines(set, names_doc, names_path);
+        let lines = set_lines(set, names_doc, names_path, hardware);
         if lines.is_empty() {
             continue;
         }
@@ -121,11 +122,12 @@ pub fn set_block(
     names_path: &str,
     families: &dyn Families,
     name: &str,
+    hardware: Option<&Value>,
 ) -> Vec<String> {
     sets::sets(names_doc, families)
         .into_iter()
         .find(|(s, _)| s.name == name)
-        .map(|(s, _)| set_lines(&s, names_doc, names_path))
+        .map(|(s, _)| set_lines(&s, names_doc, names_path, hardware))
         .unwrap_or_default()
 }
 
@@ -143,8 +145,14 @@ pub fn include_of(header: &str) -> Option<String> {
 }
 
 /// One set: its FreeBSD family's `#include` with where the family is from, then each name of a
-/// person's as a `#define` with its sources.
-fn set_lines(set: &Set, names_doc: &Map<String, Value>, names_path: &str) -> Vec<String> {
+/// person's as a `#define` with its sources. `hardware` is the library's console runs, which say
+/// what a number by a run leaves out.
+fn set_lines(
+    set: &Set,
+    names_doc: &Map<String, Value>,
+    names_path: &str,
+    hardware: Option<&Value>,
+) -> Vec<String> {
     let index = names_doc
         .get("constants")
         .and_then(Value::as_array)
@@ -204,7 +212,7 @@ fn set_lines(set: &Set, names_doc: &Map<String, Value>, names_path: &str) -> Vec
             .as_array()
             .into_iter()
             .flatten()
-            .map(names::describe_published_source)
+            .map(|s| atlas_choices::run_numbers::describe_published(s, hardware))
             .collect();
         out.push(format!(
             "#define {:width$} {:value_width$} /* values[{i}] -- {} */",

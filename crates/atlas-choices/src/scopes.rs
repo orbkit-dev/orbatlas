@@ -809,6 +809,17 @@ pub fn report_versions_over(
     }
     // A text is published as it stands, whichever version reads it: held once, in the whole file.
     report.faults.extend(crate::published::faults(names));
+    // The runs are of the version the file declares, so a number is held to them once (atl-107.119).
+    // A generator has the runs laid over the measurement alone.
+    let laid = || declared?.get(atlas_format::hardware::values::LAID);
+    for (at, code, message) in crate::run_numbers::faults(names, hardware.or_else(laid)) {
+        report.faults.push(Fault {
+            arguments: None,
+            at,
+            code,
+            message,
+        });
+    }
     let Some(declared) = declared else {
         return report;
     };

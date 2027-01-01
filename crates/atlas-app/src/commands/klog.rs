@@ -99,6 +99,19 @@ pub fn ingest_klog(k: &IngestKlog, io: &mut Io<'_>) -> i32 {
                 return 1;
             }
         }
+        match atlas_measure::hardware::without_raw(&dir) {
+            Ok(runs) if runs.is_empty() => {}
+            Ok(runs) => io.err(&format!(
+                "{} klog(s) name no raw capture, so nothing holds them to what the console \
+                 printed: {}",
+                runs.len(),
+                runs.join(", ")
+            )),
+            Err(e) => {
+                io.err(&format!("FAILED  {e}"));
+                return 1;
+            }
+        }
         let store = raw.parent().unwrap_or(Path::new(""));
         match atlas_measure::hardware::verify_images(&dir, store) {
             Ok(0) => {}

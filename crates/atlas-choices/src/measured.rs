@@ -306,6 +306,9 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
     let Some(hardware) = hardware else {
         return doc;
     };
+    if let Some(numbers) = hardware::values::alone(hardware) {
+        doc[hardware::values::LAID] = numbers;
+    }
     for (key, hw) in hardware["structures"].as_object().into_iter().flatten() {
         let Some(sized) = read::<hardware::Sized>(hw) else {
             continue;

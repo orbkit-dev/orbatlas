@@ -510,17 +510,19 @@ fn not_allowed(
         .filter(|source| {
             // decision-25 amended 2026-12-31: the edit holds the name to the store's table.
             let error = matches!(leaf.edit, Edit::ErrorName { source: s, .. } if s == source);
-            // Only a field of names/ is held to the run, so only its type may cite one.
-            let typed = matches!(
-                leaf.edit,
-                Edit::Field {
-                    part: Part::Type,
-                    ..
+            // A field of names/ and a value of a set are held to the run, so only the field's type
+            // and the value's number may cite one.
+            let held = match leaf.edit {
+                Edit::Field { part, .. } => *part == Part::Type,
+                Edit::ConstantValue { .. } => true,
+                Edit::ConstantOwn { rows, .. } => {
+                    rows.iter().any(|row| row.source.as_ref() == Some(source))
                 }
-            );
+                _ => false,
+            };
             !match source {
                 Source::ModelReading { model: id, .. } => id == model,
-                Source::ModelRun { model: id, .. } => typed && id == model,
+                Source::ModelRun { model: id, .. } => held && id == model,
                 Source::SonyName { model: id, .. } => error && id.as_deref() == Some(model),
                 _ => false,
             }
@@ -528,7 +530,7 @@ fn not_allowed(
         .map(|source| {
             issue(
                 "a model's choice needs ModelReading with the submitted model's id (or ModelRun, \
-                 for the type of a structure's field in names/; or SonyName with `model`, for the name of \
+                 for the type of a structure's field in names/ or the number of a constant; or SonyName with `model`, for the name of \
                  an error code)",
                 Some(source),
             )

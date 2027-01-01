@@ -252,6 +252,7 @@ pub(super) fn header_and_alone(h: &Header, _: &Checked) -> Result<(String, usize
         names_doc,
         names_path,
         &names::FamiliesOf(headers),
+        measured.get(atlas_format::hardware::values::LAID),
     ));
     // decision-25: Sony's error codes its functions return, each by its name in Sony's image.
     out.extend(error_codes_section(&sony, names_path));

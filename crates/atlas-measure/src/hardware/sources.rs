@@ -297,16 +297,21 @@ fn is_a_result(said: &str) -> bool {
 /// What follows `words` in `line`, after a space, `=` or `:`, where it says them as whole words
 /// once.
 pub(super) fn following<'a>(line: &'a str, words: &str) -> Result<Option<&'a str>, String> {
-    let whole = |at: usize| !line[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_');
-    let mut found = line
-        .match_indices(words)
-        .filter(|(at, _)| whole(*at))
-        .filter_map(|(at, _)| line[at + words.len()..].strip_prefix([' ', '=', ':']));
-    let first = found.next();
-    if found.next().is_some() {
-        return Err(format!("the line says {words:?} more than once"));
+    match after_each(line, words).as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(*one)),
+        _ => Err(format!("the line says {words:?} more than once")),
     }
-    Ok(first.map(str::trim_start))
+}
+
+/// What follows `words` in `line` each time it says them so.
+pub(super) fn after_each<'a>(line: &'a str, words: &str) -> Vec<&'a str> {
+    let whole = |at: usize| !line[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+    line.match_indices(words)
+        .filter(|(at, _)| whole(*at))
+        .filter_map(|(at, _)| line[at + words.len()..].strip_prefix([' ', '=', ':']))
+        .map(str::trim_start)
+        .collect()
 }
 
 /// The number a text begins with.

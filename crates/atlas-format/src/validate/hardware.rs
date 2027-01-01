@@ -5,11 +5,14 @@
 //! run with its provenance and control, every number from a run whose control passed, a stepped
 //! record's changes recomputed from its dumps. Moved from atlas-measure's `hardware` (decision-8).
 
+use std::collections::BTreeSet;
+
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use super::{is_sdk, padding_faults, Fault};
 use crate::hardware::known::{known, Known};
+use crate::hardware::values::{self, Observation, Unread};
 use crate::hardware::{
     compare_steps, hex32, holds_user_id, is_console, parse_dump, parse_hex_string, size_of, sizing,
     StepBytes, SCHEMA, USER_TOKEN,
@@ -25,6 +28,15 @@ const TOP: &[&str] = &[
     "read_floors",
     "void",
     "steps",
+    values::SECTION,
+];
+const VALUE_REC_KEYS: &[&str] = &[
+    "from",
+    "task",
+    "method",
+    "assumes",
+    "observations",
+    "unread",
 ];
 const VOID_KEYS: &[&str] = &["from", "task", "runs"];
 /// A stepped record's keys, at each level (ps4-abi ABI-55). Anything else is a claim about what a byte is,
@@ -128,6 +140,7 @@ pub fn validate_at(doc: &Value, firmware: &str) -> Vec<Fault> {
         key_ok(&at, library, key, rec, &mut f);
         validate_steps(&at, rec, &runs, &mut f);
     }
+    validate_values(doc, library, &runs, &mut f);
     masked(doc, "", &mut f);
     f.extend(padding_faults(doc));
     f
@@ -500,6 +513,128 @@ fn known_ok(at: &str, rec: &Value, obs: &[Value], f: &mut Vec<Fault>) {
         )),
         Ok(_) => {}
     }
+}
+
+/// The numbers a run shows beside a person's part (atl-107.119): each observation of a run whose
+/// control passed, under a tag of its own, and why it shows none computed again from its field.
+fn validate_values(doc: &Value, library: &str, runs: &Map<String, Value>, f: &mut Vec<Fault>) {
+    let mut tags: BTreeSet<(String, String)> = BTreeSet::new();
+    for (key, rec) in doc[values::SECTION].as_object().into_iter().flatten() {
+        let at = format!("{}.{key}", values::SECTION);
+        key_ok(&at, library, key, rec, f);
+        for k in rec.as_object().into_iter().flatten().map(|(k, _)| k) {
+            if !VALUE_REC_KEYS.contains(&k.as_str()) {
+                f.push(fault(
+                    format!("{at}.{k}"),
+                    "unknown-key",
+                    format!("a record of values has no key {k:?}"),
+                ));
+            }
+        }
+        let list = rec["observations"].as_array().cloned().unwrap_or_default();
+        if list.is_empty() {
+            f.push(fault(
+                &at,
+                "no-observations",
+                "a record of values is its observations",
+            ));
+        }
+        unread_ok(&at, rec, runs, f);
+        let mut all: Vec<(String, Observation)> = Vec::new();
+        for (i, o) in list.iter().enumerate() {
+            let here = format!("{at}.observations[{i}]");
+            // Read and written again, so that a key nobody reads is no part of it either.
+            let read = Observation::deserialize(o).ok().filter(|r| json!(r) == *o);
+            let Some(read) = read.filter(well_formed) else {
+                f.push(fault(
+                    here,
+                    "bad-value-observation",
+                    "an observation is {run, tag, group, offset, bytes, way, word, person: {did} \
+                     or {saw}, heard, values, log_lines}, with left_out or why_not where it shows \
+                     no number",
+                ));
+                continue;
+            };
+            if !passed(runs, &o["run"]) {
+                f.push(fault(
+                    &here,
+                    "from-a-failed-control",
+                    "an observation from a run whose control failed, or from no listed run: that \
+                     run yields nothing",
+                ));
+            }
+            if !tags.insert((read.run.clone(), read.tag.clone())) {
+                f.push(fault(
+                    &here,
+                    "tag-twice",
+                    format!("{} of {} names two observations", read.tag, read.run),
+                ));
+            }
+            all.push((here, read));
+        }
+        let (at, given): (Vec<String>, Vec<Observation>) = all.into_iter().unzip();
+        let mut again = given.clone();
+        values::judge(&mut again);
+        for ((at, given), again) in at.iter().zip(&given).zip(&again) {
+            if given != again {
+                f.push(fault(
+                    at,
+                    "value-disagrees-with-observations",
+                    "whether a number goes with this alone is what the other observations of its \
+                     field show",
+                ));
+            }
+        }
+    }
+}
+
+/// The lines a record of values says were not compared: each of a run whose control passed, with
+/// where they are and why.
+fn unread_ok(at: &str, rec: &Value, runs: &Map<String, Value>, f: &mut Vec<Fault>) {
+    let Some(list) = rec.get("unread") else {
+        return;
+    };
+    let one = |u: &Value| {
+        let read = Unread::deserialize(u).ok().filter(|r| json!(r) == *u);
+        read.is_some_and(|r| {
+            let words = [&r.run, &r.group, &r.why];
+            words.iter().all(|w| !w.trim().is_empty())
+                && !r.log_lines.is_empty()
+                && r.values.iter().all(|v| written(v).is_some())
+                && passed(runs, &u["run"])
+        })
+    };
+    if !list
+        .as_array()
+        .is_some_and(|l| !l.is_empty() && l.iter().all(one))
+    {
+        f.push(fault(
+            format!("{at}.unread"),
+            "bad-unread",
+            "what is not read is a list of {run, group, offset, log_lines, values, why}, each of a \
+             run whose control passed",
+        ));
+    }
+}
+
+/// A number as an observation writes it: `0x` and hex digits, no more than it needs.
+fn written(v: &str) -> Option<u64> {
+    let number = v.strip_prefix("0x")?;
+    let number = u64::from_str_radix(number, 16).ok()?;
+    (format!("{number:#x}") == v).then_some(number)
+}
+
+/// What the shape of an [`Observation`] does not say: a field of an integer's width, numbers that
+/// fit in it, and words for the person's part.
+fn well_formed(o: &Observation) -> bool {
+    let fits = |v: &String| written(v).is_some_and(|n| o.bytes == 8 || n >> (o.bytes * 8) == 0);
+    let words = [&o.run, &o.tag, &o.group, &o.word, &o.heard];
+    [1, 2, 4, 8].contains(&o.bytes)
+        && o.values.iter().all(fits)
+        && o.values.iter().collect::<BTreeSet<_>>().len() == o.values.len()
+        && words.iter().all(|w| !w.trim().is_empty())
+        && !o.person.words().trim().is_empty()
+        && !o.log_lines.is_empty()
 }
 
 /// A read floor's observations, and the floor against them.

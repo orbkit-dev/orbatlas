@@ -12,6 +12,7 @@ mod types;
 
 use super::*;
 use atlas_api::{StepState, SubmitFunction, SubmitIssue, SubmitItem, SubmitRefusal, SubmitResult};
+use atlas_choices::run_numbers;
 
 struct CheckedSubmission {
     before: Edits,
@@ -69,7 +70,7 @@ impl App {
         self.with_pending_trial(library, |app| {
             let types = app.submit_types(&function)?;
             let edits::Said {
-                messages,
+                mut messages,
                 mut issues,
                 hints: target_hints,
                 reasons: mut given,
@@ -250,7 +251,9 @@ impl App {
                 // What else is open must not hide a run that shows nothing.
                 app.on(library, |wb| {
                     let faults = wb.session.faults().into_iter();
-                    for fault in faults.filter(|f| f.code == "run-shows-no-field") {
+                    for fault in faults.filter(|f| {
+                        ["run-shows-no-field", run_numbers::SHOWS_NO_NUMBER].contains(&f.code)
+                    }) {
                         issues.push(choice_issue(fault, None));
                     }
                     Ok(())
@@ -261,6 +264,8 @@ impl App {
             if !issues.is_empty() {
                 issues.extend(target_hints);
             }
+            let notes = app.left_out_of(library, &batch)?;
+            messages.extend(notes.iter().cloned());
             let preview = if preview {
                 let steps = if has_public_measurement && !function.function.starts_with("fn_") {
                     Some(app.steps(against, &function)?)
@@ -276,6 +281,7 @@ impl App {
                     c: code::model_c(app, against, &c)?,
                     steps,
                     reading,
+                    notes,
                 })
             } else {
                 None
@@ -289,6 +295,38 @@ impl App {
             })
         })
         .map_err(Into::into)
+    }
+}
+
+impl App {
+    /// What the runs leave out of the fields that the numbers of `batch`'s sets are of.
+    fn left_out_of(&self, library: &str, batch: &Edit) -> Result<Vec<String>, Refusal> {
+        let batch = serde_json::to_value(batch).map_err(|e| unread(e.to_string()))?;
+        let mut sets = BTreeSet::new();
+        sets_of(&batch, &mut sets);
+        self.on(library, |wb| {
+            let hardware = wb.session.lib.hardware.as_ref();
+            let lines = run_numbers::left_out(wb.session.names(), hardware);
+            let lines = lines.into_iter().filter(|(set, _)| sets.contains(set));
+            Ok(lines.map(|(_, line)| line).collect())
+        })
+    }
+}
+
+/// The sets the edits of `v` name.
+fn sets_of(v: &Value, out: &mut BTreeSet<String>) {
+    match v {
+        Value::Object(object) => {
+            out.extend(
+                object
+                    .get("set")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+            );
+            object.values().for_each(|v| sets_of(v, out));
+        }
+        Value::Array(list) => list.iter().for_each(|v| sets_of(v, out)),
+        _ => {}
     }
 }
 

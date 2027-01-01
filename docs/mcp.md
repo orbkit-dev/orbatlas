@@ -532,6 +532,11 @@ The type of a structure's field may cite a console's run instead: `kind: "model-
 show a field of that width at the field's offset
 ([names-schema.md](names-schema.md#a-models-choice-by-a-consoles-run-atl-10794)). The field's name
 keeps a `model-reading` source.
+The number of a constant may cite a run too, in `constant_value` and in a row of `constant_own`: `tag`
+is then an observation that holds the number beside what a person at the console did or saw. It is
+refused where the observation does not show that number alone, does not fit the field's width, or is
+not of a field that has the set as its type. What the run's record leaves out or does not read of that field is in `notes` of the
+dry run and in the `message` of the answer ([names-schema.md](names-schema.md#the-number-of-a-constant-by-a-run-atl-107119)).
 The size of a structure that no measurement gives may be the length the library hands on with its
 pointer: `{"edit": "structure_size", "layout", "size", "source"}`, after the `structure` edit that
 names it and before the edits that divide it. `types` lists the constant numbers handed on. The source
@@ -597,8 +602,8 @@ The set, its type and the function's other choices go in one batch.
   refused. So is a number that the instruction asks of something that is not followed to the
   parameter, a flag of the library's own for one. Bytes of a table count where the code compares the
   value with that row or returns it. Where the function only hands the value on, cite the compare in
-  the function that it calls directly. Leave out a number that no instruction shows: a person may
-  record it
+  the function that it calls directly. A number that no instruction shows may cite a run on a console
+  that shows it (`model-run`). Leave out one that neither shows: a person may record it
   ([names-schema.md](names-schema.md)).
 - The set is a type of its name, so a new one needs a name that nothing uses. A name is refused that
   another function, structure, local or global has as a type already, in any image of the library

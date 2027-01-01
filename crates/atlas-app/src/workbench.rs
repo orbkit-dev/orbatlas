@@ -1041,8 +1041,11 @@ impl Workbench {
             })
             .collect();
         let runs = (!same_image).then(|| {
+            // A set is the library's in every image, so its numbers are still held to the runs.
+            let numbers = self.session.lib.hardware.as_ref();
+            let numbers = numbers.and_then(atlas_format::hardware::values::alone);
             (
-                self.session.lib.hardware.take(),
+                std::mem::replace(&mut self.session.lib.hardware, numbers),
                 std::mem::take(&mut self.session.lib.corpora),
                 std::mem::take(&mut self.session.lib.console),
             )

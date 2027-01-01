@@ -65,9 +65,9 @@ pub fn accepts(part: &str, kind: &str) -> bool {
     if kind == names::SONY_NAME {
         return false;
     }
-    // A run shows a model a field's type, never a name.
+    // A run shows a model a field's type or a constant's number, never a name.
     if kind == names::MODEL_RUN {
-        return part == "type";
+        return matches!(part, "type" | "value");
     }
     match part {
         "arity" => ARITY_KINDS.contains(&kind),
@@ -886,10 +886,12 @@ mod tests {
 
     /// A run backs a model's type alone. The control is a person's run, which may back a name.
     #[test]
-    fn a_models_run_is_offered_for_a_type_alone() {
-        let parts = ["type", "name", "returns", "arity", "doc", "variadic"];
+    fn a_models_run_is_offered_for_a_type_and_a_number_alone() {
+        let parts = [
+            "type", "value", "name", "binding", "returns", "arity", "doc", "variadic",
+        ];
         let run = parts.map(|part| accepts(part, names::MODEL_RUN));
-        assert_eq!(run, [true, false, false, false, false, false]);
+        assert_eq!(run, [true, true, false, false, false, false, false, false]);
         assert!(accepts("name", "console-run"));
     }
 }

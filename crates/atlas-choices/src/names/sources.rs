@@ -18,7 +18,8 @@ pub const SOURCE_KINDS: &[(&str, &[&str])] = &[
     ("reading", &["image", "at"]),
     // Owner, 2026-12-02 (atl-107): hosted models may read code; keep their provenance.
     ("model-reading", &["model", "image", "at", "insn"]),
-    // Owner, 2026-12-30 (atl-107.94): a model may cite a console's run for the type of a field.
+    // Owner, 2026-12-30 (atl-107.94): a model may cite a console's run for the type of a field, and
+    // 2027-01-01 (atl-107.119) for the number of a constant.
     (MODEL_RUN, &["model", "run", "tag"]),
     // decision-25: a name in Sony's image, an error code's, read from an enum named ErrorCode of
     // the shell's assemblies in the person's store (atlas_choices::error_codes): the assembly as the
@@ -34,7 +35,8 @@ pub const SOURCE_KINDS: &[(&str, &[&str])] = &[
 pub const SONY_NAME: &str = "sony-name";
 /// The kind of source by which a model gives a field's type from a value a console's run is known
 /// to have returned there: the model, the run and the tag of the observation. It backs a field's
-/// `type` alone, and only where the value shows the field ([`crate::begins::Begins::shown_by`]).
+/// `type`, only where the value shows the field ([`crate::begins::Begins::shown_by`]), and the
+/// number of a set's value, only where the observation shows it ([`crate::run_numbers`]).
 pub const MODEL_RUN: &str = "model-run";
 /// The kinds of source a `doc` may cite (ps4-abi decision-24): a console run is the one expected. Never a
 /// measurement, which shows no behaviour a sentence could describe.
@@ -123,8 +125,13 @@ fn source_description(s: &Value, published: bool) -> String {
         .as_str()
         .filter(|_| kind == SONY_NAME)
         .map_or_else(String::new, |m| format!(" taken by {m}"));
+    // atl-107.119: a run prints a number, and what it is the number of is the person's word.
+    let meant = match kind == MODEL_RUN && parts.contains(&"value") {
+        true => ", the number from the run and its meaning from a person at the console",
+        false => "",
+    };
     format!(
-        "{}{of}: {kind} {}{corpus}{taken}",
+        "{}{of}: {kind} {}{corpus}{taken}{meant}",
         parts.join(" and "),
         detail.join(" ")
     )

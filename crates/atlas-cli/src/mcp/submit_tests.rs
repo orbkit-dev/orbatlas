@@ -241,6 +241,28 @@ fn dry_runs_work_without_rw_and_project_pending_c_and_reading_with_recording_con
     }
 }
 
+/// What a run leaves out is in the dry run's answer (atl-107.119). The control has nothing to say.
+#[test]
+fn a_dry_run_gives_the_notes_of_the_preview() {
+    let mut recording = Fake::tiny().recording().clone();
+    let at = recording
+        .submission_previews
+        .iter()
+        .position(|(_, p)| p.as_ref().is_ok_and(|p| p.refusal.is_none()))
+        .unwrap();
+    let submission = recording.submission_previews[at].0.clone();
+    let answer = |recording| {
+        previewed(&mut Fake::new(recording), &submission, false)["structuredContent"].clone()
+    };
+    assert!(answer(recording.clone()).get("notes").is_none());
+    let preview = recording.submission_previews[at].1.as_mut().unwrap();
+    preview.notes = vec!["the record of run synth-a leaves out broken".into()];
+    assert_eq!(
+        answer(recording)["notes"],
+        json!(["the record of run synth-a leaves out broken"])
+    );
+}
+
 #[test]
 fn save_refusal_reports_whole_submission_rollback_with_successful_save_control() {
     let request = recorded();

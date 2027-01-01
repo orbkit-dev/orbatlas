@@ -116,10 +116,47 @@ pub(super) fn mask_row(data: &str, extent: Option<(u64, u64)>) -> Option<String>
     Some(out)
 }
 
-/// A run's klog as the cut makes it from a raw capture: [`extract`], then [`mask_user_ids`] with the
-/// list tags of the run's record.
+/// A run's klog as the cut makes it from a raw capture: [`extract`], or [`extract_marked`] where the
+/// record has a mark of its own, then [`mask_user_ids`] with the list tags of the run's record.
 pub fn cut(raw: &str, first: usize, last: usize, record: &Value) -> String {
-    mask_user_ids(&extract(raw, first, last), &user_id_tags(record))
+    let lines = match record["mark"].as_str() {
+        None => extract(raw, first, last),
+        Some(mark) => extract_marked(raw, first, last, mark),
+    };
+    mask_user_ids(&lines, &user_id_tags(record))
+}
+
+/// The lines `first..=last` (1-based) of a raw capture that a program whose tags begin with `mark`
+/// printed, and its stamp, as it printed them (atl-107.119). Two things are dropped, both in front of
+/// the program's own text: the time the recorder wrote, and the klog's tag `<118>`. Nothing after
+/// them is. A line that has the mark behind anything else is kept whole, so a klog that leaves it
+/// out is not this cut, and one that keeps it does not parse.
+pub fn extract_marked(raw: &str, first: usize, last: usize, mark: &str) -> String {
+    let own = format!("{KLOG_TAG}{mark}");
+    let mut out = String::new();
+    for (i, line) in raw.lines().enumerate() {
+        if !(first..=last).contains(&(i + 1)) || !(line.contains(&own) || line.contains(STAMP)) {
+            continue;
+        }
+        let printed = after_time(line)
+            .and_then(|l| l.strip_prefix(KLOG_TAG))
+            .filter(|l| l.starts_with(mark) || l.starts_with("stamp "));
+        out.push_str(printed.unwrap_or(line));
+        out.push('\n');
+    }
+    out
+}
+
+/// `line` after the recorder's time and its one space: `08:00:01` or `08:00:01.000`.
+fn after_time(line: &str) -> Option<&str> {
+    let (time, rest) = line.split_once(' ')?;
+    let shape: String = time
+        .chars()
+        .map(|c| if c.is_ascii_digit() { '0' } else { c })
+        .collect();
+    ["00:00:00", "00:00:00.000"]
+        .contains(&shape.as_str())
+        .then_some(rest)
 }
 
 /// The lines `first..=last` (1-based) of a raw capture that carry the harness's mark: what a run's

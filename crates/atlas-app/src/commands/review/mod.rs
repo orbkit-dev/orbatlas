@@ -708,7 +708,8 @@ pub fn summary(r: &Review) -> String {
     }
     for c in &r.checks {
         out.push(format!("  [{}] {}: {}", c.outcome.words(), c.check, c.said));
-        if c.outcome != Outcome::Pass {
+        // What the runs do not count is no failure, and who accepts has to see it (atl-107.119).
+        if c.outcome != Outcome::Pass || c.check == "hardware" {
             out.extend(c.lines.iter().map(|l| format!("      {l}")));
         }
     }

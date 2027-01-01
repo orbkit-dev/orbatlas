@@ -16,6 +16,7 @@ pub use crate::schema::HARDWARE as SCHEMA;
 use crate::measured::{Corroboration, Extent, Structure};
 
 pub mod known;
+pub mod values;
 
 /// A word as the klog spells it: eight hex digits.
 pub fn hex32(s: &str) -> Option<u32> {

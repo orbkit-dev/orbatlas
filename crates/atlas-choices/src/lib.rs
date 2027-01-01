@@ -47,6 +47,7 @@ pub mod name_strings;
 pub mod names;
 pub mod published;
 pub mod reach;
+pub mod run_numbers;
 pub mod scopes;
 pub mod see_also;
 pub mod sets;

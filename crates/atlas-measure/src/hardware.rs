@@ -36,6 +36,8 @@ use atlas_format::runs::{
 const FILL_A: u8 = 0xAA;
 /// The provenance stamp a run prints before anything else (orbsdk ORB-91): which build wrote the log.
 const STAMP: &str = "<118>stamp ";
+/// What the console's klog puts before each line a program prints.
+const KLOG_TAG: &str = "<118>";
 /// A run's own markers and declarations (`run.begin`, `run.call`, `run.end`; ps4-abi decision-26), which a
 /// program built by ps4-abi prints. docs/hardware-schema.md.
 pub const RUN_MARK: &str = "<118>run.";
@@ -56,6 +58,9 @@ const RUN_KEYS: &[&str] = &[
     "context",
     "corroboration",
     "expected",
+    "values",
+    "unread",
+    "mark",
 ];
 /// A directory run's record: a flat one's keys, the calls it made that measure nothing, the
 /// guard-catch control that gates its floors (ps4-abi ABI-102), and, where recorded, the host process's SDK
@@ -152,6 +157,10 @@ enum Kind {
     Void,
     /// A stepped run's per-step bytes (ps4-abi ABI-55).
     Stepped,
+    /// A number beside what a person did or saw (atl-107.119).
+    Value,
+    /// The lines with such a field's number that no observation has.
+    Unread,
 }
 
 struct Run {
@@ -175,6 +184,7 @@ mod run;
 mod sources;
 mod stepped;
 mod user_id;
+mod values;
 use fills::*;
 pub use log::*;
 pub use module_file::verify_images;
@@ -182,3 +192,4 @@ pub use records::*;
 pub use run::*;
 use stepped::*;
 pub use user_id::*;
+pub use values::numbers_shown;

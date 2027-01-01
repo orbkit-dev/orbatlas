@@ -410,7 +410,9 @@ headers declare as a type (`clockid_t`) is that header's: no typedef of ours.
   `int32_t`. **A range shows no number**: `cmp x, 2` with a jump above says neither 2 nor 1. The
   instruction may be in a function that the one with the set calls directly, where the value is
   followed into it. One way on which the value arrives is enough, whatever other ways put in its
-  register. For the set of a return a compare shows nothing. A new value from a model that is
+  register. For the set of a return a compare shows nothing. A number may also be cited from a run on
+  a console that shows it ([below](#the-number-of-a-constant-by-a-run-atl-107119)), and then no
+  instruction is asked for it. A new value from a model that is
   not shown is refused, also where the instruction has the number and the value is not followed to it;
   a recorded one is pending, one line for each set. A person's reading is
   taken as it is, and check says that the tool did not verify it. A source in another image is held
@@ -868,13 +870,14 @@ run.
 {"for": ["type"], "kind": "model-run", "model": "example/model", "run": "synthetic-run", "tag": "call1"}
 ```
 
-It backs the `type` of a field of names/ and nothing else (a structure of annotations/ has no run
-laid over it that could show the field, so `bad-source` there): a name and a `doc` are the model's
-words, and cite a reading as before. The offset is the field's own, so it is not repeated. `check`
-and the edit gate hold the source to the run (`run-shows-no-field`): a value of that observation is
-known at the field's offset and is not 0, the values known there prove that a field begins, and one
-of the type's width reads as each of them. Where several widths fit, the choice among them is the
-model's, and the header says that the width is not measured.
+It backs the `type` of a field of names/, or the number of a constant
+([below](#the-number-of-a-constant-by-a-run-atl-107119)), and nothing else (a structure of
+annotations/ has no run laid over it that could show the field, so `bad-source` there): a name and a
+`doc` are the model's words, and cite a reading as before. The offset is the field's own, so it is
+not repeated. `check` and the edit gate hold the source to the run (`run-shows-no-field`): a value
+of that observation is known at the field's offset and is not 0, the values known there prove that a
+field begins, and one of the type's width reads as each of them. Where several widths fit, the
+choice among them is the model's, and the header says that the width is not measured.
 
 Why the model's name is in it: a value shows a field and never its signedness or its meaning, so
 the type is still somebody's choice, and a review lists it as the model's. A person's `console-run`
@@ -882,6 +885,40 @@ is unchanged. The size of a structure has no source of this kind: it is the meas
 extent, which `check` holds the fields to, or a length the library hands on
 ([above](#where-a-field-begins-and-what-the-code-was-read-doing-atl-10787)). A take to the other platform leaves the source behind, as it does one
 of an image.
+
+### The number of a constant by a run (atl-107.119)
+
+A value of a set may cite a run for its number, with `for: ["value"]` alone. `run` and `tag` name an
+observation that holds a number beside what a person at the console did or saw
+([hardware-schema.md](hardware-schema.md#numbers-beside-what-a-person-did-or-saw)):
+
+```yaml
+- {"value": 1, "name": "SCE_SYNTH_LAMP_RED", "sources": [{"for": ["value"], "kind": "model-run", "model": "example/model", "run": "synthetic-run", "tag": "red"}]}
+```
+
+`check` and the edit gate compare the number with the observation (`run-shows-no-number`). They refuse
+a number that the observation does not show, a run that is none of this library at the file's platform
+and firmware, a tag that the run does not have, an observation without a number or with one that goes
+with something else too, and an observation of a place that is no field with this set as its type. The
+number is compared at the width of the field, which is the set's `base` or the type of the field that
+the set is bound to, with a sign or without. An observation that is narrower than the field is refused.
+One that is wider is accepted only where its number fits in the field, so that the bytes beyond it are
+0: a program that sets 4 bytes of which the library reads 1 still shows that byte's number. Where the
+width of the field is not known, the source is refused.
+
+What the number means is the person's at the console. The header, the manual, the evidence and the
+review say so, and merging accepts it. The run gives no name and does not show that the set is the
+field's type.
+
+Where a run's record leaves an observation of the same field out, the evidence and the review say which
+one, its number and why, and `check` and the answer to a submission (`notes` of a dry run, `message` of
+an applied one) give a line for it. A line of the log that has the field's word and that the record does
+not read for the field is told in the same places, with its number and the reason; at a single source,
+such lines with other numbers are counted together. The header and the manual say it only at the value
+with the same number, and give the observation's tag or how many lines there are, because no words of a
+log are published: `the run also gave 0x10 for right-gui, which its record does not count`. They say too
+where a line names the field and its number cannot be read. It is no fault: who accepts the number
+decides what it weighs.
 
 ## Reading addresses held to the image (atl-107.7)
 

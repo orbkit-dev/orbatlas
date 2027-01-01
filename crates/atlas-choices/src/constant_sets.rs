@@ -65,15 +65,20 @@ pub enum Origin {
 }
 
 impl Origin {
-    /// Whether a model reading backs this value's name.
+    /// Whether a model chose this value, by what it read or by a console's run.
     pub fn is_model(&self) -> bool {
         matches!(self, Self::Person { sources } if sources.as_array().is_some_and(|sources| {
-            sources.iter().any(|s| s["kind"] == "model-reading")
+            sources.iter().any(|s| s["kind"] == "model-reading" || s["kind"] == crate::names::MODEL_RUN)
         }))
     }
 
     /// The header's line, or the sources with their person or model attribution.
     pub fn words(&self) -> String {
+        self.words_over(None)
+    }
+
+    /// [`Origin::words`], with what the library's runs say of a number by one (atl-107.119).
+    pub fn words_over(&self, hardware: Option<&Value>) -> String {
         match self {
             Origin::Freebsd {
                 tree, header, line, ..
@@ -83,7 +88,7 @@ impl Origin {
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .map(crate::names::describe_source)
+                    .map(|s| crate::run_numbers::describe(s, hardware))
                     .collect();
                 let who = if self.is_model() {
                     "a model's"
@@ -1426,13 +1431,14 @@ fn sourced(entry: &Map<String, Value>, parts: &[&str]) -> Vec<(&'static str, Str
         }
         let mut faults = crate::names::Faults::default();
         if let Some(source) = s.as_object() {
-            if crate::names::check_source_fields(&mut faults, "", source)
-                == Some(crate::names::MODEL_RUN)
-            {
+            let kind = crate::names::check_source_fields(&mut faults, "", source);
+            // atl-107.119: a run shows a number, which `run_numbers` holds it to, and no name.
+            if kind == Some(crate::names::MODEL_RUN) && s["for"] != serde_json::json!(["value"]) {
                 faults.add(
                     "",
                     "bad-source",
-                    "a run shows a model the type of a structure's field, and nothing of a set",
+                    "a run shows a model the number of a value of a set, for: [value], and \
+                     neither its name nor what the set is bound to",
                 );
             }
         } else {

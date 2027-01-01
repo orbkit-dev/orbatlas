@@ -90,7 +90,9 @@ The checks, each passing or failing, with what it found in a line:
   Neither may hold a user id unmasked (the cut writes it as `<user>`, [klog-cut.md](../klog-cut.md)),
   and measured/ps4/hardware must be what `ingest-klog` gives the runs. The raw capture the klog was cut
   from is the owner's, is never published and is not in the pull request, so the klog is held to the
-  cut's rule, not to its capture.
+  cut's rule, not to its capture. Where a record reads numbers beside what a person did or saw, the
+  check shows the log's own lines behind each of them: read whether two lines under one name are of one
+  thing, and what the lines say that no number is read from.
 
 A rejected pull request says **why it fails** under the checks: for a name that is not measured,
 the NID it hashes to, the three things that may be true and the fix of each (all three are in the

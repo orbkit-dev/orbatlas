@@ -979,7 +979,7 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
                     } else {
                         "yours"
                     },
-                    m.origin.words(),
+                    m.origin.words_over(session.lib.hardware.as_ref()),
                 ),
             };
             let (sites, to) = passed.get(&m.value).cloned().unwrap_or_default();
@@ -1049,6 +1049,7 @@ pub fn set_view(session: &Session, library: &str, name: &str) -> Result<SetView,
                 &path,
                 &session.tools().families(),
                 name,
+                session.lib.hardware.as_ref(),
             ))
             .collect(),
         include: atlas_generate::generate::family_include(&set),

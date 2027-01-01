@@ -72,6 +72,12 @@ pub(super) fn read_run(
             .ok_or_else(|| e("calls is an object".into()))?,
     };
     if manifest.layout == Layout::Dir {
+        if ["values", "unread", "mark"]
+            .iter()
+            .any(|k| doc.get(*k).is_some())
+        {
+            return Err(e("only a flat run has values or a mark of its own".into()));
+        }
         dir_run(&doc, &lines, calls, dir, external).map_err(e)?;
     }
     // ps4-abi ABI-126: one header's stamps, the other held to it; the record says which it read.
@@ -101,7 +107,17 @@ pub(super) fn read_run(
     // A run of a binary that carries its build's nonce (ps4-abi ABI-102): what its runtime prints, and the
     // controls it must state, are held to the runtime of that task. An older run is read as it was.
     let nonce = doc["harness"]["nonce"].is_string();
-    let gates = gates(&doc, manifest.layout, &by_tag, targets, &context, nonce).map_err(e)?;
+    let seen = values::read(&doc, &by_tag).map_err(e)?;
+    let gates = gates(
+        &doc,
+        manifest.layout,
+        &by_tag,
+        targets,
+        &context,
+        nonce,
+        &seen.groups,
+    )
+    .map_err(e)?;
     let (mut record, root) = run_record(
         manifest,
         &doc,
@@ -140,6 +156,27 @@ pub(super) fn read_run(
         )?;
         libraries.insert(library);
         observed.extend(seen);
+    }
+    let values::Read { groups, mut unread } = seen;
+    for (name, list) in groups {
+        let here = format!("values.{name}");
+        let of = target_of(external, &here, &doc["values"][&name], &mut known_cache).map_err(e)?;
+        libraries.insert(of.library.clone());
+        // A run whose control failed yields nothing, and its library's file says so.
+        let unread = unread.remove(&name).unwrap_or_default();
+        let list = list.iter().map(|o| (Kind::Value, json!(o)));
+        let list = list.chain(unread.iter().map(|u| (Kind::Unread, json!(u))));
+        for (kind, value) in list.filter(|_| gates.control_passed) {
+            observed.push(Observed {
+                key: of.key.clone(),
+                library: of.library.clone(),
+                kind,
+                from: of.from.clone(),
+                task: of.task.clone(),
+                value,
+                known: Vec::new(),
+            });
+        }
     }
     if let Some(void) = void {
         if let Some(tag) = void.keys().find(|t| !targets.contains_key(*t)) {
@@ -185,13 +222,23 @@ fn gates(
     targets: &Map<String, Value>,
     context: &BTreeSet<&str>,
     nonce: bool,
+    seen: &BTreeMap<String, Vec<atlas_format::hardware::values::Observation>>,
 ) -> Result<Gates, String> {
     let measures = |method: &str| {
         targets
             .values()
             .any(|t| t["method"].as_str() == Some(method))
     };
-    let control = control_verdict(doc, layout, by_tag, nonce, measures("two-fills"))?;
+    let control = if doc["control"].get("repeats").is_some() {
+        if !targets.is_empty() {
+            return Err(
+                "control.repeats is the control of a run with values and no targets".into(),
+            );
+        }
+        Some(values::control(&doc["control"], seen)?)
+    } else {
+        control_verdict(doc, layout, by_tag, nonce, measures("two-fills"))?
+    };
     let guard =
         match doc.get("guard") {
             None if nonce && measures("read-extent-search") => return Err(
@@ -232,6 +279,46 @@ struct Reading<'a, 'l> {
 /// The cache of ps4libdoc's names per (library, module) a run's targets are held to.
 type KnownCache = BTreeMap<(String, String), BTreeMap<String, atlas_external::known::Known>>;
 
+/// What an entry of a record is of: the argument of a library's function.
+struct Of {
+    library: String,
+    key: String,
+    from: Value,
+    task: String,
+}
+
+/// What `t`, the entry `at` of a record, is of.
+fn target_of(
+    external: &Path,
+    at: &str,
+    t: &Value,
+    known_cache: &mut KnownCache,
+) -> Result<Of, String> {
+    let function = strings(&t["function"], "function")?;
+    let library = strings(&t["library"], "library")?;
+    let module = strings(&t["module"], "module")?;
+    let arg = t["arg"]
+        .as_u64()
+        .ok_or_else(|| format!("{at}.arg is a number"))?;
+    let task = strings(&t["task"], "task")?.to_string();
+    // ⚠ The library is not taken on trust: the function's name has to hash to a NID the module
+    // exports under that library, per ps4libdoc's dump of it.
+    let id = nid(function);
+    let since =
+        exported_since(known_cache, external, function, library, module)?.ok_or_else(|| {
+            format!(
+                "{at}: {function} ({id}) is not an export of {library} in {module} according to \
+                 external/"
+            )
+        })?;
+    Ok(Of {
+        library: library.to_string(),
+        key: format!("{library}:{id}:arg{arg}"),
+        from: json!({"function": function, "function_nid": id, "arg": arg, "exported": since}),
+        task,
+    })
+}
+
 /// One target of a run: its library, and what it observed, unless its control did not let it
 /// through or the log printed only text for it. `e` names the run in an error.
 fn read_target(
@@ -246,24 +333,12 @@ fn read_target(
         .as_object()
         .ok_or_else(|| e(format!("targets.{tag} is an object")))?;
     unknown_keys(t, TARGET_KEYS, &format!("targets.{tag}")).map_err(e)?;
-    let function = strings(&t["function"], "function").map_err(e)?.to_string();
-    let library = strings(&t["library"], "library").map_err(e)?.to_string();
-    let module = strings(&t["module"], "module").map_err(e)?.to_string();
-    let arg = t["arg"]
-        .as_u64()
-        .ok_or_else(|| e(format!("targets.{tag}.arg is a number")))?;
-    let task = strings(&t["task"], "task").map_err(e)?.to_string();
-    // ⚠ The library is not taken on trust: the function's name has to hash to a NID the module
-    // exports under that library, per ps4libdoc's dump of it.
-    let id = nid(&function);
-    let since = exported_since(known_cache, r.external, &function, &library, &module)?.ok_or_else(
-        || {
-            e(format!(
-                "targets.{tag}: {function} ({id}) is not an export of {library} in {module} \
-                 according to external/"
-            ))
-        },
-    )?;
+    let Of {
+        library,
+        key,
+        from,
+        task,
+    } = target_of(r.external, &format!("targets.{tag}"), target, known_cache).map_err(e)?;
     // A stepped target is gated by its own control steps, whose verdict the run keeps (ps4-abi ABI-55):
     // what a refused call answered is a result, so its steps are kept with their rc.
     let gated = match t["method"].as_str() {
@@ -274,8 +349,6 @@ fn read_target(
     if !gated {
         return Ok((library, None));
     }
-    let key = format!("{library}:{id}:arg{arg}");
-    let from = json!({"function": function, "function_nid": id, "arg": arg, "exported": since});
     let lines = r.by_tag.get(tag.as_str()).cloned().unwrap_or_default();
     if lines.is_empty() {
         return Err(e(format!(
@@ -376,7 +449,21 @@ fn read_record(manifest: &Manifest) -> Result<Record, String> {
     let log_name = strings(&doc["log"], "log").map_err(|e| format!("{shown}: {e}"))?;
     let log_bytes = std::fs::read(dir.join(log_name)).map_err(|e| format!("{log_name}: {e}"))?;
     let log_text = String::from_utf8(log_bytes.clone()).map_err(|e| format!("{log_name}: {e}"))?;
-    let lines = parse(&log_text).map_err(|e| format!("{log_name}: {e}"))?;
+    let lines = match doc.get("mark") {
+        None => parse(&log_text),
+        Some(mark) => {
+            let mark = mark.as_str().filter(|m| is_mark(m));
+            let mark = mark.ok_or_else(|| format!("{shown}: mark is a word and a full stop"))?;
+            if doc["targets"].as_object().is_none_or(|t| !t.is_empty()) {
+                return Err(format!(
+                    "{shown}: a log with a mark of its own is read for values alone: it has no \
+                     targets"
+                ));
+            }
+            parse_marked(&log_text, mark)
+        }
+    }
+    .map_err(|e| format!("{log_name}: {e}"))?;
     unmasked(&text, &doc, &log_text, &lines).map_err(|e| format!("{shown}: {e}"))?;
     Ok(Record {
         id: id.to_string(),
@@ -459,6 +546,7 @@ fn sort_lines<'l>(
         .iter()
         .filter_map(Value::as_str)
         .collect();
+    let read = values::tags(doc);
     let mut by_tag: BTreeMap<&str, Vec<&Line>> = BTreeMap::new();
     for line in lines {
         // A directory run's own markers were checked above; a call that measures nothing is context.
@@ -470,6 +558,7 @@ fn sort_lines<'l>(
             && !marker
             && !targets.contains_key(&line.tag)
             && !context.contains(line.tag.as_str())
+            && !read.contains(line.tag.as_str())
         {
             return Err(format!(
                 "{log_name}:{}: tag {:?} is neither a target nor declared context",
@@ -890,6 +979,22 @@ struct Capture {
     klog: std::path::PathBuf,
 }
 
+/// The runs under `dir` whose record names no raw capture, by id: a program's own lines, kept as its
+/// author cut them (atl-107.119). Nothing here holds such a klog to what the console printed.
+pub fn without_raw(dir: &Path) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for m in manifests(dir)? {
+        let shown = m.path.display();
+        let text = std::fs::read_to_string(&m.path).map_err(|e| format!("{shown}: {e}"))?;
+        let doc: Value = serde_json::from_str(&text).map_err(|e| format!("{shown}: {e}"))?;
+        // A log with the harness's mark is cut from a capture, which its record names.
+        if doc["raw_capture"].is_null() && doc.get("mark").is_some() {
+            out.push(m.id);
+        }
+    }
+    Ok(out)
+}
+
 fn capture(manifest: &Manifest, raw_dir: &Path) -> Result<Capture, String> {
     let shown = manifest.path.display().to_string();
     let doc: Value = serde_json::from_str(
@@ -926,16 +1031,24 @@ fn capture(manifest: &Manifest, raw_dir: &Path) -> Result<Capture, String> {
 /// the capture too. `raw_dir` holds the captures by file name.
 pub fn verify_raw(dir: &Path, raw_dir: &Path) -> Result<usize, String> {
     let mut checked = 0;
+    let without = without_raw(dir)?;
     for manifest in manifests(dir)? {
+        if without.contains(&manifest.id) {
+            continue;
+        }
         let shown = manifest.path.display().to_string();
         let c = capture(&manifest, raw_dir)?;
         let (doc, file, first, last) = (&c.doc, &c.file, c.first, c.last);
         let log = doc["log"].as_str().unwrap_or("");
         let kept = std::fs::read_to_string(&c.klog).map_err(|e| format!("{log}: {e}"))?;
         if cut(&c.text, first, last, doc) != kept {
+            let (mark, bare) = match doc["mark"].as_str() {
+                None => (MARK, ""),
+                Some(mark) => (mark, " without the recorder's time and the klog's tag,"),
+            };
             return Err(format!(
-                "{log} is not lines {first}-{last} of {file} filtered to {MARK:?}, the user ids \
-                 masked (docs/klog-cut.md)"
+                "{log} is not lines {first}-{last} of {file} filtered to {mark:?},{bare} the user \
+                 ids masked (docs/klog-cut.md)"
             ));
         }
         let raw_lines: Vec<&str> = c.text.lines().collect();
@@ -963,8 +1076,10 @@ pub fn verify_raw(dir: &Path, raw_dir: &Path) -> Result<usize, String> {
 /// written, by count. A capture missing, or not of the record's sha256, is refused before any
 /// klog is written.
 pub fn cut_from_raw(dir: &Path, raw_dir: &Path) -> Result<usize, String> {
+    let without = without_raw(dir)?;
     let captures = manifests(dir)?
         .iter()
+        .filter(|m| !without.contains(&m.id))
         .map(|m| capture(m, raw_dir))
         .collect::<Result<Vec<_>, _>>()?;
     for c in &captures {

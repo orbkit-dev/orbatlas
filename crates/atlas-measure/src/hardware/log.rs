@@ -526,11 +526,7 @@ pub fn parse(text: &str) -> Result<Vec<Line>, String> {
         let (stamp, rest) = raw
             .split_once(' ')
             .ok_or_else(|| format!("line {number}: no timestamp"))?;
-        if stamp.len() != 12
-            || !stamp
-                .bytes()
-                .all(|b| b.is_ascii_digit() || b == b':' || b == b'.')
-        {
+        if !is_clock(stamp) {
             return Err(format!("line {number}: {stamp:?} is not a klog timestamp"));
         }
         let body = match (rest.strip_prefix(MARK), rest.strip_prefix(STAMP)) {
@@ -542,15 +538,64 @@ pub fn parse(text: &str) -> Result<Vec<Line>, String> {
                 None => return Err(format!("line {number}: not a {MARK} line")),
             },
         };
-        let (tag, data) = body
-            .split_once(' ')
-            .ok_or_else(|| format!("line {number}: a tag with nothing after it"))?;
-        let data = data.split(PROSE).next().unwrap_or("").trim();
-        out.push(Line {
-            number,
-            tag: tag.to_string(),
-            entry: entry(data).map_err(|e| format!("line {number}: {e}"))?,
-        });
+        out.push(line_of(number, &body)?);
     }
     Ok(out)
+}
+
+/// Every line of a program whose tags begin with `mark`, `ime.` for one (atl-107.119): its own lines
+/// as it printed them, with or without the time and the level the console's log puts before each.
+/// Such a log has text alone. A row of a dump is refused: the cut masks a user id in one by the
+/// harness's own mark.
+pub fn parse_marked(text: &str, mark: &str) -> Result<Vec<Line>, String> {
+    let mut out = Vec::new();
+    for (i, raw) in text.lines().enumerate() {
+        let number = i + 1;
+        let rest = match raw.split_once(' ') {
+            Some((clock, rest)) if is_clock(clock) => rest,
+            _ => raw,
+        };
+        let rest = rest.strip_prefix("<118>").unwrap_or(rest);
+        let body = match rest.strip_prefix(mark) {
+            Some(body) => body,
+            None if rest.starts_with("stamp ") => rest,
+            None => return Err(format!("line {number}: not a {mark} line")),
+        };
+        let line = line_of(number, body)?;
+        if !matches!(line.entry, Entry::Text(_)) {
+            return Err(format!(
+                "line {number}: a log with a mark of its own holds text, and no dump or extent"
+            ));
+        }
+        out.push(line);
+    }
+    Ok(out)
+}
+
+/// Whether `mark` is what a program's tags may begin with: a word and a full stop, and none the
+/// harness or a run's markers have.
+pub(super) fn is_mark(mark: &str) -> bool {
+    let word = mark.strip_suffix('.').unwrap_or("");
+    !word.is_empty()
+        && !["sce", "run"].contains(&word)
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+}
+
+fn is_clock(s: &str) -> bool {
+    let of_it = |b: u8| b.is_ascii_digit() || b == b':' || b == b'.';
+    s.len() == 12 && s.bytes().all(of_it)
+}
+
+fn line_of(number: usize, body: &str) -> Result<Line, String> {
+    let (tag, data) = body
+        .split_once(' ')
+        .ok_or_else(|| format!("line {number}: a tag with nothing after it"))?;
+    let data = data.split(PROSE).next().unwrap_or("").trim();
+    Ok(Line {
+        number,
+        tag: tag.to_string(),
+        entry: entry(data).map_err(|e| format!("line {number}: {e}"))?,
+    })
 }

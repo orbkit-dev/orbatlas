@@ -883,7 +883,7 @@ fn a_text_check_refuses_is_published_without_the_rule_and_a_near_text_passes_all
             // What the header writes of the constant, held by nothing.
             let families = atlas_choices::names::FamiliesOf(support::pinned().headers());
             *header.borrow_mut() =
-                atlas_generate::generate::set_block(doc, "names", &families, "SceImeTiny")
+                atlas_generate::generate::set_block(doc, "names", &families, "SceImeTiny", None)
                     .join("\n");
         };
         let texts = [shapes, learned];

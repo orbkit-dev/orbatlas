@@ -677,6 +677,7 @@ pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
     }
     let mut lines = Vec::new();
     let mut bad = 0;
+    let mut apart = 0;
     for run in &runs {
         let (klog, record) = (
             head.join(format!("hardware/{run}.klog")),
@@ -735,13 +736,33 @@ pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
         } else {
             lines.push(format!("{run}.klog: no user id unmasked"));
         }
-        let raw = doc["raw_capture"]["file"]
-            .as_str()
-            .unwrap_or("its raw capture");
-        lines.push(format!(
-            "{run}: {raw} is the owner's capture, not public and not in the pull request: the \
-             klog is held to the cut's rule, not to the capture"
-        ));
+        if masked == text {
+            // atl-107.119: whether two lines are of one thing is for who reviews the run to read.
+            let shown = atlas_measure::hardware::numbers_shown(&doc, &text);
+            let shown = shown.unwrap_or_else(|e| vec![format!("its numbers do not read: {e}")]);
+            lines.extend(shown.iter().map(|line| format!("{run}: {line}")));
+        }
+        let raw = doc["raw_capture"]["file"].as_str();
+        lines.push(if raw.is_none() && doc.get("mark").is_some() {
+            format!(
+                "{run}: the record names no raw capture: the klog is the program's own lines as \
+                 its author cut them, and nothing holds them to what the console printed"
+            )
+        } else {
+            format!(
+                "{run}: {} is the owner's capture, not public and not in the pull request: the \
+                 klog is held to the cut's rule, not to the capture",
+                raw.unwrap_or("its raw capture")
+            )
+        });
+        let context = doc["context"].as_array().into_iter().flatten();
+        let context: Vec<&str> = context.filter_map(|t| t.as_str()).collect();
+        if doc.get("values").is_some() && !context.is_empty() {
+            lines.push(format!(
+                "{run}: no number is read from the lines of {}",
+                context.join(", ")
+            ));
+        }
         let corroboration = doc["corroboration"].as_array().into_iter().flatten();
         let files: BTreeSet<&str> = corroboration
             .filter_map(|c| c["source"]["image"].as_str())
@@ -764,6 +785,17 @@ pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
             lines.push(format!("ingest-klog refuses the runs: {e}"));
         }
         Ok(given) => {
+            // atl-107.119: who accepts a run has to see what its record does not count, and what
+            // it leaves out before what it does not read.
+            let mut all = Vec::new();
+            for g in &given {
+                let doc: serde_json::Value = serde_json::from_str(&g.text).unwrap_or_default();
+                all.extend(atlas_format::hardware::values::not_counted(&doc));
+            }
+            all.retain(|(run, _)| runs.contains(run));
+            all.sort_by_key(|(_, line)| !line.starts_with("the record leaves out"));
+            apart += all.len();
+            lines.extend(all.iter().map(|(run, line)| format!("{run}: {line}")));
             let mut there = BTreeSet::new();
             for (dir, under) in hardware_dirs(head) {
                 for f in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
@@ -819,8 +851,12 @@ pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
         "hardware",
         Outcome::Pass,
         format!(
-            "{} run(s) added or changed, masked, and measured/hardware what ingest-klog gives",
-            runs.len()
+            "{} run(s) added or changed, masked, and measured/hardware what ingest-klog gives{}",
+            runs.len(),
+            match apart {
+                0 => String::new(),
+                n => format!("; {n} thing(s) that a run does not count are named below"),
+            }
         ),
         lines,
     );
@@ -983,5 +1019,102 @@ mod tests {
             files(&[f("M")], &["x: a submodule".into()]).outcome,
             Outcome::Fail
         );
+    }
+
+    /// Who accepts a run sees what its record leaves out and what it does not read, and the check
+    /// passes with it (atl-107.119). The run is invented. The control counts everything.
+    #[test]
+    fn what_a_run_does_not_count_is_named_and_is_no_failure() {
+        let run = "2026-02-01-synth-lamps";
+        let said = |broken: &str, left: bool| {
+            let head = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+            let hardware = head.join("hardware");
+            std::fs::create_dir_all(&hardware).unwrap();
+            std::fs::create_dir_all(head.join("external")).unwrap();
+            std::os::unix::fs::symlink(
+                atlas_testkit::synthetic("hardware/ps4libdoc"),
+                head.join("external/ps4libdoc"),
+            )
+            .unwrap();
+            let mut log = "stamp    commit aaaaaaa   package synth-lamps   title SYNT00002\n\
+                stamp    firmware 11.008.001 (0x11008001), rc 0x00000000\n\
+                synth.note  done\n"
+                .to_string();
+            for (round, who, state) in [
+                ("round 1, ", "RED", "1"),
+                ("round 1, ", "GREEN", "0"),
+                ("round 2, ", "RED", "1"),
+                ("round 1, ", "BROKEN", broken),
+                ("round 3, ", "RED", "4"),
+            ] {
+                if left || round != "round 3, " {
+                    log +=
+                        &format!("synth.lamps  {round}asked for {who}: state 0x0000000{state}\n");
+                }
+            }
+            let mut record = serde_json::json!({
+                "schema": "orbatlas-hw-run/1", "run": run, "log": format!("{run}.klog"),
+                "firmware": "11.00", "title": "SYNT00002", "package": "synth-lamps.pkg",
+                "harness": {"repository": "none", "branch": "none", "commit": "aaaaaaa",
+                            "source": "none: written for the tests"},
+                "custody": "Invented for the tests.", "raw_capture": null, "mark": "synth.",
+                "control": {"repeats": ["red"], "why": "the red lamp was asked for twice"},
+                "targets": {}, "void": {}, "context": ["note"], "corroboration": [],
+                "values": {"lamps": {
+                    "function": "scePadReadState", "library": "libScePad", "arg": 1,
+                    "module": "/system/common/lib/libScePad.sprx", "task": "atl-107.119",
+                    "offset": 8, "bytes": 4, "way": "returned", "word": "state",
+                    "lines": {"tag": "lamps", "begin": ["round 1, ", "round 2, "]},
+                    "person": {"after": "asked for", "until": ":"},
+                    "seen": {"RED": {"tag": "red", "did": "turned the red lamp on"},
+                             "GREEN": {"tag": "green", "did": "turned the green lamp on"},
+                             "BROKEN": {"tag": "broken", "did": "turned the broken lamp on"}}}},
+            });
+            if left {
+                record["values"]["lamps"]["left_out"] =
+                    serde_json::json!({"BROKEN": "the red lamp came on instead"});
+                record["unread"] =
+                    serde_json::json!({"lamps": {"round 3, ": "the lamps were moved"}});
+            }
+            std::fs::write(hardware.join(format!("{run}.klog")), log).unwrap();
+            std::fs::write(hardware.join(format!("{run}.json")), record.to_string()).unwrap();
+            for g in
+                crate::commands::klog::given(&hardware, &head.join("external/ps4libdoc")).unwrap()
+            {
+                let at = head.join("measured/ps4").join(&g.rel);
+                std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+                std::fs::write(at, g.text).unwrap();
+            }
+            let file = ChangedFile {
+                path: format!("hardware/{run}.klog"),
+                status: "A".into(),
+            };
+            super::hardware(&[file], &head)
+        };
+        let check = said("1", true);
+        assert_eq!(check.outcome, Outcome::Pass, "{check:?}");
+        assert!(
+            check.said.contains("2 thing(s) that a run does not count"),
+            "{check:?}"
+        );
+        let lines = check.lines.join("\n");
+        for want in [
+            "leaves out broken (\"BROKEN\") of libScePad:YndgXqQVV7c:arg1 +0x8, which gave 0x1: \
+             the red lamp came on instead",
+            "lamps of libScePad:YndgXqQVV7c:arg1 +0x8 does not read line 8, which gave 0x4: \
+             the lamps were moved",
+            "no number is read from the lines of note",
+            "red of lamps +0x8: 0x1, did: turned the red lamp on. It rests on:\n\
+             2026-02-01-synth-lamps:   line 4: \"round 1, asked for RED: state 0x00000001\"\n\
+             2026-02-01-synth-lamps:   line 6: \"round 2, asked for RED: state 0x00000001\"\n",
+            "line 8 of lamps is read by no group and has state 0x4: \
+             \"round 3, asked for RED: state 0x00000004\"",
+        ] {
+            assert!(lines.contains(want), "{lines}");
+        }
+        let all = said("2", false);
+        assert_eq!(all.outcome, Outcome::Pass, "{all:?}");
+        assert!(!all.said.contains("does not count"), "{all:?}");
+        assert!(!all.lines.join("\n").contains("leaves out"), "{all:?}");
     }
 }

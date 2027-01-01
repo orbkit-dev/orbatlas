@@ -130,3 +130,104 @@ editor splits at, the progress and the generated header ask it. A named field is
 
 Every text about a known value says that the call returned it. None says that the library's code
 accesses the field.
+
+## Numbers beside what a person did or saw
+
+A program can print the number of one field beside what it asked the person at the console to do, or
+beside what the person answered that they saw (atl-107.119). The number is the run's. What it means is
+the person's: that they held the key they were asked for, or saw what they answered. A flat run's
+record reads such lines with `values`, a name of the group → what is read:
+
+```json
+"values": {"lamps": {
+  "function": "synthReadLamps", "library": "libSceSynth", "module": "/system/common/lib/libSceSynth.sprx",
+  "arg": 1, "task": "synth-1", "offset": 8, "bytes": 4, "way": "returned", "word": "state",
+  "lines": {"tag": "lamps", "begin": ["round 1, ", "round 2, "]},
+  "person": {"after": "asked for", "until": ":"},
+  "seen": {"RED": {"tag": "red", "did": "turned the red lamp on"},
+           "GREEN": {"tag": "green", "did": "turned the green lamp on"},
+           "BROKEN": {"tag": "broken", "did": "turned the broken lamp on"}},
+  "left_out": {"BROKEN": "the red lamp came on instead"}}}
+```
+
+It reads `synth.lamps  round 1, asked for RED: state 0x00000001`.
+
+- `offset` and `bytes` are the field of what argument `arg` points to, as the program's author gives
+  them. `way` is `returned` where the call wrote the number and `given` where the program set it.
+- Every line of `lines.tag` that begins with one of `begin` is read, so that none is chosen for
+  agreeing. A `begin` that no line has refuses the record.
+- The number follows `word`. A line without the word gives none, and the observation is kept.
+- The person's part follows `person.after`, up to `person.until` or the end of the line. Each has an
+  entry in `seen`: the observation's `tag`, its own in the run, and what the person `did` or `saw`, in
+  words of the record. A part without an entry, and an entry no line has, refuse the record.
+- `left_out` gives the reason why a part is not counted. It shows nothing, and the file keeps its
+  numbers and the reason. Every text about a number of that field names it (below).
+- A line of `lines.tag` that no group reads refuses the record, until `unread`, beside `values`, gives
+  the reason: `"unread": {"lamps": {"round 3, ": "the lamps were moved"}}`, a tag → what its lines
+  begin with → why. An entry that no such line begins with is refused. Such a line that has the word of
+  the group is told wherever one that is left out is (below), so nothing is gained by listing it here.
+  A line of a tag that no group reads at all is under `context`, as in every record.
+- `bytes` is what the program read or set, as its log prints it. The library's field can be narrower:
+  the number is compared at the field's own width
+  ([names-schema.md](names-schema.md#the-number-of-a-constant-by-a-run-atl-107119)).
+
+A log of a program that does not use the harness's tags names what its own begin with, `"mark":
+"ime."`. Its lines are kept as the program printed them, with or without the time and the level, and
+the tag is the word after the mark. Such a log is read for `values` alone: the record has no
+`targets`, and a row of a dump is refused, because the rule that masks a user id in a dump knows only
+the harness's mark. ⚠ In such a log the rules know a user id only by the words `user id` or `userId =`
+before it ([klog-cut.md](klog-cut.md)). An `account id 0x…` or an `initial user 0x…` that the program
+prints is not found: the author of the record has to look for these before the klog is published. A
+line is read up to the harness's dash, `—`, as in every klog, so a word of the person's that a program
+prints after one is not read. Its `raw_capture` is that of every record, and the cut drops the time and the
+console's tag in front of each line ([klog-cut.md](klog-cut.md#cutting)). Where the capture is not at
+hand `raw_capture` is `null`: nothing holds the klog to what the console printed, `ingest-klog --raw`
+names these runs, and a review says so.
+
+The control of a run with `values` and no targets is `{"repeats": ["red", "green"], "why": "…"}`:
+each observation named was asked for more than once and gave one number. Where that fails the run
+yields nothing. An observation that is left out cannot be named. An observation that the control does
+not name may rest on one line, which `log_lines` shows, and the record's `custody` says which were seen
+once.
+
+`ingest-klog` writes the observations to the library's file, under the key a structure has:
+
+```json
+"values": {"libSceSynth:…:arg1": {"from": {…}, "task": "synth-1", "method": "…", "assumes": "…",
+  "observations": [{"run": "…", "tag": "red", "group": "lamps", "offset": 8, "bytes": 4,
+    "way": "returned", "word": "state", "person": {"did": "turned the red lamp on"}, "heard": "RED",
+    "values": ["0x1"], "log_lines": [4, 7]}, …]}}
+```
+
+An observation shows its number where the number and the person's part go together and with nothing
+else. That is judged over every observation of the same field, the one offset of the one argument, in
+all groups and all runs of the library's file, so that no grouping hides a contradiction:
+
+- there is exactly one number;
+- the same thing, by the log's words (`heard`) or by the record's (`person`), has no other number.
+  "RED" and "red" are the same words;
+- no other thing has the number;
+- another thing has a number.
+
+Otherwise `why_not` gives the reason. A setting that looks the same for four numbers proves none of
+them. What is left out is not compared. The validator computes `why_not` again
+(`value-disagrees-with-observations`). The same field reached through another argument is another key,
+and is not compared.
+
+`unread`, beside `observations`, names the lines with the field's word that no group over the field
+reads, with their numbers and the reason: the record's, or `read for <group>` where a group of another
+field reads the line. The whole line is searched for the word, whatever the record says that the line
+begins with. Lines of one reason and the same numbers are one entry, and `values` is empty where the
+word is there and no number follows it. The `hardware` check of a review gives a line for each entry
+and for each observation that is left out.
+
+⚠ The record decides which words name a thing, by `begin`, `until`, `seen` and its tags, and which tags
+are `context`. So a record can give two things one name, or one thing two, and no rule knows what the
+words mean. That is for who reviews the run. The `hardware` check shows, for a run that is added or
+changed, each observation with its number, what the person did or saw, and every line of the log that it
+rests on, in the log's words. It also shows each line of the tags that no group reads, and each line of
+any other tag that has a group's word, with the number that follows it.
+
+A model cites an observation for the number of a constant
+([names-schema.md](names-schema.md#the-number-of-a-constant-by-a-run-atl-107119)). Such an observation
+does not show where a field begins or how wide it is.

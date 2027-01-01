@@ -3,6 +3,7 @@
 //! at +4; libSceTinyUser (field_user.c) gives the structure to it and tests the field, and nothing
 //! measures that library.
 use super::*;
+use serde_json::{json, Value};
 
 const USER: &str = "libSceTinyUser.sprx";
 /// The library whose function fills the structure.
@@ -26,7 +27,20 @@ struct Field {
 /// The project beside a user that gives the structure to `import`, its names file as `edit`
 /// leaves it.
 fn field_of(import: &str, from: &str, edit: impl Fn(String) -> String) -> Field {
+    field_over(import, from, edit, None)
+}
+
+/// As [`field_of`], with `hardware` the console's runs of the library.
+fn field_over(
+    import: &str,
+    from: &str,
+    edit: impl Fn(String) -> String,
+    hardware: Option<&Value>,
+) -> Field {
     let dir = project_with_types(false, false, false, true);
+    if let Some(hardware) = hardware {
+        write_runs(&dir, hardware);
+    }
     let built = atlas_testkit::sce::build_field_user(&dir.join("user"), import, from).unwrap();
     std::fs::copy(built, dir.join(LIBRARIES).join(USER)).unwrap();
     let names = std::fs::read_to_string(names_file(&dir)).unwrap();
@@ -569,4 +583,245 @@ fn check_holds_a_saved_value_to_the_other_image() {
             .any(|l| l.contains("reading-not-verified") && l.contains(USER)),
         "{said}"
     );
+}
+
+/// The console's runs of the library, in the project at `dir`.
+fn write_runs(dir: &std::path::Path, hardware: &Value) {
+    let at = dir.join(tiny::REPO).join("measured/ps4/hardware");
+    std::fs::create_dir_all(&at).unwrap();
+    std::fs::write(at.join("libSceTiny.json"), hardware.to_string()).unwrap();
+}
+
+/// An invented run (atl-107.119) that printed the field `mode` beside the lamp a person turned on.
+fn lamps() -> Value {
+    use atlas_format::hardware::values::{judge, Observation, Person, Way};
+    let seen = |tag: &str, values: &[&str]| Observation {
+        run: "synth-a".into(),
+        tag: tag.into(),
+        group: "lamps".into(),
+        offset: 4,
+        bytes: 4,
+        way: Way::Returned,
+        word: "state".into(),
+        person: Person::Did(format!("turned the {tag} lamp on")),
+        heard: tag.to_uppercase(),
+        values: values.iter().map(|v| v.to_string()).collect(),
+        log_lines: vec![3],
+        left_out: None,
+        why_not: None,
+    };
+    let mut all = [
+        seen("red", &["0x0"]),
+        seen("green", &["0x10"]),
+        seen("blue", &["0x2", "0x3"]),
+        seen("broken", &["0x0"]),
+    ];
+    all[3].left_out = Some("the red lamp came on instead".into());
+    judge(&mut all);
+    json!({
+        "schema": "orbatlas-hw/1", "library": tiny::TINY, "structures": {},
+        "runs": {"synth-a": {"harness": {"commit": "abc"}, "firmware": "11.00",
+                             "control": {"passed": true}}},
+        "values": {tiny::tiny_layout(): {"observations": all}},
+    })
+}
+
+fn by_run(run: &str, tag: &str) -> Source {
+    Source::ModelRun {
+        model: "synthetic/model".into(),
+        run: run.into(),
+        tag: tag.into(),
+    }
+}
+
+/// atl-107.119: the values of the set by a run, and what the header says of them. Each refusal
+/// changes one thing of the row that is accepted.
+#[test]
+fn a_value_takes_its_number_from_the_run_it_cites() {
+    let hardware = lamps();
+    let mut t = field_over(
+        tiny::TINY_LAYOUT_FUNCTION,
+        LIBRARY,
+        |names| names,
+        Some(&hardware),
+    );
+    let own = |t: &Field, value: i64, source: &Source| {
+        let green = row(0x10, "SCE_TINY_MODE_GREEN", &by_run("synth-a", "green"));
+        vec![t.own(
+            "uint32_t",
+            vec![row(value, "SCE_TINY_MODE_RED", source), green],
+        )]
+    };
+    for (value, run, tag, says) in [
+        (
+            1,
+            "synth-a",
+            "red",
+            "red of run synth-a shows 0x0, and the value is 1",
+        ),
+        (2, "synth-a", "blue", "2 different numbers go with it"),
+        (0, "synth-a", "white", "has no observation \"white\""),
+        (0, "synth-b", "red", "synth-b is no run of this library"),
+    ] {
+        let edits = own(&t, value, &by_run(run, tag));
+        t.refused(edits, &[says]);
+    }
+    let another = Source::ModelRun {
+        model: "another/model".into(),
+        run: "synth-a".into(),
+        tag: "red".into(),
+    };
+    let edits = own(&t, 0, &another);
+    t.refused(edits, &["needs ModelReading with the submitted model's id"]);
+    // A run backs the numbers, and not that the set is the field's type.
+    let mut typed = own(&t, 0, &by_run("synth-a", "red"));
+    if let Edit::ConstantOwn { source, .. } = &mut typed[0] {
+        *source = Some(by_run("synth-a", "red"));
+    }
+    t.refused(typed, &["shows no field at +0x4"]);
+
+    // What the record leaves out of the field is said, and is no refusal.
+    let left = "SceTinyMode: the record of run synth-a leaves out broken (\"BROKEN\" in the log), \
+                which gave 0x0, the number of SCE_TINY_MODE_RED: the red lamp came on instead";
+    let edits = own(&t, 0, &by_run("synth-a", "red"));
+    let function = t.function.clone();
+    let shown = t
+        .app
+        .preview_submit_function(SubmitFunction {
+            against: t.app.revision(),
+            function: function.clone(),
+            model: "synthetic/model".into(),
+            batch: Edit::Batch {
+                edits: whole(&t.app, &function, edits.clone()),
+            },
+        })
+        .unwrap();
+    assert!(shown.refusal.is_none(), "{:?}", shown.refusal);
+    assert_eq!(shown.notes, [left]);
+    let applied = send(&mut t.app, &function, edits).unwrap();
+    assert!(applied.message.contains(left), "{}", applied.message);
+    // A value added to the set is held to the run as well.
+    let add = |tag: &str, number: i64| {
+        vec![Edit::ConstantValue {
+            library: tiny::TINY.into(),
+            set: SET.into(),
+            value: number,
+            name: "SCE_TINY_MODE_MORE".into(),
+            source: by_run("synth-a", tag),
+            note: None,
+            was: None,
+        }]
+    };
+    t.refused(add("blue", 2), &["2 different numbers go with it"]);
+    let (code, said) = t.saved();
+    assert_eq!(code, 0, "{said}");
+    let header = header(&t.app);
+    let line = header.lines().find(|l| l.contains("SCE_TINY_MODE_RED"));
+    let line = line.unwrap();
+    assert!(
+        line.contains("model-run synthetic/model synth-a red, the number from the run and its meaning from a person at the console; the run also gave 0x0 for broken, which its record does not count"),
+        "{line}"
+    );
+    assert!(!header.contains("BROKEN"), "{line}");
+    assert!(said.contains(left), "{said}");
+
+    let set = t.app.constant_set(t.app.revision(), tiny::TINY, SET);
+    let shown = format!("{:?}", set.unwrap());
+    assert!(
+        shown.contains("a model's: value: model-run synthetic/model synth-a red, the number"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("the person turned the red lamp on"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("the same number: the red lamp came on instead"),
+        "{shown}"
+    );
+
+    // check holds what is recorded to the run, without its log.
+    let green = |with: Value| {
+        let mut hardware = hardware.clone();
+        hardware["values"][tiny::tiny_layout()]["observations"][1]["values"] = with;
+        write_runs(&t.dir, &hardware);
+        check(&t.dir)
+    };
+    let (code, said) = green(json!(["0x20"]));
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("run-shows-no-number"), "{said}");
+    assert!(said.contains("green of run synth-a shows 0x20"), "{said}");
+    let (code, said) = green(json!(["0x10"]));
+    assert_eq!(code, 0, "{said}");
+    // The control of what is said: the run that leaves nothing out.
+    let mut all = hardware.clone();
+    let observations = &mut all["values"][tiny::tiny_layout()]["observations"];
+    observations.as_array_mut().unwrap().truncate(3);
+    write_runs(&t.dir, &all);
+    let (code, said) = check(&t.dir);
+    assert_eq!(code, 0, "{said}");
+    assert!(!said.contains("leaves out"), "{said}");
+}
+
+/// The same where the record lists the line as not read, in place of leaving it out. The control
+/// has no such line.
+#[test]
+fn a_line_that_a_run_does_not_read_is_said_of_the_number() {
+    let sent = |unread: bool| {
+        let mut hardware = lamps();
+        let of = &mut hardware["values"][tiny::tiny_layout()];
+        of["observations"].as_array_mut().unwrap().truncate(3);
+        if unread {
+            of["unread"] = json!([{"run": "synth-a", "group": "lamps", "offset": 4,
+                "log_lines": [6], "values": ["0x0"], "why": "the red lamp came on instead"}]);
+        }
+        let mut t = field_over(
+            tiny::TINY_LAYOUT_FUNCTION,
+            LIBRARY,
+            |names| names,
+            Some(&hardware),
+        );
+        let red = row(0, "SCE_TINY_MODE_RED", &by_run("synth-a", "red"));
+        let green = row(0x10, "SCE_TINY_MODE_GREEN", &by_run("synth-a", "green"));
+        let edits = vec![t.own("uint32_t", vec![red, green])];
+        let function = t.function.clone();
+        let shown = t
+            .app
+            .preview_submit_function(SubmitFunction {
+                against: t.app.revision(),
+                function: function.clone(),
+                model: "synthetic/model".into(),
+                batch: Edit::Batch {
+                    edits: whole(&t.app, &function, edits.clone()),
+                },
+            })
+            .unwrap();
+        assert!(shown.refusal.is_none(), "{:?}", shown.refusal);
+        let message = send(&mut t.app, &function, edits).unwrap().message;
+        let (code, said) = t.saved();
+        assert_eq!(code, 0, "{said}");
+        let set = t.app.constant_set(t.app.revision(), tiny::TINY, SET);
+        let set = format!("{:?}", set.unwrap());
+        (shown.notes, message, said, header(&t.app), set)
+    };
+    let of = "the record of run synth-a does not compare line 6 of its log, which gave 0x0, the";
+    let why = "the red lamp came on instead";
+    let (notes, message, check, header, set) = sent(true);
+    let line = format!("SceTinyMode: {of} number of SCE_TINY_MODE_RED: {why}");
+    assert_eq!(notes, std::slice::from_ref(&line));
+    assert!(message.contains(&line), "{message}");
+    assert!(check.contains(&line), "{check}");
+    assert!(set.contains(&format!("{of} same number: {why}")), "{set}");
+    let in_header = "; the run also gave 0x0 in 1 line, which its record does not count";
+    for (name, told) in [("SCE_TINY_MODE_RED", true), ("SCE_TINY_MODE_GREEN", false)] {
+        let line = header.lines().find(|l| l.contains(name)).unwrap();
+        assert_eq!(line.contains(in_header), told, "{line}");
+    }
+    assert!(!header.contains(why), "{header}");
+
+    let (notes, message, check, header, set) = sent(false);
+    assert_eq!(notes, Vec::<String>::new());
+    for said in [&message, &check, &header, &set] {
+        assert!(!said.contains("does not co") && !said.contains("also gave"));
+    }
 }

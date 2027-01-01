@@ -65,6 +65,10 @@ pub struct SubmitPreview {
     pub c: String,
     pub steps: Option<crate::Steps>,
     pub reading: crate::Reading,
+    /// What the submitter and who accepts the choices have to know and is no refusal: what a
+    /// console's run leaves out of the field a number is of (atl-107.119).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 pub type SubmitPreviewResult = Result<SubmitPreview, SubmitRefusal>;

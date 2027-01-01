@@ -47,3 +47,15 @@ The rule never reads the id's value, so it masks another console's id as it mask
 the capture its record's `raw_capture` names (held to its sha256 first), writes it beside the record,
 holds it to the capture as `--raw` does, and ingests. The raw captures live in the store
 (`<store>/hardware/`) and are never published or copied into a repository.
+
+A log with a mark of its own (`mark` in its record,
+[hardware-schema.md](hardware-schema.md#numbers-beside-what-a-person-did-or-saw)) is cut the
+same way, with that mark in place of the harness's: the lines `first..=last` that carry `<118>` and the
+mark, or `<118>stamp `. Its klog has the lines as the program printed them, so this cut drops two
+things in front of each, and only there: the time the recorder wrote (`08:00:01 ` or
+`08:00:01.000 `), and the tag `<118>`. Nothing after them is dropped. A line that has the tag and the
+mark behind anything else is kept whole, and such a klog does not parse. Forms 1 and 2 are applied to
+every line, and the log has no dump, so form 3 has nothing to do.
+
+Where such a record's `raw_capture` is `null`, `--raw` and `--cut-from` leave its klog alone and name
+it.

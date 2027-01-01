@@ -403,8 +403,9 @@ const CITE: &str = "Cite the instruction that names it: a compare that asks for 
                     table that is searched for it, or the `mov` that makes it where it is \
                     returned, in this function or in one that it calls directly and hands the \
                     value to; or the rows of such a table by their bytes, where the code compares \
-                    the value with them or returns them. What no instruction shows is a person's \
-                    to record";
+                    the value with them or returns them. What no instruction shows may \
+                    be cited from a run on a console that shows it, and else is a person's to \
+                    record";
 
 /// Why `read`, what the instruction that `source` cites does, does not show `value`.
 fn number_refusal(

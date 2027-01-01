@@ -120,6 +120,12 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
                 inputs.names_path
             ));
         }
+        // atl-107.119: what speaks against a number by a run is no fault, and is said.
+        for (_, line) in
+            atlas_choices::run_numbers::left_out(&inputs.names, inputs.hardware.as_ref())
+        {
+            io.out(&format!("{}: {line}", inputs.names_path));
+        }
         // decision-25: an error code's name in Sony's image held to the store's table.
         let tables = crate::error_names::Tables::of(store_of(c));
         let (held, unverified) = crate::error_names::faults(

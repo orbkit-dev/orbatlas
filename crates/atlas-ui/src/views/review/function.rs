@@ -186,9 +186,9 @@ fn author(source: &Source) -> String {
 }
 
 /// A source as the table's evidence column sets it: where it was read, and what.
-fn evidence(source: &Source) -> Evidence {
+fn evidence(source: &atlas_api::ReviewChoiceSource) -> Evidence {
     let squeeze = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-    match source {
+    match &source.source {
         Source::ModelReading { at, insn, .. } => Evidence {
             at: at.clone(),
             text: squeeze(insn),
@@ -207,7 +207,7 @@ fn evidence(source: &Source) -> Evidence {
         },
         other => Evidence {
             at: String::new(),
-            text: words::source_said(other),
+            text: words::source_backs(other, &source.parts),
         },
     }
 }
@@ -219,7 +219,7 @@ fn choice_evidence(choice: &ReviewChoice) -> String {
         } else {
             sources
                 .iter()
-                .map(|s| words::source_said(&s.source))
+                .map(|s| words::source_backs(&s.source, &s.parts))
                 .collect::<Vec<_>>()
                 .join("\n")
         }
@@ -377,7 +377,7 @@ pub(super) fn rows(
                     &c.before_sources
                 };
                 for s in sources {
-                    let e = evidence(&s.source);
+                    let e = evidence(s);
                     if !cited.contains(&e) {
                         cited.push(e);
                     }
@@ -933,7 +933,7 @@ impl ReviewView {
                 job.append(&format!(" · {state}"), 0.0, format(c.muted));
             }
             for s in sources {
-                let e = evidence(&s.source);
+                let e = evidence(s);
                 job.append(" · ", 0.0, format(c.muted));
                 if !e.at.is_empty() {
                     job.append(&e.at, 0.0, format(c.teal));

@@ -94,6 +94,7 @@ pub(super) fn root_files(runs: &[&Run]) -> Result<BTreeMap<String, String>, Stri
             doc["runs"][&run.id] = run.record.clone();
         }
         let mut grouped: BTreeMap<(String, u8), Vec<&Observed>> = BTreeMap::new();
+        let mut unread: BTreeMap<String, Vec<&Value>> = BTreeMap::new();
         for o in runs
             .iter()
             .flat_map(|r| &r.observed)
@@ -104,6 +105,11 @@ pub(super) fn root_files(runs: &[&Run]) -> Result<BTreeMap<String, String>, Stri
                 Kind::Floor => 1,
                 Kind::Void => 2,
                 Kind::Stepped => 3,
+                Kind::Value => 4,
+                Kind::Unread => {
+                    unread.entry(o.key.clone()).or_default().push(&o.value);
+                    continue;
+                }
             };
             grouped.entry((o.key.clone(), k)).or_default().push(o);
         }
@@ -130,6 +136,11 @@ pub(super) fn root_files(runs: &[&Run]) -> Result<BTreeMap<String, String>, Stri
                         "observations": list.iter().map(|o| o.value.clone()).collect::<Vec<_>>(),
                         "not_established": {"fields": STEP_FIELDS},
                     }),
+                ),
+                // atl-107.119: present only in a file some run with `values` reaches.
+                4 => (
+                    atlas_format::hardware::values::SECTION,
+                    values::record(&from, &task, &list, unread.get(&key))?,
                 ),
                 _ => (
                     "void",

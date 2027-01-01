@@ -383,6 +383,7 @@ impl<'s> Reader<'s> {
                         Addresses::on_names(head.dir, on, library, store)
                     });
                     let files = (f.path.as_str(), b.as_ref(), a.as_ref());
+                    let start = out.changes.len();
                     out.reading_functions.extend(names(
                         &label,
                         ids,
@@ -392,6 +393,12 @@ impl<'s> Reader<'s> {
                         &mut out.entry_keys,
                         (&mut out.entry_owners, &mut out.transitions),
                     ));
+                    if let Some(after) = a {
+                        let measured = head.dir.join("measured").join(on);
+                        let runs = atlas_generate::progress::hardware(&measured, library);
+                        let runs = runs.ok().flatten();
+                        by_a_run(after, runs.as_ref(), &mut out.changes[start..]);
+                    }
                 }
                 Of::Annotations {
                     platform,
@@ -991,6 +998,49 @@ fn compare<'m>(
         }
     }
     readings
+}
+
+/// What the library's runs say of the numbers of `names`' changed sets (atl-107.119): each source
+/// with what the person did or saw, and what the record leaves out of the field as a warning.
+fn by_a_run(names: &Map<String, Value>, hardware: Option<&Value>, changes: &mut [ReviewChange]) {
+    use atlas_choices::{names::describe_source, run_numbers};
+    if hardware.is_none() {
+        return;
+    }
+    let left = run_numbers::left_out(names, hardware);
+    for change in changes {
+        if change.kind != ChangeKind::ConstantSet || change.state == ChangeState::Removed {
+            continue;
+        }
+        let sets = names.get("constants").and_then(Value::as_array);
+        let set = sets
+            .into_iter()
+            .flatten()
+            .find(|s| s["set"].as_str() == Some(change.subject.as_str()));
+        let values = set.and_then(|s| s["values"].as_array());
+        for source in values
+            .into_iter()
+            .flatten()
+            .flat_map(|v| v["sources"].as_array().into_iter().flatten())
+        {
+            let (bare, full) = (
+                describe_source(source),
+                run_numbers::describe(source, hardware),
+            );
+            for said in change.sources.iter_mut().filter(|s| s.ends_with(&bare)) {
+                said.truncate(said.len() - bare.len());
+                said.push_str(&full);
+            }
+        }
+        let all = change.sources.join("; ");
+        let fields = change.fields.iter_mut().filter(|f| f.field == "sources");
+        fields.for_each(|f| f.after = Some(all.clone()));
+        let warnings = left.iter().filter(|(set, _)| *set == change.subject);
+        let warnings: Vec<String> = warnings.map(|(_, line)| line.clone()).collect();
+        for choice in change.choices.iter_mut().filter(|c| c.field == "values") {
+            choice.warnings.extend(warnings.iter().cloned());
+        }
+    }
 }
 
 fn state(before: bool, after: bool) -> ChangeState {
@@ -1955,6 +2005,127 @@ mod tests {
             (&mut BTreeMap::new(), &mut Vec::new()),
         );
         assert!(control.is_empty());
+    }
+
+    /// A set by a run says what the person did and what the record leaves out of the field, in the
+    /// source, in how the sources changed and as a warning of the values (atl-107.119). The run is
+    /// invented. The control has no runs.
+    #[test]
+    fn a_set_by_a_run_says_what_the_run_leaves_out() {
+        use atlas_format::hardware::values::{judge, Observation, Person, Unread, Way};
+        let root = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+        let file = "names/libSynthetic.yaml";
+        let key = "libSynthetic:AAAAAAAAAAA:arg1";
+        let seen = |tag: &str, value: &str, left_out: Option<&str>| Observation {
+            run: "synth-a".into(),
+            tag: tag.into(),
+            group: "lamps".into(),
+            offset: 8,
+            bytes: 4,
+            way: Way::Returned,
+            word: "state".into(),
+            person: Person::Did(format!("turned the {tag} lamp on")),
+            heard: tag.to_uppercase(),
+            values: vec![value.into()],
+            log_lines: vec![1],
+            left_out: left_out.map(str::to_string),
+            why_not: None,
+        };
+        let mut all = [
+            seen("red", "0x1", None),
+            seen("green", "0x0", None),
+            seen("broken", "0x1", Some("the red lamp came on instead")),
+        ];
+        judge(&mut all);
+        let unread = Unread {
+            run: "synth-a".into(),
+            group: "lamps".into(),
+            offset: 8,
+            log_lines: vec![9],
+            values: vec!["0x1".into()],
+            why: "both lamps came on".into(),
+        };
+        let write = |side: &str, values: Value, runs: bool| {
+            let doc = serde_json::json!({
+                "schema": atlas_choices::names::SCHEMA, "library": "libSynthetic",
+                "structures": [{"structure": "SceSynthLamps", "id": "synthetic-id",
+                    "measured": key, "fields": [
+                    {"offset": 8, "name": "state", "type": "SceSynthLamp"}]}],
+                "constants": [{"set": "SceSynthLamp", "kind": "enum", "base": "int32_t",
+                    "values": values}]});
+            let at = root.join(side);
+            std::fs::create_dir_all(at.join("names")).unwrap();
+            let text = atlas_choices::names::write(doc.as_object().unwrap(), "");
+            std::fs::write(at.join(file), text).unwrap();
+            if runs {
+                let at = at.join("measured/ps4/hardware");
+                std::fs::create_dir_all(&at).unwrap();
+                let runs = serde_json::json!({
+                    "runs": {"synth-a": {"control": {"passed": true}}},
+                    "values": {key: {"observations": all, "unread": [unread]}}});
+                std::fs::write(at.join("libSynthetic.json"), runs.to_string()).unwrap();
+            }
+        };
+        let by = |value: i64, name: &str, tag: &str| {
+            serde_json::json!({"value": value, "name": name, "sources": [{"for": ["value"],
+                "kind": "model-run", "model": "synthetic/model", "run": "synth-a", "tag": tag}]})
+        };
+        let green = by(0, "SCE_SYNTH_LAMP_GREEN", "green");
+        let red = by(1, "SCE_SYNTH_LAMP_RED", "red");
+        write("before", serde_json::json!([green]), true);
+        write("after", serde_json::json!([green, red]), true);
+        write("without", serde_json::json!([green, red]), false);
+        let files = [ChangedFile {
+            path: file.into(),
+            status: "M".into(),
+        }];
+        let change = |side: &str| {
+            let all = changes(&root.join("before"), &root.join(side), &files, None);
+            assert_eq!(all.changes.len(), 1, "{:?}", all.unreadable);
+            all.changes[0].clone()
+        };
+        let left = "leaves out broken (\"BROKEN\" in the log), which gave 0x1";
+        let set = change("after");
+        assert_eq!(set.kind, ChangeKind::ConstantSet);
+        let of = |tag: &str| {
+            let said = set
+                .sources
+                .iter()
+                .find(|s| s.contains(&format!("synth-a {tag}")));
+            said.unwrap_or_else(|| panic!("{:?}", set.sources)).clone()
+        };
+        let red = of("red");
+        assert!(
+            red.contains("line 9 of its log, which gave 0x1, the same number: both lamps"),
+            "{red}"
+        );
+        assert!(
+            red.contains("the person turned the red lamp on (\"RED\" in the log)"),
+            "{red}"
+        );
+        assert!(
+            red.contains(&format!("{left}, the same number: the red lamp came")),
+            "{red}"
+        );
+        assert!(of("green").contains(&format!("{left}: the red lamp came")));
+        let sources = set.fields.iter().find(|f| f.field == "sources").unwrap();
+        assert!(
+            sources.after.as_ref().unwrap().contains(left),
+            "{sources:?}"
+        );
+        let values = set.choices.iter().find(|c| c.field == "values").unwrap();
+        assert!(
+            matches!(&values.warnings[..], [one, two] if one.contains(left)
+                && one.contains("the number of SCE_SYNTH_LAMP_RED")
+                && two.contains("does not compare line 9 of its log, which gave 0x1, the number \
+                                 of SCE_SYNTH_LAMP_RED: both lamps came on")),
+            "{:?}",
+            values.warnings
+        );
+        let none = change("without");
+        assert!(none.sources.iter().all(|s| !s.contains("leaves out")));
+        let values = none.choices.iter().find(|c| c.field == "values").unwrap();
+        assert_eq!(values.warnings, Vec::<String>::new());
     }
 
     #[test]
