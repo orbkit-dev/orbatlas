@@ -104,6 +104,7 @@ Linux.
 - [Architecture](docs/architecture.md): the crates and what may depend on what.
 - [Decisions](docs/decisions/): why things are the way they are.
 
+Bug reports and questions for all of OrbKit go to the repository [community](https://github.com/orbkit-dev/community).
 Corrections to names and descriptions belong in [orbdata](https://github.com/orbkit-dev/orbdata).
 Never put a console's binaries, or logs with its identifiers, in an issue or a pull request.
 
