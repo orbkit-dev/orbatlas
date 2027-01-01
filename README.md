@@ -1,18 +1,26 @@
 <p align="center">
-  <img src="assets/orbkit-256.png" width="128" height="128" alt="OrbKit">
-</p>
-
-<h1 align="center">orbatlas</h1>
-
-<p align="center">
-  Measure the system API of the PlayStation 4 and 5 from its own binaries,<br>
-  name what a measurement cannot tell, and generate C headers with the evidence for every line.
+  <img src="assets/banner.svg" width="100%" alt="orbatlas: measure a console's system API from its binaries, name the rest, and generate the headers.">
 </p>
 
 <p align="center">
   <a href="https://github.com/orbkit-dev/orbatlas/actions/workflows/test.yml"><img src="https://github.com/orbkit-dev/orbatlas/actions/workflows/test.yml/badge.svg?branch=main" alt="test"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-BSD--2--Clause-blue" alt="Licence: BSD-2-Clause"></a>
+  <img src="https://img.shields.io/badge/consoles-PS4%20%7C%20PS5-3355dd" alt="PS4 and PS5">
+  <img src="https://img.shields.io/badge/made%20with-Rust-3355dd" alt="Made with Rust">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-BSD--2--Clause-3355dd" alt="Licence: BSD-2-Clause"></a>
+  <a href="#proudly-vibecoded"><img src="https://img.shields.io/badge/proudly-vibecoded-7844ff" alt="Proudly vibecoded"></a>
 </p>
+
+<p align="center">
+  <a href="#why">Why</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#using-it">Using it</a> ·
+  <a href="#status">Status</a> ·
+  <a href="#contributing">Contributing</a> ·
+  <a href="#proudly-vibecoded">How it is made</a>
+</p>
+
+orbatlas measures the system API of the PlayStation 4 and 5 from its own binaries, lets you name what a measurement cannot tell, and
+generates C headers with the evidence for every line.
 
 ![A function in orbatlas: its C and its assembly side by side, the manual page it will get, and the next question to settle](docs/guide/img/assembly-both.png)
 
@@ -32,14 +40,13 @@ The headers and manual pages contain only what one of the two supports.
 
 ## What it does
 
-- **Measures** a library by running and reading its code, on both platforms.
-- **Shows** the C, the assembly, the callers, the globals and the structures, with the evidence
-  beside each question that is still open.
-- **Generates** C headers, manual pages and a website from the measurements and the names.
-- **Lets a language model describe functions** through an MCP server. What it submits goes through
-  the same checks as a person's work.
-- **Reviews** a pull request of the data: what changed, in the code itself, and whether every check
-  passes.
+| Feature | What you get |
+|---|---|
+| 📏 **Measures** | a library's functions, by running and reading its code, on both platforms |
+| 🔎 **Shows** | the C, the assembly, the callers, the globals and the structures, with the evidence beside each open question |
+| 📖 **Generates** | C headers, manual pages and a website, from the measurements and the names |
+| 🤖 **Works with a language model** | an MCP server to describe functions; what a model submits goes through the same checks as a person's work |
+| ✅ **Reviews** | a pull request of the data: what changed, in the code itself, and whether every check passes |
 
 ## Quick start
 
@@ -77,9 +84,10 @@ of yours, the *store*. [Getting started](docs/guide/getting-started.md) shows ho
 
 | Repository | Holds |
 |---|---|
-| **orbatlas** | the tool |
-| [orbdata](https://github.com/orbkit-dev/orbdata) | the measurements, and the names people and models chose |
-| [orbabi](https://github.com/orbkit-dev/orbabi) | the generated headers, manual pages and site |
+| 🧰 [orbsdk](https://github.com/orbkit-dev/orbsdk) | the SDK: write C and C++ for both consoles |
+| 📖 [orbabi](https://github.com/orbkit-dev/orbabi) | the generated headers and manual pages |
+| 📏 [orbdata](https://github.com/orbkit-dev/orbdata) | the measurements, and the names chosen for what they cannot show |
+| 🔬 **orbatlas** | the tool that measures, names and generates |
 
 If you only want the headers, take them from orbabi. You do not need this tool.
 
@@ -98,6 +106,13 @@ Linux.
 
 Corrections to names and descriptions belong in [orbdata](https://github.com/orbkit-dev/orbdata).
 Never put a console's binaries, or logs with its identifiers, in an issue or a pull request.
+
+## Proudly vibecoded
+
+OrbKit is made by one person and a lot of Claude. The maintainer decides what gets built; AI agents write most of the code, the tests and the
+documents, and the commits name Claude as co-author. We say so because you should know. What you can check it with is public too: the
+[tests](docs/development.md), which pair a check with a control that shows it failing, and the [decisions](docs/decisions/) with their
+reasons.
 
 ## Licence
 
