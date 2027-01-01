@@ -16,12 +16,17 @@ fn fixture() -> (TempDir, tiny::ImageReads) {
 
 fn fixture_with_layouts(layouts: bool) -> (TempDir, tiny::ImageReads) {
     let root = TempDir::new().unwrap();
-    let flags = ["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"];
+    let flags = [
+        "-fasynchronous-unwind-tables",
+        "-Wl,--eh-frame-hdr",
+        "-DTINY_RETURNS_ONE",
+    ];
     let base = atlas_testkit::sce::build_copy_as(
         &root.join("base"),
         &[
             flags[0],
             flags[1],
+            flags[2],
             "-DTINY_VERSIONS",
             "-DTINY_VERSIONS_NEWER",
         ],
@@ -46,18 +51,37 @@ fn fixture_with_layouts(layouts: bool) -> (TempDir, tiny::ImageReads) {
     (root, fixture)
 }
 
+/// A reading of the function's first instruction.
 fn source(app: &App, function: &FunctionId) -> Source {
+    source_where(app, function, |_| true)
+}
+
+/// A reading of the instruction that makes the 1 that the function returns (-DTINY_RETURNS_ONE).
+fn source_of_one(app: &App, function: &FunctionId) -> Source {
+    source_where(app, function, |insn| {
+        insn.split_whitespace().eq(["mov", "eax,", "1"])
+    })
+}
+
+fn source_where(app: &App, function: &FunctionId, wanted: impl Fn(&str) -> bool) -> Source {
     let listing = app.listing(app.revision(), function).unwrap();
-    let line = listing.lines.iter().find(|l| l.address.is_some()).unwrap();
-    Source::ModelReading {
-        model: MODEL.into(),
-        image: listing.image.unwrap(),
-        at: format!("{:#x}", line.address.unwrap()),
-        insn: atlas_app::reading::instruction_text(
+    let text = |line: &ListingLine| {
+        atlas_app::reading::instruction_text(
             line.address,
             line.note_at,
             line.line.tokens.iter().map(|t| t.text.as_str()),
-        ),
+        )
+    };
+    let mut lines = listing.lines.iter().filter(|l| l.address.is_some());
+    let Some(line) = lines.find(|l| wanted(&text(l))) else {
+        let all: Vec<_> = listing.lines.iter().map(text).collect();
+        panic!("no such instruction: {all:#?}");
+    };
+    Source::ModelReading {
+        model: MODEL.into(),
+        image: listing.image.clone().unwrap(),
+        at: format!("{:#x}", line.address.unwrap()),
+        insn: text(line),
     }
 }
 
@@ -2615,7 +2639,7 @@ fn a_set_is_held_to_the_annotations_of_another_image_with_unnamed_controls() {
     let (_root, mut fixture) = fixture();
     let app = &mut fixture.app;
     let function = FunctionId::base(tiny::TINY, atlas_shared::nid("sceTinyStoresPair"));
-    let ours = source(app, &function);
+    let ours = source_of_one(app, &function);
     let inside = fixture.internal.clone();
     assert!(inside.image.is_some());
     let user = Edit::Label {

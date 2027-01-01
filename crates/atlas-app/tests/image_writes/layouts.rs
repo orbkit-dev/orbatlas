@@ -353,6 +353,129 @@ fn alternate_bind_structure_submits_through_api_and_mcp_with_dropped_image_contr
     }
 }
 
+/// atl-107.93: the number of a value is read in the image that its source names, by the submission
+/// and by check. The base has other code at the address. The control cites an instruction of the
+/// same function that names no number.
+#[test]
+fn a_number_is_read_in_the_alternate_image_with_base_code_controls() {
+    let (root, mut fixture) = fixture_with_layouts(true);
+    let app = &mut fixture.app;
+    let function = FunctionId::in_image(
+        tiny::TINY,
+        atlas_shared::nid("sceTinyPassesField"),
+        "libSceTiny_sys.sprx",
+    );
+    let (first, one) = (source(app, &function), source_of_one(app, &function));
+    let Source::ModelReading { image, at, .. } = &one else {
+        panic!("{one:?}");
+    };
+    assert_eq!(image, "libSceTiny_sys.sprx");
+    let at = u64::from_str_radix(at.trim_start_matches("0x"), 16).unwrap();
+    let code = |file: &str| {
+        let modules = root.join("store/ps4/firmware/11.00/system/common/lib");
+        let raw = std::fs::read(modules.join(file)).unwrap();
+        let image = atlas_image::image::Image::read(raw).unwrap();
+        image.bytes_from(at).unwrap()[..5].to_vec()
+    };
+    let makes_one = [0xb8, 1, 0, 0, 0]; // mov eax, 1
+    assert_eq!(code(image), makes_one);
+    assert_ne!(code("libSceTiny.sprx"), makes_one);
+
+    let mut whole = open_choices(app, &function);
+    whole.retain(|e| !matches!(e, Edit::ReadingOpen { item, .. } if !item.starts_with("step:")));
+    whole.push(Edit::FunctionName {
+        function: function.clone(),
+        name: "sceTinyPassesField".into(),
+    });
+    whole.push(Edit::Arity {
+        function: function.clone(),
+        arity: 1,
+        source: first.clone(),
+        also: vec![],
+    });
+    for (part, text) in [(Part::Name, "object"), (Part::Type, "void *")] {
+        whole.push(Edit::Param {
+            function: function.clone(),
+            index: 0,
+            part,
+            text: text.into(),
+            source: first.clone(),
+            also: vec![],
+        });
+    }
+    let mut submit = |cited: &Source| {
+        let mut edits = whole.clone();
+        edits.push(Edit::ConstantOwn {
+            library: tiny::TINY.into(),
+            set: "SceTinyMode".into(),
+            kind: SetKind::Enum,
+            base: "int32_t".into(),
+            note: None,
+            rows: vec![ValueRow {
+                value: "1".into(),
+                name: "SCE_TINY_MODE_ONE".into(),
+                source: Some(cited.clone()),
+                note: None,
+            }],
+            of: Some(OwnFor::Returns {
+                function: function.clone(),
+            }),
+            bind: None,
+            source: Some(one.clone()),
+        });
+        let asked = |edits: Vec<Edit>, app: &App| SubmitFunction {
+            against: app.revision(),
+            function: function.clone(),
+            model: MODEL.into(),
+            batch: Edit::Batch { edits },
+        };
+        let preview = app.preview_submit_function(asked(edits.clone(), app));
+        let left = preview.unwrap().reading.items.into_iter();
+        edits.extend(left.filter(|i| !i.settled()).map(|i| Edit::ReadingOpen {
+            function: function.clone(),
+            item: i.key,
+            reason: Some("synthetic pending choice".into()),
+            source: first.clone(),
+        }));
+        app.submit_function(asked(edits, app))
+    };
+    let Err(SubmitRefusal::Items { items }) = submit(&first) else {
+        panic!("the first instruction names no number");
+    };
+    assert!(
+        items
+            .iter()
+            .any(|i| i.why.contains("does not show this number")),
+        "{items:#?}"
+    );
+    submit(&one).unwrap();
+    app.command(Command {
+        against: app.revision(),
+        edit: Edit::Save { confirmed: vec![] },
+    })
+    .unwrap();
+    let path = root.join("names/libSceTiny.yaml");
+    let pending = || {
+        let text = std::fs::read_to_string(&path).unwrap();
+        let doc = atlas_choices::names::read(&text).unwrap();
+        let measured = atlas_format::layout::read(&root.join("measured/ps4"), tiny::TINY).unwrap();
+        let store = root.join("store");
+        let (faults, pending) = atlas_app::reading::faults(&doc, &[&measured], Some(&store));
+        assert!(faults.is_empty(), "{faults:?}");
+        pending.iter().any(|f| f.code == "number-not-shown")
+    };
+    assert!(!pending());
+    let mut doc = atlas_choices::names::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let Source::ModelReading { at, insn, .. } = &first else {
+        panic!("{first:?}");
+    };
+    let cited = &mut doc["constants"][0]["values"][0]["sources"][0];
+    cited["at"] = json!(at);
+    cited["insn"] = json!(insn);
+    std::fs::write(&path, atlas_choices::names::write(&doc, "")).unwrap();
+    assert!(pending());
+}
+
 /// Exercise every wire variant through the gate, including policy refusals. The explicit
 /// catalog is compared with Edit::FAMILIES, so adding a variant requires extending this test.
 #[test]
@@ -366,6 +489,7 @@ fn every_edit_variant_keeps_the_alternate_submission_context_with_dropped_image_
     );
     let layout = format!("{}:{}:arg0", function.library, function.function);
     let source = source(app, &function);
+    let one = source_of_one(app, &function);
     let local = local_id(app, &function);
     let address = app.function_c(app.revision(), &function).unwrap().address;
     let mut baseline = open_choices(app, &function);
@@ -507,13 +631,13 @@ fn every_edit_variant_keeps_the_alternate_submission_context_with_dropped_image_
         (
             "constant_make",
             json!({"set":"SceSyntheticMade","kind":"enum","base":"int32_t","from":null,
-                "values":[{"value":1,"name":"SCE_SYNTHETIC_MADE"}],
+                "values":[{"value":1,"name":"SCE_SYNTHETIC_MADE"}], "source":one,
                 "bind":{"target":"returns","function":function}}),
         ),
         (
             "constant_own",
             json!({"set":"SceSyntheticOwn","kind":"enum","base":"int32_t",
-                "rows":[{"value":"1","name":"SCE_SYNTHETIC_OWN","source":source}],
+                "rows":[{"value":"1","name":"SCE_SYNTHETIC_OWN","source":one}],
                 "of":{"of":"returns","function":function}}),
         ),
         (

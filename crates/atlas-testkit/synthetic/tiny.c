@@ -599,6 +599,22 @@ __asm__(".text\n"
  *   sceTinyPassesFieldComputed the control: passes and logs o->mode + o->kind, and o->path + 1,
  *                              values computed from the fields, which are none of them.
  */
+/* atl-107.93: -DTINY_RETURNS_ONE gives sceTinyPassesField and sceTinyStoresPair a way that returns the
+ * constant 1, which a value of a set of their returns can cite. Without it they name no number. */
+#ifdef TINY_RETURNS_ONE
+#define TINY_RETURN(r)                                                                              \
+	do {                                                                                        \
+		int32_t tiny_returned = (r);                                                        \
+		__asm__ volatile("" : "+r"(tiny_returned)); /* so the compiler keeps the way */     \
+		if (tiny_returned == 5) {                                                           \
+			__asm__ volatile("");                                                       \
+			return 1;                                                                   \
+		}                                                                                   \
+		return tiny_returned;                                                               \
+	} while (0)
+#else
+#define TINY_RETURN(r) return (r)
+#endif
 struct TinyObject {
 	int32_t kind;
 	int32_t mode;
@@ -625,7 +641,7 @@ int32_t sceTinyPassesField(struct TinyObject *o)
 	sceTinyLogf("tiny: open failed, mode=%d", mode);
 	int32_t r = sceTinyTakesMode(mode) + sceTinyTakesBuffer(o->path);
 	o->done = 0x1122334455667788;
-	return r;
+	TINY_RETURN(r);
 }
 
 /* atl-107.73: -DTINY_OTHER_CALLEE calls another export with the same instructions. */
@@ -1130,7 +1146,7 @@ int32_t sceTinyStoresPair(uint64_t a, uint64_t b)
 	struct TinyPair p;
 	p.first = a;
 	p.second = b;
-	return sceTinyTakesPair(&p) + 1; /* not a tail call */
+	TINY_RETURN(sceTinyTakesPair(&p) + 1); /* not a tail call */
 }
 
 #if defined(TINY_CANARY) && defined(TINY_CLOCK_GETTIME)
