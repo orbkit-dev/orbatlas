@@ -16,6 +16,7 @@
 //! set) shows nothing, and a call of it ends every copy but those same ones. What it assumes beside
 //! the walk is in [`super::super::file::ASSUMES`].
 //!
+use super::copy::{joined, Piece};
 use super::*;
 
 /// The most readings of functions one export is given; past them nothing is said of it.
@@ -1378,7 +1379,7 @@ impl Reader<'_> {
     pub fn own_reads(&mut self, start: u64, given_out: &GivenOut) -> OwnReads {
         let summary = self.read(start);
         let mut copies = summary.copies.keys().cloned().collect::<Vec<_>>();
-        copies.retain(|c| c.direction == Direction::Read);
+        copies.retain(|c| c.direction == Direction::Read && c.steps.is_exact());
         if copies.is_empty() {
             return OwnReads::new();
         }

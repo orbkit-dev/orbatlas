@@ -221,6 +221,10 @@ pub struct Copied {
     pub at: Vec<u64>,
     #[serde(with = "hex")]
     pub function: u64,
+    /// The copy starts at `offset` and any multiple of one of these, as its accesses do: of an
+    /// element of an array, by [`By::Moves`] alone. None: at `offset` exactly.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<u64>,
     #[serde(with = "hex::list", default, skip_serializing_if = "Vec::is_empty")]
     pub through: Vec<u64>,
 }

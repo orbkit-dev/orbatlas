@@ -27,7 +27,7 @@ use iced_x86::{
     InstructionInfo, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register, UsedMemory,
 };
 
-use super::copy::{joined, moves, Move, Piece, FIELD};
+use super::copy::{self, moves, End, Move, FIELD};
 use super::value::{Base, From, Steps, Value, FRAME};
 use super::Code;
 
@@ -106,6 +106,8 @@ pub struct Copied {
     pub by: By,
     pub at: Vec<u64>,
     pub function: u64,
+    /// None but by moves.
+    pub steps: Steps,
 }
 
 /// What a function reaches through its arguments, itself and in what it calls.
@@ -257,12 +259,15 @@ impl Summary {
                 };
                 self.give(given, way(chain));
             }
-            // An element's, whichever it is, is no copy of the argument.
+            // Of an element, whichever it is, only the pieces of a copy say something.
             for (c, chain) in &callee.copies {
-                if c.argument == n && steps.is_exact() {
+                let steps = steps.plus(c.steps);
+                let is_said = steps.is_exact() || c.by == By::Moves && !steps.is_any();
+                if c.argument == n && is_said {
                     let copied = Copied {
                         argument,
                         offset: offset.wrapping_add(c.offset),
+                        steps,
                         ..c.clone()
                     };
                     self.copy(copied, way(chain));
@@ -1869,6 +1874,7 @@ fn accesses(i: &Instruction, state: &State, m: &UsedMemory, function: u64, out: 
                 by: By::String,
                 at: vec![i.ip()],
                 function,
+                steps,
             };
             out.copy(copied, Vec::new());
         }
@@ -1894,11 +1900,12 @@ fn copied_by_import(given: &Given, inputs: &Inputs) -> Option<Copied> {
         by: By::Import,
         at: vec![given.at],
         function: given.function,
+        steps: given.steps,
     })
 }
 
-/// The copies the function's own moves make of an argument, or to one: the moves whose place in the
-/// argument is one distance from their place at the other end, all counted from one origin there.
+/// The copies the function's own moves make of an argument, or to one. At an index, the pieces are
+/// those whose address is made of the same registers as they stood: only they are at the same one.
 fn copies(
     moves: &[Move],
     body: &BTreeMap<u64, Instruction>,
@@ -1906,50 +1913,33 @@ fn copies(
     function: u64,
     out: &mut Summary,
 ) {
-    let mut found: BTreeMap<_, Vec<Piece>> = BTreeMap::new();
-    for m in moves {
-        for (direction, of, other) in [
-            (Direction::Read, m.from, m.to),
-            (Direction::Write, m.to, m.from),
-        ] {
-            let address = states
-                .get(&of.at)
-                .and_then(|s| s.operand_address(&body[&of.at]));
-            let Some(Value::Known {
-                base: Base::Argument(argument),
-                offset,
-                steps,
-                ..
-            }) = address
-            else {
-                continue;
-            };
-            if !steps.is_exact() {
-                continue;
-            }
-            let apart = offset.wrapping_sub(other.displacement);
-            let piece = Piece {
-                offset,
-                width: m.width,
-                at: of.at,
-            };
-            let object = (argument, direction, other.origin, apart);
-            found.entry(object).or_default().push(piece);
-        }
-    }
-    for ((argument, direction, ..), pieces) in found {
-        if let Some((offset, bytes, at)) = joined(pieces) {
-            let copied = Copied {
-                argument,
-                offset,
-                bytes,
-                direction,
-                by: By::Moves,
-                at,
-                function,
-            };
-            out.copy(copied, Vec::new());
-        }
+    let place = |end: &End| {
+        let address = states.get(&end.at)?.operand_address(&body[&end.at])?;
+        let Value::Known {
+            base: Base::Argument(argument),
+            offset,
+            steps,
+            ..
+        } = address
+        else {
+            return None;
+        };
+        let index = (!steps.is_exact()).then_some(end.origin);
+        (!steps.is_any()).then_some(((argument, steps, index), offset))
+    };
+    for copy in copy::made(moves, place) {
+        let (argument, steps, _) = copy.of;
+        let copied = Copied {
+            argument,
+            offset: copy.offset,
+            bytes: copy.bytes,
+            direction: copy.direction,
+            by: By::Moves,
+            at: copy.at,
+            function,
+            steps,
+        };
+        out.copy(copied, Vec::new());
     }
 }
 

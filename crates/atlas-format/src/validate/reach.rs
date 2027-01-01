@@ -273,7 +273,7 @@ impl Checker {
             at,
             value,
             &["offset", "bytes", "access", "by", "at", "function"],
-            &["through"],
+            &["steps", "through"],
         ) else {
             return;
         };
@@ -294,13 +294,15 @@ impl Checker {
         };
         let of = |key: &str| {
             let list = argument.get(key).and_then(Value::as_array);
-            let inside = |v: &&Value| v["function"] == x["function"] && v["steps"].is_null();
+            let inside =
+                |v: &&Value| v["function"] == x["function"] && v.get("steps") == x.get("steps");
             list.into_iter().flatten().filter(inside)
         };
         let shown = match copy.by {
             By::Import => {
                 let parameter = u64::from(copy.access == Direction::Read);
                 copy.at.len() == 1
+                    && copy.steps.is_empty()
                     && of("handed").any(|h| {
                         h["offset"] == x["offset"]
                             && h["parameter"] == parameter
@@ -326,7 +328,8 @@ impl Checker {
                     });
                 }
                 let whole = end == copy.offset.checked_add_unsigned(copy.bytes);
-                whole && wide && (by == By::Moves || copy.at.len() == 1)
+                let one = copy.at.len() == 1 && copy.steps.is_empty();
+                whole && wide && (by == By::Moves || one)
             }
         };
         if !shown {

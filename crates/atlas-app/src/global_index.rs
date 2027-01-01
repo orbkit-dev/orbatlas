@@ -35,7 +35,7 @@ use atlas_choices::reach::is_piece;
 use atlas_choices::stepped::{Access, Bound, Step, Stepped};
 use atlas_format::reach::{Argument, Direction};
 use atlas_image::image::Image;
-use atlas_measure::reach;
+use atlas_measure::reach::{self, copy};
 use iced_x86::{
     ConditionCode, FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind,
     Register, UsedMemory,
@@ -765,6 +765,34 @@ fn read(bytes: &[u8], start: u64, callee: impl Fn(u64) -> Arc<Vec<Argument>>) ->
     out
 }
 
+/// Mark each access of `found`, `function`'s own, that is a piece of a copy of one object and not
+/// where a copy starts: the pieces at one index are those whose sums differ by a constant.
+fn mark_pieces(
+    function: &Function,
+    found: &mut [(Sum, Access, Bounds)],
+    work: &mut Work,
+) -> Option<()> {
+    if found.is_empty() {
+        return Some(());
+    }
+    work.take(function.nodes.len())?;
+    let nodes = function.nodes.iter();
+    let body = nodes.map(|n| (n.insn.ip(), n.insn)).collect();
+    // A plain move has one operand in memory.
+    let sums: BTreeMap<u64, &Sum> = found.iter().map(|(sum, a, _)| (a.at, sum)).collect();
+    let place = |end: &copy::End| {
+        let sum = sums.get(&end.at)?;
+        Some((sum.terms.clone(), sum.constant))
+    };
+    let copies = copy::made(&copy::moves(&body), place);
+    let starts: BTreeSet<u64> = copies.iter().map(|c| c.at[0]).collect();
+    let pieces: BTreeSet<u64> = copies.into_iter().flat_map(|c| c.at).collect();
+    for (_, access, _) in found {
+        access.piece = pieces.contains(&access.at) && !starts.contains(&access.at);
+    }
+    Some(())
+}
+
 fn read_within(bytes: &[u8], start: u64, work: u64) -> Option<(Vec<Access>, Vec<Given>)> {
     let mut work = Work(work);
     let function = Function::read_within(bytes, start, &mut work)?;
@@ -810,8 +838,10 @@ fn read_within(bytes: &[u8], start: u64, work: u64) -> Option<(Vec<Access>, Vec<
         access.steps.sort_by(|a, b| b.cmp(a));
         access
     };
-    let found = std::mem::take(&mut reader.found).into_iter();
+    let mut found = std::mem::take(&mut reader.found);
+    mark_pieces(&function, &mut found, &mut reader.work)?;
     let mut out: Vec<Access> = found
+        .into_iter()
         .map(|(sum, a, bounds)| stepping(&sum, a, &bounds))
         .collect();
     out.sort();
@@ -1284,6 +1314,46 @@ mod tests {
         // The control: loaded, and stored nowhere.
         let loaded = [&copied[..7], &[0xc3]].concat();
         assert_eq!(pieces(&loaded), [(0, false), (4, false)]);
+    }
+
+    #[test]
+    fn a_piece_of_a_copy_of_an_element_is_said_to_be_one() {
+        let pieces = |code: &[u8]| -> Vec<(u64, &str, bool)> {
+            let all = accesses(code).into_iter();
+            all.map(|a| (a.address - DATA, a.access, a.piece)).collect()
+        };
+        // mov eax,edi; imul rax,rax,0x18; lea rcx,[data]
+        let element = &ELEMENT[..13];
+        // movups xmm0,[rcx+rax]; `load`; movups [rsi],xmm0; movq [rsi+0x10],xmm1; ret
+        let copied = |load: &[u8]| {
+            let first = [0x0f, 0x10, 0x04, 0x01];
+            let stores = [0x0f, 0x11, 0x06, 0x66, 0x0f, 0xd6, 0x4e, 0x10, 0xc3];
+            [element, &first, load, &stores].concat()
+        };
+        // movq xmm1,[rcx+rax+0x10]
+        let second = [0xf3, 0x0f, 0x7e, 0x4c, 0x01, 0x10];
+        let (first, last) = ((0, "read", false), (0x10, "read", true));
+        assert_eq!(pieces(&copied(&second)), [first, last]);
+        // The controls: a load of the piece after the index went on (add rax,0x18), and after a
+        // jump that may come from elsewhere (test esi,esi; je next); neither is of the one copy.
+        let on = [&[0x48, 0x83, 0xc0, 0x18][..], &second].concat();
+        assert!(pieces(&copied(&on)).iter().all(|(_, _, piece)| !piece));
+        let entered = [&[0x85, 0xf6, 0x74, 0x00][..], &second].concat();
+        assert!(pieces(&copied(&entered)).iter().all(|(_, _, piece)| !piece));
+        // And a load of it at another index: mov edx,esi; imul rdx,rdx,0x18; movq xmm1,[rcx+rdx+0x10]
+        let other = [
+            0x89, 0xf2, 0x48, 0x6b, 0xd2, 0x18, 0xf3, 0x0f, 0x7e, 0x4c, 0x11, 0x10,
+        ];
+        let of_two = pieces(&copied(&other));
+        assert_eq!(of_two, [first, (0x10, "read", false)]);
+        // To an element, the stores: movups xmm0,[rsi]; movq xmm1,[rsi+0x10];
+        // movups [rcx+rax],xmm0; movq [rcx+rax+0x10],xmm1; ret
+        let onto = [
+            0x0f, 0x10, 0x06, 0xf3, 0x0f, 0x7e, 0x4e, 0x10, 0x0f, 0x11, 0x04, 0x01, 0x66, 0x0f,
+            0xd6, 0x4c, 0x01, 0x10, 0xc3,
+        ];
+        let stored = pieces(&[element, &onto].concat());
+        assert_eq!(stored, [(0, "write", false), (0x10, "write", true)]);
     }
 
     #[test]

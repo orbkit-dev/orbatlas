@@ -7,11 +7,13 @@
 //! it is from the original.
 //!
 //! [`moves`] pairs each store with the load of its value from the instructions alone. What the
-//! places are to an argument is the reading's ([`super::walk`]); [`joined`] says which pieces at one
-//! distance make a copy without a gap.
+//! places are to an argument is the reading's ([`super::walk`]), and what they are to the image's
+//! data the one of its indexed accesses; [`made`] says which moves are the pieces of one copy, and
+//! [`joined`] which pieces at one distance make one without a gap.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use atlas_format::reach::Direction;
 use iced_x86::{
     FlowControl, Instruction, InstructionInfoFactory, MemorySize, Mnemonic, OpAccess, OpKind,
     Register,
@@ -206,4 +208,56 @@ pub fn joined(mut pieces: Vec<Piece>) -> Option<(i64, u64, Vec<u64>)> {
         let at = pieces.iter().map(|p| p.at).collect();
         (start, end.abs_diff(start), at)
     })
+}
+
+/// A copy of one object that moves make: of the object `of`, whose bytes are read or written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Made<K> {
+    pub of: K,
+    pub direction: Direction,
+    pub offset: i64,
+    pub bytes: u64,
+    /// The instruction of each piece at this end, by its offset.
+    pub at: Vec<u64>,
+}
+
+/// The copies `moves` make of the objects `place` puts their ends in, each end at an offset of one:
+/// the moves whose place in the object is one distance from their place at the other end, all
+/// counted from one origin there. ⚠ Two ends of an object at an index are at the same index only
+/// where `place` says one object of them.
+pub fn made<K: Ord + Clone>(
+    moves: &[Move],
+    place: impl Fn(&End) -> Option<(K, i64)>,
+) -> Vec<Made<K>> {
+    let mut found: BTreeMap<_, Vec<Piece>> = BTreeMap::new();
+    for m in moves {
+        for (direction, end, other) in [
+            (Direction::Read, m.from, m.to),
+            (Direction::Write, m.to, m.from),
+        ] {
+            let Some((of, offset)) = place(&end) else {
+                continue;
+            };
+            let apart = offset.wrapping_sub(other.displacement);
+            let piece = Piece {
+                offset,
+                width: m.width,
+                at: end.at,
+            };
+            let object = (of, direction, other.origin, apart);
+            found.entry(object).or_default().push(piece);
+        }
+    }
+    let copies = found.into_iter().filter_map(|(object, pieces)| {
+        let (of, direction, ..) = object;
+        let (offset, bytes, at) = joined(pieces)?;
+        Some(Made {
+            of,
+            direction,
+            offset,
+            bytes,
+            at,
+        })
+    });
+    copies.collect()
 }

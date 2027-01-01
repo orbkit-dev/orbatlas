@@ -124,8 +124,9 @@ object, an import and a call through a register or memory give nothing. An addre
 is not followed, and neither is a function with a switch or one that takes too long to read. A piece
 of a copy that function makes of the element begins no field, but for the one the copy starts with
 ([names-schema.md](names-schema.md#where-a-field-begins-and-what-the-code-was-read-doing-atl-10787)).
-A copy the first function makes itself, at `base + index * step`, is not told from other accesses:
-a field may begin at each of its loads and stores.
+So does a piece of a copy the first function makes itself, at `base + index * step` with one index
+for all its pieces (atl-107.100). Of the accesses measured/ lists, those at an exact address, no
+piece of a copy is known: a field may begin at each.
 
 A structure no global is an instance of (a local's type) is held to no access.
 

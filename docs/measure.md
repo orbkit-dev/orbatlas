@@ -687,7 +687,10 @@ holds:
     the next, in one straight run of code with no jump and no call in it. The pieces leave no gap, and
     at least one is wider than 8 bytes, which no field is: fields moved one after the other are no
     copy. A run with a gap between two pieces is none in any part. `at` has the argument's own
-    instruction of each piece, by offset.
+    instruction of each piece, by offset. A copy of an element of an array has the **`steps`** its
+    accesses have (atl-107.100): it starts at `offset` and any multiple of one of these. Its pieces
+    are those whose address is made of the same registers, unchanged between them; a piece whose
+    address is computed in another register is missed, and stays an access like any other.
   - `string`: a string instruction that moves more than one element, a constant number of times.
   - `import`: a call of `memcpy` or `memmove` for a constant number of bytes. The pointer is `handed`
     there, and no access is known of it.

@@ -171,12 +171,34 @@ fn word(direction: Direction) -> &'static str {
 
 /// Whether `a` is a piece of a copy of one object, and not the one the copy starts with: where such a
 /// load or store begins is the compiler's choice, the last one often over the one before it. The
-/// start of a copy is where an object begins.
+/// start of a copy is where an object begins; and so is a place of an element where the code goes
+/// over an array inside it from ([`begins_an_array`]).
 pub fn is_piece(argument: &Argument, a: &reach::Access) -> bool {
     let of = |c: &&Copied| (c.function, c.access) == (a.function, a.access) && c.at.contains(&a.at);
     let mut copies = argument.copies.iter().filter(of).peekable();
     let starts = |c: &Copied| c.at.first() == Some(&a.at);
-    copies.peek().is_some() && !copies.any(starts)
+    copies.peek().is_some() && !copies.any(starts) && !begins_an_array(argument, a)
+}
+
+/// Whether `a`, at an index, is where an array inside the element begins: another access, of the
+/// array's first value, goes from there on by a step as long as it is wide, inside each step of `a`.
+fn begins_an_array(argument: &Argument, a: &reach::Access) -> bool {
+    argument.accesses.iter().any(|value| {
+        let inside = |step: &u64| {
+            step.is_multiple_of(value.width)
+                && a.offset.abs_diff(value.offset).is_multiple_of(*step)
+        };
+        // An unrolled loop has one access for each value of a turn: only the first is the start.
+        let goes_on = argument.accesses.iter().any(|before| {
+            (before.width, &before.steps) == (value.width, &value.steps)
+                && value.offset.checked_sub_unsigned(value.width) == Some(before.offset)
+        });
+        value.steps == [value.width]
+            && !goes_on
+            && value.width <= 8
+            && !a.steps.is_empty()
+            && a.steps.iter().all(inside)
+    })
 }
 
 /// `a` of the reading as a run's accesses are, at `offset`. ⚠ `rest` says where it was read
@@ -395,7 +417,7 @@ fn whole_copies(argument: &Argument) -> impl Iterator<Item = &Copied> {
             By::String => true,
             By::Import => false,
         };
-        c.offset == 0 && c.access == Direction::Read && pieces
+        c.offset == 0 && c.steps.is_empty() && c.access == Direction::Read && pieces
     })
 }
 
@@ -486,10 +508,14 @@ pub fn copies(record: &Structure) -> Vec<String> {
                 Direction::Read => "of it",
                 Direction::Write => "to it",
             };
-            let from = match c.offset {
+            let mut from = match c.offset {
                 0 => String::new(),
                 offset => format!(" from {offset:+#x} on"),
             };
+            if !c.steps.is_empty() {
+                let steps: Vec<String> = c.steps.iter().map(|s| format!("{s:#x}")).collect();
+                from += &format!(", and any multiple of {} further", steps.join(" or "));
+            }
             let by = match c.by {
                 By::Import => ", by a call of memcpy or memmove",
                 By::Moves | By::String => "",
@@ -700,7 +726,8 @@ fn says_another(records: &[(&str, Structure)], bytes: u64) -> Option<String> {
             "the access at {at} is of {width} bytes at {offset:+}, outside them"
         ));
     }
-    let mut copies = read.iter().flat_map(|a| &a.copies);
+    // Of one at an index the accesses said it.
+    let mut copies = (read.iter().flat_map(|a| &a.copies)).filter(|c| c.steps.is_empty());
     if let Some(c) = copies.find(|c| past(c.offset, c.bytes)) {
         return Some(format!(
             "a copy of {:#x} bytes from {:+#x} on goes past them, {}",

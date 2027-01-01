@@ -2356,11 +2356,14 @@ fn an_argument_only_copied_by_an_import_is_known_by_its_copy() {
 /// argument's: half of it is no field for that. The control is the same beside a copy of the whole.
 #[test]
 fn a_value_kept_in_the_frame_is_no_copy() {
-    let kept = |copied: bool| {
+    let kept = |copied: Option<AsmRegister64>| {
         short(&[(F, &|a| {
             a.sub(rsp, 0x48)?;
-            if copied {
-                copies(a, rsp, 0x20, rdi)?;
+            a.mov(eax, esi)?;
+            a.shl(rax, 5)?;
+            a.add(rax, rdi)?;
+            if let Some(from) = copied {
+                copies(a, rsp, 0x20, from)?;
             }
             a.mov(rax, qword_ptr(rdi + 8))?;
             a.mov(qword_ptr(rsp + 8), rax)?;
@@ -2369,5 +2372,7 @@ fn a_value_kept_in_the_frame_is_no_copy() {
             a.ret()
         })])
     };
-    assert_eq!((kept(true), kept(false)), (vec![(0, 0xc, 4)], vec![]));
+    assert_eq!((kept(Some(rdi)), kept(None)), (vec![(0, 0xc, 4)], vec![]));
+    // A copy of an element, whichever it is, is none of the bytes at an exact offset.
+    assert_eq!(kept(Some(rax)), []);
 }

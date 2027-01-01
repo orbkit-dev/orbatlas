@@ -105,6 +105,7 @@ fn record() -> Reach {
                             by: By::Moves,
                             at: vec![0x1034, 0x1038],
                             function: 0x1000,
+                            steps: vec![],
                             through: vec![],
                         },
                         Copied {
@@ -114,6 +115,7 @@ fn record() -> Reach {
                             by: By::Import,
                             at: vec![0x1030],
                             function: 0x1000,
+                            steps: vec![],
                             through: vec![],
                         },
                     ],
@@ -441,10 +443,41 @@ fn a_planted_broken_copy_is_refused() {
             "{at} as {value}: {faults:?}"
         );
     }
+    // Of an element, all its pieces and it by the same steps.
+    let at_an_index = |doc: &mut Value, bytes: Value| {
+        let argument = &mut doc["reach"]["functions"][0]["arguments"][1];
+        for (list, i) in [("accesses", 0), ("accesses", 1), ("copies", 0)] {
+            argument[list][i]["steps"] = json!([64]);
+        }
+        argument["copies"][0]["bytes"] = bytes;
+    };
+    assert_eq!(plant(&|d| at_an_index(d, json!(20))), Vec::<Fault>::new());
+    let longer = plant(&|d| at_an_index(d, json!(24)));
+    assert!(
+        longer.iter().any(|f| f.code == "contradiction"),
+        "{longer:?}"
+    );
+    // By one string instruction it is of no element.
+    let string = |steps: Value| {
+        let faults = plant(&|d| {
+            let argument = &mut d["reach"]["functions"][0]["arguments"][1];
+            argument["copies"][0]["by"] = json!("string");
+            argument["copies"][0]["at"] = json!(["0x1034"]);
+            argument["copies"][0]["bytes"] = json!(16);
+            if !steps.is_null() {
+                argument["copies"][0]["steps"] = steps.clone();
+                argument["accesses"][0]["steps"] = steps.clone();
+            }
+        });
+        faults.into_iter().map(|f| f.code).collect::<Vec<_>>()
+    };
+    assert_eq!(string(Value::Null), Vec::<&str>::new());
+    assert_eq!(string(json!([64])), ["contradiction"]);
     // A copy that is wrong in one way only: of pieces no wider than a field, with a gap, from after
-    // its first piece, of an element of an array, and of a pointer handed at another offset.
+    // its first piece, of a piece at an index, at an index its pieces are not at, or at steps that
+    // are none; and of a pointer handed at another offset, or at an index.
     type Edit = ((&'static str, usize, &'static str), Value);
-    let edits: [&[Edit]; 5] = [
+    let edits: [&[Edit]; 8] = [
         &[
             (("accesses", 0, "width"), json!(8)),
             (("accesses", 1, "offset"), json!(8)),
@@ -460,7 +493,17 @@ fn a_planted_broken_copy_is_refused() {
             (("copies", 0, "bytes"), json!(16)),
         ],
         &[(("accesses", 1, "steps"), json!([64]))],
+        &[(("copies", 0, "steps"), json!([64]))],
+        &[
+            (("accesses", 0, "steps"), json!([64])),
+            (("accesses", 1, "steps"), json!([64])),
+            (("copies", 0, "steps"), json!([32])),
+        ],
         &[(("copies", 1, "offset"), json!(9))],
+        &[
+            (("copies", 1, "steps"), json!([64])),
+            (("handed", 0, "steps"), json!([64])),
+        ],
     ];
     for edit in edits {
         let faults = plant(&|d| {

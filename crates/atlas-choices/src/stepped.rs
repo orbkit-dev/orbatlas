@@ -35,8 +35,8 @@ pub struct Access {
     /// The byte a store of more than one writes to each: what may be a clear, which neither begins a
     /// field nor crosses one ([`crate::names::is_clear`]).
     pub fill: Option<u8>,
-    /// It is a piece of a copy in a function the element's address is given to, and not where the
-    /// copy starts: it begins no field ([`crate::reach::is_piece`]).
+    /// It is a piece of a copy and not where the copy starts: it begins no field, as one of a
+    /// structure of names/ does not ([`crate::reach::is_piece`]).
     pub piece: bool,
     /// Every step it goes by, the largest first: an array inside the element has its own.
     pub steps: Vec<Step>,

@@ -449,7 +449,27 @@ review, the header and the site:
   `moves`) touches its bytes and begins no field, but for the one the copy starts with. A compiler
   copies an object with loads as wide as its registers, and lets the last one overlap the one before:
   where such a load begins says nothing of the fields. Another access that begins there does. It
-  holds for the reading alone: an access a run saw begins a field as before.
+  holds for the reading alone: an access a run saw begins a field as before. A copy of an element of
+  an array, whose pieces have `steps`, is one alike (atl-107.100); it gives no size. ⚠ Such a piece
+  does begin a field where an array inside the element begins: another access goes from there on by
+  a step as long as it is wide, 8 bytes at most (`mov [rdi+rcx*2], ax`). An unrolled loop has one
+  such access for each value of a turn, and only the first of them is a start: none is where another
+  of the same width and step lies one value before it.
+  What this does not show, or shows wrong:
+  - two neighbouring arrays that one loop fills read as one (owner, 2026-12-31). The loop's pieces
+    run over the edge between them, and only an access that goes on from the second one's start by
+    its own width would show it, so no field begins there by this reading;
+  - an array of bytes shows no start: a step of 1 is any place at all, so the reading lists no
+    access for it, and what it says is that an index was lost;
+  - nor does an array of structures inside the element: its values are as far apart as the inner
+    structure is long, and not as they are wide;
+  - where the loop's first access is `a[j + 3]` or `a[j - 1]`, the place shown is that one and not
+    the array's start, whatever else of the array the code reads: a loop that reads `a[0]` before it
+    and begins at `a[1]` shows a field at `a[1]`, and one that goes over `a[j - 1]` and `a[j]` shows
+    none at the array's start. No access tells which it is;
+  - an array right after another of the same width shows no start where the loop over the other has
+    an access of its last value: four values, and a loop unrolled four times;
+  - nor does an array shown only by accesses wider than 8 bytes, several values at once.
 - **A read of the library's own copy** ([`own_copy`](measure.md#the-librarys-own-copy),
   atl-107.99) begins a field and touches its bytes at the place they were copied from, as a read through
   the argument does. Every text names the instruction that reads the copy and those that made it:

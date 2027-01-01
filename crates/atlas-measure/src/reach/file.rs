@@ -41,8 +41,8 @@ pub fn method() -> String {
          takes none, and strncpy and wcsncpy three at most. A \
          copy (copies) is the bytes that one straight run of code, with no jump and no call, loads \
          and stores unchanged, each piece as far from one other place as the next, without a gap \
-         and with a piece wider than 8 bytes; or that one string instruction, or one call of \
-         memcpy or memmove, moves by a constant count. A number (lengths) is a constant of the \
+         and with a piece wider than 8 bytes, at an index (steps) all by the same registers; or that \
+         one string instruction, or one call of memcpy or memmove, moves by a constant count. A number (lengths) is a constant of the \
          code or of the image's constant data, all 8 bytes of it, that stands behind the pointer \
          in a pair in the function's frame whose address is in an argument register of a call, on \
          every way to the call that hands the pair on, and with nothing between that may write it. \
@@ -245,6 +245,7 @@ pub fn arguments(summary: &Summary) -> Vec<Argument> {
                 by: c.by,
                 at: c.at.clone(),
                 function: c.function,
+                steps: c.steps.list(),
                 through: through.clone(),
             })
             .collect();

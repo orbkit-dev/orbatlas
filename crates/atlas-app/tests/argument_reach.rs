@@ -327,6 +327,7 @@ fn a_copy_of_the_whole_structure_is_its_size_in_every_view() {
         by: By::Moves,
         at: vec![0x920, 0x926, 0x924],
         function: 0x900,
+        steps: vec![],
         through: vec![0x5b0, 0x812],
     }];
     let said =

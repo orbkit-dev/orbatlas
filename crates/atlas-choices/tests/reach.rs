@@ -535,6 +535,80 @@ fn a_piece_of_a_copy_begins_no_field() {
     assert_eq!(BTreeSet::from([0, 8, 12]), starts_of_fields(&run));
 }
 
+/// An element of an array copied in two loads, at an index: its second load begins no field, as at an
+/// exact offset. The controls: the same loads that are no copy; another access that begins there;
+/// and the copy's first load. It gives no size, and no size is refused by it.
+#[test]
+fn a_piece_of_an_element_s_copy_begins_no_field() {
+    let at = |offset, width, address| Access {
+        steps: vec![24],
+        ..read(offset, width, address)
+    };
+    let loads = || vec![at(0, 16, 0x110), at(16, 8, 0x114)];
+    let element = Copied {
+        steps: vec![24],
+        ..copy(0, 24, &[0x110, 0x114])
+    };
+    let starts = |more: Option<Access>, copies: Vec<Copied>| {
+        let doc = with_copies(image(), loads().into_iter().chain(more).collect(), copies);
+        let accesses = accesses(&record(&doc), Some(24));
+        let starts = atlas_choices::names::access_starts(&accesses, &[]);
+        starts.into_iter().map(|(o, _)| o).collect::<Vec<_>>()
+    };
+    assert_eq!(starts(None, vec![element.clone()]), [0]);
+    assert_eq!(starts(None, vec![]), [0, 16]);
+    let written = write(16, 4, 0x130);
+    assert_eq!(starts(Some(written), vec![element.clone()]), [0, 16]);
+    // The code goes from there on over an array inside the element: values of 2 bytes, one after
+    // the other, counted from this element or from the next. The controls: from elsewhere, and
+    // values with something between them, or that lie over each other. ⚠ From elsewhere is the known
+    // limit: a loop that fills the array at 8 and goes on into a neighbour at 16 shows no second one.
+    let array = |offset, width, by| {
+        let value = step(offset, width, &[by], 0x130);
+        starts(Some(value), vec![element.clone()])
+    };
+    assert_eq!(
+        (array(16, 2, 2), array(40, 2, 2)),
+        (vec![0, 16], vec![0, 16])
+    );
+    assert_eq!((array(18, 2, 2), array(8, 2, 2)), (vec![0], vec![0]));
+    assert_eq!((array(16, 2, 4), array(16, 16, 2)), (vec![0], vec![0]));
+    // An unrolled loop over an array at 12 has an access at 16 as well, in the middle of it. The
+    // controls: what lies before the value at 16 is a field of each element, is of another width, or
+    // is the start of another array, farther away.
+    let before = |more: &[Access]| {
+        let value = step(16, 4, &[4], 0x130);
+        let all = loads().into_iter().chain(more.iter().cloned());
+        let doc = with_copies(image(), all.chain([value]).collect(), vec![element.clone()]);
+        let starts = accesses(&record(&doc), Some(24));
+        let starts = atlas_choices::names::access_starts(&starts, &[]);
+        starts.iter().any(|(o, _)| *o == 16)
+    };
+    let unrolled = [12, 20].map(|at| step(at, 4, &[4], 0x130));
+    assert!(!before(&unrolled));
+    assert!(before(&[step(12, 4, &[24], 0x130)]));
+    assert!(before(&[step(12, 2, &[4], 0x130)]));
+    assert!(before(&[step(8, 4, &[4], 0x130)]));
+    // Nor are values wider than any field is.
+    assert_eq!((array(16, 8, 8), array(16, 12, 12)), (vec![0, 16], vec![0]));
+    // Of a copy at an exact offset, that says nothing.
+    let value = step(16, 2, &[2], 0x130);
+    let exact = copied().into_iter().chain([value]).collect();
+    let exact = with_copies(image(), exact, vec![copy(0, 24, &[0x110, 0x114])]);
+    assert_eq!(BTreeSet::from([0]), starts_of_fields(&exact));
+
+    let doc = with_copies(image(), loads(), vec![element]);
+    assert_eq!(None, sized(&doc));
+    assert_eq!(None, reach::copies_refused(&[(&key(), record(&doc))]));
+    assert_eq!(
+        reach::copies(&record(&doc)),
+        [
+            "the library copies 0x18 bytes of it, and any multiple of 0x18 further, read in the \
+             code at 0x110, 0x114 (fn_100), through the call at 0x20"
+        ]
+    );
+}
+
 fn read_at(offset: i64) -> Access {
     read(offset, 32, 0x110)
 }
@@ -681,6 +755,7 @@ fn copy(offset: i64, bytes: u64, at: &[u64]) -> Copied {
         by: By::Moves,
         at: at.to_vec(),
         function: 0x100,
+        steps: vec![],
         through: vec![0x20],
     }
 }
@@ -1178,6 +1253,7 @@ fn a_length_something_reaches_past_gives_no_size() {
             by: By::Moves,
             at: vec![0x140, 0x144],
             function: 0x100,
+            steps: vec![],
             through: Vec::new(),
         }];
         let mut doc = image();
@@ -1216,7 +1292,7 @@ fn each_thing_that_reaches_past_a_length_is_enough() {
     assert!(run(16, None).1.contains("the access at 0x150"));
     assert!(!run(12, Some(16)).0.contains(&NO_SIZE));
     assert!(run(12, Some(17)).1.contains("access extent"));
-    let copied = |bytes: u64| {
+    let copied = |bytes: u64, steps: &[u64]| {
         let part = Copied {
             offset: 8,
             bytes,
@@ -1224,12 +1300,15 @@ fn each_thing_that_reaches_past_a_length_is_enough() {
             by: By::Moves,
             at: vec![0x140, 0x144],
             function: 0x100,
+            steps: steps.to_vec(),
             through: Vec::new(),
         };
         laid(image(), vec![part])
     };
-    assert!(!copied(8).0.contains(&NO_SIZE));
-    assert!(copied(12).1.contains("a copy of 0xc bytes from +0x8"));
+    assert!(!copied(8, &[]).0.contains(&NO_SIZE));
+    assert!(copied(12, &[]).1.contains("a copy of 0xc bytes from +0x8"));
+    // An element's next one goes past no length.
+    assert!(!copied(12, &[16]).0.contains(&NO_SIZE));
 }
 
 /// A number handed on with an address inside the structure holds as a copy from there does: a header of

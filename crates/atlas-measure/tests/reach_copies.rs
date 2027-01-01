@@ -80,6 +80,7 @@ fn the_pieces_of_one_object_are_its_copy() {
         by: By::Moves,
         at: at.to_vec(),
         function: F,
+        steps: vec![],
         through: vec![],
     };
     // From one argument to the other, each its own instructions by offset.
@@ -350,9 +351,10 @@ fn a_call_of_memcpy_with_a_constant_size_is_a_copy() {
     assert_eq!(called(&|a| a.xor(edx, edx), "memcpy"), []);
 }
 
-/// An element whose index is not known is copied from no one offset.
+/// An element whose index is not known is copied from an offset and any multiple of its size; by a
+/// call or a string instruction, which have one piece, that is not said.
 #[test]
-fn a_copy_of_an_element_is_none() {
+fn a_copy_of_an_element_has_its_steps() {
     let element = |indexed: bool, copy: Build| {
         let f: Build = &|a| {
             a.mov(eax, dword_ptr(rdx))?;
@@ -362,7 +364,10 @@ fn a_copy_of_an_element_is_none() {
             }
             copy(a)
         };
-        read(&[(F, f)], "memcpy").len()
+        let read = read(&[(F, f)], "memcpy");
+        let all = read.into_iter();
+        all.map(|(arg, c)| (arg, c.offset, c.bytes, c.at.len(), c.steps))
+            .collect::<Vec<_>>()
     };
     let moves: Build = &|a| {
         a.movups(xmm0, xmmword_ptr(rsi))?;
@@ -371,21 +376,23 @@ fn a_copy_of_an_element_is_none() {
         a.movups(xmmword_ptr(rsp - 0x30), xmm1)?;
         a.ret()
     };
-    assert_eq!((element(false, moves), element(true, moves)), (1, 0));
+    assert_eq!(element(false, moves), [(1, 0, 0x20, 2, vec![])]);
+    assert_eq!(element(true, moves), [(1, 0, 0x20, 2, vec![32])]);
+    let count = |indexed, copy| element(indexed, copy).len();
     let import: Build = &|a| {
         a.xor(edi, edi)?;
         a.cmp(byte_ptr(rsi), 0)?;
         a.mov(edx, 0x20)?;
         a.jmp(IMPORT)
     };
-    assert_eq!((element(false, import), element(true, import)), (1, 0));
+    assert_eq!((count(false, import), count(true, import)), (1, 0));
     let string: Build = &|a| {
         a.lea(rdi, rsp - 0x40)?;
         a.mov(ecx, 4)?;
         a.rep().movsq()?;
         a.ret()
     };
-    assert_eq!((element(false, string), element(true, string)), (1, 0));
+    assert_eq!((count(false, string), count(true, string)), (1, 0));
 }
 
 /// A callee's copy is the caller's, from where the caller's pointer stands, by the call; of an
@@ -430,5 +437,122 @@ fn a_callee_s_copy_is_counted_from_the_caller_s_argument() {
         a.shl(rax, 5)?;
         a.add(rdi, rax)
     });
-    assert_eq!(element, []);
+    // Of an element the way is the call's too, and where it is is said by its steps.
+    let [(0, copy)] = &element[..] else {
+        panic!("another copy: {element:?}")
+    };
+    assert_eq!(
+        (copy.offset, copy.bytes, &copy.steps[..]),
+        (0, 0x18, &[32][..])
+    );
+    assert_eq!(copy.function, G);
+    // Any byte of it is no element.
+    let any = by(&|a| {
+        a.mov(eax, esi)?;
+        a.add(rdi, rax)
+    });
+    assert_eq!(any, []);
+}
+
+/// A callee that copies at an index of its own, given an element: the copy is at the steps of both,
+/// and none where those are any byte. One it makes by an instruction or a call is of no element.
+#[test]
+fn a_callee_s_copy_of_an_element_is_at_the_steps_of_both() {
+    // G, given the address `by` of its caller's index, makes `copy`.
+    let given = |by: i32, copy: Build| {
+        let f: Build = &move |a| {
+            a.mov(eax, dword_ptr(rdx))?;
+            a.imul_3(rax, rax, by)?;
+            a.add(rdi, rax)?;
+            a.call(G)?;
+            a.ret()
+        };
+        let read = read(&[(F, f), (G, copy)], "memcpy");
+        let of_g = read
+            .into_iter()
+            .filter(|(arg, c)| (*arg, c.function) == (0, G));
+        of_g.map(|(_, c)| (c.bytes, c.steps)).collect::<Vec<_>>()
+    };
+    let indexed: Build = &|a| {
+        a.mov(ecx, dword_ptr(rsi))?;
+        a.movups(xmm0, xmmword_ptr(rdi + rcx * 8))?;
+        a.movups(xmmword_ptr(rsp - 0x20), xmm0)?;
+        a.ret()
+    };
+    assert_eq!(given(0, indexed), [(0x10, vec![8])]);
+    assert_eq!(given(48, indexed), [(0x10, vec![8])]);
+    assert_eq!(given(3, indexed), []);
+    let import: Build = &|a| {
+        a.mov(rsi, rdi)?;
+        a.xor(edi, edi)?;
+        a.cmp(byte_ptr(rsi), 0)?;
+        a.mov(edx, 0x20)?;
+        a.jmp(IMPORT)
+    };
+    let string: Build = &|a| {
+        a.mov(rsi, rdi)?;
+        a.lea(rdi, rsp - 0x40)?;
+        a.mov(ecx, 4)?;
+        a.rep().movsq()?;
+        a.ret()
+    };
+    for copy in [import, string] {
+        assert_eq!(given(0, copy), [(0x20, vec![])]);
+        assert_eq!(given(48, copy), []);
+    }
+}
+
+/// The pieces of an element's copy are at one index: the same registers, as they stood. The
+/// controls load the second piece by another index of the same step, or by the first one after it
+/// went on, or leave a gap: each is a copy of its own.
+#[test]
+fn the_pieces_of_an_element_s_copy_are_at_one_index() {
+    let of_two = |between: Build, second: AsmMemoryOperand| {
+        let f: Build = &|a| {
+            a.mov(eax, dword_ptr(rdx))?;
+            a.mov(ecx, dword_ptr(rdx + 4))?;
+            a.shl(rax, 5)?;
+            a.shl(rcx, 5)?;
+            a.movups(xmm0, xmmword_ptr(rsi + rax + 8))?;
+            between(a)?;
+            a.movups(xmm1, second)?;
+            a.movups(xmmword_ptr(rsp - 0x40), xmm0)?;
+            a.movups(xmmword_ptr(rsp - 0x30), xmm1)?;
+            a.ret()
+        };
+        let read = read(&[(F, f)], "memcpy");
+        let all = read.into_iter().map(|(_, c)| (c.offset, c.bytes, c.steps));
+        all.collect::<Vec<_>>()
+    };
+    let same = xmmword_ptr(rsi + rax + 0x18);
+    let two = |second| vec![(8, 0x10, vec![32]), (second, 0x10, vec![32])];
+    assert_eq!(of_two(&|_| Ok(()), same), [(8, 0x20, vec![32])]);
+    assert_eq!(
+        of_two(&|_| Ok(()), xmmword_ptr(rsi + rcx + 0x18)),
+        two(0x18)
+    );
+    assert_eq!(of_two(&|a| a.add(rax, 32), same).len(), 2);
+    let gap = xmmword_ptr(rsi + rax + 0x20);
+    assert_eq!(of_two(&|_| Ok(()), gap), two(0x20));
+}
+
+/// Copied to an element, the stores are its pieces.
+#[test]
+fn a_copy_to_an_element_has_its_steps() {
+    let f: Build = &|a| {
+        a.mov(eax, dword_ptr(rdx))?;
+        a.shl(rax, 5)?;
+        a.movups(xmm0, xmmword_ptr(rsp - 0x40))?;
+        a.movups(xmm1, xmmword_ptr(rsp - 0x30))?;
+        a.movups(xmmword_ptr(rdi + rax), xmm0)?;
+        a.movups(xmmword_ptr(rdi + rax + 0x10), xmm1)?;
+        a.ret()
+    };
+    let [(0, copy)] = &read(&[(F, f)], "memcpy")[..] else {
+        panic!("another copy")
+    };
+    assert_eq!(
+        (copy.access, copy.offset, copy.bytes, &copy.steps[..]),
+        (Direction::Write, 0, 0x20, &[32][..])
+    );
 }
