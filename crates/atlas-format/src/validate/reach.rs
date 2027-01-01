@@ -157,7 +157,7 @@ impl Checker {
             at,
             value,
             &["arg", "accesses"],
-            &["lost", "handed", "copies", "lengths"],
+            &["lost", "handed", "copies", "lengths", "own_copy"],
         ) else {
             return;
         };
@@ -172,7 +172,8 @@ impl Checker {
             }
         }
         let of = join(at, "accesses");
-        let list = self.array(&of, a.get("accesses"), true);
+        // None where the argument is only copied by a call, and read there.
+        let list = self.array(&of, a.get("accesses"), a.get("own_copy").is_none());
         for (i, x) in list.into_iter().flatten().enumerate() {
             self.reach_access(&format!("{of}[{i}]"), x, export);
         }
@@ -197,17 +198,25 @@ impl Checker {
                 self.reach_length(&format!("{at}[{i}]"), x, export);
             }
         }
+        if let Some(own) = a.get("own_copy") {
+            let at = join(at, "own_copy");
+            let list = self.array(&at, Some(own), true);
+            for (i, x) in list.into_iter().flatten().enumerate() {
+                self.reach_own_copy(&format!("{at}[{i}]"), x, export);
+            }
+        }
         // Each list in the model's order, each entry once.
         if let Ok(typed) = serde_json::from_value::<reach::Argument>(value.clone()) {
             let rises = typed.accesses.windows(2).all(|w| w[0] < w[1])
                 && typed.handed.windows(2).all(|w| w[0] < w[1])
                 && typed.copies.windows(2).all(|w| w[0] < w[1])
-                && typed.lengths.windows(2).all(|w| w[0] < w[1]);
+                && typed.lengths.windows(2).all(|w| w[0] < w[1])
+                && typed.own_copy.windows(2).all(|w| w[0] < w[1]);
             if !rises {
                 self.fault(
                     at,
                     "bad-order",
-                    "accesses, handed, copies and lengths ascend by offset, each once",
+                    "accesses, handed, copies, lengths and own_copy ascend by offset, each once",
                 );
             }
         }
@@ -351,6 +360,31 @@ impl Checker {
         }
         if x.contains_key("data") {
             self.string_if(at, x, "data", Shape::Address);
+        }
+        self.reach_place(at, x, export);
+    }
+
+    /// A read of the library's own copy of the argument.
+    fn reach_own_copy(&mut self, at: &str, value: &Value, export: Option<u64>) {
+        let Some(x) = self.obj(
+            at,
+            value,
+            &["offset", "width", "at", "function", "copied"],
+            &["through"],
+        ) else {
+            return;
+        };
+        let width = join(at, "width");
+        self.integer(&width, x.get("width"), 1);
+        if x["width"].as_u64().is_some_and(|w| w > reach::FIELD) {
+            self.fault(&width, "bad-value", "a field is read at most 8 bytes wide");
+        }
+        let copied = join(at, "copied");
+        if let Some(list) = self.array(&copied, x.get("copied"), true) {
+            for (i, a) in list.iter().enumerate() {
+                self.string(&format!("{copied}[{i}]"), a, Shape::Address);
+            }
+            self.in_order(&copied, list, address);
         }
         self.reach_place(at, x, export);
     }

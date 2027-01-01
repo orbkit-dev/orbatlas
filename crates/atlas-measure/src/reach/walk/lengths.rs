@@ -229,7 +229,7 @@ impl Beside {
 }
 
 /// Whether `i` moves its second operand to its first as it is, all of the first's bytes.
-fn is_load(i: &Instruction) -> bool {
+pub(super) fn is_load(i: &Instruction) -> bool {
     use Mnemonic as M;
     i.op_count() == 2
         && i.op0_kind() == OpKind::Register

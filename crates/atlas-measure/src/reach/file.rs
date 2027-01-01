@@ -4,18 +4,18 @@
 //! A library's `reach.json` (atl-107.87): its exports in the image it is measured from, read by
 //! [`super::walk`], written as atlas-format's `reach` writes it, at the kind's digest.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use atlas_format::layout::Family;
 use atlas_format::reach::{
-    self as model, Access, Argument, Copied, Counts, Function, Handed, Length, Reach,
+    self as model, Access, Argument, Copied, Counts, Function, Handed, Length, OwnCopy, Reach,
 };
 use atlas_image::callsites;
 use atlas_image::image::Image;
 use atlas_image::sce::{self, SceImage};
 
-use super::walk::{Reader, Summary, MAX_VARIANTS};
+use super::walk::{GivenOut, OwnReads, Reader, Summary, MAX_VARIANTS};
 use super::{Ceilings, Code};
 
 /// What the record was made by.
@@ -37,7 +37,8 @@ pub fn method() -> String {
          or an instruction with no rule takes it, that is named (lost), and so is each import the \
          pointer is given to (handed): an argument with neither was followed completely. An import \
          takes the registers below its measured ceiling (ceilings, from the core file of the library \
-         that provides it), and every one where it has none; __stack_chk_fail takes none. A \
+         that provides it), and every one where it has none; __stack_chk_fail \
+         takes none, and strncpy and wcsncpy three at most. A \
          copy (copies) is the bytes that one straight run of code, with no jump and no call, loads \
          and stores unchanged, each piece as far from one other place as the next, without a gap \
          and with a piece wider than 8 bytes; or that one string instruction, or one call of \
@@ -45,27 +46,55 @@ pub fn method() -> String {
          code or of the image's constant data, all 8 bytes of it, that stands behind the pointer \
          in a pair in the function's frame whose address is in an argument register of a call, on \
          every way to the call that hands the pair on, and with nothing between that may write it. \
-         An argument \
-         no access was found through is not listed, and nothing is said of it."
+         A read of the library's own copy (own_copy) is one of at most 8 bytes that stand in a \
+         stack slot, in an object the library holds or in the image's data, and that on every way \
+         to it are the argument's: moved there unchanged from this place of it, by loads and \
+         stores, a string instruction, memcpy or memmove, and written by nothing since. A store \
+         whose place is not known ends every copy but one in a frame whose address has not gone \
+         out, and so does a call of code of the image with a way that is not known. An argument \
+         neither an access nor such a read was found of is not listed, and nothing is said of it."
     )
 }
 
 /// What each access assumes.
 pub const ASSUMES: &str = "A function called is given the constants the reading saw; for more \
      different ones than it is read for, both ways of a compare are taken, so an access may be one \
-     no caller of it makes. A callee writes only inside the object it is given: at or above the \
+     no caller of it makes. A jump is decided only by a compare or a test of two known numbers just \
+     before it; of any other both ways are taken, also where they exclude each other, so an access \
+     or a read may stand on a way that no run takes. A callee writes only inside the object it is given: at or above the \
      address passed, never below it. So a stack slot below every stack address the function takes \
      is written by the function alone, and holds what it stored there. A pointer moved by an index \
      stays inside the object it started in, and an index computed in 32 bits does not wrap. A \
      string instruction runs upwards as a function begins. A callee keeps rbx, rbp, rsp and r12 to \
      r15. What it leaves in another register but rax and rdx is nobody's until an instruction uses \
      it, or a callee reaches something through it: one that only hands such a register on, or \
-     stores it, or a jump to code not read, is not named. What it finds in a register that passes no \
-     argument is nobody's. An import takes no register past its measured ceiling: its callers were \
-     compiled against its prototype, and a function of its library that it passes its registers on \
-     to, and that no record describes, is not variadic. __stack_chk_fail takes no argument by the platform's ABI: the \
-     compiler makes its calls. Flags, and a register taken from itself, hold nothing of a \
-     pointer. An exception's handler is not read.";
+     stores it, or a jump to code not read, is not named. What it finds in a register that passes \
+     no argument is nobody's. An import takes no register past its measured ceiling: its callers \
+     were compiled against its prototype, and a function of its library that it passes its \
+     registers on to, and that no record describes, is not variadic. __stack_chk_fail takes no \
+     argument by the platform's ABI: the compiler makes its calls. Flags, and a register taken from \
+     itself, hold nothing of a pointer. An exception's handler is not read. strncpy and wcsncpy, \
+     and no other function by its name, take the three arguments of the C standard's prototype. Of \
+     a read of the library's own copy (own_copy) more is assumed, and none of it measured. The \
+     image's constant data is one object where a pointer is moved by an index. A call of code not \
+     read that is given no address of an object does not write that object, even where the address \
+     is also in a variable of the image, or in another object that the call is not given. Given an \
+     address behind the last byte a copy had when it was made, such a call does not write the \
+     copy. Two more things are assumed: memset is the function of that name, as \
+     memcpy is, and writes the bytes it is given and no address; and an import puts in an object \
+     it is given no address but those this very call was given, so one that an earlier call was \
+     given and its library kept is not seen there. A store to a variable of the image by the \
+     variable's own address writes that variable alone. A function does not read bytes of its own \
+     frame that nothing on the way there may have written, so a copy made there on one way of two \
+     is what it reads. A pointer the export's caller passes, or puts in what it passes, is of no \
+     object the library holds. That is not used of an object whose address the library is seen to \
+     hand out, by the export itself or, in the image's data, by any: such an object, and any whose \
+     address may be in it, is written too by a call that is given the caller's pointers. Not \
+     seen as handed out is a variable that is exported itself, or whose address comes out of the \
+     image's constant data or is given to a function of the caller's; nor the object that a pointer \
+     kept in a variable points to, where an export returns that pointer, as a getter does. What \
+     code not read returns is no address the export is seen to hand out, whatever that code was given. \
+     A register an earlier call left as it is, is no argument of the next, as for the ceilings.";
 
 /// The file of `library`, measured from the image at `path`, its imports held to `ceilings`.
 pub fn library(path: &Path, library: &str, ceilings: &Ceilings) -> Result<String, String> {
@@ -81,7 +110,7 @@ pub fn library(path: &Path, library: &str, ceilings: &Ceilings) -> Result<String
 }
 
 /// The record of `library` in the image `raw` (a plain ELF or a decrypted SELF), named `name`: of
-/// its [`reading`], the arguments an access was found through.
+/// its [`reading`], the arguments an access was found through, or to the library's own copy of them.
 pub fn record(
     raw: Vec<u8>,
     name: &str,
@@ -90,7 +119,8 @@ pub fn record(
 ) -> Result<Reach, String> {
     let mut record = reading(raw, name, library, ceilings)?;
     for f in &mut record.functions {
-        f.arguments.retain(|a| !a.accesses.is_empty());
+        f.arguments
+            .retain(|a| !a.accesses.is_empty() || !a.own_copy.is_empty());
     }
     record.functions.retain(|f| !f.arguments.is_empty());
     Ok(record)
@@ -118,13 +148,28 @@ pub fn reading(
         .unwrap_or_default();
     let code = Code::of(&Image::read(elf)?, &extents)?.held_to(ceilings.clone());
     let mut reader = Reader::new(&code);
+    // What the exports hand out takes the most reading, and only takes reads away.
+    let listed = exports.keys().filter(|a| code.is_function(**a));
+    let some = |a: &u64| !reader.own_reads(*a, &GivenOut::new()).is_empty();
+    let with_own: BTreeSet<u64> = listed.copied().filter(some).collect();
+    let given_out = if with_own.is_empty() {
+        GivenOut::new()
+    } else {
+        // Of every library of the image: a caller has what any of them hands out.
+        let all = sce_image.exports.iter().filter(|e| e.is_function);
+        let all: BTreeSet<u64> = all.map(|e| e.address).collect();
+        reader.given_out(all.into_iter().filter(|a| code.is_function(*a)))
+    };
     let (mut functions, mut read) = (Vec::new(), 0);
     for (address, mut nids) in exports.clone() {
         if !code.is_function(address) {
             continue;
         }
         read += 1;
-        let arguments = arguments(&reader.read(address));
+        let mut arguments = arguments(&reader.read(address));
+        if with_own.contains(&address) {
+            add_own_copies(&mut arguments, &reader.own_reads(address, &given_out));
+        }
         if !arguments.is_empty() {
             nids.sort();
             nids.dedup();
@@ -231,7 +276,26 @@ pub fn arguments(summary: &Summary) -> Vec<Argument> {
             handed,
             copies,
             lengths,
+            own_copy: Vec::new(),
         });
     }
     out
+}
+
+/// What the export reads of its own copies of `arguments` ([`Reader::own_reads`]).
+pub fn add_own_copies(arguments: &mut [Argument], reads: &OwnReads) {
+    for a in arguments {
+        let own = reads.iter().filter(|(r, _)| r.argument == a.arg);
+        a.own_copy = own
+            .map(|(r, (through, copied))| OwnCopy {
+                offset: r.offset,
+                width: r.width,
+                at: r.at,
+                function: r.function,
+                copied: copied.iter().copied().collect(),
+                through: through.clone(),
+            })
+            .collect();
+        a.own_copy.sort();
+    }
 }

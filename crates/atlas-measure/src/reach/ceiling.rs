@@ -8,7 +8,8 @@
 //! A ceiling counts only where it is a proof. The one basis there is ([`METHOD`], [`ASSUMES`]) is
 //! a proof: a caller compiled against the prototype was seen to leave a register as an earlier call
 //! left it, so the function has no such argument. One caller is enough for that, and what no caller
-//! was seen to do gives no ceiling. Everything it does not show is refused ([`bound`]), and then the
+//! was seen to do gives no ceiling. Two that are not measured are named one by one beside it:
+//! [`STACK_CHK_FAIL`] and [`STANDARD`]. Everything it does not show is refused ([`bound`]), and then the
 //! import may take every register.
 
 use std::collections::BTreeMap;
@@ -29,8 +30,14 @@ pub const ASSUMES: &str = "0045b3288347";
 /// lower of its measured ceiling and the ABI's. It is `void __stack_chk_fail(void)` by the platform's
 /// ABI, which the compiler calls and no person, giving it nothing, and it does not return. A caller
 /// sweep cannot lower its ceiling that far, because the compiler need not clear a register before the
-/// call. This one function alone: no other import's ceiling is anything but measured.
+/// call. Beside it and the functions of [`STANDARD`], no import's ceiling is anything but measured.
 pub const STACK_CHK_FAIL: &str = "Ou3iL1abvng";
+
+/// The functions of the C standard whose prototype says how many registers they take, by name, with
+/// that number: the lower of it and the measured ceiling. ⚠ It is assumed, not measured, that the
+/// import of this name is the standard's function (owner, 2026-12-31, and for wcsncpy 2027-01-01).
+/// Each is here because a reading needed it, one by one; a name is no rule for the ones like it.
+pub const STANDARD: &[(&str, u8)] = &[("strncpy", 3), ("wcsncpy", 3)];
 
 /// Where the `syscall` instruction of a system call's stub is, from the stub's start.
 const STUB_SYSCALL: u64 = 10;
@@ -79,14 +86,18 @@ impl Ceilings {
         self.0.insert(library.to_string(), found);
     }
 
-    /// The ceiling of the import `nid` of `library`: none where nothing measured bounds it, and 0
-    /// for [`STACK_CHK_FAIL`].
+    /// The ceiling of the import `nid` of `library`: 0 for [`STACK_CHK_FAIL`], no more than the
+    /// prototype's for one of [`STANDARD`], and else none where nothing measured bounds it.
     pub fn of(&self, library: Option<&str>, nid: &str) -> Option<u8> {
         let library = library?;
         if nid == STACK_CHK_FAIL {
             return Some(0);
         }
-        self.0.get(library)?.get(nid).copied()
+        let measured = self.0.get(library).and_then(|l| l.get(nid)).copied();
+        let mut standard = STANDARD.iter();
+        let standard = standard.find(|(name, _)| atlas_shared::nid(name) == nid);
+        let standard = standard.map(|(_, takes)| *takes);
+        measured.into_iter().chain(standard).min()
     }
 }
 

@@ -69,6 +69,7 @@ fn opened(bytes: u64) -> (atlas_testkit::temp::TempDir, App, Source) {
                     function: at,
                     through: Vec::new(),
                 }],
+                own_copy: vec![],
             }],
         }],
     };

@@ -8,7 +8,7 @@
 
 use atlas_format::layout::{self, Family};
 use atlas_format::reach::{
-    self, Access, Argument, By, Copied, Counts, Direction, Function, Handed, Length, Reach,
+    self, Access, Argument, By, Copied, Counts, Direction, Function, Handed, Length, OwnCopy, Reach,
 };
 use atlas_format::validate::{check_file, check_reach_file, Fault};
 use serde_json::{json, Value};
@@ -70,6 +70,7 @@ fn record() -> Reach {
                     handed: vec![],
                     copies: vec![],
                     lengths: vec![],
+                    own_copy: vec![],
                 },
                 Argument {
                     arg: 2,
@@ -136,6 +137,24 @@ fn record() -> Reach {
                             at: 0x2014,
                             function: 0x2000,
                             through: vec![0x1060],
+                        },
+                    ],
+                    own_copy: vec![
+                        OwnCopy {
+                            offset: 0,
+                            width: 4,
+                            at: 0x1060,
+                            function: 0x1000,
+                            copied: vec![0x1034, 0x1054],
+                            through: vec![],
+                        },
+                        OwnCopy {
+                            offset: 16,
+                            width: 8,
+                            at: 0x2020,
+                            function: 0x2000,
+                            copied: vec![0x1030],
+                            through: vec![0x1064],
                         },
                     ],
                 },
@@ -471,6 +490,47 @@ fn a_planted_broken_copy_is_refused() {
     assert_eq!(order(&|l| l.swap(0, 1)), ["bad-order"]);
     assert_eq!(order(&|l| l.insert(0, l[0].clone())), ["bad-order"]);
     assert!(!order(&|l| l[0]["bytes"] = json!(0)).is_empty());
+    // A read of the library's copy: wider than a field, of nothing, made by nothing, and its
+    // instructions in another order.
+    let own = "/reach/functions/0/arguments/1/own_copy";
+    let of_own = |edit: &dyn Fn(&mut Vec<Value>)| {
+        let faults = plant(&|d| {
+            let list = d.pointer_mut(own).and_then(Value::as_array_mut);
+            edit(list.expect("a list"));
+        });
+        faults.into_iter().map(|f| f.code).collect::<Vec<_>>()
+    };
+    assert_eq!(of_own(&|_| ()), Vec::<&str>::new());
+    assert_eq!(of_own(&|l| l.swap(0, 1)), ["bad-order"]);
+    assert_eq!(of_own(&|l| l[1]["width"] = json!(16)), ["bad-value"]);
+    assert_eq!(
+        of_own(&|l| l[0]["copied"] = json!(["0x1054", "0x1034"])),
+        ["bad-order"]
+    );
+    for (key, value) in [
+        ("width", json!(0)),
+        ("copied", json!([])),
+        ("at", json!(4096)),
+        ("function", json!("?")),
+        ("through", json!(["?"])),
+        ("steps", json!([8])),
+    ] {
+        assert!(!of_own(&|l| l[0][key] = value.clone()).is_empty(), "{key}");
+    }
+    // An argument only an import copies has a read of the copy and no access; one with neither has no
+    // place in the file.
+    let bare = |own: bool| {
+        let faults = plant(&|d| {
+            let argument = &mut d["reach"]["functions"][0]["arguments"][1];
+            argument["accesses"] = json!([]);
+            argument.as_object_mut().unwrap().remove("copies");
+            if !own {
+                argument.as_object_mut().unwrap().remove("own_copy");
+            }
+        });
+        faults.into_iter().map(|f| f.code).collect::<Vec<_>>()
+    };
+    assert_eq!((bare(true), bare(false)), (vec![], vec!["empty-array"]));
     // The same function twice.
     let faults = plant(&|d| {
         let functions = d["reach"]["functions"].as_array_mut().unwrap();

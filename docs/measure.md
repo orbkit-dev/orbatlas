@@ -663,8 +663,9 @@ holds:
 - **`ceilings`**, by library and NID: the most argument registers an import takes, for each import a
   call was held to one ([below](#how-many-registers-an-import-takes)), and 0 for `__stack_chk_fail`.
 - **`functions`**, by `address`, with the `nids` exported there and their **`arguments`**, each one an
-  access was found through. Of an argument that is not listed the file says nothing: it may be
-  unused, handed on or lost, or its function not read. A function with none to list is left out.
+  access was found through, or a read of the library's own copy. Of an argument that is not listed the
+  file says nothing: it may be unused, handed on or lost, or its function not read. A function with
+  none to list is left out.
 - **`accesses`** of an argument, by `offset` from the pointer the caller passes (negative below it):
   the `width`, whether it is a `read` or a `write` (an instruction that does both is two), the
   instruction (`at`), the start of the `function` that holds it, and the calls `through` which the
@@ -718,6 +719,16 @@ holds:
   ⚠ A limit: which argument registers a call takes is known only of an import with a ceiling
   ([below](#how-many-registers-an-import-takes)). At any other call all six count, so a pair whose
   address is only left over in one of them is listed as if that call were given it.
+- **`own_copy`** (atl-107.99): what the library reads of its own copy of the argument's bytes. A
+  library often copies the structure it is handed, to its frame or into an object of its own, and reads
+  the fields there. Each entry has the `offset` the bytes had in the argument, the `width` (1 to 8
+  bytes; a wider read is none of a field), the read (`at`), its `function` and the calls `through`, and
+  the instructions that made the copy (`copied`): each load and each store, or the string instruction
+  or call that moved it. It is no access through the pointer and is listed apart from them.
+
+  A read is listed where on every way to it the address is this place of the argument or of its copy,
+  and nothing wrote those bytes since they were copied ([below](#the-librarys-own-copy)). One that
+  writes the value back is none, and neither is a piece of a further copy.
 - **`lost`**: what was done with the pointer and not followed, in one word each:
 
 | word | the pointer |
@@ -755,6 +766,103 @@ own accesses. Calls inside a ring of functions that call one another are not fol
 function is read as does not depend on which export led to it. The same access by several calls is
 written once, with the fewest calls, the lowest addresses first.
 
+### The library's own copy
+
+A second reading (`reach/walk/own.rs`) follows the bytes and not the pointer, from each export that
+copies something of an argument, into every function called by address with what that very call gives
+it. It holds, for each object it can name, which bytes are which argument's: the frame of each function
+on the way, the object a call returned or a caller passed, the image's own data. What it has no rule
+for shows nothing:
+
+- a write takes the bytes it covers, whether it is made on every way or on one, and the bytes beside
+  them stay. One whose place is not known ends every copy, but one in a frame whose address has not gone
+  out: it was given to no call and stored nowhere this does not follow;
+- two ways that meet keep what both have. A field copied on one way of two is none, but in the
+  function's own frame (assumed, below), whether or not the other way can come to the read. Where the
+  address itself is the argument on one way and its copy on the other, the bytes are the same;
+- a call of a function that is read does what the function does, through whatever address. A call of
+  code that is not read ends each copy it is given an address of, at or before the copy's last byte:
+  in a register, on the stack, or in an object it is given. An object holds each address stored in
+  it, or copied into it with other bytes, at the place it was put, until all bytes of that address
+  are surely written over. One stored on one way of two is there, one stored through a pointer that
+  is not known may be in every frame whose address has gone out, and what a call was given it may
+  have put in any object it was given. A function of the image that is not followed may have put
+  there, and in any frame whose address has gone out, whatever address it found. An address that may
+  be of any object (found in memory, or returned by such a call) counts as one of every object but a
+  frame whose address has not gone out, and so does the address of a variable, for what the variable
+  may hold. The address of data that nothing writes does not, nor does the number each guarded frame
+  ends with. ⚠ An address is followed as 8 bytes in one register or in one half of a vector: two
+  halves of 4 bytes are not one address. ⚠ And an address counted from an object by a number that is
+  not known stays in that object, or, counted from the image's constant data, in that data;
+- a function with a way that is not known (a jump through a register, a jump or a return with its
+  frame open, a direction flag that may be set, a jump to code no extent holds) shows nothing, and a
+  call of it ends every copy but one in a frame whose address has not gone out. So does a function in
+  a ring of calls. Past 4096 readings for one export, or 48 calls deep, nothing is said of the
+  export.
+
+A read is listed only of bytes that one of the argument's `copies` holds: a value the code keeps in
+its frame for a while is no copy of a structure, and a register saved and taken back is none either.
+
+⚠ **A read may stand on a way that no run takes.** Both ways of a jump are followed, but where a
+compare or a test of two known numbers just before it decides it. So a function that asks twice for
+the same thing, or joins two conditions in a register (`setne`, `sete`, `or`), is read on ways that
+exclude each other. The bytes are the argument's there too, and what the code would do with them is
+what it says; that it ever runs there is not shown. `assumes` says so, and so does the text of each
+such read in a layout.
+
+Five things are assumed of it beside the rest (owner, 2026-12-31). They are assumptions and not
+measurements: nothing here shows that they hold. tests/reach_own.rs shows each with the case it no
+longer covers:
+
+- a call of code not read that is given no address of an object does not write it, even where the
+  object's address is also in a variable, or in another object that the call is not given. A function
+  that is read and writes the copy through that address ends it;
+- such a call given an address behind the copy's last byte does not write the copy, for the object is
+  the library's copy and not one around it. One given the last byte's address, or any before it, ends
+  the copy. The last byte is the one the copy had when it was made, also where the library has
+  written its own bytes there since;
+- a store to a variable of the image by the variable's own address writes that variable alone, and no
+  object the library has by a pointer. A store through a pointer that is not known ends the copy;
+- a function does not read bytes of its own frame that nothing on the way there may have written. So a
+  copy made there on one way of two is what it reads where they meet. A write on the other way that
+  may be of those bytes ends the copy, and so does the frame's address given to a call or stored. Of
+  any other object, a caller's frame too, a copy on one way of two is none;
+- a pointer the export's caller passes, or puts in what it passes, is of no object the library
+  holds, so a call given it leaves the copy. A store through it ends the copy all the same, and a
+  pointer found where that one points is as any found in memory. The assumption is not used of an
+  object whose address the library is seen to hand out: that the export returns, or stores through
+  its argument or a pointer in it, or, in the image's data, that any export of the image does. A
+  call given a copy of the caller's structure, by its address or whole on the stack, is given the
+  caller's pointers in it, and so is counted as given each such object. ⚠ An object the library has
+  by a pointer alone, as one it allocated and keeps the address of, has no name two exports share:
+  that another export hands it out is not seen, nor what a function that is not followed hands out.
+  A handle that is such an object's address is where this assumption would fail: one export makes
+  the object and keeps it (`GP = h;`), and another is a getter (`S *get(void) { return GP; }`).
+  ⚠ Nor is a variable seen as handed out where its address comes out of the image's constant data
+  (`static const struct { X *p; long n; } t = { &H, 1 }; *out = t;`), where it is given to a function
+  of the caller's (`cb(&H)`), or where the variable itself is exported.
+
+A call given the caller's pointers counts as given each object handed out, and each address in it.
+What is in a variable handed out is not known, and may be the address of any object. An object is
+handed out where the value returned or stored is an address of it, or is made into one on any way;
+the second word of a structure of two that is returned (`rdx`) is returned as the first is. ⚠
+Half an address (its lower 32 bits, the upper ones 0) hands out nothing, and where the export
+returns what code not read returned, that is an object of its own: that it may be an address the
+call was given is not seen, which is the limit above.
+
+Two more things are assumed (accepted by the owner, 2027-01-01):
+
+- `memset` is taken by its name for the function of that name, as `memcpy` and `memmove` are: it
+  writes as many bytes as its count says, or any number where that is not known, and puts no address
+  in them;
+- an import puts no address in an object it is given but those this very call was given, those left in
+  the registers it has no ceiling for among them. One that an earlier call was given, and that the
+  import's library kept and now writes there, is not seen in that object: a later call given the
+  object by the library is then not counted as given that address.
+
+What the ceilings rest on counts here as well: a register that an earlier call left as it is, on any
+way, is no argument of the next.
+
 ### How many registers an import takes
 
 A register that still holds the pointer at a call hands it to nobody where the callee does not take
@@ -774,10 +882,14 @@ firmware (atlas-measure's `reach::ceiling`). The ceiling counts only where it is
   and a system call's stub has none: its ceiling counts only where the kernel is known to read no
   more. PS5's `ioctl` is why: its callers show 2, and it takes three.
 
-One import is held to less than was measured: `__stack_chk_fail` takes no register. It is
+Three imports are held to less than was measured. `__stack_chk_fail` takes no register. It is
 `void __stack_chk_fail(void)` by the platform's ABI, which the compiler calls and no person, giving it
 nothing, and it does not return. The caller sweep cannot show that, because the compiler need not
-clear a register before the call.
+clear a register before the call. And `strncpy` (owner, 2026-12-31) and `wcsncpy` (owner,
+2027-01-01) are each assumed, not measured, to take the three arguments of the C standard's
+prototype, or fewer where the measured ceiling is lower. It holds for these named C functions only:
+`reach::ceiling` names them one by one, each because a reading needed it, and says nothing of any
+other function of the standard.
 
 Without a ceiling an import may take all six. A ceiling is one of the registers alone: what a call
 may find on the stack, a register a callee keeps and memory are read as they are without it.
@@ -786,7 +898,8 @@ none of a platform where a library failed; `--kind reach` refuses a `core` file 
 `--check` names a file whose ceilings are others now.
 
 **What it assumes** is written in every file (`assumes`), and tests/reach_walk.rs shows for each
-what the reading says where it does not hold:
+what the reading says where it does not hold (what the library's own copy assumes beside is
+[above](#the-librarys-own-copy)):
 
 - a callee writes at or above the address it is given, never below it. A stack slot below every
   stack address the function takes is then the function's own;

@@ -32,8 +32,10 @@ use super::value::{Base, From, Steps, Value, FRAME};
 use super::Code;
 
 mod lengths;
+mod own;
 
 pub use lengths::Length;
+pub use own::{GivenOut, OwnRead, OwnReads};
 
 /// The most constant arguments one function is read for; past them it is read once more for any.
 pub const MAX_VARIANTS: usize = 64;

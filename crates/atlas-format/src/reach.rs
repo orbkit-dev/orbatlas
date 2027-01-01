@@ -20,8 +20,9 @@
 //!   ([`Argument::is_whole`]).
 //! - [`Argument::copies`] lists what is copied of it, or to it, as one object ([`Copied`]).
 //! - [`Argument::lengths`] lists the constant numbers handed on together with it ([`Length`]).
-//! - An argument no access was found through is not listed. Nothing is said of it: it may be unused,
-//!   handed on or lost, or its function not read.
+//! - [`Argument::own_copy`] lists what the library reads of its own copy of it ([`OwnCopy`]).
+//! - An argument no access was found through, nor a read of a copy of it, is not listed. Nothing is
+//!   said of it: it may be unused, handed on or lost, or its function not read.
 //!
 //! The file is written by the library writer ([`crate::layout::split`]) as a `kernel.json` is, its
 //! `methods` table and its `digest` the same way, with its `kind` `reach` and its record under
@@ -254,7 +255,33 @@ pub struct Length {
     pub through: Vec<u64>,
 }
 
-/// One argument of an export an access was found through.
+/// A read of the library's own copy of the argument's bytes, no wider than a field: on every way to
+/// it the address is this place of the argument or of a copy of it, and nothing wrote the bytes since
+/// they were copied (atl-107.99). It is no access through the pointer.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OwnCopy {
+    /// Where the bytes are in the argument, from the pointer the caller passes.
+    pub offset: i64,
+    pub width: u64,
+    /// The read.
+    #[serde(with = "hex")]
+    pub at: u64,
+    /// The start of the function that holds the read.
+    #[serde(with = "hex")]
+    pub function: u64,
+    /// The instructions that made the copy, by address: each load, each store, and each call or
+    /// string instruction that copies.
+    #[serde(with = "hex::list")]
+    pub copied: Vec<u64>,
+    #[serde(with = "hex::list", default, skip_serializing_if = "Vec::is_empty")]
+    pub through: Vec<u64>,
+}
+
+/// The widest read of a copy that is one of a field.
+pub const FIELD: u64 = 8;
+
+/// One argument of an export an access was found through, or a read of the library's own copy of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Argument {
@@ -270,6 +297,8 @@ pub struct Argument {
     pub copies: Vec<Copied>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lengths: Vec<Length>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own_copy: Vec<OwnCopy>,
 }
 
 impl Argument {
