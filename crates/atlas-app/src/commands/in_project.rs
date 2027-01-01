@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use atlas_format::layout::Family;
 use atlas_measure::ceilings::Corpus;
@@ -1349,17 +1350,24 @@ fn reach_into(
         ));
         return None;
     };
-    for library in atlas_format::layout::libraries(&root) {
-        if cancelled() {
-            return Some(Ran::Cancelled);
-        }
-        let rel = format!("{}{}", platform_dir(platform), reach::library_rel(&library));
-        let made = ctx
-            .find(platform, &library, reference)
-            .and_then(|found| {
-                atlas_measure::reach::file::library(&found.measure.image, &library, ceilings)
-            })
-            .and_then(|text| valid_reach(&text).map(|()| text));
+    if cancelled() {
+        return Some(Ran::Cancelled);
+    }
+    let of = |library: String| {
+        let found = ctx.find(platform, &library, reference);
+        (library, found.map(|found| found.measure.image))
+    };
+    let images: Vec<_> = atlas_format::layout::libraries(&root)
+        .into_iter()
+        .map(of)
+        .collect();
+    let make = |(library, image): &(String, Result<PathBuf, String>)| {
+        let image = image.as_ref().map_err(Clone::clone)?;
+        let text = atlas_measure::reach::file::library(image, library, ceilings)?;
+        valid_reach(&text).map(|()| text)
+    };
+    side_by_side(&images, make, |(library, _), made| {
+        let rel = format!("{}{}", platform_dir(platform), reach::library_rel(library));
         match made {
             Ok(text) => sink.emit_kind(&rel, &text, Family::Library, reach::KIND),
             Err(e) => {
@@ -1367,8 +1375,51 @@ fn reach_into(
                 sink.fail(&format!("{}: {e}", sink.to.join(&rel).display()));
             }
         }
-    }
-    None
+        !cancelled()
+    })
+    .then_some(Ran::Cancelled)
+}
+
+/// `make` of each of `all`, at most four at once, and `done` with each in the order of `all`, in this
+/// thread, as soon as it and those before it are made. Whether `done` ended it: it answers false, and
+/// none that was not begun is made.
+fn side_by_side<T: Sync, R: Send>(
+    all: &[T],
+    make: impl Fn(&T) -> R + Sync,
+    mut done: impl FnMut(&T, R) -> bool,
+) -> bool {
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    let (next, ended) = (AtomicUsize::new(0), AtomicBool::new(false));
+    let (send, made) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            let send = send.clone();
+            let (next, ended, make) = (&next, &ended, &make);
+            scope.spawn(move || {
+                while !ended.load(Ordering::Relaxed) {
+                    let n = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(one) = all.get(n) else { break };
+                    if send.send((n, make(one))).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        drop(send);
+        let mut waiting = BTreeMap::new();
+        let mut given = 0;
+        for (n, one) in made {
+            waiting.insert(n, one);
+            while let Some(one) = waiting.remove(&given) {
+                if !done(&all[given], one) {
+                    ended.store(true, Ordering::Relaxed);
+                    return true;
+                }
+                given += 1;
+            }
+        }
+        false
+    })
 }
 
 /// The reach file `text` where it reads back and the validator finds no fault in it, else why.
@@ -1383,7 +1434,7 @@ fn valid_reach(text: &str) -> Result<(), String> {
 }
 
 /// `measure --all --kind reach`: every library's `reach.json` as [`all`] makes it and no other
-/// file, in seconds. Into the project's own measured/, this orbatlas's measuring digest is
+/// file, in a minute. Into the project's own measured/, this orbatlas's measuring digest is
 /// recorded where no other file is left stale: what [`super::jobs::regenerate`] records.
 fn reach_alone(ctx: &mut Context, out: Option<&Path>, check: bool, io: &mut Io<'_>) -> i32 {
     let measured = ctx.measured();
@@ -1578,4 +1629,32 @@ fn corpus(
         ));
     }
     files(&made, Family::Corpus).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::side_by_side;
+
+    /// What is made side by side is given in order, whichever is made first, and none after the one
+    /// that ended it. The control: where none does, all are given.
+    #[test]
+    fn what_is_made_side_by_side_is_given_in_order() {
+        let all: Vec<u64> = (0..12).collect();
+        let given = |end: u64| {
+            let mut given = Vec::new();
+            let make = |n: &u64| {
+                // The first of each four is the last made.
+                std::thread::sleep(std::time::Duration::from_millis(8 - n % 4 * 2));
+                n * 10
+            };
+            let ended = side_by_side(&all, make, |n, made| {
+                given.push((*n, made));
+                *n != end
+            });
+            (given, ended)
+        };
+        let whole: Vec<(u64, u64)> = all.iter().map(|n| (*n, n * 10)).collect();
+        assert_eq!(given(99), (whole.clone(), false));
+        assert_eq!(given(5), (whole[..6].to_vec(), true));
+    }
 }

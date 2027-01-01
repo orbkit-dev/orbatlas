@@ -411,6 +411,25 @@ impl Cell {
     }
 }
 
+/// A part of [`Known`], which is copied for each instruction and seldom changed: copies are one until
+/// one of them is written.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Default)]
+struct Shared<T>(Rc<T>);
+
+impl<T> std::ops::Deref for Shared<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: Clone> std::ops::DerefMut for Shared<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        Rc::make_mut(&mut self.0)
+    }
+}
+
 /// What is known before an instruction, beside the walk's state.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Known {
@@ -418,20 +437,20 @@ struct Known {
     /// What the vector registers may hold the addresses of.
     vectors: [Held; 16],
     /// By a general register's number, a vector's from 16 on.
-    loaded: BTreeMap<usize, Vec<Part>>,
-    cells: BTreeMap<(Object, i64), Cell>,
+    loaded: Shared<BTreeMap<usize, Vec<Part>>>,
+    cells: Shared<BTreeMap<(Object, i64), Cell>>,
     /// The objects whose address was given to a call, or stored where this does not follow it.
-    out: BTreeSet<Object>,
+    out: Shared<BTreeSet<Object>>,
     /// `(object, from, to)`: the addresses that may be somewhere in these bytes of the object and that
     /// no cell tells of, for one was ended, half written over or there on one way only.
-    kept: BTreeMap<(Object, i64, i64), Addresses>,
+    kept: Shared<BTreeMap<(Object, i64, i64), Addresses>>,
     /// Where each copy ended when it was made, by its object, its argument and how far that is.
-    ended: BTreeMap<(Object, u8, i64), i64>,
+    ended: Shared<BTreeMap<(Object, u8, i64), i64>>,
     /// The bytes of frames that may have been written since the last call, `(frame, from, to)`: an
     /// argument on the stack was.
-    written: BTreeSet<(Object, i64, i64)>,
+    written: Shared<BTreeSet<(Object, i64, i64)>>,
     /// The bytes of frames that may have been written on some way here, as `written`.
-    touched: BTreeSet<(Object, i64, i64)>,
+    touched: Shared<BTreeSet<(Object, i64, i64)>>,
 }
 
 /// Whether a store through a pointer to `to` may write `there`, another object.
@@ -535,7 +554,7 @@ impl Known {
             let one = |n: &Object| n != o && may_be_one(*n, *o, &self.out);
             (named.is_empty() || named.iter().any(one)) && !named.contains(o)
         };
-        let others = &self.out | &to.of;
+        let others = &*self.out | &to.of;
         let others: Vec<Object> = others.into_iter().filter(other).collect();
         for object in others {
             let whole = (i64::MIN, i64::MAX);
@@ -613,7 +632,7 @@ impl Known {
         (depth, state): (usize, &State),
     ) {
         let Some(places) = to.places.as_ref().filter(|p| !p.is_empty()) else {
-            let out = &self.out | &to.of;
+            let out = &*self.out | &to.of;
             for object in out.into_iter().filter(|o| o.is_frame()) {
                 self.wrote(object, i64::MIN, i64::MAX);
             }
@@ -939,16 +958,16 @@ impl Known {
             *a = other.loaded.get(r).map_or(Vec::new(), |b| common(a, b));
             !a.is_empty()
         });
-        for (object, from, to) in &other.written {
+        for (object, from, to) in other.written.iter() {
             add(&mut self.written, *object, *from, *to);
         }
-        for (object, from, to) in &other.touched {
+        for (object, from, to) in other.touched.iter() {
             add(&mut self.touched, *object, *from, *to);
         }
-        for ((object, from, to), all) in &other.kept {
+        for ((object, from, to), all) in other.kept.iter() {
             self.keep(*object, (*from, *to), all);
         }
-        for (key, end) in &other.ended {
+        for (key, end) in other.ended.iter() {
             let there = self.ended.entry(*key).or_insert(i64::MIN);
             *there = (*there).max(*end);
         }
@@ -976,7 +995,7 @@ impl Known {
         let mut only = of(&before, other);
         only.extend(of(other, &before));
         let mut cells: BTreeMap<(Object, i64), Cell> = BTreeMap::new();
-        for (key @ (object, at), cell) in &self.cells {
+        for (key @ (object, at), cell) in self.cells.iter() {
             match &cell.holds {
                 Holds::Pointer(held) => match other.cells.get(key).map(|c| &c.holds) {
                     Some(Holds::Pointer(there)) => {
@@ -1022,14 +1041,14 @@ impl Known {
                 }
             }
         }
-        for (key, cell) in &other.cells {
+        for (key, cell) in other.cells.iter() {
             let pointer = |c: &Cell| c.pointer().is_some();
             if self.cells.get(key).map(pointer) != Some(pointer(cell)) {
                 lost.push((*key, cell.clone()));
             }
         }
         cells.extend(only);
-        self.cells = cells;
+        self.cells = Shared(Rc::new(cells));
         self.lose_sight(lost);
         self.goes_out(&other.out);
         *self != before
@@ -1391,6 +1410,8 @@ impl Reader<'_> {
     /// caller reads it. ⚠ Only what a way that is followed shows; of an object that a pointer alone
     /// names, nothing tells which other export hands it out. Nor is an address seen that comes out of
     /// the image's constant data or is given to a function of the caller's, or an exported variable.
+    /// Every export is read, also where the whole image is handed out already: the file names the
+    /// ceilings that all of these readings were held to.
     pub fn given_out(&mut self, exports: impl IntoIterator<Item = u64>) -> GivenOut {
         let mut out = GivenOut::new();
         for start in exports {
@@ -1421,13 +1442,13 @@ impl Reader<'_> {
             known: Known {
                 held,
                 vectors: Default::default(),
-                loaded: BTreeMap::new(),
-                cells: BTreeMap::new(),
-                out: BTreeSet::new(),
-                kept: BTreeMap::new(),
-                ended: BTreeMap::new(),
-                written: BTreeSet::new(),
-                touched: BTreeSet::new(),
+                loaded: Shared::default(),
+                cells: Shared::default(),
+                out: Shared::default(),
+                kept: Shared::default(),
+                ended: Shared::default(),
+                written: Shared::default(),
+                touched: Shared::default(),
             },
             above: None,
         };
@@ -1477,6 +1498,9 @@ impl Reader<'_> {
         }
         let moved = whole_moves(&moves(&body));
         let mut before = BTreeMap::from([(entry.start, entry.known.clone())]);
+        // What came of the function each instruction calls, when it was last read: with what is known
+        // there at the end.
+        let mut inside = BTreeMap::new();
         let mut pending = BTreeSet::from([entry.start]);
         let mut exit: Option<Known> = None;
         let mut info = InstructionInfoFactory::new();
@@ -1489,7 +1513,8 @@ impl Reader<'_> {
             let (i, state) = (&body[&at], states.get(&at)?);
             let known = before[&at].clone();
             let step = self.own_step(entry, i, state, &taken, known.clone(), &mut info, readings);
-            let (mut after, _) = step;
+            let (mut after, called) = step;
+            inside.insert(at, called);
             let leaves = !is_call(i) && self.leaves(i, &body);
             let ends = i.flow_control() == FlowControl::Return || leaves;
             if ends {
@@ -1553,9 +1578,8 @@ impl Reader<'_> {
                     found(&mut reads, read, Vec::new(), &copied);
                 }
             }
-            let known = known.clone();
-            let (_, inside) = self.own_step(entry, i, state, &taken, known, &mut info, readings);
-            for (read, (chain, copied)) in inside.iter().flat_map(|o| &o.reads) {
+            let called = inside.get(at).into_iter().flatten();
+            for (read, (chain, copied)) in called.flat_map(|o: &Rc<Outcome>| &o.reads) {
                 let way = std::iter::once(*at).chain(chain.iter().copied()).collect();
                 found(&mut reads, read.clone(), way, copied);
             }
@@ -2221,9 +2245,9 @@ impl Known {
                 && !reached.contains(object)
                 && !passed(object, *at)
         };
-        let cells = std::mem::take(&mut self.cells);
-        let (apart, kept) = cells.into_iter().partition(|(key, _)| apart(key));
-        self.cells = kept;
+        let cells = self.cells.iter().map(|(key, cell)| (*key, cell.clone()));
+        let (apart, kept) = cells.partition(|(key, _)| apart(key));
+        self.cells = Shared(Rc::new(kept));
         apart
     }
 
@@ -2231,7 +2255,7 @@ impl Known {
     fn arguments_end(&self, (aligned, top): SlotKey, depth: usize) -> i64 {
         let frame = Object::Frame { depth, aligned };
         let mut end = top;
-        for (object, from, to) in &self.written {
+        for (object, from, to) in self.written.iter() {
             // An argument of 16 bytes begins at a multiple of 16.
             let hole = if end == top { 0 } else { 8 };
             if *object == frame && *from <= end.saturating_add(hole) && *to > end {
@@ -2281,7 +2305,7 @@ impl Known {
         let mut named: BTreeSet<Object> = out.cells.keys().map(|(o, _)| *o).collect();
         let pointers = out.cells.values().filter_map(Cell::pointer);
         named.extend(pointers.flat_map(|h| h.objects()));
-        for ((object, ..), all) in &out.kept {
+        for ((object, ..), all) in out.kept.iter() {
             named.insert(*object);
             named.extend(all.least.keys().chain(&all.beside));
         }
@@ -2301,7 +2325,7 @@ impl Known {
     /// `self` after a call of a function read, which left `exit`.
     fn after(self, exit: Known, depth: usize) -> Known {
         let mut out = exit;
-        for (object, from, to) in &self.touched {
+        for (object, from, to) in self.touched.iter() {
             add(&mut out.touched, *object, *from, *to);
         }
         for r in KEPT.into_iter().chain([RSP]) {

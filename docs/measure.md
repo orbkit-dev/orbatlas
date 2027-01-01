@@ -934,8 +934,9 @@ file of another image than the library's measurement is refused. Where a field m
 size it gives and what is a clear is said once, in
 [names-schema.md](names-schema.md#where-a-field-begins-and-what-the-code-was-read-doing-atl-10787).
 
-`measure --all` makes these files with the rest. `measure --all --kind reach` makes them alone, in
-seconds, since nothing but the `core` files is needed beside the image; with `--check` it compares
+`measure --all` makes these files with the rest. `measure --all --kind reach` makes them alone, in a
+minute, since nothing but the `core` files is needed beside the image, and four libraries at once are
+read (what the library reads of its own copies takes the most); with `--check` it compares
 them. Into the project's own measured/ it writes each file whose bytes differ and, where that leaves
 no file stale, records this orbatlas's measuring digest in orbatlas.toml; otherwise it names the
 first stale one and leaves the digest. No other kind is made alone.

@@ -933,6 +933,40 @@ fn a_pointer_of_the_caller_s_is_of_no_object_the_library_holds() {
     }
 }
 
+/// What a function called in a loop reads is what is there on every turn, and not on the first alone.
+/// The control: nothing is written between the turns.
+#[test]
+fn a_callee_s_reads_are_those_of_every_turn() {
+    let read = |writes: bool| {
+        let f: Build = &|a| {
+            let mut turn = a.create_label();
+            a.push(rbx)?;
+            a.sub(rsp, 0x30)?;
+            a.mov(ebx, esi)?;
+            copies(a, rsp, 0, rdi)?;
+            a.set_label(&mut turn)?;
+            a.mov(rdi, rsp)?;
+            a.call(G)?;
+            if writes {
+                a.mov(dword_ptr(rsp + 0x14), 1)?;
+            }
+            a.dec(ebx)?;
+            a.jne(turn)?;
+            a.add(rsp, 0x30)?;
+            a.pop(rbx)?;
+            a.ret()
+        };
+        let g: Build = &|a| {
+            a.mov(eax, dword_ptr(rdi + 0x10))?;
+            a.add(eax, dword_ptr(rdi + 0x14))?;
+            a.ret()
+        };
+        short(&[(F, f), (G, g)])
+    };
+    assert_eq!(read(true), [(0, 0x10, 4)]);
+    assert_eq!(read(false), [(0, 0x10, 4), (0, 0x14, 4)]);
+}
+
 /// An object made here, kept in a variable and loaded from it again, is filled: where an export hands
 /// the variable out, the next call given the caller's pointer may have written it.
 #[test]

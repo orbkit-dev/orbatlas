@@ -57,7 +57,7 @@ const USAGE: &str = "usage:
                  --check measures every file, compares and writes nothing
   atlas-cli measure --all --kind reach [--out <dir>] [--check]
                  the same of every library's reach.json alone: what the code reaches through
-                 each argument, read from the images in seconds
+                 each argument, read from the images in a minute
   atlas-cli validate [--measured] <file or library directory>...
   atlas-cli check <names.yaml> [<measured/p/lib/>] [--hardware <measured/ps4/hardware/lib.json>]
                 [--corpus <measured/p/callers/id/lib/>]... [--no-corpora] [--no-hardware]
