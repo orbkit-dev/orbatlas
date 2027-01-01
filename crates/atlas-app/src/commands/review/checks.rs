@@ -103,7 +103,8 @@ fn subject_of(at: &str) -> (String, Option<String>) {
 /// others (atl-107.65).
 pub(crate) struct Checked {
     faults: Vec<Fault>,
-    /// The readings of a person's that the tool did not verify.
+    /// The readings of a person's that the tool did not verify, and the sets with numbers that are
+    /// not shown.
     not_verified: BTreeSet<String>,
     outputs: Result<Outputs, String>,
 }

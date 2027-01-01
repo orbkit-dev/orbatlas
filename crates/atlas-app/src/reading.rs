@@ -10,6 +10,7 @@ use std::sync::Arc;
 use atlas_decomp::listing::{Decoded, Line, Naming};
 use atlas_decomp::tables::Tables;
 use atlas_image::{callsites, image::Image};
+use atlas_measure::RelocKind;
 use serde_json::Value;
 
 use crate::corpus_source::Verdict;
@@ -17,6 +18,7 @@ use crate::corpus_source::Verdict;
 pub(crate) mod caller;
 pub(crate) mod field;
 mod follow;
+pub(crate) mod number;
 mod passed;
 mod ways;
 pub(crate) use caller::{signature_caller, Caller, Described};
@@ -185,6 +187,9 @@ pub(crate) struct Evidence {
     import_callers: std::collections::BTreeMap<(String, String), BTreeSet<u64>>,
     /// The image's jump tables, whose bytes are no instruction (atl-107.86).
     pub(crate) tables: Arc<Tables>,
+    /// Each word that a loader fills, with the address that it puts there; `None` where that is
+    /// not the image's own, or not known.
+    relocated: std::collections::BTreeMap<u64, Option<u64>>,
 }
 
 /// The conditional jumps that leave a function for the start of another, or for an import's PLT
@@ -322,7 +327,13 @@ impl Evidence {
                 && end == jump.next_ip()
             })
             .collect();
+        let own = |kind| match kind {
+            RelocKind::Relative { addend } => Some(addend as u64),
+            _ => None,
+        };
+        let words = image.module().relocations.iter();
         let mut evidence = Self {
+            relocated: words.map(|r| (r.offset, own(r.kind))).collect(),
             tables: Arc::new(Tables::new(Arc::clone(image), &functions)),
             functions,
             calls,
@@ -1130,6 +1141,36 @@ pub(crate) fn source_faults_in<'a>(
     root: Option<&std::path::Path>,
     context: Option<(&serde_json::Map<String, Value>, &[crate::annotations::File])>,
 ) -> (Vec<SourceFault<'a>>, Vec<SourceFault<'a>>) {
+    source_faults_of(doc, measurements, store, root, context, |_| true)
+}
+
+/// The sets of `doc` with numbers that the instructions they cite do not show, a line for each
+/// set, as check says them (atl-107.93).
+pub(crate) fn numbers_not_shown(
+    doc: &serde_json::Map<String, Value>,
+    measurements: &[&Value],
+    store: Option<&std::path::Path>,
+    root: Option<&std::path::Path>,
+    files: &[crate::annotations::File],
+) -> Vec<String> {
+    let values = |c: &Cited| c.kind == EntryKind::ConstantValue;
+    let of = Some((doc, files));
+    let (_, pending) = source_faults_of(doc, measurements, store, root, of, values);
+    let shown = pending
+        .into_iter()
+        .filter(|p| p.fault.code == number::NOT_SHOWN);
+    shown.map(|p| p.fault.message).collect()
+}
+
+/// [`source_faults_in`], of the readings that are `asked` for.
+fn source_faults_of<'a>(
+    doc: &'a serde_json::Map<String, Value>,
+    measurements: &[&Value],
+    store: Option<&std::path::Path>,
+    root: Option<&std::path::Path>,
+    context: Option<(&serde_json::Map<String, Value>, &[crate::annotations::File])>,
+    asked: impl Fn(&Cited) -> bool,
+) -> (Vec<SourceFault<'a>>, Vec<SourceFault<'a>>) {
     use atlas_choices::names::Fault;
     let platform = measurements
         .first()
@@ -1145,6 +1186,7 @@ pub(crate) fn source_faults_in<'a>(
         .filter(|c| {
             matches!(c.source["kind"].as_str(), Some("reading" | "model-reading"))
                 && c.source.get("corpus").is_none()
+                && asked(c)
         })
         .collect();
     if readings.is_empty() {
@@ -1168,6 +1210,7 @@ pub(crate) fn source_faults_in<'a>(
         .get("schema")
         .and_then(Value::as_str)
         .is_some_and(|s| atlas_format::schema::accepts(s, atlas_choices::annotations::SCHEMA));
+    let mut numbers = Numbers::default();
     for c in readings {
         if measurements.is_empty() {
             pending.push(SourceFault {
@@ -1364,10 +1407,168 @@ pub(crate) fn source_faults_in<'a>(
                     complete["image"]["firmware"]
                 ))
             };
+            let holds = matches!(verdict, Verdict::Holds);
             said(verdict, &c, &mut faults, &mut pending);
+            if let (true, Ok(measured), Some(code)) = (holds, &measured, &code) {
+                let files = context.map_or(&[][..], |(_, files)| files);
+                let of = Version {
+                    place: i,
+                    complete,
+                    read_in: &measured.selected,
+                    files,
+                };
+                let applies = &mut |s: &Value| scopes[i].contains("structures", s);
+                if let Some(why) = numbers.held(&c, doc, &of, code, applies) {
+                    faults.push(fault_of(&c, number::MISMATCH, &why));
+                }
+            }
         }
     }
+    pending.extend(numbers.pending());
     (faults, pending)
+}
+
+/// The version of the library and the image that a value is read in.
+struct Version<'v> {
+    place: usize,
+    complete: &'v Value,
+    read_in: &'v Value,
+    files: &'v [crate::annotations::File],
+}
+
+/// The annotations of `files` that are of the image `measured` was measured from.
+pub(crate) fn of_image<'f>(
+    files: &'f [crate::annotations::File],
+    measured: &Value,
+) -> Vec<&'f serde_json::Map<String, Value>> {
+    let sha = measured["image"]["sha256"].as_str();
+    let docs = files.iter().map(|file| &*file.doc);
+    docs.filter(|doc| sha.is_some() && atlas_choices::annotations::sha256_of(doc) == sha)
+        .collect()
+}
+
+/// A value whose number the cited instruction does not show: its name, where it is read, why, and
+/// whether a person read it.
+type NotShown = (String, String, String, bool);
+
+/// The numbers of the sets' values held to the instructions they cite (atl-107.93). Many values
+/// cite one instruction, so each is read once.
+#[derive(Default)]
+struct Numbers<'a> {
+    uses: std::collections::BTreeMap<(usize, String, String), (Vec<number::Use>, number::Base)>,
+    read: std::collections::BTreeMap<(usize, String, String, u64), Result<number::Read, String>>,
+    /// Of each set, the first value that is not shown and all of them.
+    left: std::collections::BTreeMap<String, (Cited<'a>, std::collections::BTreeSet<NotShown>)>,
+}
+
+impl<'a> Numbers<'a> {
+    /// Why the value that `c` backs is refused: its instruction names another number. What is not
+    /// shown is kept for [`Self::pending`].
+    fn held(
+        &mut self,
+        c: &Cited<'a>,
+        doc: &serde_json::Map<String, Value>,
+        of: &Version,
+        code: &crate::code::Code,
+        applies: &mut dyn FnMut(&Value) -> bool,
+    ) -> Option<String> {
+        use number::Answer;
+        if c.kind != EntryKind::ConstantValue {
+            return None;
+        }
+        let (set, value) = set_value(c)?;
+        let address = c.source["at"].as_str().and_then(at)?;
+        let image = of.read_in["image"]["name"].as_str().unwrap_or("");
+        let key = (of.place, image.to_string(), set.to_string());
+        let (uses, base) = self.uses.entry(key).or_insert_with(|| {
+            let annotations = of_image(of.files, of.read_in);
+            let uses = number::uses(doc, of.complete, set, &annotations, applies);
+            (uses, number::base(doc, set))
+        });
+        let key = (of.place, image.to_string(), set.to_string(), address);
+        let read = self.read.entry(key).or_insert_with(|| {
+            code.reading_image(of.read_in, |image, evidence| {
+                number::read(image, evidence, address, uses, *base, Ok(None))
+            })
+        });
+        let person = c.source["kind"] == "reading";
+        let (why, refused) = match read {
+            Ok(read) => match read.of(value, c.source["insn"].as_str()) {
+                Answer::Shown => return None,
+                Answer::Mismatch(why) => (why, !person),
+                Answer::Unfollowed(why) | Answer::Part(why) | Answer::Not(why) => (why, false),
+            },
+            Err(why) => (why.clone(), false),
+        };
+        if refused {
+            return Some(format!(
+                "{why}, and the value is {}",
+                atlas_choices::constant_sets::value_words(value)
+            ));
+        }
+        let values = c.entry.1["values"].as_array().into_iter().flatten();
+        let mut named = values.filter(|v| v["value"].as_i64() == Some(value));
+        let name = named.find_map(|v| v["name"].as_str()).unwrap_or("?");
+        let read_at = format!("{} {}", c.source["image"], c.source["at"]);
+        let left = self.left.entry(set.to_string());
+        let (_, all) = left.or_insert_with(|| (c.clone(), Default::default()));
+        all.insert((name.to_string(), read_at, why, person));
+        None
+    }
+
+    /// What is not shown, one line for each set.
+    fn pending(self) -> Vec<SourceFault<'a>> {
+        /// How many reasons of a set are said.
+        const SAID: usize = 3;
+        let line = |set: &str, c: &Cited, all: &std::collections::BTreeSet<NotShown>| {
+            let values = c.entry.1["values"].as_array().map_or(0, Vec::len);
+            let names = |person: bool| -> std::collections::BTreeSet<&str> {
+                let of = all.iter().filter(|(.., p)| *p == person);
+                of.map(|(name, ..)| name.as_str()).collect()
+            };
+            let mut parts = Vec::new();
+            for (person, words) in [
+                (false, "are not shown by what they cite"),
+                (true, "are a person's reading, not verified by this tool"),
+            ] {
+                let names = names(person);
+                if !names.is_empty() {
+                    parts.push(format!("{} of its {values} numbers {words}", names.len()));
+                }
+            }
+            let mut reasons: std::collections::BTreeMap<(&str, &str), Vec<&str>> =
+                Default::default();
+            for (name, at, why, _) in all {
+                reasons.entry((at, why)).or_default().push(name);
+            }
+            let more = reasons.len().saturating_sub(SAID);
+            let mut said: Vec<String> = reasons
+                .iter()
+                .take(SAID)
+                .map(|((at, why), names)| match names.len() {
+                    1 => format!("{} ({at}): {why}", names[0]),
+                    n => format!("{} and {} more ({at}): {why}", names[0], n - 1),
+                })
+                .collect();
+            if more > 0 {
+                said.push(format!("and {more} more reasons"));
+            }
+            format!("{set}: {}. {}", parts.join("; "), said.join("; "))
+        };
+        let of = |(set, (c, all)): (String, (Cited<'a>, _))| {
+            let message = line(&set, &c, &all);
+            SourceFault {
+                fault: atlas_choices::names::Fault {
+                    arguments: None,
+                    at: c.place.split('.').next().unwrap_or("constants").to_string(),
+                    code: number::NOT_SHOWN,
+                    message,
+                },
+                cited: c,
+            }
+        };
+        self.left.into_iter().map(of).collect()
+    }
 }
 
 /// Why no reading is held to an image where no store is read.

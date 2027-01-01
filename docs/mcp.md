@@ -589,6 +589,17 @@ The set, its type and the function's other choices go in one batch.
   rip-relative operand: `at` is the address in that operand, so a table is cited at its start, and
   `insn` is the bytes from that address on (`"01 00 00 00"`). Data that no such instruction refers
   to is refused.
+- The instruction names the number of the row: a compare that asks for equal, a test of its
+  one bit, a `bt` of a constant mask by the value, the jump of a switch or the load from a table that
+  the value is the index of, the `lea` of a table that is searched for it, or the instruction that
+  makes the number where it is returned (`mov ebx, 1`, not the `mov eax, ebx` behind it). A range
+  (`cmp x, 2` and a jump above), the copy of a parameter and a call name none, and the row is
+  refused. So is a number that the instruction asks of something that is not followed to the
+  parameter, a flag of the library's own for one. Bytes of a table count where the code compares the
+  value with that row or returns it. Where the function only hands the value on, cite the compare in
+  the function that it calls directly. Leave out a number that no instruction shows: a person may
+  record it
+  ([names-schema.md](names-schema.md)).
 - The set is a type of its name, so a new one needs a name that nothing uses. A name is refused that
   another function, structure, local or global has as a type already, in any image of the library
   and on either platform. The refusal names them. A type of FreeBSD's headers (`mode_t`), a word of

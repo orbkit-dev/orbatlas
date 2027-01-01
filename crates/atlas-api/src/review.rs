@@ -388,8 +388,8 @@ pub enum Found {
     /// `files`: how many files it changes, and how many of them are no plain file.
     Files { changed: usize, not_plain: usize },
     /// `check`: each conflict the pull request adds, how many it takes away, and how many of its
-    /// files do not read; and each reading of a person's that it brings and the tool could not
-    /// verify, which is no conflict.
+    /// files do not read; and each reading of a person's, and each set with numbers that are not
+    /// shown, that it brings and the tool could not verify, which is no conflict.
     Conflicts {
         new: Vec<Conflict>,
         gone: usize,

@@ -15,7 +15,18 @@ struct Two {
 }
 
 fn two() -> Two {
-    two_of(project_with_types(false, false, false, true))
+    two_of(named())
+}
+
+/// The library whose two functions name the numbers of the sets here, each by one instruction.
+fn named() -> atlas_testkit::temp::TempDir {
+    let flags = ["-DTINY_PROTOTYPE_TYPES", "-DTINY_NUMBERS"];
+    let also = [
+        "sceTinyPrototypePid",
+        "sceTinyPrototypeOffset",
+        "sceTinyPrototypeInfo",
+    ];
+    project_built(false, &flags, &also, |raw| raw)
 }
 
 /// The library as measured, changed by `edit`.
@@ -36,7 +47,7 @@ fn remeasured(dir: &std::path::Path, edit: impl Fn(&mut serde_json::Value)) {
 
 /// [`two`], where callers pass `second`'s parameter `values`, each a register loaded at so many bits.
 fn two_passed(values: &[(&str, u64)]) -> Two {
-    let dir = project_with_types(false, false, false, true);
+    let dir = named();
     let sites = |bits: u64| {
         serde_json::json!([{"id": "libSceTiny.sprx:fn_0:0x10", "internal": true,
             "image_sha256": "0".repeat(64), "bits": bits, "load": "0x10"}])
@@ -158,13 +169,103 @@ fn value(value: i64, name: &str, source: &Source) -> Edit {
     }
 }
 
+/// The reading of the first instruction of `function` that names `number` as the tests' functions do:
+/// a compare of the parameter, or the `mov` of what is returned.
+fn naming(app: &App, function: &FunctionId, number: i64, parameter: bool) -> Option<Source> {
+    let Source::ModelReading { model, image, .. } = source(app, function) else {
+        panic!("a model's reading");
+    };
+    let number = match number as u32 {
+        n @ 0..=9 => n.to_string(),
+        n => format!("{n:#x}"),
+    };
+    let word = if parameter { "cmp" } else { "mov" };
+    let listing = app.listing(app.revision(), function).unwrap();
+    let mut lines = listing.lines.iter().filter_map(|l| {
+        let tokens = l.line.tokens.iter().map(|t| t.text.as_str());
+        let insn = atlas_app::reading::instruction_text(l.address, l.note_at, tokens);
+        Some((l.address?, insn))
+    });
+    let named = |insn: &str| insn.starts_with(word) && insn.ends_with(&format!(", {number}"));
+    let (at, insn) = lines.find(|(_, insn)| named(insn))?;
+    Some(Source::ModelReading {
+        model,
+        image,
+        at: format!("{at:#x}"),
+        insn,
+    })
+}
+
+/// `edits`, where a value that cites the first instruction of `function` cites the one that names it.
+fn citing(app: &App, function: &FunctionId, mut edits: Vec<Edit>) -> Vec<Edit> {
+    let first = source(app, function);
+    let of_parameter = |bind: &Option<BindTarget>| matches!(bind, Some(BindTarget::Param { .. }));
+    for edit in &mut edits {
+        match edit {
+            Edit::ConstantOwn { rows, bind, of, .. } => {
+                let parameter = of_parameter(bind) || matches!(of, Some(OwnFor::Param { .. }));
+                for row in rows
+                    .iter_mut()
+                    .filter(|r| r.source.as_ref() == Some(&first))
+                {
+                    let (minus, digits) = match row.value.strip_prefix('-') {
+                        Some(digits) => (-1, digits),
+                        None => (1, row.value.as_str()),
+                    };
+                    let value = match digits.strip_prefix("0x") {
+                        Some(hex) => i64::from_str_radix(hex, 16).ok(),
+                        None => digits.parse().ok(),
+                    };
+                    let value = value.map(|v: i64| minus * v);
+                    let found = value.and_then(|v| naming(app, function, v, parameter));
+                    row.source = found.or(row.source.take());
+                }
+            }
+            Edit::ConstantValue { value, source, .. } if *source == first => {
+                *source = naming(app, function, *value, false).unwrap_or(first.clone());
+            }
+            Edit::ConstantMake {
+                values,
+                source,
+                bind,
+                ..
+            } if source.as_ref() == Some(&first) => {
+                let value = values.first().map(|v| v.value);
+                let found = value.and_then(|v| naming(app, function, v, of_parameter(bind)));
+                *source = found.or(source.take());
+            }
+            _ => {}
+        }
+    }
+    edits
+}
+
 /// `edits` beside a reason for everything else that is open.
 fn whole(app: &App, function: &FunctionId, edits: Vec<Edit>) -> Vec<Edit> {
-    of_the_resulting_c(
-        app,
-        function,
-        [reasons(app, function, true), edits].concat(),
-    )
+    let edits = citing(app, function, edits);
+    let mut edits = [reasons(app, function, true), edits].concat();
+    edits = of_the_resulting_c(app, function, edits);
+    // A local that only the resulting C has needs its reason too.
+    let preview = app.preview_submit_function(SubmitFunction {
+        against: app.revision(),
+        function: function.clone(),
+        model: "synthetic/model".into(),
+        batch: Edit::Batch {
+            edits: edits.clone(),
+        },
+    });
+    let items = preview.map(|p| p.reading.items).unwrap_or_default();
+    let new = items
+        .into_iter()
+        .filter(|i| !i.settled() && i.key.starts_with("local:"));
+    let first = source(app, function);
+    edits.extend(new.map(|item| Edit::ReadingOpen {
+        function: function.clone(),
+        item: item.key,
+        reason: Some("Needs a caller that shows the meaning".into()),
+        source: first.clone(),
+    }));
+    edits
 }
 
 fn send(app: &mut App, function: &FunctionId, edits: Vec<Edit>) -> SubmitResult {
@@ -217,7 +318,7 @@ fn names_file(dir: &std::path::Path) -> std::path::PathBuf {
     dir.join(tiny::REPO).join("names/libSceTiny.yaml")
 }
 
-/// `check` of the saved names file, with the store.
+/// `check` of the saved names file, with the store: what it says but for the fixture's own set.
 fn check(dir: &std::path::Path) -> (i32, String) {
     let check = atlas_app::commands::check::Check {
         positional: vec![
@@ -236,8 +337,10 @@ fn check(dir: &std::path::Path) -> (i32, String) {
         err: &mut err,
     };
     let code = atlas_app::commands::check::check(&check, &support::settings(), &mut io);
-    let said = [out, err].concat();
-    (code, String::from_utf8_lossy(&said).into())
+    let said = String::from_utf8([out, err].concat()).unwrap();
+    // The fixture has a set of its own, whose one value is a person's reading.
+    let lines = said.lines().filter(|l| !l.contains("clockid: "));
+    (code, lines.map(|l| format!("{l}\n")).collect())
 }
 
 /// Whether the library's header, as generated now, compiles for the console in C and in C++ with
@@ -400,7 +503,7 @@ fn a_set_of_another_function_and_a_row_read_elsewhere_are_refused() {
     let ours = source(&app, &first);
     let theirs = source(&app, &second);
     let called = callee(&app, &first);
-    let called = source(&app, &called);
+    let called = naming(&app, &called, 37, false).unwrap();
 
     why(
         &refused(&mut app, &first, vec![own(&second, &ours)]),
@@ -690,7 +793,7 @@ fn no_other_edit_of_a_set_is_submitted() {
 /// the same type without the set.
 #[test]
 fn a_set_is_bound_in_the_batch_that_first_gives_the_type() {
-    let dir = project_with_types(false, false, false, true);
+    let dir = named();
     let mut app = tiny::open(&dir, &support::settings()).unwrap();
     let function = f("sceTinyPrototypePid");
     let source = source(&app, &function);
@@ -1041,18 +1144,20 @@ fn a_refusal_of_a_set_is_said_once() {
     if let Edit::ConstantOwn { rows, .. } = &mut twice {
         rows[1].value = "0".into();
     }
+    let sent = naming(&app, &first, 0, false);
     let found = refused(&mut app, &first, vec![twice]);
     let said: Vec<_> = found
         .iter()
         .filter(|i| i.why.contains("given already"))
         .collect();
     assert_eq!(said.len(), 1, "{found:#?}");
-    assert_eq!(said[0].source.as_ref(), Some(&ours));
+    assert_eq!(said[0].source, sent);
 }
 
 /// The project measured on both platforms, on PS4, with a function that calls an internal one.
 fn on_both() -> (atlas_testkit::temp::TempDir, App, FunctionId) {
-    let dir = project_with_readonly(true);
+    let flags = ["-DTINY_READONLY_GLOBAL", "-DTINY_NUMBERS"];
+    let dir = project_built(true, &flags, &["sceTinyReadsReadonly"], |raw| raw);
     let root = tiny::both(&dir).unwrap();
     let mut app = tiny::open_both(&root, &support::settings()).unwrap();
     let function = f("sceTinyReadsReadonly");
@@ -1112,11 +1217,12 @@ fn operand(app: &App, function: &FunctionId) -> u64 {
     found.unwrap_or_else(|| panic!("no operand of data in {text:#?}"))
 }
 
-/// A row may be read in data that the function or one it calls directly refers to, quoted by its
-/// bytes from there on. The controls: other bytes, no bytes, an address inside the same data and
-/// data of another function, none of which an instruction of these refers to.
+/// Data that a row cites is data that the function or one it calls directly refers to, quoted by its
+/// bytes from there on: other bytes, no bytes, an address inside the same data and data of another
+/// function are refused. So are its own bytes, where the code does not take them for a number of the
+/// set (atl-107.93); [`a_row_of_a_table_is_cited_by_its_bytes`] has the ones it does.
 #[test]
-fn a_row_is_read_in_data_that_the_function_or_its_callee_refers_to() {
+fn a_row_cites_no_data_that_the_function_and_its_callees_do_not_refer_to() {
     let dir = project_with_types(false, false, true, true);
     let mut app = tiny::open(&dir, &support::settings()).unwrap();
     let info = f("sceTinyPrototypeInfo");
@@ -1181,12 +1287,148 @@ fn a_row_is_read_in_data_that_the_function_or_its_callee_refers_to() {
     }
     let read = data(theirs, "25 00 00 00 00 00 00 00");
     let edits = with(&app, &info, 37, &read);
-    accepted(&mut app, &info, edits);
-    run(&mut app, Edit::Undo);
+    let unread = "no code that was followed takes these bytes";
+    why(&refused(&mut app, &info, edits), &[unread]);
     let edits = with(&app, &divides, 4096, &read);
     why(&refused(&mut app, &divides, edits), &[unreferred]);
     let edits = with(&app, &divides, 4096, &data(divisor, "00 10 00 00"));
-    accepted(&mut app, &divides, edits);
+    why(&refused(&mut app, &divides, edits), &[unread]);
+}
+
+/// The set is what the parameter of `function` has as its type, with one value.
+fn of_parameter(function: &FunctionId, value: i64, read: &Source, signature: &Source) -> Edit {
+    let mut edit = own(function, signature);
+    if let Edit::ConstantOwn { rows, of, bind, .. } = &mut edit {
+        *rows = vec![row(value, "SCE_TINY_MODE_READ", read)];
+        *of = None;
+        *bind = Some(BindTarget::Param {
+            function: function.clone(),
+            param: 0,
+        });
+    }
+    edit
+}
+
+/// A function that compares its parameter with the rows of a table, and a word of the library's own
+/// with other numbers.
+fn searches() -> (atlas_testkit::temp::TempDir, App, FunctionId) {
+    let flags = [
+        "-DTINY_READONLY_GLOBAL",
+        "-DTINY_NUMBERS",
+        "-DTINY_NUMBERS_TABLE",
+    ];
+    let dir = project_built(false, &flags, &["sceTinyReadsReadonly"], |raw| raw);
+    let mut app = tiny::open(&dir, &support::settings()).unwrap();
+    let function = f("sceTinyReadsReadonly");
+    declare(&mut app, &function);
+    (dir, app, function)
+}
+
+/// The rows of a table that the function searches for its parameter are cited by their bytes. The
+/// controls: a number of the column beside them, and one that the quoted rows do not have.
+#[test]
+fn a_row_of_a_table_is_cited_by_its_bytes() {
+    let (_dir, mut app, function) = searches();
+    let signature = source(&app, &function);
+    let table = in_listing(&app, &function, |line| line.starts_with("lea "));
+    let (_, at) = table.1.split_once("[0x").unwrap();
+    let (at, _) = at.split_once(']').unwrap();
+    let Source::ModelReading { model, image, .. } = &signature else {
+        panic!("{signature:?}");
+    };
+    let data = |bytes: &str| Source::ModelReading {
+        model: model.clone(),
+        image: image.clone(),
+        at: format!("0x{at}"),
+        insn: bytes.into(),
+    };
+    let all = data("25 10 00 00 d1 72 00 00 26 10 00 00");
+    for (value, read, says) in [
+        (0x72d1, &all, "none has the number"),
+        (0x1026, &data("25 10 00 00"), "none has the number"),
+    ] {
+        let edits = vec![of_parameter(&function, value, read, &signature)];
+        why(
+            &refused(&mut app, &function, edits),
+            &[says, "by their bytes"],
+        );
+    }
+    for value in [0x1025, 0x1026] {
+        let edits = vec![of_parameter(&function, value, &all, &signature)];
+        accepted(&mut app, &function, edits);
+        run(&mut app, Edit::Undo);
+    }
+}
+
+/// The instruction of `function` whose text `is` says, with its address.
+fn in_listing(app: &App, function: &FunctionId, is: impl Fn(&str) -> bool) -> (u64, String) {
+    let listing = app.listing(app.revision(), function).unwrap();
+    let lines = listing.lines.iter().filter_map(|l| {
+        let tokens = l.line.tokens.iter().map(|t| t.text.as_str());
+        let text = atlas_app::reading::instruction_text(l.address, l.note_at, tokens);
+        Some((l.address?, text))
+    });
+    let mut found = lines.filter(|(_, text)| is(text));
+    found.next().expect("an instruction")
+}
+
+/// A model's number is refused where its instruction asks it of something that is not followed to
+/// the parameter (atl-107.93): a word of the library's own here. The control: the number that the
+/// parameter itself is held to.
+#[test]
+fn a_compare_of_something_else_is_refused_for_a_model() {
+    let (dir, mut app, function) = searches();
+    let signature = source(&app, &function);
+    let at = in_listing(&app, &function, |line| {
+        line.starts_with("cmp ") && line.ends_with(", 0x25")
+    });
+    let Source::ModelReading { model, image, .. } = &signature else {
+        panic!("{signature:?}");
+    };
+    let read = Source::ModelReading {
+        model: model.clone(),
+        image: image.clone(),
+        at: format!("{:#x}", at.0),
+        insn: at.1.clone(),
+    };
+    let edits = vec![of_parameter(&function, 37, &read, &signature)];
+    why(
+        &refused(&mut app, &function, edits),
+        &[
+            "it compares with 0x25",
+            "was not followed to what the set is the type of",
+        ],
+    );
+    // A person records it, and check says so; that of a model, recorded before, stays pending.
+    let person = Source::Reading {
+        corpus: None,
+        image: image.clone(),
+        at: format!("{:#x}", at.0),
+    };
+    run(&mut app, of_parameter(&function, 37, &person, &signature));
+    run(&mut app, Edit::Save { confirmed: vec![] });
+    let pending = |says: &str| {
+        let (exit, said) = check(&dir);
+        let mut lines = said.lines().filter(|l| l.contains("number-not-shown"));
+        let line = lines.next().unwrap_or_else(|| panic!("{said}"));
+        assert!(exit == 0 && line.contains(says), "{said}");
+    };
+    pending("a person's reading, not verified");
+    let text = std::fs::read_to_string(names_file(&dir)).unwrap();
+    let recorded = text.lines().map(|line| {
+        if !line.contains("SCE_TINY_MODE_READ") {
+            return line.to_string();
+        }
+        let mut doc: serde_json::Value =
+            serde_json::from_str(line.trim().trim_start_matches("- ")).unwrap();
+        doc["sources"][0]["kind"] = serde_json::json!("model-reading");
+        doc["sources"][0]["model"] = serde_json::json!(model);
+        doc["sources"][0]["insn"] = serde_json::json!(at.1);
+        format!("  - {doc}")
+    });
+    let recorded = recorded.collect::<Vec<_>>().join("\n") + "\n";
+    std::fs::write(names_file(&dir), recorded).unwrap();
+    pending("was not followed");
 }
 
 /// A name that a function of the other platform's image, or an internal one there, has as a type is
@@ -1225,7 +1467,7 @@ fn a_new_set_takes_no_name_that_the_other_platform_has_as_a_type() {
 /// has.
 #[test]
 fn a_value_takes_no_name_of_an_unnamed_export_an_object_or_an_error() {
-    let dir = project_with_types(false, false, false, true);
+    let dir = named();
     let path = names_file(&dir);
     let text = std::fs::read_to_string(&path).unwrap();
     let mut names = atlas_choices::names::read(&text).unwrap();
@@ -1426,12 +1668,19 @@ fn a_value_callers_pass_is_asked_for_as_the_base_of_the_set_takes_it() {
         } = two_passed(&passed);
         let theirs = source(&app, &second);
         run(&mut app, param(&second, 0, ty, &theirs));
+        // The code compares 32 bits: no instruction of it shows a number of 64.
+        let give = |app: &mut App, mut edits: Vec<Edit>| match base.ends_with("64_t") {
+            true => run(app, edits.remove(0)),
+            false => {
+                accepted(app, &second, edits);
+            }
+        };
         let short = set(&second, &theirs, base, &[("7", "SCE_TINY_FORMAT_SEVEN")]);
-        accepted(&mut app, &second, short);
+        give(&mut app, short);
         assert!(open(&app, &second).contains(&format!("does not name: {asked}")));
         run(&mut app, Edit::Undo);
         let named = [(asked, "SCE_TINY_FORMAT_PASSED")];
-        accepted(&mut app, &second, set(&second, &theirs, base, &named));
+        give(&mut app, set(&second, &theirs, base, &named));
         assert!(!open(&app, &second).contains("does not name"));
     }
     // No set records a number above i64::MAX, and none is asked for: the step says so.
@@ -1444,7 +1693,10 @@ fn a_value_callers_pass_is_asked_for_as_the_base_of_the_set_takes_it() {
     let theirs = source(&app, &second);
     run(&mut app, param(&second, 0, "uint64_t", &theirs));
     let seven = [("7", "SCE_TINY_FORMAT_SEVEN")];
-    accepted(&mut app, &second, set(&second, &theirs, "uint64_t", &seven));
+    run(
+        &mut app,
+        set(&second, &theirs, "uint64_t", &seven).remove(0),
+    );
     let said = "callers pass 0xffffffffffffffff, and names/ records no value above";
     assert!(open(&app, &second).contains(said));
 }
@@ -1521,3 +1773,142 @@ fn a_family_with_two_names_for_a_number_is_bound() {
 }
 #[path = "field_sets.rs"]
 mod field_sets;
+
+/// A model's value cites an instruction that names its number (atl-107.93). The controls: the same
+/// instruction for another number, one that names none, and a compare for what is returned.
+#[test]
+fn a_value_cites_the_instruction_that_names_its_number() {
+    let Two {
+        dir: _dir,
+        mut app,
+        second,
+        ..
+    } = two();
+    let theirs = source(&app, &second);
+    let named = |app: &App, value: i64, parameter: bool| {
+        let mut edit = own(&second, &theirs);
+        if let Edit::ConstantOwn { rows, bind, .. } = &mut edit {
+            *rows = vec![row(value, "SCE_TINY_MODE_ONE", &theirs)];
+            *bind = parameter.then(|| BindTarget::Param {
+                function: second.clone(),
+                param: 0,
+            });
+        }
+        let Some(Edit::ConstantOwn { rows, .. }) = citing(app, &second, vec![edit]).pop() else {
+            panic!("one edit");
+        };
+        rows[0].source.clone().unwrap()
+    };
+    let (compare, made) = (named(&app, 37, true), named(&app, 37, false));
+    assert!(compare != made && compare != theirs && made != theirs);
+    let of = |value: i64, source: &Source, parameter: bool| {
+        let mut edit = own(&second, &theirs);
+        if let Edit::ConstantOwn { rows, bind, of, .. } = &mut edit {
+            *rows = vec![row(value, "SCE_TINY_MODE_ONE", source)];
+            if parameter {
+                *of = None;
+                *bind = Some(BindTarget::Param {
+                    function: second.clone(),
+                    param: 0,
+                });
+            }
+        }
+        vec![edit]
+    };
+    for (value, source, parameter, says) in [
+        (7, &compare, true, "it compares with 0x25"),
+        (7, &made, false, "it makes 0x25"),
+        (37, &made, true, "is not shown"),
+        (
+            37,
+            &compare,
+            false,
+            "which is not what the set is the type of",
+        ),
+    ] {
+        let found = refused(&mut app, &second, of(value, source, parameter));
+        why(
+            &found,
+            &["does not show this number", says, "Cite the instruction"],
+        );
+    }
+    // What names none: `citing` finds nothing for a number that the code does not have.
+    let found = refused(&mut app, &second, of(1234, &theirs, true));
+    why(&found, &["it names no number"]);
+    accepted(&mut app, &second, of(37, &compare, true));
+    run(&mut app, Edit::Undo);
+    accepted(&mut app, &second, of(37, &made, false));
+}
+
+/// Recorded values stay: what no instruction shows is said in one line for the set, a person's
+/// reading apart, and only a number that the instruction contradicts is a fault.
+#[test]
+fn check_says_once_for_a_set_which_of_its_numbers_are_not_shown() {
+    let Two {
+        dir,
+        mut app,
+        first,
+        ..
+    } = two();
+    let ours = source(&app, &first);
+    accepted(&mut app, &first, vec![own(&first, &ours)]);
+    run(&mut app, Edit::Save { confirmed: vec![] });
+    let text = std::fs::read_to_string(names_file(&dir)).unwrap();
+    let lines = |said: &str| -> Vec<String> {
+        let lines = said.lines().filter(|l| l.contains("number-"));
+        lines.map(str::to_string).collect()
+    };
+    let (exit, said) = check(&dir);
+    assert_eq!((exit, lines(&said)), (0, vec![]), "{said}");
+    let Source::ModelReading { at, insn, .. } = &ours else {
+        panic!("{ours:?}");
+    };
+    // Each value cites the first instruction instead.
+    let moved = |line: &str| {
+        let mut doc: serde_json::Value =
+            serde_json::from_str(line.trim_start_matches("- ")).unwrap();
+        doc["sources"][0]["at"] = serde_json::json!(at);
+        doc["sources"][0]["insn"] = serde_json::json!(insn);
+        format!("  - {doc}")
+    };
+    let edited = |edit: &dyn Fn(&str) -> String| -> String {
+        let lines = text.lines().map(|line| {
+            let of_set = line.contains("\"value\"") && line.contains("\"SCE_TINY_MODE_");
+            if of_set {
+                edit(line.trim())
+            } else {
+                line.to_string()
+            }
+        });
+        lines.collect::<Vec<_>>().join("\n") + "\n"
+    };
+    std::fs::write(names_file(&dir), edited(&moved)).unwrap();
+    let (exit, said) = check(&dir);
+    let found = lines(&said);
+    assert_eq!((exit, found.len()), (0, 1), "{said}");
+    assert!(
+        found[0].contains("SceTinyMode: 2 of its 2 numbers are not shown"),
+        "{said}"
+    );
+    let person = |line: &str| {
+        let line = moved(line).replace("model-reading", "reading");
+        line.replace(",\"model\":\"synthetic/model\"", "")
+    };
+    std::fs::write(names_file(&dir), edited(&person)).unwrap();
+    let (exit, said) = check(&dir);
+    let found = lines(&said);
+    assert_eq!((exit, found.len()), (0, 1), "{said}");
+    assert!(
+        found[0].contains("2 of its 2 numbers are a person's reading, not verified"),
+        "{said}"
+    );
+    let wrong = |line: &str| format!("  {line}").replace("\"value\": 37", "\"value\": 36");
+    std::fs::write(names_file(&dir), edited(&wrong)).unwrap();
+    let (exit, said) = check(&dir);
+    let found = lines(&said);
+    assert_eq!((exit, found.len()), (1, 1), "{said}");
+    assert!(
+        found[0].contains("number-mismatch") && found[0].contains("it makes 0x25"),
+        "{said}"
+    );
+}

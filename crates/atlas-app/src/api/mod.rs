@@ -1802,13 +1802,15 @@ impl App {
         Ok(faults)
     }
 
-    /// What of `library`'s names a person read and this tool did not verify, the library made
-    /// current to read it.
+    /// What of `library`'s names a person read and this tool did not verify, and its sets with
+    /// numbers that are not shown, the library made current to read it.
     pub(crate) fn library_not_verified(&self, library: &str) -> Vec<String> {
         let mut held = self.held.borrow_mut();
         let said = held.workbench(library).map(|wb| {
             let path = PathBuf::from(wb.session.names_file());
-            wb.session.not_verified(&path)
+            let mut said = wb.session.not_verified(&path);
+            said.extend(wb.session.numbers_not_shown(&path));
+            said
         });
         said.unwrap_or_default()
     }

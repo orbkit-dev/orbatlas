@@ -34,3 +34,6 @@ pub mod xrefs;
 // What a call through an import leaves in rax: an ingest option a caller names (atlas-app's
 // `measure --import-return`), which may not hold atlas-probe itself.
 pub use atlas_probe::ImportReturn;
+// What a loader puts in a word of an image: atlas-app reads a table of addresses by it, and may not
+// hold atlas-probe either.
+pub use atlas_probe::RelocKind;

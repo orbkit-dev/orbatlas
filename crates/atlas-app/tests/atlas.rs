@@ -866,7 +866,14 @@ fn seeded_tiny_readings_hold_to_the_built_image() {
             atlas_app::reading::faults(doc, &[&measured], Some(&root.join("store")))
         };
         let (faults, pending) = check(&doc);
-        assert!(pending.is_empty(), "{pending:?}");
+        // Its one value is a person's, whose number no check verifies.
+        let codes: Vec<_> = pending.iter().map(|f| f.code).collect();
+        let values: &[&str] = if annotations {
+            &[]
+        } else {
+            &["number-not-shown"]
+        };
+        assert_eq!(codes, values, "{pending:?}");
         assert!(faults.is_empty(), "{faults:?}");
         // Control: move one seeded reading outside the image, retaining its kind and image.
         let mut broken = serde_json::Value::Object(doc);
@@ -878,7 +885,8 @@ fn seeded_tiny_readings_hold_to_the_built_image() {
         assert_eq!(source["kind"], "reading");
         source["at"] = serde_json::json!("0xffffffffffffffff");
         let (faults, pending) = check(broken.as_object().unwrap());
-        assert!(pending.is_empty(), "{pending:?}");
+        let codes: Vec<_> = pending.iter().map(|f| f.code).collect();
+        assert_eq!(codes, values, "{pending:?}");
         assert!(
             faults.iter().any(|f| f.code == "address-not-instruction"),
             "{faults:?}: {broken}"

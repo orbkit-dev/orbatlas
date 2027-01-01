@@ -748,8 +748,8 @@ pub fn check_note(id: &str, outcome: Outcome, found: Option<&Found>, said: &str)
             };
             match not_verified.len() {
                 0 => said,
-                1 => format!("{said}; 1 reading of a person's is not verified"),
-                n => format!("{said}; {n} readings of a person's are not verified"),
+                1 => format!("{said}; 1 reading or set is not verified"),
+                n => format!("{said}; {n} readings or sets are not verified"),
             }
         }
         Some(Found::Generated {
@@ -1332,5 +1332,23 @@ mod review_source_tests {
             review_choice(&name),
             "argument 1 renamed: before_name → after_name"
         );
+    }
+
+    /// One line of check may speak of a reading or of a whole set of numbers. The control: nothing
+    /// is said where there is none.
+    #[test]
+    fn what_is_not_verified_is_a_reading_or_a_set() {
+        let note = |not_verified: usize| {
+            let found = Found::Conflicts {
+                new: vec![],
+                gone: 0,
+                unreadable: 0,
+                not_verified: vec!["a line".to_string(); not_verified],
+            };
+            check_note("check", Outcome::Pass, Some(&found), "")
+        };
+        assert!(!note(0).contains("verified"), "{}", note(0));
+        assert!(note(1).ends_with("; 1 reading or set is not verified"));
+        assert!(note(2).ends_with("; 2 readings or sets are not verified"));
     }
 }

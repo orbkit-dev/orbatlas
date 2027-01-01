@@ -403,6 +403,10 @@ fn every_entry_kind_saves_and_checks_in_its_owner_with_foreign_image_controls() 
                 accepted,
                 "{kind:?}, control={control}: {saved:?}"
             );
+            // What a review says of the library beside its conflicts: a line for the set.
+            let numbers = session.numbers_not_shown(path);
+            let sets = usize::from(doc.get("constants").is_some());
+            assert_eq!(numbers.len(), sets, "{kind:?}: {numbers:?}");
             let (mut out, mut err) = (Vec::new(), Vec::new());
             let exit = crate::commands::check::check(
                 &crate::commands::check::Check {
@@ -447,7 +451,9 @@ fn every_entry_kind_saves_and_checks_in_its_owner_with_foreign_image_controls() 
                     &[&measured],
                     Some(&root.join("store")),
                 );
-                assert!(pending.is_empty(), "{pending:?}");
+                // The set's value cites an instruction that names no number.
+                let numbers = pending.iter().all(|f| f.code == "number-not-shown");
+                assert!(numbers, "{pending:?}");
                 assert!(
                     faults
                         .iter()
@@ -539,7 +545,10 @@ fn every_entry_kind_saves_and_checks_in_its_owner_with_foreign_image_controls() 
             Some(&root.join("store")),
             Some(&root),
         );
-        assert!(pending.is_empty(), "{pending:?}");
+        // The instruction that the row quotes names no number.
+        let codes: Vec<_> = pending.iter().map(|f| f.code).collect();
+        let values: &[&str] = if damaged { &[] } else { &["number-not-shown"] };
+        assert_eq!(codes, values, "{pending:?}");
         assert_eq!(faults.is_empty(), !damaged, "{faults:?}");
         if damaged {
             assert_eq!(faults[0].code, "reading-instruction-mismatch");

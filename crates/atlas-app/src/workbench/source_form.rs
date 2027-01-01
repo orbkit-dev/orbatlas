@@ -114,6 +114,40 @@ impl Workbench {
         }
     }
 
+    /// What a model's reading at `source`, in the image shown, does with a number for the set
+    /// `set`: what each value that cites it is held to (atl-107.93). `None` for another source: a
+    /// person's is taken as it is, and check says that it is not verified; one in another image is
+    /// held to its field ([`Self::value_refusal`]).
+    pub(crate) fn number_read(
+        &self,
+        set: &str,
+        source: &Value,
+        shown: &Shown,
+    ) -> Option<Result<crate::reading::number::Read, String>> {
+        use crate::reading::{field::is_foreign, number};
+        let code = self.code.as_ref()?;
+        let measured = self.session.shown_measured().ok()?;
+        let whole = self.session.original_measurement.as_ref();
+        let model = source["kind"] == "model-reading" && source.get("corpus").is_none();
+        if !model || is_foreign(source, whole.unwrap_or(measured)) {
+            return None;
+        }
+        let at = source["at"].as_str().and_then(crate::reading::at)?;
+        let names = self.session.names();
+        let files = self.session.annotation_documents.borrow();
+        let files: Vec<_> = files.values().cloned().collect();
+        let annotations = crate::reading::of_image(&files, measured);
+        let applies = |entry: &Value| {
+            crate::versions::entry_at_firmware(names, "structures", entry, measured)
+        };
+        let uses = number::uses(names, measured, set, &annotations, applies);
+        let base = number::base(names, set);
+        let described = self.shown_address(shown).map(Some);
+        Some(code.reading_image(measured, |image, evidence| {
+            number::read(image, evidence, at, &uses, base, described)
+        }))
+    }
+
     /// The fields of the library's structures, at the version shown, whose type is `set`.
     pub(crate) fn field_uses(&self, set: &str) -> Vec<crate::reading::field::FieldUse> {
         let names = self.session.names();

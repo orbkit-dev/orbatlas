@@ -396,6 +396,47 @@ fn faults(
     out
 }
 
+/// What a value may cite.
+const CITE: &str = "Cite the instruction that names it: a compare that asks for equal, a test of \
+                    its one bit, a `bt` of a constant mask by the value, the jump of a \
+                    switch or the load from a table that the value is the index of, the `lea` of a \
+                    table that is searched for it, or the `mov` that makes it where it is \
+                    returned, in this function or in one that it calls directly and hands the \
+                    value to; or the rows of such a table by their bytes, where the code compares \
+                    the value with them or returns them. What no instruction shows is a person's \
+                    to record";
+
+/// Why `read`, what the instruction that `source` cites does, does not show `value`.
+fn number_refusal(
+    read: &Option<Result<crate::reading::number::Read, String>>,
+    value: i64,
+    source: &Value,
+) -> Option<String> {
+    use crate::reading::number::Answer;
+    match read.as_ref()? {
+        Ok(read) => match read.of(value, source["insn"].as_str()) {
+            Answer::Shown => None,
+            Answer::Unfollowed(why) => Some(format!(
+                "{why} to what the set is the type of, and the same number is asked of other values"
+            )),
+            Answer::Part(why) | Answer::Mismatch(why) | Answer::Not(why) => Some(why),
+        },
+        Err(why) => Some(why.clone()),
+    }
+}
+
+/// What the instructions that the values of one set cite do. Many values may cite one instruction,
+/// so each is read once: each of each image.
+struct Once<T>(BTreeMap<(String, String), T>);
+
+impl<T> Once<T> {
+    fn of(&mut self, source: &Value, read: impl FnOnce() -> T) -> &T {
+        let key = |key: &str| source[key].as_str().unwrap_or_default().to_string();
+        let key = (key("image"), key("at"));
+        self.0.entry(key).or_insert_with(read)
+    }
+}
+
 impl App {
     /// Hold every set of the library that the submission changed to its function, and each value
     /// it brings to a reading of that function or of one it calls directly, or, for the set of a
@@ -450,6 +491,7 @@ impl App {
             let brought = brought.iter().filter(|(v, e)| had.get(*v) != Some(*e));
             self.on_edit_shown(function, |wb, shown| {
                 let fields = wb.field_uses(set);
+                let mut reads = Once(BTreeMap::new());
                 for (value, entry) in brought {
                     let name = entry["name"].as_str().unwrap_or("?");
                     for source in entry["sources"].as_array().into_iter().flatten() {
@@ -457,22 +499,34 @@ impl App {
                         // any data of the image: this knows the function that has to refer to it.
                         let about = crate::reading::ReadingAbout::DataReferredTo;
                         let refusal = wb.value_refusal(source, Some(shown), about, *value, &fields);
-                        if let Some(r) = refusal {
-                            found.push((
-                                Some(name.to_string()),
-                                format!(
-                                    "the source of the value {} ({name}) does not hold: {}. Cite \
-                                     an instruction of {} or of a function that it calls \
-                                     directly, or data that one of them refers to, by its bytes; \
-                                     for the type of a field, a test of that field in an image \
-                                     that gives the structure to a function of the library",
-                                    sets::value_words(*value),
-                                    r.message,
-                                    function.function
-                                ),
-                                serde_json::from_value(source.clone()).ok(),
-                            ));
-                        }
+                        let why = if let Some(r) = refusal {
+                            format!(
+                                "the source of the value {} ({name}) does not hold: {}. Cite \
+                                 an instruction of {} or of a function that it calls \
+                                 directly, or data that one of them refers to, by its bytes; \
+                                 for the type of a field, a test of that field in an image \
+                                 that gives the structure to a function of the library",
+                                sets::value_words(*value),
+                                r.message,
+                                function.function
+                            )
+                        } else {
+                            let at = source["at"].as_str().unwrap_or_default();
+                            let read = reads.of(source, || wb.number_read(set, source, shown));
+                            let Some(why) = number_refusal(read, *value, source) else {
+                                continue;
+                            };
+                            format!(
+                                "the instruction that the value {} ({name}) cites at {at} does \
+                                 not show this number: {why}. {CITE}",
+                                sets::value_words(*value)
+                            )
+                        };
+                        found.push((
+                            Some(name.to_string()),
+                            why,
+                            serde_json::from_value(source.clone()).ok(),
+                        ));
                     }
                 }
                 Ok(())
@@ -655,5 +709,26 @@ mod tests {
             "{found:?}"
         );
         assert_eq!(said(&old, &set("enum", two)), []);
+    }
+
+    /// Two images may have an instruction at one address: each is read. The control: the same
+    /// citation again is not.
+    #[test]
+    fn an_address_of_another_image_is_read_apart() {
+        let mut reads = Once(BTreeMap::new());
+        let source = |image: &str, at: &str| serde_json::json!({"image": image, "at": at});
+        let mut read = 0;
+        for (image, at, which) in [
+            ("one.sprx", "0x10", 1),
+            ("two.sprx", "0x10", 2),
+            ("one.sprx", "0x20", 3),
+            ("one.sprx", "0x10", 1),
+        ] {
+            let found = *reads.of(&source(image, at), || {
+                read += 1;
+                read
+            });
+            assert_eq!(found, which, "{image} {at}");
+        }
     }
 }

@@ -921,11 +921,28 @@ struct TinyState {
 __attribute__((visibility("hidden"))) struct TinyState tiny_state;
 __attribute__((visibility("hidden"))) int32_t tiny_lone[2];
 
+#ifdef TINY_NUMBERS
+/* atl-107.93: each number that the sets of the test have, compared with `v` by one instruction and
+ * returned by another. */
+#define TINY_NUMBER(n) "cmpl $" #n ", %1\n\tmovl $" #n ", %0\n\tje 1f\n\t"
+#define TINY_NAMED(v, out)                                                                \
+	__asm__ volatile(TINY_NUMBER(0x0) TINY_NUMBER(0x3) TINY_NUMBER(0x5) TINY_NUMBER(0x7) \
+		TINY_NUMBER(0x8) TINY_NUMBER(0x9) TINY_NUMBER(0x25) TINY_NUMBER(0x7fffffff)   \
+		TINY_NUMBER(0x80000000) TINY_NUMBER(0x1ff) TINY_NUMBER(0x80002200)          \
+		TINY_NUMBER(0xffffffff) "1:" : "=&r"(out) : "r"(v) : "cc")
+#endif
+
 int32_t sceTinyStateSet(int32_t v)
 {
 	tiny_state.a = v;
 	tiny_state.c = v;
+#ifdef TINY_NUMBERS
+	int32_t out;
+	TINY_NAMED(v, out);
+	return out;
+#else
 	return 0;
+#endif
 }
 
 int32_t sceTinyStateGet(void)
@@ -1501,6 +1518,25 @@ static __attribute__((noinline)) int32_t tiny_readonly_worker(int32_t input)
 }
 int32_t sceTinyReadsReadonly(int32_t input)
 {
+#ifdef TINY_NUMBERS
+	if (input < 0) {
+		int32_t out;
+		TINY_NAMED(tiny_state.a, out);
+		return out;
+	}
+#endif
+#ifdef TINY_NUMBERS_TABLE
+	if (input > 0x1000) {
+		/* `input` is searched in the first column of a table, which lies in no code. */
+		static int32_t tiny_modes[2][2] = {{0x1025, 0x72d1}, {0x1026, 0x72d2}};
+		int32_t out;
+		__asm__ volatile("leaq %2, %%rdx\n\txorl %0, %0\n"
+			"1:\tcmpl %1, (%%rdx)\n\tje 2f\n\tincl %0\n\taddq $8, %%rdx\n\t"
+			"cmpl $2, %0\n\tjne 1b\n2:"
+			: "=&r"(out) : "r"(input), "m"(tiny_modes) : "rdx", "cc");
+		return out;
+	}
+#endif
 	return tiny_readonly_worker(input);
 }
 #endif
@@ -1645,7 +1681,22 @@ static __attribute__((noinline)) struct TinyPrototypeInfo *tiny_prototype_get_in
 	__asm__ volatile("" : "+r"(info)); /* preserve the returned address in this function */
 	return info;
 }
+#ifdef TINY_NUMBERS
+int32_t sceTinyPrototypePid(void)
+{
+	int32_t out;
+	__asm__ volatile("nop"); /* the first instruction names no number */
+	if (tiny_state.b) {
+		out = tiny_prototype_pid();
+		__asm__ volatile("" : "+r"(out)); /* a call, and no jump */
+		return out;
+	}
+	TINY_NAMED(tiny_state.a, out);
+	return out;
+}
+#else
 int32_t sceTinyPrototypePid(void) { return tiny_prototype_pid() + 1; }
+#endif
 int64_t sceTinyPrototypeOffset(int64_t offset) { return tiny_prototype_offset(offset) + 1; }
 struct TinyPrototypeInfo *sceTinyPrototypeInfo(void)
 {

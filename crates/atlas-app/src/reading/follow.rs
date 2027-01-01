@@ -1354,7 +1354,7 @@ fn rank(shown: &Shown) -> u8 {
     }
 }
 
-fn is_cmov(m: Mnemonic) -> bool {
+pub(super) fn is_cmov(m: Mnemonic) -> bool {
     use Mnemonic as M;
     matches!(
         m,

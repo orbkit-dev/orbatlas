@@ -377,6 +377,50 @@ headers declare as a type (`clockid_t`) is that header's: no typedef of ours.
 | `field-not-compared` | the instruction compares something else, or nothing with a number |
 | `field-not-followed` | a model's reading, where the tool cannot follow the structure to the instruction |
 
+- **A value's source shows its number** (atl-107.93). The instruction that a value cites names the
+  number of the value, for what has the set as its type: an argument, what a pointer argument points
+  to, a field, or what the function returns. These do:
+  - a compare that asks for equal. `test x, x` and `cmp x, 0` show 0. Arithmetic on the value before
+    it counts (`lea eax, [rdi-3]`, `cmp eax, 1` names 4), and so do `sub` and `dec` before a jump for
+    equal. `cmp x, 1` with a jump for below shows 0, the only number below 1;
+  - a compare behind a mask, `and eax, 0x30` and `cmp eax, 0x20`, for the number that has no bit
+    outside the mask. For one that has, the compare is no proof, and no fault either. The mask itself
+    names no number where it has more than one bit, also where a jump asks whether any is set. What a
+    compiler makes of `(x & 0x300) == 0x300` by `not`, `test` and `je` is not read either, though it
+    asks for all of them;
+  - a test of exactly the one bit of the number, also by `bt`; for a set of flags also the sign bit, by
+    a jump for negative. For an enum such a jump is the usual test for an error, and names none;
+  - `bt mask, x`, or the `mov` that makes the constant mask, for a number whose bit is set in it, where
+    `x` is the value itself and the number is less than the bits of the register;
+  - the jump of a switch, or the load of an entry of a table, for an index below the bound that the code
+    asked for, where the table does not send it where it sends every other number. A switch may be made a
+    table of values: a number whose entry is what every other number gets has no case there. The
+    values may be addresses that the loader fills in, as those of texts. Where they are floating
+    point or another module's addresses, or what every other number gets is not found, that cannot be
+    told, and the load shows none. The segment that the table lies in does not matter;
+  - the `lea` of a table that the code searches for the value, for each row that it compares;
+  - the bytes of rows of a table, for the numbers that the code compares the value with or returns.
+    A column beside them, or a row that the code does not step to, shows none;
+  - an instruction that makes the number (`mov ebx, 1`, `xor eax, eax`, `or`, `sete`), where it
+    reaches the return, the place pointed to, or an argument with the set of a function that is
+    called, unchanged but for its width. `mov eax, 5` with `add eax, edi` behind it names none. Nor
+    does the `mov eax, ebx` that copies it.
+
+  A number is compared in the width of the operand and with the sign of the base: 0xffffffff is -1 in an
+  `int32_t`. **A range shows no number**: `cmp x, 2` with a jump above says neither 2 nor 1. The
+  instruction may be in a function that the one with the set calls directly, where the value is
+  followed into it. One way on which the value arrives is enough, whatever other ways put in its
+  register. For the set of a return a compare shows nothing. A new value from a model that is
+  not shown is refused, also where the instruction has the number and the value is not followed to it;
+  a recorded one is pending, one line for each set. A person's reading is
+  taken as it is, and check says that the tool did not verify it. A source in another image is held
+  by the field's rule above, and a family's values are its header's.
+
+| code | when |
+|---|---|
+| `number-mismatch` | the instruction that a model's value cites names another number |
+| `number-not-shown` | pending: it names none, or the value is not followed to it |
+
 - **Sized by its base**: wherever names/ spells a type (a parameter's, a field's, what a function
   returns) the set's name is an integer of its base's size, passed in an integer register.
 - **A binding to a type reaches what a function returns**: a return of a type a set is bound to,

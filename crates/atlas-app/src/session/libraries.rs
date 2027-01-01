@@ -634,6 +634,31 @@ impl Session {
         )
     }
 
+    /// The sets of the names file at `path` with numbers that no instruction they cite shows, a line
+    /// for each set ([`crate::reading::numbers_not_shown`]).
+    pub(crate) fn numbers_not_shown(&self, path: &Path) -> Vec<String> {
+        let others = self.others.borrow();
+        let found = std::iter::once(&self.lib)
+            .chain(others.values().flatten())
+            .chain(self.across.values())
+            .find(|lib| lib.path.as_path() == path);
+        let Some(lib) = found.filter(|lib| lib.names.contains_key("constants")) else {
+            return Vec::new();
+        };
+        let measurements: Vec<_> = std::iter::once(&lib.image)
+            .chain(lib.older.iter().map(|(_, m)| m))
+            .collect();
+        let files = self.annotation_documents.borrow();
+        let files: Vec<_> = files.values().cloned().collect();
+        crate::reading::numbers_not_shown(
+            &lib.names,
+            &measurements,
+            self.images.as_ref().map(|(store, _)| store.as_path()),
+            self.annotations_root.as_deref().and_then(Path::parent),
+            &files,
+        )
+    }
+
     fn faults_with_annotations(
         &self,
         lib: &Library,

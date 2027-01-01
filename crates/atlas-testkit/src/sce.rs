@@ -1809,6 +1809,61 @@ pub fn build_jumps(out: &Path) -> Result<PathBuf, String> {
     )
 }
 
+/// What numbers.c publishes (atl-107.93).
+const NUMBERS_EXPORTS: &[&str] = &[
+    "sceNumbersCompares",
+    "sceNumbersBits",
+    "sceNumbersMember",
+    "sceNumbersTwoWays",
+    "sceNumbersOtherWays",
+    "sceNumbersSwitch",
+    "sceNumbersSwitchInCode",
+    "sceNumbersIndex",
+    "sceNumbersReturnsFromTable",
+    "sceNumbersSearches",
+    "sceNumbersReturns",
+    "sceNumbersReturnsCalled",
+    "sceNumbersDropsCalled",
+    "sceNumbersStores",
+    "sceNumbersHands",
+    "sceNumbersHandsOther",
+    "sceNumbersGives",
+    "sceNumbersSeventh",
+    "sceNumbersReadsExternal",
+    "sceNumbersCallsImport",
+    "sceNumbersValues",
+    "sceNumbersValuesApart",
+    "sceNumbersValuesSigned",
+    "sceNumbersTexts",
+    "sceNumbersMasks",
+    "sceNumbersChanges",
+    "sceNumbersStoresBytes",
+    "sceNumbersCallsSearch",
+    "sceNumbersCallsTwice",
+    "sceNumbersTextsOrNone",
+    "sceNumbersTextsElsewhere",
+    "sceNumbersValuesTested",
+    "sceNumbersHandsBit",
+    "sceNumbersHandsByte",
+    "sceNumbersHandsSigned",
+];
+
+/// numbers.c built into `<out>/numbers.oelf`: module libSceNumbers, whose functions name numbers in
+/// each way that a value of a set of constants may cite (atl-107.93).
+pub fn build_numbers(out: &Path) -> Result<PathBuf, String> {
+    build_spec(
+        out,
+        &["-fasynchronous-unwind-tables", "-Wl,--eh-frame-hdr"],
+        &Spec {
+            source: "numbers.c",
+            stem: "numbers",
+            module: "libSceNumbers",
+            exports: NUMBERS_EXPORTS,
+            imports_from: Some("libkernel"),
+        },
+    )
+}
+
 /// What tail.c publishes (atl-107.80).
 pub const TAIL_EXPORTS: &[&str] = &[
     "sceTailDatum",
