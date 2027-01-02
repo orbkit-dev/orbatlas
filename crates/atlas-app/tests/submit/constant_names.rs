@@ -46,7 +46,7 @@ fn with_assembly(platform: &str, firmware: &str, dir: &std::path::Path) {
 }
 
 /// [`two`], with the assembly in the store.
-fn two_named() -> Two {
+pub(super) fn two_named() -> Two {
     let dir = named();
     for firmware in ["11.00", "9.00"] {
         with_assembly("ps4", firmware, &dir);
@@ -68,7 +68,7 @@ fn constant(ty: &str, field: &str, value: &str) -> Source {
     }
 }
 
-fn one() -> Source {
+pub(super) fn one() -> Source {
     constant("Sce.Tiny.Modes", "One", "0x25")
 }
 
@@ -359,16 +359,15 @@ fn a_recorded_name_gets_its_source_while_others_use_the_set() {
     let set = app.constant_set(app.revision(), tiny::TINY, SET).unwrap();
     let sources: Vec<_> = set.values.iter().map(|v| v.name_source.clone()).collect();
     assert_eq!(sources, [None, Some(one())]);
-    for again in [
-        give(NAME, None, None),
-        give(
-            NAME,
-            Some(constant("Sce.Tiny.Modes", "Other", "0x26")),
-            Some("The file counts its modes from 1."),
-        ),
-    ] {
-        why(&refused(&mut app, &first, again), &[others]);
-    }
+    // One that leaves the constant out keeps it, and so changes nothing.
+    let found = refused(&mut app, &first, give(NAME, None, None));
+    why(&found, &[NAME, "changes nothing"]);
+    let another = give(
+        NAME,
+        Some(constant("Sce.Tiny.Modes", "Other", "0x26")),
+        Some("The file counts its modes from 1."),
+    );
+    why(&refused(&mut app, &first, another), &[others]);
 }
 
 /// A search answers by words and by number with what a submission takes, and never with an error

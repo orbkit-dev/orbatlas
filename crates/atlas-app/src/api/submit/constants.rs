@@ -2,12 +2,14 @@
 //! of a function, so the gate holds it to the function by its uses: a new set comes with a
 //! parameter or the return of the submitted function, or with a field of a structure that it is
 //! given (atl-107.96), a value is added to a set that the function uses, and one is changed or
-//! removed only where no other function uses the set. A function uses the set of a field where a
+//! removed only where no other function uses the set. Its source alone is replaced also where
+//! others do (atl-107.122), and a person's never. A function uses the set of a field where a
 //! structure with that field is laid over one of its arguments. A new set is a type too, so its
 //! name is one that nothing used before.
 use super::types::{names_any, typed};
 use super::*;
 use atlas_choices::constant_sets::{self as sets, Target};
+use atlas_choices::names;
 
 /// What a set in a submission has to come with.
 const COMES_WITH: &str = "a submission makes a set only for a parameter or the return of its own \
@@ -379,16 +381,27 @@ fn faults(
             Some(now) if *now != entry => "changed",
             Some(_) => continue,
         };
-        if uses.others.is_empty() || new.get(&value).is_some_and(|now| gives_origin(entry, now)) {
+        let name = entry["name"].as_str().unwrap_or("?");
+        if let Some(theirs) = persons_source(entry, new.get(&value).copied()) {
+            out.push((
+                Some(name.to_string()),
+                format!(
+                    "a person gave the value {} ({name}) its source, {theirs}: a model never \
+                     replaces a person's source or takes it away. Leave this value as it is",
+                    sets::value_words(value)
+                ),
+            ));
             continue;
         }
-        let name = entry["name"].as_str().unwrap_or("?");
+        if uses.others.is_empty() || new.get(&value).is_some_and(|now| only_sources(entry, now)) {
+            continue;
+        }
         out.push((
             Some(name.to_string()),
             format!(
                 "the value {} ({name}) is {what}, and the set {set} is used by {others} too: a \
                  submission changes or removes a value only where no other function uses the set. \
-                 Leave this value as it is; a value that the set does not have yet can be added",
+                 Leave this value as it is, or replace its source alone; a value that the set does not have yet can be added",
                 sets::value_words(value)
             ),
         ));
@@ -396,25 +409,115 @@ fn faults(
     out
 }
 
-/// Whether `now` says of the value `was` only where its name comes from: a constant of the system's
-/// files that no source named before, with a note on it where there was none. The value, its name
-/// and the source of its number stay, so nothing changes for another function.
-fn gives_origin(was: &Value, now: &Value) -> bool {
-    let (Some(was), Some(now)) = (was.as_object(), now.as_object()) else {
+/// The sources of a value: those of its number, and those of its name alone.
+fn sources_of(value: &Value) -> (Vec<&Value>, Vec<&Value>) {
+    list(&value["sources"]).partition(|s| !atlas_choices::names::is_name_source(s))
+}
+
+/// Of the sources of `was`, of its number or of its name, one of a person's that `now` has no more:
+/// any, where the value is there no more. A source is a model's where it names its model.
+fn persons_source(was: &Value, now: Option<&Value>) -> Option<String> {
+    let now: Vec<&Value> = now.into_iter().flat_map(|v| list(&v["sources"])).collect();
+    let mut gone = list(&was["sources"]).filter(|s| !now.contains(s));
+    gone.find(|s| !s["model"].is_string())
+        .map(names::describe_source)
+}
+
+/// Whether `now` is the value `was` with another source of its number, or with a constant of the
+/// system's files for its name where no source named one before, and a note on that where there was
+/// none. The value, its name and the source that the name has stay, so nothing changes for another
+/// function.
+fn only_sources(was: &Value, now: &Value) -> bool {
+    let (Some(was_entry), Some(now_entry)) = (was.as_object(), now.as_object()) else {
         return false;
     };
-    let named = now.get("sources").and_then(Value::as_array);
-    if !named.is_some_and(|all| all.iter().any(atlas_choices::names::is_name_source)) {
+    let (had, has) = (sources_of(was).1, sources_of(now).1);
+    let named = had.is_empty() && !has.is_empty();
+    if !named && had != has {
         return false;
     }
-    let mut before = now.clone();
-    if !was.contains_key("note") {
-        before.remove("note");
+    let but_sources = |entry: &Map<String, Value>| {
+        let mut entry = entry.clone();
+        entry.remove("sources");
+        entry
+    };
+    let (before, mut after) = (but_sources(was_entry), but_sources(now_entry));
+    if named && !before.contains_key("note") {
+        after.remove("note");
     }
-    if let Some(Value::Array(sources)) = before.get_mut("sources") {
-        sources.retain(|s| !atlas_choices::names::is_name_source(s));
+    before == after
+}
+
+/// `edit` with what it leaves out of a value that is there already: the source of its name and the
+/// note, where it names the value by the same name. The source of the number is then all that it
+/// changes. `None` for an edit that leaves out nothing.
+pub(super) fn with_what_is_kept(edit: &Edit, names: &Map<String, Value>) -> Option<Edit> {
+    let mut edit = edit.clone();
+    let Edit::ConstantValue {
+        set,
+        value,
+        name,
+        name_source,
+        note,
+        ..
+    } = &mut edit
+    else {
+        return None;
+    };
+    let entry = names.get("constants").into_iter().flat_map(list);
+    let entry = entry
+        .filter(|e| e["set"] == set.as_str())
+        .flat_map(|e| list(&e["values"]))
+        .find(|v| v["value"].as_i64() == Some(*value) && v["name"] == name.as_str())?;
+    let mut kept = false;
+    if name_source.is_none() {
+        let source = sources_of(entry).1.first().copied();
+        *name_source = source.and_then(|s| crate::api::constants::source(s).ok());
+        kept |= name_source.is_some();
     }
-    before == *was
+    if note.is_none() {
+        *note = entry["note"].as_str().map(str::to_string);
+        kept |= note.is_some();
+    }
+    kept.then_some(edit)
+}
+
+/// The types that make what has one use `set`, by `names`: the set and the structures that hold it.
+pub(crate) fn types_with(names: &Map<String, Value>, set: &str) -> BTreeSet<String> {
+    let mut out = holders(names, set);
+    out.insert(set.to_string());
+    out
+}
+
+/// Every function, structure and global that uses `set`, by `names` and by the annotations of its
+/// library's images.
+pub(crate) fn users(
+    names: &Map<String, Value>,
+    set: &str,
+    files: &[(std::path::PathBuf, Map<String, Value>)],
+) -> BTreeSet<String> {
+    let nobody = Own { nid: "", at: None };
+    let mut out = uses(names, set, &nobody);
+    for (path, doc) in files {
+        annotated(doc, path, (names, set), &nobody, &mut out);
+    }
+    out.others
+}
+
+/// Each value of the set `after` that has the name it has in `before` and another source of its
+/// number: the value, and both sources as they are said.
+pub(crate) fn replaced_sources(before: &Value, after: &Value) -> Vec<(i64, String, String)> {
+    let said = |v: &Value| {
+        let all = sources_of(v).0.into_iter().map(names::describe_source);
+        all.collect::<Vec<_>>().join("; ")
+    };
+    let now = values(Some(after));
+    let was = values(Some(before)).into_iter();
+    was.filter_map(|(value, was)| {
+        let now = now.get(&value).filter(|now| now["name"] == was["name"])?;
+        (sources_of(was).0 != sources_of(now).0).then(|| (value, said(was), said(now)))
+    })
+    .collect()
 }
 
 /// What a value may cite.

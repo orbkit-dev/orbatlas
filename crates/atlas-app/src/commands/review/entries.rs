@@ -398,6 +398,10 @@ impl<'s> Reader<'s> {
                         let runs = atlas_generate::progress::hardware(&measured, library);
                         let runs = runs.ok().flatten();
                         by_a_run(after, runs.as_ref(), &mut out.changes[start..]);
+                        if let Some(before) = b {
+                            let of = |set: &str| users_of(head, on, library, after, set);
+                            new_sources([before, after], of, &mut out.changes[start..]);
+                        }
                     }
                 }
                 Of::Annotations {
@@ -1045,6 +1049,84 @@ fn by_a_run(names: &Map<String, Value>, hardware: Option<&Value>, changes: &mut 
             choice.warnings.extend(warnings.iter().cloned());
         }
     }
+}
+
+/// The set `name` of `names`.
+fn set_named<'v>(names: &'v Map<String, Value>, name: &str) -> Option<&'v Value> {
+    let sets = names.get("constants").and_then(Value::as_array);
+    sets.into_iter().flatten().find(|s| s["set"] == name)
+}
+
+/// Each value of a changed set that has another source and the name and the number it had
+/// (atl-107.122): the old source and the new one, with everything that uses the set.
+fn new_sources(
+    [before, after]: [&Map<String, Value>; 2],
+    users: impl Fn(&str) -> BTreeSet<String>,
+    changes: &mut [ReviewChange],
+) {
+    for change in changes {
+        if change.kind != ChangeKind::ConstantSet || change.state != ChangeState::Changed {
+            continue;
+        }
+        let set = change.subject.clone();
+        let (Some(was), Some(now)) = (set_named(before, &set), set_named(after, &set)) else {
+            continue;
+        };
+        let replaced = crate::api::submit::constants::replaced_sources(was, now);
+        if replaced.is_empty() {
+            continue;
+        }
+        let users = users(&set).into_iter().collect::<Vec<_>>();
+        let users = match users.join(", ") {
+            none if none.is_empty() => none,
+            users => format!(" (the set is used by {users})"),
+        };
+        let fields = replaced.into_iter().map(|(value, was, now)| FieldChange {
+            field: format!("values.{value}.source"),
+            before: Some(was),
+            after: Some(format!("{now}{users}")),
+        });
+        change.fields.extend(fields);
+    }
+}
+
+/// What uses the set `set` of `names`, the library's on `platform`, with the annotations of the
+/// library's images where the side is laid out whole.
+fn users_of(
+    side: &Side<'_>,
+    platform: &str,
+    library: &str,
+    names: &Map<String, Value>,
+    set: &str,
+) -> BTreeSet<String> {
+    use crate::api::submit::constants;
+    let types = constants::types_with(names, set);
+    let below = |dir: &Path| -> Vec<std::path::PathBuf> {
+        let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+        entries.map(|e| e.path()).collect()
+    };
+    let mut files = Vec::new();
+    let whole = side.files.is_none();
+    let root = whole.then(|| side.dir.join("annotations").join(platform));
+    for dir in root.iter().flat_map(|root| below(root)) {
+        let firmware = dir.file_name().and_then(|f| f.to_str()).unwrap_or_default();
+        for path in below(&dir) {
+            // Which library a file is of takes long to find, so only one that spells a type is asked.
+            let doc = std::fs::read_to_string(&path)
+                .ok()
+                .filter(|text| types.iter().any(|ty| text.contains(ty.as_str())))
+                .and_then(|text| atlas_choices::annotations::read(&text).ok());
+            let Some(doc) = doc else { continue };
+            let of =
+                crate::commands::check::annotation_libraries(side.dir, platform, firmware, &doc);
+            if of.is_ok_and(|of| of.iter().any(|l| l == library)) {
+                let path = path.strip_prefix(side.dir).unwrap_or(&path).to_path_buf();
+                files.push((path, doc));
+            }
+        }
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    constants::users(names, set, &files)
 }
 
 fn state(before: bool, after: bool) -> ChangeState {
@@ -2130,6 +2212,84 @@ mod tests {
         assert!(none.sources.iter().all(|s| !s.contains("leaves out")));
         let values = none.choices.iter().find(|c| c.field == "values").unwrap();
         assert_eq!(values.warnings, Vec::<String>::new());
+    }
+
+    /// atl-107.122: a value with another source shows both, and who uses the set, by names/ and by
+    /// the annotations of the library's images. The controls: a value with the same source, one
+    /// with another name, and annotations of another library.
+    #[test]
+    fn another_source_of_a_value_is_shown_with_who_uses_the_set() {
+        let root = atlas_testkit::temp::TempDir::new().unwrap();
+        let file = "names/libSynthetic.yaml";
+        let write = |side: &str, file: &str, text: String| {
+            let path = root.join(side).join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        let value = |value: i64, name: &str, at: &str| {
+            serde_json::json!({"value": value, "name": name, "sources": [{"for": ["value"],
+                "kind": "model-reading", "model": "synthetic/model", "image": "synthetic.sprx",
+                "at": at, "insn": "cmp edi, 0x1"}]})
+        };
+        let side = |side: &str, values: Value| {
+            let doc = serde_json::json!({
+                "schema": atlas_choices::names::SCHEMA, "library": "libSynthetic",
+                "functions": [{"function": "sceSynthOne", "returns": "SceSynthMode"},
+                    {"function": "sceSynthOther", "returns": "int32_t"}],
+                "constants": [{"set": "SceSynthMode", "kind": "enum", "base": "int32_t",
+                    "values": values}]});
+            let text = atlas_choices::names::write(doc.as_object().unwrap(), "");
+            write(side, file, text);
+        };
+        side(
+            "before",
+            serde_json::json!([
+                value(1, "SCE_SYNTH_MODE_ONE", "0x10"),
+                value(2, "SCE_SYNTH_MODE_TWO", "0x20"),
+                value(3, "SCE_SYNTH_MODE_THREE", "0x30"),
+            ]),
+        );
+        side(
+            "after",
+            serde_json::json!([
+                value(1, "SCE_SYNTH_MODE_ONE", "0x40"),
+                value(2, "SCE_SYNTH_MODE_TWO", "0x20"),
+                value(3, "SCE_SYNTH_MODE_DREI", "0x50"),
+            ]),
+        );
+        for (library, at) in [("libSynthetic", "0x600"), ("libSynthOther", "0x700")] {
+            let doc = serde_json::json!({
+                "schema": atlas_choices::annotations::SCHEMA, "library": library,
+                "functions": [{"address": at, "name": "read_mode", "returns": "SceSynthMode"}]});
+            let text = atlas_choices::annotations::write(doc.as_object().unwrap(), "");
+            write(
+                "after",
+                &format!("annotations/ps4/11.00/{library}.yaml"),
+                text,
+            );
+        }
+        let files = [ChangedFile {
+            path: file.into(),
+            status: "M".into(),
+        }];
+        let all = changes(&root.join("before"), &root.join("after"), &files, None);
+        assert_eq!(all.changes.len(), 1, "{:?}", all.unreadable);
+        let fields = all.changes[0].fields.iter();
+        let sources: Vec<_> = fields.filter(|f| f.field.ends_with(".source")).collect();
+        let [one] = sources[..] else {
+            panic!("{sources:?}");
+        };
+        assert_eq!(one.field, "values.1.source");
+        let (before, after) = (one.before.as_ref().unwrap(), one.after.as_ref().unwrap());
+        assert!(
+            before.contains("0x10") && !before.contains("used by"),
+            "{before}"
+        );
+        assert!(after.contains("0x40"), "{after}");
+        assert!(
+            after.ends_with("(the set is used by fn_600 (read_mode), sceSynthOne)"),
+            "{after}"
+        );
     }
 
     #[test]

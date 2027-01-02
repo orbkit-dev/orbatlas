@@ -5,6 +5,8 @@ use super::*;
 
 #[path = "constant_names.rs"]
 mod constant_names;
+#[path = "constant_sources.rs"]
+mod constant_sources;
 
 const SET: &str = "SceTinyMode";
 

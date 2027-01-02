@@ -369,6 +369,10 @@ impl App {
         edit: &Edit,
         over: &[(u64, u64)],
     ) -> Result<(Tried, bool), Refusal> {
+        let kept = self.on(&function.library, |wb| {
+            Ok(constants::with_what_is_kept(edit, wb.session.names()))
+        })?;
+        let edit = kept.as_ref().unwrap_or(edit);
         // A type this submission makes is referred to once it is assigned, later in the batch.
         let target = !matches!(edit, Edit::ImageStructure { .. })
             && self.submit_target(function, edit).is_ok();
@@ -385,6 +389,15 @@ impl App {
             Err(why) => return Ok((Err((why, Vec::new())), target)),
         };
         let point = self.on(&function.library, |wb| Ok(wb.session.trial_point()))?;
+        let sets = || {
+            self.on(&function.library, |wb| {
+                Ok(wb.session.names().get("constants").cloned())
+            })
+        };
+        let had = match edit {
+            Edit::ConstantValue { .. } => Some(sets()?),
+            _ => None,
+        };
         let mut messages = Vec::new();
         for request in &requests {
             let lay = |over: Vec<(u64, u64)>| {
@@ -409,6 +422,15 @@ impl App {
                     })?;
                     return Ok((Err((why.clone(), cited(edit, &why)?)), target));
                 }
+            }
+        }
+        if let (Edit::ConstantValue { set, name, .. }, Some(had)) = (edit, had) {
+            if sets()? == had {
+                let why = refused(format!(
+                    "{name} of the set {set} is there already with this number and this source: \
+                     the edit changes nothing. Leave it out"
+                ));
+                return Ok((Err((why, Vec::new())), target));
             }
         }
         Ok((Ok(messages), target))

@@ -623,6 +623,13 @@ The set, its type and the function's other choices go in one batch.
   submitted function uses. It changes a value, and `constant_remove_value` removes one, only where no
   other function, structure or global uses the set. The refusal names the others. A value that the
   set does not have is not removed.
+- The source of a value may be replaced also where others use the set: `constant_value` with the
+  `value` and the `name` that are there and another `source`, which is held to the rules of a new
+  value's. The `name_source` and the `note` that the value has stay where the edit leaves them out;
+  `"note": ""` removes the note, where no other function uses the set. A source that a person gave, of
+  the number or of the name, is never replaced, whoever uses the set, and a value that has one is
+  neither removed nor moved to another number. An edit that leaves the value
+  as it is changes nothing and is refused.
 - `constant_make` with `from` takes the names of a FreeBSD header, for example
   `{"tree": "11", "header": "sys/sys/mman.h", "prefix": "MS_"}` with `kind` `flags` for the flags of
   `sceKernelMsync`, and binds them with `bind`. It takes `values` too, all of them under its one
@@ -817,7 +824,7 @@ and `insn` are the instruction there that tests or compares the field with the v
 - Everything else of the submission stays with the function's own code: the name and the type of the
   field, and each value of a set that a parameter or a return has.
 - The structure's functions use the set. Its values are changed or removed only where no other
-  function is given the structure and nothing else uses the set.
+  function is given the structure and nothing else uses the set. A source alone may be replaced.
 - The instruction proves the number and not the name. The name is a reading of its own.
 
 ### Variable reasons and changed C
