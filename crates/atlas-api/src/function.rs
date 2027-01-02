@@ -945,6 +945,27 @@ impl Source {
                     set("model", model);
                 }
             }
+            Source::SonyConstant {
+                image,
+                platform,
+                firmware,
+                of,
+                field,
+                value,
+                integer,
+                model,
+            } => {
+                set("image", image);
+                set("platform", platform);
+                set("firmware", firmware);
+                set("type", of);
+                set("field", field);
+                set("value", value);
+                set("integer", integer);
+                if let Some(model) = model {
+                    set("model", model);
+                }
+            }
         }
         let kind = match self {
             Source::ModelReading { .. } => "model-reading",
@@ -957,6 +978,7 @@ impl Source {
             Source::ArgumentFlow { .. } => "argument-flow",
             Source::Measurement { .. } => "measurement",
             Source::SonyName { .. } => "sony-name",
+            Source::SonyConstant { .. } => "sony-constant",
         };
         p.insert("kind".into(), kind.into());
         p
@@ -1019,6 +1041,16 @@ impl Source {
                 firmware: get("firmware")?,
                 value: get("value")?,
                 of: get("enum")?,
+                model: pick.get("model").cloned(),
+            },
+            "sony-constant" => Source::SonyConstant {
+                image: get("image")?,
+                platform: get("platform")?,
+                firmware: get("firmware")?,
+                of: get("type")?,
+                field: get("field")?,
+                value: get("value")?,
+                integer: get("integer")?,
                 model: pick.get("model").cloned(),
             },
             other => {
@@ -1100,6 +1132,16 @@ mod tests {
                 firmware: "11.00".into(),
                 value: "0x80FF0001".into(),
                 of: "Sce.Tiny.Common.ErrorCode".into(),
+                model: Some("synthetic/model".into()),
+            },
+            Source::SonyConstant {
+                image: "system/common/lib/Sce.Tiny.dll.sprx".into(),
+                platform: "ps4".into(),
+                firmware: "11.00".into(),
+                of: "Sce.Tiny.Outer/Inner".into(),
+                field: "Cross".into(),
+                value: "0x80".into(),
+                integer: "uint32_t".into(),
                 model: Some("synthetic/model".into()),
             },
             Source::Reading {

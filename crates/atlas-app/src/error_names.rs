@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use atlas_choices::error_codes::ErrorCodes;
 use atlas_choices::names::{self, Fault, SonyName};
+use atlas_choices::sony_constants::SonyConstants;
 use serde_json::{Map, Value};
 
 use crate::Session;
@@ -35,11 +36,15 @@ pub const NO_FIRMWARE: &str = "bad-source";
 /// assembly of that firmware: not verified, neither passed nor refused.
 pub const NOT_VERIFIED: &str = "error-name-not-verified";
 
+/// What is read of each firmware of a store, by its platform and its name.
+type Read<T> = RefCell<BTreeMap<(String, String), Arc<T>>>;
+
 /// The tables of one store, each read once.
 #[derive(Debug, Default)]
 pub struct Tables {
     store: Option<PathBuf>,
-    read: RefCell<BTreeMap<(String, String), Arc<ErrorCodes>>>,
+    read: Read<ErrorCodes>,
+    constants: Read<SonyConstants>,
 }
 
 impl Tables {
@@ -47,24 +52,41 @@ impl Tables {
     pub fn of(store: Option<&Path>) -> Tables {
         Tables {
             store: store.map(Path::to_path_buf),
-            read: RefCell::new(BTreeMap::new()),
+            ..Tables::default()
         }
+    }
+
+    pub(crate) fn has_store(&self) -> bool {
+        self.store.is_some()
     }
 
     /// The table of `platform` at `firmware`, read from the store's assemblies the first time
     /// ([`ErrorCodes::read`]); empty where the store holds none, `None` where there is no store.
     pub fn get(&self, platform: &str, firmware: &str) -> Option<Arc<ErrorCodes>> {
+        self.once(&self.read, platform, firmware, ErrorCodes::read)
+    }
+
+    /// The constants of `platform` at `firmware`, read as [`Self::get`]'s table is
+    /// ([`crate::constant_names`]).
+    pub fn constants(&self, platform: &str, firmware: &str) -> Option<Arc<SonyConstants>> {
+        self.once(&self.constants, platform, firmware, SonyConstants::read)
+    }
+
+    fn once<T>(
+        &self,
+        held: &Read<T>,
+        platform: &str,
+        firmware: &str,
+        read: impl FnOnce(&Path) -> T,
+    ) -> Option<Arc<T>> {
         let store = self.store.as_ref()?;
-        Some(
-            self.read
-                .borrow_mut()
-                .entry((platform.to_string(), firmware.to_string()))
-                .or_insert_with(|| {
-                    let dir = atlas_measure::module_cache::firmware_dir(store, platform, firmware);
-                    Arc::new(ErrorCodes::read(&dir))
-                })
-                .clone(),
-        )
+        let mut held = held.borrow_mut();
+        let key = (platform.to_string(), firmware.to_string());
+        let read = || {
+            let dir = atlas_measure::module_cache::firmware_dir(store, platform, firmware);
+            Arc::new(read(&dir))
+        };
+        Some(held.entry(key).or_insert_with(read).clone())
     }
 }
 
@@ -228,7 +250,7 @@ pub enum Unheld {
 
 /// Whether `text` can be the name of a firmware's directory in the store: one component of a path,
 /// spelled as it is. Any other text would read a directory beside it, another platform's too.
-fn is_firmware(text: &str) -> bool {
+pub(crate) fn is_firmware(text: &str) -> bool {
     matches!(Path::new(text).components().next(), Some(Component::Normal(c)) if c == text)
 }
 

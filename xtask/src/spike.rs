@@ -318,6 +318,7 @@ fn plans(r: &Recording) -> Result<Vec<Plan>, String> {
         value: 1,
         name: "SCE_RANDOM_ATLAS".into(),
         source: read.clone(),
+        name_source: None,
         note: None,
         was: None,
     }));
@@ -717,6 +718,7 @@ fn set_plans(read: &Source, set: String) -> Vec<Plan> {
             value: "1".into(),
             name: "SCE_RANDOM_ATLAS_OWN".into(),
             source: Some(read.clone()),
+            name_source: None,
             note: Some("atlas: a value's note".into()),
         }],
         of: None,

@@ -45,6 +45,7 @@ pub mod typed {
                         value: value.to_string(),
                         name: name.to_string(),
                         source: cited.get(site).filter(|_| sourced).map(|(_, s)| s.clone()),
+                        name_source: None,
                         note: Some(note.to_string()).filter(|n| !n.is_empty()),
                     },
                 )
@@ -68,6 +69,7 @@ pub mod typed {
                     value: v.value.to_string(),
                     name: String::new(),
                     source: None,
+                    name_source: None,
                     note: None,
                 })
                 .collect()
@@ -81,6 +83,7 @@ pub mod typed {
                     value: v.value.to_string(),
                     name: NAME.into(),
                     source: v.seen.first().map(|(_, s)| s.clone()),
+                    name_source: None,
                     note: None,
                 })
                 .into_iter()
@@ -124,6 +127,7 @@ pub mod typed {
                 value: v.words.clone(),
                 name: name.into(),
                 source: v.sources.first().cloned(),
+                name_source: v.name_source.clone(),
                 note: v.note.clone(),
             })
         }
@@ -148,6 +152,7 @@ pub mod typed {
                 value: VALUE,
                 name: name.into(),
                 source: r.source?,
+                name_source: r.name_source,
                 note: r.note,
                 was: Some(VALUE),
             })

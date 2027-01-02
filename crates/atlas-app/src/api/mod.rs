@@ -297,6 +297,28 @@ fn pick_map(source: &Source) -> Map<String, Value> {
                 put("model", model.clone().into());
             }
         }
+        Source::SonyConstant {
+            image,
+            platform,
+            firmware,
+            of,
+            field,
+            value,
+            integer,
+            model,
+        } => {
+            put("kind", atlas_choices::names::SONY_CONSTANT.into());
+            put("image", image.clone().into());
+            put("platform", platform.clone().into());
+            put("firmware", firmware.clone().into());
+            put("type", of.clone().into());
+            put("field", field.clone().into());
+            put("value", value.clone().into());
+            put("integer", integer.clone().into());
+            if let Some(model) = model {
+                put("model", model.clone().into());
+            }
+        }
     }
     m
 }

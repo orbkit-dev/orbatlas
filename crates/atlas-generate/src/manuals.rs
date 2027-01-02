@@ -989,6 +989,9 @@ pub fn evidence(lib: &Library, nid: &str) -> Result<Vec<String>, String> {
             }),
     );
     out.extend(provenance.sentences);
+    if let Some(entry) = lib.entry(nid) {
+        out.extend(crate::generate::constant_evidence(lib.names_doc, entry));
+    }
     out.extend(record.and_then(errno_evidence));
     Ok(out)
 }

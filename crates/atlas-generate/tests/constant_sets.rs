@@ -395,3 +395,78 @@ fn the_pages_list_a_second_name_after_the_first() {
     let told = Told::of(&libraries, &support::pinned().families());
     assert_eq!(of_two(&told.enums.values["SceTinyMap"]), ["MAP_PRIVATE"]);
 }
+
+/// atl-107.93: a value whose name is a constant of the system's files says in its header that the
+/// constant gave the name, and the number there where it is another; the evidence of the page of a
+/// function that takes or returns the set lists it too. The controls: a value with no such source,
+/// the same number, and a function that has nothing to do with the set.
+#[test]
+fn a_name_from_the_systems_files_is_said_in_the_header_and_the_evidence() {
+    let read = json!({"for": ["value"], "kind": "reading", "image": "tiny.oelf", "at": "0x10"});
+    let constant_of = |there: &str, integer: &str| {
+        json!({"for": ["name"], "kind": "sony-constant", "image": "system/common/lib/Sce.Tiny.dll.sprx",
+               "platform": "ps4", "firmware": "11.00", "type": "Sce.Tiny.Keys", "field": "Cross",
+               "value": there, "integer": integer, "model": "synthetic/model"})
+    };
+    let constant = |there: &str| constant_of(there, "int32_t");
+    let set = json!({"set": "SceTinyKey", "kind": "enum", "base": "int32_t", "values": [
+        {"value": 1, "name": "SCE_TINY_KEY_PLAIN", "sources": [source("value")]},
+        {"value": 64, "name": "SCE_TINY_KEY_SAME", "sources": [read, constant("0x40")]},
+        {"value": 0x4000, "name": "SCE_TINY_KEY_CROSS", "note": "The file counts its own bits.",
+         "sources": [read, constant("0x80")]},
+        {"value": 255, "name": "SCE_TINY_KEY_ANY", "note": "The file has it signed.",
+         "sources": [read, constant_of("0xFF", "int8_t")]},
+    ]});
+    let doc = names_with(set, to_arg0("SceTinyKey"));
+    let header = atlas_generate::generate::header_text(
+        "libSceTiny",
+        &measured(),
+        &doc,
+        "names/libSceTiny.yaml",
+        "measured/libSceTiny.json",
+        &Default::default(),
+        support::pinned().headers(),
+    )
+    .expect("generates");
+    let line = |name: &str| {
+        let wanted = format!("#define {name} ");
+        let found = header.lines().find(|l| l.starts_with(&wanted));
+        found.unwrap_or_else(|| panic!("{name} in {header}"))
+    };
+    let signed = "Sony's number there: -1 (0xFF as int8_t)";
+    assert!(line("SCE_TINY_KEY_ANY").contains(signed), "{header}");
+    let other = "Sony's number there: 0x80";
+    assert!(line("SCE_TINY_KEY_CROSS").contains(other), "{header}");
+    assert!(
+        line("SCE_TINY_KEY_CROSS").contains("spelling ours"),
+        "{header}"
+    );
+    assert!(
+        !line("SCE_TINY_KEY_SAME").contains("number there"),
+        "{header}"
+    );
+    assert!(
+        line("SCE_TINY_KEY_SAME").contains("sony-constant"),
+        "{header}"
+    );
+    assert!(
+        !line("SCE_TINY_KEY_PLAIN").contains("sony-constant"),
+        "{header}"
+    );
+
+    let said = |entry: &Value| atlas_generate::generate::constant_evidence(&doc, entry);
+    let bound = said(&doc["functions"][0]);
+    assert_eq!(bound.len(), 3, "{bound:?}");
+    assert!(
+        bound[0].starts_with("SCE_TINY_KEY_SAME (64), a value of SceTinyKey: "),
+        "{bound:?}"
+    );
+    assert!(
+        bound[1].contains("SCE_TINY_KEY_CROSS (0x4000)") && bound[1].contains(other),
+        "{bound:?}"
+    );
+    let typed = |of: &str| json!({"function": "sceTinyOther", "returns": of, "params": []});
+    assert_eq!(said(&typed("SceTinyKey")), bound);
+    assert_eq!(said(&typed("int32_t")), Vec::<String>::new());
+    assert_eq!(said(&Value::Null), Vec::<String>::new());
+}

@@ -523,6 +523,24 @@ pub enum Source {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         model: Option<String>,
     },
+    /// decision-25 amended 2027-01-01: a constant in one of the system's own files, which the name of
+    /// a set's value is taken from: the assembly of the store (its path below the firmware's
+    /// directory), the platform and firmware, the type with the types around it
+    /// (`Sce.Tiny.Outer/Inner`), the field, the number there by its bits (`0xFF`), which may be
+    /// another than the value's, and the type of that integer (`uint8_t`). It backs the name alone, never the number. `model` is the id of the model that
+    /// took the name, `None` where a person did.
+    SonyConstant {
+        image: String,
+        platform: String,
+        firmware: String,
+        #[serde(rename = "type")]
+        of: String,
+        field: String,
+        value: String,
+        integer: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+    },
 }
 
 /// An image as a source's words name it: `eboot.bin`, or `corpus:cusa-05952/eboot.bin` in a
@@ -573,6 +591,22 @@ impl Source {
                 let by = model.as_ref().map(|m| format!(" taken by {m}"));
                 format!(
                     "sony-name {image} {platform} {firmware} {value} {of}{}",
+                    by.unwrap_or_default()
+                )
+            }
+            Source::SonyConstant {
+                image,
+                platform,
+                firmware,
+                of,
+                field,
+                value,
+                integer,
+                model,
+            } => {
+                let by = model.as_ref().map(|m| format!(" taken by {m}"));
+                format!(
+                    "sony-constant {image} {platform} {firmware} {of} {field} {value} {integer}{}",
                     by.unwrap_or_default()
                 )
             }
@@ -1105,6 +1139,9 @@ pub enum Edit {
         value: i64,
         name: String,
         source: Source,
+        /// The constant that the name is taken from ([`Source::SonyConstant`]); `None` keeps none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name_source: Option<Source>,
         /// The person's note on it (ATL-85): no source; `None` keeps none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         note: Option<String>,
@@ -1736,6 +1773,24 @@ pub trait Atlas: Send {
         ask.end()?;
         Err(Refusal::NotFound {
             why: "data cross-references are not available".into(),
+        })
+    }
+    /// The constants of the system's own files that `ask` finds, at the platform and firmware that
+    /// `library` is read at: at most 20, each with the source its name is taken by (decision-25
+    /// amended 2027-01-01). Refused where no store is read or it holds none.
+    fn sony_constants(
+        &self,
+        at: Revision,
+        library: &str,
+        ask: &ConstantSearch,
+    ) -> Result<SonyConstants, Refusal> {
+        let now = self.revision();
+        if at != now {
+            return Err(Refusal::Stale { now });
+        }
+        let _ = (library, ask);
+        Err(Refusal::NotFound {
+            why: "the constants of the system's files are not available".into(),
         })
     }
     /// ATL-84: every call site of `function`, by source (its own image, the other libraries of

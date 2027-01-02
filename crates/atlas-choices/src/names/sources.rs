@@ -29,10 +29,20 @@ pub const SOURCE_KINDS: &[(&str, &[&str])] = &[
         SONY_NAME,
         &["image", "platform", "firmware", "value", "enum"],
     ),
+    // decision-25 amended 2027-01-01: the name of a value of a set, by a constant in a file of the
+    // system (names/constant_names.rs).
+    (
+        SONY_CONSTANT,
+        &[
+            "image", "platform", "firmware", "type", "field", "value", "integer",
+        ],
+    ),
 ];
 /// decision-25: the kind of source that names an error code by Sony's image. It backs an error's
 /// `name` alone, or a reading names a code absent from Sony's table (decision-25 amended).
 pub const SONY_NAME: &str = "sony-name";
+/// The kinds of source that a model may take a name by, which then names the model.
+const TAKEN_KINDS: &[&str] = &[SONY_NAME, SONY_CONSTANT];
 /// The kind of source by which a model gives a field's type from a value a console's run is known
 /// to have returned there: the model, the run and the tag of the observation. It backs a field's
 /// `type`, only where the value shows the field ([`crate::begins::Begins::shown_by`]), and the
@@ -53,7 +63,8 @@ pub const DOC_KINDS: &[&str] = &[
 pub const PROSE_PARTS: &[&str] = &["doc", "returns_doc", "errors", "freebsd_page", "reason"];
 pub(super) const SOURCE_KEYS: &[&str] = &[
     "for", "key", "kind", "fact", "corpus", "image", "at", "text", "commit", "run", "chain",
-    "note", "platform", "firmware", "value", "enum", "flow", "model", "insn", "tag",
+    "note", "platform", "firmware", "value", "enum", "flow", "model", "insn", "tag", "type",
+    "field", "integer",
 ];
 /// ATL-84: the kinds of source that may name a caller corpus, `corpus`, beside their image: a line
 /// read, or a call site, in a title's or Sony's application. Its id is the store's
@@ -123,15 +134,17 @@ fn source_description(s: &Value, published: bool) -> String {
     // decision-25 amended 2026-12-31: which model took a name of Sony's image.
     let taken = s["model"]
         .as_str()
-        .filter(|_| kind == SONY_NAME)
+        .filter(|_| TAKEN_KINDS.contains(&kind))
         .map_or_else(String::new, |m| format!(" taken by {m}"));
+    let ours = kind == SONY_CONSTANT && s["field"].as_str().is_some_and(spelled_by_us);
+    let ours = if ours { ", spelling ours" } else { "" };
     // atl-107.119: a run prints a number, and what it is the number of is the person's word.
     let meant = match kind == MODEL_RUN && parts.contains(&"value") {
         true => ", the number from the run and its meaning from a person at the console",
         false => "",
     };
     format!(
-        "{}{of}: {kind} {}{corpus}{taken}{meant}",
+        "{}{of}: {kind} {}{corpus}{ours}{taken}{meant}",
         parts.join(" and "),
         detail.join(" ")
     )
@@ -412,13 +425,13 @@ pub(crate) fn check_source_fields(
     }
     // decision-25 amended 2026-12-31: a name of Sony's image that a model took says which.
     if let Some(model) = source.get("model") {
-        if kind == SONY_NAME && model.as_str().is_none_or(|m| m.trim().is_empty()) {
+        if TAKEN_KINDS.contains(&kind) && model.as_str().is_none_or(|m| m.trim().is_empty()) {
             f.add(
                 at,
                 "bad-source",
-                format!("{model} is no model's id: a {SONY_NAME} source names the model that took the name, or has no model where a person did"),
+                format!("{model} is no model's id: a {kind} source names the model that took the name, or has no model where a person did"),
             );
-        } else if !required.contains(&"model") && kind != SONY_NAME {
+        } else if !required.contains(&"model") && !TAKEN_KINDS.contains(&kind) {
             f.add(
                 at,
                 "bad-source",
@@ -564,6 +577,10 @@ pub(super) fn check_entry_sources(
                 _ if kind == SONY_NAME && (what, part) != ("error", "name") => Some(
                     "a sony-name source backs an error code's name alone (decision-25)".to_string(),
                 ),
+                // A set's values are checked apart (constant_sets), so none of these is one.
+                _ if kind == SONY_CONSTANT => Some(format!(
+                    "a {SONY_CONSTANT} source backs the name of a value of a constant set alone"
+                )),
                 ("error", "name") if kind != SONY_NAME && !READING_KINDS.contains(&kind) => Some(format!(
                     "a {kind} source backs no error code's name: it is backed by a name in Sony's \
                      image, {SONY_NAME}, or a reading where its table has no code (decision-25 amended)"

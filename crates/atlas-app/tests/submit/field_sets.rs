@@ -708,6 +708,7 @@ fn a_value_takes_its_number_from_the_run_it_cites() {
             value: number,
             name: "SCE_TINY_MODE_MORE".into(),
             source: by_run("synth-a", tag),
+            name_source: None,
             note: None,
             was: None,
         }]

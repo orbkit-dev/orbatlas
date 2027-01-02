@@ -133,6 +133,7 @@ and [Claude Code's MCP configuration](https://code.claude.com/docs/en/mcp).
 | `xrefs` | exactly one of `function` or `address`, optional `image`; data mode: `data: true`, `address`, `size`, optional `limit` | `call_sites` / `call_sites_at` for callers; `data_xrefs` for measured global accesses overlapping a data range |
 | `types` | none | `layouts`: API structure layouts and evidence |
 | `globals` | none | `module_state`: measured candidate ranges of global data |
+| `sony_constants` | `words`, `value` or both | `sony_constants`: at most 20 integer constants of the system's own .NET files, each as the `name_source` of a value ([below](#names-of-constants)) |
 | `submit_function` | `function`, `model`, `batch`, optional `image`, `dry_run` | Ordinary gate and Save; `dry_run: true` returns the gate result, pending C and reading without applying |
 
 `function` is the identity returned by the API: an export's NID or `fn_<address>`, rather than its
@@ -628,6 +629,47 @@ The set, its type and the function's other choices go in one batch.
   `source`. A `param` edit with the set as the type, in the same batch, makes the header declare it.
   The save then writes the header's values to a file of `external/freebsd-man/constants/` too, which
   goes in the same commit.
+
+#### Names of constants
+
+Where the name of a value is that of a constant in one of the system's own files, the row (or
+`constant_value`) says so in `name_source`, beside the `source` that shows its number:
+
+```json
+{"value": "255", "name": "SCE_TINY_USER_ID_SYSTEM",
+ "source": {"kind": "model-reading", "model": "synthetic/model", "image": "libSceTiny.sprx",
+  "at": "0x640", "insn": "cmp edi, 0xff"},
+ "name_source": {"kind": "sony-constant", "model": "synthetic/model",
+  "image": "system/common/lib/Sce.Tiny.dll.sprx", "platform": "ps4", "firmware": "11.00",
+  "type": "Sce.Tiny.Users", "field": "UserIdSystem", "value": "0xFF", "integer": "int32_t"}}
+```
+
+`sony_constants` finds the constant and answers with the `name_source`, without `model`, which you
+add. `words` are parts of the type's or the field's name, in any case and order, or a whole name
+(`SCE_TINY_KEY_CROSS`, `Sce.Tiny.Keys Cross`), which then comes first. `sce`, which every name has,
+and a word of less than 3 letters or digits find too much: the search leaves them out, says which in
+its first line, and only orders the answers by them. A search of such words alone is refused, also
+beside a number. `value` is the number, decimal or `0x`
+hexadecimal. It answers with 20 constants at most, says how many there are and has no next page: give
+more words. It looks in the platform and firmware of the session. An error code is not among them,
+whatever type it stands in ([names-schema.md](names-schema.md#the-name-of-a-constant-in-the-systems-own-files-decision-25)
+says what makes one). Their names come from `function_steps`.
+
+The limit is for one answer and is no wall: many questions can gather many names. A list gathered so
+is against decision-25, which lets a model take one name for one constant.
+
+- It backs the name alone. Without a `source` of its own, native code or a run on a console
+  (`model-run`), the value is refused, whatever the number there is.
+- The file, the type, the field, the number and the type of the integer are held to the store at
+  once, and the edit is refused where they differ or no store is read. The platform and the firmware
+  are the session's: another firmware may have another number there.
+- Where the number there is another than the value, the value needs a `note` that says why it is the
+  same constant. The header has the value that native code shows. `integer` says how the number there
+  is read: `0xFF` is 255 in an `uint8_t` and -1 in an `int8_t`.
+- A field whose name begins with `SCE_` gives its name letter for letter. Any other field
+  (`UserIdSystem`) is no name for C: the spelling is yours, and the header says so.
+- A value that is there already gets one by `constant_value` with the value, the name and the
+  `source` that it has, also where other functions use the set.
 
 A submission takes no other edit of a set: its kind, its base, its name, a binding on its own and
 its removal are the owner's.

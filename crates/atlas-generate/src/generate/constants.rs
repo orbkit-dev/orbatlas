@@ -212,7 +212,7 @@ fn set_lines(
             .as_array()
             .into_iter()
             .flatten()
-            .map(|s| atlas_choices::run_numbers::describe_published(s, hardware))
+            .map(|s| said(s, m.value, hardware))
             .collect();
         out.push(format!(
             "#define {:width$} {:value_width$} /* values[{i}] -- {} */",
@@ -220,6 +220,57 @@ fn set_lines(
             c_value(m.value),
             said.join("; ")
         ));
+    }
+    out
+}
+
+/// The words of `source`, one of `number`'s in a set; where it is the constant of the system's files
+/// that the name is taken from and the number there is another, that number too; where it is a run
+/// of `hardware`, what the run's record does not count.
+fn said(source: &Value, number: i64, hardware: Option<&Value>) -> String {
+    let constant = names::SonyConstant::of_source(source);
+    let other = constant.and_then(|c| c.other_number(number));
+    let other = other.map_or_else(String::new, |other| format!(", {other}"));
+    let said = atlas_choices::run_numbers::describe_published(source, hardware);
+    format!("{said}{other}")
+}
+
+/// The names of `entry`'s page that a constant of the system's files gives, a sentence each: the
+/// values of the sets that the function returns or takes, with the constant.
+pub fn constant_evidence(names_doc: &Map<String, Value>, entry: &Value) -> Vec<String> {
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let params = list(&entry["params"]);
+    let types = std::iter::once(&entry["returns"]).chain(params.iter().map(|p| &p["type"]));
+    let bindings = names_doc.get("bindings").map(list).unwrap_or_default();
+    let bound = bindings
+        .iter()
+        .filter(|b| b["function"].is_string() && b["function"] == entry["function"])
+        .filter_map(|b| b["set"].as_str().map(String::from));
+    let used: std::collections::BTreeSet<String> = types
+        .filter_map(|t| sets::bare_type(t.as_str()?))
+        .chain(bound)
+        .collect();
+    let constants = names_doc.get("constants").map(list).unwrap_or_default();
+    let mut out = Vec::new();
+    for set in &constants {
+        let Some(name) = set["set"].as_str().filter(|s| used.contains(*s)) else {
+            continue;
+        };
+        for v in list(&set["values"]) {
+            let (Some(number), Some(value)) = (v["value"].as_i64(), v["name"].as_str()) else {
+                continue;
+            };
+            for s in list(&v["sources"])
+                .iter()
+                .filter(|s| names::is_name_source(s))
+            {
+                out.push(format!(
+                    "{value} ({}), a value of {name}: {}.",
+                    c_value(number).trim_matches(['(', ')']),
+                    said(s, number, None)
+                ));
+            }
+        }
     }
     out
 }

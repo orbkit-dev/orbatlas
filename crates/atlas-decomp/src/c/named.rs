@@ -242,8 +242,13 @@ mod tests {
             vec![atlas_choices::cil::Constant {
                 namespace: "Sce.Vsh.Common".into(),
                 type_name: "ErrorCode".into(),
+                outer: String::new(),
                 name: "SCE_TINY_ERROR_ONE".into(),
                 value: 0x80ff_0001,
+                integer: atlas_choices::cil::Integer {
+                    bytes: 4,
+                    signed: false,
+                },
             }],
         )]);
         let mut read = tok(K, "0x80ff0001");

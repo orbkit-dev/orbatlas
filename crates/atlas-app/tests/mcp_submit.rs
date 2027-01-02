@@ -1229,3 +1229,60 @@ fn function_steps_shows_the_tables_name_of_the_functions_codes_alone() {
     let bare = steps(&fixture.open(), &function);
     assert!(bare.get("error_names").is_none(), "{bare}");
 }
+
+/// atl-107.93: `sony_constants` answers with a line for each constant, which a value's `name_source`
+/// takes once the model's id is added, and says how many there are. It has 20 at most, and the lines
+/// of a further page are none. The controls are malformed asks.
+#[test]
+fn sony_constants_answers_with_twenty_at_most() {
+    use atlas_testkit::cil::{assembly_of, Member, TypeOf};
+    let fixture = Fixture::new();
+    let names: Vec<String> = (0..25).map(|i| format!("Mode{i}")).collect();
+    let members: Vec<Member> = (0..25)
+        .map(|i| Member::new(&names[i], i as u64, 1))
+        .collect();
+    let file = assembly_of(&[TypeOf {
+        namespace: "Sce.Tiny",
+        name: "Modes",
+        inside: None,
+        members: &members,
+    }]);
+    let to = fixture.temp.path().join("store/ps4/firmware/11.00");
+    let to = to.join(tiny::SHELL_DIR);
+    std::fs::create_dir_all(&to).unwrap();
+    std::fs::write(to.join("Sce.Tiny.Modes.dll.sprx"), file).unwrap();
+    let app = fixture.open();
+    let ask = |more: serde_json::Value| {
+        let mut arguments = json!({"library": tiny::TINY});
+        let more = more.as_object().unwrap().clone();
+        arguments.as_object_mut().unwrap().extend(more);
+        mcp::Server::new(&app).call(&json!({"name": "sony_constants", "arguments": arguments}))
+    };
+    let lines = |more| -> Vec<String> {
+        let answer = ask(more).unwrap();
+        assert_eq!(answer["isError"], false, "{answer}");
+        let text = answer["content"][0]["text"].as_str().unwrap();
+        text.lines().skip(1).map(String::from).collect()
+    };
+    let all = lines(json!({"words": "mode tiny"}));
+    assert_eq!(all.len(), 21, "{all:?}");
+    assert!(all[0].starts_with("20 of 25 constants; there is no next page"));
+    assert!(lines(json!({"words": "mode tiny", "start_line": 22})).is_empty());
+    let one = lines(json!({"words": "mode", "value": "0x7"}));
+    assert_eq!((one.len(), one[0].as_str()), (2, "1 of 1 constants"));
+    let whole = lines(json!({"words": "Sce.Tiny.Modes Mode7"}));
+    assert!(whole[0].starts_with("1 of 1 constants; left out of the search"));
+    assert!(whole[0].ends_with(": Sce"), "{}", whole[0]);
+    assert_eq!(whole[1], one[1]);
+    let line: serde_json::Value = serde_json::from_str(&one[1]).unwrap();
+    assert_eq!(line["name_is_sonys"], false);
+    let source: Source = serde_json::from_value(line["name_source"].clone()).unwrap();
+    assert!(
+        matches!(&source, Source::SonyConstant { of, field, value, model: None, .. }
+            if of == "Sce.Tiny.Modes" && field == "Mode7" && value == "0x7"),
+        "{source:?}"
+    );
+    let (_, why) = ask(json!({"value": "seven"})).unwrap_err();
+    assert!(why.contains("value needs a number"), "{why}");
+    assert_eq!(ask(json!({})).unwrap()["isError"], true);
+}

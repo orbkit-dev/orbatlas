@@ -100,3 +100,41 @@ may take these names.
 The schema gains one optional key; files written before read unchanged. The tool `function_steps` of
 the mcp server shows, for one function, the table's name of each of its codes. It lists nothing else
 of the table.
+
+## Amendment (atl-107.93, 2027-01-01)
+
+### Context
+
+Sony's own files hold names of constants too, with their numbers: a user id, a button, the modes of a
+dialog. Point 1 and the amendments before this one speak of error codes alone. The owner decided on
+2027-01-01 that names of constants may be taken as well.
+
+### Decision
+
+- **A model may take names of constants from the system's own files**: the .NET files, and native
+  libraries such as libwebrtc.
+- **One by one, never a list.**
+- **A search answers with 20 at most.**
+- **The number is always proved by code.**
+- **No exception for range tests.**
+
+### Consequences
+
+names/ gains a source kind for the name of a set's value
+([names-schema.md](../names-schema.md#the-name-of-a-constant-in-the-systems-own-files-decision-25)).
+It reads the .NET files. The reading of native libraries is not built yet.
+
+The rules of the implementation:
+
+- The file is of the platform and of the firmware that the names file is measured at, and never a
+  game's.
+- The source names the model that took the name.
+- The source of the number is an instruction that was read, or a run on a console that shows the number
+  beside what a person did or saw (atl-107.119).
+- The owner accepts the names by merging the pull request that carries them, as in the amendments
+  before this one.
+- A name that is recorded without such a source stays valid.
+- Error codes keep their own source and their own rules. The search does not answer with them, and no
+  value of a set takes the name of one.
+- The limit of a search is for one answer. It is no wall: who asks many questions gets many names, and
+  a list that is gathered so is against the decision.

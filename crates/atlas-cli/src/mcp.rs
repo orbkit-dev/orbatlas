@@ -52,6 +52,25 @@ fn string<'a>(v: &'a Value, key: &str) -> Result<&'a str, (i32, String)> {
         .ok_or_else(|| invalid(format!("{key} needs a nonempty string")))
 }
 
+/// The number under `key`, decimal or `0x` hexadecimal, with a sign or without.
+fn signed(args: &Value, key: &str) -> Result<i64, (i32, String)> {
+    let text = string(args, key)?;
+    let (sign, digits) = match text.strip_prefix('-') {
+        Some(digits) => ("-", digits),
+        None => ("", text),
+    };
+    let signed = |digits: &str| format!("{sign}{digits}");
+    let wrong = || invalid(format!("{key} needs a number: 255, 0xff or -1"));
+    if digits.starts_with(['+', '-']) {
+        return Err(wrong());
+    }
+    match digits.strip_prefix("0x") {
+        Some(hex) => i64::from_str_radix(&signed(hex), 16),
+        None => signed(digits).parse(),
+    }
+    .map_err(|_| wrong())
+}
+
 fn address(v: &Value, key: &str) -> Result<u64, (i32, String)> {
     let value = string(v, key)?;
     match value.strip_prefix("0x") {
@@ -463,6 +482,17 @@ impl<'a> Server<'a> {
                 .module_state(at, library)
                 .map(|r| pretty(json!(r)))
                 .map_err(|e| e.to_string()),
+            "sony_constants" => {
+                let value = args.get("value").map(|_| signed(args, "value"));
+                let ask = atlas_api::ConstantSearch {
+                    words: args["words"].as_str().unwrap_or_default().into(),
+                    value: value.transpose()?,
+                };
+                self.atlas
+                    .sony_constants(at, library, &ask)
+                    .map(|found| constants_text(&found))
+                    .map_err(|e| e.to_string())
+            }
             _ => unreachable!("tool was validated"),
         };
         match text {
@@ -653,6 +683,30 @@ fn next_text(next: atlas_api::NextFunction) -> String {
     }
 }
 
+/// How many constants there are and which words they were not searched by, then each on a line of its own, as a value's `name_source` cites it.
+fn constants_text(found: &atlas_api::SonyConstants) -> String {
+    let shown = found.constants.len();
+    let more = match found.total - shown {
+        0 => "",
+        _ => "; there is no next page: give more words, or the number",
+    };
+    let left_out = match &found.left_out[..] {
+        [] => String::new(),
+        words => format!(
+            "; left out of the search, since they find too much, and only order the answers: {}",
+            words.join(", ")
+        ),
+    };
+    let head = format!("{shown} of {} constants{more}{left_out}", found.total);
+    let line = |c: &atlas_api::SonyConstant| {
+        json!({"name_source": c.source, "name_is_sonys": c.c_name}).to_string()
+    };
+    std::iter::once(head)
+        .chain(found.constants.iter().map(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn pretty(v: Value) -> String {
     serde_json::to_string_pretty(&v).expect("JSON value serializes")
 }
@@ -679,6 +733,7 @@ fn tools() -> Vec<Value> {
         ("xrefs", "Incoming call sites by function or containing address. With data: true, measured global accesses overlapping [address, address+size), with kind, width, function and image; size is a positive decimal or 0x hexadecimal string. Data mode excludes function. limit defaults to 100 (1..1000), with total and truncation note. Returns API JSON and measured analysis limits.", vec!["library"], vec!["function", "address", "image", "data", "size", "limit"]),
         ("types", "API structure layouts of a library, including their evidence. Returns API JSON.", vec!["library"], vec![]),
         ("globals", "Measured module-state candidate ranges of a library. Returns API JSON.", vec!["library"], vec![]),
+        ("sony_constants", "Integer constants of the system's own .NET files at this session's platform and firmware, to name a value of a constant set whose number native code shows. words: parts that the type or the field has, in any case (\"pad button\"), or a whole name, which then comes first. sce, which every name has, and a word of less than 3 letters or digits only order the answers, and at least one other word is needed beside them; value: the number, decimal or 0x hex. Give one or both. At most 20 answers, with how many there are, and no next page: take the name that one value needs, and gather no list. An error code is never among them, whatever its type is called. Each line holds a name_source for a row of constant_own or for constant_value, to which you add your model id as model. name_is_sonys: the field is a name for C of Sony's, and the value's name is that, letter for letter; otherwise the spelling of the name is yours. The number here never shows the number of the value: that is what the row's source is for. The two may differ, and then the value needs a note that says why it is the same constant.", vec!["library"], vec!["words", "value"]),
     ].into_iter().map(|(name, description, required, optional)| {
         let mut properties = serde_json::Map::new();
         for key in required.iter().chain(optional.iter()) { properties.insert((*key).into(), json!({"type":"string","minLength":1})); }

@@ -51,5 +51,6 @@ pub mod run_numbers;
 pub mod scopes;
 pub mod see_also;
 pub mod sets;
+pub mod sony_constants;
 pub mod stepped;
 pub mod structure_id;

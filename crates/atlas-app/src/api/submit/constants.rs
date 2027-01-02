@@ -379,7 +379,7 @@ fn faults(
             Some(now) if *now != entry => "changed",
             Some(_) => continue,
         };
-        if uses.others.is_empty() {
+        if uses.others.is_empty() || new.get(&value).is_some_and(|now| gives_origin(entry, now)) {
             continue;
         }
         let name = entry["name"].as_str().unwrap_or("?");
@@ -394,6 +394,27 @@ fn faults(
         ));
     }
     out
+}
+
+/// Whether `now` says of the value `was` only where its name comes from: a constant of the system's
+/// files that no source named before, with a note on it where there was none. The value, its name
+/// and the source of its number stay, so nothing changes for another function.
+fn gives_origin(was: &Value, now: &Value) -> bool {
+    let (Some(was), Some(now)) = (was.as_object(), now.as_object()) else {
+        return false;
+    };
+    let named = now.get("sources").and_then(Value::as_array);
+    if !named.is_some_and(|all| all.iter().any(atlas_choices::names::is_name_source)) {
+        return false;
+    }
+    let mut before = now.clone();
+    if !was.contains_key("note") {
+        before.remove("note");
+    }
+    if let Some(Value::Array(sources)) = before.get_mut("sources") {
+        sources.retain(|s| !atlas_choices::names::is_name_source(s));
+    }
+    before == *was
 }
 
 /// What a value may cite.
@@ -495,7 +516,10 @@ impl App {
                 let mut reads = Once(BTreeMap::new());
                 for (value, entry) in brought {
                     let name = entry["name"].as_str().unwrap_or("?");
-                    for source in entry["sources"].as_array().into_iter().flatten() {
+                    // Where a name comes from says nothing of the number.
+                    let cited = entry["sources"].as_array().into_iter().flatten();
+                    let number = |s: &&Value| !atlas_choices::names::is_name_source(s);
+                    for source in cited.filter(number) {
                         // A value may be read in the data its code takes it from. check takes
                         // any data of the image: this knows the function that has to refer to it.
                         let about = crate::reading::ReadingAbout::DataReferredTo;

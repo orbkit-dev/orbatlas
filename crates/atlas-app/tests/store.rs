@@ -3935,6 +3935,48 @@ fn libsceimedialog_reads_its_error_code_and_its_status_by_their_names() {
     assert!(!plain.contains("TEST_DIALOG"), "{plain}");
 }
 
+/// atl-107.93: every assembly of the system that holds metadata is read, and a field of a type has
+/// one number there, once the types around a type are told apart. The control is the same without
+/// them. Integers of every width are among them.
+#[test]
+#[ignore = "reads the store: cargo xtask store-tests"]
+fn every_constant_of_the_systems_assemblies_is_read_under_one_name() {
+    use atlas_choices::{cil, error_codes::LIBRARY_DIRS};
+    for firmware in ["ps4/firmware/11.00", "ps5/firmware/13.60"] {
+        let (mut files, mut constants, mut alike) = (0, 0, [0, 0]);
+        let mut widths = std::collections::BTreeSet::new();
+        for dir in LIBRARY_DIRS {
+            let entries = std::fs::read_dir(modules().join(firmware).join(dir));
+            for entry in entries.into_iter().flatten().flatten() {
+                let path = entry.path();
+                if !path.to_string_lossy().ends_with(".dll.sprx") {
+                    continue;
+                }
+                let read = cil::constants(&std::fs::read(&path).expect("a file"));
+                let read = read.unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+                files += 1;
+                constants += read.len();
+                let mut numbers = [(); 2].map(|()| std::collections::BTreeMap::new());
+                for c in &read {
+                    widths.insert((c.integer.bytes, c.integer.signed));
+                    for (i, ty) in [c.path(), c.full_type()].into_iter().enumerate() {
+                        let first = numbers[i].entry((ty, &c.name)).or_insert(c.value);
+                        alike[i] += usize::from(*first != c.value);
+                    }
+                }
+            }
+        }
+        eprintln!("{firmware}: {files} assemblies, {constants} constants, {alike:?} alike");
+        assert!(files > 100 && constants > 10_000, "{firmware}");
+        assert_eq!(alike[0], 0, "{firmware}");
+        assert!(alike[1] > 0, "{firmware}");
+        assert_eq!(
+            widths.into_iter().collect::<Vec<_>>(),
+            [1, 2, 4, 8].map(|n| [(n, false), (n, true)]).concat()
+        );
+    }
+}
+
 /// ATL-102: on-demand sites agree with measured counts; an absent number has no importer.
 #[test]
 #[ignore = "reads the store: cargo xtask store-tests"]

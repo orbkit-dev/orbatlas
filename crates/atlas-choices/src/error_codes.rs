@@ -18,7 +18,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::cil::{self, Constant};
+use crate::cil::{self, Constant, Integer};
 
 /// Where a firmware's shell assemblies lie, under its directory of the store: PS4's and PS5's.
 pub const LIBRARY_DIRS: &[&str] = &["system/common/lib", "system_ex/common_ex/lib"];
@@ -38,6 +38,21 @@ pub const ENUM: &str = "ErrorCode";
 /// wrapper's own enum counting from 0, and another vendor's, are not.
 pub fn is_code(value: u32, name: &str) -> bool {
     value & 0x8000_0000 != 0 && name.starts_with("SCE_")
+}
+
+/// Whether a constant `name` of the bits `value` has the form of an SCE error code, whatever its type
+/// is called: a name of `SCE_` with `_ERROR`, and the top bit of 32 set, also where a wider integer
+/// holds the word. The top bit alone is no sign of one: a flag or a colour has it too.
+pub fn has_the_form_of_an_error(name: &str, value: u64, integer: Integer) -> bool {
+    let word = match integer.bytes {
+        4 => Some(value as u32),
+        8 => i32::try_from(value as i64)
+            .map(|n| n as u32)
+            .or_else(|_| u32::try_from(value))
+            .ok(),
+        _ => None,
+    };
+    word.is_some_and(|w| is_code(w, name)) && name.contains("_ERROR")
 }
 
 /// One code's name and where it was read; the other names other enums give it.
@@ -86,12 +101,12 @@ impl ErrorCodes {
         for (a, (path, constants)) in assemblies.iter().enumerate() {
             let mut n = 0;
             for (m, c) in constants.iter().enumerate() {
-                if c.type_name != ENUM || !is_code(c.value, &c.name) {
+                let Some(value) = code_of(c) else {
                     continue;
-                }
+                };
                 let ty = c.full_type();
                 let rank = FIRST.iter().position(|f| *f == ty).unwrap_or(FIRST.len());
-                all.entry(c.value).or_default().push((
+                all.entry(value).or_default().push((
                     (rank, a, m),
                     c.name.clone(),
                     (ty, path.clone()),
@@ -132,28 +147,39 @@ impl ErrorCodes {
     /// every `*.dll.sprx` of [`LIBRARY_DIRS`] there, in their paths' order. An assembly that holds no
     /// metadata this reader reads gives nothing; a firmware with none, an empty table.
     pub fn read(firmware: &Path) -> ErrorCodes {
-        let mut paths = Vec::new();
-        for dir in LIBRARY_DIRS {
-            let Ok(entries) = std::fs::read_dir(firmware.join(dir)) else {
-                continue;
-            };
-            for e in entries.flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if name.ends_with(".dll.sprx") {
-                    paths.push(format!("{dir}/{name}"));
-                }
+        ErrorCodes::of(&assemblies(firmware))
+    }
+}
+
+/// The code that `c` names, where it is a member of an enum named [`ENUM`] and a code.
+pub fn code_of(c: &Constant) -> Option<u32> {
+    let value = c.word().filter(|_| c.type_name == ENUM)?;
+    is_code(value, &c.name).then_some(value)
+}
+
+/// Every assembly of [`LIBRARY_DIRS`] below `firmware`, by its path there, with its constants: none
+/// where it holds no metadata that is read.
+pub fn assemblies(firmware: &Path) -> Vec<(String, Vec<Constant>)> {
+    let mut paths = Vec::new();
+    for dir in LIBRARY_DIRS {
+        let Ok(entries) = std::fs::read_dir(firmware.join(dir)) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".dll.sprx") {
+                paths.push(format!("{dir}/{name}"));
             }
         }
-        paths.sort();
-        let assemblies: Vec<(String, Vec<Constant>)> = paths
-            .into_iter()
-            .filter_map(|p| {
-                let bytes = std::fs::read(firmware.join(&p)).ok()?;
-                Some((p, cil::constants(&bytes).unwrap_or_default()))
-            })
-            .collect();
-        ErrorCodes::of(&assemblies)
     }
+    paths.sort();
+    paths
+        .into_iter()
+        .filter_map(|p| {
+            let bytes = std::fs::read(firmware.join(&p)).ok()?;
+            Some((p, cil::constants(&bytes).unwrap_or_default()))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -164,8 +190,10 @@ mod tests {
         Constant {
             namespace: namespace.into(),
             type_name: type_name.into(),
+            outer: String::new(),
             name: name.into(),
-            value,
+            value: value.into(),
+            integer: Integer::of_name("uint32_t").unwrap(),
         }
     }
 

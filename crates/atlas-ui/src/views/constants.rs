@@ -899,6 +899,7 @@ impl ConstantsView {
                     value: *v,
                     name,
                     source,
+                    name_source: None,
                     note: None,
                     was: None,
                 }]))

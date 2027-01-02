@@ -906,3 +906,247 @@ fn a_family_may_give_a_number_a_second_name() {
         "{refused:?}"
     );
 }
+
+/// A set of one value, `number`, named `name`, with a note where there is one. Its number has a source
+/// of its own, and its name the constant `field` of `ty`, `there` by its bits.
+fn named_by(
+    (number, name, note): (i64, &str, Option<&str>),
+    (ty, field, there): (&str, &str, &str),
+) -> Value {
+    named_by_a((number, name, note), (ty, field, there), "int32_t")
+}
+
+/// [`named_by`], the constant of the type `integer`.
+fn named_by_a(
+    (number, name, note): (i64, &str, Option<&str>),
+    (ty, field, there): (&str, &str, &str),
+    integer: &str,
+) -> Value {
+    let mut value = json!({"value": number, "name": name, "sources": [
+        {"for": ["value"], "kind": "reading", "image": "tiny.oelf", "at": "0x10"},
+        {"for": ["name"], "kind": "sony-constant", "image": "system/common/lib/Sce.Tiny.dll.sprx",
+         "platform": "ps4", "firmware": "11.00", "type": ty, "field": field, "value": there,
+         "integer": integer}]});
+    if let Some(note) = note {
+        value["note"] = json!(note);
+    }
+    json!({"set": "SceTinyKey", "kind": "enum", "base": "int32_t", "values": [value]})
+}
+
+/// What check refuses of the constants, with its words.
+fn faults_of(set: Value) -> Vec<String> {
+    let doc = names_with(set, to_arg0("SceTinyKey"));
+    names::check_all(&doc, Some(&measured()), None, &[], support::headers())
+        .into_iter()
+        .filter(|f| f.at.starts_with("constants"))
+        .map(|f| format!("{}: {}: {}", f.at, f.code, f.message))
+        .collect()
+}
+
+/// atl-107.93: the name of a value may have a second source, a constant in a file of the system,
+/// with the number there. Each refusal stands beside the sound entry that it changes one thing of.
+#[test]
+fn a_name_is_taken_from_a_constant_of_the_system_and_the_number_is_not() {
+    const KEYS: &str = "Sce.Tiny.Keys";
+    let sound = || named_by((255, "SCE_TINY_KEY_CROSS", None), (KEYS, "Cross", "0xFF"));
+    assert_eq!(faults_of(sound()), Vec::<String>::new());
+    let one = |set: Value, code: &str, says: &str| {
+        let found = faults_of(set);
+        assert!(
+            matches!(&found[..], [f] if f.contains(code) && f.contains(says)),
+            "{code}, {says}: {found:?}"
+        );
+    };
+    let changed = |change: &dyn Fn(&mut Value)| {
+        let mut set = sound();
+        change(&mut set["values"][0]["sources"]);
+        set
+    };
+
+    // The number needs its own source, whatever the number there is.
+    let alone = changed(&|s| {
+        s.as_array_mut().expect("a list").remove(0);
+    });
+    one(
+        alone,
+        "missing-source",
+        "the number has no source of its own",
+    );
+    // Nor is a source of another kind, or a reading for the name alone, the number's own. The
+    // controls are a model's reading for the number, and a console's run for it (atl-107.119), which
+    // `run_numbers` holds to what the run shows.
+    let beside = |source: Value| changed(&|s| s[0] = source.clone());
+    for (kind, part) in [
+        ("sony-string", "value"),
+        ("freebsd", "value"),
+        ("console-run", "value"),
+        ("argument-flow", "value"),
+        ("reading", "name"),
+        ("model-reading", "name"),
+    ] {
+        let source = json!({"for": [part], "kind": kind, "image": "tiny.oelf", "at": "0x10",
+            "insn": "cmp edi, 0xff", "model": "synthetic/model"});
+        let found = faults_of(beside(source));
+        assert!(
+            found.iter().any(|f| f.contains("missing-source")),
+            "{kind} for the {part}: {found:?}"
+        );
+    }
+    let read = json!({"for": ["value", "name"], "kind": "model-reading", "image": "tiny.oelf",
+        "at": "0x10", "insn": "cmp edi, 0xff", "model": "synthetic/model"});
+    assert_eq!(faults_of(beside(read)), Vec::<String>::new());
+    let run = |part: &str| {
+        beside(
+            json!({"for": [part], "kind": "model-run", "model": "synthetic/model",
+            "run": "synth-a", "tag": "red"}),
+        )
+    };
+    // No run is measured here, and that is the one thing left to say of it.
+    one(run("value"), "run-shows-no-number", "synth-a is no run");
+    let of_name = faults_of(run("name"));
+    assert!(
+        of_name.iter().any(|f| f.contains("missing-source")),
+        "{of_name:?}"
+    );
+    // One constant gives one name, and nothing but the name.
+    let twice = changed(&|s| {
+        let again = s[1].clone();
+        s.as_array_mut().expect("a list").push(again);
+    });
+    one(twice, "bad-source", "has more");
+    for part in [json!(["value"]), json!(["name", "value"])] {
+        let other = changed(&|s| s[1]["for"] = part.clone());
+        one(other, "bad-source", "backs the name of a value alone");
+    }
+    for key in [
+        "image", "platform", "firmware", "type", "field", "value", "integer",
+    ] {
+        let without = changed(&|s| {
+            s[1].as_object_mut().expect("a source").remove(key);
+        });
+        one(without, "bad-source", &format!("names its {key}"));
+    }
+    for (key, value, says) in [
+        ("platform", "ps3", "platform is one of"),
+        ("value", "255", "0x and hex digits"),
+        ("value", "0x+F", "0x and hex digits"),
+        ("value", "0x1FFFFFFFF", "has no room for its value"),
+        ("integer", "int", "is the type of the number there"),
+        ("model", " ", "no model's id"),
+    ] {
+        let wrong = changed(&|s| s[1][key] = json!(value));
+        one(wrong, "bad-source", says);
+    }
+    let by_a_model = changed(&|s| s[1]["model"] = json!("synthetic/model"));
+    assert_eq!(faults_of(by_a_model), Vec::<String>::new());
+
+    // Another vendor's type, unless the field has a name of Sony's.
+    let named =
+        |name: &str, ty: &str, field: &str| named_by((255, name, None), (ty, field, "0xFF"));
+    one(
+        named("SCE_TINY_KEY_CROSS", "System.Net.Sce.Keys", "Cross"),
+        "constant-not-sonys",
+        "no constant of Sony's",
+    );
+    let theirs = named("SCE_TINY_KEY_CROSS", "Keys/Inner", "SCE_TINY_KEY_CROSS");
+    assert_eq!(faults_of(theirs), Vec::<String>::new());
+    // A name of Sony's is taken letter for letter.
+    one(
+        named("SCE_TINY_KEY_CROSS", KEYS, "SCE_TINY_KEY_CROS"),
+        "constant-name-differs",
+        "Sony's name is SCE_TINY_KEY_CROS",
+    );
+    // A name and a number of the form of an error's, whatever the type is called. The controls: the
+    // word without the number, and the number without the word.
+    let coded = |name: &str, number: i64, there: &str| {
+        named_by((number, name, None), ("Sce.Tiny.Codes", name, there))
+    };
+    one(
+        coded("SCE_TINY_ERROR_KEY", 0x80ff_0001, "0x80FF0001"),
+        "constant-error-code",
+        "is an error code",
+    );
+    for (name, number, there) in [
+        ("SCE_TINY_ERROR_KEY", 2, "0x2"),
+        ("SCE_TINY_KEY_TOP", 0x8000_0001, "0x80000001"),
+    ] {
+        assert_eq!(faults_of(coded(name, number, there)), Vec::<String>::new());
+    }
+
+    // Another number there needs a note. In 4 and 8 bytes the same bits are the same number.
+    let numbers = |number: i64, note: Option<&str>, (there, integer): (&str, &str)| {
+        let constant = (KEYS, "Cross", there);
+        named_by_a((number, "SCE_TINY_KEY_CROSS", note), constant, integer)
+    };
+    for (number, there) in [
+        (0x4000, ("0x80", "int32_t")),
+        (-1, ("0xFE", "int8_t")),
+        (255, ("0xFFFFFFFF", "int32_t")),
+        // The type there says what number the bits are, and a word 0xFF is no -1.
+        (255, ("0xFF", "int8_t")),
+        (-1, ("0xFF", "uint8_t")),
+        (-1, ("0xFF", "int32_t")),
+        (-2, ("0xFFFE", "uint16_t")),
+        (-1, ("0xFFFFFFFF", "int64_t")),
+    ] {
+        for none in [None, Some(" ")] {
+            let set = numbers(number, none, there);
+            one(set, "constant-number-differs", "give the value a note");
+        }
+        let noted = numbers(number, Some("The file counts its own bits."), there);
+        assert_eq!(faults_of(noted), Vec::<String>::new());
+    }
+    let set = numbers(255, None, ("0xFF", "int8_t"));
+    one(
+        set,
+        "constant-number-differs",
+        "is -1 (0xFF as int8_t) there, and the value is 255",
+    );
+    for (number, there) in [
+        (-1, ("0xFF", "int8_t")),
+        (255, ("0xFF", "uint8_t")),
+        (-2, ("0xFFFE", "int16_t")),
+        (-1, ("0xFFFFFFFF", "int32_t")),
+        (-1, ("0xFFFFFFFF", "uint32_t")),
+        (0xffff_ffff, ("0xFFFFFFFF", "int32_t")),
+        (-1, ("0xFFFFFFFFFFFFFFFF", "uint64_t")),
+        (0, ("0x0", "int32_t")),
+    ] {
+        assert_eq!(
+            faults_of(numbers(number, None, there)),
+            Vec::<String>::new(),
+            "{number} {there:?}"
+        );
+    }
+}
+
+/// A `sony-constant` source backs the name of a set's value and nothing else of the file. The
+/// control is the same entry with a reading in its place.
+#[test]
+fn a_constant_of_the_system_names_nothing_but_a_value() {
+    let set = named_by(
+        (255, "SCE_TINY_KEY_CROSS", None),
+        ("Sce.Tiny.Keys", "Cross", "0xFF"),
+    );
+    let constant = set["values"][0]["sources"][1].clone();
+    let whole = |doc: &Map<String, Value>| all_faults(doc, &measured());
+    let sound = names_with(set, to_arg0("SceTinyKey"));
+    let before = whole(&sound);
+    for place in ["params", "bindings"] {
+        let mut doc = sound.clone();
+        let sources = match place {
+            "params" => &mut doc["functions"][0]["params"][0]["sources"],
+            _ => &mut doc["bindings"][0]["sources"],
+        };
+        sources
+            .as_array_mut()
+            .expect("a list")
+            .push(constant.clone());
+        let added = whole(&doc).into_iter().filter(|f| !before.contains(f));
+        let added: Vec<_> = added.collect();
+        assert!(
+            !added.is_empty() && added.iter().all(|f| f.contains("bad-source")),
+            "{place}: {added:?}"
+        );
+    }
+}

@@ -775,6 +775,25 @@ pub fn source_said(s: &atlas_api::Source) -> String {
             platform_words(platform),
             taken_by(model.as_deref())
         ),
+        Source::SonyConstant {
+            image,
+            platform,
+            firmware,
+            of,
+            field,
+            value,
+            integer,
+            model,
+        } => format!(
+            "Sony's constant {field} of {of}, {value} ({integer}) there, in {image} ({} {firmware}){}{}",
+            platform_words(platform),
+            if field.starts_with("SCE_") {
+                ""
+            } else {
+                ", the spelling ours"
+            },
+            taken_by(model.as_deref())
+        ),
     }
 }
 

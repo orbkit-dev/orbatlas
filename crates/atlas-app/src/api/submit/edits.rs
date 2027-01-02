@@ -442,8 +442,27 @@ fn cited(edit: &Edit, why: &Refusal) -> Result<Vec<Source>, Refusal> {
     let row = field
         .strip_prefix("rows[")
         .and_then(|rest| rest.split_once(']')?.0.parse::<usize>().ok());
-    let source = row.and_then(|row| rows.get(row)?.source.clone());
+    let source = row.and_then(|row| {
+        let row = rows.get(row)?;
+        if field.ends_with(".name_source") {
+            row.name_source.clone()
+        } else {
+            row.source.clone()
+        }
+    });
     Ok(source.into_iter().collect())
+}
+
+/// Whether `edit` takes the name of a value from `source`.
+fn names_by(edit: &Edit, source: &Source) -> bool {
+    match edit {
+        Edit::ConstantValue { name_source, .. } => name_source.as_ref() == Some(source),
+        Edit::ConstantOwn { rows, .. } => {
+            let mut taken = rows.iter().filter_map(|r| r.name_source.as_ref());
+            taken.any(|s| s == source)
+        }
+        _ => false,
+    }
 }
 
 fn place(issue: &SubmitIssue) -> &[usize] {
@@ -524,6 +543,10 @@ fn not_allowed(
                 Source::ModelReading { model: id, .. } => id == model,
                 Source::ModelRun { model: id, .. } => held && id == model,
                 Source::SonyName { model: id, .. } => error && id.as_deref() == Some(model),
+                // decision-25 amended 2027-01-01: as an error's name, for the name of a value.
+                Source::SonyConstant { model: id, .. } => {
+                    names_by(leaf.edit, source) && id.as_deref() == Some(model)
+                }
                 _ => false,
             }
         })
@@ -531,7 +554,8 @@ fn not_allowed(
             issue(
                 "a model's choice needs ModelReading with the submitted model's id (or ModelRun, \
                  for the type of a structure's field in names/ or the number of a constant; or SonyName with `model`, for the name of \
-                 an error code)",
+                 an error code; or SonyConstant with `model`, as the `name_source` of a value of a \
+                 set)",
                 Some(source),
             )
         })

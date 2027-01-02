@@ -828,6 +828,73 @@ leaves it out), as a source read in a caller corpus is:
 | `error-name-other-platform` | the source's platform is not the file's |
 | `error-name-not-verified` | pending, not a contradiction: no store is read, or it holds no assembly of that firmware, and the name is neither passed nor refused |
 
+## The name of a constant in the system's own files (decision-25)
+
+A value of a set (`constants:`) may take its name from a constant in one of the system's own files,
+a .NET assembly of the firmware (PS4 `system/common/lib`, PS5 `system_ex/common_ex/lib`, each
+`*.dll.sprx`). The value then has a second source, of the kind `sony-constant`, for its `name` alone:
+
+```yaml
+  values:
+  - {"value": 255, "name": "SCE_TINY_USER_ID_SYSTEM", "sources": [{"for": ["value"], "kind": "reading", "image": "libSceTiny.sprx", "at": "0x640"}, {"for": ["name"], "kind": "sony-constant", "image": "system/common/lib/Sce.Tiny.dll.sprx", "platform": "ps4", "firmware": "11.00", "type": "Sce.Tiny.Users", "field": "UserIdSystem", "value": "0xFF", "integer": "int32_t"}]}
+```
+
+| key | | |
+|---|---|---|
+| `image` | required | the file, by its path below the firmware's directory of the store |
+| `platform` | required | `ps4` or `ps5`, the names file's own |
+| `firmware` | required | the firmware's name in the store, `11.00`, and no path: one that the names file is measured at |
+| `type` | required | the type with its namespace and the types around it, `Sce.Tiny.Outer/Inner` |
+| `field` | required | the field that is the constant |
+| `value` | required | the number there, by its bits: `0xFF`, and `0xFFFFFFFF` for a -1 of 4 bytes |
+| `integer` | required | the type of the integer there, `int8_t` to `uint64_t`, which says what number the bits are |
+| `model` | where a model took the name | the model's id |
+
+- The number of the value keeps its own source: a `reading` or a `model-reading` of native code for
+  its `value`, or a `model-run` ([below](#the-number-of-a-constant-by-a-run-atl-107119)). The constant's number is no proof of it: the two can differ, and then the value has a
+  `note` that says why it is the same constant, and the header has the value, with the other number
+  in its comment.
+- The two numbers are compared as the types read them: `0xFF` is -1 only in one signed byte, and is 255
+  everywhere else. In 4 and 8 bytes a negative number and the unsigned one
+  of the same bits are equal, as in C.
+- A field whose name begins with `SCE_` gives the name, letter for letter. Any other name is no name
+  for C, so the value's name is our spelling of it. The header, the review and the evidence say
+  `spelling ours`, and `taken by <model>` where a model took it.
+- The source is optional. A name without it is the person's or the model's own choice, and the review
+  says `chosen by the model` in `name_from`.
+- The name of an error code is taken for an error of a function ([above](#an-error-codes-name-in-sonys-image-decision-25)),
+  and no value of a set takes it. In a type of any name, an error code is a constant whose name
+  the error codes' table of that firmware has; or whose number it has, where the name does not begin
+  with `SCE_`; or whose name begins with `SCE_` and has `_ERROR`, where the number has the top bit of
+  32 set.
+- In words it is `sony-constant <image> <platform> <firmware> <type> <field> <value> <integer>`. The
+  source form does not offer it. A submission gives it as the `name_source` of a value
+  ([mcp.md](mcp.md#names-of-constants)); in the family panel a value edited in place keeps it while
+  its name stays.
+
+What `check` refuses, the file alone:
+
+| code | when |
+|---|---|
+| `bad-source` | a key that is missing, a `platform`, a `value` or an `integer` that is none, an `integer` too small for its `value`, a second such source, one that backs anything but the name of a set's value, a `firmware` that is a path |
+| `missing-source` | the number has no `reading`, `model-reading` or `model-run` of its own |
+| `constant-not-sonys` | the type's first namespace is not `Sce` and the field does not begin with `SCE_` |
+| `constant-error-code` | the constant has the form of an error code |
+| `constant-name-differs` | the field begins with `SCE_` and the value's name is another |
+| `constant-number-differs` | the numbers differ and the value has no `note` |
+
+And held to the store, as an error code's name is:
+
+| code | when |
+|---|---|
+| `constant-not-in-image` | the file has no such field of that type, or it has another number or type |
+| `constant-error-code` | the constant is an error code of that firmware's table |
+| `constant-other-platform` | the source's platform is not the names file's |
+| `constant-other-firmware` | the source's firmware is none that the names file is measured at |
+| `constant-name-not-verified` | pending: no store is read, or it holds no such file of that firmware |
+
+An edit that names a `model` is held to the store at once, and is refused where none is read.
+
 An automatically accepted `argument-flow` source also carries optional `flow` provenance:
 `{"callees": ["calleeName"], "named": "names"}`. The producer records each hop's
 callee and the attribution (`names`, `FreeBSD page`, or `FreeBSD syscall table`) beside

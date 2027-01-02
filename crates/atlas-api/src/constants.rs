@@ -201,6 +201,36 @@ pub struct ConstantValue {
     /// panel fills a value edited in place with them); none for a FreeBSD header's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<Source>,
+    /// The constant that its name is taken from ([`Source::SonyConstant`]), where it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_source: Option<Source>,
+}
+
+/// What of the system's constants is searched for: words that the type or the field has, in any
+/// case, the number, or both.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ConstantSearch {
+    pub words: String,
+    pub value: Option<i64>,
+}
+
+/// A constant of the system's files, with the source that a name is taken by.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SonyConstant {
+    pub source: Source,
+    /// Whether the field has a name of Sony's for C, which is then the name to take, letter for
+    /// letter. Another field's name is none, and the spelling is the person's or the model's.
+    pub c_name: bool,
+}
+
+/// What a [`ConstantSearch`] found: the first of them, how many there are, and the words that it was
+/// not searched by, since they find too much. Those order the constants alone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SonyConstants {
+    pub constants: Vec<SonyConstant>,
+    pub total: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<String>,
 }
 
 /// A value callers pass that the set does not name: it stays a number in the C.
@@ -333,6 +363,9 @@ pub struct ValueRow {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<Source>,
+    /// The constant that the name is taken from ([`Source::SonyConstant`]), where it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_source: Option<Source>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }

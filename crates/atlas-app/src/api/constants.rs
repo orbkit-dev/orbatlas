@@ -287,7 +287,16 @@ pub fn set(
                 sites: x.sites as u32,
                 passed_to: x.passed_to.clone(),
                 note: x.note.clone(),
-                sources: x.sources.iter().filter_map(|s| source(s).ok()).collect(),
+                sources: {
+                    let number = |s: &&Value| !atlas_choices::names::is_name_source(s);
+                    let sources = x.sources.iter().filter(number);
+                    sources.filter_map(|s| source(s).ok()).collect()
+                },
+                name_source: x
+                    .sources
+                    .iter()
+                    .find(|s| atlas_choices::names::is_name_source(s))
+                    .and_then(|s| source(s).ok()),
             })
             .collect(),
         gaps: v

@@ -54,7 +54,8 @@ impl Origin {
             | Source::CallSite { .. }
             | Source::ArgumentFlow { .. }
             | Source::Measurement { .. }
-            | Source::SonyName { .. } => Origin::Measured,
+            | Source::SonyName { .. }
+            | Source::SonyConstant { .. } => Origin::Measured,
         }
     }
 }

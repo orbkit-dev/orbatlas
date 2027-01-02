@@ -125,6 +125,7 @@ fn row(value: &str, name: &str, source: Option<Source>, note: Option<&str>) -> V
         value: value.into(),
         name: name.into(),
         source,
+        name_source: None,
         note: note.map(str::to_string),
     }
 }
@@ -627,6 +628,7 @@ fn value_edit(was: i64, value: i64, name: &str, source: Source) -> Edit {
         value,
         name: name.into(),
         source,
+        name_source: None,
         note: Some("changed in place".into()),
         was: Some(was),
     }
@@ -777,6 +779,7 @@ fn a_value_of_one_s_own_is_changed_in_place_in_one_edit() {
             value: 0,
             name: "SCE_CLOCK_REAL".into(),
             source: reading("0x0"),
+            name_source: None,
             note: None,
             was: Some(0),
         },

@@ -806,6 +806,10 @@ fn flat(v: &Value, path: &str, parts: &mut BTreeMap<String, String>, sources: &m
     };
     match v {
         Value::Object(m) => {
+            // An error has a code; a value of a set is its number and its name.
+            if let Some(from) = atlas_choices::names::name_from(v) {
+                parts.insert(join("name_from"), from);
+            }
             for (k, x) in m {
                 if k == "sources" {
                     for s in x.as_array().into_iter().flatten() {

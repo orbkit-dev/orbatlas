@@ -659,7 +659,7 @@ fn stdio_round_trip_negotiates_and_recovers_from_protocol_errors() {
     assert_eq!(replies[1]["id"], "early");
     assert_eq!(replies[1]["error"]["code"], -32000);
     assert_eq!(replies[2]["result"]["protocolVersion"], VERSION);
-    assert_eq!(replies[3]["result"]["tools"].as_array().unwrap().len(), 11);
+    assert_eq!(replies[3]["result"]["tools"].as_array().unwrap().len(), 12);
     assert!(replies[3]["result"]["tools"]
         .as_array()
         .unwrap()

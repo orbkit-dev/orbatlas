@@ -1320,6 +1320,7 @@ fn constants(scratch: &Path, settings: &Settings) -> Result<(), String> {
             value: 16,
             name: "SCE_CLOCK_EXAMPLE".into(),
             source: reading.clone(),
+            name_source: None,
             note: None,
             was: None,
         },

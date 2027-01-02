@@ -852,8 +852,8 @@ through the revision cache, and uses `Edit::ReadingOpen` through the same comman
 
 A cross-platform take (ATL-107.13) keeps values and portable evidence, dropping every
 image-bound source through the evidence gate's shared `reading::source_image` classifier.
-It covers reading, model-reading, call-site (including caller corpora), sony-string and
-sony-name; a FreeBSD file/line is not an image address. `take::offer` computes the entry,
+It covers reading, model-reading, call-site (including caller corpora), sony-string, sony-name
+and sony-constant; a FreeBSD file/line is not an image address. `take::offer` computes the entry,
 structures and open reading rows for both directions, used by `other_sides`, `Take` and
 `TakeThere`. Missing evidence is projected from the current choices by the checker's own
 required-parts and additional-layout-binding rules, so an edit dropping `from` cannot hide

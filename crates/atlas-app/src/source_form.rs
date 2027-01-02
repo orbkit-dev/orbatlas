@@ -62,7 +62,8 @@ pub fn accepts(part: &str, kind: &str) -> bool {
     }
     // decision-25: a name in Sony's image backs an error code's name alone, which is written by the
     // errors step's proposal, never through this form.
-    if kind == names::SONY_NAME {
+    // The name of a set's value has its own place for a constant of the system's files.
+    if matches!(kind, names::SONY_NAME | names::SONY_CONSTANT) {
         return false;
     }
     // A run shows a model a field's type or a constant's number, never a name.

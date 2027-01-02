@@ -65,10 +65,15 @@ pub enum Origin {
 }
 
 impl Origin {
-    /// Whether a model chose this value, by what it read or by a console's run.
+    /// Whether a model chose this value, by what it read or by a console's run, or took its name from
+    /// a constant of the system's files.
     pub fn is_model(&self) -> bool {
         matches!(self, Self::Person { sources } if sources.as_array().is_some_and(|sources| {
-            sources.iter().any(|s| s["kind"] == "model-reading" || s["kind"] == crate::names::MODEL_RUN)
+            sources.iter().any(|s| {
+                s["kind"] == "model-reading"
+                    || s["kind"] == crate::names::MODEL_RUN
+                    || crate::names::is_name_source(s) && s["model"].is_string()
+            })
         }))
     }
 
@@ -1273,7 +1278,8 @@ pub fn check(
                     ),
                 );
             }
-            for (code, why) in sourced(vo, &["value", "name"]) {
+            let named = crate::names::name_source_faults(vo);
+            for (code, why) in sourced(vo, &["value", "name"]).into_iter().chain(named) {
                 add(format!("{vat}.sources"), code, why);
             }
             members.push((value, n.to_string(), vat));
@@ -1409,6 +1415,16 @@ fn check_base(
     }
 }
 
+/// Whether `source` shows the number of a value of a set: native code that was read, or a console's
+/// run whose record has the number beside what a person did or saw (atl-107.119).
+fn reads_the_number(source: &Value) -> bool {
+    let parts = source["for"].as_array();
+    matches!(
+        source["kind"].as_str(),
+        Some("reading" | "model-reading" | crate::names::MODEL_RUN)
+    ) && parts.is_some_and(|parts| parts.iter().any(|p| p == "value"))
+}
+
 /// A person's value or binding needs a source backing it, of ps4-abi decision-18's kinds.
 fn sourced(entry: &Map<String, Value>, parts: &[&str]) -> Vec<(&'static str, String)> {
     let list = entry.get("sources").and_then(Value::as_array);
@@ -1419,6 +1435,27 @@ fn sourced(entry: &Map<String, Value>, parts: &[&str]) -> Vec<(&'static str, Str
         )];
     };
     let mut out = Vec::new();
+    let named = list.iter().filter(|s| crate::names::is_name_source(s));
+    let of_value = parts.contains(&"value");
+    match named.count() {
+        0 => {}
+        _ if !of_value => out.push((
+            "bad-source",
+            format!(
+                "a {} source backs the name of a value alone, not {}",
+                crate::names::SONY_CONSTANT,
+                parts.join(" and ")
+            ),
+        )),
+        _ if !list.iter().any(reads_the_number) => out.push((
+            "missing-source",
+            "the number has no source of its own: a constant in a file of the system gives a name, \
+             and the number is what native code shows, by a reading or a model-reading for the \
+             value, or what a console's run shows, by a model-run"
+                .to_string(),
+        )),
+        _ => {}
+    }
     for s in list {
         let kind = s["kind"].as_str().unwrap_or("");
         // ps4-abi decision-18: a measurement backs a type, never a name or a binding.

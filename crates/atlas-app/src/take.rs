@@ -443,7 +443,12 @@ mod tests {
         for (kind, fields) in names::SOURCE_KINDS {
             let image_bound = matches!(
                 *kind,
-                "reading" | "model-reading" | "call-site" | "sony-string" | "sony-name"
+                "reading"
+                    | "model-reading"
+                    | "call-site"
+                    | "sony-string"
+                    | "sony-name"
+                    | "sony-constant"
             );
             // A new schema kind must be considered explicitly by this test.
             assert_eq!(fields.contains(&"image"), image_bound, "{kind}");

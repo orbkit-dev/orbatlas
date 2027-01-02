@@ -100,6 +100,7 @@ use atlas_shared::nid;
 // --- the parts, a module each --------------------------------------------------------------------
 
 mod check;
+mod constant_names;
 mod declarations;
 mod error_names;
 mod format;
@@ -114,6 +115,7 @@ mod types;
 mod wide;
 mod write;
 pub use check::*;
+pub use constant_names::*;
 pub use declarations::*;
 pub use error_names::*;
 pub use format::*;

@@ -111,6 +111,9 @@ pub struct Row {
     pub name: String,
     pub note: String,
     pub source: Option<Source>,
+    /// The name as it was taken from a constant of the system's files, and that constant: kept
+    /// with the value while the name stays.
+    taken: Option<(String, Source)>,
     choice: Option<SourceChoice>,
 }
 
@@ -121,6 +124,7 @@ impl Row {
             name: String::new(),
             note: String::new(),
             source: None,
+            taken: None,
             choice: None,
         }
     }
@@ -134,6 +138,11 @@ impl Row {
             value: self.value.clone(),
             name: self.name.clone(),
             source: self.source.clone(),
+            name_source: self
+                .taken
+                .as_ref()
+                .filter(|(name, _)| name == self.name.trim())
+                .map(|(_, source)| source.clone()),
             note: Some(self.note.trim().to_string()).filter(|n| !n.is_empty()),
         }
     }
@@ -247,10 +256,16 @@ fn keys(k: usize) -> [String; 7] {
     ]
 }
 
-/// The row and the field a refusal of the edit names: `rows[2].source`.
+/// The row and the field a refusal of the edit names: `rows[2].source`. Where a name comes from is
+/// said at the name.
 fn row_field(field: &str) -> Option<(usize, String)> {
     let rest = field.strip_prefix("rows[")?;
     let (row, field) = rest.split_once("].")?;
+    let field = if field == "name_source" {
+        "name"
+    } else {
+        field
+    };
     Some((row.parse().ok()?, field.to_string()))
 }
 
@@ -330,6 +345,7 @@ impl FamilyPanel {
             name: v.name.clone(),
             note: v.note.clone().unwrap_or_default(),
             source: v.sources.first().cloned(),
+            taken: v.name_source.clone().map(|s| (v.name.clone(), s)),
             choice: None,
         }];
         p.editing = Some(Editing::Value(v.value));
@@ -1387,6 +1403,7 @@ impl FamilyPanel {
                             value: *value,
                             name: row.name.trim().to_string(),
                             source: source.clone(),
+                            name_source: row.typed().name_source,
                             note: row.typed().note,
                             // A value edited in place: the value it was, in the same edit.
                             was: match self.editing {
@@ -1402,8 +1419,10 @@ impl FamilyPanel {
                                     field: Some(format!(
                                         "rows[{k}].{}",
                                         field
-                                            .filter(|f| ["value", "name", "source"]
-                                                .contains(&f.as_str()))
+                                            .filter(|f| {
+                                                ["value", "name", "source", "name_source"]
+                                                    .contains(&f.as_str())
+                                            })
                                             .unwrap_or_else(|| "value".into())
                                     )),
                                     why,
@@ -1470,6 +1489,7 @@ mod tests {
     fn a_refusal_names_its_row_and_field() {
         assert_eq!(row_field("rows[2].source"), Some((2, "source".into())));
         assert_eq!(row_field("rows[0].value"), Some((0, "value".into())));
+        assert_eq!(row_field("rows[1].name_source"), Some((1, "name".into())));
         assert_eq!(row_field("source"), None);
         assert_eq!(row_field("rows[x].name"), None);
         assert_eq!(row_field("rows[1]"), None);
@@ -1497,5 +1517,28 @@ mod tests {
             assert_eq!(panel.rows[0].value, shown, "{base}");
             assert_eq!(panel.rows[1].value, "16");
         }
+    }
+
+    /// atl-107.93: a name taken from a constant of the system's files keeps its source while it
+    /// stays. The control: another name has none.
+    #[test]
+    fn a_taken_name_keeps_its_source_until_it_changes() {
+        let source = Source::SonyConstant {
+            image: "system/common/lib/Sce.Tiny.dll.sprx".into(),
+            platform: "ps4".into(),
+            firmware: "11.00".into(),
+            of: "Sce.Tiny.Users".into(),
+            field: "UserIdSystem".into(),
+            value: "0xFF".into(),
+            integer: "int32_t".into(),
+            model: None,
+        };
+        let name = "SCE_TINY_USER_ID_SYSTEM";
+        let mut row = Row::new("255".into());
+        row.name = format!(" {name} ");
+        row.taken = Some((name.into(), source.clone()));
+        assert_eq!(row.typed().name_source, Some(source));
+        row.name = "SCE_TINY_USER_ID_ALL".into();
+        assert_eq!(row.typed().name_source, None);
     }
 }

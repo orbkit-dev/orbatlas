@@ -1365,6 +1365,8 @@ pub enum Edit {
         value: i64,
         value_name: String,
         source: Value,
+        /// The constant of the system's files that the name is taken from.
+        name_source: Option<Value>,
         /// The person's note on it (ATL-85), where given: no source.
         note: Option<String>,
     },
@@ -1500,6 +1502,7 @@ fn apply(doc: &mut Map<String, Value>, edit: &Edit) -> Result<(), Refusal> {
             value,
             value_name,
             source,
+            name_source,
             note,
         } => {
             let i = find(&mut constants, name).ok_or_else(|| Refusal(format!("no set {name}")))?;
@@ -1508,7 +1511,8 @@ fn apply(doc: &mut Map<String, Value>, edit: &Edit) -> Result<(), Refusal> {
                 .ok_or(Refusal("a set".into()))?;
             let values = o.entry("values").or_insert_with(|| json!([]));
             if let Some(v) = values.as_array_mut() {
-                let mut entry = json!({"value": value, "name": value_name, "sources": [source]});
+                let sources: Vec<&Value> = std::iter::once(source).chain(name_source).collect();
+                let mut entry = json!({"value": value, "name": value_name, "sources": sources});
                 if let Some(n) = note.as_ref().filter(|n| !n.trim().is_empty()) {
                     entry["note"] = json!(n.trim());
                 }

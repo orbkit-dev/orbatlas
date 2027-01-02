@@ -3,6 +3,9 @@
 //! takes one and returns one, and is no callee of it.
 use super::*;
 
+#[path = "constant_names.rs"]
+mod constant_names;
+
 const SET: &str = "SceTinyMode";
 
 struct Two {
@@ -109,6 +112,7 @@ fn row(value: i64, name: &str, source: &Source) -> ValueRow {
         value: value.to_string(),
         name: name.into(),
         source: Some(source.clone()),
+        name_source: None,
         note: None,
     }
 }
@@ -164,6 +168,7 @@ fn value(value: i64, name: &str, source: &Source) -> Edit {
         value,
         name: name.into(),
         source: source.clone(),
+        name_source: None,
         note: None,
         was: None,
     }
@@ -1640,6 +1645,7 @@ fn a_value_callers_pass_is_asked_for_as_the_base_of_the_set_takes_it() {
                     value: (*v).into(),
                     name: (*name).into(),
                     source: Some(source.clone()),
+                    name_source: None,
                     note: None,
                 })
                 .collect();

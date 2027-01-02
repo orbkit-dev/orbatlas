@@ -415,6 +415,7 @@ fn a_number_is_read_in_the_alternate_image_with_base_code_controls() {
                 value: "1".into(),
                 name: "SCE_TINY_MODE_ONE".into(),
                 source: Some(cited.clone()),
+                name_source: None,
                 note: None,
             }],
             of: Some(OwnFor::Returns {

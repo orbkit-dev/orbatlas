@@ -1242,6 +1242,18 @@ impl Atlas for App {
         })
     }
 
+    fn sony_constants(
+        &self,
+        at: Revision,
+        library: &str,
+        ask: &atlas_api::ConstantSearch,
+    ) -> Result<atlas_api::SonyConstants, Refusal> {
+        self.at(at)?;
+        self.on(library, |wb| {
+            crate::constant_names::search(&wb.session, ask).map_err(|r| refused(r.0))
+        })
+    }
+
     fn call_sites_at(
         &self,
         at: Revision,

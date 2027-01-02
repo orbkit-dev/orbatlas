@@ -2659,6 +2659,7 @@ fn a_set_is_held_to_the_annotations_of_another_image_with_unnamed_controls() {
         value: 1,
         name: name.into(),
         source: ours.clone(),
+        name_source: None,
         note: None,
         was: None,
     };
@@ -2672,6 +2673,7 @@ fn a_set_is_held_to_the_annotations_of_another_image_with_unnamed_controls() {
             value: "1".into(),
             name: "SCE_TINY_MODE_ONE".into(),
             source: Some(ours.clone()),
+            name_source: None,
             note: None,
         }],
         of: Some(OwnFor::Returns {

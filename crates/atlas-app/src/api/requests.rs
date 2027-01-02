@@ -281,6 +281,7 @@ pub(crate) enum ConstantAsk {
         value: i64,
         name: String,
         source: Source,
+        name_source: Option<Source>,
         note: Option<String>,
     },
     /// The person's note on the set (ATL-85), or none.
@@ -1523,6 +1524,7 @@ impl App {
                 value,
                 name,
                 source,
+                name_source,
                 note,
                 was,
             } => {
@@ -1530,6 +1532,7 @@ impl App {
                     value: *value,
                     name: name.clone(),
                     source: source.clone(),
+                    name_source: name_source.clone(),
                     note: note.clone(),
                 };
                 match was {
@@ -1690,6 +1693,7 @@ impl App {
                             value: v.value,
                             name: v.name.clone(),
                             source: source.clone(),
+                            name_source: None,
                             note: None,
                         },
                         Some("values"),
@@ -1794,6 +1798,7 @@ impl App {
                 value,
                 name: r.name.trim().to_string(),
                 source: s,
+                name_source: r.name_source.clone(),
                 note: r.note.clone().filter(|n| !n.trim().is_empty()),
             };
             // The source read as the value's is, refused at its row.
@@ -1801,7 +1806,9 @@ impl App {
                 constant_edit(wb, set, &ask, given.as_ref()).map(|_| ())
             })
             .map_err(|e| match e {
-                Refusal::Refused { why, .. } => at_row(i, "source", why),
+                Refusal::Refused { why, field } => {
+                    at_row(i, field.as_deref().unwrap_or("source"), why)
+                }
                 other => other,
             })?;
             values.push(ask);
@@ -2058,6 +2065,7 @@ pub(crate) fn constant_edit(
             value,
             name: value_name,
             source: s,
+            name_source,
             note,
         } => E::Value {
             name,
@@ -2075,6 +2083,19 @@ pub(crate) fn constant_edit(
                     None => s,
                 }
             },
+            name_source: name_source
+                .as_ref()
+                .map(|s| {
+                    let noted = note.as_ref().is_some_and(|n| !n.trim().is_empty());
+                    let (session, of) = (&workbench.session, (value_name.as_str(), *value));
+                    crate::constant_names::taken(session, &pick_map(s), of, noted).map_err(|r| {
+                        Refusal::Refused {
+                            field: Some("name_source".into()),
+                            why: r.0,
+                        }
+                    })
+                })
+                .transpose()?,
             note: note.clone(),
         },
         ConstantAsk::Note(note) => E::Note {

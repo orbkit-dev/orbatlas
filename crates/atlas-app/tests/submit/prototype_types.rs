@@ -641,6 +641,7 @@ fn bound_sets_prototype_is_accepted_with_unbound_control() {
         value: 22,
         name: "TINY_EINVAL".into(),
         source: source(&app, &function),
+        name_source: None,
         note: None,
         was: None,
     };

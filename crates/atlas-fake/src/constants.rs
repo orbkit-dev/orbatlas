@@ -97,6 +97,7 @@ impl Fake {
                         from: format!("FreeBSD {} {}:{line}", f.tree, f.header),
                         sites: 0,
                         passed_to: vec![],
+                        name_source: None,
                         note: None,
                         sources: vec![],
                     });
@@ -116,6 +117,7 @@ impl Fake {
                 ),
                 sites: 0,
                 passed_to: vec![],
+                name_source: None,
                 note: None,
                 sources: source.iter().cloned().collect(),
             });
@@ -233,6 +235,7 @@ impl Fake {
                 value,
                 name,
                 source,
+                name_source,
                 note,
                 was,
             } => {
@@ -251,6 +254,7 @@ impl Fake {
                         passed_to: vec![],
                         note: note.clone(),
                         sources: vec![source.clone()],
+                        name_source: name_source.clone(),
                     });
                     s.values.sort_by_key(|v| v.value);
                     s.header =
@@ -445,6 +449,7 @@ impl Fake {
                             );
                             v.note.clone_from(&r.note);
                             v.sources = r.source.iter().cloned().collect();
+                            v.name_source.clone_from(&r.name_source);
                         }
                     }
                 }

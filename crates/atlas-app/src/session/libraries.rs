@@ -700,6 +700,9 @@ impl Session {
         faults.extend(
             crate::error_names::faults(names, &self.error_tables, &lib.platform, &firmwares).0,
         );
+        faults.extend(
+            crate::constant_names::faults(names, &self.error_tables, &lib.platform, &firmwares).0,
+        );
         if atlas_choices::see_also::has_see_also(names) {
             let docs = self
                 .docs

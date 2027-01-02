@@ -291,6 +291,7 @@ fn format_set(s: &mut Session, name: &str, base: Option<&str>, bind: bool) {
         value: 7,
         value_name: "SCE_TINY_SEVEN".into(),
         source: source.clone(),
+        name_source: None,
         note: None,
     };
     let bound = Edit::Bind {

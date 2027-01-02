@@ -25,6 +25,7 @@ pub mod commands;
 pub use atlas_external::program;
 pub use commands::{model_batch, review};
 pub mod compare;
+pub mod constant_names;
 pub mod constants;
 pub mod corpus_source;
 pub mod error_names;
