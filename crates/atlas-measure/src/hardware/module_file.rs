@@ -153,6 +153,7 @@ pub fn verify_images(dir: &Path, store: &Path) -> Result<usize, String> {
             let image = image_source(&c["source"]).map_err(e)?;
             let row = atlas_format::firmware::row_of_record(
                 atlas_format::firmware::ROWS,
+                manifest.platform,
                 doc["firmware"].as_str(),
             )
             .map_err(e)?;

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Console runs, turned into `measured/ps4/hardware/<lib>.json` (schema `ps4-abi-hw/1`). ps4-abi ABI-23,
+//! Console runs, turned into `measured/<platform>/hardware/<lib>.json` (schema `ps4-abi-hw/1`). ps4-abi ABI-23,
 //! ps4-abi decision-9; the format is `docs/hardware-schema.md`.
 //!
 //! A run is two files under `hardware/`: `<run>.klog`, the `sce.*` lines the harness printed, byte for
@@ -16,6 +16,8 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use atlas_format::conventions::DEFAULT_PLATFORM;
+use atlas_format::firmware::{Root, Row};
 use atlas_format::hardware::known::{known, KnownValue};
 use atlas_format::hardware::{
     compare_steps, dump_string, hex32, hex8, hex_string, holds_user_id, is_console, mask_text,
@@ -28,7 +30,8 @@ use atlas_shared::nid;
 // which the validator (atlas_format::validate::hardware) computes a file by too.
 use atlas_format::hardware::SCHEMA;
 use atlas_format::runs::{
-    manifests, Layout, Manifest, MARK, PROSE, RUN_DIR_SCHEMA, RUN_LOG, RUN_RECORD, RUN_SCHEMA,
+    harness_line, manifests, Layout, Manifest, MARK, PROSE, RUN_DIR_SCHEMA, RUN_LOG, RUN_RECORD,
+    RUN_SCHEMA, UNTAGGED_MARK,
 };
 
 /// What the harness fills the buffer with before the first call and the second. A byte untouched in
@@ -42,10 +45,13 @@ const KLOG_TAG: &str = "<118>";
 /// program built by ps4-abi prints. docs/hardware-schema.md.
 pub const RUN_MARK: &str = "<118>run.";
 
+/// A flat run's record. `platform` (ps4-abi decision-29 §6) is the one whose runs lie where the record
+/// does: absent means ps4, and a record under `hardware/ps5/` must say ps5.
 const RUN_KEYS: &[&str] = &[
     "schema",
     "run",
     "log",
+    "platform",
     "firmware",
     "title",
     "package",
@@ -65,18 +71,9 @@ const RUN_KEYS: &[&str] = &[
 /// A directory run's record: a flat one's keys, the calls it made that measure nothing, the
 /// guard-catch control that gates its floors (ps4-abi ABI-102), and, where recorded, the host process's SDK
 /// and the console model (ps4-abi decision-29 §6; absent means not recorded).
-/// `platform` (ps4-abi decision-29 §6): absent means ps4, and a record under `hardware/ps5/` must say ps5.
 /// `header` (ps4-abi ABI-126): which header the stamp was read from, `"opening"` or `"closing"`; absent is
 /// the opening one. `transport` (ps4-abi ABI-127): `"klog"` or `"server"`; absent is the console's log.
-const RUN_DIR_KEYS: &[&str] = &[
-    "calls",
-    "guard",
-    "sdk",
-    "console",
-    "platform",
-    "header",
-    "transport",
-];
+const RUN_DIR_KEYS: &[&str] = &["calls", "guard", "sdk", "console", "header", "transport"];
 const CALL_KEYS: &[&str] = &["function", "library", "module"];
 const TARGET_KEYS: &[&str] = &[
     "function", "library", "module", "arg", "method", "call", "task", "input", "steps",
@@ -165,8 +162,8 @@ enum Kind {
 
 struct Run {
     id: String,
-    /// The root its facts go to (ps4-abi decision-29 §6): `""` for the reference, `firmware/<fw>` else.
-    root: String,
+    /// The root its facts go to (ps4-abi decision-29 §6).
+    root: Root,
     record: Value,
     observed: Vec<Observed>,
     /// Libraries the run's targets belong to, so a run that yielded nothing is still listed in them.
@@ -176,6 +173,7 @@ struct Run {
 // --- the parts, a module each --------------------------------------------------------------------
 
 mod expected;
+mod exports;
 mod fills;
 mod log;
 mod module_file;

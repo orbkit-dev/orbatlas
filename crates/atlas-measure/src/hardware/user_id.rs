@@ -41,9 +41,8 @@ pub fn mask_user_ids(klog: &str, list_tags: &BTreeSet<String>) -> String {
     let mut extents: BTreeMap<String, (u64, u64)> = BTreeMap::new();
     for line in klog.split_inclusive('\n') {
         let mut line = mask_text(line);
-        if let Some((tag, data)) = line
-            .split_once(MARK)
-            .and_then(|(_, body)| body.split_once(' '))
+        if let Some((tag, data)) = harness_line(&line)
+            .and_then(|body| body.split_once(' '))
             .map(|(t, d)| (t.to_string(), d.to_string()))
         {
             if let Some(extent) = stated_extent(&data) {
@@ -116,10 +115,11 @@ pub(super) fn mask_row(data: &str, extent: Option<(u64, u64)>) -> Option<String>
     Some(out)
 }
 
-/// A run's klog as the cut makes it from a raw capture: [`extract`], or [`extract_marked`] where the
-/// record has a mark of its own, then [`mask_user_ids`] with the list tags of the run's record.
+/// A run's klog as the cut makes it from a raw capture: [`extract`], [`extract_marked`] where the
+/// record has a mark of its own, or [`extract_untagged`] for a run on a PS5, then [`mask_user_ids`] with the list tags of the run's record.
 pub fn cut(raw: &str, first: usize, last: usize, record: &Value) -> String {
     let lines = match record["mark"].as_str() {
+        mark if record["platform"] == "ps5" => extract_untagged(raw, first, last, mark),
         None => extract(raw, first, last),
         Some(mark) => extract_marked(raw, first, last, mark),
     };
@@ -143,6 +143,31 @@ pub fn extract_marked(raw: &str, first: usize, last: usize, mark: &str) -> Strin
             .filter(|l| l.starts_with(mark) || l.starts_with("stamp "));
         out.push_str(printed.unwrap_or(line));
         out.push('\n');
+    }
+    out
+}
+
+/// The lines `first..=last` (1-based) of a PS5's raw capture that carry the harness's mark, or the
+/// program's own `mark`, as the program printed them (atl-107.120). A PS5's log puts no tag before a program's line, so a line is
+/// the program's where it begins with the mark, a run's marker or the stamp, after the time the
+/// recorder wrote, and that time is what is dropped. Every other line is left out, whatever it holds
+/// further on: on a PS5 the tag `<118>` stands before the lines of other processes, and those are
+/// private.
+pub fn extract_untagged(raw: &str, first: usize, last: usize, mark: Option<&str>) -> String {
+    let mut out = String::new();
+    for (i, line) in raw.lines().enumerate() {
+        if !(first..=last).contains(&(i + 1)) {
+            continue;
+        }
+        let printed = after_time(line).unwrap_or(line);
+        let own = match mark {
+            Some(mark) => vec![mark, "stamp "],
+            None => vec![UNTAGGED_MARK, "run.", "stamp "],
+        };
+        if own.iter().any(|m| printed.starts_with(m)) {
+            out.push_str(printed);
+            out.push('\n');
+        }
     }
     out
 }

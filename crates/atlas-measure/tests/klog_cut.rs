@@ -133,15 +133,8 @@ fn the_raw_check_holds_a_klog_to_the_masked_cut() {
 /// What is wrong with the runs under `dir` for decision-14: a record or a klog holding an id in a
 /// form the text rules read, or a klog that is not its own mask; and how many klogs were read.
 fn unmasked_runs(dir: &std::path::Path) -> (Vec<String>, usize) {
-    let mut records = Vec::new();
-    for entry in std::fs::read_dir(dir).expect("hardware/").flatten() {
-        let path = entry.path();
-        if path.join("run.json").is_file() {
-            records.push(path.join("run.json"));
-        } else if path.extension().is_some_and(|e| e == "json") {
-            records.push(path);
-        }
-    }
+    let runs = atlas_format::runs::manifests(dir).expect("hardware/");
+    let records: Vec<_> = runs.into_iter().map(|m| m.path).collect();
     let mut wrong = Vec::new();
     let mut seen = 0;
     for path in records {

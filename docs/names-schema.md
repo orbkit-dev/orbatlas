@@ -951,7 +951,9 @@ the type is still somebody's choice, and a review lists it as the model's. A per
 is unchanged. The size of a structure has no source of this kind: it is the measured
 extent, which `check` holds the fields to, or a length the library hands on
 ([above](#where-a-field-begins-and-what-the-code-was-read-doing-atl-10787)). A take to the other platform leaves the source behind, as it does one
-of an image.
+of an image, and a `console-run` too: a run is of the platform it was made on. `check`, the edit gate
+and the review refuse a source of either kind that cites a run of the other platform
+(`run-of-another-platform`, atl-107.120).
 
 ### The number of a constant by a run (atl-107.119)
 

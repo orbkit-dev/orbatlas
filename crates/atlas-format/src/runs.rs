@@ -5,10 +5,17 @@
 //! where the files it names are, and what a run called, read for display. atlas-measure's klog
 //! ingest reads the runs by [`manifests`] and holds each to its log; atlas-generate reads them for
 //! display (decision-8).
+//!
+//! A PS4 run lies in `hardware/` itself and a PS5 run in `hardware/ps5/` (ps4-abi decision-29 §6), and
+//! whoever reads runs says of which platform: a run of one never backs an entry of the other
+//! (atl-107.120).
 
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+
+use crate::conventions::DEFAULT_PLATFORM;
+use atlas_shared::platforms::PLATFORMS;
 
 /// A run's record's schemas: [`crate::schema`]'s, with every other schema's name.
 pub use crate::schema::{RUN_DIR_SCHEMA, RUN_SCHEMA};
@@ -17,6 +24,8 @@ pub const RUN_RECORD: &str = "run.json";
 pub const RUN_LOG: &str = "run.klog";
 /// What marks a line as the harness's own: its klog priority and prefix.
 pub const MARK: &str = "<118>sce.";
+/// [`MARK`] in the log of a PS5, which puts no tag before a program's line.
+pub const UNTAGGED_MARK: &str = "sce.";
 /// Everything after this on a line is the harness author's prose, never data.
 pub const PROSE: &str = "   <- ";
 
@@ -29,6 +38,22 @@ pub enum Layout {
     Dir,
 }
 
+/// The directory of `platform`'s runs, where `hardware` is the project's: PS4's is that itself.
+pub fn dir_of(hardware: &Path, platform: &str) -> PathBuf {
+    match platform {
+        DEFAULT_PLATFORM => hardware.to_path_buf(),
+        other => hardware.join(other),
+    }
+}
+
+/// [`dir_of`] as the repository names it: `hardware/`, `hardware/ps5/`.
+pub fn shown_dir(platform: &str) -> String {
+    match platform {
+        DEFAULT_PLATFORM => "hardware/".into(),
+        other => format!("hardware/{other}/"),
+    }
+}
+
 /// A run's record: where it is, where the files it names are, and the id its place gives it.
 pub struct Manifest {
     pub path: PathBuf,
@@ -36,21 +61,51 @@ pub struct Manifest {
     pub dir: PathBuf,
     pub id: String,
     pub layout: Layout,
+    /// The platform whose runs lie where this one does.
+    pub platform: &'static str,
 }
 
 impl Manifest {
     /// Where a file of the run lies, as the repository names it.
     pub fn shown(&self, file: &str) -> String {
+        let dir = shown_dir(self.platform);
         match self.layout {
-            Layout::Flat => format!("hardware/{file}"),
-            Layout::Dir => format!("hardware/{}/{file}", self.id),
+            Layout::Flat => format!("{dir}{file}"),
+            Layout::Dir => format!("{dir}{}/{file}", self.id),
         }
     }
 }
 
-/// Every run under `dir`, flat or a directory, in the order of their ids.
-pub fn manifests(dir: &Path) -> Result<Vec<Manifest>, String> {
+/// Every run under `hardware`, of every platform, in the order of their ids. An id is one run's: a
+/// source cites a run by it alone, so two platforms with the same one are refused.
+pub fn manifests(hardware: &Path) -> Result<Vec<Manifest>, String> {
     let mut out = Vec::new();
+    for platform in PLATFORMS {
+        out.extend(manifests_of(hardware, platform)?);
+    }
+    out.sort_by(|a, b| a.id.cmp(&b.id).then(a.path.cmp(&b.path)));
+    let twice = out
+        .windows(2)
+        .find(|w| w[0].id == w[1].id && w[0].platform != w[1].platform);
+    match twice {
+        Some(w) => Err(format!(
+            "{} and {}: a run's id is one run's, whatever its platform",
+            w[0].path.display(),
+            w[1].path.display()
+        )),
+        None => Ok(out),
+    }
+}
+
+/// Every run of `platform` under `hardware`, flat or a directory, in the order of their ids. A
+/// platform but PS4 may have no directory there, and then it has no runs.
+pub fn manifests_of(hardware: &Path, platform: &'static str) -> Result<Vec<Manifest>, String> {
+    let dir = &dir_of(hardware, platform);
+    let mut out = Vec::new();
+    if platform != DEFAULT_PLATFORM && !dir.exists() {
+        return Ok(out);
+    }
+    let others = |name: &str| name != DEFAULT_PLATFORM && PLATFORMS.contains(&name);
     for path in std::fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .filter_map(|e| e.ok().map(|e| e.path()))
@@ -66,7 +121,10 @@ pub fn manifests(dir: &Path) -> Result<Vec<Manifest>, String> {
                 dir: dir.to_path_buf(),
                 id,
                 layout: Layout::Flat,
+                platform,
             });
+        } else if platform == DEFAULT_PLATFORM && others(&id) {
+            continue;
         } else if path.join(RUN_RECORD).is_file() {
             let id = path
                 .file_name()
@@ -78,6 +136,7 @@ pub fn manifests(dir: &Path) -> Result<Vec<Manifest>, String> {
                 dir: path,
                 id,
                 layout: Layout::Dir,
+                platform,
             });
         }
     }
@@ -85,13 +144,24 @@ pub fn manifests(dir: &Path) -> Result<Vec<Manifest>, String> {
     Ok(out)
 }
 
-/// The id of every run recorded under `dir` (`hardware/<run>.json` of [`RUN_SCHEMA`], or
+/// The platform of [`PLATFORMS`] that `platform` names.
+fn stated(platform: &str) -> Option<&'static str> {
+    PLATFORMS.iter().copied().find(|p| *p == platform)
+}
+
+/// The runs of `platform` under `hardware`, none where they cannot be read.
+fn readable(hardware: &Path, platform: &str) -> Vec<Manifest> {
+    stated(platform)
+        .and_then(|p| manifests_of(hardware, p).ok())
+        .unwrap_or_default()
+}
+
+/// The id of every run of `platform` recorded under `hardware` (`hardware/<run>.json` of [`RUN_SCHEMA`], or
 /// `hardware/<run>/run.json` of [`RUN_DIR_SCHEMA`]), sorted: a run's id begins with its date, so the
 /// last is the most recent. What a doc's source may cite (ps4-abi decision-24). A directory that cannot be
 /// read has none.
-pub fn run_ids(dir: &Path) -> Vec<String> {
-    let mut out: Vec<String> = manifests(dir)
-        .unwrap_or_default()
+pub fn run_ids(hardware: &Path, platform: &str) -> Vec<String> {
+    let mut out: Vec<String> = readable(hardware, platform)
         .iter()
         .filter_map(|m| {
             let doc: Value = serde_json::from_str(&std::fs::read_to_string(&m.path).ok()?).ok()?;
@@ -128,11 +198,11 @@ pub struct RunCall {
     pub lines: Vec<(usize, String)>,
 }
 
-/// Every tag of every run under `dir` whose record names the function it called: a flat run's
+/// Every tag of every run of `platform` under `hardware` whose record names the function it called: a flat run's
 /// targets, a directory run's targets and calls. A run whose record or log cannot be read has none.
-pub fn run_calls(dir: &Path) -> Vec<RunCall> {
+pub fn run_calls(hardware: &Path, platform: &str) -> Vec<RunCall> {
     let mut out = Vec::new();
-    for m in manifests(dir).unwrap_or_default() {
+    for m in readable(hardware, platform) {
         let Some(doc) = std::fs::read_to_string(&m.path)
             .ok()
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
@@ -177,13 +247,22 @@ pub fn run_calls(dir: &Path) -> Vec<RunCall> {
     out
 }
 
-/// Each `<118>sce.<tag>` line of a klog as (line number, tag, data), the prose cut off. Lenient,
+/// What a line of a cut klog has after the harness's mark: `<tag> <data>`. A PS4's klog puts `<118>`
+/// before the mark; a PS5's does not, and its line begins with it (atl-107.120).
+pub fn harness_line(line: &str) -> Option<&str> {
+    match line.split_once(MARK) {
+        Some((_, body)) => Some(body),
+        None => line.strip_prefix(UNTAGGED_MARK),
+    }
+}
+
+/// Each line of a klog with the harness's mark as (line number, tag, data), the prose cut off. Lenient,
 /// for display: atlas-measure's `hardware::parse` is what the ingest holds a klog to.
 fn run_lines(text: &str) -> Vec<(usize, String, String)> {
     text.lines()
         .enumerate()
         .filter_map(|(i, l)| {
-            let (_, body) = l.split_once(MARK)?;
+            let body = harness_line(l)?;
             let (tag, data) = body.split_once(' ').unwrap_or((body, ""));
             let data = data.split(PROSE).next().unwrap_or("").trim();
             Some((i + 1, tag.to_string(), data.to_string()))

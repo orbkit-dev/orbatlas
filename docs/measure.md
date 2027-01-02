@@ -156,7 +156,7 @@ a directory of files, one per kind of fact:
 measured/<platform>/<library>/<kind>.json                    the platform's reference firmware
 measured/<platform>/firmware/<fw>/<library>/<kind>.json      another firmware
 measured/<platform>/callers/<corpus>/<library>/<kind>.json   a caller corpus beyond the system modules
-measured/<platform>/hardware/<library>.json                  a console's runs (PS4's; unchanged)
+measured/<platform>/hardware/<library>.json                  a console's runs on that platform
 measured/<platform>/images/<image>/kernel.json               an image no library's kernel record is of
 measured/<platform>/<library>/identity.json                  the same code across images (decision-31)
 measured/<platform>/images/<image>/identity.json             the same, of an image no library reads
@@ -1032,8 +1032,8 @@ every other platform `store.needs` names a firmware of, each from its own root (
 - every `firmware/<fw>/<lib>/`, at its own firmware;
 - every `callers/<id>/<lib>/`, from the store's corpus `<platform>/callers/<id>`, using the corpus
   name and budget its `core.json` records (ps4-abi's `ingest-callers --regenerate`);
-- PS4's `hardware/` and each `firmware/<fw>/hardware/`, from the project's hardware/ and
-  external/ps4libdoc, exactly as `ingest-klog` writes them. The raw captures are checked by
+- each platform's `hardware/` and `firmware/<fw>/hardware/`, from the project's hardware/ and
+  external/ps4libdoc (a PS5's runs from the exports in `measured/ps5/`), exactly as `ingest-klog` writes them. The raw captures are checked by
   `ingest-klog --raw`, not here.
 - the platform's identity files ([above](#the-same-code-across-images)), from every image of the
   reference firmware in the store: made together every run, since a class spans images; then only

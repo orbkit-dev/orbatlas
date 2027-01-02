@@ -12,7 +12,7 @@
 //! - `measured`: a measured/ it changes regenerated from the reviewer's store (`measure --all
 //!   --check` over the head), a firmware the store lacks cannot be verified;
 //! - `hardware`: a console run it adds: its klog and record, each its own mask of the user id
-//!   (decision-14), and measured/ps4/hardware what `ingest-klog` gives the runs.
+//!   (decision-14), and measured/<platform>/hardware what `ingest-klog` gives the runs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -652,7 +652,7 @@ pub(crate) fn measured(
 }
 
 /// `hardware`: each console run the pull request adds or changes under hardware/: its klog with
-/// its record, neither holding a user id unmasked (decision-14), and measured/hardware what
+/// its record, neither holding a user id unmasked (decision-14), and measured/<platform>/hardware what
 /// `ingest-klog` gives the head's runs. The raw capture is the owner's and never published, so a
 /// klog is held to the cut's rule here, never to its capture.
 pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
@@ -776,9 +776,13 @@ pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
             ));
         }
     }
-    // measured/hardware is what ingest-klog gives the head's runs, byte for byte.
-    let given =
-        crate::commands::klog::given(&head.join("hardware"), &head.join("external/ps4libdoc"));
+    // measured/<platform>/hardware is what ingest-klog gives the head's runs, byte for byte.
+    let measured = head.join("measured");
+    let given = crate::commands::klog::given(
+        &head.join("hardware"),
+        &head.join("external/ps4libdoc"),
+        &measured,
+    );
     match given {
         Err(e) => {
             bad += 1;
@@ -792,13 +796,22 @@ pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
                 let doc: serde_json::Value = serde_json::from_str(&g.text).unwrap_or_default();
                 all.extend(atlas_format::hardware::values::not_counted(&doc));
             }
-            all.retain(|(run, _)| runs.contains(run));
+            // A PS5's run lies under hardware/ps5/, and its files name it by its id alone.
+            let ids: BTreeSet<&str> = runs
+                .iter()
+                .map(|r| r.rsplit('/').next().unwrap_or(r))
+                .collect();
+            all.retain(|(run, _)| ids.contains(run.as_str()));
             all.sort_by_key(|(_, line)| !line.starts_with("the record leaves out"));
             apart += all.len();
             lines.extend(all.iter().map(|(run, line)| format!("{run}: {line}")));
             let mut there = BTreeSet::new();
-            for (dir, under) in hardware_dirs(head) {
-                for f in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            for under in crate::commands::klog::hardware_dirs(&measured) {
+                for f in std::fs::read_dir(measured.join(&under))
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                {
                     let name = f.file_name().to_string_lossy().into_owned();
                     if name.ends_with(".json") {
                         there.insert(format!("{under}/{name}"));
@@ -806,14 +819,13 @@ pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
                 }
             }
             for g in &given {
-                // A console's runs are PS4's: measured/ps4/ (decision-26).
-                let rel = format!("{}/{}", atlas_format::conventions::DEFAULT_PLATFORM, g.rel);
-                there.remove(&rel);
+                let rel = &g.rel;
+                there.remove(rel);
                 for f in &g.faults {
                     bad += 1;
                     lines.push(format!("measured/{rel}: {f}"));
                 }
-                let now = std::fs::read_to_string(head.join("measured").join(&rel)).ok();
+                let now = std::fs::read_to_string(measured.join(rel)).ok();
                 match now {
                     Some(t) if t == g.text => {}
                     Some(_) => {
@@ -861,21 +873,6 @@ pub(crate) fn hardware(files: &[ChangedFile], head: &Path) -> ReviewCheck {
         lines,
     );
     found(c, facts)
-}
-
-/// measured/ps4/hardware and each measured/ps4/firmware/<fw>/hardware of a side, with its path
-/// below measured/: a console's runs are PS4's (decision-26).
-fn hardware_dirs(side: &Path) -> Vec<(std::path::PathBuf, String)> {
-    let ps4 = atlas_format::conventions::DEFAULT_PLATFORM;
-    let measured = atlas_format::layout::root(&side.join("measured"), ps4);
-    let mut out = vec![(measured.join("hardware"), format!("{ps4}/hardware"))];
-    for fw in atlas_format::roots::firmware_dirs(&measured) {
-        out.push((
-            measured.join("firmware").join(&fw).join("hardware"),
-            format!("{ps4}/firmware/{fw}/hardware"),
-        ));
-    }
-    out
 }
 
 /// ATL-72: a check made on PS4 and again on another platform the review touches, as one: the
@@ -1022,14 +1019,32 @@ mod tests {
     }
 
     /// Who accepts a run sees what its record leaves out and what it does not read, and the check
-    /// passes with it (atl-107.119). The run is invented. The control counts everything.
+    /// passes with it (atl-107.119), for a run on either platform (atl-107.120). The run is invented.
+    /// The controls count everything, and hold the PS5's run to a file that lies elsewhere.
     #[test]
     fn what_a_run_does_not_count_is_named_and_is_no_failure() {
+        for platform in ["ps4", "ps5"] {
+            a_run_says_what_it_does_not_count(platform);
+        }
+    }
+
+    fn a_run_says_what_it_does_not_count(platform: &str) {
+        let ps5 = platform == "ps5";
+        let below = if ps5 { "ps5/" } else { "" };
         let run = "2026-02-01-synth-lamps";
+        let moved = std::cell::Cell::new(false);
         let said = |broken: &str, left: bool| {
             let head = atlas_testkit::temp::TempDir::new().expect("fixture directory");
             let hardware = head.join("hardware");
-            std::fs::create_dir_all(&hardware).unwrap();
+            let runs = hardware.join(below);
+            std::fs::create_dir_all(&runs).unwrap();
+            let core = head.join("measured/ps5/libScePad/core.json");
+            std::fs::create_dir_all(core.parent().unwrap()).unwrap();
+            let exports = serde_json::json!({
+                "image": {"platform": "ps5", "firmware": "13.60",
+                          "source_path": "/system/common/lib/libScePad.sprx"},
+                "functions": {"YndgXqQVV7c": {}}});
+            std::fs::write(core, exports.to_string()).unwrap();
             std::fs::create_dir_all(head.join("external")).unwrap();
             std::os::unix::fs::symlink(
                 atlas_testkit::synthetic("hardware/ps4libdoc"),
@@ -1040,6 +1055,9 @@ mod tests {
                 stamp    firmware 11.008.001 (0x11008001), rc 0x00000000\n\
                 synth.note  done\n"
                 .to_string();
+            if ps5 {
+                log = log.replace("11.008.001 (0x11008001)", "13.590.001 (0x13590001)");
+            }
             for (round, who, state) in [
                 ("round 1, ", "RED", "1"),
                 ("round 1, ", "GREEN", "0"),
@@ -1070,23 +1088,32 @@ mod tests {
                              "GREEN": {"tag": "green", "did": "turned the green lamp on"},
                              "BROKEN": {"tag": "broken", "did": "turned the broken lamp on"}}}},
             });
+            if ps5 {
+                record["platform"] = "ps5".into();
+                record["firmware"] = "13.60".into();
+            }
             if left {
                 record["values"]["lamps"]["left_out"] =
                     serde_json::json!({"BROKEN": "the red lamp came on instead"});
                 record["unread"] =
                     serde_json::json!({"lamps": {"round 3, ": "the lamps were moved"}});
             }
-            std::fs::write(hardware.join(format!("{run}.klog")), log).unwrap();
-            std::fs::write(hardware.join(format!("{run}.json")), record.to_string()).unwrap();
-            for g in
-                crate::commands::klog::given(&hardware, &head.join("external/ps4libdoc")).unwrap()
-            {
-                let at = head.join("measured/ps4").join(&g.rel);
+            std::fs::write(runs.join(format!("{run}.klog")), log).unwrap();
+            std::fs::write(runs.join(format!("{run}.json")), record.to_string()).unwrap();
+            let measured = head.join("measured");
+            let external = head.join("external/ps4libdoc");
+            for g in crate::commands::klog::given(&hardware, &external, &measured).unwrap() {
+                assert_eq!(g.rel, format!("{platform}/hardware/libScePad.json"));
+                let rel = match moved.get() {
+                    true => g.rel.replace("ps5/", "ps4/"),
+                    false => g.rel,
+                };
+                let at = measured.join(&rel);
                 std::fs::create_dir_all(at.parent().unwrap()).unwrap();
                 std::fs::write(at, g.text).unwrap();
             }
             let file = ChangedFile {
-                path: format!("hardware/{run}.klog"),
+                path: format!("hardware/{below}{run}.klog"),
                 status: "A".into(),
             };
             super::hardware(&[file], &head)
@@ -1104,9 +1131,11 @@ mod tests {
             "lamps of libScePad:YndgXqQVV7c:arg1 +0x8 does not read line 8, which gave 0x4: \
              the lamps were moved",
             "no number is read from the lines of note",
-            "red of lamps +0x8: 0x1, did: turned the red lamp on. It rests on:\n\
-             2026-02-01-synth-lamps:   line 4: \"round 1, asked for RED: state 0x00000001\"\n\
-             2026-02-01-synth-lamps:   line 6: \"round 2, asked for RED: state 0x00000001\"\n",
+            &format!(
+                "red of lamps +0x8: 0x1, did: turned the red lamp on. It rests on:\n\
+                 {below}{run}:   line 4: \"round 1, asked for RED: state 0x00000001\"\n\
+                 {below}{run}:   line 6: \"round 2, asked for RED: state 0x00000001\"\n"
+            ),
             "line 8 of lamps is read by no group and has state 0x4: \
              \"round 3, asked for RED: state 0x00000004\"",
         ] {
@@ -1116,5 +1145,20 @@ mod tests {
         assert_eq!(all.outcome, Outcome::Pass, "{all:?}");
         assert!(!all.said.contains("does not count"), "{all:?}");
         assert!(!all.lines.join("\n").contains("leaves out"), "{all:?}");
+        moved.set(true);
+        let elsewhere = said("2", false);
+        assert_eq!(
+            elsewhere.outcome,
+            if ps5 { Outcome::Fail } else { Outcome::Pass }
+        );
+        let lines = elsewhere.lines.join("\n");
+        assert_eq!(
+            lines.contains("measured/ps5/hardware/libScePad.json: missing"),
+            ps5
+        );
+        assert_eq!(
+            lines.contains("measured/ps4/hardware/libScePad.json: no run gives it"),
+            ps5
+        );
     }
 }

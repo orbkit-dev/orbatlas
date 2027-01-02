@@ -16,7 +16,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use atlas_format::validate::hardware::validate;
+use atlas_format::layout::Entry;
+use atlas_format::validate::hardware::{validate, validate_file};
 use atlas_measure::hardware::{self, ingest};
 use serde_json::{json, Value};
 
@@ -104,40 +105,40 @@ fn synthetic(name: &str) -> Value {
     serde_json::from_str(&synthetic_text(name)).expect("JSON")
 }
 
-/// Every `measured/hardware/*.json` at orbdata's HEAD, by its name, parsed.
+/// Every console's file below `measured`, by its path there (`ps4/hardware/<lib>.json`).
+fn console_files(measured: &Path) -> BTreeMap<String, String> {
+    let of_a_console = |(_, entry): &(String, Entry)| *entry == Entry::Hardware;
+    let text = |rel: &str| std::fs::read_to_string(measured.join(rel)).expect("read");
+    atlas_format::layout::every(measured)
+        .into_iter()
+        .filter(of_a_console)
+        .map(|(rel, _)| (rel.clone(), text(&rel)))
+        .collect()
+}
+
+/// [`console_files`] of orbdata's HEAD, parsed.
 fn head_files() -> BTreeMap<String, Value> {
-    let dir = head().join("measured/ps4/hardware");
-    let mut out = BTreeMap::new();
-    for entry in std::fs::read_dir(&dir)
-        .expect("measured/ps4/hardware")
-        .flatten()
-    {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.ends_with(".json") && entry.path().is_file() {
-            let text = std::fs::read_to_string(entry.path()).expect("read");
-            out.insert(name, serde_json::from_str(&text).expect("JSON"));
-        }
-    }
-    out
+    let files = console_files(&head().join("measured"));
+    let parsed = |(rel, text): (String, String)| (rel, serde_json::from_str(&text).expect("JSON"));
+    files.into_iter().map(parsed).collect()
 }
 
 // --- the rules over orbdata's HEAD ------------------------------------------------------------------
 
-/// What [`ingest`] gives `runs` that differs from `committed` (file name → text): a file one has and
-/// the other not, or one they hold differently.
-fn stale(runs: &Path, committed: &Path) -> Vec<String> {
-    let files = ingest(runs, &head().join("external/ps4libdoc")).expect("ingests");
-    let on_disk: BTreeMap<String, String> = std::fs::read_dir(committed)
-        .expect("measured/ps4/hardware exists")
-        .flatten()
-        .filter(|e| e.path().is_file())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| n.ends_with(".json"))
-        .map(|n| {
-            let text = std::fs::read_to_string(committed.join(&n)).expect("read");
-            (n, text)
+/// What the klogs under `runs` give, every platform's, that differs from the console's files of
+/// `measured`: a file one has and the other not, or one they hold differently.
+fn stale(runs: &Path, measured: &Path) -> Vec<String> {
+    let external = head().join("external/ps4libdoc");
+    let roots = hardware::ingest_roots(runs, &external, measured, atlas_format::firmware::ROWS);
+    let files: BTreeMap<String, String> = roots
+        .expect("ingests")
+        .into_iter()
+        .flat_map(|(root, files)| {
+            let named = move |(n, t)| (format!("{}/hardware/{n}", root.dir()), t);
+            files.into_iter().map(named)
         })
         .collect();
+    let on_disk = console_files(measured);
     let mut out: Vec<String> = files
         .iter()
         .filter(|(n, t)| on_disk.get(*n) != Some(t))
@@ -157,7 +158,7 @@ fn stale(runs: &Path, committed: &Path) -> Vec<String> {
 /// committed file.
 #[test]
 fn heads_measured_hardware_is_exactly_what_its_klogs_give() {
-    let committed = head().join("measured/ps4/hardware");
+    let committed = head().join("measured");
     assert_eq!(
         stale(&head().join("hardware"), &committed),
         Vec::<String>::new()
@@ -189,7 +190,7 @@ fn every_file_of_heads_measured_hardware_is_valid() {
     let files = head_files();
     assert!(!files.is_empty(), "HEAD's measured/hardware holds a file");
     for (name, doc) in &files {
-        let faults = validate(doc);
+        let faults = validate_file(doc, Path::new(name));
         assert!(faults.is_empty(), "{name}: {faults:?}");
     }
     let (name, mut doc) = files
@@ -207,7 +208,8 @@ fn every_file_of_heads_measured_hardware_is_valid() {
         .find(|r| r["size"]["bytes"].is_u64())
         .expect("a size");
     sized["size"]["bytes"] = json!(sized["size"]["bytes"].as_u64().unwrap_or(0) + 4);
-    let codes: Vec<&str> = validate(&doc).into_iter().map(|f| f.code).collect();
+    let faults = validate_file(&doc, Path::new(&name));
+    let codes: Vec<&str> = faults.into_iter().map(|f| f.code).collect();
     assert!(
         codes.contains(&"size-disagrees-with-observation"),
         "{name}: {codes:?}"
@@ -630,7 +632,10 @@ use atlas_format::firmware;
 fn the_reference_stamp_and_only_it_maps_to_11_00() {
     assert_eq!("11.00", atlas_format::conventions::REFERENCE);
     assert_eq!(("11.008.001", 0x1100_8001), firmware::REFERENCE_STAMP);
-    assert_eq!(Ok("11.00"), firmware::of_stamp("11.008.001", "11008001"));
+    assert_eq!(
+        Ok("11.00"),
+        firmware::of_stamp("ps4", "11.008.001", "11008001")
+    );
     // The controls: another version, and each field of the reference row alone.
     for (string, hex) in [
         ("11.508.001", "11508001"),
@@ -640,14 +645,14 @@ fn the_reference_stamp_and_only_it_maps_to_11_00() {
         ("11.008.001", "not hex"),
     ] {
         assert!(
-            firmware::of_stamp(string, hex).is_err(),
+            firmware::of_stamp("ps4", string, hex).is_err(),
             "{string} (0x{hex}) mapped to the reference"
         );
     }
-    assert_eq!(Ok("11.00"), firmware::of_record(Some("11.00")));
-    assert_eq!(Ok("11.00"), firmware::of_record(Some("11.008.001")));
+    assert_eq!(Ok("11.00"), firmware::of_record("ps4", Some("11.00")));
+    assert_eq!(Ok("11.00"), firmware::of_record("ps4", Some("11.008.001")));
     for named in [Some("11.50"), Some("11.0"), Some("11.508.001"), None] {
-        assert!(firmware::of_record(named).is_err(), "{named:?}");
+        assert!(firmware::of_record("ps4", named).is_err(), "{named:?}");
     }
 }
 
@@ -715,13 +720,15 @@ fn an_unstamped_run_is_held_to_the_reference_by_its_record() {
     );
 }
 
-/// What is wrong with a measured/hardware file's runs: one not of the reference firmware, or a stamp
+/// What is wrong with a console's file's runs: one not of its platform's base firmware, or a stamp
 /// whose SwVersion fields do not say they are a reading. And how many stamps were seen.
 fn off_reference(name: &str, doc: &Value) -> (Vec<String>, usize) {
     let mut wrong = Vec::new();
     let mut stamps = 0;
     for (id, run) in doc["runs"].as_object().into_iter().flatten() {
-        if run["reference_firmware"] != "11.00" {
+        let platform = atlas_format::hardware::run_platform(run);
+        let base = atlas_format::firmware::base(platform);
+        if run["reference_firmware"].as_str() != base {
             wrong.push(format!("{name} {id}: not of the reference firmware"));
         }
         if run["stamp"].get("sw_version").is_some() {

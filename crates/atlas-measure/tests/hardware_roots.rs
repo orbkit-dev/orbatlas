@@ -8,13 +8,18 @@
 
 use std::path::PathBuf;
 
-use atlas_format::firmware::{self, Row};
+use atlas_format::firmware::{self, Root, Row};
 use atlas_measure::hardware;
 use serde_json::{json, Value};
 
 /// The synthetic runs' ps4libdoc tables (atlas-testkit's synthetic/hardware).
 fn external() -> PathBuf {
     atlas_testkit::synthetic("hardware/ps4libdoc")
+}
+
+/// No measured/: a PS4 run is held to ps4libdoc's lists, and reads nothing of it.
+fn unmeasured() -> PathBuf {
+    PathBuf::from("/nonexistent/measured")
 }
 
 struct Scratch(atlas_testkit::temp::TempDir);
@@ -70,18 +75,19 @@ fn stamped_run(stamp: &str, value: &str, record_fw: &str) -> Scratch {
 fn a_run_stamped_with_a_second_row_lands_in_that_roots_hardware_file() {
     let rows = [firmware::ROWS[0], NINE];
     let s = stamped_run("9.008.001", "09008001", "9.00");
-    let roots = hardware::ingest_roots(&s.0, &external(), &rows).expect("ingests");
-    assert_eq!(vec!["firmware/9.00"], roots.keys().collect::<Vec<_>>());
-    let files = &roots["firmware/9.00"];
+    let roots = hardware::ingest_roots(&s.0, &external(), &unmeasured(), &rows).expect("ingests");
+    let dirs: Vec<String> = roots.keys().map(Root::dir).collect();
+    assert_eq!(vec!["ps4/firmware/9.00"], dirs);
+    let files = &roots[&Root::of(&NINE)];
     let (name, text) = files.iter().next().expect("a file");
     let doc: Value = serde_json::from_str(text).expect("JSON");
     let run = &doc["runs"][STAMPED];
     assert_eq!("9.00", run["firmware_row"], "{name}");
     assert!(run.get("reference_firmware").is_none());
     assert!(
-        atlas_format::validate::hardware::validate_at(&doc, "9.00").is_empty(),
+        atlas_format::validate::hardware::validate_at(&doc, "ps4", "9.00").is_empty(),
         "{:?}",
-        atlas_format::validate::hardware::validate_at(&doc, "9.00")
+        atlas_format::validate::hardware::validate_at(&doc, "ps4", "9.00")
     );
     // The control: that file in the reference root is refused, as a reference-root run carrying the
     // second row.
@@ -90,33 +96,38 @@ fn a_run_stamped_with_a_second_row_lands_in_that_roots_hardware_file() {
         .any(|f| f.code == "off-reference-firmware"));
     // And the reference run in the other root is refused there.
     let reference = stamped_run("11.008.001", "11008001", "11.00");
-    let roots = hardware::ingest_roots(&reference.0, &external(), &rows).expect("ingests");
+    let roots =
+        hardware::ingest_roots(&reference.0, &external(), &unmeasured(), &rows).expect("ingests");
     let doc: Value =
-        serde_json::from_str(roots[""].values().next().expect("a file")).expect("JSON");
+        serde_json::from_str(roots[&Root::of(&rows[0])].values().next().expect("a file"))
+            .expect("JSON");
     assert!(atlas_format::validate::hardware::validate(&doc).is_empty());
-    assert!(atlas_format::validate::hardware::validate_at(&doc, "9.00")
-        .iter()
-        .any(|f| f.code == "off-root-firmware"));
+    assert!(
+        atlas_format::validate::hardware::validate_at(&doc, "ps4", "9.00")
+            .iter()
+            .any(|f| f.code == "off-root-firmware")
+    );
 }
 
 #[test]
 fn a_stamp_no_row_states_or_another_rows_record_is_refused() {
     // Without the second row, the stamp matches no row of the stated table.
     let s = stamped_run("9.008.001", "09008001", "9.00");
-    let e = hardware::ingest_roots(&s.0, &external(), firmware::ROWS).expect_err("refused");
+    let e = hardware::ingest_roots(&s.0, &external(), &unmeasured(), firmware::ROWS)
+        .expect_err("refused");
     assert!(e.contains("nor any other row of the firmware table"), "{e}");
     let e = hardware::ingest(&s.0, &external()).expect_err("refused");
     assert!(e.contains("nor any other row"), "{e}");
     // With it, a record naming the reference row over a stamp of the second is refused.
     let rows = [firmware::ROWS[0], NINE];
     let mixed = stamped_run("9.008.001", "09008001", "11.00");
-    let e = hardware::ingest_roots(&mixed.0, &external(), &rows).expect_err("refused");
+    let e =
+        hardware::ingest_roots(&mixed.0, &external(), &unmeasured(), &rows).expect_err("refused");
     assert!(
         e.contains("the stamp says firmware 9.008.001, the row of 9.00, and the record names the row of 11.00"),
         "{e}"
     );
-    // The stated table: the reference row, unchanged, and both PS5 dumps (ATL-66.2, ATL-66.9),
-    // which no run stamped.
+    // The stated table: the reference row, unchanged, and both PS5 dumps (ATL-66.2, ATL-66.9).
     assert_eq!(
         vec![("ps4", "11.00"), ("ps5", "7.00"), ("ps5", "13.60")],
         firmware::ROWS
@@ -127,35 +138,19 @@ fn a_stamp_no_row_states_or_another_rows_record_is_refused() {
     assert_eq!(("11.008.001", 0x1100_8001), firmware::REFERENCE_STAMP);
 }
 
-/// ATL-66.2, ATL-66.9: rows no console run has stamped (PS5 7.00 and 13.60, read from dumps) are
-/// no run's rows: a record naming either firmware is refused. The control: the same row with a
-/// hypothetical stamp is the record's.
+/// ATL-66.2: a row no console run has stamped (PS5 7.00, read from a dump) is no run's row: a
+/// record naming its firmware is refused. The control: the same row with a hypothetical stamp is
+/// the record's.
 #[test]
 fn a_row_no_run_stamped_is_no_records_row() {
-    for (name, stamp) in [
-        ("7.00", ("7.000.044", 0x0700_0044)),
-        ("13.60", ("13.600.007", 0x1360_0007)),
-    ] {
-        let e = firmware::row_of_record(firmware::ROWS, Some(name)).expect_err("no stamp");
-        assert!(
-            e.contains(&format!("the record says firmware {name}")),
-            "{e}"
-        );
-        assert!(
-            e.contains(&format!("ps5 {name} (no run stamped it)")),
-            "{e}"
-        );
-        let row = firmware::ROWS
-            .iter()
-            .find(|r| r.platform == "ps5" && r.firmware == name)
-            .expect("a stated dump row");
-        let stamped = Row {
-            stamp: Some(stamp),
-            ..*row
-        };
-        assert_eq!(
-            Ok(&stamped),
-            firmware::row_of_record(&[firmware::ROWS[0], stamped], Some(name))
-        );
-    }
+    let named = |rows: &[Row]| firmware::row_of_record(rows, "ps5", Some("7.00")).copied();
+    let e = named(firmware::ROWS).expect_err("no stamp");
+    assert!(e.contains("the record says firmware 7.00"), "{e}");
+    assert!(e.contains("ps5 7.00 (no run stamped it)"), "{e}");
+    let row = firmware::ROWS.iter().find(|r| r.firmware == "7.00");
+    let stamped = Row {
+        stamp: Some(("7.000.044", 0x0700_0044)),
+        ..*row.expect("a stated dump row")
+    };
+    assert_eq!(Ok(stamped), named(&[firmware::ROWS[0], stamped]));
 }

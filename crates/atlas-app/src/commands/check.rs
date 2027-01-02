@@ -109,7 +109,7 @@ pub fn check(c: &Check, settings: &Settings, io: &mut Io<'_>) -> i32 {
             &inputs.names,
             &measurements,
             store_of(c),
-            std::env::current_dir().ok().as_deref(),
+            project_of(&inputs.names_path).as_deref(),
         );
         unverified_said(&inputs.names_path, &unverified, io);
         faults.extend(held);
@@ -425,12 +425,8 @@ fn check_annotations(path: &str, measured: Option<&str>, c: &Check, io: &mut Io<
         }
     };
     let mut report = crate::global_index::report_from(&doc, &measured, store_of(c));
-    let (held, unverified) = crate::reading::faults_at(
-        &doc,
-        &[&measured],
-        store_of(c),
-        std::env::current_dir().ok().as_deref(),
-    );
+    let (held, unverified) =
+        crate::reading::faults_at(&doc, &[&measured], store_of(c), project_of(path).as_deref());
     report.faults.extend(held);
     unverified_said(path, &unverified, io);
     for w in &report.pending {
@@ -588,6 +584,24 @@ fn carry_faults(
         &|n| known.get(n).map(|k| k.name.clone()),
         docs,
     ))
+}
+
+/// The project that the file `path` is of: the directory that holds its names/ or annotations/ beside
+/// a measured/, wherever `check` runs, also inside that directory (atl-107.120), else the one it
+/// runs in.
+fn project_of(path: &str) -> Option<PathBuf> {
+    let of = |p: &Path| {
+        p.file_name()
+            .is_some_and(|n| n == "names" || n == "annotations")
+    };
+    std::path::absolute(path)
+        .unwrap_or_else(|_| path.into())
+        .ancestors()
+        .filter(|p| of(p))
+        .filter_map(Path::parent)
+        .find(|root| root.join("measured").is_dir())
+        .map(Path::to_path_buf)
+        .or_else(|| std::env::current_dir().ok())
 }
 
 /// The root a measurement's directory is in and its library, from `<root>/<lib>/`.

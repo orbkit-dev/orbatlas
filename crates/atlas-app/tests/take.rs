@@ -618,7 +618,7 @@ fn structure_project(tag: &str) -> (atlas_testkit::temp::TempDir, PathBuf, serde
             .join(format!("measured/ps5/{}", tiny::TINY)),
     );
     let source_at = source_measurement["functions"][&first.function]["address"].clone();
-    let portable = |parts: &[&str]| json!({"kind": "console-run", "run": "synthetic-take-reading", "for": parts});
+    let portable = |parts: &[&str]| json!({"kind": "freebsd", "commit": "0123456789ab", "at": "synthetic-take-reading.h:1", "for": parts});
     let function = |name| {
         json!({"function": name, "returns": "int32_t", "ready": true,
         "params": [{"name": "path", "type": "const char *", "sources": [portable(&["name", "type"])]}],
@@ -631,7 +631,7 @@ fn structure_project(tag: &str) -> (atlas_testkit::temp::TempDir, PathBuf, serde
                 {"offset": 0, "name": "head", "type": "uint32_t"},
                 {"offset": 4, "name": "mode", "type": "int32_t"},
                 {"offset": 8, "name": "tail", "type": "uint8_t[16]"}],
-            "sources": [portable(&["structure"]), {"kind": "console-run", "run": "synthetic-take-reading", "for": ["binding"], "key": keys[1]}]}]});
+            "sources": [portable(&["structure"]), {"kind": "freebsd", "commit": "0123456789ab", "at": "synthetic-take-reading.h:1", "for": ["binding"], "key": keys[1]}]}]});
     for field in doc["structures"][0]["fields"].as_array_mut().unwrap() {
         field["sources"] = json!([{"kind": "reading", "image": "libSceTiny.sprx", "at": source_at, "for": ["name", "type"]}]);
     }
@@ -916,7 +916,7 @@ fn a_take_uses_the_destinations_annotation_reading_with_missing_file_control() {
         tiny::TINY,
     );
     assert!(annotations.is_file());
-    let portable = |parts: &[&str]| json!({"kind": "console-run", "run": "synthetic-destination-reading", "for": parts});
+    let portable = |parts: &[&str]| json!({"kind": "freebsd", "commit": "0123456789ab", "at": "synthetic-destination-reading.h:1", "for": parts});
     let source_doc = json!({"schema": atlas_choices::names::SCHEMA, "library": tiny::TINY,
         "functions": [{"function": tiny::TAKE_FROM_PS5, "ready": true, "returns": "int32_t",
             "params": [{"name": "value", "type": "int32_t", "sources": [portable(&["name", "type"])]}],

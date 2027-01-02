@@ -960,7 +960,7 @@ impl<'a, 'b> Sink<'a, 'b> {
 /// check.sh), each platform's under `measured/<platform>/` (decision-26): each library's directory
 /// from the store at the reference firmware and each `firmware/<fw>/<lib>/` at its own, both as
 /// `--library` finds their inputs; each `callers/<id>/<lib>/` from the corpus `<id>` with what its
-/// `core.json` records of the corpus; and PS4's `hardware/` (and each `firmware/<fw>/hardware/`)
+/// `core.json` records of the corpus; and each platform's `hardware/` (and `firmware/<fw>/hardware/`)
 /// from the project's hardware/ as `ingest-klog` gives it. Every file is produced through the same
 /// path as `check`, then written only if its bytes differ. Equal files retain their bytes and
 /// mtimes. Written into `out` (by default the project's measured/), or with `check` compared with
@@ -1166,15 +1166,15 @@ pub fn all_into(
     if cancelled() {
         return Ran::Cancelled;
     }
-    // A console's runs are PS4's: measured/ps4/hardware/ (decision-26).
-    match super::klog::given(&hardware, &external) {
+    // A console's runs: measured/<platform>/hardware/ (decision-26, atl-107.120). What a PS5 run
+    // called is held to PS5's own libraries as this run has made them.
+    match super::klog::given(&hardware, &external, to) {
         Ok(given) => {
             for g in given {
-                let rel = format!("{}{}", platform_dir(PS4), g.rel);
                 for f in &g.faults {
-                    sink.fail(&format!("{}:{f}", measured.join(&rel).display()));
+                    sink.fail(&format!("{}:{f}", measured.join(&g.rel).display()));
                 }
-                sink.emit(&rel, &g.text);
+                sink.emit(&g.rel, &g.text);
             }
         }
         Err(e) => sink.fail(&format!("FAILED  {e}")),

@@ -8,8 +8,8 @@
 //!
 //! The entry is the other platform's as it applies at its declared version (a `when` variant
 //! covering it, else the unscoped entry), written whole with `from` naming that platform: its
-//! parts and their portable sources. Image-bound sources stay there; the parts they backed
-//! need a reading here. Its platform's own judgement and words (`ready`,
+//! parts and their portable sources. Sources bound to an image or to a console's run stay there; the
+//! parts they backed need a reading here. Its platform's own judgement and words (`ready`,
 //! `note`), its versions (`when`) and its own record of where it came from (`from`) are not taken;
 //! this platform's note and versions stay. The structures bound to the function's arguments or to
 //! what it returns that this platform has no entry of are taken with it, likewise. Nothing here
@@ -222,29 +222,29 @@ fn taken(source: &Map<String, Value>, from: &str) -> Map<String, Value> {
         .filter(|(k, _)| !NOT_TAKEN.contains(&k.as_str()))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    strip_image_sources(&mut out);
+    strip_platform_sources(&mut out);
     out.insert("from".into(), Value::String(from.to_string()));
     out
 }
 
 /// Every nested holder is subject to the gate's image binding, including error names,
 /// parameters, chosen arity and structure fields. No addresses are translated.
-fn strip_image_sources(entry: &mut Map<String, Value>) {
+fn strip_platform_sources(entry: &mut Map<String, Value>) {
     for (key, value) in entry {
         if key == "sources" {
             if let Some(sources) = value.as_array_mut() {
-                // What is known of a run is of the platform it was made on.
+                // A console's run is of the platform it was made on (atl-107.120).
                 sources.retain(|s| {
-                    crate::reading::source_image(s).is_none() && s["kind"] != names::MODEL_RUN
+                    crate::reading::source_image(s).is_none() && !names::cites_a_run(s)
                 });
             }
         } else {
             match value {
-                Value::Object(object) => strip_image_sources(object),
+                Value::Object(object) => strip_platform_sources(object),
                 Value::Array(values) => {
                     for value in values {
                         if let Some(object) = value.as_object_mut() {
-                            strip_image_sources(object);
+                            strip_platform_sources(object);
                         }
                     }
                 }
@@ -453,7 +453,7 @@ mod tests {
             // A new schema kind must be considered explicitly by this test.
             assert_eq!(fields.contains(&"image"), image_bound, "{kind}");
             // A run's value is of the platform it was made on, as an image's line is.
-            let image_bound = image_bound || *kind == names::MODEL_RUN;
+            let image_bound = image_bound || matches!(*kind, "console-run" | names::MODEL_RUN);
             let part = if matches!(*kind, "measurement" | names::MODEL_RUN) {
                 "type"
             } else {
@@ -496,7 +496,7 @@ mod tests {
                 mixed["functions"][0]["params"][0]["sources"]
                     .as_array_mut()
                     .unwrap()
-                    .push(json!({"kind": "console-run", "run": "synthetic-run", "for": [part]}));
+                    .push(json!({"kind": "freebsd", "commit": "synthetic", "at": "synthetic.h:1", "for": [part]}));
                 let portable = offer(&nid(), "ps4", &mixed, &measured(), None, &[]).unwrap();
                 assert!(open(&portable).is_empty(), "{kind}: {:?}", open(&portable));
             }
@@ -530,7 +530,7 @@ mod tests {
         // Control: the two measurement-backed field parts do not appear among the open rows.
         assert!(open(&offered).iter().all(|i| !i.key.contains("fields:1")));
         let mut settled = offered.entry.clone();
-        settled["params"][0]["sources"] = json!([{"kind": "console-run", "run": "synthetic-run", "for": ["name", "type", "doc"]}]);
+        settled["params"][0]["sources"] = json!([{"kind": "freebsd", "commit": "synthetic", "at": "synthetic.h:1", "for": ["name", "type", "doc"]}]);
         assert_eq!(reading_items(&settled, &offered.structures).len(), 6);
     }
 
@@ -543,7 +543,7 @@ mod tests {
             json!([{"id":"str_d78788223d4a7b38900cbbb96fb4ab31d7200ebc72b603ca174920b74b85bf0b",
                 "structure": "Mode", "measured": [first, second.clone()], "fields": [],
                 "sources": [
-                    {"for": ["structure"], "kind": "console-run", "run": "synthetic-run"},
+                    {"for": ["structure"], "kind": "freebsd", "commit": "synthetic", "at": "synthetic.h:1"},
                     {"for": ["binding"], "key": second, "kind": "reading", "image": "libSceTiny.sprx", "at": "0x1234"}
                 ]
             }]),
@@ -555,7 +555,7 @@ mod tests {
             .as_array_mut()
             .unwrap()
             .push(json!({
-                "for": ["binding"], "key": second, "kind": "console-run", "run": "synthetic-run"
+                "for": ["binding"], "key": second, "kind": "freebsd", "commit": "synthetic", "at": "synthetic.h:1"
             }));
         assert!(reading_items(&offered.entry, &offered.structures)
             .iter()

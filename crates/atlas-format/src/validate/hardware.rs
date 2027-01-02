@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! Reject a `measured/hardware/<lib>.json` that is not what `docs/hardware-schema.md` says: every
+//! Reject a `measured/<platform>/hardware/<lib>.json` that is not what `docs/hardware-schema.md` says: every
 //! run with its provenance and control, every number from a run whose control passed, a stepped
 //! record's changes recomputed from its dumps. Moved from atlas-measure's `hardware` (decision-8).
 
@@ -11,11 +11,13 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use super::{is_sdk, padding_faults, Fault};
+use crate::conventions::DEFAULT_PLATFORM;
+use crate::firmware::base;
 use crate::hardware::known::{known, Known};
 use crate::hardware::values::{self, Observation, Unread};
 use crate::hardware::{
-    compare_steps, hex32, holds_user_id, is_console, parse_dump, parse_hex_string, size_of, sizing,
-    StepBytes, SCHEMA, USER_TOKEN,
+    compare_steps, hex32, holds_user_id, is_console, parse_dump, parse_hex_string, run_platform,
+    size_of, sizing, StepBytes, SCHEMA, USER_TOKEN,
 };
 use atlas_shared::nid;
 
@@ -84,15 +86,34 @@ fn fault(at: impl Into<String>, code: &'static str, message: impl Into<String>) 
     }
 }
 
-/// Every fault in a `ps4-abi-hw/1` document of the reference root. Empty means valid.
+/// Every fault in a `ps4-abi-hw/1` document of the reference root, PS4's. Empty means valid.
 pub fn validate(doc: &Value) -> Vec<Fault> {
-    validate_at(doc, crate::conventions::REFERENCE)
+    validate_at(doc, DEFAULT_PLATFORM, crate::conventions::REFERENCE)
 }
 
-/// Every fault in a `ps4-abi-hw/1` document of the root of `firmware` (ps4-abi decision-29 §6): a run in the
-/// reference root carries `reference_firmware` and no `firmware_row`, and a run in another root
+/// Every fault in the file `path` read as `doc`, held to the root that its path names
+/// (`<platform>/hardware/`, `<platform>/firmware/<fw>/hardware/`), PS4's reference root where it
+/// names none.
+pub fn validate_file(doc: &Value, path: &std::path::Path) -> Vec<Fault> {
+    let parts: Vec<&str> = path.iter().filter_map(|p| p.to_str()).collect();
+    let stated = |p: &str| atlas_shared::platforms::is_platform(p).then(|| base(p));
+    match parts.as_slice() {
+        [.., platform, "firmware", firmware, "hardware", _] if stated(platform).is_some() => {
+            validate_at(doc, platform, firmware)
+        }
+        [.., platform, "hardware", _] => match stated(platform).flatten() {
+            Some(firmware) => validate_at(doc, platform, firmware),
+            None => validate(doc),
+        },
+        _ => validate(doc),
+    }
+}
+
+/// Every fault in a `ps4-abi-hw/1` document of the root of `platform`'s `firmware` (ps4-abi decision-29 §6):
+/// every run in it is of that platform (absent means PS4, atl-107.120), a run in a platform's base
+/// root carries `reference_firmware` and no `firmware_row`, and a run in another root
 /// carries that root's `firmware_row` and no `reference_firmware`.
-pub fn validate_at(doc: &Value, firmware: &str) -> Vec<Fault> {
+pub fn validate_at(doc: &Value, platform: &str, firmware: &str) -> Vec<Fault> {
     let mut f = Vec::new();
     let Some(map) = doc.as_object() else {
         return vec![fault("", "bad-type", "a hardware file is an object")];
@@ -118,7 +139,7 @@ pub fn validate_at(doc: &Value, firmware: &str) -> Vec<Fault> {
     let library = doc["library"].as_str().unwrap_or("");
     let runs = doc["runs"].as_object().cloned().unwrap_or_default();
     for (id, run) in &runs {
-        validate_run(id, run, firmware, &mut f);
+        validate_run(id, run, (platform, firmware), &mut f);
     }
     for (key, rec) in doc["structures"].as_object().into_iter().flatten() {
         let at = format!("structures.{key}");
@@ -194,9 +215,9 @@ fn masked(v: &Value, at: &str, f: &mut Vec<Fault>) {
     }
 }
 
-/// A run's provenance, its controls, its firmware against the root's `firmware`, and its optional
+/// A run's provenance, its controls, its platform and firmware against the root's, and its optional
 /// values well formed.
-fn validate_run(id: &str, run: &Value, firmware: &str, f: &mut Vec<Fault>) {
+fn validate_run(id: &str, run: &Value, (platform, firmware): (&str, &str), f: &mut Vec<Fault>) {
     for key in ["log", "log_sha256", "firmware", "harness", "custody"] {
         if run.get(key).is_none_or(Value::is_null) {
             f.push(fault(
@@ -229,15 +250,16 @@ fn validate_run(id: &str, run: &Value, firmware: &str, f: &mut Vec<Fault>) {
     }
     // ps4-abi ABI-90: every run of the reference root is of the reference firmware, and what the stamp
     // read is marked a reading. ps4-abi decision-29 §6: another root's runs are of its row.
-    if firmware == crate::conventions::REFERENCE {
-        if run["reference_firmware"] != crate::conventions::REFERENCE
-            || run.get("firmware_row").is_some()
-        {
+    if base(platform) == Some(firmware) {
+        if run["reference_firmware"] != firmware || run.get("firmware_row").is_some() {
             f.push(fault(
                 format!("runs.{id}.reference_firmware"),
                 "off-reference-firmware",
-                "every run in the reference root is of the reference firmware, and carries no \
-                 other row (decision-29 §6)",
+                format!(
+                    "every run in {}'s reference root is of its reference firmware {firmware}, and \
+                     carries no other row (decision-29 §6)",
+                    platform.to_uppercase()
+                ),
             ));
         }
     } else if run["firmware_row"] != firmware || run.get("reference_firmware").is_some() {
@@ -247,18 +269,26 @@ fn validate_run(id: &str, run: &Value, firmware: &str, f: &mut Vec<Fault>) {
             format!("every run in the root of firmware {firmware} is of that row"),
         ));
     }
-    // ps4-abi decision-29 §6: optional, and a present one is well formed.
-    if run
-        .get("platform")
-        .is_some_and(|v| !v.as_str().is_some_and(atlas_shared::platforms::is_platform))
-    {
+    // ps4-abi decision-29 §6: absent means PS4, and a present one is well formed.
+    let said = run.get("platform");
+    if said.is_some_and(|v| !v.as_str().is_some_and(atlas_shared::platforms::is_platform)) {
         f.push(fault(
             format!("runs.{id}.platform"),
             "bad-value",
             format!(
                 "a platform is one of {} (absent: {})",
                 atlas_shared::platforms::PLATFORMS.join(", "),
-                crate::conventions::DEFAULT_PLATFORM
+                DEFAULT_PLATFORM
+            ),
+        ));
+    } else if run_platform(run) != platform {
+        f.push(fault(
+            format!("runs.{id}.platform"),
+            "run-of-another-platform",
+            format!(
+                "a run of {} in {}'s root: a run of one platform backs nothing of the other",
+                run_platform(run).to_uppercase(),
+                platform.to_uppercase()
             ),
         ));
     }

@@ -432,12 +432,16 @@ fn takes_mode(params: &[(&str, &str)], note: Option<&str>) -> String {
     portable_sources(text)
 }
 
+/// A source that a take carries to the other platform: it is of no image and of no run.
+const PORTABLE: &str =
+    "\"kind\": \"freebsd\", \"commit\": \"0123456789ab\", \"at\": \"synthetic.h:1\"";
+
 /// These legacy take tests check transferred values, source retention and readiness.
 /// Their evidence is portable; image evidence is covered by take.rs's tiny controls.
 fn portable_sources(text: String) -> String {
     text.replace(
         "\"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"",
-        "\"kind\": \"console-run\", \"run\": \"synthetic-take\"",
+        PORTABLE,
     )
 }
 
@@ -469,6 +473,17 @@ impl World {
             ),
         )
         .expect("written");
+    }
+
+    /// The record of one run of each platform, as much of it as says that there is one.
+    fn runs(&self) {
+        for (platform, run) in [("ps4", "synth-four"), ("ps5", "synth-five")] {
+            let dir = atlas_format::runs::dir_of(&self.project.join("hardware"), platform);
+            std::fs::create_dir_all(&dir).expect("mkdir");
+            let record = serde_json::json!({"schema": "orbatlas-hw-run/1", "run": run,
+                                            "platform": platform});
+            std::fs::write(dir.join(format!("{run}.json")), record.to_string()).expect("written");
+        }
     }
 
     fn names_text(&self, platform: &str) -> String {
@@ -565,7 +580,7 @@ fn an_entry_is_taken_from_the_other_platform_in_one_step_both_ways() {
     let ps5 = w.names_text("ps5");
     assert!(ps5.contains("from: \"ps4\""), "{ps5}");
     assert!(
-        ps5.contains("\"kind\": \"console-run\""),
+        ps5.contains("\"kind\": \"freebsd\""),
         "its sources are not kept: {ps5}"
     );
     assert!(
@@ -912,7 +927,7 @@ fn an_entry_is_taken_to_the_other_platform_from_this_side_both_ways() {
 /// carries: taken, the argument is left to read there.
 fn read_here(ready: bool) -> String {
     settled(ready).replacen(
-        "\"kind\": \"console-run\", \"run\": \"synthetic-take\"",
+        PORTABLE,
         "\"kind\": \"reading\", \"image\": \"libSceTiny.sprx\", \"at\": \"0x0\"",
         1,
     )
@@ -1167,7 +1182,7 @@ fn an_entry_is_not_taken_there_where_a_fact_differs_or_there_is_one_of_its_own()
 
 /// sceTinyTakesBuffer's entry, which `settled_seeing` names in its see also.
 const BUFFER_ENTRY: &str = "- function: \"sceTinyTakesBuffer\"\n  returns: \"int32_t\"\n  \
-    sources:\n  - {\"for\": [\"returns\"], \"kind\": \"console-run\", \"run\": \"synthetic-take\"}\n";
+    sources:\n  - {\"for\": [\"returns\"], \"kind\": \"freebsd\", \"commit\": \"0123456789ab\", \"at\": \"synthetic.h:1\"}\n";
 
 /// [`settled`]'s entry, ready, whose see also names sceTinyTakesBuffer(3).
 fn settled_seeing() -> String {
@@ -1247,6 +1262,222 @@ fn a_take_waits_on_the_functions_its_see_also_names_there() {
         take_there(&mut a, there).unwrap_or_else(|r| panic!("{here}: {r}"));
         save(&mut a);
         assert!(w.names_text(there).contains("sceTinyTakesBuffer(3)"));
+    }
+}
+
+/// atl-107.120: a run backs an entry of the platform it was made on, and `check` refuses it for one
+/// of the other, both ways, whichever kind of source cites it. The run is invented. The controls:
+/// the same entry on the run's own platform, and a run that no record is of, which is not judged by
+/// its platform.
+#[test]
+fn a_run_backs_no_entry_of_the_other_platform() {
+    let w = World::new("run-platform", BOTH);
+    w.measure_ps5(|_| {});
+    w.runs();
+    let said_of = |platform: &str, source: &str, named: &dyn Fn(PathBuf) -> PathBuf| {
+        let entry = takes_mode(MODE, None).replace(PORTABLE, source);
+        assert!(entry.contains(source), "{entry}");
+        w.names(platform, &entry);
+        let names = match platform {
+            "ps4" => w.project.join("names/libSceTiny.yaml"),
+            other => w.project.join("names").join(other).join("libSceTiny.yaml"),
+        };
+        let measured = w.project.join("measured").join(platform).join("libSceTiny");
+        let check = atlas_app::commands::check::Check {
+            positional: [named(names), measured]
+                .map(|p| p.display().to_string())
+                .to_vec(),
+            no_store: true,
+            ..Default::default()
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        atlas_app::commands::check::check(
+            &check,
+            &support::settings(),
+            &mut Io {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        out.extend(err);
+        String::from_utf8_lossy(&out).into_owned()
+    };
+    let said = |platform: &str, source: &str| said_of(platform, source, &|p| p);
+    for (here, own, other, dir) in [
+        ("ps4", "synth-four", "synth-five", "hardware/ps5/"),
+        ("ps5", "synth-five", "synth-four", "hardware/"),
+    ] {
+        for kind in [
+            "\"kind\": \"console-run\"",
+            "\"kind\": \"model-run\", \"model\": \"synthetic/model\", \"tag\": \"one\"",
+        ] {
+            let cited = |run: &str| said(here, &format!("{kind}, \"run\": \"{run}\""));
+            let refused = cited(other);
+            assert!(refused.contains("run-of-another-platform"), "{refused}");
+            let why = format!("the run {other} is of ");
+            assert!(refused.contains(&why), "{refused}");
+            assert!(
+                refused.contains(&format!("in {dir}, and the entry")),
+                "{refused}"
+            );
+            for run in [own, "synth-none"] {
+                let fine = cited(run);
+                assert!(!fine.contains("run-of-another-platform"), "{run}: {fine}");
+            }
+            // The same where `check` is started inside names/, with the file as it is named there.
+            let before = std::env::current_dir().expect("a directory");
+            let within = w.project.join("names");
+            std::env::set_current_dir(&within).expect("entered");
+            let at = |run: &str| {
+                let of = |p: PathBuf| p.strip_prefix(&within).expect("in names/").to_path_buf();
+                said_of(here, &format!("{kind}, \"run\": \"{run}\""), &of)
+            };
+            let (refused, fine) = (at(other), at(own));
+            std::env::set_current_dir(before).expect("left");
+            assert!(refused.contains("run-of-another-platform"), "{refused}");
+            assert!(!fine.contains("run-of-another-platform"), "{fine}");
+        }
+    }
+}
+
+/// atl-107.120: the session takes a run of its own platform for a source and refuses the other's,
+/// both ways, naming the directory it looked in. The controls are each other's.
+#[test]
+fn a_session_offers_the_runs_of_its_platform() {
+    let w = World::new("run-session", BOTH);
+    w.measure_ps5(|_| {});
+    w.runs();
+    for (here, own, other, dir) in [
+        ("ps4", "synth-four", "synth-five", "hardware/:"),
+        ("ps5", "synth-five", "synth-four", "hardware/ps5/:"),
+    ] {
+        w.names(here, "- function: \"sceTinyTakesMode\"\n");
+        let mut a = w.open();
+        if here != "ps4" {
+            select(&mut a, here).unwrap_or_else(|r| panic!("{r}"));
+        }
+        let mut cite = |run: &str| {
+            let against = a.revision();
+            let edit = Edit::Returns {
+                function: tiny(&atlas_shared::nid("sceTinyTakesMode")),
+                ty: "int32_t".into(),
+                source: atlas_api::Source::ConsoleRun { run: run.into() },
+                also: Vec::new(),
+            };
+            a.command(Command { against, edit })
+        };
+        match cite(other) {
+            Err(Refusal::Refused { why, .. }) => {
+                assert!(why.contains(&format!("no run {other} in {dir}")), "{why}")
+            }
+            refused => panic!("{here}: the other platform's run: {refused:?}"),
+        }
+        cite(own).unwrap_or_else(|r| panic!("{here}: {r}"));
+    }
+}
+
+/// atl-107.120: `ingest-klog` writes a PS5's files beside PS4's, holds them with `--check`, names one
+/// that no run gives, and refuses a PS5's run where PS4's directory alone is named. The run is
+/// atlas-testkit's synthetic one, said to be of a PS5.
+#[test]
+fn ingest_klog_writes_and_holds_the_files_of_a_ps5() {
+    let dir = atlas_testkit::temp::TempDir::new().expect("fixture directory");
+    let at = atlas_testkit::synthetic("hardware/runs/2026-01-11-synth-b");
+    let read = |ext: &str| std::fs::read_to_string(at.with_extension(ext)).expect("written");
+    let mut record: serde_json::Value = serde_json::from_str(&read("json")).expect("JSON");
+    let run = "2026-02-03-synth-ps5";
+    for (key, value) in [("run", run), ("platform", "ps5"), ("firmware", "13.60")] {
+        record[key] = value.into();
+    }
+    record["log"] = format!("{run}.klog").into();
+    let log = read("klog")
+        .replace("11.008.001 (0x11008001)", "13.590.001 (0x13590001)")
+        .replace("<118>", "");
+    let write = |path: PathBuf, text: String| {
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
+        std::fs::write(path, text).expect("written");
+    };
+    write(dir.join(format!("hardware/ps5/{run}.klog")), log);
+    write(
+        dir.join(format!("hardware/ps5/{run}.json")),
+        record.to_string(),
+    );
+    for t in record["targets"].as_object().expect("targets").values() {
+        let library = t["library"].as_str().expect("a library");
+        let id = atlas_shared::nid(t["function"].as_str().expect("a function"));
+        let core = serde_json::json!({
+            "image": {"platform": "ps5", "firmware": "13.60", "source_path": t["module"]},
+            "functions": {id: {}}});
+        write(
+            dir.join(format!("measured/ps5/{library}/core.json")),
+            core.to_string(),
+        );
+    }
+    let ingest = |out: &str, check: bool| {
+        let k = atlas_app::commands::klog::IngestKlog {
+            hardware: Some(dir.join("hardware")),
+            out: Some(dir.join(out)),
+            external: Some(atlas_testkit::synthetic("hardware/ps4libdoc")),
+            check,
+            ..Default::default()
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut io = Io {
+            out: &mut out,
+            err: &mut err,
+        };
+        let code = atlas_app::commands::klog::ingest_klog(&k, &mut io);
+        (code, String::from_utf8_lossy(&err).into_owned())
+    };
+    let usual = "measured/ps4/hardware";
+    let file = dir.join("measured/ps5/hardware/libkernel.json");
+    let (code, err) = ingest(usual, true);
+    assert_eq!(code, 1);
+    assert!(err.contains("not what the klogs give now"), "{err}");
+    assert!(!file.exists(), "--check wrote");
+    assert_eq!(ingest(usual, false), (0, String::new()));
+    assert!(file.is_file());
+    assert!(!dir.join(usual).join("libkernel.json").exists());
+    assert_eq!(ingest(usual, true), (0, String::new()));
+    // One beside the run's own file, and one in a directory that no run reaches.
+    for root in ["hardware", "firmware/12.00/hardware"] {
+        let stale = dir.join(format!("measured/ps5/{root}/libSceStale.json"));
+        write(stale.clone(), "{}".into());
+        let (code, err) = ingest(usual, true);
+        assert_eq!(code, 1, "{root}");
+        assert!(
+            err.contains("libSceStale.json: no run gives this file"),
+            "{err}"
+        );
+        std::fs::remove_file(stale).expect("removed");
+    }
+    // The run's record is the one PS4's directory alone has no place for.
+    let (code, err) = ingest("elsewhere", false);
+    assert_eq!(code, 1, "{err}");
+    assert!(!dir.join("elsewhere").exists());
+}
+
+/// atl-107.120: a take leaves a source by a console's run behind, both ways. The control is a source
+/// of no platform, which goes with it.
+#[test]
+fn a_take_leaves_a_console_run_behind() {
+    let w = World::new("run-take", BOTH);
+    w.measure_ps5(|_| {});
+    let run = "{\"for\": [\"returns\"], \"kind\": \"console-run\", \"run\": \"synthetic-take\"}";
+    for (from, to) in [("ps4", "ps5"), ("ps5", "ps4")] {
+        w.names(from, &format!("{}  - {run}\n", takes_mode(MODE, None)));
+        w.names(to, "");
+        let mut a = w.open();
+        if to != "ps4" {
+            select(&mut a, to).unwrap_or_else(|r| panic!("{r}"));
+        }
+        take(&mut a, from).unwrap_or_else(|r| panic!("{r}"));
+        save(&mut a);
+        let text = w.names_text(to);
+        assert!(text.contains(&format!("from: \"{from}\"")), "{text}");
+        assert!(text.contains("\"kind\": \"freebsd\""), "{text}");
+        assert!(!text.contains("console-run"), "{text}");
+        assert!(w.names_text(from).contains(run));
     }
 }
 

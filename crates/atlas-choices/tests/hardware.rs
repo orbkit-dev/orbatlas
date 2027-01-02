@@ -6,7 +6,9 @@
 
 mod support;
 
-use atlas_choices::measured::{hardware_contradictions, BELOW_THE_POINTER, HARDWARE_CODE};
+use atlas_choices::measured::{
+    hardware_contradictions, hardware_overlay, ANOTHER_PLATFORM, BELOW_THE_POINTER, HARDWARE_CODE,
+};
 use serde_json::{json, Map, Value};
 
 /// A measurement of one structure, `S`, written once at `offset` for 4 bytes at 0x1234.
@@ -54,6 +56,40 @@ fn control_a_non_negative_offset_is_not_reported_below_the_pointer() {
     let past = hardware_contradictions(&measured(14), &hardware());
     assert_eq!(past.len(), 1, "{past:?}");
     assert_eq!(past[0].1, HARDWARE_CODE);
+}
+
+/// A run of one platform is laid over no image of the other, both ways, and is said to be of the
+/// other (atl-107.120). The controls are the pairs of one platform, whose number is taken, with the
+/// file it is from.
+#[test]
+fn a_run_is_laid_over_an_image_of_its_own_platform_alone() {
+    for image in ["ps4", "ps5"] {
+        for run in ["ps4", "ps5"] {
+            let mut measured = measured(0);
+            measured["image"] = json!({"platform": image});
+            let mut hardware = hardware();
+            hardware["runs"] = json!({"synth": {"firmware": "0.00"}});
+            if run != "ps4" {
+                hardware["runs"]["synth"]["platform"] = run.into();
+            }
+            hardware["structures"]["S"]["size"]["runs"] = json!(["synth"]);
+            let found = hardware_contradictions(&measured, &hardware);
+            let codes: Vec<&str> = found.iter().map(|(_, code, _)| *code).collect();
+            let laid = hardware_overlay(Some(&measured), Some(&hardware));
+            let size = &laid["structures"]["S"]["write_extent"];
+            if image == run {
+                assert_eq!(codes, [""; 0]);
+                assert_eq!(size["bytes"], 16);
+                let file = format!("measured/{run}/hardware/libSceTest.json");
+                let console = size["console"].as_str().expect("its file");
+                assert!(console.starts_with(&file), "{console}");
+            } else {
+                assert_eq!(codes, [ANOTHER_PLATFORM]);
+                assert!(found[0].2.contains(&run.to_uppercase()), "{found:?}");
+                assert!(size.is_null(), "{laid}");
+            }
+        }
+    }
 }
 
 /// The checker reports it under its code, at the structure's key.

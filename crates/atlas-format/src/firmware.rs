@@ -10,7 +10,7 @@
 
 use serde_json::{json, Value};
 
-use crate::conventions::REFERENCE;
+use crate::conventions::{DEFAULT_PLATFORM, REFERENCE};
 
 /// How the file name of a PS5 library's native build ends. PS5's libSceSysmodule loads that file for
 /// a PS5 program, and the plain `<name>.sprx` for a PS4 program. PS4 has no such file.
@@ -56,8 +56,10 @@ pub struct Row {
 /// `kern.sdk_version` and `kern.ps4_sdk_version`; which word is which is not read.
 ///
 /// PS5 13.60 (ATL-66.9) is read from the owner's dump (2026-12-15) and replaces 7.00 as the base
-/// PS5 firmware; the older dump's row stays. No console run has printed a stamp for 13.60, so it
-/// has none, and no `sdk` is stated. The store holds 551 files; `store add-firmware` reported 522
+/// PS5 firmware ([`base`]); the older dump's row stays. Its stamp is what the first run on a PS5
+/// printed (orbsdk, 2027-01-01, atl-107.120): `sceKernelGetSystemSwVersion` answers 13.590.001 on a
+/// console whose system software is 13.60, as it answers 11.008.001 on a PS4 with 11.00. No `sdk` is
+/// stated. The store holds 551 files; `store add-firmware` reported 522
 /// of its 550 images carrying 0x13590001 at +0x10 and 0x13600007 at +0x14 in their param. Its
 /// `system/common/lib/store.prx` is a PS4 image, as in 7.00. These counts and words are the owner's
 /// report, not a new reading of the store; what the words mean is not claimed.
@@ -78,12 +80,55 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         platform: "ps5",
-        firmware: "13.60",
-        stamp: None,
+        firmware: PS5_BASE,
+        stamp: Some(("13.590.001", 0x1359_0001)),
         sdk: None,
         carried: &[(0x10, 0x1359_0001), (0x14, 0x1360_0007)],
     },
 ];
+
+/// PS5's base firmware (ATL-66.9).
+const PS5_BASE: &str = "13.60";
+
+/// The base firmware of `platform`: the one whose files lie in `measured/<platform>/` itself, where
+/// another firmware's lie below `firmware/<fw>/`. PS4's is the reference firmware (ps4-abi decision-23).
+pub fn base(platform: &str) -> Option<&'static str> {
+    match platform {
+        DEFAULT_PLATFORM => Some(REFERENCE),
+        "ps5" => Some(PS5_BASE),
+        _ => None,
+    }
+}
+
+/// Where the facts of a run go: the root of its platform and firmware (ps4-abi decision-29 §6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Root {
+    pub platform: &'static str,
+    pub firmware: &'static str,
+}
+
+impl Root {
+    /// The root of `row`'s platform and firmware.
+    pub fn of(row: &Row) -> Root {
+        Root {
+            platform: row.platform,
+            firmware: row.firmware,
+        }
+    }
+
+    /// Whether it is of its platform's base firmware.
+    pub fn is_base(&self) -> bool {
+        base(self.platform) == Some(self.firmware)
+    }
+
+    /// Its directory below `measured/`: `ps5`, or `ps4/firmware/9.00`.
+    pub fn dir(&self) -> String {
+        match self.is_base() {
+            true => self.platform.to_string(),
+            false => format!("{}/firmware/{}", self.platform, self.firmware),
+        }
+    }
+}
 
 /// The reference row's stamp, as ps4-abi ABI-90 stated it.
 pub const REFERENCE_STAMP: (&str, u32) = match ROWS[0].stamp {
@@ -91,44 +136,74 @@ pub const REFERENCE_STAMP: (&str, u32) = match ROWS[0].stamp {
     None => panic!("the reference row has a stamp"),
 };
 
-/// The row whose stamp is `firmware <string> (0x<hex>)`, in `rows`. Both fields must be the row's:
-/// the string alone, or the value alone, is not enough. A row with no stamp is no run's.
-pub fn row_of_stamp<'r>(rows: &'r [Row], string: &str, hex: &str) -> Result<&'r Row, String> {
+/// The row of `platform` whose stamp is `firmware <string> (0x<hex>)`, in `rows`. Both fields must
+/// be the row's: the string alone, or the value alone, is not enough. A row with no stamp is no
+/// run's, and a row of another platform is not this run's (atl-107.120).
+pub fn row_of_stamp<'r>(
+    rows: &'r [Row],
+    platform: &str,
+    string: &str,
+    hex: &str,
+) -> Result<&'r Row, String> {
     let value = u32::from_str_radix(hex, 16)
         .map_err(|_| format!("the stamp's firmware value 0x{hex} is not a 32-bit number"))?;
-    rows.iter()
-        .find(|r| r.stamp == Some((string, value)))
-        .ok_or_else(|| {
-            format!(
-                "the stamp says firmware {string} (0x{value:08x}), which is not the reference \
-                 firmware {REFERENCE} nor any other row of the firmware table: {}. A new console's \
-                 row is stated in crates/atlas-format/src/firmware.rs (decision-29 §6)",
-                stated(rows)
-            )
-        })
+    let stamped = |r: &&Row| r.stamp == Some((string, value));
+    let of = |r: &&Row| r.platform == platform;
+    if let Some(row) = rows.iter().filter(of).find(stamped) {
+        return Ok(row);
+    }
+    let said = format!("the stamp says firmware {string} (0x{value:08x})");
+    Err(match rows.iter().find(stamped) {
+        Some(other) => another(&said, other, platform),
+        None => format!(
+            "{said}, which is not the reference \
+             firmware {REFERENCE} nor any other row of the firmware table: {}. A new console's \
+             row is stated in crates/atlas-format/src/firmware.rs (decision-29 §6)",
+            stated(rows)
+        ),
+    })
 }
 
-/// The row a run record's `firmware` names in `rows`: the row's firmware as a person wrote it in a
-/// flat record, or its stamp's string, which `ps4-abi record` copies into a directory record. Only a
-/// row with a stamp is a run's: a firmware no console run has stamped names no run's row.
-pub fn row_of_record<'r>(rows: &'r [Row], firmware: Option<&str>) -> Result<&'r Row, String> {
-    match firmware {
-        Some(f) => rows
-            .iter()
-            .filter(|r| r.stamp.is_some())
-            .find(|r| f == r.firmware || r.stamp.is_some_and(|(s, _)| s == f))
-            .ok_or_else(|| {
-                format!(
-                    "the record says firmware {f}, which is not the reference firmware {REFERENCE} \
-                     nor any other row of the firmware table: {}",
-                    stated(rows)
-                )
-            }),
-        None => Err(format!(
+/// The row of `platform` a run record's `firmware` names in `rows`: the row's firmware as a person
+/// wrote it in a flat record, or its stamp's string, which `ps4-abi record` copies into a directory
+/// record. Only a row with a stamp is a run's: a firmware no console run has stamped names no run's
+/// row. The platform is the run's place's: both platforms have a firmware 9.00.
+pub fn row_of_record<'r>(
+    rows: &'r [Row],
+    platform: &str,
+    firmware: Option<&str>,
+) -> Result<&'r Row, String> {
+    let Some(f) = firmware else {
+        return Err(format!(
             "the record names no firmware, so nothing holds the run to a row of the firmware table \
              (the reference firmware {REFERENCE}, decision-23)"
-        )),
+        ));
+    };
+    let named = |r: &&Row| r.stamp.is_some_and(|(s, _)| s == f || f == r.firmware);
+    let of = |r: &&Row| r.platform == platform;
+    if let Some(row) = rows.iter().filter(of).find(named) {
+        return Ok(row);
     }
+    let said = format!("the record says firmware {f}");
+    Err(match rows.iter().find(named) {
+        Some(other) => another(&said, other, platform),
+        None => format!(
+            "{said}, which is not the reference firmware {REFERENCE} \
+             nor any other row of the firmware table: {}",
+            stated(rows)
+        ),
+    })
+}
+
+/// Why `other`, a row of another platform, is not the row of a run of `platform`.
+fn another(said: &str, other: &Row, platform: &str) -> String {
+    format!(
+        "{said}, the {} row {}, and the run is a {} run: a run of one platform is never the \
+         other's (atl-107.120)",
+        other.platform.to_uppercase(),
+        other.firmware,
+        platform.to_uppercase()
+    )
 }
 
 /// The row of `platform` in `rows` whose `carried` words are all among `words`, the `(offset, u32)`
@@ -152,14 +227,14 @@ fn stated(rows: &[Row]) -> String {
         .join(", ")
 }
 
-/// The firmware a stamp names, among the stated [`ROWS`].
-pub fn of_stamp(string: &str, hex: &str) -> Result<&'static str, String> {
-    row_of_stamp(ROWS, string, hex).map(|r| r.firmware)
+/// The firmware of `platform` a stamp names, among the stated [`ROWS`].
+pub fn of_stamp(platform: &str, string: &str, hex: &str) -> Result<&'static str, String> {
+    row_of_stamp(ROWS, platform, string, hex).map(|r| r.firmware)
 }
 
-/// The firmware a run record's `firmware` names, among the stated [`ROWS`].
-pub fn of_record(firmware: Option<&str>) -> Result<&'static str, String> {
-    row_of_record(ROWS, firmware).map(|r| r.firmware)
+/// The firmware of `platform` a run record's `firmware` names, among the stated [`ROWS`].
+pub fn of_record(platform: &str, firmware: Option<&str>) -> Result<&'static str, String> {
+    row_of_record(ROWS, platform, firmware).map(|r| r.firmware)
 }
 
 /// Where the stamp's two fields were read from in the buffer `sceKernelGetSystemSwVersion` filled.

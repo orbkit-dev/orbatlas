@@ -172,7 +172,7 @@ impl Neo {
         }
     }
 
-    /// As `measured/ps4/hardware` keeps it in a run's `stamp.neo`.
+    /// As `measured/<platform>/hardware` keeps it in a run's `stamp.neo`.
     pub fn shown(self) -> String {
         match self {
             Neo::Answer(v) => format!("0x{v:08x}"),
@@ -306,8 +306,9 @@ pub fn one_header(lines: &[Line]) -> Result<(Vec<Line>, Header), String> {
 /// A run record's `sdk` against its stamp (ps4-abi decision-29 §5): both absent, or both the same value.
 /// And its `console` against the stamp's `neo` line where it has one (ps4-abi ABI-114 AC5): the model that
 /// answer names, which the record must carry. Without the line, `console` is the person's word.
-pub(super) fn sdk_agrees(doc: &Value, lines: &[Line]) -> Result<(), String> {
-    if let Some(neo) = stamped_neo(lines)? {
+pub(super) fn sdk_agrees(doc: &Value, lines: &[Line], platform: &str) -> Result<(), String> {
+    // What the answer names is a model of PS4; a PS5 that gives one is none of them.
+    if let Some(neo) = stamped_neo(lines)?.filter(|_| platform == DEFAULT_PLATFORM) {
         let derived = neo.console();
         if doc["console"].as_str() != Some(derived) {
             return Err(format!(
@@ -543,11 +544,57 @@ pub fn parse(text: &str) -> Result<Vec<Line>, String> {
     Ok(out)
 }
 
+/// Every line of a run's klog, by what its record says of it: the program's own `mark`, or the
+/// harness's as the log of its platform has it.
+pub fn parse_of(record: &Value, text: &str) -> Result<Vec<Line>, String> {
+    let ps5 = record["platform"] == "ps5";
+    match record["mark"].as_str() {
+        Some(mark) if ps5 => no_tag(text).and_then(|()| parse_marked(text, mark)),
+        Some(mark) => parse_marked(text, mark),
+        None if ps5 => parse_untagged(text),
+        None => parse(text),
+    }
+}
+
+/// [`parse`] of a PS5's klog, which has no tag before a program's line (atl-107.120): each line
+/// begins with the harness's mark, a run's marker or the stamp, with or without the time. A line with
+/// the tag `<118>` is refused: on a PS5 it stands before the lines of other processes.
+pub fn parse_untagged(text: &str) -> Result<Vec<Line>, String> {
+    no_tag(text)?;
+    printed(text, UNTAGGED_MARK, &["stamp ", "run."])
+}
+
+/// Refuses a PS5's klog that has the tag `<118>` anywhere in a line. The line is not repeated, because
+/// it may be another process's.
+fn no_tag(text: &str) -> Result<(), String> {
+    match text.lines().position(|l| l.contains("<118>")) {
+        None => Ok(()),
+        Some(at) => Err(format!(
+            "line {}: it has the tag <118>, which a PS5's log puts before the lines of other processes",
+            at + 1
+        )),
+    }
+}
+
 /// Every line of a program whose tags begin with `mark`, `ime.` for one (atl-107.119): its own lines
 /// as it printed them, with or without the time and the level the console's log puts before each.
 /// Such a log has text alone. A row of a dump is refused: the cut masks a user id in one by the
 /// harness's own mark.
 pub fn parse_marked(text: &str, mark: &str) -> Result<Vec<Line>, String> {
+    let lines = printed(text, mark, &["stamp "])?;
+    let text = |l: &&Line| matches!(l.entry, Entry::Text(_));
+    match lines.iter().find(|l| !text(l)) {
+        None => Ok(lines),
+        Some(line) => Err(format!(
+            "line {}: a log with a mark of its own holds text, and no dump or extent",
+            line.number
+        )),
+    }
+}
+
+/// The lines of `text`, each of which begins with `mark`, which its tag lacks, or with one of `kept`,
+/// after the time and the tag a console's log may put before it.
+fn printed(text: &str, mark: &str, kept: &[&str]) -> Result<Vec<Line>, String> {
     let mut out = Vec::new();
     for (i, raw) in text.lines().enumerate() {
         let number = i + 1;
@@ -558,16 +605,10 @@ pub fn parse_marked(text: &str, mark: &str) -> Result<Vec<Line>, String> {
         let rest = rest.strip_prefix("<118>").unwrap_or(rest);
         let body = match rest.strip_prefix(mark) {
             Some(body) => body,
-            None if rest.starts_with("stamp ") => rest,
+            None if kept.iter().any(|k| rest.starts_with(k)) => rest,
             None => return Err(format!("line {number}: not a {mark} line")),
         };
-        let line = line_of(number, body)?;
-        if !matches!(line.entry, Entry::Text(_)) {
-            return Err(format!(
-                "line {number}: a log with a mark of its own holds text, and no dump or extent"
-            ));
-        }
-        out.push(line);
+        out.push(line_of(number, body)?);
     }
     Ok(out)
 }

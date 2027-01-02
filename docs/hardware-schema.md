@@ -1,4 +1,4 @@
-# `measured/ps4/hardware/<lib>.json`: what orbatlas adds to the format
+# `measured/<platform>/hardware/<lib>.json`: what orbatlas adds to the format
 
 The format of a console's runs (`hardware/<run>.json` and `.klog`, or a directory a run was recorded
 in) and of the file `atlas-cli ingest-klog` makes of them, schema `ps4-abi-hw/1`, came from ps4-abi,
@@ -6,6 +6,33 @@ whose `docs/hardware-schema.md` describes it as it was when orbatlas took it ove
 controls, the extents, the floors, the void results and the stepped runs. This page says what changed
 since. The executable form is atlas-measure's `hardware`, which reads the runs, and atlas-format's
 `hardware` and `validate::hardware`, which both compute and refuse by.
+
+## The platform of a run
+
+A run is of one platform (atl-107.120). A PS4's lies in `hardware/`, and its record may leave
+`platform` out. A PS5's lies in `hardware/ps5/`, and its record says `"platform": "ps5"`; a record
+whose platform is not the directory's is refused, and so are two runs of one name, on whatever
+platforms. What the runs give lies apart:
+
+| a run on | goes to |
+|---|---|
+| a PS4 at 11.00 | `measured/ps4/hardware/<lib>.json` |
+| a PS5 at 13.60 | `measured/ps5/hardware/<lib>.json` |
+| another firmware | `measured/<platform>/firmware/<fw>/hardware/<lib>.json` |
+
+The firmware is the record's, and the log has to print the stamp that the firmware table gives for
+it (`firmware <version> (<number>), rc 0`). A log that prints another is refused, and a PS5's log
+that prints none is too. A PS4's function is held to ps4libdoc's exports. A PS5's is held to
+`measured/ps5/<lib>/core.json`, so its library is measured first. A dump of what a PS4's `neo` call
+answers names no model of a PS5.
+
+The log of a PS5 puts no tag before a program's line. Its klog has the lines as the program printed
+them, without the time that the recorder wrote ([klog-cut.md](klog-cut.md#a-run-on-a-ps5)).
+
+A run backs choices of its own platform and no other. `measured/ps4/hardware` is read for `names/`
+and `measured/ps5/hardware` for `names/ps5/`, the header and the evidence name the file they took a
+number from, and a source that cites a run of the other platform is refused
+(`run-of-another-platform`, [names-schema.md](names-schema.md)).
 
 ## A size with an input
 

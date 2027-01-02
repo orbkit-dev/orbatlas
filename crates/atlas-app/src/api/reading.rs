@@ -761,8 +761,7 @@ mod tests {
             session.select_declared();
             session
         };
-        let portable =
-            json!({"kind": "console-run", "run": "synthetic", "for": ["returns", "structure"]});
+        let portable = json!({"kind": "freebsd", "commit": "synthetic", "at": "synthetic.h:1", "for": ["returns", "structure"]});
         let entry = json!({"function": "sceSyntheticTake", "returns": "int32_t", "sources": [portable.clone()]});
         let source = json!({"schema": names::SCHEMA, "library": "libSynthetic", "functions": [entry.clone()]});
         let destination = json!({"schema": names::SCHEMA, "library": "libSynthetic", "functions": [], "structures": [
@@ -874,7 +873,7 @@ mod tests {
         wb.session
             .on_across("ps5", |s| {
                 s.list_mut("structures").unwrap()[0]["sources"] = json!([{
-                    "kind": "console-run", "run": "synthetic", "for": ["structure"]
+                    "kind": "freebsd", "commit": "synthetic", "at": "synthetic.h:1", "for": ["structure"]
                 }]);
             })
             .unwrap();

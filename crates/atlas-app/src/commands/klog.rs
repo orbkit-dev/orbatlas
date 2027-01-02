@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `ingest-klog`: measured/hardware/ from the console's runs under hardware/, as ps4-abi's command of
+//! `ingest-klog`: measured/<platform>/hardware/ from the console's runs under hardware/, as ps4-abi's command of
 //! that name wrote it (carried from its probe-cli at f6c51e4, ATL-7.9). 0 written or current, 1
 //! failed, invalid or stale.
 
@@ -16,7 +16,8 @@ use super::Io;
 pub struct IngestKlog {
     /// The runs, by default hardware/.
     pub hardware: Option<PathBuf>,
-    /// The reference root's files, by default measured/hardware.
+    /// The PS4 reference root's files, by default measured/ps4/hardware. Every other root's are
+    /// beside it, below the same measured/, where a PS5 run's function is looked up too.
     pub out: Option<PathBuf>,
     pub external: Option<PathBuf>,
     /// The raw captures each klog is held to before anything is read, `<store>/hardware`. The module
@@ -28,8 +29,9 @@ pub struct IngestKlog {
     pub check: bool,
 }
 
-/// One file the runs give: its path below measured/ (`hardware/<lib>.json` for the reference root,
-/// `firmware/<fw>/hardware/<lib>.json` for another row), its text, and each fault validation finds.
+/// One file the runs give: its path below measured/ (`<platform>/hardware/<lib>.json` for a
+/// platform's base firmware, `<platform>/firmware/<fw>/hardware/<lib>.json` for another row), its
+/// text, and each fault validation finds.
 #[derive(Debug, Clone)]
 pub struct Given {
     pub rel: String,
@@ -39,27 +41,26 @@ pub struct Given {
 
 /// Every file the console's runs under `hardware` give (ps4-abi decision-9), each run's row of the
 /// firmware table deciding its root (ps4-abi decision-29 §6), each validated: what `ingest-klog`
-/// writes and `measure --all` regenerates (one path).
-pub fn given(hardware: &Path, external: &Path) -> Result<Vec<Given>, String> {
-    let roots =
-        atlas_measure::hardware::ingest_roots(hardware, external, atlas_format::firmware::ROWS)?;
+/// writes and `measure --all` regenerates (one path). What a PS5 run called is held to the library
+/// that `measured` has of PS5.
+pub fn given(hardware: &Path, external: &Path, measured: &Path) -> Result<Vec<Given>, String> {
+    let roots = atlas_measure::hardware::ingest_roots(
+        hardware,
+        external,
+        measured,
+        atlas_format::firmware::ROWS,
+    )?;
     let mut out = Vec::new();
     for (root, files) in roots {
-        let (sub, firmware) = match root.strip_prefix("firmware/") {
-            None => (
-                "hardware".to_string(),
-                atlas_format::conventions::REFERENCE.to_string(),
-            ),
-            Some(fw) => (format!("{root}/hardware"), fw.to_string()),
-        };
         for (name, text) in files {
             let doc: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
-            let faults = atlas_format::validate::hardware::validate_at(&doc, &firmware)
-                .into_iter()
-                .map(|f| format!("{}: {}: {}", f.at, f.code, f.message))
-                .collect();
+            let faults =
+                atlas_format::validate::hardware::validate_at(&doc, root.platform, root.firmware)
+                    .into_iter()
+                    .map(|f| format!("{}: {}: {}", f.at, f.code, f.message))
+                    .collect();
             out.push(Given {
-                rel: format!("{sub}/{name}"),
+                rel: format!("{}/hardware/{name}", root.dir()),
                 text,
                 faults,
             });
@@ -68,8 +69,21 @@ pub fn given(hardware: &Path, external: &Path) -> Result<Vec<Given>, String> {
     Ok(out)
 }
 
-/// `ingest-klog`: measured/hardware/ from the console's runs ([`given`]): the reference root's
-/// files go to `out`, another row's to `<measured>/firmware/<fw>/hardware` beside it. Every file is
+/// Every directory of `measured` that holds a console's files, as its path below it: each
+/// platform's `hardware` and, where there are any, its `firmware/<fw>/hardware`.
+pub fn hardware_dirs(measured: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    for platform in atlas_shared::platforms::PLATFORMS {
+        out.push(format!("{platform}/hardware"));
+        for fw in atlas_format::roots::firmware_dirs(&measured.join(platform)) {
+            out.push(format!("{platform}/firmware/{fw}/hardware"));
+        }
+    }
+    out
+}
+
+/// `ingest-klog`: measured/ from the console's runs ([`given`]): PS4's reference root's files go to
+/// `out`, `<measured>/ps4/hardware`, and every other root's below the same `<measured>`. Every file is
 /// validated; a file no run gives any more is stale.
 pub fn ingest_klog(k: &IngestKlog, io: &mut Io<'_>) -> i32 {
     let or = |p: &Option<PathBuf>, default: &str| p.clone().unwrap_or_else(|| default.into());
@@ -122,28 +136,55 @@ pub fn ingest_klog(k: &IngestKlog, io: &mut Io<'_>) -> i32 {
             }
         }
     }
-    let given = match given(&dir, &external) {
+    // `<measured>/ps4/hardware`: whoever names another directory for PS4's files has no place for
+    // another platform's.
+    let ps4 = atlas_format::conventions::DEFAULT_PLATFORM;
+    let platform_dir = out.parent().map(Path::to_path_buf).unwrap_or_default();
+    let whole = out.ends_with(Path::new(ps4).join("hardware"));
+    let measured = match whole {
+        true => platform_dir
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default(),
+        false => "measured".into(),
+    };
+    let given = match given(&dir, &external, &measured) {
         Ok(given) => given,
         Err(e) => {
             io.err(&format!("FAILED  {e}"));
             return 1;
         }
     };
-    let measured = out.parent().map(Path::to_path_buf).unwrap_or_default();
+    let place = |rel: &str| -> Option<PathBuf> {
+        match rel.strip_prefix(ps4).and_then(|r| r.strip_prefix('/')) {
+            Some("hardware") => Some(out.clone()),
+            Some(other) => Some(platform_dir.join(other)),
+            None => whole.then(|| measured.join(rel)),
+        }
+    };
     // Every root present on disk is held to what the runs give, so a root no run reaches is stale.
     let mut roots: BTreeMap<PathBuf, BTreeMap<String, &Given>> = BTreeMap::new();
     roots.entry(out.clone()).or_default();
-    for fw in atlas_format::roots::firmware_dirs(&measured) {
+    for fw in atlas_format::roots::firmware_dirs(&platform_dir) {
         roots
-            .entry(measured.join("firmware").join(fw).join("hardware"))
+            .entry(platform_dir.join("firmware").join(fw).join("hardware"))
             .or_default();
+    }
+    if whole {
+        for rel in hardware_dirs(&measured) {
+            roots.entry(place(&rel).unwrap_or_default()).or_default();
+        }
     }
     for g in &given {
         let (sub, name) = g.rel.rsplit_once('/').unwrap_or(("", &g.rel));
-        let dir_out = if sub == "hardware" {
-            out.clone()
-        } else {
-            measured.join(sub)
+        let Some(dir_out) = place(sub) else {
+            io.err(&format!(
+                "FAILED  {} is of another platform than {}: name <measured>/{ps4}/hardware, so \
+                 that it has a place",
+                g.rel,
+                out.display()
+            ));
+            return 1;
         };
         roots
             .entry(dir_out)

@@ -777,7 +777,10 @@ impl Session {
             if !self.console_runs().iter().any(|r| r == run) {
                 return Err(FieldRefusal::on(
                     "run",
-                    format!("no run {run} in hardware/: pick one of the runs listed"),
+                    format!(
+                        "no run {run} in {}: pick one of the runs listed",
+                        atlas_format::runs::shown_dir(&self.lib.platform)
+                    ),
                 ));
             }
         }

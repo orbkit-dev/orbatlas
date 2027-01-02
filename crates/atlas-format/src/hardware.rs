@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mikołaj Mikołajczyk
 // SPDX-License-Identifier: BSD-2-Clause
 
-//! `measured/hardware/<lib>.json` (schema `ps4-abi-hw/1`, ps4-abi decision-9): what the writer
+//! `measured/<platform>/hardware/<lib>.json` (schema `ps4-abi-hw/1`, ps4-abi decision-9): what the writer
 //! (atlas-measure's `hardware`) and the validator ([`crate::validate::hardware`]) both compute a
 //! file by, the spellings of its bytes and a stepped record's changes, and the file as a reader
 //! reads it ([`Hardware`]).
@@ -13,10 +13,25 @@ use serde_json::{json, Map, Value};
 
 pub use crate::schema::HARDWARE as SCHEMA;
 
+use crate::conventions::DEFAULT_PLATFORM;
 use crate::measured::{Corroboration, Extent, Structure};
 
 pub mod known;
 pub mod values;
+
+/// The platform of a run's entry in the file: absent means PS4 (ps4-abi decision-29 §6).
+pub fn run_platform(run: &Value) -> &str {
+    run["platform"].as_str().unwrap_or(DEFAULT_PLATFORM)
+}
+
+/// The platform of a file's runs, which the validator holds to be one; `None` for a file without any.
+pub fn platform_of(hardware: &Value) -> Option<&str> {
+    hardware["runs"]
+        .as_object()?
+        .values()
+        .next()
+        .map(run_platform)
+}
 
 /// A word as the klog spells it: eight hex digits.
 pub fn hex32(s: &str) -> Option<u32> {

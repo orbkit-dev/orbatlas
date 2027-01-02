@@ -681,7 +681,7 @@ hashing queries have no function-image measurement.
 - **Store tests** (`cargo xtask store-tests`): every check that HEAD reproduces from its inputs:
   `measure --all --check` from the owner's store gives HEAD's measured/, every file of HEAD's
   measured/ is at this orbatlas's digest of its kind (decision-26), and external/ and
-  measured/ps4/hardware/ are what the pinned inputs and
+  measured/<platform>/hardware/ are what the pinned inputs and
   hardware/ give (atlas-external's and atlas-cli's tests/store.rs). Each goes red after a change of
   the code that writes it until orbdata is regenerated, which is why none is in `cargo xtask test`:
   main stays green meanwhile.

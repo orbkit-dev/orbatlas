@@ -137,13 +137,7 @@ fn every_reference_file_reads_into_its_model_and_back_unchanged() {
 fn faults(path: &str, doc: &Value) -> Vec<validate::Fault> {
     let named = schema::current(doc["schema"].as_str().unwrap_or(""));
     if named == schema::HARDWARE {
-        let firmware = path
-            .strip_prefix("measured/")
-            .and_then(|p| p.split_once('/'))
-            .and_then(|(_, p)| p.strip_prefix("firmware/"))
-            .and_then(|p| p.split('/').next())
-            .unwrap_or(atlas_format::conventions::REFERENCE);
-        validate::hardware::validate_at(doc, firmware)
+        validate::hardware::validate_file(doc, std::path::Path::new(path))
     } else if named == schema::CALLERS {
         validate::check_corpus(doc)
     } else if named == image_kernel::SCHEMA {

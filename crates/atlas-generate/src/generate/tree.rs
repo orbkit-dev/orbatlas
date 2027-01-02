@@ -530,10 +530,11 @@ pub fn generate_named_over(
         true => names_dir.dir.parent(),
         false => names_dir.dir.parent().and_then(std::path::Path::parent),
     };
-    let hardware = target.under(&root.map_or_else(|| "hardware".into(), |p| p.join("hardware")));
+    let hardware = root.map_or_else(|| "hardware".into(), |p| p.join("hardware"));
     // Only a run whose record is of a run schema: what `ingest-klog` holds to its raw capture.
-    let recorded = atlas_format::runs::run_ids(&hardware);
-    let runs: Vec<atlas_format::runs::RunCall> = atlas_format::runs::run_calls(&hardware)
+    let recorded = atlas_format::runs::run_ids(&hardware, target.platform);
+    let called = atlas_format::runs::run_calls(&hardware, target.platform);
+    let runs: Vec<atlas_format::runs::RunCall> = called
         .into_iter()
         .filter(|c| recorded.contains(&c.run))
         .collect();

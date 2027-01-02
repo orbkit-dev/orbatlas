@@ -59,7 +59,7 @@ const USAGE: &str = "usage:
                  the same of every library's reach.json alone: what the code reaches through
                  each argument, read from the images in a minute
   atlas-cli validate [--measured] <file or library directory>...
-  atlas-cli check <names.yaml> [<measured/p/lib/>] [--hardware <measured/ps4/hardware/lib.json>]
+  atlas-cli check <names.yaml> [<measured/p/lib/>] [--hardware <measured/p/hardware/lib.json>]
                 [--corpus <measured/p/callers/id/lib/>]... [--no-corpora] [--no-hardware]
                 [--older <measured/p/firmware/fw/lib/>]... [--store <dir> | --no-store]
   atlas-cli check <annotations/platform/fw/lib.yaml> [<measured/p/lib/>] [--store <dir> | --no-store]
@@ -84,6 +84,8 @@ const USAGE: &str = "usage:
                                [--external <dir>] [--check]
   atlas-cli ingest-klog [<hardware dir>] [--out <measured/ps4/hardware>] [--external <dir>]
                       [--raw <dir of raw captures>] [--cut-from <dir of raw captures>] [--check]
+                 the runs in <hardware dir>/ps5 are a PS5's: theirs go to ps5/hardware beside
+                 ps4/hardware, and their functions are held to measured/ps5/<lib>/core.json
                  --cut-from cuts every klog again from its raw capture, the user ids masked
                  (docs/klog-cut.md), then holds it to it
                  --raw is the store's hardware/: a value known from a module's file is held to the

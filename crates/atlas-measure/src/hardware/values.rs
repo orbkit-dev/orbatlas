@@ -347,10 +347,7 @@ pub fn numbers_shown(doc: &Value, log: &str) -> Result<Vec<String>, String> {
     if doc.get("values").is_none() {
         return Ok(Vec::new());
     }
-    let all = match doc["mark"].as_str() {
-        Some(mark) => parse_marked(log, mark),
-        None => parse(log),
-    }?;
+    let all = parse_of(doc, log)?;
     let mut by_tag: BTreeMap<&str, Vec<&Line>> = BTreeMap::new();
     for line in &all {
         by_tag.entry(line.tag.as_str()).or_default().push(line);

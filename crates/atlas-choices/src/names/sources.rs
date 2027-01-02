@@ -48,6 +48,10 @@ const TAKEN_KINDS: &[&str] = &[SONY_NAME, SONY_CONSTANT];
 /// `type`, only where the value shows the field ([`crate::begins::Begins::shown_by`]), and the
 /// number of a set's value, only where the observation shows it ([`crate::run_numbers`]).
 pub const MODEL_RUN: &str = "model-run";
+/// Whether `source` rests on a console's run, which is of one platform (atl-107.120).
+pub fn cites_a_run(source: &Value) -> bool {
+    source["kind"] == "console-run" || source["kind"] == MODEL_RUN
+}
 /// The kinds of source a `doc` may cite (ps4-abi decision-24): a console run is the one expected. Never a
 /// measurement, which shows no behaviour a sentence could describe.
 pub const DOC_KINDS: &[&str] = &[

@@ -101,7 +101,8 @@ saved. Where a function's NID is on the other platform too, its step card says h
 there: *exported there too, not measured yet*, *measured there too, every fact the same*, or
 *measured there otherwise* with each fact that differs. Where the other platform has an entry
 of the function, the card says what it holds and offers **Take PS5's entry** (or PS4's): one click
-writes it here whole, its sources kept, recorded as taken from there; your note stays, its note
+writes it here, recorded as taken from there. Its sources come with it, except those that are of
+the other platform alone: a place in an image and a console's run; your note stays, its note
 and its *ready* do not come with it. Where your entry has parts of its own, the card says the
 take replaces them. A measurement of this platform that disagrees refuses the take, beside the
 button, saying what it measures; nothing is taken. Undo takes a take back, and a take is one

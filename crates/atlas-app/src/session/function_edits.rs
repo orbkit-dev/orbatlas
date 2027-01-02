@@ -712,29 +712,29 @@ impl Session {
             .or_else(|| self.lib.known.get(nid).map(|k| k.name.clone()))
     }
 
-    /// The console runs recorded in hardware/ beside names/ (`hardware/<run>.json` or
-    /// `hardware/<run>/run.json`), by id, oldest first: the sources a doc is expected to cite
+    /// The console runs of the library's platform recorded in hardware/ beside names/
+    /// ([`atlas_format::runs::run_ids`]), by id, oldest first: the sources a doc is expected to cite
     /// (ps4-abi decision-24).
     pub fn console_runs(&self) -> Vec<String> {
-        atlas_format::runs::run_ids(&self.hardware_dir())
+        atlas_format::runs::run_ids(&self.hardware_dir(), &self.lib.platform)
     }
 
-    /// hardware/ beside names/.
+    /// hardware/ beside names/, of every platform: a PS5 library's names are in names/ps5/.
     pub(crate) fn hardware_dir(&self) -> PathBuf {
-        self.lib
-            .path
-            .as_path()
-            .parent()
-            .and_then(Path::parent)
-            .unwrap_or(Path::new(""))
-            .join("hardware")
+        let path = self.lib.path.as_path();
+        let dir = path.parent().unwrap_or(Path::new(""));
+        let names = match dir.file_name().and_then(|n| n.to_str()) {
+            Some(p) if p == self.lib.platform => dir.parent().unwrap_or(dir),
+            _ => dir,
+        };
+        names.parent().unwrap_or(Path::new("")).join("hardware")
     }
 
     /// Every tag of every console run that called `nid`, oldest run first, with the lines it logged
     /// (ps4-abi decision-26): matched by the name the record gives hashing to the NID.
     pub fn runs_calling(&self, nid: &str) -> Vec<&atlas_format::runs::RunCall> {
         self.runs
-            .get_or_init(|| atlas_format::runs::run_calls(&self.hardware_dir()))
+            .get_or_init(|| atlas_format::runs::run_calls(&self.hardware_dir(), &self.lib.platform))
             .iter()
             .filter(|c| atlas_shared::nid(&c.function) == nid)
             .collect()

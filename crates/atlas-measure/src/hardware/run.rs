@@ -4,6 +4,7 @@
 //! One run: its record and its log read together, every observation held to what the record
 //! declares, and the run's directory.
 
+use super::exports::Exports;
 use super::sources::{corroborate, Told};
 use super::*;
 
@@ -46,7 +47,8 @@ pub(super) fn guard(
 pub(super) fn read_run(
     manifest: &Manifest,
     external: &Path,
-    rows: &[atlas_format::firmware::Row],
+    measured: &Path,
+    rows: &[Row],
 ) -> Result<Run, String> {
     let dir = manifest.dir.as_path();
     let shown = manifest.path.display().to_string();
@@ -60,6 +62,17 @@ pub(super) fn read_run(
     } = read_record(manifest)?;
     let (id, log_name) = (id.as_str(), log_name.as_str());
     let e = |what: String| format!("{shown}: {what}");
+
+    // Another platform's exports are of a firmware, so its run names one before anything is read.
+    // PS4's list is of every firmware at once.
+    let platform = manifest.platform;
+    let row = atlas_format::firmware::row_of_record(rows, platform, doc["firmware"].as_str());
+    let root = match &row {
+        Ok(row) => Root::of(row),
+        Err(why) if platform != DEFAULT_PLATFORM => return Err(e(why.clone())),
+        Err(_) => Root::of(&atlas_format::firmware::ROWS[0]),
+    };
+    let mut exports = Exports::new(external, measured, root);
 
     let targets = doc["targets"]
         .as_object()
@@ -78,26 +91,18 @@ pub(super) fn read_run(
         {
             return Err(e("only a flat run has values or a mark of its own".into()));
         }
-        dir_run(&doc, &lines, calls, dir, external).map_err(e)?;
+        dir_run(&doc, &lines, calls, dir, &mut exports).map_err(e)?;
     }
     // ps4-abi ABI-126: one header's stamps, the other held to it; the record says which it read.
     let (lines, header) = one_header(&lines).map_err(|w| e(format!("{log_name}: {w}")))?;
-    let (context, by_tag) = sort_lines(
-        &doc,
-        manifest.layout,
-        &lines,
-        header,
-        log_name,
-        targets,
-        calls,
-    )
-    .map_err(e)?;
+    let (context, by_tag) =
+        sort_lines(&doc, manifest, &lines, header, log_name, targets, calls).map_err(e)?;
     let void = doc.get("void").and_then(Value::as_object);
-    // A directory run that measured nothing (its calls only) is in no measured/ps4/hardware file.
+    // A directory run that measured nothing (its calls only) is in no measured/ file.
     if manifest.layout == Layout::Dir && targets.is_empty() {
         return Ok(Run {
             id: id.to_string(),
-            root: String::new(),
+            root,
             record: Value::Null,
             observed: Vec::new(),
             libraries: BTreeSet::new(),
@@ -118,11 +123,11 @@ pub(super) fn read_run(
         &seen.groups,
     )
     .map_err(e)?;
-    let (mut record, root) = run_record(
+    let mut record = run_record(
         manifest,
         &doc,
         (log_name, &log_bytes),
-        rows,
+        (rows, row.map_err(e)?),
         by_tag.get("stamp"),
         gates.control.as_ref(),
         gates.guard.as_ref(),
@@ -131,7 +136,6 @@ pub(super) fn read_run(
 
     let reading = Reading {
         doc: &doc,
-        external,
         by_tag: &by_tag,
         void,
         layout: manifest.layout,
@@ -144,13 +148,12 @@ pub(super) fn read_run(
     let mut libraries = BTreeSet::new();
     // Tag → a stepped target's control verdict (ps4-abi ABI-55), kept in the run's entry.
     let mut stepped_verdicts = Map::new();
-    let mut known_cache = BTreeMap::new();
     for (tag, target) in targets {
         let (library, seen) = read_target(
             &reading,
             tag,
             target,
-            &mut known_cache,
+            &mut exports,
             &mut stepped_verdicts,
             &e,
         )?;
@@ -160,7 +163,7 @@ pub(super) fn read_run(
     let values::Read { groups, mut unread } = seen;
     for (name, list) in groups {
         let here = format!("values.{name}");
-        let of = target_of(external, &here, &doc["values"][&name], &mut known_cache).map_err(e)?;
+        let of = target_of(&here, &doc["values"][&name], &mut exports).map_err(e)?;
         libraries.insert(of.library.clone());
         // A run whose control failed yields nothing, and its library's file says so.
         let unread = unread.remove(&name).unwrap_or_default();
@@ -266,7 +269,6 @@ fn gates(
 /// void, and what its controls let through.
 struct Reading<'a, 'l> {
     doc: &'a Value,
-    external: &'a Path,
     by_tag: &'a ByTag<'l>,
     void: Option<&'a Map<String, Value>>,
     layout: Layout,
@@ -275,9 +277,6 @@ struct Reading<'a, 'l> {
     control_passed: bool,
     floors_passed: bool,
 }
-
-/// The cache of ps4libdoc's names per (library, module) a run's targets are held to.
-type KnownCache = BTreeMap<(String, String), BTreeMap<String, atlas_external::known::Known>>;
 
 /// What an entry of a record is of: the argument of a library's function.
 struct Of {
@@ -288,12 +287,7 @@ struct Of {
 }
 
 /// What `t`, the entry `at` of a record, is of.
-fn target_of(
-    external: &Path,
-    at: &str,
-    t: &Value,
-    known_cache: &mut KnownCache,
-) -> Result<Of, String> {
+fn target_of(at: &str, t: &Value, exports: &mut Exports) -> Result<Of, String> {
     let function = strings(&t["function"], "function")?;
     let library = strings(&t["library"], "library")?;
     let module = strings(&t["module"], "module")?;
@@ -302,15 +296,14 @@ fn target_of(
         .ok_or_else(|| format!("{at}.arg is a number"))?;
     let task = strings(&t["task"], "task")?.to_string();
     // ⚠ The library is not taken on trust: the function's name has to hash to a NID the module
-    // exports under that library, per ps4libdoc's dump of it.
+    // exports under that library, per what lists the exports of the run's platform.
     let id = nid(function);
-    let since =
-        exported_since(known_cache, external, function, library, module)?.ok_or_else(|| {
-            format!(
-                "{at}: {function} ({id}) is not an export of {library} in {module} according to \
-                 external/"
-            )
-        })?;
+    let since = exports.of(at, function, library, module)?.ok_or_else(|| {
+        format!(
+            "{at}: {function} ({id}) is not an export of {library} in {module} according to \
+             external/"
+        )
+    })?;
     Ok(Of {
         library: library.to_string(),
         key: format!("{library}:{id}:arg{arg}"),
@@ -325,7 +318,7 @@ fn read_target(
     r: &Reading,
     tag: &String,
     target: &Value,
-    known_cache: &mut KnownCache,
+    exports: &mut Exports,
     stepped_verdicts: &mut Map<String, Value>,
     e: &dyn Fn(String) -> String,
 ) -> Result<(String, Option<Observed>), String> {
@@ -338,7 +331,7 @@ fn read_target(
         key,
         from,
         task,
-    } = target_of(r.external, &format!("targets.{tag}"), target, known_cache).map_err(e)?;
+    } = target_of(&format!("targets.{tag}"), target, exports).map_err(e)?;
     // A stepped target is gated by its own control steps, whose verdict the run keeps (ps4-abi ABI-55):
     // what a refused call answered is a result, so its steps are kept with their rc.
     let gated = match t["method"].as_str() {
@@ -446,24 +439,13 @@ fn read_record(manifest: &Manifest) -> Result<Record, String> {
     if manifest.id != id {
         return Err(format!("{shown}: run {id:?} is not {place}"));
     }
+    // Before its log is read: how a log is read is the platform's.
+    run(says_its_platform(&doc, manifest.platform))?;
     let log_name = strings(&doc["log"], "log").map_err(|e| format!("{shown}: {e}"))?;
     let log_bytes = std::fs::read(dir.join(log_name)).map_err(|e| format!("{log_name}: {e}"))?;
     let log_text = String::from_utf8(log_bytes.clone()).map_err(|e| format!("{log_name}: {e}"))?;
-    let lines = match doc.get("mark") {
-        None => parse(&log_text),
-        Some(mark) => {
-            let mark = mark.as_str().filter(|m| is_mark(m));
-            let mark = mark.ok_or_else(|| format!("{shown}: mark is a word and a full stop"))?;
-            if doc["targets"].as_object().is_none_or(|t| !t.is_empty()) {
-                return Err(format!(
-                    "{shown}: a log with a mark of its own is read for values alone: it has no \
-                     targets"
-                ));
-            }
-            parse_marked(&log_text, mark)
-        }
-    }
-    .map_err(|e| format!("{log_name}: {e}"))?;
+    run(says_its_mark(&doc))?;
+    let lines = parse_of(&doc, &log_text).map_err(|e| format!("{log_name}: {e}"))?;
     unmasked(&text, &doc, &log_text, &lines).map_err(|e| format!("{shown}: {e}"))?;
     Ok(Record {
         id: id.to_string(),
@@ -505,15 +487,53 @@ fn unmasked(record: &str, doc: &Value, log_text: &str, lines: &[Line]) -> Result
     Ok(())
 }
 
+/// The record's own mark, where it has one, is a word and a full stop, and its log is read for values
+/// alone.
+fn says_its_mark(doc: &Value) -> Result<(), String> {
+    let Some(mark) = doc.get("mark") else {
+        return Ok(());
+    };
+    if !mark.as_str().is_some_and(is_mark) {
+        return Err("mark is a word and a full stop".into());
+    }
+    if doc["targets"].as_object().is_none_or(|t| !t.is_empty()) {
+        return Err(
+            "a log with a mark of its own is read for values alone: it has no targets".into(),
+        );
+    }
+    Ok(())
+}
+
+/// ps4-abi decision-29 §6: the record says the platform `here` that it lies with. A run under hardware/
+/// is a PS4 run, and a PS5 run is recorded under hardware/ps5/.
+fn says_its_platform(doc: &Value, here: &str) -> Result<(), String> {
+    let said = doc.get("platform");
+    if said.map_or(DEFAULT_PLATFORM, |p| p.as_str().unwrap_or("")) != here {
+        return Err(match here {
+            DEFAULT_PLATFORM => format!(
+                "platform {}: a run under hardware/ is a PS4 run, and a PS5 run is recorded \
+                 under hardware/ps5/",
+                doc["platform"]
+            ),
+            other => format!(
+                "a run under {} says platform: {other:?} (decision-29 §6), and this one says {}",
+                atlas_format::runs::shown_dir(other),
+                said.map_or("nothing".into(), Value::to_string)
+            ),
+        });
+    }
+    Ok(())
+}
+
 /// A run's log lines, by tag.
 type ByTag<'l> = BTreeMap<&'l str, Vec<&'l Line>>;
 
 /// A run's log lines by tag, each held to the record: one header the record says it read
-/// (ps4-abi ABI-126), the stamp's sdk (ps4-abi decision-29 §5), a PS4 platform (§6), and every tag a target, a
+/// (ps4-abi ABI-126), the stamp's sdk (ps4-abi decision-29 §5), and every tag a target, a
 /// marker of the run's own or declared context. The context is returned beside them.
 fn sort_lines<'l>(
     doc: &'l Value,
-    layout: Layout,
+    manifest: &Manifest,
     lines: &'l [Line],
     header: Header,
     log_name: &str,
@@ -528,18 +548,8 @@ fn sort_lines<'l>(
         );
     }
     // ps4-abi decision-29 §5: the record's sdk is its stamp's, or neither has one; a flat record has none.
-    sdk_agrees(doc, lines)?;
-    // ps4-abi decision-29 §6: a run here is a PS4 run, and a PS5 run is recorded under hardware/ps5/.
-    match doc.get("platform") {
-        None => {}
-        Some(p) if p == atlas_format::conventions::DEFAULT_PLATFORM => {}
-        Some(p) => {
-            return Err(format!(
-                "platform {p}: a run under hardware/ is a PS4 run, and a PS5 run is recorded \
-                 under hardware/ps5/"
-            ))
-        }
-    }
+    sdk_agrees(doc, lines, manifest.platform)?;
+    let layout = manifest.layout;
     let context: BTreeSet<&str> = doc["context"]
         .as_array()
         .ok_or_else(|| "context is a list of tags".to_string())?
@@ -602,18 +612,18 @@ fn with_inputs(value: &mut Value, t: &Map<String, Value>, tag: &str) -> Result<(
     Ok(())
 }
 
-/// A run's entry in `measured/ps4/hardware/<lib>.json` before its observations: its log and record,
-/// the firmware row it is held to (ps4-abi ABI-90, decision-29 §6), its stamp and its controls' verdicts;
-/// and the root its facts go to.
+/// A run's entry in `measured/<platform>/hardware/<lib>.json` before its observations: its log and
+/// record, the firmware row it is held to (ps4-abi ABI-90, decision-29 §6), its stamp and its controls'
+/// verdicts.
 fn run_record(
     manifest: &Manifest,
     doc: &Value,
     (log_name, log_bytes): (&str, &[u8]),
-    rows: &[atlas_format::firmware::Row],
+    (rows, row): (&[Row], &Row),
     stamp_lines: Option<&Vec<&Line>>,
     control: Option<&Value>,
     guard: Option<&Value>,
-) -> Result<(Map<String, Value>, String), String> {
+) -> Result<Map<String, Value>, String> {
     let mut record = Map::new();
     record.insert("log".into(), json!(manifest.shown(log_name)));
     record.insert("log_sha256".into(), json!(atlas_shared::sha256(log_bytes)));
@@ -639,20 +649,11 @@ fn run_record(
     }
     // Every run that measures is held to a row of the firmware table (ps4-abi ABI-90, decision-29 §6): by
     // its record, and by its stamp where it has one. The row decides the root its facts go to.
-    let row = atlas_format::firmware::row_of_record(rows, doc["firmware"].as_str())?;
-    if row.platform != atlas_format::conventions::DEFAULT_PLATFORM {
-        return Err(format!(
-            "the record's firmware is the {} row {}, and a run under hardware/ is a PS4 run",
-            row.platform, row.firmware
-        ));
-    }
-    let root = if row.firmware == atlas_format::conventions::REFERENCE {
-        record.insert("reference_firmware".into(), json!(row.firmware));
-        String::new()
-    } else {
-        record.insert("firmware_row".into(), json!(row.firmware));
-        format!("firmware/{}", row.firmware)
+    let key = match Root::of(row).is_base() {
+        true => "reference_firmware",
+        false => "firmware_row",
     };
+    record.insert(key.into(), json!(row.firmware));
     // ps4-abi decision-29 §6: only where recorded. A committed run has none, and absent means not recorded
     // (and, for platform, ps4).
     for key in ["sdk", "console", "platform"] {
@@ -660,37 +661,27 @@ fn run_record(
             record.insert(key.into(), v.clone());
         }
     }
-    if let Some(lines) = stamp_lines {
-        record.insert("stamp".into(), stamp(lines, doc, rows, row)?);
+    let stamp = match stamp_lines {
+        Some(lines) => Some(stamp(lines, doc, rows, row)?),
+        None => None,
+    };
+    // PS4's first runs came before the stamp. No other platform's did, and a person's word for the
+    // console is not enough where the platform decides what a run may back (atl-107.120).
+    let stamped = stamp.as_ref().is_some_and(|s| s["sw_version"].is_string());
+    if row.platform != DEFAULT_PLATFORM && !stamped {
+        return Err(format!(
+            "the log has no stamp with the firmware, and a {} run is known by it",
+            row.platform.to_uppercase()
+        ));
+    }
+    if let Some(stamp) = stamp {
+        record.insert("stamp".into(), stamp);
     }
     record.insert("control".into(), control.cloned().unwrap_or(Value::Null));
     if let Some(g) = guard {
         record.insert("guard".into(), g.clone());
     }
-    Ok((record, root))
-}
-
-/// The firmware ranges ps4libdoc's dump of `module` lists `function` in under `library`, `None`
-/// where the name is no export of it there; the dumps read once per library and module.
-fn exported_since(
-    cache: &mut BTreeMap<(String, String), BTreeMap<String, atlas_external::known::Known>>,
-    external: &Path,
-    function: &str,
-    library: &str,
-    module: &str,
-) -> Result<Option<String>, String> {
-    let key = (library.to_string(), module.to_string());
-    let known = match cache.get(&key) {
-        Some(k) => k,
-        None => {
-            let k = atlas_external::known::known_names(library, module, external)?;
-            cache.entry(key).or_insert(k)
-        }
-    };
-    Ok(known
-        .get(&nid(function))
-        .filter(|k| k.name == function)
-        .and_then(|k| k.firmware.clone()))
+    Ok(record)
 }
 
 /// The verdict of a run's two-fills control (ps4-abi ABI-102): a control that wrote exactly its bytes once
@@ -794,7 +785,7 @@ pub(super) fn dir_run(
     lines: &[Line],
     calls: &Map<String, Value>,
     dir: &Path,
-    external: &Path,
+    exports: &mut Exports,
 ) -> Result<(), String> {
     let markers = declared_calls(lines)?;
     let experiment = strings(&doc["harness"]["experiment"], "harness.experiment")?;
@@ -946,13 +937,7 @@ pub(super) fn dir_run(
             (Some(library), Some(module)) => {
                 let (library, module) = (strings(library, "library")?, strings(module, "module")?);
                 let function = c["function"].as_str().unwrap_or("");
-                let known = atlas_external::known::known_names(library, module, external)?;
-                if known.get(&nid(function)).is_none_or(|k| k.name != function) {
-                    return Err(format!(
-                        "calls.{tag}: {function} is not an export of {library} in {module} \
-                         according to external/"
-                    ));
-                }
+                exports.of(&format!("calls.{tag}"), function, library, module)?;
             }
             _ => {
                 return Err(format!(
@@ -968,8 +953,10 @@ pub(super) fn id_of(doc: &Value) -> String {
     doc["run"].as_str().unwrap_or("").to_string()
 }
 
-/// A run's record and the raw capture it names, read and held to the record's sha256.
+/// A run's record and the raw capture it names, read and held to the record's sha256. The record says
+/// its platform and its mark as the ingest asks, since the cut goes by both.
 struct Capture {
+    shown: String,
     doc: Value,
     file: String,
     text: String,
@@ -1001,6 +988,9 @@ fn capture(manifest: &Manifest, raw_dir: &Path) -> Result<Capture, String> {
         &std::fs::read_to_string(&manifest.path).map_err(|e| format!("{shown}: {e}"))?,
     )
     .map_err(|e| format!("{shown}: {e}"))?;
+    says_its_platform(&doc, manifest.platform)
+        .and_then(|()| says_its_mark(&doc))
+        .map_err(|e| format!("{shown}: {e}"))?;
     let raw = &doc["raw_capture"];
     let (Some(file), Some(want), Some([first, last])) = (
         raw["file"].as_str(),
@@ -1024,7 +1014,34 @@ fn capture(manifest: &Manifest, raw_dir: &Path) -> Result<Capture, String> {
         last: last.as_u64().unwrap_or(0) as usize,
         klog: manifest.dir.join(log),
         doc,
+        shown,
     })
+}
+
+impl Capture {
+    /// The run's klog as the cut makes it, which the ingest reads. A line that it does not read may be
+    /// another process's, and then its place in the capture is told and never its text.
+    fn klog(&self) -> Result<String, String> {
+        let upto = |last: usize| cut(&self.text, self.first, last, &self.doc);
+        let klog = upto(self.last);
+        let Err(why) = parse_of(&self.doc, &klog) else {
+            return Ok(klog);
+        };
+        let numbered = why.strip_prefix("line ").and_then(|w| w.split_once(':'));
+        let number = numbered.and_then(|(n, _)| n.parse::<usize>().ok());
+        let at = number.map(|number| {
+            let last = self.last.min(self.text.lines().count());
+            let taken: Vec<usize> = (self.first..=last).collect();
+            self.first + taken.partition_point(|n| upto(*n).lines().count() < number)
+        });
+        Err(format!(
+            "{}: the cut of {} takes {}, which the ingest does not read, so no klog is written. It \
+             may be another process's line, and is not shown",
+            self.shown,
+            self.file,
+            at.map_or("a line".into(), |at| format!("line {at}")),
+        ))
+    }
 }
 
 /// Check a run's klog against the raw capture it was cut from, and every corroborating line against
@@ -1043,6 +1060,10 @@ pub fn verify_raw(dir: &Path, raw_dir: &Path) -> Result<usize, String> {
         let kept = std::fs::read_to_string(&c.klog).map_err(|e| format!("{log}: {e}"))?;
         if cut(&c.text, first, last, doc) != kept {
             let (mark, bare) = match doc["mark"].as_str() {
+                mark if doc["platform"] == "ps5" => (
+                    mark.unwrap_or(UNTAGGED_MARK),
+                    " without the recorder's time,",
+                ),
                 None => (MARK, ""),
                 Some(mark) => (mark, " without the recorder's time and the klog's tag,"),
             };
@@ -1073,8 +1094,9 @@ pub fn verify_raw(dir: &Path, raw_dir: &Path) -> Result<usize, String> {
 
 /// Every run's klog under `dir` cut again from the raw capture its record names ([`cut`]: the
 /// lines the record states, the user ids masked), and written beside the record. The klogs
-/// written, by count. A capture missing, or not of the record's sha256, is refused before any
-/// klog is written.
+/// written, by count. A capture missing, or not of the record's sha256, a record that does not say the
+/// platform it lies with, and a cut that the ingest does not read are refused before any klog is
+/// written, so no other process's line reaches the disk and the klog that was there stays.
 pub fn cut_from_raw(dir: &Path, raw_dir: &Path) -> Result<usize, String> {
     let without = without_raw(dir)?;
     let captures = manifests(dir)?
@@ -1082,8 +1104,9 @@ pub fn cut_from_raw(dir: &Path, raw_dir: &Path) -> Result<usize, String> {
         .filter(|m| !without.contains(&m.id))
         .map(|m| capture(m, raw_dir))
         .collect::<Result<Vec<_>, _>>()?;
-    for c in &captures {
-        let text = cut(&c.text, c.first, c.last, &c.doc);
+    let klogs = captures.iter().map(Capture::klog);
+    let klogs = klogs.collect::<Result<Vec<_>, _>>()?;
+    for (c, text) in captures.iter().zip(klogs) {
         std::fs::write(&c.klog, text).map_err(|e| format!("{}: {e}", c.klog.display()))?;
     }
     Ok(captures.len())

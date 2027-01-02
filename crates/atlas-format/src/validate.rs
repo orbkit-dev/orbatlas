@@ -147,7 +147,7 @@ fn check_path(path: &Path, under_measured: Option<bool>) -> Vec<Fault> {
     };
     let schema = doc.get("schema").and_then(Value::as_str).unwrap_or("");
     if crate::schema::accepts(schema, crate::schema::HARDWARE) {
-        return hardware::validate(&doc);
+        return hardware::validate_file(&doc, path);
     }
     if crate::schema::accepts(schema, crate::schema::CALLERS) {
         return check_corpus(&doc);

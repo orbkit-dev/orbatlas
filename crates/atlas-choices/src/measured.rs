@@ -231,8 +231,21 @@ pub const HARDWARE_CODE: &str = "hardware-contradicts-measured";
 /// pointer, cannot hold.
 pub const BELOW_THE_POINTER: &str = "write-below-the-pointer";
 
+/// The code of a console's file whose runs are of another platform than the image (atl-107.120).
+pub const ANOTHER_PLATFORM: &str = "run-of-another-platform";
+
+/// Whether the console's runs of `hardware` are of another platform than `measured`'s image: then
+/// they back nothing of it.
+fn of_another_platform<'h>(measured: &Value, hardware: &'h Value) -> Option<&'h str> {
+    let here = measured["image"]["platform"]
+        .as_str()
+        .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
+    hardware::platform_of(hardware).filter(|p| *p != here)
+}
+
 /// Every disagreement between an image's measurement and a console's, for the structures both have,
-/// as the structure's key, a code and a sentence.
+/// as the structure's key, a code and a sentence. Runs of another platform are one disagreement,
+/// with the library as its key, and no number of theirs is compared.
 /// ⚠ The image's extent is a lower bound and the console's is exact for its call, so the image
 /// writing PAST the console's extent is the contradiction; the image stopping short is not. A write
 /// at a negative offset is reported on its own ([`BELOW_THE_POINTER`]), never counted from 0.
@@ -241,6 +254,15 @@ pub fn hardware_contradictions(
     hardware: &Value,
 ) -> Vec<(String, &'static str, String)> {
     let mut out = Vec::new();
+    if let Some(platform) = of_another_platform(measured, hardware) {
+        let library = hardware["library"].as_str().unwrap_or("").to_string();
+        let why = format!(
+            "the console's runs are of {} and the image is not: a run of one platform backs nothing \
+             of the other",
+            platform.to_uppercase()
+        );
+        return vec![(library, ANOTHER_PLATFORM, why)];
+    }
     for (key, hw) in hardware["structures"].as_object().into_iter().flatten() {
         let (Some(rec), Some(size)) = (
             measured["structures"].get(key).and_then(read::<Structure>),
@@ -294,7 +316,8 @@ pub fn hardware_contradictions(
 
 /// The measured document as the names checker and the generator read it: a structure the console
 /// sized takes its size from there, with the run's provenance and the bytes the console wrote.
-/// `measured` may be absent, for a library only a console run has measured.
+/// `measured` may be absent, for a library only a console run has measured. Runs of another platform
+/// than the image's are left out ([`hardware_contradictions`] says so).
 pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> Value {
     let mut doc = measured.cloned().unwrap_or_else(|| {
         json!({
@@ -303,7 +326,8 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
             "structures": {},
         })
     });
-    let Some(hardware) = hardware else {
+    let other = |h: &&Value| measured.is_some_and(|m| of_another_platform(m, h).is_some());
+    let Some(hardware) = hardware.filter(|h| !other(h)) else {
         return doc;
     };
     if let Some(numbers) = hardware::values::alone(hardware) {
@@ -333,7 +357,9 @@ pub fn hardware_overlay(measured: Option<&Value>, hardware: Option<&Value>) -> V
                     None => format!("{r} (orbsdk ?, firmware ?)"),
                 });
             format!(
-                "measured/ps4/hardware/{}.json, console run(s) {}",
+                "measured/{}/hardware/{}.json, console run(s) {}",
+                hardware::platform_of(hardware)
+                    .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM),
                 hardware["library"].as_str().unwrap_or(""),
                 runs.collect::<Vec<_>>().join(", ")
             )

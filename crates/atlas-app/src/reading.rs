@@ -1177,6 +1177,9 @@ fn source_faults_of<'a>(
         .and_then(|m| m["image"]["platform"].as_str())
         .unwrap_or(atlas_format::conventions::DEFAULT_PLATFORM);
     let (mut faults, mut pending) = corpus_source_faults(doc, store, platform);
+    if let Some(root) = root.filter(|_| !measurements.is_empty()) {
+        faults.extend(run_source_faults(doc, root, platform));
+    }
     let mut scopes: Vec<_> = measurements
         .iter()
         .map(|measured| crate::versions::EntryScopes::new(doc, measured))
@@ -1706,6 +1709,58 @@ pub fn corpus_faults(
     Vec<atlas_choices::names::Fault>,
 ) {
     plain_faults(corpus_source_faults(doc, store, platform))
+}
+
+/// A source that cites a console's run of another platform than `platform`'s, by the runs the
+/// project at `root` records (atl-107.120). A run recorded nowhere is not judged here.
+fn run_source_faults<'a>(
+    doc: &'a serde_json::Map<String, Value>,
+    root: &std::path::Path,
+    platform: &str,
+) -> Vec<SourceFault<'a>> {
+    use atlas_choices::names::{cites_a_run, Fault};
+    let cited = crate::reading::cited(doc);
+    let cited: Vec<_> = cited
+        .into_iter()
+        .filter(|c| cites_a_run(c.source))
+        .collect();
+    if cited.is_empty() {
+        return Vec::new();
+    }
+    let hardware = root.join("hardware");
+    let others: Vec<(&str, Vec<String>)> = atlas_shared::platforms::PLATFORMS
+        .iter()
+        .filter(|p| **p != platform)
+        .map(|p| (*p, atlas_format::runs::run_ids(&hardware, p)))
+        .collect();
+    let here = atlas_format::runs::run_ids(&hardware, platform);
+    let mut out = Vec::new();
+    for c in cited {
+        let run = c.source["run"].as_str().unwrap_or("");
+        let of = others
+            .iter()
+            .find(|(_, ids)| ids.iter().any(|id| id == run));
+        let Some((other, _)) = of.filter(|_| !here.iter().any(|id| id == run)) else {
+            continue;
+        };
+        let message = format!(
+            "the run {run} is of {}, in {}, and the entry is {}'s: a run of one platform backs \
+             nothing of the other",
+            other.to_uppercase(),
+            atlas_format::runs::shown_dir(other),
+            platform.to_uppercase()
+        );
+        out.push(SourceFault {
+            fault: Fault {
+                arguments: None,
+                at: c.place.clone(),
+                code: atlas_choices::measured::ANOTHER_PLATFORM,
+                message,
+            },
+            cited: c,
+        });
+    }
+    out
 }
 
 fn corpus_source_faults<'a>(
